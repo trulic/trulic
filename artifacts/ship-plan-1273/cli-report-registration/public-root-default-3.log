@@ -1,0 +1,10 @@
+BESKRIVNING:
+Apply the automatic fixes and reprint every source in the canonical format
+
+ANVÄNDING:
+    trulic compile fix [VAL]
+
+VAL:
+    -h, --help     Skriver ut hjälpinformation                                  
+        --check    Write nothing; list the files a fix or the formatter would   
+                   change, or must skip, and exit 1 when there is one           

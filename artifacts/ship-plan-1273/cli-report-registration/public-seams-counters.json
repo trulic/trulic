@@ -1,0 +1,75 @@
+[
+  {
+    "Run": "public-invocation",
+    "Exit": 0,
+    "Counters": "<Counters total=\"1\" executed=\"1\" passed=\"1\" failed=\"0\" error=\"0\" timeout=\"0\" aborted=\"0\" inconclusive=\"0\" passedButRunAborted=\"0\" notRunnable=\"0\" notExecuted=\"0\" disconnected=\"0\" warning=\"0\" completed=\"0\" inProgress=\"0\" pending=\"0\" xmlns=\"http://microsoft.com/schemas/VisualStudio/TeamTest/2010\" />",
+    "Failed": 0,
+    "Failures": [],
+    "Passed": 1,
+    "Rows": 1
+  },
+  {
+    "Run": "root-invocation-draft2",
+    "Exit": 1,
+    "Counters": "<Counters total=\"189\" executed=\"189\" passed=\"187\" failed=\"2\" error=\"0\" timeout=\"0\" aborted=\"0\" inconclusive=\"0\" passedButRunAborted=\"0\" notRunnable=\"0\" notExecuted=\"0\" disconnected=\"0\" warning=\"0\" completed=\"0\" inProgress=\"0\" pending=\"0\" xmlns=\"http://microsoft.com/schemas/VisualStudio/TeamTest/2010\" />",
+    "Failed": 2,
+    "Failures": [
+      {
+        "testName": "Trulic.Cli.Tests.RegistrationReportTests.UnknownOptions_RefuseBeforeCommandOrHelp(route: \"compile fix\", message: \"Unknown option\", hint: \"Unknown option\")",
+        "outcome": "Failed"
+      },
+      {
+        "testName": "Trulic.Cli.Tests.RegistrationReportTests.UnknownOptions_RefuseBeforeCommandOrHelp(route: \"compile\", message: \"Unknown option\", hint: \"Unknown option\")",
+        "outcome": "Failed"
+      }
+    ],
+    "Passed": 187,
+    "Rows": 189
+  },
+  {
+    "Run": "help-boundaries",
+    "Exit": 1,
+    "Counters": "<Counters total=\"692\" executed=\"692\" passed=\"691\" failed=\"1\" error=\"0\" timeout=\"0\" aborted=\"0\" inconclusive=\"0\" passedButRunAborted=\"0\" notRunnable=\"0\" notExecuted=\"0\" disconnected=\"0\" warning=\"0\" completed=\"0\" inProgress=\"0\" pending=\"0\" xmlns=\"http://microsoft.com/schemas/VisualStudio/TeamTest/2010\" />",
+    "Failed": 1,
+    "Failures": [
+      {
+        "testName": "Trulic.Cli.Tests.RegistrationReportTests.MissingValuesAndUnsupportedCommandOptions_RefuseWithoutWrites",
+        "outcome": "Failed"
+      }
+    ],
+    "Passed": 691,
+    "Rows": 692
+  },
+  {
+    "Run": "parse-errors-generate",
+    "Exit": 1,
+    "Counters": "<Counters total=\"1\" executed=\"1\" passed=\"0\" failed=\"1\" error=\"0\" timeout=\"0\" aborted=\"0\" inconclusive=\"0\" passedButRunAborted=\"0\" notRunnable=\"0\" notExecuted=\"0\" disconnected=\"0\" warning=\"0\" completed=\"0\" inProgress=\"0\" pending=\"0\" xmlns=\"http://microsoft.com/schemas/VisualStudio/TeamTest/2010\" />",
+    "Failed": 1,
+    "Failures": [
+      {
+        "testName": "Trulic.Cli.Tests.RegistrationReportTests.MissingValuesAndUnsupportedCommandOptions_RefuseWithoutWrites",
+        "outcome": "Failed"
+      }
+    ],
+    "Passed": 0,
+    "Rows": 1
+  },
+  {
+    "Run": "public-missing-value",
+    "Exit": 1,
+    "Counters": "<Counters total=\"3\" executed=\"3\" passed=\"1\" failed=\"2\" error=\"0\" timeout=\"0\" aborted=\"0\" inconclusive=\"0\" passedButRunAborted=\"0\" notRunnable=\"0\" notExecuted=\"0\" disconnected=\"0\" warning=\"0\" completed=\"0\" inProgress=\"0\" pending=\"0\" xmlns=\"http://microsoft.com/schemas/VisualStudio/TeamTest/2010\" />",
+    "Failed": 2,
+    "Failures": [
+      {
+        "testName": "Trulic.Cli.Tests.PublicMissingValueProbeTests.StrictMissingValue_MustNotExecute(shape: \"root-default\")",
+        "outcome": "Failed"
+      },
+      {
+        "testName": "Trulic.Cli.Tests.PublicMissingValueProbeTests.StrictMissingValue_MustNotExecute(shape: \"leaf\")",
+        "outcome": "Failed"
+      }
+    ],
+    "Passed": 1,
+    "Rows": 3
+  }
+]

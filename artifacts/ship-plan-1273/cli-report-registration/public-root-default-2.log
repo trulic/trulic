@@ -1,0 +1,26 @@
+BESKRIVNING:
+Build the system the root trulic.json holds: verify every claim and render its 
+docs
+
+ANVÄNDING:
+    trulic compile [VAL] [KOMMANDO]
+
+EXEMPEL:
+    trulic compile 
+    trulic compile --report junit=results.xml --report cobertura=coverage.xml
+
+VAL:
+    -h, --help                  Skriver ut hjälpinformation                     
+    -v, --verbose               Show every claim's outcome, not just the ones   
+                                that need attention                             
+        --report <KIND=PATH>    Write a report: junit=<file>, trx=<file>,       
+                                cobertura=<file> (.trulic line and decision     
+                                coverage) or proofs=<dir> (checked Z3 proof     
+                                artifacts). Repeat for several kinds            
+        --update-baseline       Write mutation-baseline.json at the root from   
+                                this build: every declaration's hashes, and each
+                                refused survivor awaiting its reason            
+
+KOMMANDON:
+    fix    Apply the automatic fixes and reprint every source in the canonical  
+           format                                                               

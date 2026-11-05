@@ -1,0 +1,14 @@
+  Trulic.Runtime -> C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.Runtime\bin\Release\netstandard2.0\Trulic.Runtime.dll
+  Trulic.Compiler -> C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.Compiler\bin\Release\netstandard2.0\Trulic.Compiler.dll
+  Trulic.Analyzers -> C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.Analyzers\bin\Release\netstandard2.0\Trulic.Analyzers.dll
+  Trulic.SourceGenerator -> C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.SourceGenerator\bin\Release\netstandard2.0\Trulic.SourceGenerator.dll
+  Trulic.Verification.Execution -> C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.Verification.Execution\bin\Release\net10.0\Trulic.Verification.Execution.dll
+  Trulic.Verification -> C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.Verification\bin\Release\net10.0\Trulic.Verification.dll
+  Trulic.Lsp -> C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.Lsp\bin\Release\net10.0\Trulic.Lsp.dll
+  Trulic.Cli -> C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.Cli\bin\Release\net10.0\trulic.dll
+  Trulic.Cli.Tests -> C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.Cli.Tests\bin\Release\net10.0\Trulic.Cli.Tests.dll
+Test run for C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.Cli.Tests\bin\Release\net10.0\Trulic.Cli.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+Results File: C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\artifacts\ship-plan-1273\cli-report-registration\public-invocation.trx
+
+Passed!  - Failed:     0, Passed:     1, Skipped:     0, Total:     1, Duration: 157 ms - Trulic.Cli.Tests.dll (net10.0)

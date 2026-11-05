@@ -1,9 +1,9 @@
 # Build report
 
-BLOCKED: strict parsing fixes both report defects and enforces the accepted unknown-option policy, but loses branch help before supported options.
+BLOCKED on a demonstrated Spectre0.55.0 strict fallback defect. Public-seams-checkpoint.md records the exact public seams considered and why the examined shapes cannot satisfy the complete contract under the current exclusions.
 
-Runtime candidate: one CliApp.UseStrictParsing line, reverted. Real regression: compile --help --verbose --update-baseline executes compile. Original nonstrict13help controls pass; candidate189focused188pass/1fail. Detailed source chain, exact counts, native outputs, original/failed history and authored test corrections: help-checkpoint.md and validation.md. No source fix is ready for parent review/publication.
+Root-default invocation avoids lost help and passes690help-boundary cases. But both ordinary leaf and root-default public apps execute a no-op command when a required value is missing: the library supplies its inserted marker. The decisive three-row control has1pass/2fail, complete native exit1. A real compile missing-report control independently refuses the fabricated value instead of the original missing value.
 
-Prepared tests cover80report invocations,80report-help invocations, all seven declared option properties/four registrations, root help/version shortcuts, all command unknown-option routes with safe help guards, compile/fix behavior and eight direct-init option crosses. Real row+forall outputs pin whole TRX/JUnit/Cobertura/checked-proof artifacts. Exact live repeated-report-first normalRelease invocation succeeds in isolated native-happy workspace. The broad gate remains unrun.
+All attempted product/docs/test changes are archived locally and reverted; product/generated/baseline source equals pinned775. Previous16red/21red/189candidate/native failures and whole report artifacts remain intact. No incomplete source fix, known failing CI test or vendored library source ships. NormalRelease baseline rebuild is recorded separately from failed acceptance checks.
 
-Next parent action: authorize bounded help/default-boundary investigation before wider repair, retaining strict unknown rejection and all exclusions. Fresh independent review follows completed source/validation. Review0; correctionUNUSED. Numeric/CC allowances remain consumed. Usage unavailable.
+Smallest next step: parent decides whether to permit a dependency-side fallback correction or verified upstream fixed package. No package change is performed or assumed. Full affected validation and independent review follow a complete solution. Review0/correctionUNUSED; numeric/CC budgets unchanged. Usage unavailable.

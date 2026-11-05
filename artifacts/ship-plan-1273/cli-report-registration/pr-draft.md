@@ -1,27 +1,23 @@
-# PR draft (held; implementation incomplete)
+# PR draft (held; no complete implementation)
 
 ## Problem
 
-The CLI rejects two leading report options before the compile command executes.
+Repeated report options fail before compile executes. Unknown options can also pass without an error.
 
-`trulic compile --report badkind=path --report badkind2=path` reports `Unknown command` and exits -1.
-
-With equals syntax, the CLI drops the first report option. Unknown options can also pass without an error.
+Spectre's strict fallback can discard branch help. It can also supply a missing required option value and execute a command.
 
 ## Solution
 
-The parent accepts strict rejection of unsupported options. Callers must correct or remove unsupported options; accepted spellings and command paths stay the same.
+The parent accepts strict rejection of unsupported options. Callers must correct or remove unsupported options; accepted spellings and command paths remain required.
 
-The one-line strict parser candidate fixes both report failures through Spectre's existing parser.
+A public root-default invocation preserves help, but cannot prevent the library from supplying missing values.
 
-The candidate also discards branch help before supported options. `trulic compile --help --verbose --update-baseline` executes a build.
+The implementation therefore awaits a dependency repair decision. No package upgrade, fork, second parser or private marker workaround is adopted.
 
-The implementation awaits a bounded repair decision for that help defect. No package upgrade or second parser is approved.
+All690help cases pass in the public invocation experiment. Two missing-value no-op controls execute instead of refusing; their regression tests fail.
 
-The candidate passes188of189focused cases. The original parser passes the13help controls, which confirm the regression.
+Whole report artifacts and all prior failed experiments remain recorded with their source inputs. Attempted product and documentation changes are reverted.
 
-The new unknown-option tests fail before the candidate change. Real row and proof execution validate whole report artifacts and consistent counters.
-
-Full affected validation and independent review remain incomplete. The native help investigation also caused a build; all tracked generated effects are restored.
+Full affected validation and independent review remain incomplete.
 
 Reviewed locally: 0 rounds. Verdict: pending.

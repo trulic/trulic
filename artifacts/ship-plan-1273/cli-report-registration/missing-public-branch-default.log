@@ -1,0 +1,10 @@
+shape=branch-default
+exit=-1
+executed=False
+boundValue=
+
+Error: Unknown option 'name'.
+
+       compile --name
+               ^^^^^^ Unknown option
+
