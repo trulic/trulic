@@ -6182,7 +6182,7 @@ The matrix derives every nested domain recursively. Products cover any number of
 
 > **A bare PascalCase name in a field position is a case.** `A { P: X }` constrains `P` to the variant `X` of the field's union, as `A { P: Inner.X }` does, and a lowercase name (`A { P: x }`) binds the payload (§4.7.6, #1241). Before D16 the bare spelling bound, so `A { P: X }` matched every `A`; it no longer can. Arms for every nested case close that field.
 
-An arm that covers nothing still names its variant, so `TRULIC2077` says *"does not cover variant `Rect`"* beside an arm that plainly reads `Rect`. The diagnostic's `help:` line says which of the two cases you are in — an arm that constrains a field, or no arm at all — and asks for an unguarded wildcard. It asks for nothing else. A total arm added beside constrained ones that already exhaust the field's host type is unreachable in the emitted C#, and **nothing reports it**: the redundant-arm rule records a subsumer only for an arm that is total on its own, which a constrained arm never is, so the host is the first to say so. `probes/990-total-arm-after-an-exhaustive-pair` records that shape. **No command prints the `help:` line today** — analysis, `trulic compile` and `trulic compile` all print the message alone — so it reaches a reader through the rendered form the message snapshots pin.
+An arm that covers nothing still names its variant, so `TRULIC2077` says *"does not cover variant `Rect`"* beside an arm that plainly reads `Rect`. The diagnostic's `help:` line distinguishes an arm that constrains a field from a missing arm and asks for an unguarded wildcard. A full union or `Option` cover does not move the emission closer because the host fallback still covers reference values such as `null`. `AFullUnionCover_KeepsTheExplicitWildcardForTheHostNullCase` pins that boundary. **No command prints the `help:` line today** — analysis and `trulic compile` print the message alone — so it reaches a reader through the rendered form the message snapshots pin.
 
 `TRULIC2097` is a hard error while `TRULIC2077` stays a warning, because they answer different questions: `TRULIC2077` reports *which* variant is missing and applies only where a variant list exists; `TRULIC2097` is the totality verdict and holds for primitive subjects too. A guarded variant match trips both.
 
@@ -6196,7 +6196,7 @@ Only an expression form outside the binder's modeled result set can fall back to
 
 | subject type | closed by |
 | :--- | :--- |
-| a union or error union — including an alias of one, `type Doc: DocStatus` | an unguarded **total** arm for every variant (an error union's *effective* variants, so an extern's injected `Unexpected` must be covered too), or arms that close one variant's payload field between them |
+| a union or error union — including an alias of one, `type Doc: DocStatus` | an unguarded **total** arm for every variant (an error union's *effective* variants, so an extern's injected `Unexpected` must be covered too), or a payload pattern matrix that covers every field product |
 | `Boolean` (including an alias of it, `type Flag: Boolean`) | unguarded `true` **and** `false` |
 | `Option<T>` (including an alias of it, `type Maybe: Option<Integer>`) | an unguarded `Some` whose payload binds, **and** a `None`. This pair needs no positive typing at all — a `Some`/`None` pattern can only stand over an `Option`, so seeing both unguarded IS the evidence, where the `Boolean` pair needs the subject typed |
 | `Integer` or `Decimal`, directly or through an alias | literal points and comparison intervals whose union covers the host range |
@@ -6219,7 +6219,7 @@ No literal spells a shape, an entity or a map's entry, so a literal arm over one
 
 The same rule reads a literal inside a `Some(…)` arm against the `Option`'s type argument, because `Some(p)` lowers to a property pattern over the payload: `Some(true)` over an `Option<Integer>` is `TRULIC2101`, and `Some(1)` is legal. A decision-table cell reads it the same way. A `Some(…)` one level down, inside a variant payload or a field pattern, is not typed yet (`probes/680-a-literal-in-a-nested-option-payload`).
 
-**What a match does not check.** Coverage follows the binder's declared type identity and aliases. It does not infer a domain from arm spellings or re-read a refined alias's `check` clauses. The guard-cover proof owns that refined-domain question.
+**What a match does not check.** Coverage follows the binder's declared type identity and aliases. It does not infer a domain from arm spellings. It also does not re-read a refined alias's `check` clauses; the guard-cover proof owns that refined-domain question. The table below lists separate literal-typing limits, not coverage-domain exceptions.
 
 | the program | what happens | the shape |
 | :--- | :--- | :--- |

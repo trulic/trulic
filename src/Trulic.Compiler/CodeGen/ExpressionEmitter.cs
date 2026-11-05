@@ -1085,9 +1085,11 @@ public static partial class ExpressionEmitter
     /// as the ordinary <c>match</c> lowering emits it.</summary>
     private static string EmitArmSelector(MatchExpr match)
     {
+        var opaqueArm = Analysis.MatchArmSubsumption.HostExhaustingPrefixBeforeWildcard(match);
         var arms = LiveArms(match).Select(live =>
         {
             var (pattern, when) = EmitArm(() => EmitArmPattern(match, live.Arm.Pattern), live.Arm.Guard);
+            (pattern, when) = PreserveExplicitHostFallback(live.Index, opaqueArm, pattern, when);
             return $"{pattern}{when} => {live.Index}";
         });
         var fallback = Analysis.MatchArmSubsumption.ExhaustsEmittedSwitch(match) ? "" : ", _ => -1";
@@ -5908,12 +5910,14 @@ public static partial class ExpressionEmitter
         var liveArms = LiveArms(match);
         if (_emitBranchTracking) RecordMatchSite(matchBranchId, match, liveArms);
         var subject = EmitMatchSubject(match);
+        var opaqueArm = Analysis.MatchArmSubsumption.HostExhaustingPrefixBeforeWildcard(match);
         var sb = new StringBuilder();
         sb.Append($"{subject} switch\n");
         sb.AppendLine("        {");
         foreach (var (arm, armIndex) in liveArms)
         {
             var (pattern, guard) = EmitArm(() => EmitArmPattern(match, arm.Pattern), arm.Guard);
+            (pattern, guard) = PreserveExplicitHostFallback(armIndex, opaqueArm, pattern, guard);
             // Inject recording inline via WithBranch<T> so the switch
             // expression's type inference still works on the arm result.
             var recordedBody = EmitRecordedOutcome(matchBranchId, armIndex, arm.Body, emitArm);
@@ -5932,6 +5936,17 @@ public static partial class ExpressionEmitter
         }
         sb.Append("        }");
         return sb.ToString();
+    }
+
+    private static (string Pattern, string Guard) PreserveExplicitHostFallback(
+        int armIndex, int opaqueArm, string pattern, string guard)
+    {
+        if (armIndex != opaqueArm) return (pattern, guard);
+        var name = $"__trulicHostCoverage{armIndex}";
+        pattern = $"({pattern}) and var {name}";
+        var test = $"global::Trulic.Runtime.TrulicEquality.AreEqual({name}, {name})";
+        guard = guard.Length == 0 ? $" when {test}" : $"{guard} && {test}";
+        return (pattern, guard);
     }
 
     /// <summary>

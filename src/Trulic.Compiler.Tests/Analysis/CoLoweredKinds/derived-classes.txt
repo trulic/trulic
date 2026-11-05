@@ -8,6 +8,7 @@ ExpressionEmitter.AlwaysExits
       via ExpressionEmitter.LiveArms
       via ExpressionEmitter.MatchAlwaysExits
       via MatchArmSubsumption.ArmCoverage
+      via MatchArmSubsumption.ClosingArmIndex
       via MatchArmSubsumption.FullyCoveredVariant
       via MatchArmSubsumption.LiveArms
       via MatchArmSubsumption.LiveArmsUnder

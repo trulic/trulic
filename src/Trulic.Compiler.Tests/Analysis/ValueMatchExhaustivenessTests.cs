@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
@@ -224,6 +225,8 @@ public class ValueMatchExhaustivenessTests
     [Theory]
     [InlineData("> 0 => 1\n    <= 0 => 2", false)]
     [InlineData("> 0 => 1\n    < 0 => 2", true)]
+    [InlineData("<= 0 => 1\n    >= 2 => 2", true)]
+    [InlineData("<= 0 => 1\n    >= 1 => 2", false)]
     [InlineData("<= 9223372036854775807 => 1", false)]
     public void IntegerIntervals_DeriveCoverageOverTheHostRange(string arms, bool warns)
     {
@@ -236,6 +239,23 @@ public class ValueMatchExhaustivenessTests
             }
             """;
         Assert.Equal(warns, PipelineOf(source.ReplaceLineEndings("\n"), DiagnosticCodes.NonExhaustiveMatch).Count > 0);
+    }
+
+    [Theory]
+    [InlineData("> 0.0 => 1\n    <= 0.0 => 2", false)]
+    [InlineData("> 0.0 => 1\n    < 0.0 => 2", true)]
+    public void DecimalIntervals_RespectOpenAndClosedEndpoints(string arms, bool warns)
+    {
+        var source = $$"""
+            module Test.DecimalInterval
+            pure Pick(n: Decimal): Integer {
+              return match n {
+                {{arms}}
+              };
+            }
+            """;
+        Assert.Equal(warns, PipelineOf(
+            source.ReplaceLineEndings("\n"), DiagnosticCodes.NonExhaustiveMatch).Count > 0);
     }
 
     [Fact]
@@ -1243,5 +1263,136 @@ public class ValueMatchExhaustivenessTests
             """;
         Assert.Empty(Unclosed(source));
         Assert.Empty(Analyze(source));
+    }
+
+    public static TheoryData<string, string> CoveragePerformanceCases()
+    {
+        var fields = string.Join(", ", Enumerable.Range(1, 24).Select(i => $"F{i}: Boolean"));
+        var trueFields = string.Join(", ", Enumerable.Range(1, 24)
+            .Select(i => i == 1 ? "F1: true" : $"F{i}: f{i}"));
+        var falseFields = string.Join(", ", Enumerable.Range(1, 24)
+            .Select(i => i == 1 ? "F1: false" : $"F{i}: f{i}"));
+        var literals = string.Join("\n", Enumerable.Range(0, 400).Select(i => $"    {i} => {i}"));
+        return new TheoryData<string, string>
+        {
+            { "recursive-product", """
+                module Test.CoveragePerf
+                union Tree {
+                  Leaf(Value: Integer)
+                  Node(Left: Tree, Right: Tree)
+                }
+                pure Pick(t: Tree): Integer {
+                  return match t {
+                    Leaf(v) => v
+                    Node { Left: l, Right: r } => 0
+                  };
+                }
+                """ },
+            { "recursive-wildcard", """
+                module Test.CoveragePerf
+                union Tree {
+                  Leaf(Value: Integer)
+                  Node(Left: Tree, Right: Tree)
+                }
+                pure Pick(t: Tree): Integer {
+                  return match t {
+                    Leaf => 1
+                    _ => 0
+                  };
+                }
+                """ },
+            { "boolean-product", $$"""
+                module Test.CoveragePerf
+                union Subject {
+                  Many({{fields}})
+                  Other
+                }
+                pure Pick(s: Subject): Integer {
+                  return match s {
+                    Many { {{trueFields}} } => 1
+                    Many { {{falseFields}} } => 2
+                    Other => 0
+                  };
+                }
+                """ },
+            { "literal-prefix", $$"""
+                module Test.CoveragePerf
+                pure Pick(n: Integer): Integer {
+                  return match n {
+                {{literals}}
+                    _ => -1
+                  };
+                }
+                """ },
+        };
+    }
+
+    [Theory]
+    [MemberData(nameof(CoveragePerformanceCases))]
+    public void DerivedCoverage_StaysWithinTheAnalysisBudget(string name, string source)
+    {
+        var module = TrulicParser.Parse(source);
+        var symbols = new SymbolTable(module.Name);
+        symbols.Register(module);
+        var watch = Stopwatch.StartNew();
+        var diagnostics = TransitionAnalyzer.CheckMatchExhaustiveness(module, symbols);
+        watch.Stop();
+
+        Assert.DoesNotContain(diagnostics, diagnostic =>
+            diagnostic.Code is DiagnosticCodes.NonExhaustiveVariantMatch
+                or DiagnosticCodes.NonExhaustiveValueMatch
+                or DiagnosticCodes.GuardedArmCannotCloseMatch);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(2),
+            $"{name} took {watch.Elapsed.TotalMilliseconds:F0} ms; the budget is 2000 ms");
+    }
+
+    [Theory]
+    [InlineData("Holds(true) => 1\n    Holds(false) => 2\n    Empty => 0", false)]
+    [InlineData("Holds(true) => 1\n    Empty => 0", true)]
+    public void GenericUnionPayload_UsesTheSubjectsTypeArguments(string arms, bool missing)
+    {
+        var diagnostics = PipelineOf($$"""
+            module Test.GenericCoverage
+            union Box<T> {
+              Holds(Value: T)
+              Empty
+            }
+            pure Pick(box: Box<Boolean>): Integer {
+              return match box {
+                {{arms}}
+              };
+            }
+            """, DiagnosticCodes.NonExhaustiveVariantMatch);
+
+        Assert.Equal(missing, diagnostics.Count == 1);
+        if (missing) Assert.Contains("Holds", diagnostics[0].Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void BareNestedVariants_CoverTheirPayloadCarryingCases()
+    {
+        var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse("""
+            module Test.NestedPayloadCoverage
+            union Inner {
+              A(N: Integer)
+              B
+            }
+            union Outer {
+              Wrap(P: Inner)
+              Other
+            }
+            pure Pick(value: Outer): Integer {
+              return match value {
+                Wrap { P: A } => 1
+                Wrap { P: B } => 2
+                Other => 0
+              };
+            }
+            """)]).Diagnostics;
+
+        Assert.DoesNotContain(diagnostics, diagnostic =>
+            diagnostic.Code is DiagnosticCodes.NonExhaustiveVariantMatch
+                or DiagnosticCodes.NonExhaustiveValueMatch
+                or DiagnosticCodes.GuardedArmCannotCloseMatch);
     }
 }

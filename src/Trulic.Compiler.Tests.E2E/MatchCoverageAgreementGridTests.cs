@@ -182,13 +182,13 @@ public class MatchCoverageAgreementGridTests
         Assert.Equal((3 * 1 + 1 * 3) * 3, byArity[2]);
         Assert.Equal(54, MatchCoverageGrid.Cells.Count);
 
-        // Eight closure forms, two declared-type routes, both directions.
-        Assert.Equal(8 * 2 * 2, MatchCoverageGrid.ClosureCells.Count);
+        // Twelve closure forms, two declared-type routes, both directions.
+        Assert.Equal(12 * 2 * 2, MatchCoverageGrid.ClosureCells.Count);
 
-        // Seven hand-listed controls retain their constrained-pattern meaning.
+        // Nine hand-listed controls retain their constrained-pattern meaning.
         // The total-pattern axis derives two forms from every scalar member
         // pattern owner.
-        Assert.Equal(7, ScalarSources.Count);
+        Assert.Equal(9, ScalarSources.Count);
         Assert.Equal(2 * ScalarMemberPatterns.Scalars.Count, DerivedScalarSources.Length);
 
         // The type-case family is hand-listed for the same reason.
@@ -418,6 +418,32 @@ public class MatchCoverageAgreementGridTests
                   };
                 }
                 """, [long.MinValue, 0L, long.MaxValue]),
+
+            ["String/open-literals"] = ("""
+                module Test.ScalarCoverage
+                pure Kind(s: String): Integer {
+                  return match s {
+                    "<open>" => 1
+                    "<OPEN>" => 2
+                    _ => 3
+                  };
+                }
+                """, ["<open>", "<OPEN>", "other"]),
+
+            ["OptionBoolean/recursive-emission"] = ("""
+                module Test.ScalarCoverage
+                pure Kind(value: Option<Boolean>): Integer {
+                  return match value {
+                    Some(true) => 1
+                    Some(false) => 2
+                    None => 3
+                  };
+                }
+                """, [
+                    Trulic.Runtime.Option.Some(true),
+                    Trulic.Runtime.Option.Some(false),
+                    Trulic.Runtime.Option.None<bool>(),
+                ]),
         };
 
     private sealed record DerivedScalarSource(string Id, string Source);
@@ -512,6 +538,72 @@ public class MatchCoverageAgreementGridTests
 
         AssertVerdict("scalar-derived/" + id, Verdict.Agree, measured, cell.Source);
         Assert.False(measured.CheckReportsNonExhaustive, id);
+    }
+
+    [Fact]
+    public void AFullUnionCover_KeepsTheExplicitWildcardForTheHostNullCase()
+    {
+        const string source = """
+            module Test.ReferenceFallback
+            union Shape {
+              Rect(Width: Integer, Height: Integer)
+              Circle(Radius: Integer)
+            }
+            pure Pick(value: Shape): Integer {
+              return match value {
+                Rect { Width: w, Height: h } => 1
+                Circle(r) => 2
+                _ => 0
+              };
+            }
+            """;
+        var measured = Measure(
+            source,
+            "Test.ReferenceFallback.ReferenceFallbackFunctions",
+            "Pick",
+            method =>
+            {
+                var (threw, answer) = Throws(method, [null!]);
+                return new Drive(threw, Equals(answer, 0L) ? null : $"null answered {answer}");
+            });
+
+        AssertVerdict("reference-fallback/full-cover", Verdict.Agree, measured, source);
+    }
+
+    [Fact]
+    public void AHandlingMatch_KeepsTheFallbackDespiteNumericSuccessArms()
+    {
+        const string source = """
+            module Test.HandlingFallback
+            error Problem { Bad }
+            pure Risky(n: Integer): Integer
+              rejects Problem
+              check n != 0 rejects Problem.Bad
+              verify "outcomes" {
+                (1) == 1
+                (0) rejects Problem.Bad
+              }
+            {
+              return n;
+            }
+            pure Pick(n: Integer): Integer {
+              return match Risky(n) {
+                Bad => 0
+                > 0 => 1
+                <= 0 => 2
+              };
+            }
+            """;
+        var module = TrulicParser.Parse(source);
+        var emitted = string.Concat(CSharpEmitter.Emit(module).Select(file => file.SourceText));
+        Assert.Contains("Non-exhaustive match", emitted, StringComparison.Ordinal);
+
+        var measured = Measure(
+            source,
+            "Test.HandlingFallback.HandlingFallbackFunctions",
+            "Pick",
+            method => DriveScalar(method, [-1L, 0L, 1L]));
+        AssertVerdict("handling-fallback/numeric-arms", Verdict.WarnsButTotal, measured, source);
     }
 
     // -----------------------------------------------------------------------
@@ -664,16 +756,17 @@ public class MatchCoverageAgreementGridTests
     [Fact]
     public void EveryClosureFormThisTypeNames_HasAPredicateAndCells()
     {
-        var domains = Enum.GetNames<MatchArmSubsumption.CoverageKind>()
-            .Where(n => n != nameof(MatchArmSubsumption.CoverageKind.Open))
-            .ToHashSet(StringComparer.Ordinal);
-        Assert.Equal(
-            new[] { "Boolean", "Decimal", "Integer", "Option", "Union" },
-            domains.OrderBy(n => n, StringComparer.Ordinal));
-        Assert.All(Enum.GetValues<MatchCoverageGrid.ClosureForm>(), form => Assert.Equal(
-            Enum.GetValues<MatchCoverageGrid.FieldRoute>().Length
-                * Enum.GetValues<MatchCoverageGrid.Completeness>().Length,
-            MatchCoverageGrid.ClosureCells.Count(c => c.Form == form)));
+        var routes = Enum.GetValues<MatchCoverageGrid.FieldRoute>();
+        var completeness = Enum.GetValues<MatchCoverageGrid.Completeness>();
+        foreach (var kind in Enum.GetValues<MatchArmSubsumption.CoverageKind>())
+        {
+            var forms = Enum.GetValues<MatchCoverageGrid.ClosureForm>()
+                .Where(form => MatchCoverageGrid.DomainKindOf(form) == kind).ToList();
+            Assert.NotEmpty(forms);
+            Assert.All(forms, form => Assert.Equal(
+                routes.Length * completeness.Length,
+                MatchCoverageGrid.ClosureCells.Count(cell => cell.Form == form)));
+        }
     }
 
     // -----------------------------------------------------------------------
@@ -858,8 +951,24 @@ public class MatchCoverageAgreementGridTests
     {
         if (spelling.StartsWith("some", StringComparison.Ordinal) || spelling == "none")
             return OptionValue(declared, spelling);
+        if (spelling.StartsWith("holds-", StringComparison.Ordinal) || spelling == "box-empty")
+        {
+            var holds = declared.GetMethods(BindingFlags.Public | BindingFlags.Static)
+                .FirstOrDefault(method => method.Name == "Holds");
+            if (holds is not null)
+                return spelling == "box-empty"
+                    ? Singleton(declared)
+                    : holds.Invoke(null, [Fit(
+                        assembly,
+                        spelling == "holds-true" ? "true" : "false",
+                        holds.GetParameters().Single().ParameterType)])!;
+            var payload = declared.GetConstructors().Single().GetParameters().Single().ParameterType;
+            return Activator.CreateInstance(declared, Fit(assembly, spelling, payload))!;
+        }
         var raw = PayloadValue(assembly, spelling);
-        return declared.IsInstanceOfType(raw) ? raw : Activator.CreateInstance(declared, raw)!;
+        if (declared.IsInstanceOfType(raw)) return raw;
+        var parameter = declared.GetConstructors().Single().GetParameters().Single().ParameterType;
+        return Activator.CreateInstance(declared, Fit(assembly, spelling, parameter))!;
     }
 
     private static object OptionValue(Type declared, string spelling)
@@ -891,7 +1000,11 @@ public class MatchCoverageAgreementGridTests
             "some-some" => Trulic.Runtime.Option.Some(Trulic.Runtime.Option.Some(5L)),
             "some-none" => Trulic.Runtime.Option.Some(Trulic.Runtime.Option.None<long>()),
             "none" => Trulic.Runtime.Option.None<long>(),
-            "X" or "Y" => Singleton(assembly.GetTypes().Single(t => t.Name == spelling)),
+            "X" or "Y" or "B" => Singleton(assembly.GetTypes().Single(t => t.Name == spelling)),
+            "A" => Activator.CreateInstance(assembly.GetTypes().Single(t => t.Name == spelling), 0L)!,
+            "open-lower" => "<open>",
+            "open-upper" => "<OPEN>",
+            "open-other" => "other",
             _ when spelling.Contains('.', StringComparison.Ordinal) =>
                 decimal.Parse(spelling, System.Globalization.CultureInfo.InvariantCulture),
             _ => long.Parse(spelling, System.Globalization.CultureInfo.InvariantCulture),

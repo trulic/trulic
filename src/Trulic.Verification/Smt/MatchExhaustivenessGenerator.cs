@@ -137,7 +137,8 @@ internal static class MatchExhaustivenessGenerator
         if (MatchArmSubsumption.ClosedByUnguardedArms(
                 match,
                 subjectVariants?.Select(v => v.Name).ToList(),
-                subjectIsBoolean: false))
+                subjectIsBoolean: false,
+                subjectDomain: modeled.Coverage))
             return;
 
         if (!MatchArmSubsumption.GuardCoverOwns(match, modeled, analysis)) return;

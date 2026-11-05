@@ -1856,7 +1856,14 @@ public static class TransitionAnalyzer
                     .Select(arm => RejectionSites.KindKey(handling, arm.Pattern))
                     .OfType<string>(),
                 StringComparer.Ordinal);
-        var unguardedValue = valueIndex >= 0;
+        var valueArms = match with
+        {
+            Arms = match.Arms.Where(arm => RejectionSites.IsValueArm(handling, arm.Pattern)).ToList(),
+        };
+        var unguardedValue = valueIndex >= 0
+            || value?.Coverage is { Kind: MatchArmSubsumption.CoverageKind.Option } valueCoverage
+               && MatchArmSubsumption.ClosedByUnguardedArms(
+                   valueArms, null, subjectIsBoolean: false, subjectDomain: valueCoverage);
         var everyKind = kindKeys.All(covered.Contains);
         foreach (var kind in kindKeys.Where(kind => !covered.Contains(kind)))
         {
@@ -3133,9 +3140,13 @@ public static class TransitionAnalyzer
     }
 
     internal static MatchArmSubsumption.CoverageDomain CoverageDomainOf(
-        BoundType type, ModuleAnalysis analysis, int depth = 0)
+        BoundType type, ModuleAnalysis analysis) =>
+        CoverageDomainOf(type, analysis, new HashSet<string>(StringComparer.Ordinal));
+
+    private static MatchArmSubsumption.CoverageDomain CoverageDomainOf(
+        BoundType type, ModuleAnalysis analysis, HashSet<string> stack)
     {
-        if (depth > 16 || analysis.ResolveBaseType(type)?.Base is not { } resolved)
+        if (analysis.ResolveBaseType(type)?.Base is not { } resolved)
             return MatchArmSubsumption.CoverageDomain.Open;
         if (resolved.Identity is BoundTypeIdentity.BuiltIn { Name: var builtIn })
         {
@@ -3145,28 +3156,49 @@ public static class TransitionAnalyzer
             if (builtIn == "Option" && resolved.TypeArguments.Count == 1)
                 return new MatchArmSubsumption.CoverageDomain(
                     MatchArmSubsumption.CoverageKind.Option,
-                    CoverageDomainOf(resolved.TypeArguments[0], analysis, depth + 1));
+                    CoverageDomainOf(resolved.TypeArguments[0], analysis, stack));
             return MatchArmSubsumption.CoverageDomain.Open;
         }
         if (resolved.Identity is not BoundTypeIdentity.Declared declared
             || analysis.VariantDomainOf(resolved, analysis.VariantInjectionScope()) is not { } variants)
             return MatchArmSubsumption.CoverageDomain.Open;
+        var key = $"{declared.ModuleName}.{declared.Name}<{string.Join(",", resolved.TypeArguments.Select(argument => argument.Type.Name))}>";
+        if (!stack.Add(key)) return MatchArmSubsumption.CoverageDomain.Open;
         var cases = new List<MatchArmSubsumption.CoverageCase>();
         foreach (var variant in variants.EffectiveVariants)
         {
             var fields = new List<MatchArmSubsumption.CoverageField>();
             foreach (var field in variants.PayloadOf(variant.Name) ?? [])
             {
-                var fieldType = analysis.BindTypeIn(field.Type, declared.ModuleName);
+                var fieldType = analysis.BindTypeIn(field.Type, declared.ModuleName) is { } bound
+                    ? analysis.Instantiated(bound, resolved)
+                    : null;
                 fields.Add(new MatchArmSubsumption.CoverageField(
                     field.Name,
                     fieldType is null
                         ? MatchArmSubsumption.CoverageDomain.Open
-                        : CoverageDomainOf(fieldType, analysis, depth + 1)));
+                        : CoverageDomainOf(fieldType, analysis, stack)));
             }
             cases.Add(new MatchArmSubsumption.CoverageCase(variant.Name, fields));
         }
+        stack.Remove(key);
         return new MatchArmSubsumption.CoverageDomain(MatchArmSubsumption.CoverageKind.Union, Cases: cases);
+    }
+
+    internal static MatchArmSubsumption.CoverageDomain? EmissionCoverageDomainOf(
+        BoundType type, ModuleAnalysis analysis)
+    {
+        if (analysis.ResolveBaseType(type)?.Base is not { } resolved
+            || resolved.Identity is not BoundTypeIdentity.BuiltIn { Name: var builtIn })
+            return null;
+        if (builtIn == "Boolean") return MatchArmSubsumption.CoverageDomain.Boolean;
+        if (builtIn == "Integer") return MatchArmSubsumption.CoverageDomain.Integer;
+        if (builtIn == "Decimal") return MatchArmSubsumption.CoverageDomain.Decimal;
+        if (builtIn == "Option" && resolved.TypeArguments.Count == 1
+            && EmissionCoverageDomainOf(resolved.TypeArguments[0], analysis) is { } payload)
+            return new MatchArmSubsumption.CoverageDomain(
+                MatchArmSubsumption.CoverageKind.Option, payload);
+        return null;
     }
 
     /// <summary>
@@ -3703,10 +3735,15 @@ public static class TransitionAnalyzer
             // A lowercase name at the top binds the whole value (#1241, D16).
             var pattern when Binding.ExpressionTypes.TopBinder(pattern) is { } binder =>
                 $"arm {closingIndex + 1} binds '{binder.Name}', which matches all values",
-            SomeExpr or NoneExpr => $"arms 1-{closingIndex + 1} already cover every Option value",
             var pattern when match.SubjectIsScalar
                              && ScalarMemberPatterns.MatchesEveryValue(Binding.ExpressionTypes.CaseOf(pattern)) =>
                 $"arm {closingIndex + 1} binds every field it reads, which matches all values",
+            _ when match.CoverageDomain is MatchArmSubsumption.CoverageDomain
+                { Kind: MatchArmSubsumption.CoverageKind.Integer } =>
+                $"arms 1-{closingIndex + 1} cover every value of 'Integer'",
+            _ when match.CoverageDomain is MatchArmSubsumption.CoverageDomain
+                { Kind: MatchArmSubsumption.CoverageKind.Decimal } =>
+                $"arms 1-{closingIndex + 1} cover every value of 'Decimal'",
             _ => $"arms 1-{closingIndex + 1} already cover both Boolean values (true and false)",
         };
 

@@ -226,8 +226,8 @@ public record MatchExpr(
     /// </summary>
     public bool SubjectIsScalar { get; init; }
 
-    /// <summary>The declared subject domain derived by the rewrite pass for
-    /// match-coverage consumers. Null means the pass could not determine it.</summary>
+    /// <summary>The host-exhaustible value domain recorded by the rewrite pass.
+    /// Null means the subject needs the emitted fallback.</summary>
     internal object? CoverageDomain { get; init; }
 
     /// <summary>
