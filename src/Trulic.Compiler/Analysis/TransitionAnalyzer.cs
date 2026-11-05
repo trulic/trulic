@@ -2467,12 +2467,6 @@ public static class TransitionAnalyzer
             var (terminal, siteClass) = ScalarTerminal(siteDomain);
             if (siteClass is null)
                 continue;
-            if (ComparisonPatterns.IsLeadingOperatorPattern(node)
-                && MatchPatternPolicy.MatchPatternPolicyFunctions.RemediesFor(siteClass)
-                    is not MatchPatternPolicy.LiteralRemedy.Variants.LiteralOrComparison)
-            {
-                continue;
-            }
 
             var fit = MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(
                 MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfLiteral(kind.ToString()), siteClass);

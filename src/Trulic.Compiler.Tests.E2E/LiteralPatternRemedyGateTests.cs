@@ -5,6 +5,7 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.MatchPatternPolicy;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.CodeGen.TypeMappingPolicy;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using TrulicDiagnostic = Trulic.Compiler.Diagnostics.Diagnostic;
@@ -143,8 +144,12 @@ public class LiteralPatternRemedyGateTests
                 AssertRemedy(subject, scalarClass, RemedyForm.Literal,
                     advice is LiteralRemedy.Variants.LiteralOnly
                         or LiteralRemedy.Variants.LiteralOrComparison);
-                AssertRemedy(subject, scalarClass, RemedyForm.Comparison,
-                    advice is LiteralRemedy.Variants.LiteralOrComparison);
+                var comparisonAdvised = advice is LiteralRemedy.Variants.LiteralOrComparison;
+                var hostAcceptsComparison = HostAcceptsComparison(
+                    subject, HostComparisonLiteral(scalarClass));
+                Assert.True(comparisonAdvised == hostAcceptsComparison,
+                    $"{subject} ({scalarClass}): RemediesFor disagrees with the emitted host type");
+                AssertRemedy(subject, scalarClass, RemedyForm.Comparison, comparisonAdvised);
             }
         }
     }
@@ -181,10 +186,10 @@ public class LiteralPatternRemedyGateTests
 
         foreach (var (name, subject) in builtIns)
         foreach (var position in Enum.GetValues<ComparisonPosition>())
-        foreach (var (pattern, literalClass) in new[]
+        foreach (var (pattern, hostLiteral) in new[]
                  {
-                     ("> 1", ScalarClass.Integral),
-                     ("> \"UTC\"", ScalarClass.Text),
+                     ("> 1", "1L"),
+                     ("> \"UTC\"", "\"UTC\""),
                  })
         {
             var cell = $"{name} as {subject}, {position}, {pattern}";
@@ -196,12 +201,10 @@ public class LiteralPatternRemedyGateTests
                 continue;
             }
 
-            var subjectClass = MatchPatternPolicyFunctions.ClassOfType(name);
-            var advised = MatchPatternPolicyFunctions.RemediesFor(subjectClass)
-                is LiteralRemedy.Variants.LiteralOrComparison;
-            var fits = MatchPatternPolicyFunctions.ClassifyLiteralPattern(
-                literalClass, subjectClass) is LiteralPatternFit.Variants.Compatible;
-            if (advised && fits)
+            var hostAcceptsComparison = MatchPatternPolicyFunctions.ClassOfType(name)
+                    is not ScalarClass.Variants.Unclassified
+                && HostAcceptsComparison(name, hostLiteral);
+            if (hostAcceptsComparison)
                 AssertCompiles(result, cell);
             else
                 AssertRefusedWith2101(result, cell);
@@ -337,6 +340,41 @@ public class LiteralPatternRemedyGateTests
                 $"Option<{subject}>", $"Some({pattern})")),
             _ => throw new ArgumentOutOfRangeException(nameof(position), position, null),
         };
+
+    private static bool HostAcceptsComparison(string subject, string literal)
+    {
+        var hostType = TypeMappingPolicyFunctions.CsType(subject);
+        var syntax = CSharpSyntaxTree.ParseText($$"""
+            using System;
+            using Trulic.Runtime;
+
+            public static class ComparisonProbe
+            {
+                public static void Measure()
+                {
+                    {{hostType}} value = default;
+                    _ = value is > {{literal}};
+                }
+            }
+            """.ReplaceLineEndings("\n"));
+        var compilation = CSharpCompilation.Create(
+            "LiteralRemedyHost_" + Guid.NewGuid().ToString("N"),
+            [syntax],
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        using var stream = new MemoryStream();
+        return compilation.Emit(stream).Success;
+    }
+
+    private static string HostComparisonLiteral(ScalarClass scalarClass) => scalarClass switch
+    {
+        ScalarClass.Variants.Bool => "true",
+        ScalarClass.Variants.Integral => "1L",
+        ScalarClass.Variants.Fractional => "1.0m",
+        ScalarClass.Variants.Text => "\"x\"",
+        ScalarClass.Variants.Opaque => "1L",
+        _ => throw new ArgumentOutOfRangeException(nameof(scalarClass), scalarClass, null),
+    };
 
     private static string Program(string subject, string pattern, string declaration = "") => $$"""
         module Test.LiteralRemedy
