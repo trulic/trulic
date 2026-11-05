@@ -1,0 +1,13 @@
+{
+  "readers": "Tracked literal-path search finds historical ledger/finding references only; no executable reader depends on either raw path. Original ledgers stay historical.",
+  "updates": [
+    {
+      "path": "artifacts/ship-plan-1273/caller-provenance/validation.md",
+      "changes": [
+        "Native count pointer links native-counts.json.gz.hex",
+        "CLI run row links cli-final2.trx.gz.hex",
+        "Decode instructions and exact routing receipt link"
+      ]
+    }
+  ]
+}

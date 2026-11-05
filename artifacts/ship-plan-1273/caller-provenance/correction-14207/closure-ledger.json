@@ -1,0 +1,247 @@
+{
+  "base": "18b1a3d86f8ee7b1aa11ab958612375ea62235ab",
+  "completePathPopulation": 4302,
+  "changes": [
+    {
+      "path": "artifacts/ship-plan-1273/caller-provenance/cli-final2.trx",
+      "before": "100644 blob eac2bc7a3af7cd2fe5fb327b7406013265f04a07",
+      "after": null
+    },
+    {
+      "path": "artifacts/ship-plan-1273/caller-provenance/cli-final2.trx.gz.hex",
+      "before": null,
+      "after": "100644 blob 4828264ec5c7c2b78de6f46ddb1e15196942b4a0"
+    },
+    {
+      "path": "artifacts/ship-plan-1273/caller-provenance/correction-14207/archive-manifest.json",
+      "before": null,
+      "after": "100644 blob eb439b168d4e0498b491250518971cae79cc54b9"
+    },
+    {
+      "path": "artifacts/ship-plan-1273/caller-provenance/correction-14207/archive.py.gz.hex",
+      "before": null,
+      "after": "100644 blob d24b421a3f1a731b549afa6d1fba4434420b4776"
+    },
+    {
+      "path": "artifacts/ship-plan-1273/caller-provenance/correction-14207/audit-native.py.gz.hex",
+      "before": null,
+      "after": "100644 blob 039752819472ec8507af68a2ca8729c6baec4aca"
+    },
+    {
+      "path": "artifacts/ship-plan-1273/caller-provenance/correction-14207/build.exit.gz.hex",
+      "before": null,
+      "after": "100644 blob 53f047e3df4ea4b4e044141b7f11475de5ba51f6"
+    },
+    {
+      "path": "artifacts/ship-plan-1273/caller-provenance/correction-14207/build.log.gz.hex",
+      "before": null,
+      "after": "100644 blob 2da548bf14a47289889fed03708950a4e9d3fcab"
+    },
+    {
+      "path": "artifacts/ship-plan-1273/caller-provenance/correction-14207/cli-discovery.exit.gz.hex",
+      "before": null,
+      "after": "100644 blob 53f047e3df4ea4b4e044141b7f11475de5ba51f6"
+    },
+    {
+      "path": "artifacts/ship-plan-1273/caller-provenance/correction-14207/cli-discovery.log.gz.hex",
+      "before": null,
+      "after": "100644 blob ee937efba2a045bc3169d1a2504f8619b31a0f73"
+    },
+    {
+      "path": "artifacts/ship-plan-1273/caller-provenance/correction-14207/cli.exit.gz.hex",
+      "before": null,
+      "after": "100644 blob 53f047e3df4ea4b4e044141b7f11475de5ba51f6"
+    },
+    {
+      "path": "artifacts/ship-plan-1273/caller-provenance/correction-14207/cli.log.gz.hex",
+      "before": null,
+      "after": "100644 blob 3d275e402d30aff2f0ef070eee4960dc425334aa"
+    },
+    {
+      "path": "artifacts/ship-plan-1273/caller-provenance/correction-14207/cli.trx.gz.hex",
+      "before": null,
+      "after": "100644 blob fb21c91b83f2cc45f06fa577d41ae2a8ee4aebe6"
+    },
+    {
+      "path": "artifacts/ship-plan-1273/caller-provenance/correction-14207/closure-counts.json",
+      "before": null,
+      "after": "100644 blob f7350df4c1eb5debe0ca6a4aa25f3529b0d2326c"
+    },
+    {
+      "path": "artifacts/ship-plan-1273/caller-provenance/correction-14207/closure.exit.gz.hex",
+      "before": null,
+      "after": "100644 blob 53f047e3df4ea4b4e044141b7f11475de5ba51f6"
+    },
+    {
+      "path": "artifacts/ship-plan-1273/caller-provenance/correction-14207/closure.log.gz.hex",
+      "before": null,
+      "after": "100644 blob 219a149bdb8b99a99e1c19d2d1ca99c4e45c52a1"
+    },
+    {
+      "path": "artifacts/ship-plan-1273/caller-provenance/correction-14207/closure.ps1.gz.hex",
+      "before": null,
+      "after": "100644 blob 32e967335550660640572cc19178034c9ce1223d"
+    },
+    {
+      "path": "artifacts/ship-plan-1273/caller-provenance/correction-14207/closure.trx.gz.hex",
+      "before": null,
+      "after": "100644 blob 621d63fac90be4fa38d5f9137691da40007acd9b"
+    },
+    {
+      "path": "artifacts/ship-plan-1273/caller-provenance/correction-14207/commands.jsonl.gz.hex",
+      "before": null,
+      "after": "100644 blob 16818518c218254e3033b89a5ded523a54b95b12"
+    },
+    {
+      "path": "artifacts/ship-plan-1273/caller-provenance/correction-14207/correction.patch.gz.hex",
+      "before": null,
+      "after": "100644 blob 12854041585d921c854739187b61c89578b27f84"
+    },
+    {
+      "path": "artifacts/ship-plan-1273/caller-provenance/correction-14207/dispositions.md",
+      "before": null,
+      "after": "100644 blob efa33ae8c3f0d81a563e775748b41e9bd256c73a"
+    },
+    {
+      "path": "artifacts/ship-plan-1273/caller-provenance/correction-14207/focused.ps1.gz.hex",
+      "before": null,
+      "after": "100644 blob 023742a3dc39c9a42a2ec8003eb595996486b521"
+    },
+    {
+      "path": "artifacts/ship-plan-1273/caller-provenance/correction-14207/historical-routing.json",
+      "before": null,
+      "after": "100644 blob ce437d865710087374de6569384b01464b3637a6"
+    },
+    {
+      "path": "artifacts/ship-plan-1273/caller-provenance/correction-14207/integration-audit.md",
+      "before": null,
+      "after": "100644 blob ae3d546ba50f46d1a171484cb2efddfd915a6617"
+    },
+    {
+      "path": "artifacts/ship-plan-1273/caller-provenance/correction-14207/native-counts.json",
+      "before": null,
+      "after": "100644 blob eb8f19aab5a90a1243e568334e2599ff3d01229f"
+    },
+    {
+      "path": "artifacts/ship-plan-1273/caller-provenance/correction-14207/output-discovery.exit.gz.hex",
+      "before": null,
+      "after": "100644 blob 53f047e3df4ea4b4e044141b7f11475de5ba51f6"
+    },
+    {
+      "path": "artifacts/ship-plan-1273/caller-provenance/correction-14207/output-discovery.log.gz.hex",
+      "before": null,
+      "after": "100644 blob 58965de8d619aa3ca316d44337a11e60166da288"
+    },
+    {
+      "path": "artifacts/ship-plan-1273/caller-provenance/correction-14207/output.exit.gz.hex",
+      "before": null,
+      "after": "100644 blob 53f047e3df4ea4b4e044141b7f11475de5ba51f6"
+    },
+    {
+      "path": "artifacts/ship-plan-1273/caller-provenance/correction-14207/output.log.gz.hex",
+      "before": null,
+      "after": "100644 blob 2e1131e483e7868c4749796e39b7c068df482c02"
+    },
+    {
+      "path": "artifacts/ship-plan-1273/caller-provenance/correction-14207/output.trx.gz.hex",
+      "before": null,
+      "after": "100644 blob 247dcc285b3c074acb1e0a6dfe3305190079ba43"
+    },
+    {
+      "path": "artifacts/ship-plan-1273/caller-provenance/correction-14207/parent-authorization.json",
+      "before": null,
+      "after": "100644 blob 6b818dab1e7c00e3c324089fe78675d50e962fc0"
+    },
+    {
+      "path": "artifacts/ship-plan-1273/caller-provenance/correction-14207/parent-authorization.md.gz.hex",
+      "before": null,
+      "after": "100644 blob 4f0e53eadfa8de07fe70bfa800f44181489aaaed"
+    },
+    {
+      "path": "artifacts/ship-plan-1273/caller-provenance/correction-14207/pointer-updates.json",
+      "before": null,
+      "after": "100644 blob e076109196967e7fed2b118464a2c2f0dfe706c4"
+    },
+    {
+      "path": "artifacts/ship-plan-1273/caller-provenance/correction-14207/source-binding.json",
+      "before": null,
+      "after": "100644 blob 96c777231dd3fd048314c727c125a3bde2ed72b0"
+    },
+    {
+      "path": "artifacts/ship-plan-1273/caller-provenance/correction-14207/source-impact.json",
+      "before": null,
+      "after": "100644 blob 979239550a8cb923ca6dd40c25715b87334630d6"
+    },
+    {
+      "path": "artifacts/ship-plan-1273/caller-provenance/correction-14207/state.md",
+      "before": null,
+      "after": "100644 blob 786458399b2fde8d949f1a02af22b2a0e227532d"
+    },
+    {
+      "path": "artifacts/ship-plan-1273/caller-provenance/correction-14207/ste-body.md",
+      "before": null,
+      "after": "100644 blob fa6e60d0b07c4cbcd0189c02938ccb2f1827ea96"
+    },
+    {
+      "path": "artifacts/ship-plan-1273/caller-provenance/correction-14207/validation.md",
+      "before": null,
+      "after": "100644 blob 0e7dc79e3f166fb6502e813fc4a9d2cb58220c32"
+    },
+    {
+      "path": "artifacts/ship-plan-1273/caller-provenance/correction-14207/verification-discovery.exit.gz.hex",
+      "before": null,
+      "after": "100644 blob 53f047e3df4ea4b4e044141b7f11475de5ba51f6"
+    },
+    {
+      "path": "artifacts/ship-plan-1273/caller-provenance/correction-14207/verification-discovery.log.gz.hex",
+      "before": null,
+      "after": "100644 blob 35527ee35edf803f4d947ecc46041535cd22a608"
+    },
+    {
+      "path": "artifacts/ship-plan-1273/caller-provenance/correction-14207/verification.exit.gz.hex",
+      "before": null,
+      "after": "100644 blob 53f047e3df4ea4b4e044141b7f11475de5ba51f6"
+    },
+    {
+      "path": "artifacts/ship-plan-1273/caller-provenance/correction-14207/verification.log.gz.hex",
+      "before": null,
+      "after": "100644 blob d9a3b1f5d8dbe17927b94b681bc920ab6eb5dc38"
+    },
+    {
+      "path": "artifacts/ship-plan-1273/caller-provenance/correction-14207/verification.trx.gz.hex",
+      "before": null,
+      "after": "100644 blob 036d9f5be51eaabbae8267efd87ebe82ee02c781"
+    },
+    {
+      "path": "artifacts/ship-plan-1273/caller-provenance/native-counts.json",
+      "before": "100644 blob de33d82bccc70c464e44baf67f8617166d3abb98",
+      "after": null
+    },
+    {
+      "path": "artifacts/ship-plan-1273/caller-provenance/native-counts.json.gz.hex",
+      "before": null,
+      "after": "100644 blob 7e7515190779e1c1b7cb4ac02ee5777514a94df4"
+    },
+    {
+      "path": "artifacts/ship-plan-1273/caller-provenance/state.md",
+      "before": "100644 blob ab39e35ab72a5b0eea69bd6ca895a7ec6c7c88fb",
+      "after": "100644 blob 19edf6a10ac7c765db9400c508a4f4dba86b6a7f"
+    },
+    {
+      "path": "artifacts/ship-plan-1273/caller-provenance/validation.md",
+      "before": "100644 blob 41bf6d8b66a668a9e82f33bba02b6c804af6d5a9",
+      "after": "100644 blob c307e6c6bd623a3e4cdb75523ae10251647247cc"
+    },
+    {
+      "path": "docs/testing/harness-altitude-audit.md",
+      "before": "100644 blob 9f056e13714591828a4be9d488739aeb187d9455",
+      "after": "100644 blob c6c3a59d1527c64c90ffe8e00d923728ba87219e"
+    },
+    {
+      "path": "src/Trulic.Verification.Tests/Coverage/TrulicCoverageTests.cs",
+      "before": "100644 blob a9af815a4ff3f1e62ad02fbe968b71a3c42af16c",
+      "after": "100644 blob ffb151a38b1607b7b74466163241e9547a579f45"
+    }
+  ],
+  "self": "This closure ledger is itself one additional new correction evidence path"
+}
