@@ -326,8 +326,8 @@ public class LoweredRootReferenceSilenceTests
         }
         """;
 
-    /// <summary>A claim row: its names come from the <c>forall</c> bindings and,
-    /// for a proof, the enclosing parameters. No emitter lowers a claim, so the
+    /// <summary>A claim row: its names come from the <c>forall</c> bindings.
+    /// No emitter lowers a claim, so the
     /// bare-name walk must stay off it — the scope here is the solver's, not the
     /// host compiler's.</summary>
     private const string ClaimRows = """

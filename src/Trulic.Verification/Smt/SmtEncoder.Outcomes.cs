@@ -109,9 +109,8 @@ internal sealed partial class SmtEncoder
                     ?? throw new EncoderUnknownException($"binding `{binding.Name}` has no resolvable type");
                 inputs.Add((binding.Name, type));
             }
-            foreach (var param in Function.Params)
-                if (!inputs.Any(i => i.Name == param.Name))
-                    inputs.Add((param.Name, param.Type));
+            if (claim is null)
+                inputs.AddRange(Function.Params.Select(param => (param.Name, param.Type)));
             foreach (var (name, type) in inputs)
             {
                 var z3Const = _ctx.MkConst(_ctx.MkSymbol(name), SortForType(type));

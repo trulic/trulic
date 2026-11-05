@@ -5,6 +5,7 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Formatting;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Cli.Commands;
 
@@ -16,7 +17,8 @@ namespace Trulic.Cli.Commands;
 /// migrations, the retired-<c>projection</c> merge (#744), the
 /// <c>DateTime</c> → <c>LocalDateTime</c> rename (TRULIC2159, ADR-0038) and
 /// the value-name rename (TRULIC2165, #1241) and the removal of a dead outcome
-/// (TRULIC3022, #1276) — and then reprints each file in Trulic's canonical format
+/// (TRULIC3022, #1276), and adds omitted claim bindings (TRULIC2184, #1310) -
+/// and then reprints each file in Trulic's canonical format
 /// (#217). Advisory-only suggestions are left for the author. In place by
 /// default; <c>--check</c> lists what would change, writes nothing, and fails
 /// when anything would. The suggested verify rows (TRULIC3005, #1276 Q2) are
@@ -112,6 +114,25 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
                 namespaceStripped + result.Applied + grammar.Applied));
             systemSources.Add(grammar.Output);
             systemPaths.Add(filePath);
+        }
+
+        // A claim predicate can name a field of an imported return type. Plan
+        // omitted bindings only after every grammar rewrite has supplied the
+        // full system that resolves that subject.
+        var bindingModules = systemSources.Select(TrulicParser.Parse).ToList();
+        for (var i = 0; i < pending.Count; i++)
+        {
+            var (filePath, fileName, original, input, fixes) = pending[i];
+            var forallBindings = ForallBindingRewriter.Rewrite(input, bindingModules);
+            if (forallBindings.Output is null)
+            {
+                AnsiConsole.MarkupLine($"  [red]✗[/] {Markup.Escape(fileName)} (cannot parse)");
+                DiagnosticOutput.WriteParseDiagnostics(forallBindings.Diagnostics, input, fileName);
+                return 1;
+            }
+            pending[i] = (filePath, fileName, original, forallBindings.Output,
+                fixes + forallBindings.Applied);
+            systemSources[systemPaths.IndexOf(filePath)] = forallBindings.Output;
         }
 
         // Phase 1b, over the system: the retired `projection` (#744), merged

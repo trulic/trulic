@@ -314,11 +314,10 @@ public class RefactoringEdgeCaseTests
     }
 
     [Fact]
-    public void Walker_ConjectureRowOverAnUnquantifiedParameter_BindsTheDeclaredUnion()
+    public void Walker_ClaimRowOverAListedParameter_BindsTheDeclaredUnion()
     {
-        // The pattern rules read a conjecture row in its bindings' scope alone,
-        // so the binder does not type `s` here. The parameter's declared union
-        // still answers, and a rename of `Signal.Ready` must reach the row.
+        // The untyped binding inherits the parameter's declared union, so a
+        // rename of `Signal.Ready` must reach the row.
         var workspace = Workspace(("file:///a.trulic", """
             module Edge.Claim
             union Signal {
@@ -332,7 +331,7 @@ public class RefactoringEdgeCaseTests
               verify "idle" {
                 (Signal.Idle, 1) == 0
               }
-              verify "rate is at or above zero" forall (n) where n >= 0 && n <= 8 {
+              verify "rate is at or above zero" forall (s, n) where n >= 0 && n <= 8 {
                 (Signal.Idle, n) >= match s {
                   Ready(a) => a
                   _ => 0

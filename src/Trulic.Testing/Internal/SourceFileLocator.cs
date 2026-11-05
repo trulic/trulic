@@ -47,14 +47,13 @@ internal static class SourceFileLocator
     }
 
     /// <summary>
-    /// Reject invalid characters before a UNC path can start network access.
+    /// Reject remote paths and invalid local paths before any filesystem probe.
     /// A manifest can carry paths from another platform.
     /// </summary>
     private static bool Exists(string path, Func<string, bool> fileExists)
     {
-        var namespaceLength = OperatingSystem.IsWindows()
-            && (path.StartsWith(@"\\?\", StringComparison.Ordinal)
-                || path.StartsWith(@"\\.\", StringComparison.Ordinal)) ? 4 : 0;
+        if (IsRemote(path)) return false;
+        var namespaceLength = OperatingSystem.IsWindows() ? DevicePrefixLength(path) : 0;
         if (path.AsSpan(namespaceLength).IndexOfAny(InvalidCharacters) >= 0) return false;
         if (OperatingSystem.IsWindows())
         {
@@ -76,4 +75,33 @@ internal static class SourceFileLocator
             return false;
         }
     }
+    /// <summary>
+    /// A UNC path names another machine, and <c>File.Exists</c> on it waits on
+    /// the network. A device path is local only when it names a drive or a
+    /// volume and has no <c>.</c> or <c>..</c> segment: Windows normalizes
+    /// <c>\\.\C:\..\UNC\</c> into a share. The rule reads the text alone on
+    /// every platform, because the manifest comes from another machine.
+    /// <c>SourceFileLocatorTests</c> records the probes for each spelling.
+    /// </summary>
+    private static bool IsRemote(string path)
+    {
+        var prefixLength = DevicePrefixLength(path);
+        if (prefixLength == 0)
+            return path.Length >= 2 && IsSeparator(path[0]) && IsSeparator(path[1]);
+
+        var volume = path.AsSpan(prefixLength);
+        foreach (var segment in volume.SplitAny(Separators))
+        {
+            if (volume[segment] is "." or "..") return true;
+        }
+        var drive = volume.Length >= 2 && char.IsAsciiLetter(volume[0]) && volume[1] == ':';
+        return !drive && !volume.StartsWith("Volume{", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static int DevicePrefixLength(string path) =>
+        path.StartsWith(@"\??\", StringComparison.Ordinal)
+        || (path.Length >= 4 && IsSeparator(path[0]) && IsSeparator(path[1])
+            && path[2] is '.' or '?' && IsSeparator(path[3])) ? 4 : 0;
+
+    private static bool IsSeparator(char c) => c is '/' or '\\';
 }

@@ -1,3 +1,4 @@
+using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 
@@ -5,7 +6,7 @@ namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
 /// Golden tests over the <c>samples/bad/</c> corpus (#263): every deliberately
-/// broken <c>.trulic</c> file must produce at least one error diagnostic, and
+/// broken <c>.trulic</c> file must produce a parse or analysis error, and
 /// its full rendered diagnostic output is locked by a snapshot under
 /// <c>samples/bad/expected/</c>.
 /// <para>
@@ -51,11 +52,9 @@ public class BadSamplesDiagnosticTests
     public void BadSample_ProducesErrorDiagnostics(string name)
     {
         var source = ReadSample(name);
-        var (module, diagnostics) = TrulicParser.TryParse(source);
+        var diagnostics = Diagnostics(source);
 
-        // TryParse contract: any error diagnostic means a null module.
-        Assert.Null(module);
-        Assert.NotEmpty(diagnostics);
+        Assert.Contains(diagnostics, diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
     }
 
     [Theory]
@@ -63,7 +62,7 @@ public class BadSamplesDiagnosticTests
     public void BadSample_DiagnosticLocations_ArePopulated(string name)
     {
         var source = ReadSample(name);
-        var (_, diagnostics) = TrulicParser.TryParse(source);
+        var diagnostics = Diagnostics(source);
 
         foreach (var diag in diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error))
         {
@@ -79,7 +78,7 @@ public class BadSamplesDiagnosticTests
     public void BadSample_RenderedDiagnostics_MatchSnapshot(string name)
     {
         var source = ReadSample(name);
-        var (_, diagnostics) = TrulicParser.TryParse(source);
+        var diagnostics = Diagnostics(source);
         Assert.NotEmpty(diagnostics);
 
         var rendered = DiagnosticRenderer.RenderAll(
@@ -111,4 +110,12 @@ public class BadSamplesDiagnosticTests
 
     private static string ReadSample(string name) =>
         File.ReadAllText(Path.Combine(BadSamplesDir, name + ".trulic"));
+
+    private static IReadOnlyList<Diagnostic> Diagnostics(string source)
+    {
+        var (module, parseDiagnostics) = TrulicParser.TryParse(source);
+        return module is null
+            ? parseDiagnostics
+            : SemanticAnalyzer.Analyze([module]).Diagnostics;
+    }
 }

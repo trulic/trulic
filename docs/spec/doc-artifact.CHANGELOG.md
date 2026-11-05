@@ -21,6 +21,12 @@ When the shape changes:
 
 ## 0.30 — 2026-11
 
+Forall claim scope (#1310).
+
+- Schema descriptions now state that `forallClaims[].bindings` is the claim's
+  complete scope (#1310). A binding can take its type from its uses, so an
+  omitted `type` does not always mean that it inherited a parameter type.
+
 The `private` modifier (#1247).
 
 - Every function, type alias, trait, union, enum, error, shape and entity

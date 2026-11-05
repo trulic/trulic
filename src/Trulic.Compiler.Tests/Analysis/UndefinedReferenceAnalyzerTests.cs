@@ -184,14 +184,13 @@ public class UndefinedReferenceAnalyzerTests
     }
 
     /// <summary>
-    /// A claim's scope is the function's parameters, then its bindings (#922):
-    /// a parameter named <c>Integer</c> is in scope whether the quantifier
-    /// binds it or not, so <c>Integer()</c> calls it either way.
+    /// A claim's scope contains only its bindings. An omitted parameter named
+    /// <c>Integer</c> does not hide the built-in type constructor.
     /// </summary>
     [Theory]
-    [InlineData("forall (n)", 0)]
+    [InlineData("forall (n)", 1)]
     [InlineData("forall (n, Integer)", 0)]
-    public void BareBuiltInCalls_ClaimsPreserveTheParameterScope(
+    public void BareBuiltInCalls_ClaimsUseOnlyTheirBindings(
         string bindings,
         int expectedErrors)
     {
@@ -208,6 +207,235 @@ public class UndefinedReferenceAnalyzerTests
             .ToList();
 
         Assert.Equal(expectedErrors, errors.Count);
+    }
+
+    [Theory]
+    [InlineData("where omitted > 0 { (listed) == listed }")]
+    [InlineData("{ (listed) == omitted }")]
+    public void FunctionClaim_OmittedParameter_IsTRULIC2184(string claimTail)
+    {
+        var source = $$"""
+            module Test.Undef
+            pure Use(omitted: Integer, listed: Integer): Integer
+              verify "scope" forall (listed) {{claimTail}}
+            { return listed; }
+            """;
+        var errors = Analyze(source);
+
+        var error = Assert.Single(errors, d => d.Code == "TRULIC2184");
+        Assert.Equal(DiagnosticSeverity.Error, error.Severity);
+        Assert.Contains("omitted", error.Message, StringComparison.Ordinal);
+        var offset = source.IndexOf("omitted", source.IndexOf("forall", StringComparison.Ordinal), StringComparison.Ordinal);
+        var before = source[..offset];
+        Assert.Equal((before.Count(c => c == '\n') + 1, offset - before.LastIndexOf('\n')),
+            (error.Location.Line, error.Location.Column));
+    }
+
+    [Fact]
+    public void FunctionClaim_BareUnknownName_IsUndefinedSymbol()
+    {
+        var source = """
+            module Test.Undef
+            pure Use(listed: Integer): Integer
+              verify "scope" forall (listed) { (listed) == typo }
+            { return listed; }
+            """;
+        var errors = Analyze(source);
+
+        var error = Assert.Single(errors, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+        Assert.Contains("typo", error.Message, StringComparison.Ordinal);
+        var offset = source.IndexOf("typo", StringComparison.Ordinal);
+        var before = source[..offset];
+        Assert.Equal((before.Count(c => c == '\n') + 1, offset - before.LastIndexOf('\n')),
+            (error.Location.Line, error.Location.Column));
+    }
+
+    [Fact]
+    public void FunctionClaim_InnerBindersDoNotReadSameNamedParameter()
+    {
+        var errors = Analyze("""
+            module Test.Undef
+            union Choice { Value(Number: Integer) }
+            shape Holder { V: Integer }
+            pure Use(k: Integer, xs: List<Integer>, c: Choice): Integer
+              verify "lambda" forall (xs) { (xs.map(k => k * 0), 0) == 0 }
+              verify "match" forall (c) { (c) == match c {
+                Value(k) => k
+                _ => 0
+              } }
+            { return k; }
+            pure Keep(V: Integer, h: Holder): Holder
+              verify "field" forall (h) { (h) is { V: 0 } }
+            { return h; }
+            """);
+
+        Assert.DoesNotContain(errors, d => d.Code == "TRULIC2184");
+    }
+
+    [Theory]
+    [InlineData("(h) is { V >= 0 }")]
+    [InlineData("(h) is { V: > 0 }")]
+    [InlineData("(h) is { V: 0 }")]
+    [InlineData("(h) is { Amount: == amount }")]
+    public void FunctionClaim_PredicateFieldsAreNotParameterReads(string row)
+    {
+        var diagnostics = Analyze($$"""
+            module Test.PredicateScope
+            shape Holder {
+              V: Integer
+              Amount: Integer
+            }
+            pure Keep(V: Integer, Amount: Integer, amount: Integer, h: Holder): Holder
+              verify "field" forall (h, amount) { {{row}} }
+            { return h; }
+            """);
+
+        Assert.DoesNotContain(diagnostics,
+            d => d.Code is DiagnosticCodes.ForallParameterNotBound or DiagnosticCodes.UndefinedSymbol);
+    }
+
+    [Theory]
+    [InlineData("forall (h, amount)", 0)]
+    [InlineData("forall (h)", 1)]
+    public void FunctionClaim_TagArgumentsUseTheClaimScope(string bindings, int expected)
+    {
+        var diagnostics = Analyze($$"""
+            module Test.TagScope
+            tag Flag { V: Integer }
+            shape Holder { V: Integer }
+            pure Keep(amount: Integer, h: Holder): Holder
+              verify "tag" {{bindings}} { (h) is h tagged [@Flag(V: amount)] }
+            { return h; }
+            """);
+
+        Assert.Equal(expected, diagnostics.Count(d => d.Code == DiagnosticCodes.ForallParameterNotBound));
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+    }
+
+    [Fact]
+    public void OmittedQualifiedHead_DoesNotAlsoReportUnknownMember()
+    {
+        var source = """
+            module Test.Cascade
+            shape Holder { V: Integer }
+            pure Keep(omitted: Holder, listed: Holder): Holder
+              verify "scope" forall (listed) { (listed) == omitted.V }
+            { return listed; }
+            """;
+        var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics;
+
+        Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.ForallParameterNotBound);
+        Assert.DoesNotContain(diagnostics, d => d.Code == "TRULIC2123");
+    }
+
+    [Theory]
+    [InlineData("{ (listed) == Omitted.V }", false)]
+    [InlineData("where Omitted.V == listed { (listed) == listed }", true)]
+    public void FunctionClaim_PascalCaseOmittedParameterUsesAQualifiedIdentifier(
+        string claim, bool inWhere)
+    {
+        var source = $$"""
+            module Test.QualifiedRead
+            shape Holder { V: Integer }
+            pure Keep(Omitted: Holder, listed: Holder): Holder
+              verify "scope" forall (listed) {{claim}}
+            { return listed; }
+            """;
+        var module = TrulicParser.Parse(source);
+        var block = module.Declarations.OfType<FunctionDecl>().Single().ForallBlocks.Single();
+        var expression = inWhere
+            ? Assert.IsType<BinaryExpr>(block.Where).Left
+            : block.Assertions.Single().Expected.EqualityValue;
+        var qualified = Assert.IsType<QualifiedIdentifierExpr>(expression);
+        Assert.Equal(["Omitted", "V"], qualified.Parts);
+
+        var diagnostics = SemanticAnalyzer.Analyze([module]).Diagnostics;
+        var diagnostic = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.ForallParameterNotBound);
+        var offset = source.IndexOf("Omitted.V", source.IndexOf("forall", StringComparison.Ordinal), StringComparison.Ordinal);
+        var before = source[..offset];
+        Assert.Equal((before.Count(c => c == '\n') + 1, offset - before.LastIndexOf('\n')),
+            (diagnostic.Location.Line, diagnostic.Location.Column));
+    }
+
+    public static TheoryData<string, string> ForallReadCells()
+    {
+        var reads = new[] { "omitted", "omitted.V", "omitted(listed)" };
+        var positions = new[]
+        {
+            "{ (__READ__) == listed }",
+            "{ (listed) == __READ__ }",
+            "where __READ__ == listed { (listed) == listed }",
+            "{ (listed) is { V: __READ__ } }",
+            "{ (listed) is { V == __READ__ } }",
+            "{ (listed) == listed emits [Evt.Done(__READ__)] }",
+            "{ (listed) is listed tagged [@Flag(V: __READ__)] }",
+        };
+        var data = new TheoryData<string, string>();
+        foreach (var read in reads)
+        foreach (var position in positions)
+            data.Add(read, position.Replace("__READ__", read, StringComparison.Ordinal));
+        return data;
+    }
+
+    [Fact]
+    public void ForallReadGrid_HasEverySelectedCell() => Assert.Equal(21, ForallReadCells().Count);
+
+    [Theory]
+    [MemberData(nameof(ForallReadCells))]
+    public void FunctionClaim_OmittedParameterReadSites_ReportExactlyOneDiagnostic(string read, string claim)
+    {
+        var source = $$"""
+            module Test.ReadGrid
+            tag Flag { V: Integer }
+            union Evt { Done(V: Integer) }
+            shape Holder { V: Integer }
+            pure Keep(omitted: Holder, listed: Holder): Holder
+              verify "scope" forall (listed) {{claim}}
+            { return listed; }
+            """;
+
+        var diagnostic = Assert.Single(Analyze(source), d => d.Code == DiagnosticCodes.ForallParameterNotBound);
+        var offset = source.IndexOf(read, source.IndexOf("forall", StringComparison.Ordinal), StringComparison.Ordinal);
+        var before = source[..offset];
+        Assert.Equal((before.Count(c => c == '\n') + 1, offset - before.LastIndexOf('\n')),
+            (diagnostic.Location.Line, diagnostic.Location.Column));
+    }
+
+    [Theory]
+    [InlineData("{ (omitted: 0, listed: listed, values: Map<Integer, Integer> { omitted: listed }) == true }")]
+    [InlineData("where Map<Integer, Integer> { omitted: listed }.Length > 0 { (omitted: 0, listed: listed, values: values) == true }")]
+    public void FunctionClaim_MapEntryKeyReadsAnOmittedParameter(string claim)
+    {
+        var diagnostics = Analyze($$"""
+            module Test.MapKey
+            pure Use(omitted: Integer, listed: Integer, values: Map<Integer, Integer>): Boolean
+              verify "scope" forall (listed, values) {{claim}}
+            { return true; }
+            """);
+
+        Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.ForallParameterNotBound);
+    }
+
+    [Theory]
+    [InlineData("forall (k)")]
+    [InlineData("forall (k: Decimal)")]
+    public void FunctionClaim_ListedParameterIsInScope(string bindings)
+    {
+        var errors = Analyze($$"""
+            module Test.Undef
+            pure Use(k: Integer): Integer
+              verify "scope" {{bindings}} { (k) == k }
+            { return k; }
+            """);
+
+        Assert.DoesNotContain(errors, d => d.Code is "TRULIC2184" or DiagnosticCodes.UndefinedSymbol);
+    }
+
+    [Fact]
+    public void ForallParameterNotBound_IsANonOverridableBand2Error()
+    {
+        Assert.False(Trulic.Compiler.Config.ConfigSeverityPolicy
+            .ConfigSeverityPolicyFunctions.IsOverridable(2, DiagnosticCodes.ForallParameterNotBound));
     }
 
     [Fact]

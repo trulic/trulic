@@ -661,17 +661,8 @@ public class NumericNarrowingAnalyzerTests
     }
 
     /// <summary>
-    /// How a name a claim row USES got into the claim's scope.
-    /// <para>
-    /// All three spellings describe one program:
-    /// <c>SmtEncoder.DischargeInternal</c> binds the quantifier first and then
-    /// introduces every parameter the bindings did not claim, and an untyped
-    /// binding takes its same-named parameter's type
-    /// (<c>ForallBindingTypes</c>). The sampler draws the same
-    /// names (<c>ConjectureSampler.DrawnBindings</c>, #922). So a cell that
-    /// behaves differently across this axis makes analysis depend on
-    /// how the author wrote the quantifier rather than on what is claimed.
-    /// </para>
+    /// Whether a listed binding writes its type or inherits it from a parameter
+    /// through <c>ForallBindingTypes</c>.
     /// </summary>
     public enum BindingAnnotation
     {
@@ -681,10 +672,6 @@ public class NumericNarrowingAnalyzerTests
         /// <summary><c>forall (n, s)</c>, each inheriting its parameter's
         /// type.</summary>
         Inherited,
-
-        /// <summary><c>forall (n)</c> — the row still references <c>s</c>, which
-        /// the claim never quantified.</summary>
-        Unquantified,
     }
 
     /// <summary>The full cross product, derived from the two enums rather than
@@ -725,17 +712,13 @@ public class NumericNarrowingAnalyzerTests
         // A pattern position holds a LITERAL, not the binding, so its value does
         // not vary with the surface.
         var pat = narrowing ? "4 / 1" : "4";
-        var bind = annotation switch
-        {
-            BindingAnnotation.Spelled => "n: Integer, s: Signal",
-            BindingAnnotation.Inherited => "n, s",
-            _ => "n",
-        };
+        var bind = annotation == BindingAnnotation.Spelled
+            ? "n: Integer, s: Signal"
+            : "n, s";
 
         // The pattern's subject is where the claim's scope is load-bearing: a
         // `verify` row carries no scope, so its subject must type itself, while
-        // a claim row names `s` and the scope answers for it — whether `s` was
-        // quantified or only inherited from the enclosing signature.
+        // a claim row names `s` and the scope answers for it.
         var subject = surface == RowSurface.VerifyRow ? "Signal.Ready(4)" : "s";
 
         // The implicit input tuple is a call of the enclosing function, so it
@@ -850,8 +833,7 @@ public class NumericNarrowingAnalyzerTests
     }
 
     /// <summary>
-    /// Seeding the claim's scope from the enclosing parameters must not let a
-    /// parameter answer for a name the quantifier rebound. The two unions differ
+    /// A listed binding takes its own declared type. The two unions differ
     /// only in their payload type, so the position is legal under the binding's
     /// union and a narrowing under the parameter's — the assertion is which
     /// declaration typed it, not whether anything fired.
