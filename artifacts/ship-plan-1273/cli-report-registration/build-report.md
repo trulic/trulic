@@ -1,9 +1,11 @@
 # Build report
 
-BLOCKED on a demonstrated Spectre0.55.0 strict fallback defect. Public-seams-checkpoint.md records the exact public seams considered and why the examined shapes cannot satisfy the complete contract under the current exclusions.
+The0.55owner prototype satisfies the demonstrated contract; permanent dependency adoption remains held for coordinator decision.
 
-Root-default invocation avoids lost help and passes690help-boundary cases. But both ordinary leaf and root-default public apps execute a no-op command when a required value is missing: the library supplies its inserted marker. The decisive three-row control has1pass/2fail, complete native exit1. A real compile missing-report control independently refuses the fabricated value instead of the original missing value.
+- Exact patch: dependency/owner055.patch,2files,39added/75removed lines. Actual default selection replaces synthetic insertion and preserves ancestor help/branch arguments.
+- Stable0.57.2 is not fixed:794rows,98pass/696fail after necessary API/version alignment. No stable upgrade is adopted.
+- Prototype: full CLI1097/1097; upstream474/474; original source controls4pass/3fail→patched7/7. Native help, missing/unknown/illegal options and all four real report kinds/proof outputs pass in bounded fixtures.
+- Existing0.55line avoids Console/Testing upgrade and protected→public migration. App integration needs only strict configuration and the chosen dependency route.
+- Product775source/central/generated state restored; normal product Release build passes. No permanent replacement installed.
 
-All attempted product/docs/test changes are archived locally and reverted; product/generated/baseline source equals pinned775. Previous16red/21red/189candidate/native failures and whole report artifacts remain intact. No incomplete source fix, known failing CI test or vendored library source ships. NormalRelease baseline rebuild is recorded separately from failed acceptance checks.
-
-Smallest next step: parent decides whether to permit a dependency-side fallback correction or verified upstream fixed package. No package change is performed or assumed. Full affected validation and independent review follow a complete solution. Review0/correctionUNUSED; numeric/CC budgets unchanged. Usage unavailable.
+Decision and limits: dependency/decision.md (license/source hashes,147-file source footprint, build-tool advisory, Source Link and reproducibility limits, integration alternatives). Evidence: dependency/evidence.zip and its manifest. Review0/correctionUNUSED; numeric/CC budgets unchanged. Next parent action: choose permanent dependency distribution, then integrate/final product gates/fresh independent review. Usage unavailable.

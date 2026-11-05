@@ -1,0 +1,148 @@
+--- a/src/Spectre.Console.Cli/Internal/CommandExecutor.cs
++++ b/src/Spectre.Console.Cli/Internal/CommandExecutor.cs
+@@ -102,11 +102,21 @@
+ 
+             // Get the command to execute.
+             var leaf = parsedResult.Tree.GetLeafCommand();
+-            if (leaf.Command.IsBranch || leaf.ShowHelp)
+-            {
+-                // Branches can't be executed. Show help.
+-                configuration.Settings.Console.SafeRender(helpProvider.Write(model, leaf.Command));
+-                return leaf.ShowHelp ? 0 : 1;
++            var help = parsedResult.Tree;
++            while (help != null && !help.ShowHelp)
++            {
++                help = help.Next;
++            }
++
++            if (leaf.Command.IsBranch || help != null)
++            {
++                var command = help?.Command ?? leaf.Command;
++                if (command.IsDefaultCommand)
++                {
++                    command = command.Parent ?? command;
++                }
++                configuration.Settings.Console.SafeRender(helpProvider.Write(model, command));
++                return help != null ? 0 : 1;
+             }
+ 
+             // Is this the default and is it called without arguments when there are required arguments?
+@@ -129,78 +139,9 @@
+         }
+     }
+ 
+-    [SuppressMessage("StyleCop.CSharp.LayoutRules", "SA1513:Closing brace should be followed by blank line", Justification = "Improves code readability by grouping together related statements into a block")]
+     private CommandTreeParserResult ParseCommandLineArguments(CommandModel model, CommandAppSettings settings, IReadOnlyList<string> args)
+     {
+-        CommandTreeParserResult? parsedResult = null;
+-
+-        try
+-        {
+-            (parsedResult, var tokenizerResult) = InternalParseCommandLineArguments(model, settings, args);
+-
+-            var lastParsedLeaf = parsedResult.Tree?.GetLeafCommand();
+-            var lastParsedCommand = lastParsedLeaf?.Command;
+-
+-            if (lastParsedLeaf != null && lastParsedCommand is { IsBranch: true } && !lastParsedLeaf.ShowHelp &&
+-                lastParsedCommand.DefaultCommand != null)
+-            {
+-                // Adjust for any parsed remaining arguments by
+-                // inserting the default command ahead of them.
+-                var position = tokenizerResult.Tokens.Position;
+-                foreach (var parsedRemaining in parsedResult.Remaining.Parsed)
+-                {
+-                    position--;
+-                    position -= parsedRemaining.Count(value => value != null);
+-                }
+-                position = position < 0 ? 0 : position;
+-
+-                // Insert this branch's default command into the command line
+-                // arguments and try again to see if it will parse.
+-                var argsWithDefaultCommand = new List<string>(args);
+-                argsWithDefaultCommand.Insert(position, lastParsedCommand.DefaultCommand.Name);
+-
+-                (parsedResult, _) = InternalParseCommandLineArguments(model, settings, argsWithDefaultCommand);
+-            }
+-        }
+-        catch (CommandParseException) when (parsedResult == null && settings.ParsingMode == ParsingMode.Strict)
+-        {
+-            // The parsing exception might be resolved by adding in the default command,
+-            // but we can't know for sure. Take a brute force approach and try this for
+-            // every position between the arguments.
+-            for (var i = 0; i < args.Count; i++)
+-            {
+-                var argsWithDefaultCommand = new List<string>(args);
+-                argsWithDefaultCommand.Insert(args.Count - i, "__default_command");
+-
+-                try
+-                {
+-                    (parsedResult, _) = InternalParseCommandLineArguments(model, settings, argsWithDefaultCommand);
+-                    break;
+-                }
+-                catch (CommandParseException)
+-                {
+-                    // Continue.
+-                }
+-            }
+-
+-            if (parsedResult == null)
+-            {
+-                // Failed to parse having inserted the default command between each argument.
+-                // Repeat the parsing of the original arguments to throw the correct exception.
+-                InternalParseCommandLineArguments(model, settings, args);
+-            }
+-        }
+-
+-        if (parsedResult == null)
+-        {
+-            // The arguments failed to parse despite everything we tried above.
+-            // Exceptions should be thrown above before ever getting this far,
+-            // however the following is the ultimately backstop and avoids
+-            // the compiler from complaining about returning null.
+-            throw CommandParseException.UnknownParsingError();
+-        }
+-
+-        return parsedResult;
++        return InternalParseCommandLineArguments(model, settings, args).ParserResult;
+     }
+ 
+     /// <summary>
+--- a/src/Spectre.Console.Cli/Internal/Parsing/CommandTreeParser.cs
++++ b/src/Spectre.Console.Cli/Internal/Parsing/CommandTreeParser.cs
+@@ -138,6 +138,24 @@
+                 // Should not happen, but the compiler isn't
+                 // smart enough to realize this...
+                 throw new CommandRuntimeException("Could not get the next token.");
++            }
++
++            var isChild = token.TokenKind == CommandTreeToken.Kind.String &&
++                command.FindCommand(token.Value, _caseSensitivity) != null;
++            var isBranchOption = token.TokenKind switch
++            {
++                CommandTreeToken.Kind.LongOption => node.FindOption(token.Value, true, _caseSensitivity) != null,
++                CommandTreeToken.Kind.ShortOption => node.FindOption(token.Value, false, _caseSensitivity) != null,
++                _ => false,
++            };
++            var isBranchArgument = token.TokenKind == CommandTreeToken.Kind.String &&
++                node.FindArgument(context.CurrentArgumentPosition) != null;
++            var isHelp = (token.TokenKind == CommandTreeToken.Kind.LongOption ||
++                token.TokenKind == CommandTreeToken.Kind.ShortOption) && _help.IsMatch(token.Value);
++            if (command.DefaultCommand != null && !isChild && !isBranchOption && !isBranchArgument && !isHelp)
++            {
++                node.Next = ParseCommandParameters(context, command.DefaultCommand, node, stream);
++                break;
+             }
+ 
+             switch (token.TokenKind)
+@@ -162,6 +180,11 @@
+                 default:
+                     throw new InvalidOperationException($"Encountered unknown token ({token.TokenKind}).");
+             }
++        }
++
++        if (command.DefaultCommand != null && node.Next == null && !node.ShowHelp)
++        {
++            node.Next = ParseCommandParameters(context, command.DefaultCommand, node, stream);
+         }
+ 
+         // Add unmapped parameters.

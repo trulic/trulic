@@ -1,23 +1,29 @@
-# PR draft (held; no complete implementation)
+# STE PR draft — held for dependency distribution decision
 
 ## Problem
 
-Repeated report options fail before compile executes. Unknown options can also pass without an error.
+The CLI can reject repeated reports before compile executes. With equals syntax, it can drop the first report.
 
-Spectre's strict fallback can discard branch help. It can also supply a missing required option value and execute a command.
+The strict parser can lose ancestor help. It can also supply a missing value and execute a command.
+
+The released0.57.2 package retains these defects. Its API also requires four command override changes.
 
 ## Solution
 
-The parent accepts strict rejection of unsupported options. Callers must correct or remove unsupported options; accepted spellings and command paths remain required.
+The prototype corrects two Spectre owners on the existing0.55source line. It selects the registered default during parsing and preserves ancestor help.
 
-A public root-default invocation preserves help, but cannot prevent the library from supplying missing values.
+It removes synthetic argument insertion, so missing values remain parser errors. It preserves branch arguments and named commands.
 
-The implementation therefore awaits a dependency repair decision. No package upgrade, fork, second parser or private marker workaround is adopted.
+The parent accepts strict rejection of unsupported options. Callers must correct or remove unsupported options; accepted spellings and command paths stay unchanged.
 
-All690help cases pass in the public invocation experiment. Two missing-value no-op controls execute instead of refusing; their regression tests fail.
+The existing dependency line avoids the unrelated Console/API migration. It requires an owned source build or package maintenance process.
 
-Whole report artifacts and all prior failed experiments remain recorded with their source inputs. Attempted product and documentation changes are reverted.
+The coordinator must choose that process before the dependency change ships. The prototype does not install a fork or feed.
 
-Full affected validation and independent review remain incomplete.
+The full CLI fixture passes1097tests. The upstream suite passes474tests. Native fixtures produce complete reports and a checked proof.
+
+Original-source controls fail before the patch and pass afterward. All historical failures retain their original attribution.
+
+The shipping integration still needs Source Link, license, security, CI and final product gate checks. The current product source remains unchanged.
 
 Reviewed locally: 0 rounds. Verdict: pending.

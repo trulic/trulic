@@ -1,0 +1,16 @@
+[
+  {
+    "Path": "src/Spectre.Console.Cli/Internal/CommandExecutor.cs",
+    "OriginalSHA256": "8388d9542c3ceb09c970d2525b9df78d023e7111c296e52782ae85089c673dfb",
+    "PatchedSHA256": "ec751102fedcecc091318c7d6f5bfe56f4f9d74bc82d2a587e72a26bf3501217",
+    "OriginalNormalizedLF_SHA256": "8388d9542c3ceb09c970d2525b9df78d023e7111c296e52782ae85089c673dfb",
+    "PatchedNormalizedLF_SHA256": "8b5887d1f6c34ed19031dd536439c63e86c383c8edd9dd694fcb2eede4989b7f"
+  },
+  {
+    "Path": "src/Spectre.Console.Cli/Internal/Parsing/CommandTreeParser.cs",
+    "OriginalSHA256": "6424a88afe8fda685496925c4e029a832ef29e7576bd48e5fe94962a6ee4869e",
+    "PatchedSHA256": "1cb00b6f85a99d6c182b1cfe48e8df15b0276b274b6955659f9135bb7d5c47cf",
+    "OriginalNormalizedLF_SHA256": "6424a88afe8fda685496925c4e029a832ef29e7576bd48e5fe94962a6ee4869e",
+    "PatchedNormalizedLF_SHA256": "db3f3c5df565b2cfeb38ee382ed83e3c94c1572716c4b0e48bfa91345137f0c3"
+  }
+]
