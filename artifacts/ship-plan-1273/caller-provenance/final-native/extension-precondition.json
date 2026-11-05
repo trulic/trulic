@@ -1,0 +1,8 @@
+{
+  "cause": "Locked node_modules absent in this caller checkout; tsc command missing",
+  "initialNativeExit": 1,
+  "unchangedSource": true,
+  "action": "Execute the existing extension.yml npm ci --no-audit --no-fund step under recorded Node22/npm10, then only lint/tests/bundle with distinct IDs",
+  "lockSHA256": "1536dce5698bd29d56461d2a4f074695941bc5b10aea34edc43b2d927d2d5dc6",
+  "packageSHA256": "bcb0c2725b061297fa2d2d4bd2cbbf25270ea9a78f89adff589579cc741cc3a6"
+}

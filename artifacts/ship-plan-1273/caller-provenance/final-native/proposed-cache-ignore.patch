@@ -1,0 +1,9 @@
+diff --git a/.gitignore b/.gitignore
+--- a/.gitignore
++++ b/.gitignore
+@@ -101,3 +101,5 @@
+ # (#524). CI uploads them as artifacts; they never belong in the tree.
+ dumps/
+ *.dmp
++# Trulic advisory caller context cache - never committed.
++**/.trulic/caller-context.json
