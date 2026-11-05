@@ -9,87 +9,93 @@ using Xunit;
 namespace Trulic.Verification.Tests.Smt;
 
 /// <summary>
-/// Which names a claim row may reference is decided THREE times — once by the
-/// typing consumers, which read <c>ExpressionRootEnumerator.ClaimRoots</c>'s
-/// scope, and once by each tier that can answer a <c>verify … forall</c> claim.
-/// Z3 (<c>SmtEncoder.DischargeInternal</c>) introduces every enclosing
-/// parameter the <c>forall</c> list did not claim. The sampler, which answers
-/// the claim when Z3 refuses it, draws every parameter the claim reads
-/// (<c>ConjectureSampler.DrawnBindings</c>, #922). So one scope serves both.
-///
-/// <para>
-/// This class pins that correspondence, and it DERIVES both sides: the
-/// analysis side from the enumerator, the discharge side by actually running
-/// each tier and asking whether the name resolved. A tier that stops binding
-/// the parameter reddens here and forces the typing scope to move with it.
-/// </para>
+/// The claim scope and both verification tiers use exactly the bindings written
+/// in the <c>forall</c> list.
 /// </summary>
 public class ClaimScopeTierAgreementTests
 {
-    /// <summary>`s` is an enclosing parameter the claim never quantifies.</summary>
+    /// <summary><c>s</c> is an enclosing parameter the claim never quantifies.</summary>
     private const string Source = """
         module Test.Claim
 
         pure Rate(s: Integer, n: Integer): Integer
-          verify "base" {
-            (0, 1) == 1
-          }
+          verify "base" { (0, 1) == 1 }
           verify "rate is at or above zero" forall (n) where n >= 0 && n <= 8 {
             (s, n) >= 0
           }
-        {
-          return n + s * s;
-        }
+        { return n + s * s; }
         """;
 
     private static IReadOnlyDictionary<string, string> ClaimScope()
     {
         var module = TrulicParser.Parse(Source);
         return ExpressionRootEnumerator.ClaimRoots(module)
-            .Select(r => r.Scope)
+            .Select(root => root.Scope)
             .First();
     }
 
-    /// <summary>
-    /// Whether the named tier could bind `s`. Read off the tier's own report
-    /// rather than from a second copy of its rules — the discharge engine and
-    /// the sampler both name an unresolvable identifier in their message, so a
-    /// tier that cannot bind the name says it.
-    /// </summary>
-    private static bool TierBindsTheParameter(string tier)
+    [Fact]
+    public void TheClaimScope_IsExactlyTheBindings() =>
+        Assert.Equal(["n"], ClaimScope().Keys);
+
+    [Fact]
+    public void BothTiers_RefuseAnOmittedNameWhenAnalysisIsBypassed()
     {
         var module = TrulicParser.Parse(Source);
         var fn = module.Declarations.OfType<FunctionDecl>().Single();
+        var claim = fn.ForallBlocks[0];
 
-        if (tier == "z3")
-        {
-            var r = ProofDischargeEngine.Discharge(fn.ForallBlocks[0], fn, module);
-            return r.Detail?.Contains("`s`", System.StringComparison.Ordinal) != true;
-        }
+        var sampled = ConjectureSampler.Sample(claim, fn, module, seed: 1, caseCount: 1);
+        var proved = ProofDischargeEngine.Discharge(claim, fn, module);
 
-        var sampled = ConjectureSampler.Sample(
-            fn.ForallBlocks[0], fn, module, seed: 0xC0FFEE, caseCount: 25);
-        return sampled.Detail?.Contains("unbound `s`", System.StringComparison.Ordinal) != true;
+        Assert.NotEqual(ConjectureSampler.Outcome.Verified, sampled.Outcome);
+        Assert.NotEqual(ConjectureSampler.Outcome.Failed, sampled.Outcome);
+        Assert.NotEqual(ProofDischargeEngine.Outcome.Verified, proved.Outcome);
+        Assert.NotEqual(ProofDischargeEngine.Outcome.Failed, proved.Outcome);
     }
 
-    [Theory]
-    [InlineData("z3")]
-    [InlineData("sampler")]
-    public void TheClaimScope_OffersAParameter_AndEachTierBindsIt(string tier)
-    {
-        Assert.True(ClaimScope().ContainsKey("s"));
-        Assert.True(TierBindsTheParameter(tier));
-    }
-
-    /// <summary>
-    /// The quantified name is common ground: both tiers bind it, so the scope
-    /// carries it. Without this the theory above is satisfiable by a scope
-    /// that holds the parameters alone.
-    /// </summary>
     [Fact]
-    public void TheClaimScope_AlwaysOffersTheQuantifiedName()
+    public void ClaimOutcomeCredit_UsesOnlyTheListedInputsAndTheirConstraints()
     {
-        Assert.Equal("Integer", ClaimScope()["n"]);
+        var module = TrulicParser.Parse("""
+            module Test.OutcomeScope
+            error Bad { Invalid }
+            type Qty: Integer check [value].all(x => x > 0) rejects Bad.Invalid
+            pure Use(s: Qty, n: Integer): Integer
+              verify "scope" forall (n) { (1, n) == n }
+            { return n; }
+            """);
+        var fn = module.Declarations.OfType<FunctionDecl>().Single();
+        using var encoder = new SmtEncoder(fn, module);
+
+        var encoded = Assert.IsType<SmtEncoder.OutcomeEncoding>(
+            encoder.EncodeOutcomes(fn.ForallBlocks[0]));
+
+        Assert.Equal(["n"], encoded.Inputs.Select(input => input.Name));
+        Assert.Empty(encoded.Aliases);
+    }
+
+    [Fact]
+    public void MissingMapKeyDiagnostic_IsNotAcceptedByEitherTierWhenAnalysisIsBypassed()
+    {
+        var module = TrulicParser.Parse($$"""
+            module Test.Bypass
+            pure Use(omitted: Integer, listed: Integer): Integer
+              verify "scope" forall (listed) {
+                (omitted: 0, listed: listed) == Map<Integer, Integer> { omitted: listed }
+              }
+            { return listed; }
+            """);
+        var fn = module.Declarations.OfType<FunctionDecl>().Single();
+        var claim = fn.ForallBlocks.Single();
+
+        var sampled = ConjectureSampler.Sample(claim, fn, module, seed: 1, caseCount: 1);
+        var proved = ProofDischargeEngine.Discharge(claim, fn, module);
+
+        Assert.Equal(ConjectureSampler.Outcome.Unverified, sampled.Outcome);
+        Assert.Equal(ProofDischargeEngine.Outcome.Unverified, proved.Outcome);
+        Assert.Contains("ConstructExpr", sampled.Detail, StringComparison.Ordinal);
+        Assert.Contains("ConstructExpr", proved.Detail, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -97,31 +103,16 @@ public class ClaimScopeTierAgreementTests
     {
         var module = TrulicParser.Parse("""
             module Test.RetypedShadow
-
-            union PositiveError {
-              NotPositive
-            }
-
+            union PositiveError { NotPositive }
             type Positive: Integer
               check value > 0 rejects PositiveError.NotPositive
-              verify "boundary" {
-                (0) rejects PositiveError.NotPositive
-              }
-
+              verify "boundary" { (0) rejects PositiveError.NotPositive }
             pure Pick(q: Positive, x: Integer): Integer
-              verify "concrete" {
-                (1, 5) == 5
-              }
-              verify "pick is positive" forall (q: Integer) {
-                (1, q) > 0
-              }
-            {
-              return x;
-            }
+              verify "concrete" { (1, 5) == 5 }
+              verify "pick is positive" forall (q: Integer) { (1, q) > 0 }
+            { return x; }
             """);
-        Assert.DoesNotContain(
-            Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([module]).Diagnostics,
-            d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+        AssertAnalysisClean(module);
         var fn = module.Declarations.OfType<FunctionDecl>().Single();
         var claim = fn.ForallBlocks.Single();
         var scope = ExpressionRootEnumerator.ClaimRoots(module)
@@ -141,31 +132,16 @@ public class ClaimScopeTierAgreementTests
     {
         var module = TrulicParser.Parse("""
             module Test.RetypedLanding
-
-            union PositiveError {
-              NotPositive
-            }
-
+            union PositiveError { NotPositive }
             type Positive: Integer
               check value > 0 rejects PositiveError.NotPositive
-              verify "boundary" {
-                (0) rejects PositiveError.NotPositive
-              }
-
+              verify "boundary" { (0) rejects PositiveError.NotPositive }
             pure Echo(q: Positive): Integer
-              verify "concrete" {
-                (1) == 1
-              }
-              verify "positive slot" forall (q: Integer) {
-                (q) > 0
-              }
-            {
-              return q;
-            }
+              verify "concrete" { (1) == 1 }
+              verify "positive slot" forall (q: Integer) { (q) > 0 }
+            { return q; }
             """);
-        Assert.DoesNotContain(
-            Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([module]).Diagnostics,
-            d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+        AssertAnalysisClean(module);
         var fn = module.Declarations.OfType<FunctionDecl>().Single();
         var claim = fn.ForallBlocks.Single();
 
@@ -181,12 +157,8 @@ public class ClaimScopeTierAgreementTests
     {
         var module = TrulicParser.Parse("""
             module Test.NamedRetypedLanding
-
             error E { NotPositive }
-
-            type Positive: Integer
-              check value > 0 rejects E.NotPositive
-
+            type Positive: Integer check value > 0 rejects E.NotPositive
             pure Pick(q: Positive, x: Integer): Integer
               verify "concrete" { (q: 1, x: 1) == 1 }
               verify "named reordered" forall (q: Integer) {
@@ -194,9 +166,7 @@ public class ClaimScopeTierAgreementTests
               }
             { return x; }
             """);
-        Assert.DoesNotContain(
-            Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([module]).Diagnostics,
-            d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+        AssertAnalysisClean(module);
         var fn = module.Declarations.OfType<FunctionDecl>().Single();
         var claim = fn.ForallBlocks.Single();
 
@@ -207,34 +177,8 @@ public class ClaimScopeTierAgreementTests
         Assert.Equal(ConjectureSampler.Outcome.Failed, sampled.Outcome);
     }
 
-    /// <summary>
-    /// The sampler draws the parameter, so a claim that is false for some
-    /// value of it fails on the sampler as it fails on Z3. A sampler that read
-    /// `s` as unbound would answer Unverified instead, and one that never drew
-    /// it could not find the value.
-    /// </summary>
-    [Fact]
-    public void TheSampler_FindsACounterexampleInAnUnquantifiedParameter()
-    {
-        var module = TrulicParser.Parse("""
-            module Test.Claim
-
-            pure Rate(s: Integer, n: Integer): Integer
-              verify "base" {
-                (0, 1) == 1
-              }
-              verify "never negative" forall (n) where n >= 0 && n <= 8 {
-                (s, n) >= 0
-              }
-            {
-              return n + s;
-            }
-            """);
-        var fn = module.Declarations.OfType<FunctionDecl>().Single();
-
-        var sampled = ConjectureSampler.Sample(
-            fn.ForallBlocks[0], fn, module, seed: 0xC0FFEE, caseCount: 200);
-
-        Assert.True(sampled.Outcome == ConjectureSampler.Outcome.Failed, $"{sampled.Outcome}: {sampled.Detail}");
-    }
+    private static void AssertAnalysisClean(ModuleDecl module) =>
+        Assert.DoesNotContain(
+            Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([module]).Diagnostics,
+            diagnostic => diagnostic.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
 }

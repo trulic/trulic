@@ -26,8 +26,8 @@ Focused native Release checks and whole root comparisons protect these changes. 
 
 The first CC extension is consumed. This integration needs independent review before the full combined native gate.
 
-The lower native gate passes. The parent controls publication and current-head CI.
+The lower 8f920 native gate passes. The df2 gate remains pending. The parent controls publication and current-head CI.
 
 Issue 1278 retains its separate caller-provenance gap and reproduction history.
 
-The parent supplies a reviewed updated lower head before the full native gate. The current checkpoint does not include main 77598fcc.
+The checkpoint integrates reviewed df2, including main 77598fcc. Focused controls pass; the parent reviews the integration before the full combined gate.

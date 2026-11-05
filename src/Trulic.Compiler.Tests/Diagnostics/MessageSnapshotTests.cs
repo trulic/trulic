@@ -997,6 +997,30 @@ public class MessageSnapshotTests
         AssertMatchesSnapshot(snapshot, rendered);
     }
 
+    [Fact]
+    public void SemanticDiagnostic_ForallParameterNotBound_RenderedMessage_MatchesSnapshot()
+    {
+        const string source = """
+            module Test.Sem
+
+            pure Same(omitted: Integer, listed: Integer): Integer
+              verify "scope" forall (listed) {
+                (listed) == omitted
+              }
+            { return listed; }
+            """;
+
+        var module = TrulicParser.Parse(source);
+        var result = SemanticAnalyzer.Analyze([module]);
+        var diagnostic = Assert.Single(result.Diagnostics,
+            d => d.Code == DiagnosticCodes.ForallParameterNotBound);
+
+        var rendered = DiagnosticRenderer.Render(
+            diagnostic, source, "semantic-forall-parameter-not-bound.trulic");
+
+        AssertMatchesSnapshot("semantic-forall-parameter-not-bound", rendered);
+    }
+
     // -----------------------------------------------------------------------
     // Golden-file plumbing
     // -----------------------------------------------------------------------

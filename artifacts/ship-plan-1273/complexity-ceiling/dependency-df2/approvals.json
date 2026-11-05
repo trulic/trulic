@@ -1,0 +1,10 @@
+{
+  "CC": "APPROVE0f77 CI1resolved/noCE1 findings",
+  "CCReviewSha256": "d4ec397c0787274a4ebf9f718472ba0edb96b83726bbc6a1649e59dc770108f1",
+  "incoming": "APPROVEdf2/noU775, exact tree9cba41aa63206ec6b74d480475e0e2983a9da620",
+  "lower": "APPROVE8f920/noM1320 with full native gate",
+  "incomingFullGate": "running on frozen df2, not PASS yet",
+  "correction": "CONSUMED",
+  "extension1": "CONSUMED",
+  "newAllowance": false
+}

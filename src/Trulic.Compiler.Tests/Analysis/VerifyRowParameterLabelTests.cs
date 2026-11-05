@@ -37,6 +37,31 @@ public class VerifyRowParameterLabelTests
         Assert.Equal(["1000.0", "600.0", "3"], slots.Select(slot => TrulicExpressionFormatter.Format(slot.Input)));
     }
 
+    [Fact]
+    public void NamedClaimRow_StillRejectsAReadOfAnOmittedParameter()
+    {
+        var result = Analyze("""
+            module Test.NamedClaimScope
+
+            pure Keep(omitted: Integer, listed: Integer): Integer
+              verify "scope" forall (listed) {
+                (omitted: omitted, listed: listed) == listed
+              }
+            {
+              return listed;
+            }
+            """);
+
+        var module = result.Analyses!.Modules.Single();
+        var function = module.Declarations.OfType<FunctionDecl>().Single();
+        var row = function.ForallBlocks.Single().Assertions.Single();
+        var slots = result.Analyses.For(module).Typed.RowSlotsOf(row);
+
+        Assert.Equal(["omitted", "listed"], slots.Select(slot => slot.Name));
+        Assert.Single(result.Diagnostics,
+            diagnostic => diagnostic.Code == DiagnosticCodes.ForallParameterNotBound);
+    }
+
     [Theory]
     [InlineData("(a: 1, 2)", "TRULIC2179")]
     [InlineData("(a: 1)", "TRULIC2180")]

@@ -1634,16 +1634,12 @@ public class DivisionGuardAnalyzerTests
     }
 
     [Fact]
-    public void AClaimScope_HoldsAParameterTheQuantifierDoesNotBind()
+    public void AClaimBinding_InheritsANonNumericParametersType()
     {
-        // Z3 introduces `d` and the sampler draws it (#922), so the claim's
-        // scope types it from the signature: a `LocalDateTime` is no number, and
-        // the guard rule leaves it to the type checker. A scope holding only
-        // the bindings would read `d` as unknown and report it.
         Assert.DoesNotContain(Analyze("""
             module Test.DivisionRoots
             pure F(d: LocalDateTime): Decimal
-              verify "claim scope" forall (x: Decimal) { (x) == 1.0 / d }
+              verify "claim scope" forall (x: Decimal, d) { (x) == 1.0 / d }
             { return 1.0; }
             """), diagnostic => diagnostic.Code == DiagnosticCodes.DivisionByZeroNotGuarded);
     }
