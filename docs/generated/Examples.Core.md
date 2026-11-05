@@ -325,7 +325,7 @@ A label per channel. `.Text` renders the alias where one is declared.
 
 ### `pure AddItem(order: Order, item: LineItem): Order`
 
-**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
 
 **Mutation:** 3 variants · 2 by rows · 0 by defect · 1 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
@@ -387,7 +387,7 @@ Note: Integer/Integer division returns Decimal (0.25 = 1/4).
 A divisor must be guarded against zero (`check planned != 0`); the rejection
 carries the author's chosen error.
 
-**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
 
 **Mutation:** 1 variants · 0 by rows · 0 by defect · 1 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
@@ -405,7 +405,7 @@ carries the author's chosen error.
 
 ### `pure PageCount(totalItems: Quantity, itemsPerPage: Integer): Integer`
 
-**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
 
 **Mutation:** 3 variants · 1 by rows · 0 by defect · 2 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
@@ -459,7 +459,7 @@ carries the author's chosen error.
 
 ### `Examples.Core.Order.Pay`
 
-**Evidence:** 3 outcomes · 3 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+**Evidence:** 3 outcomes · 3 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
 
 **Mutation:** 2 variants · 2 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
@@ -501,13 +501,13 @@ carries the author's chosen error.
 
 ## Module evidence
 
-**Evidence:** 31 outcomes · 31 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 26
+**Evidence:** 31 outcomes · 31 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 30
 
 **Mutation:** 29 variants · 24 by rows · 0 by defect · 5 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 ## Trust
 
-**Totals:** 31 outcomes · 31 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 26; mutation: 29 variants · 24 by rows · 0 by defect · 5 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Totals:** 31 outcomes · 31 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 30; mutation: 29 variants · 24 by rows · 0 by defect · 5 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 

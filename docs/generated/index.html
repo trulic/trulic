@@ -58,6 +58,7 @@ blockquote { margin: 0; padding: 0 16px; border-left: 3px solid var(--line); col
 <li><a href="#m-Trulic.BuildTools.MutationReportPolicy">Trulic.BuildTools.MutationReportPolicy</a></li>
 <li><a href="#m-Trulic.Cli.CliPolicy">Trulic.Cli.CliPolicy</a></li>
 <li><a href="#m-Trulic.Compiler.Analysis.CapabilityPolicy">Trulic.Compiler.Analysis.CapabilityPolicy</a></li>
+<li><a href="#m-Trulic.Compiler.Analysis.ComplexityPolicy">Trulic.Compiler.Analysis.ComplexityPolicy</a></li>
 <li><a href="#m-Trulic.Compiler.Analysis.ConversionLatticePolicy">Trulic.Compiler.Analysis.ConversionLatticePolicy</a></li>
 <li><a href="#m-Trulic.Compiler.Analysis.IntegerRangePolicy">Trulic.Compiler.Analysis.IntegerRangePolicy</a></li>
 <li><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy">Trulic.Compiler.Analysis.IntrinsicCallPolicy</a></li>
@@ -128,6 +129,7 @@ blockquote { margin: 0; padding: 0 16px; border-left: 3px solid var(--line); col
 <h4><code>Trulic.Compiler.Analysis</code></h4>
 <ul>
 <li><a href="#m-Trulic.Compiler.Analysis.CapabilityPolicy"><code>CapabilityPolicy</code></a> <em>[verified]</em> — The contextual-capability vocabulary: which names a <code>using [...]</code> clause may declare, and what Trulic type each one's slot holds.</li>
+<li><a href="#m-Trulic.Compiler.Analysis.ComplexityPolicy"><code>ComplexityPolicy</code></a> <em>[verified]</em> — A configured maximum is a source style ceiling for each executable owner.</li>
 <li><a href="#m-Trulic.Compiler.Analysis.ConversionLatticePolicy"><code>ConversionLatticePolicy</code></a> <em>[verified]</em> — The conversion lattice of the typing pass (#1241, the language reference's "Type inference" section): which step a value of one type takes to fill a slot of another, which type two numbers join at, and what a join over candidate traits gives.</li>
 <li><a href="#m-Trulic.Compiler.Analysis.IntegerRangePolicy"><code>IntegerRangePolicy</code></a> <em>[verified]</em> — IntegerRangeAnalyzer supplies range facts from the bound operand and the literal.</li>
 <li><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy"><code>IntrinsicCallPolicy</code></a> <em>[verified]</em> — One policy owns each intrinsic member's receiver shape, argument roles, result shape, call form, equality requirement, and collection-lambda binding.</li>
@@ -150,7 +152,7 @@ blockquote { margin: 0; padding: 0 16px; border-left: 3px solid var(--line); col
 <li><a href="#governance">Tag Governance</a></li>
 </ul>
 <h2>System evidence</h2>
-<p><strong>Evidence:</strong> 651 outcomes · 648 by rows · 1 by proof · 0 sampled · 0 unverified · 0 dead · 2 without evidence (2 plain; no row owed) · CC 625; mutation: 609 variants · 557 by rows · 5 by defect · 28 by analysis · 0 by proof · 9 equivalent (Z3) · 10 equivalent (Sampled)</p>
+<p><strong>Evidence:</strong> 651 outcomes · 648 by rows · 1 by proof · 0 sampled · 0 unverified · 0 dead · 2 without evidence (2 plain; no row owed) · CC 642; mutation: 611 variants · 559 by rows · 5 by defect · 28 by analysis · 0 by proof · 9 equivalent (Z3) · 10 equivalent (Sampled)</p>
 </section>
 <section id="m-Examples.AdvancedPatterns" class="page module">
 <h1>Module: Examples.AdvancedPatterns</h1>
@@ -890,7 +892,7 @@ flowchart LR
 </div>
 <div class="decl" id="d-Examples.Core.AddItem" data-name="additem">
 <h3><code>pure AddItem(order: Order, item: LineItem): Order</code></h3>
-<p><strong>Evidence:</strong> 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1</p>
+<p><strong>Evidence:</strong> 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2</p>
 <p><strong>Mutation:</strong> 3 variants · 2 by rows · 0 by defect · 1 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 <p><strong>Rejects:</strong> <code>ItemLimitError</code></p>
 <p><strong>Preconditions:</strong></p>
@@ -960,7 +962,7 @@ and a positive count is never negative, and Z3 proves that it lands as
 Note: Integer/Integer division returns Decimal (0.25 = 1/4).
 A divisor must be guarded against zero (<code>check planned != 0</code>); the rejection
 carries the author's chosen error.</p>
-<p><strong>Evidence:</strong> 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1</p>
+<p><strong>Evidence:</strong> 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2</p>
 <p><strong>Mutation:</strong> 1 variants · 0 by rows · 0 by defect · 1 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 <p><strong>Rejects:</strong> <code>MathError</code></p>
 <p><strong>Preconditions:</strong></p>
@@ -979,7 +981,7 @@ carries the author's chosen error.</p>
 </div>
 <div class="decl" id="d-Examples.Core.PageCount" data-name="pagecount">
 <h3><code>pure PageCount(totalItems: Quantity, itemsPerPage: Integer): Integer</code></h3>
-<p><strong>Evidence:</strong> 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1</p>
+<p><strong>Evidence:</strong> 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2</p>
 <p><strong>Mutation:</strong> 3 variants · 1 by rows · 0 by defect · 2 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 <p><strong>Rejects:</strong> <code>MathError</code></p>
 <p><strong>Preconditions:</strong></p>
@@ -1036,7 +1038,7 @@ carries the author's chosen error.</p>
 </div>
 <div class="decl" id="d-Examples.Core.Examples-2" data-name="examples">
 <h3><code>Examples.Core.Order.Pay</code></h3>
-<p><strong>Evidence:</strong> 3 outcomes · 3 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1</p>
+<p><strong>Evidence:</strong> 3 outcomes · 3 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2</p>
 <p><strong>Mutation:</strong> 2 variants · 2 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 </div>
 <div class="decl" id="d-Examples.Core.Examples-3" data-name="examples">
@@ -1070,10 +1072,10 @@ carries the author's chosen error.</p>
 <p><strong>Mutation:</strong> 4 variants · 4 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 </div>
 <h2>Module evidence</h2>
-<p><strong>Evidence:</strong> 31 outcomes · 31 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 26</p>
+<p><strong>Evidence:</strong> 31 outcomes · 31 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 30</p>
 <p><strong>Mutation:</strong> 29 variants · 24 by rows · 0 by defect · 5 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 <h2>Trust</h2>
-<p><strong>Totals:</strong> 31 outcomes · 31 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 26; mutation: 29 variants · 24 by rows · 0 by defect · 5 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
+<p><strong>Totals:</strong> 31 outcomes · 31 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 30; mutation: 29 variants · 24 by rows · 0 by defect · 5 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 <p>No trust entries.</p>
 </section>
 <section id="m-Examples.EventsAndProjections" class="page module">
@@ -1262,14 +1264,14 @@ Examples.Core), so Core's ApplyDiscount accepts it as-is.</p>
 </div>
 <div class="decl" id="d-Examples.EventsAndProjections.Examples-2" data-name="examples">
 <h3><code>Examples.EventsAndProjections.PaymentLedger.handles:OrderEvent</code></h3>
-<p><strong>Evidence:</strong> 5 outcomes · 4 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 1 without evidence (1 plain; no row owed) · CC 1</p>
+<p><strong>Evidence:</strong> 5 outcomes · 4 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 1 without evidence (1 plain; no row owed) · CC 2</p>
 <p><strong>Mutation:</strong> 1 variants · 0 by rows · 0 by defect · 1 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 </div>
 <h2>Module evidence</h2>
-<p><strong>Evidence:</strong> 10 outcomes · 8 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 2 without evidence (2 plain; no row owed) · CC 5</p>
+<p><strong>Evidence:</strong> 10 outcomes · 8 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 2 without evidence (2 plain; no row owed) · CC 6</p>
 <p><strong>Mutation:</strong> 4 variants · 2 by rows · 0 by defect · 2 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 <h2>Trust</h2>
-<p><strong>Totals:</strong> 10 outcomes · 8 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 2 without evidence (2 plain; no row owed) · CC 5; mutation: 4 variants · 2 by rows · 0 by defect · 2 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
+<p><strong>Totals:</strong> 10 outcomes · 8 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 2 without evidence (2 plain; no row owed) · CC 6; mutation: 4 variants · 2 by rows · 0 by defect · 2 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 <p>No trust entries.</p>
 </section>
 <section id="m-Examples.FunctionImports" class="page module">
@@ -1285,7 +1287,7 @@ first argument.</p>
 <div class="decl" id="d-Examples.FunctionImports.BoundedValue" data-name="boundedvalue">
 <h3><code>pure BoundedValue(raw: Integer, lo: Integer, hi: Integer): Integer</code></h3>
 <p>Restricts a raw integer to a valid range using UFCS syntax.</p>
-<p><strong>Evidence:</strong> 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1</p>
+<p><strong>Evidence:</strong> 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2</p>
 <p><strong>Mutation:</strong> 5 variants · 5 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 <p><strong>Rejects:</strong> <code>ClampError</code></p>
 <p><strong>Preconditions:</strong></p>
@@ -1324,7 +1326,7 @@ first argument.</p>
 <div class="decl" id="d-Examples.FunctionImports.BoundedValueQualified" data-name="boundedvaluequalified">
 <h3><code>pure BoundedValueQualified(raw: Integer, lo: Integer, hi: Integer): Integer</code></h3>
 <p>Same semantics using the qualified call form (module alias prefix).</p>
-<p><strong>Evidence:</strong> 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1</p>
+<p><strong>Evidence:</strong> 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2</p>
 <p><strong>Mutation:</strong> 5 variants · 5 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 <p><strong>Rejects:</strong> <code>ClampError</code></p>
 <p><strong>Preconditions:</strong></p>
@@ -1348,10 +1350,10 @@ first argument.</p>
 </ul>
 </div>
 <h2>Module evidence</h2>
-<p><strong>Evidence:</strong> 4 outcomes · 4 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2</p>
+<p><strong>Evidence:</strong> 4 outcomes · 4 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 4</p>
 <p><strong>Mutation:</strong> 10 variants · 10 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 <h2>Trust</h2>
-<p><strong>Totals:</strong> 4 outcomes · 4 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2; mutation: 10 variants · 10 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
+<p><strong>Totals:</strong> 4 outcomes · 4 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 4; mutation: 10 variants · 10 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 <p>No trust entries.</p>
 </section>
 <section id="m-Examples.Governance" class="page module">
@@ -1887,7 +1889,7 @@ flowchart LR
 </div>
 <div class="decl" id="d-Commerce.Orders.Commerce" data-name="commerce">
 <h3><code>Commerce.Orders.Order.Pay</code></h3>
-<p><strong>Evidence:</strong> 3 outcomes · 3 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1</p>
+<p><strong>Evidence:</strong> 3 outcomes · 3 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2</p>
 <p><strong>Mutation:</strong> 2 variants · 2 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 </div>
 <div class="decl" id="d-Commerce.Orders.Commerce-2" data-name="commerce">
@@ -1901,10 +1903,10 @@ flowchart LR
 <p><strong>Mutation:</strong> no variants</p>
 </div>
 <h2>Module evidence</h2>
-<p><strong>Evidence:</strong> 11 outcomes · 11 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 10</p>
+<p><strong>Evidence:</strong> 11 outcomes · 11 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 11</p>
 <p><strong>Mutation:</strong> 14 variants · 7 by rows · 1 by defect · 6 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 <h2>Trust</h2>
-<p><strong>Totals:</strong> 11 outcomes · 11 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 10; mutation: 14 variants · 7 by rows · 1 by defect · 6 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
+<p><strong>Totals:</strong> 11 outcomes · 11 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 11; mutation: 14 variants · 7 by rows · 1 by defect · 6 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 <p>No trust entries.</p>
 </section>
 <section id="m-Examples.PropertyVerification" class="page module">
@@ -2230,7 +2232,7 @@ and avoid repeating core primitives in every file.</p>
 <h2>Functions</h2>
 <div class="decl" id="d-Examples.Shared.Clamp" data-name="clamp">
 <h3><code>pure Clamp(value: Integer, min: Integer, max: Integer): Integer</code></h3>
-<p><strong>Evidence:</strong> 6 outcomes · 6 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 3</p>
+<p><strong>Evidence:</strong> 6 outcomes · 6 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 4</p>
 <p><strong>Mutation:</strong> 7 variants · 5 by rows · 0 by defect · 0 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)</p>
 <p><strong>Rejects:</strong> <code>ClampError</code></p>
 <p><strong>Preconditions:</strong></p>
@@ -2298,10 +2300,10 @@ and avoid repeating core primitives in every file.</p>
 <p><strong>Mutation:</strong> 3 variants · 0 by rows · 2 by defect · 1 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 </div>
 <h2>Module evidence</h2>
-<p><strong>Evidence:</strong> 20 outcomes · 20 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 16</p>
+<p><strong>Evidence:</strong> 20 outcomes · 20 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 17</p>
 <p><strong>Mutation:</strong> 14 variants · 6 by rows · 2 by defect · 4 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)</p>
 <h2>Trust</h2>
-<p><strong>Totals:</strong> 20 outcomes · 20 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 16; mutation: 14 variants · 6 by rows · 2 by defect · 4 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)</p>
+<p><strong>Totals:</strong> 20 outcomes · 20 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 17; mutation: 14 variants · 6 by rows · 2 by defect · 4 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)</p>
 <p>No trust entries.</p>
 </section>
 <section id="m-Examples.TrustEntries" class="page module">
@@ -2419,7 +2421,7 @@ Currency: "USD"
 <h2>Functions</h2>
 <div class="decl" id="d-Patterns.Money.Add" data-name="add">
 <h3><code>pure Add(a: MoneyValue, b: MoneyValue): MoneyValue</code></h3>
-<p><strong>Evidence:</strong> 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1</p>
+<p><strong>Evidence:</strong> 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2</p>
 <p><strong>Mutation:</strong> 3 variants · 2 by rows · 0 by defect · 0 by analysis · 0 by proof · 1 equivalent (Z3) · 0 equivalent (Sampled)</p>
 <p><strong>Rejects:</strong> <code>MoneyError</code></p>
 <p><strong>Preconditions:</strong></p>
@@ -2442,7 +2444,7 @@ Currency: "USD"
 </div>
 <div class="decl" id="d-Patterns.Money.Subtract" data-name="subtract">
 <h3><code>pure Subtract(a: MoneyValue, b: MoneyValue): MoneyValue</code></h3>
-<p><strong>Evidence:</strong> 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1</p>
+<p><strong>Evidence:</strong> 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2</p>
 <p><strong>Mutation:</strong> 3 variants · 3 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 <p><strong>Rejects:</strong> <code>MoneyError</code></p>
 <p><strong>Preconditions:</strong></p>
@@ -2478,7 +2480,7 @@ Currency: "USD"
 </div>
 <div class="decl" id="d-Patterns.Money.LessThan" data-name="lessthan">
 <h3><code>pure LessThan(a: MoneyValue, b: MoneyValue): Boolean</code></h3>
-<p><strong>Evidence:</strong> 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1</p>
+<p><strong>Evidence:</strong> 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2</p>
 <p><strong>Mutation:</strong> 3 variants · 3 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 <p><strong>Rejects:</strong> <code>MoneyError</code></p>
 <p><strong>Preconditions:</strong></p>
@@ -2502,7 +2504,7 @@ Currency: "USD"
 </div>
 <div class="decl" id="d-Patterns.Money.GreaterThan" data-name="greaterthan">
 <h3><code>pure GreaterThan(a: MoneyValue, b: MoneyValue): Boolean</code></h3>
-<p><strong>Evidence:</strong> 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1</p>
+<p><strong>Evidence:</strong> 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2</p>
 <p><strong>Mutation:</strong> 3 variants · 3 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 <p><strong>Rejects:</strong> <code>MoneyError</code></p>
 <p><strong>Preconditions:</strong></p>
@@ -2536,7 +2538,7 @@ units go one each to the parts with the largest remainders; ties
 break toward the earliest part, so the result is deterministic.
 DECISION (minor unit): cents — <code>unitsPerMajor</code> 100.0 and <code>minorUnit</code>
 0.01 must agree; adjust both for currencies like JPY (1) or BHD (1000).</p>
-<p><strong>Evidence:</strong> 14 outcomes · 14 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 6</p>
+<p><strong>Evidence:</strong> 14 outcomes · 14 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 7</p>
 <p><strong>Mutation:</strong> 32 variants · 23 by rows · 0 by defect · 9 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 <p><strong>Rejects:</strong> <code>AllocationError</code></p>
 <p><strong>Preconditions:</strong></p>
@@ -2576,7 +2578,7 @@ DECISION (minor unit): cents — <code>unitsPerMajor</code> 100.0 and <code>mino
 <div class="decl" id="d-Patterns.Money.AllocateEvenly" data-name="allocateevenly">
 <h3><code>pure AllocateEvenly(total: MoneyValue, parts: Integer): List&lt;MoneyValue&gt;</code></h3>
 <p>Even N-way split: allocation with equal weights.</p>
-<p><strong>Evidence:</strong> 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1</p>
+<p><strong>Evidence:</strong> 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2</p>
 <p><strong>Mutation:</strong> 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 <p><strong>Rejects:</strong> <code>AllocationError</code></p>
 <p><strong>Preconditions:</strong></p>
@@ -2602,7 +2604,7 @@ DECISION (minor unit): cents — <code>unitsPerMajor</code> 100.0 and <code>mino
 <p>Conservation witness: whatever the weights, the allocated parts sum
 back to the whole — allocation neither creates nor destroys money.
 Kept in the template so the property survives every local edit.</p>
-<p><strong>Evidence:</strong> 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1</p>
+<p><strong>Evidence:</strong> 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2</p>
 <p><strong>Mutation:</strong> 3 variants · 3 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 <p><strong>Rejects:</strong> <code>AllocationError</code></p>
 <p><strong>Preconditions:</strong></p>
@@ -2629,10 +2631,10 @@ Kept in the template so the property survives every local edit.</p>
 </ul>
 </div>
 <h2>Module evidence</h2>
-<p><strong>Evidence:</strong> 26 outcomes · 26 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 13</p>
+<p><strong>Evidence:</strong> 26 outcomes · 26 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 20</p>
 <p><strong>Mutation:</strong> 49 variants · 38 by rows · 0 by defect · 10 by analysis · 0 by proof · 1 equivalent (Z3) · 0 equivalent (Sampled)</p>
 <h2>Trust</h2>
-<p><strong>Totals:</strong> 26 outcomes · 26 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 13; mutation: 49 variants · 38 by rows · 0 by defect · 10 by analysis · 0 by proof · 1 equivalent (Z3) · 0 equivalent (Sampled)</p>
+<p><strong>Totals:</strong> 26 outcomes · 26 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 20; mutation: 49 variants · 38 by rows · 0 by defect · 10 by analysis · 0 by proof · 1 equivalent (Z3) · 0 equivalent (Sampled)</p>
 <p>No trust entries.</p>
 </section>
 <section id="m-Trulic.BuildTools.MutationReportPolicy" class="page module">
@@ -3075,6 +3077,39 @@ parameter's host type is the mapping of.</p>
 <p><strong>Mutation:</strong> 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 <h2>Trust</h2>
 <p><strong>Totals:</strong> 8 outcomes · 8 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 10; mutation: 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
+<p>No trust entries.</p>
+</section>
+<section id="m-Trulic.Compiler.Analysis.ComplexityPolicy" class="page module">
+<h1>Module: Trulic.Compiler.Analysis.ComplexityPolicy</h1>
+<h2>Rationale</h2>
+<blockquote>
+<p>A configured maximum is a source style ceiling for each executable owner.
+Coverage obligations do not depend on this decision.</p>
+</blockquote>
+<h2>Functions</h2>
+<div class="decl" id="d-Trulic.Compiler.Analysis.ComplexityPolicy.Exceeds" data-name="exceeds">
+<h3><code>pure Exceeds(cc: Integer, maximum: Integer): Boolean</code></h3>
+<p><strong>Evidence:</strong> 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1</p>
+<p><strong>Mutation:</strong> 2 variants · 2 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>Strict ceiling</strong> <em>[verified]</em>
+<ul>
+<li><code>(cc: 5, maximum: 6)</code> == false</li>
+<li><code>(cc: 6, maximum: 6)</code> == false</li>
+<li><code>(cc: 7, maximum: 6)</code> == true</li>
+<li><code>(cc: 1, maximum: 1)</code> == false</li>
+<li><code>(cc: 2, maximum: 1)</code> == true</li>
+<li><code>(cc: 2147483647, maximum: 2147483647)</code> == false</li>
+</ul>
+</li>
+</ul>
+</div>
+<h2>Module evidence</h2>
+<p><strong>Evidence:</strong> 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1</p>
+<p><strong>Mutation:</strong> 2 variants · 2 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
+<h2>Trust</h2>
+<p><strong>Totals:</strong> 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1; mutation: 2 variants · 2 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 <p>No trust entries.</p>
 </section>
 <section id="m-Trulic.Compiler.Analysis.ConversionLatticePolicy" class="page module">
@@ -6819,27 +6854,28 @@ DO NOT use for new systems. Retained only for legacy integration.</p>
 <h1>Trust report</h1>
 <p>What the system's claims rest on, module by module: the externs reached, the claims refused or only sampled, the rows that observe a canonical capability default, and the sampled mutation equivalences.</p>
 <table><thead><tr><th>Module</th><th>Coverage and CC</th><th>Mutation</th></tr></thead><tbody>
-<tr><td>Commerce.Orders</td><td>11 outcomes · 11 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 10</td><td>14 variants · 7 by rows · 1 by defect · 6 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
+<tr><td>Commerce.Orders</td><td>11 outcomes · 11 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 11</td><td>14 variants · 7 by rows · 1 by defect · 6 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
 <tr><td>Examples.AdvancedPatterns</td><td>5 outcomes · 5 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 8</td><td>1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
 <tr><td>Examples.AliasVerification</td><td>2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2</td><td>1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
 <tr><td>Examples.CodedDispatch</td><td>0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 6</td><td>8 variants · 8 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
 <tr><td>Examples.Collation</td><td>0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1</td><td>1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
-<tr><td>Examples.Core</td><td>31 outcomes · 31 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 26</td><td>29 variants · 24 by rows · 0 by defect · 5 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
-<tr><td>Examples.EventsAndProjections</td><td>10 outcomes · 8 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 2 without evidence (2 plain; no row owed) · CC 5</td><td>4 variants · 2 by rows · 0 by defect · 2 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
-<tr><td>Examples.FunctionImports</td><td>4 outcomes · 4 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2</td><td>10 variants · 10 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
+<tr><td>Examples.Core</td><td>31 outcomes · 31 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 30</td><td>29 variants · 24 by rows · 0 by defect · 5 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
+<tr><td>Examples.EventsAndProjections</td><td>10 outcomes · 8 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 2 without evidence (2 plain; no row owed) · CC 6</td><td>4 variants · 2 by rows · 0 by defect · 2 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
+<tr><td>Examples.FunctionImports</td><td>4 outcomes · 4 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 4</td><td>10 variants · 10 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
 <tr><td>Examples.Governance</td><td>0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 4</td><td>no variants</td></tr>
 <tr><td>Examples.GroupAndRank</td><td>2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 9</td><td>4 variants · 4 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
 <tr><td>Examples.MutationStrengthened</td><td>2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2</td><td>1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
 <tr><td>Examples.PropertyVerification</td><td>6 outcomes · 5 by rows · 1 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 8</td><td>9 variants · 5 by rows · 2 by defect · 1 by analysis · 0 by proof · 1 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
-<tr><td>Examples.Shared</td><td>20 outcomes · 20 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 16</td><td>14 variants · 6 by rows · 2 by defect · 4 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
+<tr><td>Examples.Shared</td><td>20 outcomes · 20 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 17</td><td>14 variants · 6 by rows · 2 by defect · 4 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
 <tr><td>Examples.TrustEntries</td><td>0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1</td><td>1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
-<tr><td>Patterns.Money</td><td>26 outcomes · 26 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 13</td><td>49 variants · 38 by rows · 0 by defect · 10 by analysis · 0 by proof · 1 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
+<tr><td>Patterns.Money</td><td>26 outcomes · 26 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 20</td><td>49 variants · 38 by rows · 0 by defect · 10 by analysis · 0 by proof · 1 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
 <tr><td>Standard.Digests</td><td>12 outcomes · 12 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 12</td><td>6 variants · 6 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
 <tr><td>Standard.Encoding</td><td>0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 0</td><td>no variants</td></tr>
 <tr><td>Standard.Security</td><td>0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2</td><td>4 variants · 4 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
 <tr><td>Trulic.BuildTools.MutationReportPolicy</td><td>14 outcomes · 14 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 22</td><td>47 variants · 44 by rows · 0 by defect · 0 by analysis · 0 by proof · 3 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
 <tr><td>Trulic.Cli.CliPolicy</td><td>7 outcomes · 7 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 7</td><td>5 variants · 5 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
 <tr><td>Trulic.Compiler.Analysis.CapabilityPolicy</td><td>8 outcomes · 8 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 10</td><td>1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
+<tr><td>Trulic.Compiler.Analysis.ComplexityPolicy</td><td>0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1</td><td>2 variants · 2 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
 <tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td>42 outcomes · 42 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 29</td><td>47 variants · 44 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 3 equivalent (Sampled)</td></tr>
 <tr><td>Trulic.Compiler.Analysis.IntegerRangePolicy</td><td>3 outcomes · 3 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 3</td><td>4 variants · 4 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
 <tr><td>Trulic.Compiler.Analysis.IntrinsicCallPolicy</td><td>73 outcomes · 73 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 74</td><td>95 variants · 95 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
@@ -6855,7 +6891,7 @@ DO NOT use for new systems. Retained only for legacy integration.</p>
 <tr><td>Trulic.Verification.MutationPolicy</td><td>46 outcomes · 46 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 36</td><td>30 variants · 30 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
 <tr><td>Trulic.Verification.SmtEncodingPolicy</td><td>51 outcomes · 51 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 51</td><td>44 variants · 44 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
 <tr><td>Trulic.Verification.VerificationPolicy</td><td>79 outcomes · 79 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 76</td><td>60 variants · 58 by rows · 0 by defect · 0 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
-<tr><td>Total</td><td>651 outcomes · 648 by rows · 1 by proof · 0 sampled · 0 unverified · 0 dead · 2 without evidence (2 plain; no row owed) · CC 625</td><td>609 variants · 557 by rows · 5 by defect · 28 by analysis · 0 by proof · 9 equivalent (Z3) · 10 equivalent (Sampled)</td></tr>
+<tr><td>Total</td><td>651 outcomes · 648 by rows · 1 by proof · 0 sampled · 0 unverified · 0 dead · 2 without evidence (2 plain; no row owed) · CC 642</td><td>611 variants · 559 by rows · 5 by defect · 28 by analysis · 0 by proof · 9 equivalent (Z3) · 10 equivalent (Sampled)</td></tr>
 </tbody></table>
 <table>
 <thead>

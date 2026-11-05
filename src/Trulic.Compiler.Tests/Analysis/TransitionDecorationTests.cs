@@ -28,7 +28,7 @@ public class TransitionDecorationTests
         Assert.Equal(new[] {
             ("Test.Decorated.OrderStatus.Pay", 3),
             ("Test.Decorated.OrderStatus.Ship", 1),
-            ("Test.Decorated.Order.Pay", 1),
+            ("Test.Decorated.Order.Pay", ownClauses ? 2 : 1),
             ("Test.Decorated.Order.Ship", 1),
         }, TransitionOwners.Of(analysis.Modules[0]).Select(owner => (owner.Target, owner.CyclomaticComplexity)));
         Assert.Equal(new[] { false, true, !ownClauses, true }, TransitionOwners.Of(analysis.Modules[0])
