@@ -1185,6 +1185,12 @@ internal static class GateProvenanceAudit
                 + "answers back, so a built-in name in neither the axis nor its exclusion list "
                 + "is outside the biconditional rather than inside and failing it. The class "
                 + "says the list cannot drift from the policy's, and nothing holds that"),
+            ["LiteralPatternRemedyGateTests"] = new(
+                Derived, "EveryScalarClass_IsCoveredOrExplicitlyDeclined",
+                "the class axis comes from ScalarClass by reflection. Covered subjects come "
+                + "from SymbolTable.AllBuiltInTypeNames through ClassOfType, and the only "
+                + "declined class is named separately",
+                Owner.Resolving("Trulic.Compiler.Analysis.SymbolTable", "AllBuiltInTypeNames")),
             ["LoweredRootReferenceSilenceTests"] = new(
                 NoClaim, "",
                 "one module per reference form a lowered non-executable root may legally carry, "
