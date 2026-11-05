@@ -51,6 +51,7 @@ public static class CliApp
         ArgumentNullException.ThrowIfNull(config);
 
         config.SetApplicationName("trulic");
+        config.UseStrictParsing();
         // Derived from the assembly's informational version (stamped by MinVer
         // from the release git tag), so `trulic --version` can never drift.
         config.SetApplicationVersion(TrulicVersion.Current);

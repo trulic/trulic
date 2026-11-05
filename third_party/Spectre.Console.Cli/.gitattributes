@@ -1,0 +1,3 @@
+upstream/** -text
+owner.patch -text
+LICENSE.md -text

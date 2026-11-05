@@ -1,0 +1,104 @@
+compile --report (exit -1)
+
+Error: Option 'report' is defined but no value has been provided.
+
+       compile --report
+               ^^^^^^^^ No value provided
+
+compile --report= (exit -1)
+
+Error: Expected an option value.
+
+       compile --report=
+                        ^ Did you forget the option value?
+
+compile --help --report (exit -1)
+
+Error: Option 'report' is defined but no value has been provided.
+
+       compile --help --report
+                      ^^^^^^^^ No value provided
+
+compile --report --help (exit -1)
+
+Error: Option 'report' is defined but no value has been provided.
+
+       compile --report --help
+               ^^^^^^^^ No value provided
+
+compile --unknown (exit -1)
+
+Error: Unknown option 'unknown'.
+
+       compile --unknown
+               ^^^^^^^^^ Unknown option
+
+compile --unknown=value (exit -1)
+
+Error: Unknown option 'unknown'.
+
+       compile --unknown=value
+               ^^^^^^^^^ Unknown option
+
+compile --verbose=unsupported (exit -1)
+
+Error: Flags cannot be assigned a value.
+
+       compile --verbose=unsupported
+               ^^^^^^^^^ Can't assign value
+
+compile --version (exit -1)
+
+Error: Unknown option 'version'.
+
+       compile --version
+               ^^^^^^^^^ Unknown option
+
+compile fix --report trx=x (exit -1)
+
+Error: Unknown option 'report'.
+
+       compile fix --report trx=x
+                   ^^^^^^^^ Unknown option
+
+compile fix --report=trx=x (exit -1)
+
+Error: Unknown option 'report'.
+
+       compile fix --report=trx=x
+                   ^^^^^^^^ Unknown option
+
+compile fix --help --report trx=x (exit -1)
+
+Error: Unknown option 'report'.
+
+       compile fix --help --report trx=x
+                          ^^^^^^^^ Unknown option
+
+compile fix --verbose (exit -1)
+
+Error: Unknown option 'verbose'.
+
+       compile fix --verbose
+                   ^^^^^^^^^ Unknown option
+
+init --name --help (exit -1)
+
+Error: Option 'name' is defined but no value has been provided.
+
+       init --name --help
+            ^^^^^^ No value provided
+
+init --unknown --help (exit -1)
+
+Error: Unknown option 'unknown'.
+
+       init --unknown --help
+            ^^^^^^^^^ Unknown option
+
+lsp --unknown --help (exit -1)
+
+Error: Unknown option 'unknown'.
+
+       lsp --unknown --help
+           ^^^^^^^^^ Unknown option

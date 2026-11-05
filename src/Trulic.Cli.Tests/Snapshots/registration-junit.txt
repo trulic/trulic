@@ -1,0 +1,4 @@
+<testsuite name="Trulic" tests="2" failures="0" skipped="0" errors="0" timestamp="RUN_TIME">
+  <testcase name="Identity_row" classname="ROOT/Module.trulic" file="ROOT/Module.trulic" line="4" />
+  <testcase name="forall_Identity_identity" classname="ROOT/Module.trulic" file="ROOT/Module.trulic" line="5" />
+</testsuite>

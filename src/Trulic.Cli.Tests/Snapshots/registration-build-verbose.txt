@@ -1,0 +1,10 @@
+  WRN TRULIC9001 Module.trulic(1,1): File is not formatted. Run `trulic compile fix`.
+  PASS Module.trulic(4,18) Identity_row
+  PASS Module.trulic(5,3) forall_Identity_identity
+State|Count
+Verified|2
+Total|2
+Time|*
+Mutation analysis off: no mutation-baseline.json at the root. `trulic compile --update-baseline` writes one.
+Docs: 2 file(s) written to ROOT/docs/generated.
+Build passed.

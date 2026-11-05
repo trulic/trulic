@@ -1,39 +1,25 @@
-# CLI-REPORT-1 current state
+# CLI-REPORT-1 implementation state
 
-Checkout: C:/Users/ander/.t3/worktrees/trulic/t3-39a17f69. Branch: t3/cli-report-registration. Pinned product base77598fcc901e075ba50f0b4164a529e36bc8c90c. Resume checkpoint3e0db537b5e67d59c3e0871687f0c0fd11fffe07 was clean. No later main adoption.
+Contract: fix repeated report-first parsing through full shipped registration; refuse unknown options; preserve default compile, fix, init, lsp, help and version. Parent accepts the explicit strict-option policy and pinned vendored source distribution. Unsupported options now require correction/removal. Canonical user policy: docs/getting-started.md, command-line section.
 
-Parent DECIDE YOURSELF decision accepts strict unknown-option rejection using Spectre's existing UseStrictParsing. Callers must correct/remove unsupported options. Accepted spellings/routes, parser exit classifications and help/version behavior must remain. No package/SDK/new parser/private marker.
+Checkout: C:/Users/ander/.t3/worktrees/trulic/t3-39a17f69. Branch: t3/cli-report-registration. Pinned reviewed base:77598fcc901e075ba50f0b4164a529e36bc8c90c. No later main adoption. Earlier checkpoints remain in state.CHANGELOG.md and the historical evidence archives. Original source attribution and failed experiments remain failures.
 
-Stage: HELP/DEFAULT CHECKPOINT, not implementation-ready. Runtime strict candidate is reverted after demonstrating a new help regression. Product/test source and generated docs/baseline equal pinned775; only evidence changes remain. See help-checkpoint.md for source attribution, whole native failure, restoration and recommendation. Initial checkpoint.md and original-df2/ preserve prior evidence.
+Cause: Spectre0.55 branch-default argument insertion loses repeated values and can fabricate a missing required value during strict fallback. Its help executor ignores ancestor help. Released0.57.2 fails the demonstrated contract. Parent authorizes the exact owner055v2 two-file correction (+39/-75) on official6f30fcabec457a6e5c10870cefb62fe8259ecb1c and a permanent vendored source project.
 
-Requirements:
-- R1 repeated report-first, space/equals, first-kind refusal: candidate passes; original16red retained.
-- R2 strict unknown options across registration: new21red15pass/6fail before fix; final candidate five route controls pass. Root help/version shortcuts explicitly pinned as library precedence.
-- R3 supported seven-option/four-command population: complete reflection census plus existing three-way help census. Candidate all valid report/compile/fix/init controls pass; compile help plus boolean options fails.
-- R4 real reports:64valid cells,16invalid cells,80report-help cells. Whole TRX/JUnit/Cobertura/proof snapshots and counters plus actual native repeated report-first artifacts. All pass on candidate after authored fixture corrections.
-- R5 preserve builtin help: BLOCKED; strict fallback can execute a default command after branch --help. Original13help controls pass; strict189focused188pass/1fail.
-- R6 docs/final affected validation/review: pending behavior resolution. No canonical prose ships yet. Full CLI and appropriate doc/citation/probe E2E remain unrun. Explicit omitted cells in help-checkpoint.md.
+Smallest complete product change: retain CliApp/Program/settings/branch shapes; add UseStrictParsing and replace the affected package reference with the source project. Console/Testing stay0.55.2. The separate owner patch selects actual registered defaults from the token stream and preserves ancestor help. No application marker, token preprocessor, second option parser, package feed, library fork release or SDK change.
 
-Scope exclusions: numeric/CC/provenance/later-main integration, other OS, package/SDK/heap/concurrency/analyzer/timeout/exclusion changes, broad CLI redesign, external actions, subagents, other-worker changes, process kills. PID60328 untouched. Accidental root help invocation and generated restoration are disclosed in help-checkpoint.md; no such execution is counted as a successful help gate.
+Requirement ledger:
+- R1: space/equals and first invalid kind:16 invalid cells,64 real valid cells; original red preserved.
+- R2: strict unknowns across all five routes; normal parser diagnostics/-1; root help/version shortcuts explicitly tested. Original21red retained.
+- R3: independent complete census of seven option properties/four commands; default/fix/direct-init behavior and all accepted spellings; unfamiliar members fail.
+- R4:690 help cells across context/count/spelling/kind/position/alias;30 impossible single-group between cells explicitly omitted. Whole existing help goldens remain unchanged.
+- R5:3 missing-value no-op controls, malformed/unsupported/illegal-fix diagnostics, explicit-target init refusal; no source read/write on malformed/help. Original7controls4pass/3fail, patched7pass preserved.
+- R6: real row+forall claims; whole four-report artifacts, exact TRX/JUnit counters, Cobertura hits, Checked proof and byte count. No fabricated success.
+- R7:147 upstream files/135 C# plus11 resources and original project; independent archive tree pin, exact patch reversal, licenses, strong name, honest Trulic Source Link/separate upstream metadata. Both source and coordinated-manifest drift controls go red.
+- R8: normal Release build, CLI/upstream/doc/citation/bootstrap gates, publish/pack closure, native safe fixtures and two identical-context rebuild hashes. See validation.md and integrated final receipts.
 
-Evidence: validation.md resume entries; resume-counters.json; expanded-final-candidate.trx/log/exit; legacy-help-control.trx/log/exit; native-happy/; help-boolean-tail.log/exit; legacy-native-help.log/exit; prepared/ source/snapshots. NormalRelease serial MSBuild, node reuse false, shared compilation false, sampled grids/four xUnit threads; no altered policy settings.
+Scope: source-complete for parent fresh independent review after final receipts. Review0; correctionUNUSED. NumericPR1317/CC consumed allowances unchanged. No external actions are authorized here. Parent owns PR/push/Copilot/publication. Drive READY, never merge. No later-main/caller/CC/numeric features, other OS, process kills, new checkout, extra agents, SDK/audit/timeout/heap/concurrency changes or broad seven-suite/coverage repetition. Kernel60328 untouched. Root generated docs/baseline remain unchanged.
 
-Review0; correctionUNUSED. Parent fresh independent review after completed behavior/validation. Parent owns all PR/push/Copilot/CI/publication actions. NumericPR1317 and CC consumed allowances remain unchanged; no extension inferred. Drive READY, never merge. Next event: parent decision on bounded help/default-boundary investigation, then resume builder in this checkout. Usage unavailable.
+Maintenance owner role: Trulic CLI dependency maintenance. Canonical procedure and cost: third_party/Spectre.Console.Cli/README.md. User accepts147files/395199source bytes plus notices/build metadata for checkout builds without archive fetch/new feed. The only third-party build-policy difference retains upstream SDK AnalysisLevel=latest in that project; Trulic code keeps recommended analysis. Security/reliability, warnings-as-errors and NuGet audit remain enabled. The unnecessary upstream Source Link tool graph is absent, so its Microsoft.Build.Tasks.Git advisory is absent without suppression.
 
-## Current public-seam checkpoint
-
-Parent authorized the bounded help/default investigation as necessary completion of the same contract. No new allowance or policy change was inferred. Public root-default invocation fixes help (690help cases pass), but the library's strict catch can fabricate a required value even for a direct leaf with no default. Two no-op forms execute with the injected value instead of refusing; branch-default control refuses. This prevents a complete solution through the inspected public seams while preserving missing-value semantics and the no-parser/private-marker/dependency-change exclusions.
-
-BLOCKED pending a dependency-side repair/upgrade investigation decision. Read public-seams-checkpoint.md for the complete seam table, exact evidence, proposed smallest change and limits. Both runtime and canonical-policy draft are restored to pinned775; attempted source/tests/snapshots are archived in public-seams-attempt/. No failing fixture ships. Original red/candidate/reverted histories remain unchanged. Review0/correctionUNUSED, numeric/CC budgets consumed unchanged. Next parent action: resolve the narrowly demonstrated dependency necessity, then resume implementation and fresh independent review. No external action. Usage unavailable.
-
-## Current dependency prototype result
-
-Parent authorizes dependency-side investigation and an owner patch prototype; permanent fork/vendor/feed adoption remains a coordinator decision. Stable0.57.2 is actually tested and fails the contract after its Console/Testing alignment and four Execute API adaptations. Exact retained results:794executed/98pass/696fail; this is not an upgrade recommendation.
-
-A minimal source correction on official0.55.0 commit6f30fcabec457a6e5c10870cefb62fe8259ecb1c now passes. dependency/decision.md supplies the exact two-file patch (39added/75removed), license/hash pins, candidate alternatives, maintenance footprint and recommendation. The original root registration needs only UseStrictParsing after dependency integration; no new application invocation API or option parser is needed.
-
-Prototype v2 evidence: complete CLI1097/1097, upstream474/474, original-source seven controls4pass/3fail then restored candidate7/7, native full report/proof and help/missing/unknown/illegal-fix controls all expected. Normal native runtimeconfig equals product. Full raw outputs/TRX/counters remain in dependency/evidence.zip; no historical failures are relabelled. NuGet build-tool advisory and Source Link/build-context reproducibility limits are explicit in the decision.
-
-Stage: PROTOTYPE READY FOR DEPENDENCY DISTRIBUTION DECISION, not shipped/PR-ready. Recommend0.55backport source-build integration, with owned provenance/license/security/CI maintenance, instead of unrelated0.57API migration. The coordinator chooses pinned archive+patch build, vendored project, maintained package or a verified upstream release. None is installed as a permanent dependency here.
-
-Product/source/tests/generated/baseline/central versions equal pinned775; normal Release baseline build passes. All source archives/builds/test copies are ignored local diagnostics. The evidence-only checkpoint carries the small patch/license/receipt proposal. Review0/correctionUNUSED, numeric/CC consumed allowances unchanged. Next: choose integration route, implement it, complete product doc/citation/E2E checks and fresh independent review before PR work. No external actions/subagents/new checkout/process kill/OS setup. Usage unavailable.
+Adjacent correction: required notice copying exposed a private Mermaid test root walker. It now uses the existing shared repository locator. No runtime redesign follows. Investigation details, failed candidates, red controls and early package outputs are historical evidence, not final green results. Usage unavailable.

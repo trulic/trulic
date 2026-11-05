@@ -21,7 +21,12 @@
          into every IDE. VERSION holds its version and sha256. -->
     <EmbeddedResource Include="Docs\Mermaid\mermaid.min.js" LogicalName="Trulic.Cli.Docs.mermaid.min.js" />
     <EmbeddedResource Include="Docs\Mermaid\VERSION" LogicalName="Trulic.Cli.Docs.mermaid.VERSION" />
-    <None Include="..\..\THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="\" />
+    <None Include="..\..\THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="\"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="..\..\third_party\Spectre.Console.Cli\LICENSE.md" Link="ThirdParty/Spectre.Console.Cli/LICENSE.md"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="..\..\third_party\Spectre.Console.Cli\OpenCLI-LICENSE.md" Link="ThirdParty/Spectre.Console.Cli/OpenCLI-LICENSE.md"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="README.nuget.md" Pack="true" PackagePath="\" />
     <None Include="$(OutputPath)Trulic.Verification.deps.json"
           Pack="true"
@@ -30,7 +35,7 @@
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Spectre.Console" />
-    <PackageReference Include="Spectre.Console.Cli" />
+    <ProjectReference Include="..\..\third_party\Spectre.Console.Cli\Spectre.Console.Cli.csproj" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Trulic.Cli.Tests" />

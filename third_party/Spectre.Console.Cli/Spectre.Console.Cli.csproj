@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../../src/Directory.Build.props" />
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <EnableDefaultEmbeddedResourceItems>false</EnableDefaultEmbeddedResourceItems>
+    <RootNamespace>Spectre.Console.Cli</RootNamespace>
+    <AssemblyName>Spectre.Console.Cli</AssemblyName>
+    <Version>0.55.0-trulic.1</Version>
+    <AssemblyVersion>0.0.0.0</AssemblyVersion>
+    <MinVerSkip>true</MinVerSkip>
+    <AnalysisLevel>latest</AnalysisLevel>
+    <NeutralLanguage>en</NeutralLanguage>
+    <SignAssembly>true</SignAssembly>
+    <AssemblyOriginatorKeyFile>spectre.snk</AssemblyOriginatorKeyFile>
+    <PublicKey>00240000048000009400000006020000002400005253413100040000010001006146d3789d31477cf4a3b508dcf772ff9ccad8613f6bd6b17b9c4a960a7a7b551ecd22e4f4119ced70ee8bbdf3ca0a117c99fd6248c16255ea9033110c2233d42e74e81bf4f3f7eb09bfe8b53ad399d957514f427171a86f5fe9fe0014be121d571c80c4a0cfc3531bdbf5a2900d936d93f2c94171b9134f7644a1ac3612a0d0</PublicKey>
+    <DefineConstants>$(DefineConstants);OPENCLI_VISIBILITY_INTERNAL</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="upstream/**/*.cs" />
+    <EmbeddedResource Include="upstream/Resources/*.resx">
+      <Link>Resources/%(Filename)%(Extension)</Link>
+    </EmbeddedResource>
+    <PackageReference Include="Spectre.Console" />
+    <PackageReference Include="OpenCli.Sources" PrivateAssets="contentFiles;build;buildMultitargeting;buildTransitive;analyzers" />
+    <InternalsVisibleTo Include="Spectre.Console.Cli.Tests" />
+    <AssemblyMetadata Include="UpstreamRepository" Value="https://github.com/spectreconsole/spectre.console.cli" />
+    <AssemblyMetadata Include="UpstreamCommit" Value="6f30fcabec457a6e5c10870cefb62fe8259ecb1c" />
+    <AssemblyMetadata Include="UpstreamVersion" Value="0.55.0" />
+  </ItemGroup>
+</Project>

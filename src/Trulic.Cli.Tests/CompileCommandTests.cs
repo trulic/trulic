@@ -638,7 +638,7 @@ public sealed class CompileCommandTests
     /// each row becomes its cells joined by `|`, and a time cell becomes `*`.
     /// What remains is the whole output, free of timing.
     /// </summary>
-    private static string WithTableCells(string output) => string.Join("\n", output
+    internal static string WithTableCells(string output) => string.Join("\n", output
         .ReplaceLineEndings("\n")
         .Split('\n')
         .Where(line => !line.TrimStart().StartsWith('╭') && !line.TrimStart().StartsWith('├') && !line.TrimStart().StartsWith('╰'))

@@ -1,0 +1,101 @@
+{
+  "archiveSha256": "402873a8989610a83d6de011d01541b2962c2a169be3ef0e2edda3ab6bb672c8",
+  "records": [
+    {
+      "originalPath": "artifacts/ship-plan-1273/cli-report-registration/expanded-candidate.log",
+      "entry": "expanded-candidate.log",
+      "sha256": "8d2cc00806b57060297e631150e8c1f25d1b4d5f1222b13d242d4f9e2bb3f989",
+      "bytes": 34587
+    },
+    {
+      "originalPath": "artifacts/ship-plan-1273/cli-report-registration/expanded-candidate.trx",
+      "entry": "expanded-candidate.trx",
+      "sha256": "ad7ea4b1213bde5e3582978607c5259ea3b9b7787853100a25fcc2c7a1ca6436",
+      "bytes": 339989
+    },
+    {
+      "originalPath": "artifacts/ship-plan-1273/cli-report-registration/expanded-final-candidate.log",
+      "entry": "expanded-final-candidate.log",
+      "sha256": "47a775f085824a17c3529bcc7b2754bb31616e68a3173b1f93b2a1502ed5616e",
+      "bytes": 1296
+    },
+    {
+      "originalPath": "artifacts/ship-plan-1273/cli-report-registration/expanded-final-candidate.trx",
+      "entry": "expanded-final-candidate.trx",
+      "sha256": "a264daf19b5e86d7b19d1b27bc21678f3bd9e972359d3d418bff6a820b9ad739",
+      "bytes": 286800
+    },
+    {
+      "originalPath": "artifacts/ship-plan-1273/cli-report-registration/grid-generate2.log",
+      "entry": "grid-generate2.log",
+      "sha256": "4f2b25ffb53e0b25e4e95dd0758142d7930216d2c0dc4de01a7cba422212fc8a",
+      "bytes": 10098
+    },
+    {
+      "originalPath": "artifacts/ship-plan-1273/cli-report-registration/grid-generate2.trx",
+      "entry": "grid-generate2.trx",
+      "sha256": "b3f98242c8096b418d233609d4050a270ca71d99d6ed22e92075d3357b70a390",
+      "bytes": 290126
+    },
+    {
+      "originalPath": "artifacts/ship-plan-1273/cli-report-registration/policy-red.log",
+      "entry": "policy-red.log",
+      "sha256": "4a322a5b2d5d41e2a8886dd5501ede9b22e3336bc280616d4652b5ad90a3b10f",
+      "bytes": 7464
+    },
+    {
+      "originalPath": "artifacts/ship-plan-1273/cli-report-registration/policy-red.trx",
+      "entry": "policy-red.trx",
+      "sha256": "35316ed0d713122abedae09409e8a971ca08a17c0a03c442db9eb3c1bb52d795",
+      "bytes": 44288
+    },
+    {
+      "originalPath": "artifacts/ship-plan-1273/cli-report-registration/public-invocation.trx",
+      "entry": "public-invocation.trx",
+      "sha256": "5aad1118a4400495fa5f6cb6a0fc7043708b00ae319d03b91c4ba3e10ce06a00",
+      "bytes": 2992
+    },
+    {
+      "originalPath": "artifacts/ship-plan-1273/cli-report-registration/public-missing-value.log",
+      "entry": "public-missing-value.log",
+      "sha256": "d2d9b15ce73d3cbdbde61fc33bccc9bdf7708e75385adf9718caefe8be1fc3ed",
+      "bytes": 3325
+    },
+    {
+      "originalPath": "artifacts/ship-plan-1273/cli-report-registration/public-missing-value.trx",
+      "entry": "public-missing-value.trx",
+      "sha256": "d88161221b3f9af0da69460a841b8b6241d6f563137f4eb178aa07a56cca4ed7",
+      "bytes": 9301
+    },
+    {
+      "originalPath": "artifacts/ship-plan-1273/cli-report-registration/red.log",
+      "entry": "red.log",
+      "sha256": "93e0ccb22ec6dd39dd7be25ff2b7be2410956c6d4d34afb2a3aa16890194c50a",
+      "bytes": 5061
+    },
+    {
+      "originalPath": "artifacts/ship-plan-1273/cli-report-registration/red.trx",
+      "entry": "red.trx",
+      "sha256": "d8ab8a2af8f3b93732e514d47650f57d9261d520135a1fbbd6e687978a9c26aa",
+      "bytes": 29120
+    },
+    {
+      "originalPath": "artifacts/ship-plan-1273/cli-report-registration/root-invocation-draft2.log",
+      "entry": "root-invocation-draft2.log",
+      "sha256": "f3a01336053b3a74bf8e9271f47d370616691e521461f37ab7f23996d125dbea",
+      "bytes": 4055
+    },
+    {
+      "originalPath": "artifacts/ship-plan-1273/cli-report-registration/root-invocation-draft2.trx",
+      "entry": "root-invocation-draft2.trx",
+      "sha256": "594e99b2be0ce436250b608a9567179769039b5c0b49327e9a17dc1f6ba933b2",
+      "bytes": 289790
+    },
+    {
+      "originalPath": "artifacts/ship-plan-1273/cli-report-registration/validation.md",
+      "entry": "validation.md",
+      "sha256": "de2f4f117bd4920322f7b06176c092810b9131c25398150210172bbb66dd3b8b",
+      "bytes": 15390
+    }
+  ]
+}

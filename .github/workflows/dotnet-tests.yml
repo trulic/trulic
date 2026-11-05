@@ -391,6 +391,13 @@ jobs:
         if: steps.changes.outputs.run == 'true'
         run: dotnet build src/Trulic.Cli/Trulic.Cli.csproj -c Release
 
+      - name: Check CLI publish and package closure
+        if: steps.changes.outputs.run == 'true'
+        run: |
+          dotnet publish src/Trulic.Cli/Trulic.Cli.csproj -c Release --no-build --no-restore -o artifacts/cli-publish
+          dotnet pack src/Trulic.Cli/Trulic.Cli.csproj -c Release --no-build --no-restore -o artifacts/cli-packages
+          python eng/verify-cli-package.py --build src/Trulic.Cli/bin/Release/net10.0 --publish artifacts/cli-publish --packages artifacts/cli-packages
+
       - name: Fix and formatting gate
         if: steps.changes.outputs.run == 'true'
         run: dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile fix --check

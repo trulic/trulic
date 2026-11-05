@@ -1,0 +1,10 @@
+{
+  "schemaVersion": "0.1",
+  "status": "Checked",
+  "module": "Test.Registration",
+  "function": "Identity",
+  "proof": "identity",
+  "queryFile": "query.smt2",
+  "proofLogFile": "proof.smt2",
+  "proofLogBytes": 230
+}

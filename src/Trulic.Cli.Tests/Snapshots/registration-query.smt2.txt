@@ -1,0 +1,2 @@
+(declare-fun n () Int)
+(assert (not (= n n)))

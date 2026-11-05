@@ -31,16 +31,9 @@ public class MermaidScriptTests
     [Fact]
     public void TheEmbeddedScript_IsTheCommittedFile()
     {
-        var committed = File.ReadAllBytes(Path.Combine(RepoRoot(), "src", "Trulic.Cli", "Docs", "Mermaid", "mermaid.min.js"));
+        var committed = File.ReadAllBytes(Path.Combine(TestRepo.RepoRoot(), "src", "Trulic.Cli", "Docs", "Mermaid", "mermaid.min.js"));
 
         Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(committed)), Convert.ToHexStringLower(SHA256.HashData(MermaidScript.Raw)));
     }
 
-    private static string RepoRoot()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "THIRD-PARTY-NOTICES.md")))
-            dir = dir.Parent;
-        return dir?.FullName ?? throw new InvalidOperationException("no repo root above " + AppContext.BaseDirectory);
-    }
 }

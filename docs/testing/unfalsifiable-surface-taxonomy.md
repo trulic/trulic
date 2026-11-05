@@ -107,6 +107,11 @@ fail, so the fixture can expose a binding swap.
 
 ### Wrong altitude
 
+Single-command CLI harnesses bypass the shipped registration and its default
+selection. `RegistrationReportTests` exercises that registration across report
+values, strict refusals and help boundaries. The option policy lives in
+[Standalone CLI](../getting-started.md#standalone-cli).
+
 A worker-start deadline measures scheduling before cancellation occurs.
 `DeadOutcomeRuleTests.ACancelledRun_StopsTheQueryItHasInFlight` cancels at worker
 acquisition and measures completion from that boundary. A missing execution

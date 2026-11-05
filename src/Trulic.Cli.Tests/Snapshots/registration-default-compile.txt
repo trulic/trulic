@@ -1,0 +1,7 @@
+State|Count
+Verified|2
+Total|2
+Time|*
+Mutation analysis off: no mutation-baseline.json at the root. `trulic compile --update-baseline` writes one.
+Docs: 2 file(s) written to ROOT/docs/generated.
+Build passed.

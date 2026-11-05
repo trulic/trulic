@@ -28,7 +28,7 @@
 
     <!-- CLI -->
     <PackageVersion Include="Spectre.Console" Version="0.55.2" />
-    <PackageVersion Include="Spectre.Console.Cli" Version="0.55.0" />
+    <PackageVersion Include="OpenCli.Sources" Version="0.6.0" />
 
     <!-- LSP -->
     <PackageVersion Include="OmniSharp.Extensions.LanguageServer" Version="0.19.9" />

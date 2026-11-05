@@ -202,6 +202,8 @@ dotnet tool install --global Trulic.Cli --add-source trulic/artifacts/packages -
 
 `trulic` is then on your PATH. To run it without installing, replace `trulic <command>` below with `dotnet run --project trulic/src/Trulic.Cli -c Release -- <command>`.
 
+The CLI uses strict option parsing: unknown options fail before a command executes. Correct or remove unsupported options. Root `--help`, `--version` and `-v` retain Spectre's shortcuts and can return help or version information without parsing later tokens. Under `compile`, `-v` means verbose. Command help requires valid option syntax, but does not validate report kinds, read sources or write reports.
+
 Every command acts on one **system**: the folder of the first `trulic.json` at or above the folder you run it in (the search stops at a folder that holds `.git`), and every `.trulic` file under that folder. Files inside `bin/`, `obj/`, `.git/` and `node_modules/` are not sources, and neither are the files an `exclude` glob in `trulic.json` matches (see [Where `trulic.json` fits](#where-trulicjson-fits)). With no `trulic.json`, a command exits 1 and asks you to run `trulic init`. No command takes a path to narrow the system.
 
 ```bash

@@ -1,29 +1,33 @@
-# STE PR draft — held for dependency distribution decision
-
 ## Problem
 
-The CLI can reject repeated reports before compile executes. With equals syntax, it can drop the first report.
+Repeated report options can fail before compilation or lose the first report value.
 
-The strict parser can lose ancestor help. It can also supply a missing value and execute a command.
+```text
+trulic compile --report junit=rows.xml --report trx=rows.trx
+```
 
-The released0.57.2 package retains these defects. Its API also requires four command override changes.
+Strict parsing alone can fabricate a missing value or execute compilation after a help request.
 
 ## Solution
 
-The prototype corrects two Spectre owners on the existing0.55source line. It selects the registered default during parsing and preserves ancestor help.
+Use strict parsing and build the corrected Spectre0.55 source in this repository.
 
-It removes synthetic argument insertion, so missing values remain parser errors. It preserves branch arguments and named commands.
+The parser selects the registered default command from the original tokens. The executor preserves help requests from ancestor commands.
 
-The parent accepts strict rejection of unsupported options. Callers must correct or remove unsupported options; accepted spellings and command paths stay unchanged.
+Unknown options now fail before command execution. Callers must correct or remove unsupported options. Existing root help and version shortcuts remain.
 
-The existing dependency line avoids the unrelated Console/API migration. It requires an owned source build or package maintenance process.
+Keep the command routes, settings and Console/Testing versions unchanged. Preserve the upstream license, source identity and separate two-file patch.
 
-The coordinator must choose that process before the dependency change ships. The prototype does not install a fork or feed.
+The source adds147 upstream files. This cost avoids source downloads during builds and a new package feed.
 
-The full CLI fixture passes1097tests. The upstream suite passes474tests. Native fixtures produce complete reports and a checked proof.
+The CLI dependency-maintenance role owns updates. Remove vendoring after a released package passes the regression checks.
 
-Original-source controls fail before the patch and pass afterward. All historical failures retain their original attribution.
+The Release checks cover full CLI registration, upstream behavior, documentation, citations, bootstrap output, native reports and package contents.
 
-The shipping integration still needs Source Link, license, security, CI and final product gate checks. The current product source remains unchanged.
+CI checks the complete source population, original source identity, patch reversal, symbols and runtime package closure.
 
-Reviewed locally: 0 rounds. Verdict: pending.
+The report checks compare whole artifacts and exact counters. The native checks use isolated systems and preserve source files.
+
+Earlier failed candidates remain in the evidence. A transient proof-test cleanup failure remains recorded beside its successful recheck.
+
+Local independent review:0 rounds. Correction allowance:unused. Parent review must cover the complete source, build, test and documentation change.

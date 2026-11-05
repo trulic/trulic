@@ -39,6 +39,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Trulic.Analyzers.Tests", "T
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Trulic.BuildTools", "Trulic.BuildTools\Trulic.BuildTools.csproj", "{8CE53143-72AB-48AF-BEA2-92F1BC3A4D37}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Spectre.Console.Cli", "..\third_party\Spectre.Console.Cli\Spectre.Console.Cli.csproj", "{6760969B-1957-4DFE-9C18-D799633A5303}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -265,6 +267,18 @@ Global
 		{8CE53143-72AB-48AF-BEA2-92F1BC3A4D37}.Release|x64.Build.0 = Release|Any CPU
 		{8CE53143-72AB-48AF-BEA2-92F1BC3A4D37}.Release|x86.ActiveCfg = Release|Any CPU
 		{8CE53143-72AB-48AF-BEA2-92F1BC3A4D37}.Release|x86.Build.0 = Release|Any CPU
+		{6760969B-1957-4DFE-9C18-D799633A5303}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{6760969B-1957-4DFE-9C18-D799633A5303}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{6760969B-1957-4DFE-9C18-D799633A5303}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{6760969B-1957-4DFE-9C18-D799633A5303}.Debug|x64.Build.0 = Debug|Any CPU
+		{6760969B-1957-4DFE-9C18-D799633A5303}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{6760969B-1957-4DFE-9C18-D799633A5303}.Debug|x86.Build.0 = Debug|Any CPU
+		{6760969B-1957-4DFE-9C18-D799633A5303}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{6760969B-1957-4DFE-9C18-D799633A5303}.Release|Any CPU.Build.0 = Release|Any CPU
+		{6760969B-1957-4DFE-9C18-D799633A5303}.Release|x64.ActiveCfg = Release|Any CPU
+		{6760969B-1957-4DFE-9C18-D799633A5303}.Release|x64.Build.0 = Release|Any CPU
+		{6760969B-1957-4DFE-9C18-D799633A5303}.Release|x86.ActiveCfg = Release|Any CPU
+		{6760969B-1957-4DFE-9C18-D799633A5303}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

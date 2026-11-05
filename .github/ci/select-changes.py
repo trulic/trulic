@@ -14,7 +14,7 @@ def select(paths, event="pull_request"):
             net = extension = True
         elif path == "vscode-extension/schemas/trulic.schema.json":
             net = True
-        elif path.startswith(("src/", "eng/", "docs/generated/")):
+        elif path.startswith(("src/", "eng/", "third_party/", "docs/generated/")):
             net = True
         elif path.startswith("vscode-extension/"):
             extension = True

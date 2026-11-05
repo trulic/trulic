@@ -1,0 +1,746 @@
+{
+  "repository": "https://github.com/spectreconsole/spectre.console.cli",
+  "commit": "6f30fcabec457a6e5c10870cefb62fe8259ecb1c",
+  "version": "0.55.0",
+  "archiveSha256": "12EBB5F749EE0E3D5DE8FB84507AFD528217B9A7EB16065E54AF3E145CC6E3C0",
+  "patchSha256": "23880554b7eee8e022b6ab674c2487890581e323b3e1b00e89fc7160976fce9e",
+  "files": [
+    {
+      "path": "Annotations/CommandArgumentAttribute.cs",
+      "upstreamSha256": "0f4c06a1dc5af46ba6ac7d5ea9ed408be04169282b6fd256f01e9104e4208896",
+      "sha256": "0f4c06a1dc5af46ba6ac7d5ea9ed408be04169282b6fd256f01e9104e4208896"
+    },
+    {
+      "path": "Annotations/CommandOptionAttribute.cs",
+      "upstreamSha256": "05ccf3967ed871721f1338a930d83ff0ce6acb81dbb00e3d6720db0695d06d3f",
+      "sha256": "05ccf3967ed871721f1338a930d83ff0ce6acb81dbb00e3d6720db0695d06d3f"
+    },
+    {
+      "path": "Annotations/PairDeconstructorAttribute.cs",
+      "upstreamSha256": "4d874ea3454b8b70cfc5e6d499a6390eadb7e022f4757ee525c02fa7e97a83c5",
+      "sha256": "4d874ea3454b8b70cfc5e6d499a6390eadb7e022f4757ee525c02fa7e97a83c5"
+    },
+    {
+      "path": "Annotations/ParameterValidationAttribute.cs",
+      "upstreamSha256": "2bc57d885eed43c3870947b1666bfc1bc47127197bddc1f32ce44d5c6c15f31e",
+      "sha256": "2bc57d885eed43c3870947b1666bfc1bc47127197bddc1f32ce44d5c6c15f31e"
+    },
+    {
+      "path": "Annotations/ParameterValueProviderAttribute.cs",
+      "upstreamSha256": "66163634e81a45a6e4ceff15512fb0567890e231e571e78aa0623ddda46f3fd4",
+      "sha256": "66163634e81a45a6e4ceff15512fb0567890e231e571e78aa0623ddda46f3fd4"
+    },
+    {
+      "path": "AsyncCommand.cs",
+      "upstreamSha256": "7ef3682faf6eca36fcc9d7d5a471de091af4f4c646be05d8eec1bfbbda28fd35",
+      "sha256": "7ef3682faf6eca36fcc9d7d5a471de091af4f4c646be05d8eec1bfbbda28fd35"
+    },
+    {
+      "path": "AsyncCommandOfT.cs",
+      "upstreamSha256": "889d0f8d940b5991eebb30701ba8f2da34e5c2e7ed9b74fda730bb97c8cb0361",
+      "sha256": "889d0f8d940b5991eebb30701ba8f2da34e5c2e7ed9b74fda730bb97c8cb0361"
+    },
+    {
+      "path": "CaseSensitivity.cs",
+      "upstreamSha256": "4fb806332bf66c97d303e2c7dd0549eaa25ed53b14bb12917cb251f7af8dcb34",
+      "sha256": "4fb806332bf66c97d303e2c7dd0549eaa25ed53b14bb12917cb251f7af8dcb34"
+    },
+    {
+      "path": "Command.cs",
+      "upstreamSha256": "7178192e38f162141b068c25221ca1bb0e04cfa4aa05418a13d07ce514d1726b",
+      "sha256": "7178192e38f162141b068c25221ca1bb0e04cfa4aa05418a13d07ce514d1726b"
+    },
+    {
+      "path": "CommandApp.cs",
+      "upstreamSha256": "6523caa905d3f6ea4775fc728608d0da3e3a632bc525f29c2e40a7c90c940107",
+      "sha256": "6523caa905d3f6ea4775fc728608d0da3e3a632bc525f29c2e40a7c90c940107"
+    },
+    {
+      "path": "CommandAppException.cs",
+      "upstreamSha256": "f38d7152c97f2ff16155de424b75aecc0649b91b5caf62b6f7d4e0e78c84baa9",
+      "sha256": "f38d7152c97f2ff16155de424b75aecc0649b91b5caf62b6f7d4e0e78c84baa9"
+    },
+    {
+      "path": "CommandAppOfT.cs",
+      "upstreamSha256": "c7d2d0793edc79fa7247b02dcb08a48f43fea46ab817e9b44b22a243e8b09fad",
+      "sha256": "c7d2d0793edc79fa7247b02dcb08a48f43fea46ab817e9b44b22a243e8b09fad"
+    },
+    {
+      "path": "CommandConfigurationException.cs",
+      "upstreamSha256": "9b87edfeeb476ed1d6535949d52eb8732ea0ce826b7ed9117a3ce71bedc85e2d",
+      "sha256": "9b87edfeeb476ed1d6535949d52eb8732ea0ce826b7ed9117a3ce71bedc85e2d"
+    },
+    {
+      "path": "CommandContext.cs",
+      "upstreamSha256": "375ff43b5c102977c7fe1d36f7689dadd58252cfdcb0b7e7f20349b66f51991f",
+      "sha256": "375ff43b5c102977c7fe1d36f7689dadd58252cfdcb0b7e7f20349b66f51991f"
+    },
+    {
+      "path": "CommandOfT.cs",
+      "upstreamSha256": "9ca020a64cae924ac06047a89fdcf60d858e3dad45b1d6f96246c42ae4489332",
+      "sha256": "9ca020a64cae924ac06047a89fdcf60d858e3dad45b1d6f96246c42ae4489332"
+    },
+    {
+      "path": "CommandParameterContext.cs",
+      "upstreamSha256": "f6afcab5c37b02d03631851a6cdef5528b320748bb1cfef29986f0bba4d5d727",
+      "sha256": "f6afcab5c37b02d03631851a6cdef5528b320748bb1cfef29986f0bba4d5d727"
+    },
+    {
+      "path": "CommandParseException.cs",
+      "upstreamSha256": "e05f3f58bd92680e04837cc7a81e25fb2643b2ab4707edf1263c7a191c11b8f1",
+      "sha256": "e05f3f58bd92680e04837cc7a81e25fb2643b2ab4707edf1263c7a191c11b8f1"
+    },
+    {
+      "path": "CommandRuntimeException.cs",
+      "upstreamSha256": "0a96947d916799c67a441828ad407ae04d5dde85277eb48793b567037ca1db6a",
+      "sha256": "0a96947d916799c67a441828ad407ae04d5dde85277eb48793b567037ca1db6a"
+    },
+    {
+      "path": "CommandSettings.cs",
+      "upstreamSha256": "4c6c94528e272f332e500a6659db4e097e91dfd71355e61100129517b9f7ef27",
+      "sha256": "4c6c94528e272f332e500a6659db4e097e91dfd71355e61100129517b9f7ef27"
+    },
+    {
+      "path": "CommandTemplateException.cs",
+      "upstreamSha256": "d88bf09f33d9c58d33fcf358b2244548f052a128c2cdda76237a40f98ee502e6",
+      "sha256": "d88bf09f33d9c58d33fcf358b2244548f052a128c2cdda76237a40f98ee502e6"
+    },
+    {
+      "path": "ConfiguratorExtensions.cs",
+      "upstreamSha256": "1e53437be01bea458d71c3a685a30fd0734d5f56d117f90c18dd37a458c65d74",
+      "sha256": "1e53437be01bea458d71c3a685a30fd0734d5f56d117f90c18dd37a458c65d74"
+    },
+    {
+      "path": "DefaultCommandConfigurator.cs",
+      "upstreamSha256": "926cfcc25899bc9b87ea715223db8d0e8aa88281f6d9b79903659438605d4b6e",
+      "sha256": "926cfcc25899bc9b87ea715223db8d0e8aa88281f6d9b79903659438605d4b6e"
+    },
+    {
+      "path": "EmptyCommandSettings.cs",
+      "upstreamSha256": "c73726650b25eb170e4e21d6a1b8b6f0965d68339b9065dc238fff0a558a7ab8",
+      "sha256": "c73726650b25eb170e4e21d6a1b8b6f0965d68339b9065dc238fff0a558a7ab8"
+    },
+    {
+      "path": "FlagValue.cs",
+      "upstreamSha256": "bfbb4f8e52bde8d90eaa84209e47bcaad2daeb615602fdbfbb473c4f2c7e147e",
+      "sha256": "bfbb4f8e52bde8d90eaa84209e47bcaad2daeb615602fdbfbb473c4f2c7e147e"
+    },
+    {
+      "path": "Help/HelpProvider.cs",
+      "upstreamSha256": "e79dac058b444e1a4e5fc301a7151a65db31a147e25d03c8ccf40603cd14476c",
+      "sha256": "e79dac058b444e1a4e5fc301a7151a65db31a147e25d03c8ccf40603cd14476c"
+    },
+    {
+      "path": "Help/HelpProviderResources.cs",
+      "upstreamSha256": "d9aeb7277886b96aa2f906924d33d0ac35a9b3ecf3b23cb2fc9c9598f0abc2c2",
+      "sha256": "d9aeb7277886b96aa2f906924d33d0ac35a9b3ecf3b23cb2fc9c9598f0abc2c2"
+    },
+    {
+      "path": "Help/HelpProviderStyles.cs",
+      "upstreamSha256": "8daed3177a9487ab44f2256cf2e07ebdbae8b5e05e9b40ec6d47577967d40f74",
+      "sha256": "8daed3177a9487ab44f2256cf2e07ebdbae8b5e05e9b40ec6d47577967d40f74"
+    },
+    {
+      "path": "Help/ICommandArgument.cs",
+      "upstreamSha256": "2cbb418e5ce8f6afeaddde443676eb4a4fb31c781c5817cdc6a5e27d475cc1e1",
+      "sha256": "2cbb418e5ce8f6afeaddde443676eb4a4fb31c781c5817cdc6a5e27d475cc1e1"
+    },
+    {
+      "path": "Help/ICommandContainer.cs",
+      "upstreamSha256": "578989d96eb73cac57a04d4cfdc6ca2ff87562c24acb37c0954f5651565eaba5",
+      "sha256": "578989d96eb73cac57a04d4cfdc6ca2ff87562c24acb37c0954f5651565eaba5"
+    },
+    {
+      "path": "Help/ICommandInfo.cs",
+      "upstreamSha256": "a32fb3455ee06ffd3317c8226c4443d27d09fa6f0e74ba30b32df6e500f6fb16",
+      "sha256": "a32fb3455ee06ffd3317c8226c4443d27d09fa6f0e74ba30b32df6e500f6fb16"
+    },
+    {
+      "path": "Help/ICommandInfoExtensions.cs",
+      "upstreamSha256": "a7d38bf37ebcda74859ff409706d859c8dcfd76668507748028c83a2d7770356",
+      "sha256": "a7d38bf37ebcda74859ff409706d859c8dcfd76668507748028c83a2d7770356"
+    },
+    {
+      "path": "Help/ICommandModel.cs",
+      "upstreamSha256": "d62e7fd803bca4c268cfb7b462a75a703e8cdfe55b30d9036764d2ba46a5c7a5",
+      "sha256": "d62e7fd803bca4c268cfb7b462a75a703e8cdfe55b30d9036764d2ba46a5c7a5"
+    },
+    {
+      "path": "Help/ICommandOption.cs",
+      "upstreamSha256": "48bf65f71780b5d000670aa14e793b58c5d5f2caddc466502292984a6a496a8b",
+      "sha256": "48bf65f71780b5d000670aa14e793b58c5d5f2caddc466502292984a6a496a8b"
+    },
+    {
+      "path": "Help/ICommandParameter.cs",
+      "upstreamSha256": "771d125515d3d77d2564b3309fb4ea052035620adcd49a7a6d537617c1a20df0",
+      "sha256": "771d125515d3d77d2564b3309fb4ea052035620adcd49a7a6d537617c1a20df0"
+    },
+    {
+      "path": "Help/IHelpProvider.cs",
+      "upstreamSha256": "c72c8bb4dec2ca1a6ccac8c13d319bbcf2efad7a5aa26fed4390983e36f74b7e",
+      "sha256": "c72c8bb4dec2ca1a6ccac8c13d319bbcf2efad7a5aa26fed4390983e36f74b7e"
+    },
+    {
+      "path": "IBranchConfigurator.cs",
+      "upstreamSha256": "6557a35cd2bc8136cc5c232158836b4e6b50300d391debbf1ab063dca7933835",
+      "sha256": "6557a35cd2bc8136cc5c232158836b4e6b50300d391debbf1ab063dca7933835"
+    },
+    {
+      "path": "ICommand.cs",
+      "upstreamSha256": "44b67455d2cc35d3cc27d6fc0a860c9e722c02ea11da99208f5146ec3f01d1e3",
+      "sha256": "44b67455d2cc35d3cc27d6fc0a860c9e722c02ea11da99208f5146ec3f01d1e3"
+    },
+    {
+      "path": "ICommandApp.cs",
+      "upstreamSha256": "fc831ff049a976ecf2997ebabb15b3582ec97823e0ec3d7508ff7951b145f226",
+      "sha256": "fc831ff049a976ecf2997ebabb15b3582ec97823e0ec3d7508ff7951b145f226"
+    },
+    {
+      "path": "ICommandAppSettings.cs",
+      "upstreamSha256": "a9b10ca95a1aea5f70e5410bc1d20b80b3c7e374deb37ca0d5f0efa38162c82e",
+      "sha256": "a9b10ca95a1aea5f70e5410bc1d20b80b3c7e374deb37ca0d5f0efa38162c82e"
+    },
+    {
+      "path": "ICommandConfigurator.cs",
+      "upstreamSha256": "b3d4d06be764335d1f813eacef7185400af2aa5d79be14f9ef3b2e45d2106c61",
+      "sha256": "b3d4d06be764335d1f813eacef7185400af2aa5d79be14f9ef3b2e45d2106c61"
+    },
+    {
+      "path": "ICommandInterceptor.cs",
+      "upstreamSha256": "fdc0244adb40d5d5890409fafe44bb684d9e42a6c15c524749dd1d9bf932a4f9",
+      "sha256": "fdc0244adb40d5d5890409fafe44bb684d9e42a6c15c524749dd1d9bf932a4f9"
+    },
+    {
+      "path": "ICommandLimiterOfT.cs",
+      "upstreamSha256": "daacd80f72da6335ccf21dcecc9d2b61264d7eda6326cf42956691319383c23b",
+      "sha256": "daacd80f72da6335ccf21dcecc9d2b61264d7eda6326cf42956691319383c23b"
+    },
+    {
+      "path": "ICommandOfT.cs",
+      "upstreamSha256": "cac53578dad56319561f5ebdd14b67c4d13b7d60e0edef5d524276cbb60f0b62",
+      "sha256": "cac53578dad56319561f5ebdd14b67c4d13b7d60e0edef5d524276cbb60f0b62"
+    },
+    {
+      "path": "ICommandParameterInfo.cs",
+      "upstreamSha256": "e8ecf4e4700fb2ba52d1d4eff1bf6b4db64f7041c3bf79241ecb4b2e504f75bb",
+      "sha256": "e8ecf4e4700fb2ba52d1d4eff1bf6b4db64f7041c3bf79241ecb4b2e504f75bb"
+    },
+    {
+      "path": "IConfigurator.cs",
+      "upstreamSha256": "31e549643a19ade873946baa908f9f5ae2e3eddd6a9474dd170d62d3d91b0932",
+      "sha256": "31e549643a19ade873946baa908f9f5ae2e3eddd6a9474dd170d62d3d91b0932"
+    },
+    {
+      "path": "IConfiguratorOfT.cs",
+      "upstreamSha256": "533ec61823b23a162743bf9cd5ddcb2e01dbeb6c86467e5c664ea218d2476601",
+      "sha256": "533ec61823b23a162743bf9cd5ddcb2e01dbeb6c86467e5c664ea218d2476601"
+    },
+    {
+      "path": "IFlagValue.cs",
+      "upstreamSha256": "1982107902223ee44e6b998bf189889603ec1fbf7592094cee07be34698db0e5",
+      "sha256": "1982107902223ee44e6b998bf189889603ec1fbf7592094cee07be34698db0e5"
+    },
+    {
+      "path": "IRemainingArguments.cs",
+      "upstreamSha256": "81d135714aaf1559e466143ab4376d452e1eff76ebaf37d028a528c6bd1ca3a5",
+      "sha256": "81d135714aaf1559e466143ab4376d452e1eff76ebaf37d028a528c6bd1ca3a5"
+    },
+    {
+      "path": "ITypeRegistrar.cs",
+      "upstreamSha256": "40880e4afa1606dcdbeac69d2be10e20e2a8ed5306f1d11137a137a0c6b6a6b8",
+      "sha256": "40880e4afa1606dcdbeac69d2be10e20e2a8ed5306f1d11137a137a0c6b6a6b8"
+    },
+    {
+      "path": "ITypeRegistrarFrontend.cs",
+      "upstreamSha256": "2985ac3efe1d765910d380de4fd04456f59d5679cf21933e7ebb7007a4492f82",
+      "sha256": "2985ac3efe1d765910d380de4fd04456f59d5679cf21933e7ebb7007a4492f82"
+    },
+    {
+      "path": "ITypeResolver.cs",
+      "upstreamSha256": "70cd2131b964f408d0c910943f004ca35eaea237e985ba151d6a977279770801",
+      "sha256": "70cd2131b964f408d0c910943f004ca35eaea237e985ba151d6a977279770801"
+    },
+    {
+      "path": "Internal/Binding/CommandConstructorBinder.cs",
+      "upstreamSha256": "a01dcf3bfbee84474fb0340b861201b1d7b4ef42954de22e1cb12ca737f49d4a",
+      "sha256": "a01dcf3bfbee84474fb0340b861201b1d7b4ef42954de22e1cb12ca737f49d4a"
+    },
+    {
+      "path": "Internal/Binding/CommandPropertyBinder.cs",
+      "upstreamSha256": "7a08fb494cd1bf81cad2482f64a859cd4e9b5f9d1bf5472ba18480f47a7af7a8",
+      "sha256": "7a08fb494cd1bf81cad2482f64a859cd4e9b5f9d1bf5472ba18480f47a7af7a8"
+    },
+    {
+      "path": "Internal/Binding/CommandValueBinder.cs",
+      "upstreamSha256": "94b261c238b15856677d537c3c5c34e8dfed6c9cb6f1263878c85ccf1757453f",
+      "sha256": "94b261c238b15856677d537c3c5c34e8dfed6c9cb6f1263878c85ccf1757453f"
+    },
+    {
+      "path": "Internal/Binding/CommandValueLookup.cs",
+      "upstreamSha256": "7e4836b9406ed12ef182fa572dfb7426683ae710c7d2224e0db9abecfb17cec4",
+      "sha256": "7e4836b9406ed12ef182fa572dfb7426683ae710c7d2224e0db9abecfb17cec4"
+    },
+    {
+      "path": "Internal/Binding/CommandValueResolver.cs",
+      "upstreamSha256": "f2c370714b610a9cb87559526124c085d52e2e2f44c5a0b66638e87226b88d3c",
+      "sha256": "f2c370714b610a9cb87559526124c085d52e2e2f44c5a0b66638e87226b88d3c"
+    },
+    {
+      "path": "Internal/CommandBinder.cs",
+      "upstreamSha256": "9358da8bd7287f3e1de59bb403b724c4407c6f8245d0be045dc0e824a7fe0531",
+      "sha256": "9358da8bd7287f3e1de59bb403b724c4407c6f8245d0be045dc0e824a7fe0531"
+    },
+    {
+      "path": "Internal/CommandExecutor.cs",
+      "upstreamSha256": "8388d9542c3ceb09c970d2525b9df78d023e7111c296e52782ae85089c673dfb",
+      "sha256": "ec751102fedcecc091318c7d6f5bfe56f4f9d74bc82d2a587e72a26bf3501217"
+    },
+    {
+      "path": "Internal/CommandPart.cs",
+      "upstreamSha256": "44708a4ffdeb085d1cb7e03e92c1d46cf505e2d23c65e291365cf11467f28e2f",
+      "sha256": "44708a4ffdeb085d1cb7e03e92c1d46cf505e2d23c65e291365cf11467f28e2f"
+    },
+    {
+      "path": "Internal/CommandSuggestor.cs",
+      "upstreamSha256": "febac02942c702e71677ac546f0049ee6ddae9de8aeaf52ad33a6ffa6846bd82",
+      "sha256": "febac02942c702e71677ac546f0049ee6ddae9de8aeaf52ad33a6ffa6846bd82"
+    },
+    {
+      "path": "Internal/CommandValidator.cs",
+      "upstreamSha256": "bb71e66ecd6948fc912cfafdd7bf02f2769c30bf8acfc04949dfa5892fd8e8f5",
+      "sha256": "bb71e66ecd6948fc912cfafdd7bf02f2769c30bf8acfc04949dfa5892fd8e8f5"
+    },
+    {
+      "path": "Internal/Commands/ExplainCommand.cs",
+      "upstreamSha256": "aba84a4f6c1a3c71b4200c292cd15e0bd57a7ebf355842cd9f624369ac65031c",
+      "sha256": "aba84a4f6c1a3c71b4200c292cd15e0bd57a7ebf355842cd9f624369ac65031c"
+    },
+    {
+      "path": "Internal/Commands/IBuiltInCommand.cs",
+      "upstreamSha256": "81944f39cdec3c800edc75cf0e3f862e46e73b4b11e725ec84db0e8016e4c8dd",
+      "sha256": "81944f39cdec3c800edc75cf0e3f862e46e73b4b11e725ec84db0e8016e4c8dd"
+    },
+    {
+      "path": "Internal/Commands/OpenCliGeneratorCommand.cs",
+      "upstreamSha256": "d3604e8fd46d0b62013c0d3ef8084ed6c9f8721c171789ba9487eb851045752d",
+      "sha256": "d3604e8fd46d0b62013c0d3ef8084ed6c9f8721c171789ba9487eb851045752d"
+    },
+    {
+      "path": "Internal/Commands/VersionCommand.cs",
+      "upstreamSha256": "240df8e720d75ead49c6534816c6c05f88e511be73407952b2fd25ca30b5e7fb",
+      "sha256": "240df8e720d75ead49c6534816c6c05f88e511be73407952b2fd25ca30b5e7fb"
+    },
+    {
+      "path": "Internal/Commands/XmlDocCommand.cs",
+      "upstreamSha256": "e7f5a1257f92b03bd492a92c73b459b5533c19b6b4eea8caa377b72b380c57f3",
+      "sha256": "e7f5a1257f92b03bd492a92c73b459b5533c19b6b4eea8caa377b72b380c57f3"
+    },
+    {
+      "path": "Internal/Composer.cs",
+      "upstreamSha256": "453ed37affedd13a357a113abbfc32afd88434749fd91fcd8accb9def17866f8",
+      "sha256": "453ed37affedd13a357a113abbfc32afd88434749fd91fcd8accb9def17866f8"
+    },
+    {
+      "path": "Internal/Composition/Activators.cs",
+      "upstreamSha256": "ec03a991a87a337988a3d95f5bd479e867a87060575e40fa918d0c3879a30702",
+      "sha256": "ec03a991a87a337988a3d95f5bd479e867a87060575e40fa918d0c3879a30702"
+    },
+    {
+      "path": "Internal/Composition/ComponentRegistration.cs",
+      "upstreamSha256": "05eb2070c5cbeb6ad12ef95b3ba6df9e0fe2f42b000425796d2775725e5474a6",
+      "sha256": "05eb2070c5cbeb6ad12ef95b3ba6df9e0fe2f42b000425796d2775725e5474a6"
+    },
+    {
+      "path": "Internal/Composition/ComponentRegistry.cs",
+      "upstreamSha256": "67145c399c134d2e85bba51d8475e2ebb71ef44e1be58159a991168199b90c10",
+      "sha256": "67145c399c134d2e85bba51d8475e2ebb71ef44e1be58159a991168199b90c10"
+    },
+    {
+      "path": "Internal/Composition/DefaultTypeRegistrar.cs",
+      "upstreamSha256": "7b6ecc18d3ea27a5f48f09d097a10d0eebf0570c1e6b8917085ace80dd6bdd02",
+      "sha256": "7b6ecc18d3ea27a5f48f09d097a10d0eebf0570c1e6b8917085ace80dd6bdd02"
+    },
+    {
+      "path": "Internal/Composition/DefaultTypeResolver.cs",
+      "upstreamSha256": "0ffa26529a96322880c17634e6ba82fe78a7c0243fa8dc974bf9bf94831569d7",
+      "sha256": "0ffa26529a96322880c17634e6ba82fe78a7c0243fa8dc974bf9bf94831569d7"
+    },
+    {
+      "path": "Internal/Configuration/BranchConfigurator.cs",
+      "upstreamSha256": "b2cb8880215aca0336ff25116ce365de47016f3d794368d8c25271eeb35367b8",
+      "sha256": "b2cb8880215aca0336ff25116ce365de47016f3d794368d8c25271eeb35367b8"
+    },
+    {
+      "path": "Internal/Configuration/CommandAppSettings.cs",
+      "upstreamSha256": "9e5b7ca833319eb6ce538a7962179858b9a0d5293b69e40691327c45abff31cc",
+      "sha256": "9e5b7ca833319eb6ce538a7962179858b9a0d5293b69e40691327c45abff31cc"
+    },
+    {
+      "path": "Internal/Configuration/CommandConfigurator.cs",
+      "upstreamSha256": "8d20c3d5406bbdf2280ce81cc246a3da55de131191d0e49c8d4283d528107922",
+      "sha256": "8d20c3d5406bbdf2280ce81cc246a3da55de131191d0e49c8d4283d528107922"
+    },
+    {
+      "path": "Internal/Configuration/ConfigurationHelper.cs",
+      "upstreamSha256": "3e91e9e2e723a8c4020c94aa57b2cba9fc1af73bb49161e01764272a8ae58442",
+      "sha256": "3e91e9e2e723a8c4020c94aa57b2cba9fc1af73bb49161e01764272a8ae58442"
+    },
+    {
+      "path": "Internal/Configuration/Configurator.cs",
+      "upstreamSha256": "dd6795e364a1837c517f5837f7209eae53f83e1250404f097896da96ae329e03",
+      "sha256": "dd6795e364a1837c517f5837f7209eae53f83e1250404f097896da96ae329e03"
+    },
+    {
+      "path": "Internal/Configuration/ConfiguratorOfT.cs",
+      "upstreamSha256": "183c1e506287b1b4ea249b8625b455a6afddae394b5f37f11852cd94c19eaec1",
+      "sha256": "183c1e506287b1b4ea249b8625b455a6afddae394b5f37f11852cd94c19eaec1"
+    },
+    {
+      "path": "Internal/Configuration/ConfiguredCommand.cs",
+      "upstreamSha256": "85a432ea0bb7744ade471c69dd6eeac970c82b67746abf6d423edc04793fb02c",
+      "sha256": "85a432ea0bb7744ade471c69dd6eeac970c82b67746abf6d423edc04793fb02c"
+    },
+    {
+      "path": "Internal/Configuration/IConfiguration.cs",
+      "upstreamSha256": "5f1874b68ce763ec45292549fbab9647fc1e1021aeb59d19311b85a4afa57ff7",
+      "sha256": "5f1874b68ce763ec45292549fbab9647fc1e1021aeb59d19311b85a4afa57ff7"
+    },
+    {
+      "path": "Internal/Configuration/TemplateParser.cs",
+      "upstreamSha256": "27439da7a3ae0ad0d57ff6cd7cb1c8dcd2a8424a8e33cc7741d3f66efbefe6d4",
+      "sha256": "27439da7a3ae0ad0d57ff6cd7cb1c8dcd2a8424a8e33cc7741d3f66efbefe6d4"
+    },
+    {
+      "path": "Internal/Configuration/TemplateToken.cs",
+      "upstreamSha256": "babbda03d6c0b2cdad0b166c887ed3371553e180911f1e721b0f9b1cc4edc48a",
+      "sha256": "babbda03d6c0b2cdad0b166c887ed3371553e180911f1e721b0f9b1cc4edc48a"
+    },
+    {
+      "path": "Internal/Configuration/TemplateTokenizer.cs",
+      "upstreamSha256": "6c81337bf65e9e93c855642bde63c17767a328149e061959110bc7c571a399d4",
+      "sha256": "6c81337bf65e9e93c855642bde63c17767a328149e061959110bc7c571a399d4"
+    },
+    {
+      "path": "Internal/Constants.cs",
+      "upstreamSha256": "762349ecc576e80fceb58f9506e5a18188dbc15dc522aa7ffc1d54c2e0aaffdc",
+      "sha256": "762349ecc576e80fceb58f9506e5a18188dbc15dc522aa7ffc1d54c2e0aaffdc"
+    },
+    {
+      "path": "Internal/DefaultPairDeconstructor.cs",
+      "upstreamSha256": "e6da8a1fe0734e856422d56479464331066c42b0b4c45ec830a3159f1eef6dcc",
+      "sha256": "e6da8a1fe0734e856422d56479464331066c42b0b4c45ec830a3159f1eef6dcc"
+    },
+    {
+      "path": "Internal/DelegateCommand.cs",
+      "upstreamSha256": "a7a724ead5874c15f547d967fbf3516a8d4a5f1b044fb65a0c10161b4a2fe15a",
+      "sha256": "a7a724ead5874c15f547d967fbf3516a8d4a5f1b044fb65a0c10161b4a2fe15a"
+    },
+    {
+      "path": "Internal/Exceptions/CommandLineParseExceptionFactory.cs",
+      "upstreamSha256": "33558a7dd08ff810273aebd84b748e56e8b103985d85517b2f6f49c0f7a0be2e",
+      "sha256": "33558a7dd08ff810273aebd84b748e56e8b103985d85517b2f6f49c0f7a0be2e"
+    },
+    {
+      "path": "Internal/Exceptions/CommandLineTemplateExceptionFactory.cs",
+      "upstreamSha256": "f097ab9ec95a5a3636d87445f8339de950edd94176097fb357aafcf44c7c2e70",
+      "sha256": "f097ab9ec95a5a3636d87445f8339de950edd94176097fb357aafcf44c7c2e70"
+    },
+    {
+      "path": "Internal/Extensions/AnsiConsoleExtensions.cs",
+      "upstreamSha256": "0524eb7ae8479638a0310a9a330b4544889975e06e4daf16dfa581b75e2b4efe",
+      "sha256": "0524eb7ae8479638a0310a9a330b4544889975e06e4daf16dfa581b75e2b4efe"
+    },
+    {
+      "path": "Internal/Extensions/CaseSensitivityExtensions.cs",
+      "upstreamSha256": "0990290d72e5b2289cc5aa593ef09a45961d500ba79911d7e6df9b0cad38d938",
+      "sha256": "0990290d72e5b2289cc5aa593ef09a45961d500ba79911d7e6df9b0cad38d938"
+    },
+    {
+      "path": "Internal/Extensions/DictionaryExtensions.cs",
+      "upstreamSha256": "ac2c7546fa83e14d1d66093427aab54a3588f76e4f2b62a8345d7f63b0866a2d",
+      "sha256": "ac2c7546fa83e14d1d66093427aab54a3588f76e4f2b62a8345d7f63b0866a2d"
+    },
+    {
+      "path": "Internal/Extensions/EnumerableExtensions.cs",
+      "upstreamSha256": "de1dd0fa0196deec36a9d9a741bac0de62a6856583aaba9a35988fb04bab9701",
+      "sha256": "de1dd0fa0196deec36a9d9a741bac0de62a6856583aaba9a35988fb04bab9701"
+    },
+    {
+      "path": "Internal/Extensions/ListExtensions.cs",
+      "upstreamSha256": "5753ecd5e84ed4f998c13cf18e5440b29ae6e14e6bf21cb955832dfe084b3235",
+      "sha256": "5753ecd5e84ed4f998c13cf18e5440b29ae6e14e6bf21cb955832dfe084b3235"
+    },
+    {
+      "path": "Internal/Extensions/OpenCliExtensions.cs",
+      "upstreamSha256": "6aa972a762babfac8e42ceb0f38be4bd92034d456cbee5c26f80d688ad9802d9",
+      "sha256": "6aa972a762babfac8e42ceb0f38be4bd92034d456cbee5c26f80d688ad9802d9"
+    },
+    {
+      "path": "Internal/Extensions/StringExtensions.cs",
+      "upstreamSha256": "ef7991ee618d81884ef4fc9916fdd305d3fa0380abb55f9ebbc2bc04800c93ad",
+      "sha256": "ef7991ee618d81884ef4fc9916fdd305d3fa0380abb55f9ebbc2bc04800c93ad"
+    },
+    {
+      "path": "Internal/Extensions/TypeExtensions.cs",
+      "upstreamSha256": "78d6a07be98705897b7cd632c505dd7172641dfb53771d253b1e66c04a319d31",
+      "sha256": "78d6a07be98705897b7cd632c505dd7172641dfb53771d253b1e66c04a319d31"
+    },
+    {
+      "path": "Internal/Extensions/TypeRegistrarExtensions.cs",
+      "upstreamSha256": "7d41631b09fae39e49b6770330be69967b738408647dc345f948fd92b0806655",
+      "sha256": "7d41631b09fae39e49b6770330be69967b738408647dc345f948fd92b0806655"
+    },
+    {
+      "path": "Internal/Extensions/XmlElementExtensions.cs",
+      "upstreamSha256": "890cfde0ae552cd3231877836a76ea782adc9c1d7fe3ec46efbb04f4c39613d0",
+      "sha256": "890cfde0ae552cd3231877836a76ea782adc9c1d7fe3ec46efbb04f4c39613d0"
+    },
+    {
+      "path": "Internal/IPairDeconstructor.cs",
+      "upstreamSha256": "86cce7a2cc7f142033eb42445de852f4a15b5432f8376f6981a30ea30f916e25",
+      "sha256": "86cce7a2cc7f142033eb42445de852f4a15b5432f8376f6981a30ea30f916e25"
+    },
+    {
+      "path": "Internal/Modelling/CommandArgument.cs",
+      "upstreamSha256": "cc86f429a9b495ebbac67044ca18fc2aaa6bd49af4058f0293a2a635182fecd4",
+      "sha256": "cc86f429a9b495ebbac67044ca18fc2aaa6bd49af4058f0293a2a635182fecd4"
+    },
+    {
+      "path": "Internal/Modelling/CommandContainerExtensions.cs",
+      "upstreamSha256": "790d5de6a691c63847f4cfa4a62ae17367bb6b0a55bb973b81aff189da014762",
+      "sha256": "790d5de6a691c63847f4cfa4a62ae17367bb6b0a55bb973b81aff189da014762"
+    },
+    {
+      "path": "Internal/Modelling/CommandInfo.cs",
+      "upstreamSha256": "0a8a8d27b90cbcaf9d5185d0ff2aef91f52b63c911de003057683d358c65974c",
+      "sha256": "0a8a8d27b90cbcaf9d5185d0ff2aef91f52b63c911de003057683d358c65974c"
+    },
+    {
+      "path": "Internal/Modelling/CommandInfoExtensions.cs",
+      "upstreamSha256": "87846ca89cfbf99a6baf914b5da2394b7caed9563fcc1d246eae5b8d25f9c38e",
+      "sha256": "87846ca89cfbf99a6baf914b5da2394b7caed9563fcc1d246eae5b8d25f9c38e"
+    },
+    {
+      "path": "Internal/Modelling/CommandModel.cs",
+      "upstreamSha256": "61f8a688bae357bd786a382c7859fd86bcd0248d4556281e60eaf42e5b162ca4",
+      "sha256": "61f8a688bae357bd786a382c7859fd86bcd0248d4556281e60eaf42e5b162ca4"
+    },
+    {
+      "path": "Internal/Modelling/CommandModelBuilder.cs",
+      "upstreamSha256": "c68468916bb6e172ab79dc8f49c4be62fef199c44d69f12299c6fff4028508c6",
+      "sha256": "c68468916bb6e172ab79dc8f49c4be62fef199c44d69f12299c6fff4028508c6"
+    },
+    {
+      "path": "Internal/Modelling/CommandModelValidator.cs",
+      "upstreamSha256": "86f04a4600a5b47185292fbf4de0c8eb4e7b17d8c54d0cc18e63ade0fec0393a",
+      "sha256": "86f04a4600a5b47185292fbf4de0c8eb4e7b17d8c54d0cc18e63ade0fec0393a"
+    },
+    {
+      "path": "Internal/Modelling/CommandOption.cs",
+      "upstreamSha256": "b84e1d433b58ae32e28bdbff6abde0ca07344b90d8fc3f4d7fac71f85bf593e0",
+      "sha256": "b84e1d433b58ae32e28bdbff6abde0ca07344b90d8fc3f4d7fac71f85bf593e0"
+    },
+    {
+      "path": "Internal/Modelling/CommandParameter.cs",
+      "upstreamSha256": "64f3468961bd81bb03dfd1f4e8a6d13d17f74a945e3182db69721457ec2c0d61",
+      "sha256": "64f3468961bd81bb03dfd1f4e8a6d13d17f74a945e3182db69721457ec2c0d61"
+    },
+    {
+      "path": "Internal/Modelling/CommandParameterComparer.cs",
+      "upstreamSha256": "c01dab9ed0cb2ef817cca7e833311831dc5ec01e1437c692daa47fa300eba4cd",
+      "sha256": "c01dab9ed0cb2ef817cca7e833311831dc5ec01e1437c692daa47fa300eba4cd"
+    },
+    {
+      "path": "Internal/Modelling/ICommandContainer.cs",
+      "upstreamSha256": "999b531a602d6eebc3fe2287cd0ac1be2f2db0a5dc087709cf285de0449e4225",
+      "sha256": "999b531a602d6eebc3fe2287cd0ac1be2f2db0a5dc087709cf285de0449e4225"
+    },
+    {
+      "path": "Internal/Modelling/ParameterKind.cs",
+      "upstreamSha256": "bbaa2b8f515a635e12b3cee113873742903e4db958b4df5b425d7d2ffb862105",
+      "sha256": "bbaa2b8f515a635e12b3cee113873742903e4db958b4df5b425d7d2ffb862105"
+    },
+    {
+      "path": "Internal/MultiMap.cs",
+      "upstreamSha256": "332b630d21f7f6ef56a77a4cb7e26c03b0c41bbf0b8cccdecfbc56d1b4b504b7",
+      "sha256": "332b630d21f7f6ef56a77a4cb7e26c03b0c41bbf0b8cccdecfbc56d1b4b504b7"
+    },
+    {
+      "path": "Internal/Parsing/CommandTree.cs",
+      "upstreamSha256": "a21c028ef7f26da7516cce584c278afd9870b5a8750d0548190d2218d9f939a7",
+      "sha256": "a21c028ef7f26da7516cce584c278afd9870b5a8750d0548190d2218d9f939a7"
+    },
+    {
+      "path": "Internal/Parsing/CommandTreeExtensions.cs",
+      "upstreamSha256": "e48c0fb87b5f50d84b13f3497c089b8623d46f4465edd767b20c134a9211c4f7",
+      "sha256": "e48c0fb87b5f50d84b13f3497c089b8623d46f4465edd767b20c134a9211c4f7"
+    },
+    {
+      "path": "Internal/Parsing/CommandTreeParser.cs",
+      "upstreamSha256": "6424a88afe8fda685496925c4e029a832ef29e7576bd48e5fe94962a6ee4869e",
+      "sha256": "1cb00b6f85a99d6c182b1cfe48e8df15b0276b274b6955659f9135bb7d5c47cf"
+    },
+    {
+      "path": "Internal/Parsing/CommandTreeParserContext.cs",
+      "upstreamSha256": "49a33db9bc3b93e79c01416549fde564c702c1324cf1cdc7b78b162307318ea4",
+      "sha256": "49a33db9bc3b93e79c01416549fde564c702c1324cf1cdc7b78b162307318ea4"
+    },
+    {
+      "path": "Internal/Parsing/CommandTreeParserResult.cs",
+      "upstreamSha256": "afe58bed17296256eddc17e64f4c641334f6805972b2f50a32cb020ad9098e54",
+      "sha256": "afe58bed17296256eddc17e64f4c641334f6805972b2f50a32cb020ad9098e54"
+    },
+    {
+      "path": "Internal/Parsing/CommandTreeToken.cs",
+      "upstreamSha256": "7564dfdaa9d60bd4736f8d14a17601b9a2a8fcfe9a3a94b9470a80bd167a084c",
+      "sha256": "7564dfdaa9d60bd4736f8d14a17601b9a2a8fcfe9a3a94b9470a80bd167a084c"
+    },
+    {
+      "path": "Internal/Parsing/CommandTreeTokenStream.cs",
+      "upstreamSha256": "e1f416834f4906e5e1fe3788ec713da97750981d9462553a756f24abd5b18c34",
+      "sha256": "e1f416834f4906e5e1fe3788ec713da97750981d9462553a756f24abd5b18c34"
+    },
+    {
+      "path": "Internal/Parsing/CommandTreeTokenizer.cs",
+      "upstreamSha256": "2f9b451a39bdd6951111a196b94ba99db8c78d6dce3659ad27297e9e2c073063",
+      "sha256": "2f9b451a39bdd6951111a196b94ba99db8c78d6dce3659ad27297e9e2c073063"
+    },
+    {
+      "path": "Internal/Parsing/CommandTreeTokenizerContext.cs",
+      "upstreamSha256": "5c2c8e5491fb99fa7432615624b9884fe183485c74125d406cbf48ef64d0e100",
+      "sha256": "5c2c8e5491fb99fa7432615624b9884fe183485c74125d406cbf48ef64d0e100"
+    },
+    {
+      "path": "Internal/Parsing/MappedCommandParameter.cs",
+      "upstreamSha256": "e54fe703fd2d54657742671efd1755d4a6067f024b67ac524c2da0af48cb3984",
+      "sha256": "e54fe703fd2d54657742671efd1755d4a6067f024b67ac524c2da0af48cb3984"
+    },
+    {
+      "path": "Internal/ParsingMode.cs",
+      "upstreamSha256": "ef0a67fb44d0d281272c669843edf1b8e36248e2f6c98445013bf4c41700c372",
+      "sha256": "ef0a67fb44d0d281272c669843edf1b8e36248e2f6c98445013bf4c41700c372"
+    },
+    {
+      "path": "Internal/RemainingArguments.cs",
+      "upstreamSha256": "d3c22c19708f017001d5104c76a2241f03e43e65abc600cf004c1aa94a4eca3f",
+      "sha256": "d3c22c19708f017001d5104c76a2241f03e43e65abc600cf004c1aa94a4eca3f"
+    },
+    {
+      "path": "Internal/StringWriterWithEncoding.cs",
+      "upstreamSha256": "6698b9e4693b6f6edcb4b07cf8e10987802a8f4863744f320dde9d059c68e508",
+      "sha256": "6698b9e4693b6f6edcb4b07cf8e10987802a8f4863744f320dde9d059c68e508"
+    },
+    {
+      "path": "Internal/TextBuffer.cs",
+      "upstreamSha256": "e015ca469503a24bdf988978b54ccd62a6794691c7a96fc47450ea3bcd239c4a",
+      "sha256": "e015ca469503a24bdf988978b54ccd62a6794691c7a96fc47450ea3bcd239c4a"
+    },
+    {
+      "path": "Internal/TypeRegistrar.cs",
+      "upstreamSha256": "ef4e8f922fc4e26f8bd814dcaba442da0850104c6523e517b0ac47e83c7e2d0a",
+      "sha256": "ef4e8f922fc4e26f8bd814dcaba442da0850104c6523e517b0ac47e83c7e2d0a"
+    },
+    {
+      "path": "Internal/TypeResolverAdapter.cs",
+      "upstreamSha256": "b851640316f2d69e19db1f13db141442d58eb1f61d06f231ba59cb47924df6dd",
+      "sha256": "b851640316f2d69e19db1f13db141442d58eb1f61d06f231ba59cb47924df6dd"
+    },
+    {
+      "path": "Internal/VersionHelper.cs",
+      "upstreamSha256": "de62a0971563f0065275a4e7649787ff093ba590c7ab92afb4e51e54320f0424",
+      "sha256": "de62a0971563f0065275a4e7649787ff093ba590c7ab92afb4e51e54320f0424"
+    },
+    {
+      "path": "PairDeconstructor.cs",
+      "upstreamSha256": "2281f731358ca0c88a0d012aad779c4527ed604f06cd919c6e122f83865c86a9",
+      "sha256": "2281f731358ca0c88a0d012aad779c4527ed604f06cd919c6e122f83865c86a9"
+    },
+    {
+      "path": "Properties/Usings.cs",
+      "upstreamSha256": "187f33747699cba4b38cf76d261f39ba4896d03c85b39160fac3a92d5ba39897",
+      "sha256": "187f33747699cba4b38cf76d261f39ba4896d03c85b39160fac3a92d5ba39897"
+    },
+    {
+      "path": "Resources/HelpProvider.Designer.cs",
+      "upstreamSha256": "fccd857b50bbf5f394c133d139217ef9c0397fa4cbdece7728a72148bdd60695",
+      "sha256": "fccd857b50bbf5f394c133d139217ef9c0397fa4cbdece7728a72148bdd60695"
+    },
+    {
+      "path": "Resources/HelpProvider.de.resx",
+      "upstreamSha256": "14fad739f4567524c7fe121e8807792834c846ca6a93093b62bae6777736e8e6",
+      "sha256": "14fad739f4567524c7fe121e8807792834c846ca6a93093b62bae6777736e8e6"
+    },
+    {
+      "path": "Resources/HelpProvider.es.resx",
+      "upstreamSha256": "cd119134caa80f90afbcd50e259ba67e13d149dafa9b166e9271e54fff76ba36",
+      "sha256": "cd119134caa80f90afbcd50e259ba67e13d149dafa9b166e9271e54fff76ba36"
+    },
+    {
+      "path": "Resources/HelpProvider.fr.resx",
+      "upstreamSha256": "b1f91fa926bc6c87071ec893019c1cc5bb4594b79cfc3a4e5818babbad5dd53d",
+      "sha256": "b1f91fa926bc6c87071ec893019c1cc5bb4594b79cfc3a4e5818babbad5dd53d"
+    },
+    {
+      "path": "Resources/HelpProvider.it.resx",
+      "upstreamSha256": "321aa70b47ca381e515a85fc06c32fd236c97a6c8383f7d17fe36aa4a5faa5d4",
+      "sha256": "321aa70b47ca381e515a85fc06c32fd236c97a6c8383f7d17fe36aa4a5faa5d4"
+    },
+    {
+      "path": "Resources/HelpProvider.ja.resx",
+      "upstreamSha256": "ca313b1dde1bb713a351ee0582a247962058d5c63b7a93839aa4815127e42e06",
+      "sha256": "ca313b1dde1bb713a351ee0582a247962058d5c63b7a93839aa4815127e42e06"
+    },
+    {
+      "path": "Resources/HelpProvider.ko.resx",
+      "upstreamSha256": "d90a08237d6a8e4b33f328969c42f3e5237476831885dab3314d327a2608847f",
+      "sha256": "d90a08237d6a8e4b33f328969c42f3e5237476831885dab3314d327a2608847f"
+    },
+    {
+      "path": "Resources/HelpProvider.pt.resx",
+      "upstreamSha256": "b0c41127090640233e81cf2eab9508d0b9391b77dd95d59617b714198ca33acf",
+      "sha256": "b0c41127090640233e81cf2eab9508d0b9391b77dd95d59617b714198ca33acf"
+    },
+    {
+      "path": "Resources/HelpProvider.resx",
+      "upstreamSha256": "ff6bec3302b177cc96aa0f58c5d1e7db52032cc42f78e8d5811ba9ac6663e81e",
+      "sha256": "ff6bec3302b177cc96aa0f58c5d1e7db52032cc42f78e8d5811ba9ac6663e81e"
+    },
+    {
+      "path": "Resources/HelpProvider.ru.resx",
+      "upstreamSha256": "197ef965c133bf5e976b0fc9ce74c72fc590caaa862319f03ba866c70d78e9ca",
+      "sha256": "197ef965c133bf5e976b0fc9ce74c72fc590caaa862319f03ba866c70d78e9ca"
+    },
+    {
+      "path": "Resources/HelpProvider.sv.resx",
+      "upstreamSha256": "7764c8e1c01d1f2108945bfe5bc8fed329b720bcb191d1f2f2ead0793e259971",
+      "sha256": "7764c8e1c01d1f2108945bfe5bc8fed329b720bcb191d1f2f2ead0793e259971"
+    },
+    {
+      "path": "Resources/HelpProvider.zh-Hans.resx",
+      "upstreamSha256": "564a7366b8b8e5d94f86f5ed8f7f035083ca6d522d6c4d2edaa0e1d4a811871c",
+      "sha256": "564a7366b8b8e5d94f86f5ed8f7f035083ca6d522d6c4d2edaa0e1d4a811871c"
+    },
+    {
+      "path": "Spectre.Console.Cli.csproj",
+      "upstreamSha256": "ff2da6587418277ea4ed8ad5ccad52b58b6dd3820b06c8fb95447545ae23824e",
+      "sha256": "ff2da6587418277ea4ed8ad5ccad52b58b6dd3820b06c8fb95447545ae23824e"
+    },
+    {
+      "path": "Unsafe/IUnsafeBranchConfigurator.cs",
+      "upstreamSha256": "e1f6f92bfe77ff3b8d5a393ead3eadf97b004de1e7455bd607ae913736a18a3f",
+      "sha256": "e1f6f92bfe77ff3b8d5a393ead3eadf97b004de1e7455bd607ae913736a18a3f"
+    },
+    {
+      "path": "Unsafe/IUnsafeConfigurator.cs",
+      "upstreamSha256": "1a27a730025b62208ae50f1fc0bbe0cfa20cd58e0cf78b34550ac305b1cbd407",
+      "sha256": "1a27a730025b62208ae50f1fc0bbe0cfa20cd58e0cf78b34550ac305b1cbd407"
+    },
+    {
+      "path": "Unsafe/UnsafeConfiguratorExtensions.cs",
+      "upstreamSha256": "833b0d8e884318f133177d84830347b85cc91a14b4aad1e5ac00b3c74c9c1c5d",
+      "sha256": "833b0d8e884318f133177d84830347b85cc91a14b4aad1e5ac00b3c74c9c1c5d"
+    }
+  ],
+  "signingKeySha256": "a7099098008c40e0229f9d2b9935f5b40a9231b5cb302ccf39f7aa8e4bd5cc2c",
+  "licenseSha256": "3b7331fb6deae7edd8e09f16173b9c61de0358c86cccd69de894ed3643d0ca91"
+}
