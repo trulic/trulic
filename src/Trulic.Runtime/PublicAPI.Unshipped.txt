@@ -406,3 +406,28 @@ static Trulic.Runtime.EntryVerify.Value(object? value) -> void
 Trulic.Runtime.Verification.IVerificationCheckRecorder
 Trulic.Runtime.Verification.IVerificationCheckRecorder.EnterCheckCall(string! owner, int clause) -> int
 static Trulic.Runtime.Verification.VerificationContext.EnterCheckCall(string! owner, int clause) -> long
+Trulic.Runtime.Rational
+Trulic.Runtime.Rational.Rational() -> void
+Trulic.Runtime.Rational.Rational(System.Numerics.BigInteger numerator) -> void
+Trulic.Runtime.Rational.Rational(System.Numerics.BigInteger numerator, System.Numerics.BigInteger denominator) -> void
+Trulic.Runtime.Rational.Numerator.get -> System.Numerics.BigInteger
+Trulic.Runtime.Rational.Denominator.get -> System.Numerics.BigInteger
+static Trulic.Runtime.Rational.FromDecimal(decimal value) -> Trulic.Runtime.Rational
+static Trulic.Runtime.Rational.ParseExact(string! text) -> Trulic.Runtime.Rational
+Trulic.Runtime.Rational.ToDecimalExact() -> decimal
+Trulic.Runtime.Rational.ToIntegerExact() -> long
+Trulic.Runtime.Rational.Equals(Trulic.Runtime.Rational other) -> bool
+override Trulic.Runtime.Rational.Equals(object? obj) -> bool
+override Trulic.Runtime.Rational.GetHashCode() -> int
+Trulic.Runtime.Rational.CompareTo(Trulic.Runtime.Rational other) -> int
+static Trulic.Runtime.Rational.operator ==(Trulic.Runtime.Rational left, Trulic.Runtime.Rational right) -> bool
+static Trulic.Runtime.Rational.operator !=(Trulic.Runtime.Rational left, Trulic.Runtime.Rational right) -> bool
+static Trulic.Runtime.Rational.operator +(Trulic.Runtime.Rational a, Trulic.Runtime.Rational b) -> Trulic.Runtime.Rational
+static Trulic.Runtime.Rational.operator -(Trulic.Runtime.Rational a, Trulic.Runtime.Rational b) -> Trulic.Runtime.Rational
+static Trulic.Runtime.Rational.operator -(Trulic.Runtime.Rational a) -> Trulic.Runtime.Rational
+static Trulic.Runtime.Rational.operator *(Trulic.Runtime.Rational a, Trulic.Runtime.Rational b) -> Trulic.Runtime.Rational
+static Trulic.Runtime.Rational.operator /(Trulic.Runtime.Rational a, Trulic.Runtime.Rational b) -> Trulic.Runtime.Rational
+static Trulic.Runtime.Rational.operator <(Trulic.Runtime.Rational a, Trulic.Runtime.Rational b) -> bool
+static Trulic.Runtime.Rational.operator >(Trulic.Runtime.Rational a, Trulic.Runtime.Rational b) -> bool
+static Trulic.Runtime.Rational.operator <=(Trulic.Runtime.Rational a, Trulic.Runtime.Rational b) -> bool
+static Trulic.Runtime.Rational.operator >=(Trulic.Runtime.Rational a, Trulic.Runtime.Rational b) -> bool

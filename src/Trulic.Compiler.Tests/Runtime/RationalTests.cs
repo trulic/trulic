@@ -1,0 +1,63 @@
+using System.Numerics;
+using Trulic.Runtime;
+
+namespace Trulic.Compiler.Tests.Runtime;
+
+public class RationalTests
+{
+    [Fact]
+    public void CanonicalDefaultAndArithmetic_AreExact()
+    {
+        Assert.Equal(new Rational(0, 7), default);
+        Assert.Equal(BigInteger.One, default(Rational).Denominator);
+        var half = new Rational(1, 2);
+        Assert.Equal(half, new Rational(-2, -4));
+        Assert.Equal(half.GetHashCode(), new Rational(3, 6).GetHashCode());
+        Assert.Single(new HashSet<Rational> { half, new(3, 6) });
+        Assert.Equal(new Rational(1), new Rational(1, 3) * new Rational(3));
+        Assert.Equal(new Rational(5, 6), half + new Rational(1, 3));
+        Assert.Equal(new Rational(1, 6), half - new Rational(1, 3));
+        Assert.True(new Rational(-1, 3) < half);
+        Assert.True(half <= new Rational(2, 3));
+        Assert.True(half > default(Rational));
+        Assert.True(half >= new Rational(3, 6));
+    }
+
+    [Fact]
+    public void BoundedConversions_RejectLoss()
+    {
+        Assert.Equal(new Rational(1, 10), Rational.FromDecimal(0.1m));
+        Assert.Equal(decimal.MaxValue, Rational.FromDecimal(decimal.MaxValue).ToDecimalExact());
+        Assert.Equal(decimal.MinValue, Rational.FromDecimal(decimal.MinValue).ToDecimalExact());
+        Assert.Equal(0.001m, new Rational(1, 1000).ToDecimalExact());
+        Assert.Equal(long.MinValue, new Rational(long.MinValue).ToIntegerExact());
+        Assert.Throws<InvalidOperationException>(() => new Rational(1, 3).ToDecimalExact());
+        Assert.Throws<InvalidOperationException>(() => new Rational(1, 2).ToIntegerExact());
+        Assert.Throws<OverflowException>(() => new Rational(BigInteger.One << 96).ToDecimalExact());
+        Assert.Throws<OverflowException>(() => new Rational(1, BigInteger.Pow(10, 29)).ToDecimalExact());
+        Assert.Throws<OverflowException>(() => new Rational(BigInteger.One << 63).ToIntegerExact());
+    }
+
+    [Fact]
+    public void ExactCapture_DoesNotUseDecimalOrPrototypeCap()
+    {
+        Assert.Equal(new Rational(1, BigInteger.Pow(10, 40)),
+            Rational.ParseExact("0.00000000000000000001") * Rational.ParseExact("0.00000000000000000001"));
+        var huge = new Rational(BigInteger.One << 5000);
+        Assert.Equal(new Rational(1), huge / huge);
+        Assert.Throws<DivideByZeroException>(() => new Rational(1, 0));
+        Assert.Throws<DivideByZeroException>(() => huge / default(Rational));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("1e-3")]
+    [InlineData(" 1")]
+    [InlineData("1.2.3")]
+    [InlineData(".5")]
+    [InlineData("1.")]
+    [InlineData("+1")]
+    public void Capture_RejectsUnsupportedSpellings(string text) =>
+        Assert.Throws<FormatException>(() => Rational.ParseExact(text));
+}
+
