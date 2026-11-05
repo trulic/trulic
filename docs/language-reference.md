@@ -7487,6 +7487,11 @@ changed toolchain invalidate context. Missing, malformed or inapplicable history
 leaves the ordinary diagnostic; see
 `CallerContextTests.InapplicableHistory_LeavesTheWholeGenericOutput`.
 
+The `proofs` report bypasses the proof cache and preserves caller history at
+the supplied root. See
+`CallerProvenanceTests.ProofReport_PreservesLatestHistoryAcrossProcesses` and
+`RunnerHistoryRootTests.OnlyExplicitRootPersistsHistory_QuerySinkBypassesOnlyProofCache`.
+
 Open-file callbacks supply a partial population and reconcile only measured
 owners. Only a complete current workspace population prunes absent owners.
 `CallerRowGatingTests.PartialCallbacks_KeepClosedWorkspaceHistory` crosses

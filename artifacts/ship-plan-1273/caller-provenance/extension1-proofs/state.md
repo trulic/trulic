@@ -1,0 +1,7 @@
+# CP-PROOFS-1 bounded extension
+
+Before edits: caller extension1 is CONSUMED by explicit parent authorization for the confirmed Copilot finding5790543393/4484826989 at published61f009c. Prior correction and all other budgets remain CONSUMED; no second extension or review reset is inferred. Shared root/proof-cache coupling only; no CLI parser/vendor, sampler, proof/privacy/current-credit or lifecycle contract expansion.
+
+Cause: RunParsed replaces the supplied root with null for a proof-query sink; the same root later loads/saves advisory CallerContext. Smallest fix preserves that existing root and predicates only ProofCache allocation on a null sink. No second root, service, configuration or framework. RunWithProofQueries has no root parameter and must remain disk-off even with configDirectory supplied. Run/RunFiles have no sink. RunFilesCore forwards explicit root/sink, and RunParsedCore owns allocation/completion. CLI CompileCommand supplies system root and optional sink; RowSuggestion supplies explicit root/no sink. Proof dispatcher already bypasses cache reads for queries. Cancellation and execute=false/error exits must preserve history bytes.
+
+Demonstrate real separate-process CLI red before production edits; independent legal runner cube and checked artifacts protect the discriminator. All original failures/roots/artifacts remain retained. Source at61f stays published until reviewed fix; no external action. Parent fresh independent delta review precedes push. Usage unavailable.

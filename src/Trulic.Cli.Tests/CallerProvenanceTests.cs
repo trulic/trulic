@@ -2,6 +2,12 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Collections.Generic;
+using System.Text.Json;
+using Trulic.Verification;
+using Trulic.Verification.Coverage;
+using Trulic.Compiler.CodeGen;
+using Trulic.Cli.ProofChecking;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
@@ -12,6 +18,7 @@ namespace Trulic.Cli.Tests;
 
 public sealed class CallerProvenanceTests
 {
+    private static readonly JsonSerializerOptions ArtifactJson = new() { WriteIndented = true };
     [Fact]
     public async Task SeparateProcesses_RetainFormerRows_AndFixOnlyTheCallee()
     {
@@ -45,6 +52,111 @@ public sealed class CallerProvenanceTests
                 File.ReadAllText(libPath));
         }
         finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task ProofReport_PreservesLatestHistoryAcrossProcesses(bool proofs, bool existingHistory)
+    {
+        var root = Path.Combine(Path.GetTempPath(), "trulic-proof-history-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            File.WriteAllText(Path.Combine(root, "trulic.json"), "{}");
+            const string lib = "module Gate.Lib\npure Clamp(n: Integer): Integer\n verify \"own\" { (5) == 5 }\n{\n if (n < 0) { return 0; }\n if (n > 100) { return 100; }\n return n;\n}\n";
+            const string app = "module Gate.App\nimport Gate.Lib { Clamp }\npure Price(n: Integer): Integer\n verify \"price\" { (-3) == 0 }\n{ return Clamp(n); }\n";
+            const string proof = "module Gate.Proof\npure Identity(n: Integer): Integer\n verify \"own\" { (1) == 1 }\n verify \"law\" forall (n) { (n) == n }\n{ return n; }\n";
+            var libPath = Path.Combine(root, "lib.trulic");
+            var appPath = Path.Combine(root, "app.trulic");
+            File.WriteAllText(libPath, lib);
+            File.WriteAllText(appPath, app);
+            File.WriteAllText(Path.Combine(root, "proof.trulic"), proof);
+            var historyPath = Path.Combine(root, ".trulic", "caller-context.json");
+            var output = Path.Combine(root, "proofs");
+            if (existingHistory) Assert.Equal(1, (await RunAsync(root, "compile")).Exit);
+            var cacheBefore = ProofFiles(root);
+            Dictionary<string, string>? firstArtifacts = null;
+            ulong? hash = null;
+            async Task CheckAsync(string expected)
+            {
+                if (Directory.Exists(output)) Directory.Delete(output, recursive: true);
+                var run = await RunAsync(root, proofs ? ["compile", "--report", "proofs=" + output] : ["compile"]);
+                Assert.Equal(1, run.Exit);
+                Assert.Equal(new[] { expected }, Messages(run.Output));
+                Assert.Equal(lib, File.ReadAllText(libPath));
+                if (proofs)
+                {
+                    var directory = Assert.Single(Directory.GetDirectories(output));
+                    Assert.Matches(@"^Gate-Proof-Identity-law-[0-9a-f]{16}-[0-9a-f]{32}$", Path.GetFileName(directory));
+                    var artifacts = Directory.GetFiles(directory).ToDictionary(p => Path.GetFileName(p)!, File.ReadAllText, StringComparer.Ordinal);
+                    Assert.Equal(new[] { "check-result.json", "proof.smt2", "query.smt2" }, artifacts.Keys.Order(StringComparer.Ordinal));
+                    using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+                    var checker = new ProofLogChecker(ProofWorkerProcessFactory.ForAssembly(typeof(CompileCommand).Assembly.Location));
+                    Assert.Equal(ProofLogCheckStatus.Checked, (await checker.CheckAsync(
+                        Path.Combine(directory, "query.smt2"), Path.Combine(directory, "proof.smt2"), deadline.Token, CancellationToken.None)).Status);
+                    var expectedResult = JsonSerializer.Serialize(new { schemaVersion = "0.1", status = "Checked", module = "Gate.Proof",
+                        function = "Identity", proof = "law", queryFile = "query.smt2", proofLogFile = "proof.smt2",
+                        proofLogBytes = new FileInfo(Path.Combine(directory, "proof.smt2")).Length }, ArtifactJson) + Environment.NewLine;
+                    Assert.Equal(expectedResult, artifacts["check-result.json"]);
+                    if (firstArtifacts is null) firstArtifacts = artifacts;
+                    else Assert.Equal(firstArtifacts.OrderBy(p => p.Key), artifacts.OrderBy(p => p.Key));
+                    Assert.Equal(cacheBefore.OrderBy(p => p.Key), ProofFiles(root).OrderBy(p => p.Key));
+                }
+                else Assert.Single(ProofFiles(root));
+            }
+            const string high = "ERR TRULIC3005 lib.trulic(6,15): Clamp: then branch of `if (n > 100)` (line 6) is reached by no verify row. The inputs (n = 101) reach it: `trulic compile fix` adds the row `(101) == ___`, and the expected value is yours to state";
+            await CheckAsync(high);
+            var cold = File.Exists(historyPath) ? File.ReadAllText(historyPath) : null;
+            await CheckAsync(high);
+            var warm = File.Exists(historyPath) ? File.ReadAllText(historyPath) : null;
+            var latest = app.Replace("Price", "Checkout", StringComparison.Ordinal).Replace("\"price\"", "\"checkout\"", StringComparison.Ordinal);
+            File.WriteAllText(appPath, latest);
+            await CheckAsync(high);
+            var renamed = File.Exists(historyPath) ? File.ReadAllText(historyPath) : null;
+            var edited = latest.Replace("(-3) == 0", "(500) == 100", StringComparison.Ordinal);
+            File.WriteAllText(appPath, edited);
+            const string low = "ERR TRULIC3005 lib.trulic(5,13): Clamp: then branch of `if (n < 0)` (line 5) is reached by no verify row. Previously reached through Gate.App.Checkout: Checkout \"checkout\" row at 4:22. The inputs (n = -1000) reach it: `trulic compile fix` adds the row `(-1000) == ___`, and the expected value is yours to state";
+            for (var i = 0; i < 2; i++)
+            {
+                await CheckAsync(low);
+                if (hash is null)
+                {
+                    hash = AssertHistoryText(cold!, null, "Gate.App.Price: Price \"price\" row at 4:19", false);
+                    Assert.Equal(cold, warm);
+                    AssertHistoryText(renamed!, hash, "Gate.App.Checkout: Checkout \"checkout\" row at 4:22", false);
+                }
+                AssertHistory(historyPath, hash, "Gate.App.Checkout: Checkout \"checkout\" row at 4:22", true);
+            }
+            Assert.Equal(0, (await RunAsync(root, "compile", "fix")).Exit);
+            Assert.Equal(Trulic.Compiler.Formatting.Formatter.Format(edited).Output, File.ReadAllText(appPath));
+            Assert.Equal(Trulic.Compiler.Formatting.Formatter.Format(lib.Replace("(5) == 5", "(5) == 5\n(-1000) == ___", StringComparison.Ordinal)).Output, File.ReadAllText(libPath));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    private static Dictionary<string, string> ProofFiles(string root)
+    {
+        var path = Path.Combine(root, ".trulic", "proof-cache");
+        return Directory.Exists(path) ? Directory.GetFiles(path, "*.json").ToDictionary(p => Path.GetFileName(p)!, File.ReadAllText, StringComparer.Ordinal)! : [];
+    }
+
+    private static ulong AssertHistory(string path, ulong? previousHash, string caller, bool high)
+        => AssertHistoryText(File.ReadAllText(path), previousHash, caller, high);
+
+    private static ulong AssertHistoryText(string text, ulong? previousHash, string caller, bool high)
+    {
+        var snapshot = JsonSerializer.Deserialize<CallerContext.Snapshot>(text)!;
+        var hash = snapshot.Entries[0].Hash;
+        Assert.NotEqual(0UL, hash);
+        if (previousHash is { } old) Assert.Equal(old, hash);
+        var keys = high ? new[] { new OutcomeKey(5, 2, BranchSiteKind.If, 1), new OutcomeKey(6, 2, BranchSiteKind.If, 1) }
+            : new[] { new OutcomeKey(5, 2, BranchSiteKind.If, 1) };
+        Assert.Equal(JsonSerializer.Serialize(new CallerContext.Snapshot(1, TrulicVersion.ProofCacheKey,
+            [.. keys.Select(k => new CallerContext.Entry("Gate.Lib.Clamp", hash, k, [caller]))])), text);
+        return hash;
     }
 
     private static string[] Messages(string output)

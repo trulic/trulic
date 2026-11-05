@@ -117,8 +117,9 @@ public static class VerifyRunner
     /// <see cref="RunFiles"/> over sources the caller has already parsed, so
     /// <c>trulic compile</c> parses each file once. A non-null
     /// <paramref name="verifiedProofQuerySink"/> receives every verified proof's
-    /// SMT query, and the run then discharges without the cache, because a
-    /// cache hit has no query to give.
+    /// SMT query, and the run then discharges without the proof cache, because a
+    /// cache hit has no query to give. The supplied root still stores advisory
+    /// <see cref="CallerContext"/> history.
     /// </summary>
     internal static VerifyRun RunParsed(
         IReadOnlyList<ParsedSource> sources,
@@ -131,7 +132,7 @@ public static class VerifyRunner
     {
         ArgumentNullException.ThrowIfNull(sources);
         return RunParsedCore(
-            sources, verifiedProofQuerySink is null ? cacheRoot : null,
+            sources, cacheRoot,
             config, configDirectory, verifiedProofQuerySink, cancellationToken, execute);
     }
 
@@ -304,7 +305,7 @@ public static class VerifyRunner
         // seeds the sampler reproducibly; it is computed even when
         // caching is off so sampling outcomes don't depend on the cache flag.
         var targetHashes = LogicHasher.ComputeTargetHashes(parsedModules);
-        var cache = cacheRoot is not null ? ProofCache.ForRoot(cacheRoot) : null;
+        var cache = cacheRoot is not null && verifiedProofQuerySink is null ? ProofCache.ForRoot(cacheRoot) : null;
         // A function whose own verify row failed skips its proofs and
         // conjectures (Q48): the row already fails the run. An Unverified row
         // is not a failure, so its function's claims still run.
