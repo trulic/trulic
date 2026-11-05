@@ -56,9 +56,9 @@ not list.
 | State | `MarkForReview` | `Succeed` | `Fail` | `Retry` |
 | --- | --- | --- | --- | --- |
 | `NotAttempted` | → `DeletionCandidate` (plain arrow; no row owed) [row `Examples.Core.DeletionStatus.DeletionStatus_review_Case1`] | not allowed | not allowed | not allowed |
-| `DeletionCandidate` | not allowed | → `Deleted` (plain arrow; no row owed) [row `Examples.Core.DeletionStatus.DeletionStatus_review_Case2`] | → `NeedsManualDeletion` when `reason == Permanent \|\| attempts >= 3` [row `Examples.Core.DeletionStatus.DeletionStatus_failures_Case1`, row `Examples.Core.DeletionStatus.DeletionStatus_failures_Case2`, proof `Examples.Core.DeletionStatus.Fail.forall_DeletionStatus_a_permanent_failure_needs_a_person`]; → `Failed` (plain arrow; no row owed) [row `Examples.Core.DeletionStatus.DeletionStatus_failures_Case3`] | not allowed |
+| `DeletionCandidate` | not allowed | → `Deleted` (plain arrow; no row owed) [row `Examples.Core.DeletionStatus.DeletionStatus_review_Case2`] | → `NeedsManualDeletion` when `reason == Permanent \|\| attempts >= 3` [row `Examples.Core.DeletionStatus.DeletionStatus_failures_Case1`, row `Examples.Core.DeletionStatus.DeletionStatus_failures_Case2`, proof `Examples.Core.DeletionStatus.forall_DeletionStatus_a_permanent_failure_needs_a_person`]; → `Failed` (plain arrow; no row owed) [row `Examples.Core.DeletionStatus.DeletionStatus_failures_Case3`] | not allowed |
 | `Deleted` | not allowed | not allowed | not allowed | not allowed |
-| `Failed` | not allowed | not allowed | not allowed | → `DeletionCandidate` when `attempts < 3` [row `Examples.Core.DeletionStatus.DeletionStatus_retries_Case1`, proof `Examples.Core.DeletionStatus.Retry.forall_DeletionStatus_a_retry_returns_to_review`]; otherwise rejects `DeletionError.GaveUp` |
+| `Failed` | not allowed | not allowed | not allowed | → `DeletionCandidate` when `attempts < 3` [row `Examples.Core.DeletionStatus.DeletionStatus_retries_Case1`, proof `Examples.Core.DeletionStatus.forall_DeletionStatus_a_retry_returns_to_review`]; otherwise rejects `DeletionError.GaveUp` |
 | `NeedsManualDeletion` | not allowed | not allowed | not allowed | not allowed |
 
 **State transitions:**
@@ -461,13 +461,13 @@ carries the author's chosen error.
 
 **Evidence:** 3 outcomes · 3 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
 
-**Mutation:** no variants
+**Mutation:** 2 variants · 2 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 ### `Examples.Core.Order.Ship`
 
 **Evidence:** 1 outcomes · 1 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
 
-**Mutation:** no variants
+**Mutation:** 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 ### `Examples.Core.Order.Cancel`
 
@@ -491,13 +491,13 @@ carries the author's chosen error.
 
 **Evidence:** 6 outcomes · 6 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 4
 
-**Mutation:** 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 9 variants · 9 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 ### `Examples.Core.DeletionStatus.Retry`
 
 **Evidence:** 4 outcomes · 4 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
 
-**Mutation:** no variants
+**Mutation:** 4 variants · 4 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 ## Module evidence
 

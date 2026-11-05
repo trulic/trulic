@@ -189,7 +189,7 @@
         {
           "Subject": "Commerce.Orders.Money",
           "Owners": [
-            "Commerce.Orders.Money"
+            "check:Commerce.Orders.Money"
           ],
           "Op": "RelationalSwap",
           "Edit": ">= -> >",
@@ -211,7 +211,7 @@
         {
           "Subject": "Commerce.Orders.Money",
           "Owners": [
-            "Commerce.Orders.Money"
+            "check:Commerce.Orders.Money"
           ],
           "Op": "RejectionKindSwap",
           "Edit": "OrderError.InvalidMoney -> OrderError.InvalidRate",
@@ -251,7 +251,7 @@
         {
           "Subject": "Commerce.Orders.Order",
           "Owners": [
-            "Commerce.Orders.Order"
+            "Commerce.Orders.Order.Pay"
           ],
           "Op": "ArrowTargetSwap",
           "Edit": "Draft => Paid -> Draft => Shipped",
@@ -273,7 +273,7 @@
         {
           "Subject": "Commerce.Orders.Order",
           "Owners": [
-            "Commerce.Orders.Order"
+            "Commerce.Orders.Order.Pay"
           ],
           "Op": "RelationalSwap",
           "Edit": "== -> !=",
@@ -347,7 +347,7 @@
         {
           "Subject": "Commerce.Orders.Rate",
           "Owners": [
-            "Commerce.Orders.Rate"
+            "check:Commerce.Orders.Rate"
           ],
           "Op": "BooleanConnectiveSwap",
           "Edit": "&& -> ||",
@@ -369,7 +369,7 @@
         {
           "Subject": "Commerce.Orders.Rate",
           "Owners": [
-            "Commerce.Orders.Rate"
+            "check:Commerce.Orders.Rate"
           ],
           "Op": "RelationalSwap",
           "Edit": ">= -> >",
@@ -391,7 +391,7 @@
         {
           "Subject": "Commerce.Orders.Rate",
           "Owners": [
-            "Commerce.Orders.Rate"
+            "check:Commerce.Orders.Rate"
           ],
           "Op": "RelationalSwap",
           "Edit": "<= -> <",
@@ -413,7 +413,7 @@
         {
           "Subject": "Commerce.Orders.Rate",
           "Owners": [
-            "Commerce.Orders.Rate"
+            "check:Commerce.Orders.Rate"
           ],
           "Op": "RejectionKindSwap",
           "Edit": "OrderError.InvalidRate -> OrderError.InvalidMoney",
@@ -623,7 +623,7 @@
         {
           "Subject": "Examples.AdvancedPatterns.UserId",
           "Owners": [
-            "Examples.AdvancedPatterns.UserId"
+            "check:Examples.AdvancedPatterns.UserId"
           ],
           "Op": "RelationalSwap",
           "Edit": "> -> >=",
@@ -680,7 +680,7 @@
         {
           "Subject": "Examples.AliasVerification.RadiusKm",
           "Owners": [
-            "Examples.AliasVerification.RadiusKm"
+            "check:Examples.AliasVerification.RadiusKm"
           ],
           "Op": "RelationalSwap",
           "Edit": "> -> >=",
@@ -1337,7 +1337,7 @@
         {
           "Subject": "Examples.Core.DeletionStatus",
           "Owners": [
-            "Examples.Core.DeletionStatus"
+            "Examples.Core.DeletionStatus.Fail"
           ],
           "Op": "ArrowTargetSwap",
           "Edit": "DeletionCandidate => NeedsManualDeletion when reason == Permanent || attempts >= 3 -> DeletionCandidate => NotAttempted when reason == Permanent || attempts >= 3",
@@ -1359,7 +1359,7 @@
         {
           "Subject": "Examples.Core.DeletionStatus",
           "Owners": [
-            "Examples.Core.DeletionStatus"
+            "Examples.Core.DeletionStatus.Fail"
           ],
           "Op": "BooleanConnectiveSwap",
           "Edit": "|| -> &&",
@@ -1381,7 +1381,7 @@
         {
           "Subject": "Examples.Core.DeletionStatus",
           "Owners": [
-            "Examples.Core.DeletionStatus"
+            "Examples.Core.DeletionStatus.Fail"
           ],
           "Op": "RelationalSwap",
           "Edit": "== -> !=",
@@ -1403,7 +1403,7 @@
         {
           "Subject": "Examples.Core.DeletionStatus",
           "Owners": [
-            "Examples.Core.DeletionStatus"
+            "Examples.Core.DeletionStatus.Fail"
           ],
           "Op": "ArrowGuardEdit",
           "Edit": "DeletionCandidate => NeedsManualDeletion when reason == Permanent || attempts >= 3 -> DeletionCandidate => NeedsManualDeletion",
@@ -1425,7 +1425,7 @@
         {
           "Subject": "Examples.Core.DeletionStatus",
           "Owners": [
-            "Examples.Core.DeletionStatus"
+            "Examples.Core.DeletionStatus.Fail"
           ],
           "Op": "ArrowGuardEdit",
           "Edit": "when reason == Permanent || attempts >= 3 -> when !(reason == Permanent || attempts >= 3)",
@@ -1447,7 +1447,7 @@
         {
           "Subject": "Examples.Core.DeletionStatus",
           "Owners": [
-            "Examples.Core.DeletionStatus"
+            "Examples.Core.DeletionStatus.Fail"
           ],
           "Op": "VariantValueStep",
           "Edit": "Permanent -> Transient",
@@ -1469,7 +1469,7 @@
         {
           "Subject": "Examples.Core.DeletionStatus",
           "Owners": [
-            "Examples.Core.DeletionStatus"
+            "Examples.Core.DeletionStatus.Fail"
           ],
           "Op": "RelationalSwap",
           "Edit": ">= -> >",
@@ -1491,7 +1491,7 @@
         {
           "Subject": "Examples.Core.DeletionStatus",
           "Owners": [
-            "Examples.Core.DeletionStatus"
+            "Examples.Core.DeletionStatus.Fail"
           ],
           "Op": "ArrowTargetSwap",
           "Edit": "DeletionCandidate => Failed -> DeletionCandidate => NeedsManualDeletion",
@@ -1513,7 +1513,7 @@
         {
           "Subject": "Examples.Core.DeletionStatus",
           "Owners": [
-            "Examples.Core.DeletionStatus"
+            "Examples.Core.DeletionStatus.Retry"
           ],
           "Op": "ArrowTargetSwap",
           "Edit": "Failed => DeletionCandidate when attempts < 3 -> Failed => Deleted when attempts < 3",
@@ -1535,7 +1535,7 @@
         {
           "Subject": "Examples.Core.DeletionStatus",
           "Owners": [
-            "Examples.Core.DeletionStatus"
+            "Examples.Core.DeletionStatus.Retry"
           ],
           "Op": "RelationalSwap",
           "Edit": "< -> <=",
@@ -1557,7 +1557,7 @@
         {
           "Subject": "Examples.Core.DeletionStatus",
           "Owners": [
-            "Examples.Core.DeletionStatus"
+            "Examples.Core.DeletionStatus.Retry"
           ],
           "Op": "ArrowGuardEdit",
           "Edit": "Failed => DeletionCandidate when attempts < 3 -> Failed => DeletionCandidate",
@@ -1579,7 +1579,7 @@
         {
           "Subject": "Examples.Core.DeletionStatus",
           "Owners": [
-            "Examples.Core.DeletionStatus"
+            "Examples.Core.DeletionStatus.Retry"
           ],
           "Op": "ArrowGuardEdit",
           "Edit": "when attempts < 3 -> when !(attempts < 3)",
@@ -1721,7 +1721,7 @@
         {
           "Subject": "Examples.Core.Order",
           "Owners": [
-            "Examples.Core.Order"
+            "Examples.Core.Order.Pay"
           ],
           "Op": "ArrowTargetSwap",
           "Edit": "Confirmed => Paid -> Confirmed => Shipped",
@@ -1743,7 +1743,7 @@
         {
           "Subject": "Examples.Core.Order",
           "Owners": [
-            "Examples.Core.Order"
+            "Examples.Core.Order.Pay"
           ],
           "Op": "RelationalSwap",
           "Edit": "== -> !=",
@@ -1765,7 +1765,7 @@
         {
           "Subject": "Examples.Core.Order",
           "Owners": [
-            "Examples.Core.Order"
+            "Examples.Core.Order.Ship"
           ],
           "Op": "ArrowTargetSwap",
           "Edit": "Paid => Shipped -> Paid => Draft",
@@ -2064,7 +2064,7 @@
         {
           "Subject": "Examples.EventsAndProjections.CustomerDashboard",
           "Owners": [
-            "Examples.EventsAndProjections.CustomerDashboard"
+            "Examples.EventsAndProjections.CustomerDashboard.handles:OrderEvent"
           ],
           "Op": "ArithmeticSwap",
           "Edit": "+ -> -",
@@ -2086,7 +2086,7 @@
         {
           "Subject": "Examples.EventsAndProjections.CustomerDashboard",
           "Owners": [
-            "Examples.EventsAndProjections.CustomerDashboard"
+            "Examples.EventsAndProjections.CustomerDashboard.handles:OrderEvent"
           ],
           "Op": "ArithmeticSwap",
           "Edit": "+ -> -",
@@ -2228,7 +2228,7 @@
         {
           "Subject": "Examples.EventsAndProjections.PaymentLedger",
           "Owners": [
-            "Examples.EventsAndProjections.PaymentLedger"
+            "Examples.EventsAndProjections.PaymentLedger.handles:OrderEvent"
           ],
           "Op": "ArithmeticSwap",
           "Edit": "+ -> -",
@@ -3028,7 +3028,7 @@
         {
           "Subject": "Examples.PropertyVerification.Amount",
           "Owners": [
-            "Examples.PropertyVerification.Amount"
+            "check:Examples.PropertyVerification.Amount"
           ],
           "Op": "BooleanConnectiveSwap",
           "Edit": "&& -> ||",
@@ -3050,7 +3050,7 @@
         {
           "Subject": "Examples.PropertyVerification.Amount",
           "Owners": [
-            "Examples.PropertyVerification.Amount"
+            "check:Examples.PropertyVerification.Amount"
           ],
           "Op": "RelationalSwap",
           "Edit": ">= -> >",
@@ -3072,7 +3072,7 @@
         {
           "Subject": "Examples.PropertyVerification.Amount",
           "Owners": [
-            "Examples.PropertyVerification.Amount"
+            "check:Examples.PropertyVerification.Amount"
           ],
           "Op": "RelationalSwap",
           "Edit": "<= -> <",
@@ -3476,7 +3476,7 @@
         {
           "Subject": "Examples.Shared.Money",
           "Owners": [
-            "Examples.Shared.Money"
+            "check:Examples.Shared.Money"
           ],
           "Op": "RelationalSwap",
           "Edit": ">= -> >",
@@ -3516,7 +3516,7 @@
         {
           "Subject": "Examples.Shared.Quantity",
           "Owners": [
-            "Examples.Shared.Quantity"
+            "check:Examples.Shared.Quantity"
           ],
           "Op": "RelationalSwap",
           "Edit": "> -> >=",
@@ -3556,7 +3556,7 @@
         {
           "Subject": "Examples.Shared.Rate",
           "Owners": [
-            "Examples.Shared.Rate"
+            "check:Examples.Shared.Rate"
           ],
           "Op": "BooleanConnectiveSwap",
           "Edit": "&& -> ||",
@@ -3578,7 +3578,7 @@
         {
           "Subject": "Examples.Shared.Rate",
           "Owners": [
-            "Examples.Shared.Rate"
+            "check:Examples.Shared.Rate"
           ],
           "Op": "RelationalSwap",
           "Edit": ">= -> >",
@@ -3600,7 +3600,7 @@
         {
           "Subject": "Examples.Shared.Rate",
           "Owners": [
-            "Examples.Shared.Rate"
+            "check:Examples.Shared.Rate"
           ],
           "Op": "RelationalSwap",
           "Edit": "<= -> <",
@@ -3640,7 +3640,7 @@
         {
           "Subject": "Examples.Shared.Sku",
           "Owners": [
-            "Examples.Shared.Sku"
+            "check:Examples.Shared.Sku"
           ],
           "Op": "RelationalSwap",
           "Edit": "> -> >=",
@@ -3680,7 +3680,7 @@
         {
           "Subject": "Examples.Shared.ZipCode",
           "Owners": [
-            "Examples.Shared.ZipCode"
+            "check:Examples.Shared.ZipCode"
           ],
           "Op": "RelationalSwap",
           "Edit": "== -> !=",
@@ -5050,7 +5050,7 @@
         {
           "Subject": "Standard.Digests.HmacSha256Tag",
           "Owners": [
-            "Standard.Digests.HmacSha256Tag"
+            "check:Standard.Digests.HmacSha256Tag"
           ],
           "Op": "RelationalSwap",
           "Edit": "== -> !=",
@@ -5090,7 +5090,7 @@
         {
           "Subject": "Standard.Digests.HmacSha512Tag",
           "Owners": [
-            "Standard.Digests.HmacSha512Tag"
+            "check:Standard.Digests.HmacSha512Tag"
           ],
           "Op": "RelationalSwap",
           "Edit": "== -> !=",
@@ -5130,7 +5130,7 @@
         {
           "Subject": "Standard.Digests.Md5Digest",
           "Owners": [
-            "Standard.Digests.Md5Digest"
+            "check:Standard.Digests.Md5Digest"
           ],
           "Op": "RelationalSwap",
           "Edit": "== -> !=",
@@ -5170,7 +5170,7 @@
         {
           "Subject": "Standard.Digests.Sha1Digest",
           "Owners": [
-            "Standard.Digests.Sha1Digest"
+            "check:Standard.Digests.Sha1Digest"
           ],
           "Op": "RelationalSwap",
           "Edit": "== -> !=",
@@ -5210,7 +5210,7 @@
         {
           "Subject": "Standard.Digests.Sha256Digest",
           "Owners": [
-            "Standard.Digests.Sha256Digest"
+            "check:Standard.Digests.Sha256Digest"
           ],
           "Op": "RelationalSwap",
           "Edit": "== -> !=",
@@ -5250,7 +5250,7 @@
         {
           "Subject": "Standard.Digests.Sha512Digest",
           "Owners": [
-            "Standard.Digests.Sha512Digest"
+            "check:Standard.Digests.Sha512Digest"
           ],
           "Op": "RelationalSwap",
           "Edit": "== -> !=",

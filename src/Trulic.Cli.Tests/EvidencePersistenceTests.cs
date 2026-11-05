@@ -26,6 +26,93 @@ public sealed class EvidencePersistenceTests : IDisposable
 
     private (int ExitCode, string Output) Compile(params string[] arguments) => CliCommandHarness.RunIn<CompileCommand>(_root, "compile", arguments);
 
+    [Theory]
+    [InlineData("counts", false)]
+    [InlineData("counts", true)]
+    [InlineData("variants", false)]
+    [InlineData("variants", true)]
+    public void PersistedCheckedAliasAndSameNamedFunction_RetainDistinctWholeEvidence(string observable, bool sameEdit)
+    {
+        var body = sameEdit ? "return if (n > 0) { 1 } else { 0 };" : "return n + 1;";
+        File.WriteAllText(Path.Combine(_root, "Rule.trulic"), $$"""
+            module Probe.EvidencePersistence
+            error Fault { Bad }
+            type Pick: Integer
+              check value > 0 rejects Fault.Bad
+              verify "boundary" { (0) rejects Fault.Bad
+                (1) == 1 }
+            pure Pick(n: Integer): Integer
+              verify "function" { (n: 1) == {{(sameEdit ? 1 : 2)}}
+                (n: 0) == {{(sameEdit ? 0 : 1)}} }
+            { {{body}} }
+            """);
+        var cold = Compile("--update-baseline");
+        Assert.True(cold.ExitCode == 0, cold.Output);
+        var baselinePath = Path.Combine(_root, "mutation-baseline.json");
+        var baseline = JsonNode.Parse(File.ReadAllText(baselinePath))!;
+        var variants = baseline["Declarations"]!["Probe.EvidencePersistence.Pick"]!["Variants"]!.AsArray();
+        Assert.Equal(2, variants.Count);
+        var alias = Assert.Single(variants, v => v!["Op"]!.GetValue<string>() == "RelationalSwap" && v["Occurrence"]!.GetValue<int>() == 1)!;
+        var function = Assert.Single(variants, v => sameEdit ? v!["Occurrence"]!.GetValue<int>() == 2 : v!["Op"]!.GetValue<string>() == "ArithmeticSwap")!;
+        var expectedAlias = alias.DeepClone();
+        expectedAlias["Owners"] = new JsonArray("check:Probe.EvidencePersistence.Pick");
+        var expectedFunction = function.DeepClone();
+        expectedFunction["Owners"] = new JsonArray("Probe.EvidencePersistence.Pick");
+        alias["Owners"] = new JsonArray("Probe.EvidencePersistence.Pick");
+        File.WriteAllText(baselinePath, baseline.ToJsonString());
+        Directory.Delete(Path.Combine(_root, ".trulic"), recursive: true);
+
+        var warm = Compile("--update-baseline");
+        Assert.True(warm.ExitCode == 0, warm.Output);
+        Assert.Contains("Mutation: 0 variant(s) from 0 changed declaration(s)", warm.Output, StringComparison.Ordinal);
+        using var json = JsonDocument.Parse(File.ReadAllText(Path.Combine(_root, "docs/generated/docs.json")));
+        var module = json.RootElement.GetProperty("modules")[0];
+        var owners = module.GetProperty("outcomeOwners").EnumerateArray().ToDictionary(o => o.GetProperty("target").GetString()!);
+        Assert.Equal(2, owners.Count);
+        var aliasEvidence = owners["check:Probe.EvidencePersistence.Pick"].GetProperty("evidence");
+        var functionEvidence = owners["Probe.EvidencePersistence.Pick"].GetProperty("evidence");
+        if (observable == "counts")
+        {
+            Assert.Equal(new[] { 1, 1, 2 }, new[] { aliasEvidence, functionEvidence, module.GetProperty("evidence") }
+                .Select(e => e.GetProperty("mutation").GetProperty("variants").GetInt32()));
+        }
+        else
+        {
+            Assert.True(JsonNode.DeepEquals(DocFields(expectedAlias), JsonNode.Parse(Assert.Single(aliasEvidence.GetProperty("variants").EnumerateArray()).GetRawText())));
+            Assert.True(JsonNode.DeepEquals(DocFields(expectedFunction), JsonNode.Parse(Assert.Single(functionEvidence.GetProperty("variants").EnumerateArray()).GetRawText())));
+        }
+        var persisted = JsonNode.Parse(File.ReadAllText(baselinePath))!["Declarations"]!["Probe.EvidencePersistence.Pick"]!["Variants"]!.AsArray();
+        Assert.True(JsonNode.DeepEquals(expectedAlias, Assert.Single(persisted, v => v!["Op"]!.GetValue<string>() == "RelationalSwap" && v["Occurrence"]!.GetValue<int>() == 1)));
+        Assert.True(JsonNode.DeepEquals(expectedFunction, Assert.Single(persisted, v => sameEdit ? v!["Occurrence"]!.GetValue<int>() == 2 : v!["Op"]!.GetValue<string>() == "ArithmeticSwap")));
+        var markdown = File.ReadAllText(Path.Combine(_root, "docs/generated/Probe.EvidencePersistence.md"));
+        var evidenceSection = markdown[markdown.IndexOf("## Outcome owner evidence", StringComparison.Ordinal)
+            ..markdown.IndexOf("## Module evidence", StringComparison.Ordinal)];
+        Assert.Equal(("""
+            ## Outcome owner evidence
+
+            ### `check:Probe.EvidencePersistence.Pick`
+
+            **Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
+
+            **Mutation:** 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+            """ + "\n\n").Replace("\r\n", "\n", StringComparison.Ordinal), evidenceSection.Replace("\r\n", "\n", StringComparison.Ordinal));
+        var html = File.ReadAllText(Path.Combine(_root, "docs/generated/index.html"));
+        const string one = "1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)";
+        const string two = "2 variants · 2 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)";
+        var renderedMutations = System.Text.RegularExpressions.Regex.Matches(html, "<strong>Mutation:</strong>(.*?)</p>",
+            System.Text.RegularExpressions.RegexOptions.Singleline).Select(match => System.Net.WebUtility.HtmlDecode(
+                System.Text.RegularExpressions.Regex.Replace(match.Groups[1].Value, "<[^>]+>", "")).Trim());
+        Assert.Equal(new[] { one, one, two }, renderedMutations);
+        var before = File.ReadAllText(Path.Combine(_root, "docs/generated/docs.json"));
+        var repeat = Compile();
+        Assert.True(repeat.ExitCode == 0, repeat.Output);
+        Assert.Contains("Mutation: 0 variant(s) from 0 changed declaration(s)", repeat.Output, StringComparison.Ordinal);
+        Assert.Equal(before, File.ReadAllText(Path.Combine(_root, "docs/generated/docs.json")));
+
+        static JsonObject DocFields(JsonNode value) => new(value.AsObject().Select(property =>
+            new KeyValuePair<string, JsonNode?>(JsonNamingPolicy.CamelCase.ConvertName(property.Key), property.Value?.DeepClone())));
+    }
+
     [Fact]
     public void CountsAndSampleEvidence_SurviveAnUnchangedBuildWithoutLocalCache()
     {

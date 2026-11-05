@@ -171,7 +171,7 @@ surfaces on reruns.
 
 **Evidence:** 4 outcomes · 4 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 3
 
-**Mutation:** no variants
+**Mutation:** 3 variants · 1 by rows · 2 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 ## Module evidence
 
