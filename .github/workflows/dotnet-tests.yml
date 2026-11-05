@@ -60,7 +60,8 @@ jobs:
     if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     env:
-      CI_PERF_DISABLED: '0'
+      CI_PERF_DISABLED: ${{ vars.CI_PERF_DISABLED || '0' }}
+      CI_PERF_PR_HEAD: ${{ github.event.pull_request.head.sha }}
       CI_PERF_BUILD_ARGS: ''
       CI_PERF_TEST_ARGS: ''
 
@@ -169,6 +170,11 @@ jobs:
           source .github/ci/measure.sh
           dotnet test src/Trulic.Testing.Tests/Trulic.Testing.Tests.csproj --no-build -c Release $CI_PERF_TEST_ARGS
 
+      - name: Summarize performance evidence
+        if: always() && steps.changes.outputs.run == 'true'
+        continue-on-error: true
+        run: bash .github/ci/summarize.sh
+
       - name: Upload temporary performance evidence
         if: always() && steps.changes.outputs.run == 'true'
         continue-on-error: true
@@ -177,7 +183,7 @@ jobs:
           name: ci-performance-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: artifacts/ci-performance-telemetry/
           if-no-files-found: ignore
-          retention-days: 3
+          retention-days: 7
       - name: Upload crash dumps
         # On a native test-host crash (exit 139, #524), surface any captured dump so the next occurrence
         # yields a stack instead of a bare non-zero exit. Runs on failure
@@ -207,7 +213,8 @@ jobs:
     if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     env:
-      CI_PERF_DISABLED: '0'
+      CI_PERF_DISABLED: ${{ vars.CI_PERF_DISABLED || '0' }}
+      CI_PERF_PR_HEAD: ${{ github.event.pull_request.head.sha }}
       CI_PERF_BUILD_ARGS: ''
       CI_PERF_TEST_ARGS: ''
 
@@ -282,6 +289,19 @@ jobs:
             --filter 'FullyQualifiedName~Trulic.Cli.Tests.ProofArtifactCommandTests.ProofCheckResultSchema_MatchesTheCompleteSerializedShape' \
             -- RunConfiguration.TreatNoTestsAsError=true
 
+      - name: Install temporary trace tool
+        if: steps.changes.outputs.run == 'true'
+        continue-on-error: true
+        run: |
+          if bash .github/ci/deep-active.sh; then
+            timeout -k 5s 45s dotnet tool install --global dotnet-trace --version 10.0.750501
+          fi
+
+      - name: Coverage diagnostic pair
+        if: steps.changes.outputs.run == 'true'
+        continue-on-error: true
+        run: bash .github/ci/coverage-pair.sh
+
       - name: E2E Tests
         if: steps.changes.outputs.run == 'true'
         # The UTC control of the `timezone` matrix below, pinned rather than
@@ -296,6 +316,11 @@ jobs:
           dotnet-coverage collect -f cobertura -o coverage/e2e.xml \
             "dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj --no-build -c Release $CI_PERF_TEST_ARGS"
 
+      - name: Summarize performance evidence
+        if: always() && steps.changes.outputs.run == 'true'
+        continue-on-error: true
+        run: bash .github/ci/summarize.sh
+
       - name: Upload temporary performance evidence
         if: always() && (steps.changes.outputs.run == 'true' || steps.changes.outputs.docs == 'true')
         continue-on-error: true
@@ -304,7 +329,7 @@ jobs:
           name: ci-performance-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: artifacts/ci-performance-telemetry/
           if-no-files-found: ignore
-          retention-days: 3
+          retention-days: 7
       - name: Upload crash dumps
         # On a native test-host crash (exit 139, #524), surface any captured dump so the next occurrence
         # yields a stack instead of a bare non-zero exit. Runs on failure
@@ -1086,6 +1111,13 @@ jobs:
         run: |
           python .github/ci/test-select-changes.py
           bash .github/ci/test-measure.sh
+          bash .github/ci/test-sample-resources.sh
+          bash .github/ci/test-summary-cap.sh
+          bash .github/ci/test-trace-host.sh
+          bash .github/ci/test-deep-active.sh
+          pwsh -File .github/ci/test-workflow-telemetry.ps1
+          dotnet run --project eng/ci-telemetry/Summary.csproj -c Release -- --self-test
+          pwsh -File .github/ci/test-summary.ps1
           bash .github/ci/test-compare.sh
           bash .github/ci/test-resources.sh
           bash .github/ci/test-abba.sh
@@ -1130,3 +1162,4 @@ jobs:
             **/*.dmp
           if-no-files-found: ignore
           retention-days: 7
+

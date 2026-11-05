@@ -457,6 +457,9 @@ internal static class GateProvenanceAudit
     public static readonly IReadOnlyDictionary<string, Judged> Rows =
         new Dictionary<string, Judged>(StringComparer.Ordinal)
         {
+            ["CompilationTelemetryTests"] = new(
+                NoClaim, "",
+                "each test supplies one disabled, unwritable or enabled scope; no population completeness claim"),
             ["AdrNumberingTests"] = new(
                 Derived, "CommittedAdrs_EachClaimTheirOwnNumber",
                 "the population is every Markdown file under docs/adr/, read from the directory",

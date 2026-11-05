@@ -56,17 +56,18 @@ public class WorkflowCoverageMergeTests
             Assert.Null(WorkflowYaml.Child(lane, "needs"));
             Assert.Null(WorkflowYaml.Child(lane, "strategy"));
             var environment = Assert.IsType<YamlMappingNode>(WorkflowYaml.Child(lane, "env"));
-            Assert.Equal(new[] { "CI_PERF_BUILD_ARGS", "CI_PERF_DISABLED", "CI_PERF_TEST_ARGS" },
+            Assert.Equal(new[] { "CI_PERF_BUILD_ARGS", "CI_PERF_DISABLED", "CI_PERF_PR_HEAD", "CI_PERF_TEST_ARGS" },
                 environment.Children.Keys.Cast<YamlScalarNode>().Select(key => key.Value).Order(StringComparer.Ordinal));
             Assert.Equal("", WorkflowYaml.Scalar(environment, "CI_PERF_BUILD_ARGS"));
             Assert.Equal("", WorkflowYaml.Scalar(environment, "CI_PERF_TEST_ARGS"));
-            Assert.Contains(WorkflowYaml.Scalar(environment, "CI_PERF_DISABLED"), new[] { "0", "1" });
+            Assert.Equal("${{ vars.CI_PERF_DISABLED || '0' }}", WorkflowYaml.Scalar(environment, "CI_PERF_DISABLED"));
+            Assert.Equal("${{ github.event.pull_request.head.sha }}", WorkflowYaml.Scalar(environment, "CI_PERF_PR_HEAD"));
             var upload = Assert.Single(Steps(lane), step => WorkflowYaml.Scalar(step, "name") == "Upload temporary performance evidence");
             Assert.Equal(lane == e2e
                 ? "always() && (steps.changes.outputs.run == 'true' || steps.changes.outputs.docs == 'true')"
                 : "always() && steps.changes.outputs.run == 'true'", WorkflowYaml.Scalar(upload, "if"));
             Assert.Equal("true", WorkflowYaml.Scalar(upload, "continue-on-error"));
-            Assert.Equal("3", WorkflowYaml.Scalar(WorkflowYaml.Child(upload, "with"), "retention-days"));
+            Assert.Equal("7", WorkflowYaml.Scalar(WorkflowYaml.Child(upload, "with"), "retention-days"));
         }
         Assert.Equal(new[] { "Trulic.Compiler.Tests", "Trulic.Lsp.Tests", "Trulic.Cli.Tests", "Trulic.Testing.Tests" }
             .Select(project => $"source .github/ci/measure.sh\ndotnet build src/{project}/{project}.csproj -c Release $CI_PERF_BUILD_ARGS"),
@@ -76,7 +77,7 @@ public class WorkflowCoverageMergeTests
             step => WorkflowYaml.Scalar(step, "name") == "Telemetry helper contracts");
         Assert.Null(WorkflowYaml.Child(helperStep, "if"));
         Assert.Null(WorkflowYaml.Child(helperStep, "continue-on-error"));
-        Assert.Equal("python .github/ci/test-select-changes.py\nbash .github/ci/test-measure.sh\nbash .github/ci/test-compare.sh\nbash .github/ci/test-resources.sh\nbash .github/ci/test-abba.sh",
+        Assert.Equal("python .github/ci/test-select-changes.py\nbash .github/ci/test-measure.sh\nbash .github/ci/test-sample-resources.sh\nbash .github/ci/test-summary-cap.sh\nbash .github/ci/test-trace-host.sh\nbash .github/ci/test-deep-active.sh\npwsh -File .github/ci/test-workflow-telemetry.ps1\ndotnet run --project eng/ci-telemetry/Summary.csproj -c Release -- --self-test\npwsh -File .github/ci/test-summary.ps1\nbash .github/ci/test-compare.sh\nbash .github/ci/test-resources.sh\nbash .github/ci/test-abba.sh",
             WorkflowYaml.Scalar(helperStep, "run")!.Trim());
 
         var e2eStep = Assert.Single(Steps(e2e!), step => WorkflowYaml.Scalar(step, "name") == "E2E Tests");
