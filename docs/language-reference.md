@@ -6105,12 +6105,14 @@ The route deciding the verdict is the part to notice: it means giving a subject 
 
 So "differs" is not the test; *admits* is. A hexadecimal literal fits wherever an integer literal does (`0xFF` over an `Integer` or a `Decimal`; over a `Boolean` or a `String` it is refused). `Date`, `Time`, `Instant`, `LocalDateTime`, `Uuid` and `Bytes` have no CONSTANT-pattern spelling. A C# `case` label needs a compile-time constant, and none of those host types has one. So every literal pattern over one is refused. The message asks for a **guard** (`_ when …`) or a wildcard instead. Their literal SPELLINGS (`Instant("…")` and the rest) are values rather than constants. So a spelling writes a guard, never a pattern.
 
+`Duration`, `CalendarDuration` and `Zone` have no CONSTANT-pattern spelling either. Their value constructors and `Zone.Utc` make values, not constants.
+
 **A comparison pattern is a remedy only for the NUMERIC classes.** A relational pattern lowers to a relational C# pattern, which applies to ordered primitives alone, so it compiles over an `Integer` or a `Decimal` and nowhere else. Measured, per class:
 
 | subject class | a same-type literal | a comparison pattern | a guard | a wildcard |
 | :--- | :--- | :--- | :--- | :--- |
-| `Boolean` | compiles | **CS8781** | compiles | compiles |
-| `String` | compiles | **CS8781** | compiles | compiles |
+| `Boolean` | compiles | **`TRULIC2101`** | compiles | compiles |
+| `String` | compiles | **`TRULIC2101`** | compiles | compiles |
 | `Integer` | compiles | compiles | compiles | compiles |
 | `Decimal` | compiles | compiles | compiles | compiles |
 | `Date`, `Time`, `Instant`, `LocalDateTime`, `CalendarDuration`, `Duration`, `Uuid`, `Bytes`, `Zone` | *no constant spelling exists* | **`TRULIC2101`** | compiles | compiles |
@@ -6126,7 +6128,7 @@ match d {                    // d: Date
 
 The same holds for a `String` or a `Boolean` subject: `_ when s == "x"` compiles where `>= "x"` does not.
 
-Literal typing outside that scalar vocabulary is skipped rather than guessed at, exactly as `TRULIC2097` skips a subject it cannot type: a union-typed subject, a generic instantiation such as `Option<T>`, or any user-declared name whose alias chain does not end at a classified scalar. A comparison over a resolved built-in still stops at `TRULIC2101` when that built-in has no comparison remedy. `Money`, `Quantity`, `Sku`, `Email`, `Weight`, `Length` and `Volume` are ordinary domain names and require declarations. A declared alias inherits the class of its terminal base type. `Duration` and `Zone` are built-in opaque subjects like `Date`, so a literal over either is refused rather than skipped. The rule reads the ABI table, because that is the table emission uses.
+Literal typing outside that scalar vocabulary is skipped rather than guessed at, exactly as `TRULIC2097` skips a subject it cannot type: a union-typed subject, a generic instantiation such as `Option<T>`, or any user-declared name whose alias chain does not end at a classified scalar. A comparison over any resolved nonnumeric subject stops at `TRULIC2101`, including a union, shape, container or scalar with no comparison remedy. `Money`, `Quantity`, `Sku`, `Email`, `Weight`, `Length` and `Volume` are ordinary domain names and require declarations. A declared alias inherits the class of its terminal base type. `Duration` and `Zone` are built-in opaque subjects like `Date`, so a literal over either is refused rather than skipped. The rule reads the ABI table, because that is the table emission uses.
 
 A subject's declared type propagates through the constructs that carry one, so all of these are typed and checked:
 

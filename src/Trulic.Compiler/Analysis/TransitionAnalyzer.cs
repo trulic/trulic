@@ -2467,17 +2467,16 @@ public static class TransitionAnalyzer
             var (terminal, siteClass) = ScalarTerminal(siteDomain);
             if (siteClass is null)
                 continue;
+            if (ComparisonPatterns.IsLeadingOperatorPattern(node)
+                && MatchPatternPolicy.MatchPatternPolicyFunctions.RemediesFor(siteClass)
+                    is not MatchPatternPolicy.LiteralRemedy.Variants.LiteralOrComparison)
+            {
+                continue;
+            }
 
             var fit = MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(
                 MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfLiteral(kind.ToString()), siteClass);
-            var isComparison = IsComparisonOperand(node, pattern);
-            var patternForm = isComparison ? "comparison" : kind + " literal";
-            var remedy = MatchPatternPolicy.MatchPatternPolicyFunctions.RemediesFor(siteClass);
-            var formIsUnadvised = isComparison
-                && fit is MatchPatternPolicy.LiteralPatternFit.Variants.Undetermined
-                && remedy is not MatchPatternPolicy.LiteralRemedy.Variants.LiteralOrComparison;
-            if (fit is not MatchPatternPolicy.LiteralPatternFit.Variants.Incompatible
-                && !formIsUnadvised)
+            if (fit is not MatchPatternPolicy.LiteralPatternFit.Variants.Incompatible)
             {
                 if (fit is MatchPatternPolicy.LiteralPatternFit.Variants.Compatible
                     && LiteralOutsideHostRange(terminal, node, out var range))
@@ -2495,9 +2494,10 @@ public static class TransitionAnalyzer
             }
 
             var advice = RemedyAdvice(siteClass, terminal);
+            var article = TypeProse.ArticleFor(kind.ToString()) ?? "a";
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.LiteralPatternTypeMismatch,
-                $"{position.Label} uses a {patternForm} pattern, but " +
+                $"{position.Label} uses {article} {kind} literal pattern, but " +
                 $"'{describes ?? subjectText}' has type {terminal} — the {position.Branch} " +
                 $"can never match. {advice}",
                 DiagnosticSeverity.Error,
@@ -2603,12 +2603,6 @@ public static class TransitionAnalyzer
         UnaryExpr { Operator: "-" or "+" } unary => AtTheTop(node, unary.Operand),
         BinaryExpr { Operator: ">" or ">=" or "<" or "<=" } comparison => AtTheTop(node, comparison.Right),
         _ => false,
-    };
-
-    private static bool IsComparisonOperand(AstNode node, AstNode pattern) => pattern switch
-    {
-        BindingPattern binding => IsComparisonOperand(node, binding.Case),
-        _ => IsComparisonPattern(pattern) && AtTheTop(node, pattern),
     };
 
     /// <summary>

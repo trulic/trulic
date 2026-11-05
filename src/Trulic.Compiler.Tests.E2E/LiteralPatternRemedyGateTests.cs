@@ -29,7 +29,21 @@ public class LiteralPatternRemedyGateTests
         [LiteralKind.HexByte] = "0xFF",
     };
 
+    private static readonly Dictionary<string, string> ExplicitBuiltInDeclines =
+        new(StringComparer.Ordinal)
+        {
+            ["CalendarShiftFault"] = DiagnosticCodes.UndefinedType,
+            ["Collation"] = DiagnosticCodes.TypeMismatch,
+            ["DaylightSavingFault"] = DiagnosticCodes.UndefinedType,
+            ["ExternFault"] = DiagnosticCodes.UndefinedType,
+        };
+
     private enum RemedyForm { Literal, Comparison }
+
+    [AxisWithNoOwner(
+        "the three review-required pattern positions in this bounded audit; no owner enumerates "
+        + "subject, shape-field and Option-payload spellings as one vocabulary")]
+    private enum ComparisonPosition { Subject, ShapeField, OptionPayload }
 
     private abstract record CompileResult(IReadOnlyList<TrulicDiagnostic> AnalysisDiagnostics)
     {
@@ -161,29 +175,85 @@ public class LiteralPatternRemedyGateTests
     [Fact]
     public void EveryBuiltInName_IsRefusedOrCompilesCleanly()
     {
-        var allNames = SymbolTable.AllBuiltInTypeNames(includeErrorTypes: true)
-            .OrderBy(name => name, StringComparer.Ordinal).ToArray();
-        var covered = CoveredSubjects().Values.SelectMany(names => names)
-            .ToHashSet(StringComparer.Ordinal);
-        var declined = allNames.Where(name => !covered.Contains(name)).ToArray();
-        Assert.Equal(allNames.Length, covered.Count + declined.Length);
+        var builtIns = BuiltInSubjects().ToArray();
+        Assert.All(ExplicitBuiltInDeclines.Keys, decline =>
+            Assert.Contains(builtIns, entry => entry.Name == decline));
 
-        foreach (var subject in declined)
-        foreach (var pattern in new[] { "> 1", "> \"UTC\"" })
+        foreach (var (name, subject) in builtIns)
+        foreach (var position in Enum.GetValues<ComparisonPosition>())
+        foreach (var (pattern, literalClass) in new[]
+                 {
+                     ("> 1", ScalarClass.Integral),
+                     ("> \"UTC\"", ScalarClass.Text),
+                 })
         {
-            var result = CompilePattern(subject, pattern);
-            if (result is CompileResult.NotEmitted refused)
+            var cell = $"{name} as {subject}, {position}, {pattern}";
+            var result = CompileComparison(subject, position, pattern);
+            if (ExplicitBuiltInDeclines.TryGetValue(name, out var decline))
             {
-                Assert.NotEmpty(refused.Diagnostics);
-                Assert.All(refused.Diagnostics, diagnostic =>
-                    Assert.True(diagnostic.Location.Line > 0,
-                        $"{subject} {pattern}: {diagnostic.Code} has no source location"));
+                AssertRefusedWithAny(result, cell,
+                    DiagnosticCodes.LiteralPatternTypeMismatch, decline);
                 continue;
             }
 
-            AssertCompiles(result, $"{subject} {pattern}");
+            var subjectClass = MatchPatternPolicyFunctions.ClassOfType(name);
+            var advised = MatchPatternPolicyFunctions.RemediesFor(subjectClass)
+                is LiteralRemedy.Variants.LiteralOrComparison;
+            var fits = MatchPatternPolicyFunctions.ClassifyLiteralPattern(
+                literalClass, subjectClass) is LiteralPatternFit.Variants.Compatible;
+            if (advised && fits)
+                AssertCompiles(result, cell);
+            else
+                AssertRefusedWith2101(result, cell);
         }
     }
+
+    [Theory]
+    [MemberData(nameof(NestedComparisonRegressions))]
+    public void AComparisonAtEveryPatternPosition_IsRefusedBeforeEmission(
+        string id, string source) =>
+        AssertRefusedWith2101(Compile(source), id);
+
+    public static TheoryData<string, string> NestedComparisonRegressions => new()
+    {
+        {
+            "Some integer over DayOfWeek",
+            Program("Option<DayOfWeek>", "Some(> 1)")
+        },
+        {
+            "Some string over DayOfWeek",
+            Program("Option<DayOfWeek>", "Some(> \"UTC\")")
+        },
+        {
+            "built-in member",
+            Program("Date", "Date { DayOfWeek: > 1 }")
+        },
+        {
+            "shape field",
+            Program("S", "S { Z: > 1 }", "shape S { Z: DayOfWeek }")
+        },
+        {
+            "generic shape field",
+            Program("S", "S { Z: > 1 }", "shape S { Z: Option<Integer> }")
+        },
+        {
+            "shape subject",
+            Program("S", "> 1", "shape S { Z: Integer }")
+        },
+        {
+            "union subject",
+            Program("U", "> 1", "union U { A, B }")
+        },
+    };
+
+    [Theory]
+    [InlineData("Date", "Date { Year: > 2020 }", "")]
+    [InlineData("Option<Integer>", "Some(> 1)", "")]
+    [InlineData("M", "> 1", "type M: Integer")]
+    public void NumericComparisonControls_Compile(
+        string subject, string pattern, string declaration) =>
+        AssertCompiles(Compile(Program(subject, pattern, declaration)),
+            $"{subject} {pattern}");
 
     [Theory]
     [InlineData("> 1")]
@@ -228,11 +298,58 @@ public class LiteralPatternRemedyGateTests
     private static void AssertRefusedWith2101(CompileResult result, string cell)
     {
         var refused = Assert.IsType<CompileResult.NotEmitted>(result);
+        var diagnostic = Assert.Single(refused.Diagnostics);
+        Assert.True(
+            diagnostic.Code == DiagnosticCodes.LiteralPatternTypeMismatch
+                && diagnostic.Location.Line > 0,
+            $"{cell}: unexpected analysis error {diagnostic.Code}");
+    }
+
+    private static void AssertRefusedWithAny(
+        CompileResult result, string cell, params string[] codes)
+    {
+        var refused = Assert.IsType<CompileResult.NotEmitted>(result);
         Assert.NotEmpty(refused.Diagnostics);
         Assert.All(refused.Diagnostics, diagnostic => Assert.True(
-            diagnostic.Code == DiagnosticCodes.LiteralPatternTypeMismatch,
+            codes.Contains(diagnostic.Code, StringComparer.Ordinal)
+                && diagnostic.Location.Line > 0,
             $"{cell}: unexpected analysis error {diagnostic.Code}"));
     }
+
+    private static IEnumerable<(string Name, string Subject)> BuiltInSubjects() =>
+        SymbolTable.AllBuiltInTypeNames(includeErrorTypes: true)
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .Select(name =>
+            {
+                var arity = SymbolTable.BuiltInGenericArities.GetValueOrDefault(name);
+                var arguments = string.Join(", ", Enumerable.Repeat("Integer", arity));
+                return (name, arity == 0 ? name : $"{name}<{arguments}>");
+            });
+
+    private static CompileResult CompileComparison(
+        string subject, ComparisonPosition position, string pattern) => position switch
+        {
+            ComparisonPosition.Subject => Compile(Program(subject, pattern)),
+            ComparisonPosition.ShapeField => Compile(Program(
+                "ComparisonHolder", $"ComparisonHolder {{ Value: {pattern} }}",
+                $"shape ComparisonHolder {{ Value: {subject} }}")),
+            ComparisonPosition.OptionPayload => Compile(Program(
+                $"Option<{subject}>", $"Some({pattern})")),
+            _ => throw new ArgumentOutOfRangeException(nameof(position), position, null),
+        };
+
+    private static string Program(string subject, string pattern, string declaration = "") => $$"""
+        module Test.LiteralRemedy
+
+        {{declaration}}
+
+        pure Pick(value: {{subject}}): Integer {
+          return match value {
+            {{pattern}} => 1
+            _ => 0
+          };
+        }
+        """.ReplaceLineEndings("\n");
 
     private static CompileResult CompilePattern(
         string subject, string pattern, bool includeWildcard = true, string? sample = null)
