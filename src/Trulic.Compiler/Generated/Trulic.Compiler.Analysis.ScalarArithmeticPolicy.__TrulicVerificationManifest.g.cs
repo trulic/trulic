@@ -18,7 +18,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "WidthOf_numeric_widths_Case1",
             SourceFile: "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic",
-            Line: 34,
+            Line: 40,
             Column: 5,
             Block: "numeric widths",
             LogicHash: 2603628937683435084UL,
@@ -48,7 +48,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "WidthOf_numeric_widths_Case2",
             SourceFile: "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic",
-            Line: 35,
+            Line: 41,
             Column: 5,
             Block: "numeric widths",
             LogicHash: 2603628937683435084UL,
@@ -78,7 +78,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "WidthOf_numeric_widths_Case3",
             SourceFile: "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic",
-            Line: 36,
+            Line: 42,
             Column: 5,
             Block: "numeric widths",
             LogicHash: 2603628937683435084UL,
@@ -108,7 +108,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "WidthOf_numeric_widths_Case4",
             SourceFile: "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic",
-            Line: 37,
+            Line: 43,
             Column: 5,
             Block: "numeric widths",
             LogicHash: 2603628937683435084UL,
@@ -138,7 +138,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "IsNumeric_numeric_names_Case1",
             SourceFile: "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic",
-            Line: 50,
+            Line: 56,
             Column: 5,
             Block: "numeric names",
             LogicHash: 16600754433393616112UL,
@@ -168,7 +168,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "IsNumeric_numeric_names_Case2",
             SourceFile: "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic",
-            Line: 51,
+            Line: 57,
             Column: 5,
             Block: "numeric names",
             LogicHash: 16600754433393616112UL,
@@ -198,7 +198,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "IsNumeric_numeric_names_Case3",
             SourceFile: "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic",
-            Line: 52,
+            Line: 58,
             Column: 5,
             Block: "numeric names",
             LogicHash: 16600754433393616112UL,
@@ -228,7 +228,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "IsOrderingOperator_ordering_operators_Case1",
             SourceFile: "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic",
-            Line: 65,
+            Line: 71,
             Column: 5,
             Block: "ordering operators",
             LogicHash: 7207544191233848591UL,
@@ -258,7 +258,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "IsOrderingOperator_ordering_operators_Case2",
             SourceFile: "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic",
-            Line: 66,
+            Line: 72,
             Column: 5,
             Block: "ordering operators",
             LogicHash: 7207544191233848591UL,
@@ -288,7 +288,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "IsOrderingOperator_ordering_operators_Case3",
             SourceFile: "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic",
-            Line: 67,
+            Line: 73,
             Column: 5,
             Block: "ordering operators",
             LogicHash: 7207544191233848591UL,
@@ -318,7 +318,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "IsOrderingOperator_ordering_operators_Case4",
             SourceFile: "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic",
-            Line: 68,
+            Line: 74,
             Column: 5,
             Block: "ordering operators",
             LogicHash: 7207544191233848591UL,
@@ -348,7 +348,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "IsOrderingOperator_ordering_operators_Case5",
             SourceFile: "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic",
-            Line: 69,
+            Line: 75,
             Column: 5,
             Block: "ordering operators",
             LogicHash: 7207544191233848591UL,
@@ -378,7 +378,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "IsOrderingOperator_ordering_operators_Case6",
             SourceFile: "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic",
-            Line: 70,
+            Line: 76,
             Column: 5,
             Block: "ordering operators",
             LogicHash: 7207544191233848591UL,
@@ -408,16 +408,16 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "NumericResult_numeric_arithmetic_Case1",
             SourceFile: "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic",
-            Line: 89,
+            Line: 95,
             Column: 5,
             Block: "numeric arithmetic",
-            LogicHash: 11462494789241814820UL,
+            LogicHash: 9824314790556951248UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.NumericResult("/", "Integer", "Integer"));
+                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.NumericResult("/", global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind.Integer, global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind.Integer));
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __actual = __result;
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __expected = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Denotes("Decimal");
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -438,16 +438,16 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "NumericResult_numeric_arithmetic_Case2",
             SourceFile: "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic",
-            Line: 90,
+            Line: 96,
             Column: 5,
             Block: "numeric arithmetic",
-            LogicHash: 11462494789241814820UL,
+            LogicHash: 9824314790556951248UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.NumericResult("+", "Integer", "Integer"));
+                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.NumericResult("+", global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind.Integer, global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind.Integer));
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __actual = __result;
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __expected = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Denotes("Integer");
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -468,16 +468,16 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "NumericResult_numeric_arithmetic_Case3",
             SourceFile: "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic",
-            Line: 91,
+            Line: 97,
             Column: 5,
             Block: "numeric arithmetic",
-            LogicHash: 11462494789241814820UL,
+            LogicHash: 9824314790556951248UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.NumericResult("-", "Integer", "Integer"));
+                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.NumericResult("-", global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind.Integer, global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind.Integer));
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __actual = __result;
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __expected = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Denotes("Integer");
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -498,16 +498,16 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "NumericResult_numeric_arithmetic_Case4",
             SourceFile: "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic",
-            Line: 92,
+            Line: 98,
             Column: 5,
             Block: "numeric arithmetic",
-            LogicHash: 11462494789241814820UL,
+            LogicHash: 9824314790556951248UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.NumericResult("*", "Integer", "Integer"));
+                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.NumericResult("*", global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind.Integer, global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind.Integer));
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __actual = __result;
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __expected = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Denotes("Integer");
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -528,16 +528,16 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "NumericResult_numeric_arithmetic_Case5",
             SourceFile: "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic",
-            Line: 93,
+            Line: 99,
             Column: 5,
             Block: "numeric arithmetic",
-            LogicHash: 11462494789241814820UL,
+            LogicHash: 9824314790556951248UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.NumericResult("+", "Decimal", "Integer"));
+                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.NumericResult("+", global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind.Decimal, global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind.Integer));
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __actual = __result;
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __expected = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Denotes("Decimal");
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -558,16 +558,16 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "NumericResult_numeric_arithmetic_Case6",
             SourceFile: "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic",
-            Line: 94,
+            Line: 100,
             Column: 5,
             Block: "numeric arithmetic",
-            LogicHash: 11462494789241814820UL,
+            LogicHash: 9824314790556951248UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.NumericResult("-", "Integer", "Decimal"));
+                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.NumericResult("-", global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind.Integer, global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind.Decimal));
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __actual = __result;
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __expected = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Denotes("Decimal");
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -588,16 +588,16 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "NumericResult_numeric_arithmetic_Case7",
             SourceFile: "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic",
-            Line: 95,
+            Line: 101,
             Column: 5,
             Block: "numeric arithmetic",
-            LogicHash: 11462494789241814820UL,
+            LogicHash: 9824314790556951248UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.NumericResult("*", "Integer", "Decimal"));
+                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.NumericResult("*", global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind.Integer, global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind.Decimal));
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __actual = __result;
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __expected = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Denotes("Decimal");
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -618,16 +618,16 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "NumericResult_numeric_arithmetic_Case8",
             SourceFile: "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic",
-            Line: 96,
+            Line: 102,
             Column: 5,
             Block: "numeric arithmetic",
-            LogicHash: 11462494789241814820UL,
+            LogicHash: 9824314790556951248UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.NumericResult("<", "Integer", "Decimal"));
+                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.NumericResult("<", global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind.Integer, global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind.Decimal));
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __actual = __result;
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __expected = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Denotes("Boolean");
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -648,16 +648,16 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "NumericResult_numeric_arithmetic_Case9",
             SourceFile: "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic",
-            Line: 97,
+            Line: 103,
             Column: 5,
             Block: "numeric arithmetic",
-            LogicHash: 11462494789241814820UL,
+            LogicHash: 9824314790556951248UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.NumericResult(">=", "Integer", "Integer"));
+                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.NumericResult(">=", global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind.Integer, global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind.Integer));
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __actual = __result;
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __expected = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Denotes("Boolean");
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -678,16 +678,16 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "NumericResult_numeric_arithmetic_Case10",
             SourceFile: "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic",
-            Line: 98,
+            Line: 104,
             Column: 5,
             Block: "numeric arithmetic",
-            LogicHash: 11462494789241814820UL,
+            LogicHash: 9824314790556951248UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.NumericResult("%", "Integer", "Integer"));
+                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.NumericResult("%", global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind.Integer, global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind.Integer));
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __actual = __result;
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __expected = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Refused;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -708,16 +708,16 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "SumResult_sum_result_Case1",
             SourceFile: "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic",
-            Line: 113,
+            Line: 119,
             Column: 5,
             Block: "sum result",
-            LogicHash: 1345763759147098379UL,
+            LogicHash: 18403485971974925972UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.SumResult"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.SumResult("Decimal", "Integer"));
+                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.SumResult"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.SumResult(global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind.Decimal, global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind.Integer));
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __actual = __result;
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __expected = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Denotes("Decimal");
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -738,16 +738,16 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "SumResult_sum_result_Case2",
             SourceFile: "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic",
-            Line: 114,
+            Line: 120,
             Column: 5,
             Block: "sum result",
-            LogicHash: 1345763759147098379UL,
+            LogicHash: 18403485971974925972UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.SumResult"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.SumResult("Integer", "Decimal"));
+                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.SumResult"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.SumResult(global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind.Integer, global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind.Decimal));
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __actual = __result;
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __expected = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Denotes("Decimal");
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -768,16 +768,16 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "SumResult_sum_result_Case3",
             SourceFile: "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic",
-            Line: 115,
+            Line: 121,
             Column: 5,
             Block: "sum result",
-            LogicHash: 1345763759147098379UL,
+            LogicHash: 18403485971974925972UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.SumResult"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.SumResult("Integer", "Integer"));
+                    global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.SumResult"), global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.SumResult(global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind.Integer, global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericKind.Integer));
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __actual = __result;
                     global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult __expected = global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult.Denotes("Integer");
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -798,7 +798,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "OrderingResult_ordering_result_Case1",
             SourceFile: "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic",
-            Line: 127,
+            Line: 133,
             Column: 5,
             Block: "ordering result",
             LogicHash: 13164027078483829088UL,
@@ -828,7 +828,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "OrderingResult_ordering_result_Case2",
             SourceFile: "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic",
-            Line: 128,
+            Line: 134,
             Column: 5,
             Block: "ordering result",
             LogicHash: 13164027078483829088UL,
@@ -858,7 +858,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "TextResult_text_arithmetic_Case1",
             SourceFile: "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic",
-            Line: 141,
+            Line: 147,
             Column: 5,
             Block: "text arithmetic",
             LogicHash: 12968371156843539287UL,
@@ -888,7 +888,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "TextResult_text_arithmetic_Case2",
             SourceFile: "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic",
-            Line: 142,
+            Line: 148,
             Column: 5,
             Block: "text arithmetic",
             LogicHash: 12968371156843539287UL,
@@ -918,7 +918,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "TextResult_text_arithmetic_Case3",
             SourceFile: "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic",
-            Line: 143,
+            Line: 149,
             Column: 5,
             Block: "text arithmetic",
             LogicHash: 12968371156843539287UL,
@@ -948,7 +948,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "TextResult_text_arithmetic_Case4",
             SourceFile: "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic",
-            Line: 144,
+            Line: 150,
             Column: 5,
             Block: "text arithmetic",
             LogicHash: 12968371156843539287UL,
@@ -978,7 +978,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "TextResult_text_arithmetic_Case5",
             SourceFile: "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic",
-            Line: 145,
+            Line: 151,
             Column: 5,
             Block: "text arithmetic",
             LogicHash: 12968371156843539287UL,
@@ -1008,7 +1008,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "OrdersOnTimeline_timeline_order_Case1",
             SourceFile: "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic",
-            Line: 160,
+            Line: 166,
             Column: 5,
             Block: "timeline order",
             LogicHash: 1886343522190225255UL,
@@ -1038,7 +1038,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "OrdersOnTimeline_timeline_order_Case2",
             SourceFile: "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic",
-            Line: 161,
+            Line: 167,
             Column: 5,
             Block: "timeline order",
             LogicHash: 1886343522190225255UL,
@@ -1068,7 +1068,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "OrdersOnTimeline_timeline_order_Case3",
             SourceFile: "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic",
-            Line: 162,
+            Line: 168,
             Column: 5,
             Block: "timeline order",
             LogicHash: 1886343522190225255UL,
@@ -1098,7 +1098,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "OrdersOnTimeline_timeline_order_Case4",
             SourceFile: "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic",
-            Line: 163,
+            Line: 169,
             Column: 5,
             Block: "timeline order",
             LogicHash: 1886343522190225255UL,
@@ -1128,7 +1128,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "OrdersOnTimeline_timeline_order_Case5",
             SourceFile: "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic",
-            Line: 164,
+            Line: 170,
             Column: 5,
             Block: "timeline order",
             LogicHash: 1886343522190225255UL,
@@ -1158,7 +1158,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "OrdersOnTimeline_timeline_order_Case6",
             SourceFile: "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic",
-            Line: 165,
+            Line: 171,
             Column: 5,
             Block: "timeline order",
             LogicHash: 1886343522190225255UL,
@@ -1188,7 +1188,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "OrdersOnTimeline_timeline_order_Case7",
             SourceFile: "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic",
-            Line: 166,
+            Line: 172,
             Column: 5,
             Block: "timeline order",
             LogicHash: 1886343522190225255UL,
@@ -1218,7 +1218,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "TemporalResult_temporal_arithmetic_Case1",
             SourceFile: "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic",
-            Line: 187,
+            Line: 193,
             Column: 5,
             Block: "temporal arithmetic",
             LogicHash: 17659202603040680368UL,
@@ -1248,7 +1248,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "TemporalResult_temporal_arithmetic_Case2",
             SourceFile: "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic",
-            Line: 188,
+            Line: 194,
             Column: 5,
             Block: "temporal arithmetic",
             LogicHash: 17659202603040680368UL,
@@ -1278,7 +1278,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "TemporalResult_temporal_arithmetic_Case3",
             SourceFile: "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic",
-            Line: 189,
+            Line: 195,
             Column: 5,
             Block: "temporal arithmetic",
             LogicHash: 17659202603040680368UL,
@@ -1308,7 +1308,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "TemporalResult_temporal_arithmetic_Case4",
             SourceFile: "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic",
-            Line: 190,
+            Line: 196,
             Column: 5,
             Block: "temporal arithmetic",
             LogicHash: 17659202603040680368UL,
@@ -1338,7 +1338,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "TemporalResult_temporal_arithmetic_Case5",
             SourceFile: "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic",
-            Line: 191,
+            Line: 197,
             Column: 5,
             Block: "temporal arithmetic",
             LogicHash: 17659202603040680368UL,
@@ -1368,7 +1368,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "TemporalResult_temporal_arithmetic_Case6",
             SourceFile: "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic",
-            Line: 192,
+            Line: 198,
             Column: 5,
             Block: "temporal arithmetic",
             LogicHash: 17659202603040680368UL,
@@ -1398,7 +1398,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "TemporalResult_temporal_arithmetic_Case7",
             SourceFile: "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic",
-            Line: 193,
+            Line: 199,
             Column: 5,
             Block: "temporal arithmetic",
             LogicHash: 17659202603040680368UL,
@@ -1428,7 +1428,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "TemporalResult_temporal_arithmetic_Case8",
             SourceFile: "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic",
-            Line: 194,
+            Line: 200,
             Column: 5,
             Block: "temporal arithmetic",
             LogicHash: 17659202603040680368UL,
@@ -1458,7 +1458,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "TemporalResult_temporal_arithmetic_Case9",
             SourceFile: "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic",
-            Line: 195,
+            Line: 201,
             Column: 5,
             Block: "temporal arithmetic",
             LogicHash: 17659202603040680368UL,
@@ -1488,7 +1488,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "TemporalResult_temporal_arithmetic_Case10",
             SourceFile: "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic",
-            Line: 196,
+            Line: 202,
             Column: 5,
             Block: "temporal arithmetic",
             LogicHash: 17659202603040680368UL,
@@ -1518,7 +1518,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "TemporalResult_temporal_arithmetic_Case11",
             SourceFile: "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic",
-            Line: 197,
+            Line: 203,
             Column: 5,
             Block: "temporal arithmetic",
             LogicHash: 17659202603040680368UL,
@@ -1548,7 +1548,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "TemporalResult_temporal_arithmetic_Case12",
             SourceFile: "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic",
-            Line: 198,
+            Line: 204,
             Column: 5,
             Block: "temporal arithmetic",
             LogicHash: 17659202603040680368UL,
@@ -1578,7 +1578,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "TemporalResult_temporal_arithmetic_Case13",
             SourceFile: "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic",
-            Line: 199,
+            Line: 205,
             Column: 5,
             Block: "temporal arithmetic",
             LogicHash: 17659202603040680368UL,
@@ -1608,7 +1608,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "TemporalResult_temporal_arithmetic_Case14",
             SourceFile: "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic",
-            Line: 200,
+            Line: 206,
             Column: 5,
             Block: "temporal arithmetic",
             LogicHash: 17659202603040680368UL,
@@ -1638,7 +1638,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "TemporalResult_temporal_arithmetic_Case15",
             SourceFile: "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic",
-            Line: 201,
+            Line: 207,
             Column: 5,
             Block: "temporal arithmetic",
             LogicHash: 17659202603040680368UL,
@@ -1668,7 +1668,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "TemporalResult_temporal_arithmetic_Case16",
             SourceFile: "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic",
-            Line: 202,
+            Line: 208,
             Column: 5,
             Block: "temporal arithmetic",
             LogicHash: 17659202603040680368UL,
@@ -1698,7 +1698,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "TemporalResult_temporal_arithmetic_Case17",
             SourceFile: "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic",
-            Line: 203,
+            Line: 209,
             Column: 5,
             Block: "temporal arithmetic",
             LogicHash: 17659202603040680368UL,
@@ -1728,7 +1728,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "TemporalResult_temporal_arithmetic_Case18",
             SourceFile: "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic",
-            Line: 204,
+            Line: 210,
             Column: 5,
             Block: "temporal arithmetic",
             LogicHash: 17659202603040680368UL,
@@ -1758,7 +1758,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "TemporalResult_temporal_arithmetic_Case19",
             SourceFile: "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic",
-            Line: 205,
+            Line: 211,
             Column: 5,
             Block: "temporal arithmetic",
             LogicHash: 17659202603040680368UL,
@@ -1788,7 +1788,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "TimelineOrderResult_timeline_order_result_Case1",
             SourceFile: "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic",
-            Line: 227,
+            Line: 233,
             Column: 5,
             Block: "timeline order result",
             LogicHash: 8328214151389220894UL,
@@ -1818,7 +1818,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "TimelineOrderResult_timeline_order_result_Case2",
             SourceFile: "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic",
-            Line: 228,
+            Line: 234,
             Column: 5,
             Block: "timeline order result",
             LogicHash: 8328214151389220894UL,
@@ -1848,7 +1848,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "TimelineOrderResult_timeline_order_result_Case3",
             SourceFile: "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic",
-            Line: 229,
+            Line: 235,
             Column: 5,
             Block: "timeline order result",
             LogicHash: 8328214151389220894UL,
@@ -1878,7 +1878,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "TimelineOrderResult_timeline_order_result_Case4",
             SourceFile: "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic",
-            Line: 230,
+            Line: 236,
             Column: 5,
             Block: "timeline order result",
             LogicHash: 8328214151389220894UL,
@@ -1908,7 +1908,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ScaledDuration_duration_factor_Case1",
             SourceFile: "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic",
-            Line: 247,
+            Line: 253,
             Column: 5,
             Block: "duration factor",
             LogicHash: 4677071853690823858UL,
@@ -1938,7 +1938,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ScaledDuration_duration_factor_Case2",
             SourceFile: "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic",
-            Line: 248,
+            Line: 254,
             Column: 5,
             Block: "duration factor",
             LogicHash: 4677071853690823858UL,
@@ -1968,7 +1968,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ScaledDuration_duration_factor_Case3",
             SourceFile: "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic",
-            Line: 249,
+            Line: 255,
             Column: 5,
             Block: "duration factor",
             LogicHash: 4677071853690823858UL,

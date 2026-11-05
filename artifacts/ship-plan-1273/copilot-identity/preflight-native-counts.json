@@ -1,0 +1,515 @@
+{
+  "Base": "2be30580d90f5258573d09c99f7a9754a7791d5f",
+  "Source": "Saved evolving repair/test patches; exact phase attribution in validation.md. Not clean-head final gate runs.",
+  "Runs": [
+    {
+      "ID": "claim-red",
+      "Exit": 1,
+      "Counters": {
+        "total": 2,
+        "executed": 2,
+        "passed": 0,
+        "failed": 2,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "Outcomes": {
+        "Failed": 2
+      },
+      "ReportSHA256": "e05a5d2295cd64d6f35e03bbb9ef99124b3267ffbdf4d01c6cadd1ba61ded4ae",
+      "Failures": 2,
+      "FailureDetails": "Full native TRX/log retained locally; no opaque payload is copied into this summary"
+    },
+    {
+      "ID": "identity-complete-green",
+      "Exit": 0,
+      "Counters": {
+        "total": 17,
+        "executed": 17,
+        "passed": 17,
+        "failed": 0,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "Outcomes": {
+        "Passed": 17
+      },
+      "ReportSHA256": "2116599ec57aa99ced1216abf9a5f9cd52e95e71d5401ce81e3d2d2149b77bba",
+      "Failures": 0,
+      "FailureDetails": "Full native TRX/log retained locally; no opaque payload is copied into this summary"
+    },
+    {
+      "ID": "identity-expanded-green",
+      "Exit": 1,
+      "Counters": {
+        "total": 17,
+        "executed": 17,
+        "passed": 15,
+        "failed": 2,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "Outcomes": {
+        "Passed": 15,
+        "Failed": 2
+      },
+      "ReportSHA256": "88766aae0137792f198d1c038df2237e87cb2a7ceab2540d1407ee8b76ba7b51",
+      "Failures": 2,
+      "FailureDetails": "Full native TRX/log retained locally; no opaque payload is copied into this summary"
+    },
+    {
+      "ID": "identity-final-green",
+      "Exit": 0,
+      "Counters": {
+        "total": 32,
+        "executed": 32,
+        "passed": 32,
+        "failed": 0,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "Outcomes": {
+        "Passed": 32
+      },
+      "ReportSHA256": "582eb6109406a08f5932b5853fec283aa6d05959e46e569b932a5384b10a18b2",
+      "Failures": 0,
+      "FailureDetails": "Full native TRX/log retained locally; no opaque payload is copied into this summary"
+    },
+    {
+      "ID": "identity-green-final",
+      "Exit": 0,
+      "Counters": {
+        "total": 10,
+        "executed": 10,
+        "passed": 10,
+        "failed": 0,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "Outcomes": {
+        "Passed": 10
+      },
+      "ReportSHA256": "268fc402389f0acbcbf0cc54d557964f3db5fdc27c29f272d6922828cefbc99a",
+      "Failures": 0,
+      "FailureDetails": "Full native TRX/log retained locally; no opaque payload is copied into this summary"
+    },
+    {
+      "ID": "identity-green",
+      "Exit": 1,
+      "Counters": {
+        "total": 7,
+        "executed": 7,
+        "passed": 4,
+        "failed": 3,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "Outcomes": {
+        "Failed": 3,
+        "Passed": 4
+      },
+      "ReportSHA256": "3ec0884c9bb574aca7e8c9d42188beffaad22e7ef6162a12b42f868b3a61322f",
+      "Failures": 3,
+      "FailureDetails": "Full native TRX/log retained locally; no opaque payload is copied into this summary"
+    },
+    {
+      "ID": "identity-grid-green",
+      "Exit": 0,
+      "Counters": {
+        "total": 29,
+        "executed": 29,
+        "passed": 29,
+        "failed": 0,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "Outcomes": {
+        "Passed": 29
+      },
+      "ReportSHA256": "65479e713efc9d8e9b3b4efdb86433e6baca993dfccd50e81badd546b4768522",
+      "Failures": 0,
+      "FailureDetails": "Full native TRX/log retained locally; no opaque payload is copied into this summary"
+    },
+    {
+      "ID": "identity-grid-sensitivity-red",
+      "Exit": 1,
+      "Counters": {
+        "total": 32,
+        "executed": 32,
+        "passed": 8,
+        "failed": 24,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "Outcomes": {
+        "Failed": 24,
+        "Passed": 8
+      },
+      "ReportSHA256": "c70c5eb9f4614f78c7c8ccc7de12472e10cfe6c6fd6e8d91ed11c1ccb8eda6aa",
+      "Failures": 24,
+      "FailureDetails": "Full native TRX/log retained locally; no opaque payload is copied into this summary"
+    },
+    {
+      "ID": "identity-hosts-green",
+      "Exit": 1,
+      "Counters": {
+        "total": 25,
+        "executed": 25,
+        "passed": 22,
+        "failed": 3,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "Outcomes": {
+        "Passed": 22,
+        "Failed": 3
+      },
+      "ReportSHA256": "820cde9508525bc6a0b2639a0dc4610b7270cf483e3c2408df3e7611c30625f8",
+      "Failures": 3,
+      "FailureDetails": "Full native TRX/log retained locally; no opaque payload is copied into this summary"
+    },
+    {
+      "ID": "identity-red-valid",
+      "Exit": 1,
+      "Counters": {
+        "total": 5,
+        "executed": 5,
+        "passed": 0,
+        "failed": 5,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "Outcomes": {
+        "Failed": 5
+      },
+      "ReportSHA256": "821f603dd41583d8e042b3ceb3bdd399a05b5d696c0b0da62f871f46c42899cc",
+      "Failures": 5,
+      "FailureDetails": "Full native TRX/log retained locally; no opaque payload is copied into this summary"
+    },
+    {
+      "ID": "identity-red",
+      "Exit": 1,
+      "Counters": {
+        "total": 5,
+        "executed": 5,
+        "passed": 0,
+        "failed": 5,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "Outcomes": {
+        "Failed": 5
+      },
+      "ReportSHA256": "1218002be0a809ce85e87bc851454dde6cf2fed5f39b4d06272641a1004c8f7b",
+      "Failures": 5,
+      "FailureDetails": "Full native TRX/log retained locally; no opaque payload is copied into this summary"
+    },
+    {
+      "ID": "owner-grid-red",
+      "Exit": 1,
+      "Counters": {
+        "total": 2,
+        "executed": 2,
+        "passed": 0,
+        "failed": 2,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "Outcomes": {
+        "Failed": 2
+      },
+      "ReportSHA256": "4bba8fa7678b38980546c7516c6fb477ef6fb17e65d1747aacae0a73f9630440",
+      "Failures": 2,
+      "FailureDetails": "Full native TRX/log retained locally; no opaque payload is copied into this summary"
+    },
+    {
+      "ID": "persistence-collision-green",
+      "Exit": 0,
+      "Counters": {
+        "total": 4,
+        "executed": 4,
+        "passed": 4,
+        "failed": 0,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "Outcomes": {
+        "Passed": 4
+      },
+      "ReportSHA256": "834283ccda0d0a44528137c6036bacdc75230e2e8aaa057ce1d23647c890ae36",
+      "Failures": 0,
+      "FailureDetails": "Full native TRX/log retained locally; no opaque payload is copied into this summary"
+    },
+    {
+      "ID": "persistence-final-green",
+      "Exit": 0,
+      "Counters": {
+        "total": 4,
+        "executed": 4,
+        "passed": 4,
+        "failed": 0,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "Outcomes": {
+        "Passed": 4
+      },
+      "ReportSHA256": "766d8911dce75a48250eb235b341b224ec305f9e999a9be87dd5096e2b46fafa",
+      "Failures": 0,
+      "FailureDetails": "Full native TRX/log retained locally; no opaque payload is copied into this summary"
+    },
+    {
+      "ID": "persistence-green",
+      "Exit": 0,
+      "Counters": {
+        "total": 2,
+        "executed": 2,
+        "passed": 2,
+        "failed": 0,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "Outcomes": {
+        "Passed": 2
+      },
+      "ReportSHA256": "89d53045c67c105bb9096c025fbcb8debd3e5cf9de7722c3319ecc1ddb5199d7",
+      "Failures": 0,
+      "FailureDetails": "Full native TRX/log retained locally; no opaque payload is copied into this summary"
+    },
+    {
+      "ID": "persistence-grid-sensitivity-red",
+      "Exit": 1,
+      "Counters": {
+        "total": 4,
+        "executed": 4,
+        "passed": 0,
+        "failed": 4,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "Outcomes": {
+        "Failed": 4
+      },
+      "ReportSHA256": "b8c57147cafc9180e790d400b1b26817115d938f64e4cce099f43f7d7b019341",
+      "Failures": 4,
+      "FailureDetails": "Full native TRX/log retained locally; no opaque payload is copied into this summary"
+    },
+    {
+      "ID": "persistence-pages-green",
+      "Exit": 1,
+      "Counters": {
+        "total": 2,
+        "executed": 2,
+        "passed": 0,
+        "failed": 2,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "Outcomes": {
+        "Failed": 2
+      },
+      "ReportSHA256": "4fdaa1ed2f26fc045fe9f7065146db2ecc46dc37bfdd683fceab89d8caffaa97",
+      "Failures": 2,
+      "FailureDetails": "Full native TRX/log retained locally; no opaque payload is copied into this summary"
+    },
+    {
+      "ID": "persistence-red",
+      "Exit": 1,
+      "Counters": {
+        "total": 2,
+        "executed": 2,
+        "passed": 0,
+        "failed": 2,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "Outcomes": {
+        "Failed": 2
+      },
+      "ReportSHA256": "49fcabf893e1c6ed466f84ddc42d61ccc7066650a1abc5cfeb8cd3f64210caa3",
+      "Failures": 2,
+      "FailureDetails": "Full native TRX/log retained locally; no opaque payload is copied into this summary"
+    }
+  ],
+  "Usage": "unavailable"
+}

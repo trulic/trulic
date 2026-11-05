@@ -33,7 +33,7 @@ OPTIONS:
     -h, --help                  Prints help information
     -v, --verbose               Show every claim's outcome, not just the ones that need attention
         --report <KIND=PATH>    Write a report: junit=<file>, trx=<file>, cobertura=<file> (.trulic line and decision coverage) or proofs=<dir> (checked Z3 proof artifacts). Repeat for several kinds
-        --update-baseline       Write mutation-baseline.json at the root from this build: every declaration's hashes, and each refused survivor awaiting its reason
+        --update-baseline       Write mutation-baseline.json at the root with each declaration's hashes, typed variant verdicts and sample evidence
 
 COMMANDS:
     fix    Apply the automatic fixes and reprint every source in the canonical format

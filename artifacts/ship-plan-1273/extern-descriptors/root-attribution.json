@@ -1,0 +1,41 @@
+{
+  "Source": "f275 plus saved bounded extern descriptor diff;preflight,not clean-head native execution",
+  "BaselineByteIdentical": true,
+  "Declarations": 294,
+  "Variants": 609,
+  "OwnersBefore": 188,
+  "OwnersAfter": 190,
+  "AddedOwners": [
+    "Standard.Security.Pbkdf2",
+    "Standard.Security.Pbkdf2Bytes"
+  ],
+  "MembershipsBefore": 605,
+  "MembershipsAfter": 609,
+  "CcBefore": 623,
+  "CcAfter": 625,
+  "ModeledCoverageUnchanged": {
+    "byExample": 648,
+    "byProofOnly": 1,
+    "sampledOnly": 0,
+    "unverifiedOnly": 0,
+    "dead": 0,
+    "none": 2
+  },
+  "ExistingOwnerObjectsUnchanged": 188,
+  "OnlyJSONModelChanges": "two exact descriptors and global/module CC+2",
+  "WholeMigrationObjectsUnchanged": 12,
+  "HistoricalIdentities": 13,
+  "RetiredRows": [
+    6
+  ],
+  "RootFiles": 42,
+  "ChangedFiles": [
+    "docs/generated/docs.json",
+    "docs/generated/index.html",
+    "docs/generated/README.md",
+    "docs/generated/Standard.Security.md"
+  ],
+  "WarmStable": true,
+  "NoHostBodyCredit": true,
+  "NoNewMeasurement": true
+}

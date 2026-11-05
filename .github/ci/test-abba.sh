@@ -3,7 +3,7 @@ set -euo pipefail
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 mkdir "$tmp/harness"
-cp eng/ci-performance/{abba.sh,compare.cs} "$tmp/harness/"
+cp eng/ci-performance/{abba.sh,compare.sh,compare.cs} "$tmp/harness/"
 # Resource discovery has its own real-reader contracts; these workloads need no CPU quota.
 printf 'exit 0\n' > "$tmp/harness/check-resources.sh"
 cat > "$tmp/fixture.trx" <<'EOF'

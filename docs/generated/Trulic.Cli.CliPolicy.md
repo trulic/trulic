@@ -37,6 +37,10 @@ The result of a requested proof artifact operation.
 
 The report kind a `--report` name selects. Names are case-sensitive.
 
+**Evidence:** 5 outcomes · 5 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 5
+
+**Mutation:** 5 variants · 5 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
 **Verified behaviors:**
 
 - **Report kind names** _[verified]_
@@ -52,6 +56,10 @@ The report kind a `--report` name selects. Names are case-sensitive.
 Whether the operation produced a proof log that passed inspection and
 the Z3 proof checker. Generation alone cannot satisfy the request.
 
+**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
+
+**Mutation:** no variants
+
 **Verified behaviors:**
 
 - **Artifact result mapping** _[verified]_
@@ -62,7 +70,15 @@ the Z3 proof checker. Generation alone cannot satisfy the request.
   - `ProofArtifactStatus.ProofRejected` == false
   - `ProofArtifactStatus.TimedOut` == false
 
+## Module evidence
+
+**Evidence:** 7 outcomes · 7 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 7
+
+**Mutation:** 5 variants · 5 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
 ## Trust
+
+**Totals:** 7 outcomes · 7 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 7; mutation: 5 variants · 5 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 

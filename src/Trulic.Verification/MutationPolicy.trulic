@@ -5,9 +5,15 @@ rationale {
   (ADR-0019): fold the (state, reason) evidence of the variant's executed
   oracle rows into a native outcome — distinguished (by row failure, by
   defect, by analysis, by a forall claim), indistinguishable, no independent
-  oracle, unassessed, or proved equivalent. The mutation runner calls the
-  functions generated from this module instead of re-implementing the
-  fold; the C# adapter translates vocabulary only.
+  oracle, unassessed, or equivalent by proof or sampling. The mutation
+  runner calls the generated functions instead of re-implementing the fold;
+  the C# adapter translates vocabulary only.
+}
+
+/// Fixed equivalence sampling constants; no project configuration overrides them.
+enum EquivalenceSampling {
+  Seed = 1285
+  Cases = 1000
 }
 
 /// The four-state verification outcome model (ADR-0002) as observed on a
@@ -46,12 +52,14 @@ union DistinguishedBy {
   ByProof
 }
 
-/// How a variant was proved equivalent to the original.
+/// How a variant was judged equivalent to the original.
 union EquivalenceEvidence {
   /// The SMT tier proved variant and original compute the same function
-  /// over the declared input domain, defect-freedom side-conditions
-  /// included (ADR-0019).
+  /// over the declared input domain, with equal modeled fault behavior
+  /// and equal successful observations (ADR-0019).
   Proved
+  /// The deterministic sample found no distinguishing input.
+  Sampled
 }
 
 /// The native mutation outcome vocabulary (ADR-0019, CONTEXT.md).
@@ -197,25 +205,24 @@ pure ApplyProofTier(rowOutcome: MutationOutcome, proofDistinguishes: Boolean): M
 /// What the lazy equivalence check concluded about an indistinguishable
 /// candidate.
 union EquivalenceVerdict {
-  /// Variant ≡ original over the declared domain, defect-freedom deltas
-  /// included.
+  /// Variant and original have equal modeled fault domains and observations.
   Proved
-  /// The prover found a separating input — the variant is distinguishable
+  /// No distinguishing input in the deterministic sample.
+  EquivalentBySampling
+  /// The check found a separating input — the variant is distinguishable
   /// in principle, just not by the current rows.
   Disproved
-  /// The encoder declined (unencodable types, defect-freedom unprovable,
-  /// out-of-fragment construct). The variant stays indistinguishable and
-  /// the runner records the diagnostic code and cause — never silently
-  /// equivalent.
+  /// Neither mechanism can compare the variant. The runner records the
+  /// diagnostic code and cause; the variant stays indistinguishable.
   RefusedCheck
 }
 
-/// Fold the equivalence verdict into an outcome. Only a proved
-/// equivalence reclassifies, and only an Indistinguishable candidate is
-/// ever submitted; a disproof or refusal leaves the finding standing.
+/// Fold proof or sampled evidence into an outcome. Only an
+/// Indistinguishable candidate is submitted; disproof and refusal leave it.
 pure ApplyEquivalence(rowOutcome: MutationOutcome, verdict: EquivalenceVerdict): MutationOutcome
   verify "Equivalence application" {
     (MutationOutcome.Indistinguishable, EquivalenceVerdict.Proved) == MutationOutcome.Equivalent(EquivalenceEvidence.Proved)
+    (MutationOutcome.Indistinguishable, EquivalenceVerdict.EquivalentBySampling) == MutationOutcome.Equivalent(EquivalenceEvidence.Sampled)
     (MutationOutcome.Indistinguishable, EquivalenceVerdict.Disproved) == MutationOutcome.Indistinguishable
     (MutationOutcome.Indistinguishable, EquivalenceVerdict.RefusedCheck) == MutationOutcome.Indistinguishable
     (MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure), EquivalenceVerdict.Proved) == MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure)
@@ -225,6 +232,7 @@ pure ApplyEquivalence(rowOutcome: MutationOutcome, verdict: EquivalenceVerdict):
   return match rowOutcome {
     Indistinguishable => match verdict {
       Proved => MutationOutcome.Equivalent(EquivalenceEvidence.Proved)
+      EquivalentBySampling => MutationOutcome.Equivalent(EquivalenceEvidence.Sampled)
       _ => MutationOutcome.Indistinguishable
     }
     _ => rowOutcome
@@ -324,7 +332,7 @@ pure SurfacesContractDiagnostic(outcome: MutationOutcome, isLibraryInternalExter
 
 /// Whether an outcome enters the distinguishing-power denominator.
 /// Analysis-rejected variants are evidence about the type system, not the
-/// rows; proved-equivalent variants compute the same function; a variant
+/// rows; equivalent variants carry proof or sampled evidence; a variant
 /// with no independent oracle, or one lost to infrastructure, asserts
 /// nothing either way.
 pure CountsInDenominator(outcome: MutationOutcome): Boolean

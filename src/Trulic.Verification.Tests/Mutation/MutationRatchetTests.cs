@@ -90,52 +90,40 @@ public sealed class MutationRatchetTests
     {
         var module = Parse(Source);
         var current = MutationRatchet.Current(new[] { module });
-        var withAcceptance = new Dictionary<string, MutationRatchet.Entry>(current, StringComparer.Ordinal)
-        {
-            ["Probe.RatchetFixture.Next"] = current["Probe.RatchetFixture.Next"] with
-            {
-                Accepted = [new MutationRatchet.Acceptance("ArithmeticSwap", "+ -> -", 1, "a reason")],
-            },
-        };
-
-        var first = MutationRatchet.Write(withAcceptance);
-        Assert.Equal(first, MutationRatchet.Write(withAcceptance));
-
-        var logic = LogicHasher.ComputeTargetHashes(new[] { module });
-        var rows = LogicHasher.ComputeRowHashes(new[] { module });
-        string Hash(ulong h) => MutationRatchet.FormatLogicHash(h);
-        // Sorted by name, an acceptance only where there is one, and every
-        // break a bare line feed with a final one: the file reproduces byte
-        // for byte from `--update-baseline` on any platform.
-        Assert.Equal(
-            "{\n  \"SchemaVersion\": \"0.3\",\n  \"Catalog\": 2,\n  \"Declarations\": {\n"
-            + "    \"Probe.RatchetFixture.Next\": {\n"
-            + $"      \"Logic\": \"{Hash(logic["Probe.RatchetFixture.Next"])}\",\n"
-            + $"      \"Rows\": \"{Hash(rows["Probe.RatchetFixture.Next"])}\",\n"
-            + "      \"Accepted\": [\n        {\n"
-            + "          \"Op\": \"ArithmeticSwap\",\n          \"Edit\": \"+ -> -\",\n"
-            + "          \"Occurrence\": 1,\n          \"Reason\": \"a reason\"\n        }\n      ]\n    },\n"
-            + "    \"Probe.RatchetFixture.Same\": {\n"
-            + $"      \"Logic\": \"{Hash(logic["Probe.RatchetFixture.Same"])}\",\n"
-            + $"      \"Rows\": \"{Hash(rows["Probe.RatchetFixture.Same"])}\"\n"
-            + "    }\n  }\n}\n",
-            first);
-
+        var measured = current.ToDictionary(pair => pair.Key, pair => pair.Value with
+        { Verdicts = Trulic.Compiler.CodeGen.DocMutationCounts.Of([]), Variants = [] }, StringComparer.Ordinal);
+        var first = MutationRatchet.Write(measured);
+        Assert.Equal(first, MutationRatchet.Write(measured.Reverse().ToDictionary(pair => pair.Key, pair => pair.Value)));
+        Assert.DoesNotContain("\r", first, StringComparison.Ordinal);
+        Assert.EndsWith("\n", first, StringComparison.Ordinal);
+        using var json = JsonDocument.Parse(first);
+        Assert.Equal("0.4", json.RootElement.GetProperty("SchemaVersion").GetString());
+        Assert.Equal(["Probe.RatchetFixture.Next", "Probe.RatchetFixture.Same"], json.RootElement.GetProperty("Declarations").EnumerateObject().Select(property => property.Name));
         var (read, problem) = MutationRatchet.Read(first);
         Assert.Null(problem);
         Assert.Equal(MutationRatchet.CatalogVersion, read!.Catalog);
-        Assert.Equal(MutationRatchet.Write(read.Entries), first);
+        Assert.Equal(first, MutationRatchet.Write(read.Entries));
     }
 
-    [Fact]
-    public void Read_TakesASchema02File_AsMeasuredByCatalog1()
+    [Theory]
+    [InlineData("0.1")]
+    [InlineData("0.2")]
+    [InlineData("0.3")]
+    public void Read_RefusesRetiredSchemas(string version)
     {
-        var (read, problem) = MutationRatchet.Read(
-            """{ "SchemaVersion": "0.2", "Declarations": { "A.B": { "Logic": "0000000000000000", "Rows": "0000000000000000" } } }""");
+        Assert.Equal((null, MutationRatchet.ReadProblem.OlderSchema),
+            MutationRatchet.Read($"{{\"SchemaVersion\":\"{version}\",\"Declarations\":{{}}}}"));
+    }
 
-        Assert.Null(problem);
-        Assert.Equal(1, read!.Catalog);
-        Assert.Equal(["A.B"], read.Entries.Keys);
+    [Theory]
+    [InlineData("Accepted", "[]")]
+    [InlineData("Accepted", "null")]
+    [InlineData("Reason", "\"\"")]
+    [InlineData("accepted", "[]")]
+    public void Read_RefusesEveryRetiredKey(string key, string value)
+    {
+        var json = "{\"SchemaVersion\":\"0.4\",\"Catalog\":2,\"Declarations\":{\"M.F\":{\"" + key + "\":" + value + "}}}";
+        Assert.Equal((null, MutationRatchet.ReadProblem.RetiredAcceptance), MutationRatchet.Read(json));
     }
 
     /// <summary>
@@ -161,23 +149,15 @@ public sealed class MutationRatchetTests
     [InlineData("{}")]
     [InlineData("""{ "SchemaVersion": "9.9", "Declarations": {} }""")]
     // Schema 0.3 names its catalog, from 1; schema 0.2 predates the field.
-    [InlineData("""{ "SchemaVersion": "0.3", "Declarations": {} }""")]
-    [InlineData("""{ "SchemaVersion": "0.3", "Catalog": 0, "Declarations": {} }""")]
-    [InlineData("""{ "SchemaVersion": "0.2", "Catalog": 2, "Declarations": {} }""")]
+    [InlineData("""{ "SchemaVersion": "0.4", "Declarations": {} }""")]
+    [InlineData("""{ "SchemaVersion": "0.4", "Catalog": 0, "Declarations": {} }""")]
     [InlineData("""{ "Declarations": { "A.B": { "Logic": "0000000000000000", "Rows": "0000000000000000" } } }""")]
     // A malformed stored HASH is a decline too — read as a hash it would
     // misreport the declaration as changed instead of rejecting the file.
-    [InlineData("""{ "SchemaVersion": "0.2", "Declarations": { "A.B": { "Logic": "not-a-hash", "Rows": "0000000000000000" } } }""")]
-    [InlineData("""{ "SchemaVersion": "0.2", "Declarations": { "A.B": { "Logic": "00000000DEADBEEF", "Rows": "0000000000000000" } } }""")]
-    [InlineData("""{ "SchemaVersion": "0.2", "Declarations": { "A.B": { "Logic": "0000000000000000" } } }""")]
-    [InlineData("""{ "SchemaVersion": "0.2", "Declarations": { "A.B": { "Logic": "0000000000000000", "Rows": "0000" } } }""")]
-    // An acceptance must name a variant: a known operator, an edit, an
-    // occurrence from 1, a reason (which may be empty), and no variant twice.
-    [InlineData("""{ "SchemaVersion": "0.2", "Declarations": { "A.B": { "Logic": "0000000000000000", "Rows": "0000000000000000", "Accepted": [ { "Op": "Nope", "Edit": "> -> >=", "Occurrence": 1, "Reason": "r" } ] } } }""")]
-    [InlineData("""{ "SchemaVersion": "0.2", "Declarations": { "A.B": { "Logic": "0000000000000000", "Rows": "0000000000000000", "Accepted": [ { "Op": "RelationalSwap", "Edit": "", "Occurrence": 1, "Reason": "r" } ] } } }""")]
-    [InlineData("""{ "SchemaVersion": "0.2", "Declarations": { "A.B": { "Logic": "0000000000000000", "Rows": "0000000000000000", "Accepted": [ { "Op": "RelationalSwap", "Edit": "> -> >=", "Occurrence": 0, "Reason": "r" } ] } } }""")]
-    [InlineData("""{ "SchemaVersion": "0.2", "Declarations": { "A.B": { "Logic": "0000000000000000", "Rows": "0000000000000000", "Accepted": [ { "Op": "RelationalSwap", "Edit": "> -> >=", "Occurrence": 1 } ] } } }""")]
-    [InlineData("""{ "SchemaVersion": "0.2", "Declarations": { "A.B": { "Logic": "0000000000000000", "Rows": "0000000000000000", "Accepted": [ { "Op": "RelationalSwap", "Edit": "> -> >=", "Occurrence": 1, "Reason": "r" }, { "Op": "RelationalSwap", "Edit": "> -> >=", "Occurrence": 1, "Reason": "s" } ] } } }""")]
+    [InlineData("""{ "SchemaVersion": "0.4", "Declarations": { "A.B": { "Logic": "not-a-hash", "Rows": "0000000000000000" } } }""")]
+    [InlineData("""{ "SchemaVersion": "0.4", "Declarations": { "A.B": { "Logic": "00000000DEADBEEF", "Rows": "0000000000000000" } } }""")]
+    [InlineData("""{ "SchemaVersion": "0.4", "Declarations": { "A.B": { "Logic": "0000000000000000" } } }""")]
+    [InlineData("""{ "SchemaVersion": "0.4", "Declarations": { "A.B": { "Logic": "0000000000000000", "Rows": "0000" } } }""")]
     public void Read_DeclinesOnAnythingItCannotPositivelyRead(string text)
     {
         Assert.Equal((null, MutationRatchet.ReadProblem.Malformed), MutationRatchet.Read(text));
@@ -189,16 +169,6 @@ public sealed class MutationRatchetTests
         Assert.Equal(
             (null, MutationRatchet.ReadProblem.OlderSchema),
             MutationRatchet.Read("""{ "SchemaVersion": "0.1", "Declarations": { "A.B": "0000000000000000" } }"""));
-    }
-
-    [Fact]
-    public void Read_TakesAnEmptyReason_ForTheBuildToReport()
-    {
-        var (read, problem) = MutationRatchet.Read(
-            """{ "SchemaVersion": "0.2", "Declarations": { "A.B": { "Logic": "0000000000000000", "Rows": "0000000000000000", "Accepted": [ { "Op": "RelationalSwap", "Edit": "> -> >=", "Occurrence": 1, "Reason": "" } ] } } }""");
-
-        Assert.Null(problem);
-        Assert.Equal("", Assert.Single(read!.Entries["A.B"].Accepted!).Reason);
     }
 
     [Fact]
@@ -310,4 +280,83 @@ public sealed class MutationRatchetTests
             ],
             variants.Select(v => identities[v]));
     }
+    [Theory]
+    [InlineData(0)]
+    [InlineData(2)]
+    public void Read_PreservesPartialRefusalEvidence(int requiredBoundaries)
+    {
+        var sample = new Trulic.Compiler.CodeGen.DocSamplingEvidence(1285, 1000, 0, 0, 0, 0,
+            requiredBoundaries, false, [], new string('0', 64), [], null, null, null);
+        var variant = new Trulic.Compiler.CodeGen.DocMutationVariant("M.F", ["M.F"], "ArithmeticSwap", "+ -> -", 1,
+            Trulic.Compiler.CodeGen.DocMutationVerdict.Indistinguishable, Trulic.Compiler.CodeGen.DocEquivalenceVerdict.Refused,
+            "TRULIC3015", "unsupported inputs", null, null, sample);
+        var entry = new MutationRatchet.Entry("0000000000000000", "0000000000000000",
+            Trulic.Compiler.CodeGen.DocMutationCounts.Of([variant]), [variant]);
+        var json = MutationRatchet.Write(new Dictionary<string, MutationRatchet.Entry> { ["M.F"] = entry });
+        var result = MutationRatchet.Read(json);
+        Assert.Null(result.Problem);
+        Assert.Equal(json, MutationRatchet.Write(result.Stored!.Entries));
+    }
+
+    [Theory]
+    [InlineData("count")]
+    [InlineData("variantMissing")]
+    [InlineData("unknownVerdict")]
+    [InlineData("unknownOperator")]
+    [InlineData("duplicate")]
+    [InlineData("duplicateOwner")]
+    [InlineData("otherSubject")]
+    [InlineData("negativeRows")]
+    [InlineData("missingWarning")]
+    [InlineData("missingSample")]
+    [InlineData("falseProved")]
+    [InlineData("loss")]
+    [InlineData("incomplete")]
+    [InlineData("attempts")]
+    [InlineData("boundaries")]
+    [InlineData("digest")]
+    [InlineData("zeroBoundaries")]
+    [InlineData("missingProverCode")]
+    [InlineData("missingProverCause")]
+    public void Read_DeclinesIncompleteOrContradictoryEvidence(string defect)
+    {
+        var sample = new Trulic.Compiler.CodeGen.DocSamplingEvidence(1285, 1000, 1000, 1000, 0, 0, 1, true,
+            ["n = 0"], new string('0', 64), ["n: Integer"], null, "TRULIC3015", "unknown");
+        var variant = new Trulic.Compiler.CodeGen.DocMutationVariant("M.F", ["M.F"], "ArithmeticSwap", "+ -> -", 1,
+            Trulic.Compiler.CodeGen.DocMutationVerdict.EquivalentBySampling, Trulic.Compiler.CodeGen.DocEquivalenceVerdict.EquivalentBySampling,
+            "TRULIC3006", "1000 compared", null, null, sample);
+        var entry = new MutationRatchet.Entry("0000000000000000", "0000000000000000", Trulic.Compiler.CodeGen.DocMutationCounts.Of([variant]), [variant]);
+        var json = System.Text.Json.Nodes.JsonNode.Parse(MutationRatchet.Write(new Dictionary<string, MutationRatchet.Entry> { ["M.F"] = entry }))!;
+        Assert.Null(MutationRatchet.Read(json.ToJsonString()).Problem);
+        var stored = json["Declarations"]!["M.F"]!;
+        var detail = stored["Variants"]![0]!;
+        switch (defect)
+        {
+            case "count": stored["Verdicts"]!["Variants"] = 2; break;
+            case "variantMissing": stored["Variants"] = null; break;
+            case "unknownVerdict": detail["Verdict"] = "Unknown"; break;
+            case "unknownOperator": detail["Op"] = "Unknown"; break;
+            case "duplicate": stored["Variants"]!.AsArray().Add(detail.DeepClone()); break;
+            case "duplicateOwner": detail["Owners"]!.AsArray().Add("M.F"); break;
+            case "otherSubject": detail["Subject"] = "M.G"; break;
+            case "negativeRows": detail["OracleRows"] = -1; break;
+            case "missingWarning": detail["DiagnosticCode"] = null; break;
+            case "missingSample": detail["Sampling"] = null; break;
+            case "falseProved": detail["Equivalence"] = "Proved"; break;
+            case "loss": detail["Sampling"]!["Lost"] = 1; break;
+            case "incomplete": detail["Sampling"]!["BoundariesComplete"] = false; break;
+            case "attempts": detail["Sampling"]!["Attempted"] = 999; break;
+            case "boundaries": detail["Sampling"]!["BoundaryInputs"]!.AsArray().Clear(); break;
+            case "digest": detail["Sampling"]!["InputDigest"] = new string('z', 64); break;
+            case "zeroBoundaries":
+                detail["Sampling"]!["RequiredBoundaryCases"] = 0;
+                detail["Sampling"]!["BoundaryInputs"]!.AsArray().Clear();
+                break;
+            case "missingProverCode": detail["Sampling"]!["ProverDiagnosticCode"] = null; break;
+            case "missingProverCause": detail["Sampling"]!["ProverCause"] = " "; break;
+            default: throw new ArgumentOutOfRangeException(nameof(defect));
+        }
+        Assert.Equal((null, MutationRatchet.ReadProblem.Malformed), MutationRatchet.Read(json.ToJsonString()));
+    }
+
 }

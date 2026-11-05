@@ -62,8 +62,8 @@ public sealed class DocsTransitionCoverageTests
         var md = File.ReadAllText(Path.Combine(output, "Test.Docs.Coverage.md"));
         Assert.Equal(new[]
         {
-            "| `Open` | → `Closed` when `label < \"m\"`; keeps `Open` (plain arrow; no row owed) (uncertified) | not allowed |",
-            "| `Closed` | not allowed | → `Locked` when `turns > 1`; keeps `Closed` (plain arrow; no row owed) |",
+            "| `Open` | → `Closed` when `label < \"m\"` [row `Test.Docs.Coverage.Door.Door_shutting_Case1`]; keeps `Open` (plain arrow; no row owed) [row `Test.Docs.Coverage.Door.Door_shutting_Case2`] (uncertified) | not allowed |",
+            "| `Closed` | not allowed | → `Locked` when `turns > 1` [row `Test.Docs.Coverage.Door.Door_shutting_Case3`]; keeps `Closed` (plain arrow; no row owed) [row `Test.Docs.Coverage.Door.Door_shutting_Case4`] |",
             "| `Locked` | not allowed | not allowed |",
         }, md.Split('\n').Where(line => line.StartsWith("| `", StringComparison.Ordinal)));
 
@@ -142,9 +142,9 @@ public sealed class DocsTransitionCoverageTests
 
         Assert.Equal(new[]
         {
-            "| `Open` | → `Closed` when `label < \"m\"`; keeps `Open` (plain arrow; no row owed) (uncertified) |",
+            "| `Open` | → `Closed` when `label < \"m\"` [row `Test.Docs.Decorated.Door.Door_shutting_Case1`, row `Test.Docs.Decorated.Office.Office_counts`]; keeps `Open` (plain arrow; no row owed) [row `Test.Docs.Decorated.Door.Door_shutting_Case2`] (uncertified) |",
             "| `Closed` | not allowed |",
-            "| `Open` | → `Closed` when `label < \"m\"`; keeps `Open` (uncertified) |",
+            "| `Open` | → `Closed` when `label < \"m\"` [row `Test.Docs.Decorated.Door.Door_shutting_Case1`, row `Test.Docs.Decorated.Office.Office_counts`]; keeps `Open` [row `Test.Docs.Decorated.Door.Door_shutting_Case2`] (uncertified) |",
             "| `Closed` | not allowed |",
         }, md.Split('\n').Where(line => line.StartsWith("| `Open` |", StringComparison.Ordinal)
             || line.StartsWith("| `Closed` |", StringComparison.Ordinal)));

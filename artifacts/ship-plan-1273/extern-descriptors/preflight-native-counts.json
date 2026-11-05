@@ -1,0 +1,248 @@
+{
+  "Source": "f275 plus evolving saved fixture/repair patches;not clean-head runs",
+  "Runs": [
+    {
+      "ID": "descriptor-final-green",
+      "NativeExit": 0,
+      "Counters": {
+        "total": 6,
+        "executed": 6,
+        "passed": 6,
+        "failed": 0,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "Outcomes": {
+        "Passed": 6
+      },
+      "TRXSHA256": "b5b2692c2cd05aacaf4f29493bae68b5d7ec7344e2744ab3eebc34b0d405545a"
+    },
+    {
+      "ID": "descriptor-green",
+      "NativeExit": 0,
+      "Counters": {
+        "total": 6,
+        "executed": 6,
+        "passed": 6,
+        "failed": 0,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "Outcomes": {
+        "Passed": 6
+      },
+      "TRXSHA256": "0b6d740ba618963d13c003fd19a5be0ad65c2936fa25f4ba84c842502a82e56b"
+    },
+    {
+      "ID": "descriptor-red-clean",
+      "NativeExit": 1,
+      "Counters": {
+        "total": 6,
+        "executed": 6,
+        "passed": 3,
+        "failed": 3,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "Outcomes": {
+        "Failed": 3,
+        "Passed": 3
+      },
+      "TRXSHA256": "7b9d2c2a048dc82b2bce651b03d0b8c440d2bde296200801deee873d6ed60a48"
+    },
+    {
+      "ID": "descriptor-red-final",
+      "NativeExit": 1,
+      "Counters": {
+        "total": 6,
+        "executed": 6,
+        "passed": 5,
+        "failed": 1,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "Outcomes": {
+        "Passed": 5,
+        "Failed": 1
+      },
+      "TRXSHA256": "1e6747a8f51998af7df4d2da5d02d0d61b137946bad1c9551cdcc54ac5159c0a"
+    },
+    {
+      "ID": "descriptor-red-valid",
+      "NativeExit": 1,
+      "Counters": {
+        "total": 6,
+        "executed": 6,
+        "passed": 0,
+        "failed": 6,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "Outcomes": {
+        "Failed": 6
+      },
+      "TRXSHA256": "d4296d089fe50a74fc68e4fa5b9e97a003a0afd314d3e1c9ccc2bc112b675b95"
+    },
+    {
+      "ID": "persistence-green",
+      "NativeExit": 0,
+      "Counters": {
+        "total": 2,
+        "executed": 2,
+        "passed": 2,
+        "failed": 0,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "Outcomes": {
+        "Passed": 2
+      },
+      "TRXSHA256": "0e8f83c0a23fa059260cf6e870abc1e581c49794670f4dfe907e1d2999fd6496"
+    },
+    {
+      "ID": "persistence-red-clean",
+      "NativeExit": 1,
+      "Counters": {
+        "total": 2,
+        "executed": 2,
+        "passed": 0,
+        "failed": 2,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "Outcomes": {
+        "Failed": 2
+      },
+      "TRXSHA256": "bb1002f78a5dce50bda3e5870800122ec3fdb95431c3f5698f77f93757d5dacc"
+    },
+    {
+      "ID": "persistence-red-final",
+      "NativeExit": 1,
+      "Counters": {
+        "total": 2,
+        "executed": 2,
+        "passed": 0,
+        "failed": 2,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "Outcomes": {
+        "Failed": 2
+      },
+      "TRXSHA256": "d5950501dcd57da6acdd915d6c77d2452ab3f8b24c946904a73cdc024b14a079"
+    },
+    {
+      "ID": "persistence-red",
+      "NativeExit": 1,
+      "Counters": {
+        "total": 2,
+        "executed": 2,
+        "passed": 0,
+        "failed": 2,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "Outcomes": {
+        "Failed": 2
+      },
+      "TRXSHA256": "876693c33c709a5080f338ba0ad4c9148f276046ed03b7fe5de0bf149c0ef7b7"
+    }
+  ],
+  "FirstBuild": {
+    "ID": "descriptor-red",
+    "Exit": 1,
+    "ExecutedCount": 0,
+    "Reason": "test nullability/analyzer errors,not regression proof"
+  },
+  "Limits": "Only final red reports establish the intended regression. Earlier fixture errors and classification expectations remain recorded."
+}

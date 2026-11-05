@@ -1,0 +1,53 @@
+{
+  "reviewedParent": "7078e94e2dfcb3f69eda653e19f9b0e5000d45dd",
+  "reviewReportSha256": "adc6a838e323cad6658d6e285e2c051cad1436eb895b39b5c645af4affd4502f",
+  "finding": "S1-1",
+  "samplingReviewRound": 1,
+  "nextReviewRound": 2,
+  "correctionAllowance": "unused",
+  "approvedAncestors": [
+    "fe42ff6cad3042279cdc0606c42f9a9d6d23f946",
+    "97fca98571646a28a2d5295d91f3b81b553e9813"
+  ],
+  "originalPinnedBase": "013ceae5171cb6b94436da628ec575e9da634c0d",
+  "sourcePatchSha256": "0c2d828004451b7ad565ea0ec2f5dc1cf958913cfea27abe17c7ce99300524f9",
+  "sources": {
+    "src/Trulic.Compiler.Tests.E2E/probes/1285-sampled-call-conversion/expected.txt": {
+      "gitBlob": "1e8afd350dd6b71f8a6d4da08b58be25af51f575",
+      "workingSha256": "d9eeb46f53faff04043653e99d1baecd15219e773ea53c57519bb4174b63850e"
+    },
+    "src/Trulic.Compiler.Tests.E2E/probes/1285-sampled-call-conversion/original.trulic": {
+      "gitBlob": "22bd81407f7cea6c67fe91070982cea061348c70",
+      "workingSha256": "43ad23d60b5bbec1560de27bf8a854d88fa96f36e6768f3e172eb3e884e3d39c"
+    },
+    "src/Trulic.Compiler.Tests.E2E/probes/probes-index.txt": {
+      "gitBlob": "69092363f48d9fdef009ecc59caa7e338d3edec5",
+      "workingSha256": "cbb403d5eca807f8e67b16d40a611d0c1119855eb3f91e341da9b32feac9a2fb"
+    },
+    "src/Trulic.Verification.Tests/Mutation/SampledConversionTests.cs": {
+      "gitBlob": "f6a155c4e07c4a0a6f615834bbdaeb2609fee173",
+      "workingSha256": "1aa8a01596187f83a0081c58f6e32b886fc0d3d75b5912ef7898b3411e416b25"
+    },
+    "src/Trulic.Verification/Smt/ConjectureSampler.Conversions.cs": {
+      "gitBlob": "816e7e1a0ced710edb04147d771e4177056cf050",
+      "workingSha256": "f97a7789c4cb7609bd1d4fe5649a4a80205eda2de76684efa973cb04f076a572"
+    },
+    "src/Trulic.Verification/Smt/ConjectureSampler.cs": {
+      "gitBlob": "cd0fb6bac9e3747c55ad60b23a955f403fd07223",
+      "workingSha256": "4efbf31fed85710f13b4dbfba9af7afdc790fcec55b78c8a2bbe3d7441cea430"
+    }
+  },
+  "baseline": {
+    "sha256": "7fc9eee8b4aab703423127e094ca1a3b7bb7823631723c4b8729e1af7fd4643f",
+    "accepted": 12,
+    "declarationsWithAcceptances": 8
+  },
+  "migrationValidatedBy": "SampledEquivalenceTests.EveryCurrentAcceptance_IsMeasuredWithoutDeletingMigrationEvidence",
+  "migrationVerdictsUnchanged": {
+    "Proved": 2,
+    "EquivalentBySampling": 10
+  },
+  "platform": "Microsoft Windows 10.0.26300",
+  "sdk": "10.0.400",
+  "usage": "unavailable"
+}

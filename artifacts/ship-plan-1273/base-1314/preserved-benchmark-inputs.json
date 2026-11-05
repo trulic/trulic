@@ -1,0 +1,18 @@
+[
+  {
+    "SHA256": "694a611f595dcbda00f3958ff85ed910440a74165cba8e7b9a2effc99e6696fb",
+    "Path": "src/Trulic.Benchmarks/SourceGeneratorBenchmarks.cs"
+  },
+  {
+    "SHA256": "c156e2d57bb5e748fb2782087fd9e10e7a561a20d63f4116b7b214ff70797cd8",
+    "Path": "src/Trulic.Benchmarks/native-policy-expectations/cli.json"
+  },
+  {
+    "SHA256": "ca10c91e68822c69e433537e772785dc08a513b58c1ff8b0e56edb0cd6cfd7fe",
+    "Path": "src/Trulic.Benchmarks/native-policy-expectations/lsp.json"
+  },
+  {
+    "SHA256": "b679f57a6e039d3f3ef75e30a13cca859b5858149eaf378e1e1c31f3950f1f6f",
+    "Path": "src/Trulic.Benchmarks/native-policy-expectations/worstof.json"
+  }
+]

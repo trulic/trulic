@@ -48,16 +48,17 @@ public sealed class MutationStatusTests : IDisposable
     // The results file the build writes for WeakSource, as
     // MutationGateTests.TheBuildRecordsItsResults_ForTheEditor pins it.
     private const string WeakResults =
-        "{\n  \"SchemaVersion\": \"1\",\n  \"Declarations\": {\n"
+        "{\n  \"SchemaVersion\": \"2\",\n  \"Declarations\": {\n"
         + "    \"Examples.MutationUnderConstrained.ParcelFee\": {\n"
         + $"      \"Logic\": \"{WeakLogic}\",\n"
         + $"      \"Rows\": \"{WeakRows}\",\n"
         + "      \"Variants\": 1,\n      \"Killed\": 0,\n      \"Equivalent\": 0,\n"
+        + "      \"Verdicts\": { \"Variants\": 1, \"ByRow\": 0, \"ByDefect\": 0, \"ByAnalysis\": 0, \"ByProof\": 0, \"EquivalentZ3\": 0, \"EquivalentSampled\": 0, \"Survivors\": 1, \"NoIndependentOracle\": 0, \"Unassessed\": 0 },\n"
         + "      \"Survivors\": [\n        {\n"
         + "          \"Op\": \"RelationalSwap\",\n"
         + "          \"Edit\": \"> -> >=\",\n          \"Occurrence\": 1,\n"
         + "          \"Verdict\": \"Disproved\",\n          \"Witness\": \"weightKg = 20\",\n"
-        + "          \"Row\": \"(20) == 5\",\n          \"Accepted\": false,\n"
+        + "          \"Row\": \"(20) == 5\",\n"
         + "          \"Severity\": \"Error\",\n"
         + $"          \"Message\": \"{WeakMessage}\"\n        }}\n      ]\n"
         + "    }\n  }\n}\n";
@@ -122,7 +123,7 @@ public sealed class MutationStatusTests : IDisposable
 
         Assert.Null(whileHeld);
         Assert.NotNull(result);
-        Assert.Equal(Hover + "**Status:** mutation 0/1 killed (1 survived)\n", result.Markdown);
+        Assert.Equal(Hover + "**Status:** mutation 1 variants · 0 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled) · 1 survivors\n", result.Markdown);
     }
 
     [Fact]
@@ -133,25 +134,19 @@ public sealed class MutationStatusTests : IDisposable
         var result = HoverProvider.GetHover(workspace, _uri, 4, 6);
 
         Assert.NotNull(result);
-        Assert.Equal(Hover + "**Status:** mutation 0/1 killed (1 survived)\n", result.Markdown);
+        Assert.Equal(Hover + "**Status:** mutation 1 variants · 0 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled) · 1 survivors\n", result.Markdown);
     }
 
     [Fact]
     public void TheHover_NamesEveryOutcome_AndJoinsTheVerificationCounts()
     {
-        var results = WeakResults
-            .Replace("\"Variants\": 1", "\"Variants\": 6", StringComparison.Ordinal)
-            .Replace("\"Killed\": 0", "\"Killed\": 2", StringComparison.Ordinal)
-            .Replace("\"Equivalent\": 0", "\"Equivalent\": 1", StringComparison.Ordinal)
-            .Replace(
-                "\"\n        }\n",
-                "\"\n        },\n        {\n"
-                + "          \"Op\": \"TableCellFlip\",\n"
-                + "          \"Edit\": \"12 -> 13\",\n          \"Occurrence\": 1,\n"
-                + "          \"Verdict\": \"Refused\",\n          \"Witness\": null,\n"
-                + "          \"Row\": null,\n          \"Accepted\": true,\n"
-                + "          \"Severity\": null,\n          \"Message\": null\n        }\n",
-                StringComparison.Ordinal);
+        var node = System.Text.Json.Nodes.JsonNode.Parse(WeakResults)!;
+        var entry = node["Declarations"]!["Examples.MutationUnderConstrained.ParcelFee"]!;
+        entry["Variants"] = 9;
+        entry["Killed"] = 4;
+        entry["Equivalent"] = 2;
+        entry["Verdicts"] = System.Text.Json.Nodes.JsonNode.Parse("""{"Variants":9,"ByRow":1,"ByDefect":1,"ByAnalysis":1,"ByProof":1,"EquivalentZ3":1,"EquivalentSampled":1,"Survivors":1,"NoIndependentOracle":1,"Unassessed":1}""");
+        var results = node.ToJsonString();
         var workspace = Load(results);
 
         var result = HoverProvider.GetHover(workspace, _uri, 4, 6, new VerificationStateStore());
@@ -159,7 +154,7 @@ public sealed class MutationStatusTests : IDisposable
         Assert.NotNull(result);
         Assert.Equal(
             Hover + "**Status:** rows 0/2 verified (2 pending) · "
-            + "mutation 2/6 killed (1 equivalent, 1 survived, 1 accepted, 1 not judged)\n",
+            + "mutation 9 variants · 1 by rows · 1 by defect · 1 by analysis · 1 by proof · 1 equivalent (Z3) · 1 equivalent (Sampled) · 1 survivors · 1 no independent oracle · 1 unassessed\n",
             result.Markdown);
     }
 
@@ -242,11 +237,8 @@ public sealed class MutationStatusTests : IDisposable
     }
 
     [Fact]
-    public void AnAcceptedSurvivor_OrOneTheConfigSilenced_IsNotPublished()
+    public void ASurvivorTheConfigSilenced_IsNotPublished()
     {
-        var accepted = Load(WeakResults.Replace("\"Accepted\": false", "\"Accepted\": true", StringComparison.Ordinal));
-        Assert.Empty(Published(accepted));
-
         var silenced = Load(WeakResults
             .Replace("\"Severity\": \"Error\"", "\"Severity\": null", StringComparison.Ordinal)
             .Replace($"\"Message\": \"{WeakMessage}\"", "\"Message\": null", StringComparison.Ordinal));

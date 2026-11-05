@@ -1,10 +1,36 @@
 ---
 status: accepted (per-variant pipeline and the schemata consequence superseded in part by ADR-0037)
 date: 2026-08-05
-amended: 2026-10-30
+amended: 2026-11-04
 ---
 
 # Mutation analysis measures distinguishing power natively
+
+> **Amendment 2026-11-04 (#1285).** Equivalence compares the declared runtime
+> input domain. Z3 compares modeled fault domains and compares returned values
+> and rejection payloads where neither version faults. Ordinary `forall` claims
+> still require defect-freedom. A refusal or `unknown` goes to deterministic
+> sampling, except when either version reaches an extern. Sampling reuses one
+> assignment for both versions, including concrete body literals, numeric
+> boundaries, String names and an unseen name, supported record fields and a
+> seeded random fill. `MutationPolicy.EquivalenceSampling` owns its constants.
+> Lost or unsupported evaluations never establish equivalence. A sampled
+> equivalence carries TRULIC3006 and typed counts, exclusions, loss, seed and
+> prover provenance. TRULIC3017 names a sampled counterexample with a blank
+> expected side. Schema 0.4 stores exact counts and typed variant verdicts,
+> including the actual sample counts, seed, boundary inputs, parameter domains
+> and a digest of the complete assignment schedule. Unchanged declarations
+> retain this evidence, and builds replay configured diagnostics from it.
+> Schema 0.3 and its human-acceptance keys are retired (#1280/#1285).
+> A refused or disproved survivor remains TRULIC3017 on every build.
+> The typed doc model renders owner, module and trust totals without percentages;
+> zero variants says "no variants". Pages show counts; JSON retains each variant.
+> The evidence block replaces the old Obligations line. Transition cells name
+> the rows and claims that reached their source arrow. The existing editor hover
+> shows the same mutation vocabulary; no new editor feature is required.
+> Executable owners and recorded claim hosts are separate identities; their joins
+> follow [the generated evidence rule](../coverage.md#generated-evidence-blocks).
+> `SampledEquivalenceTests` pins the mechanism and historical migration set.
 
 > **Amendment 2026-10-21 (#922).** The `proof` and `conjecture` keywords are
 > removed. A universal claim has one spelling, `verify "label" forall (…) [where
@@ -42,31 +68,12 @@ the four-state verification model. This ADR records the native re-derivation.
 > artifact** sections below record the original decision; this block is the
 > current one.
 
-> **Amendment 2026-10-22 (#922 B4).** The baseline (schema 0.2) stores two
-> hashes per declaration — the Logic Hash and a **rows hash** over every spec
-> block that can judge it — and the survivors accepted for it. A declaration is
-> mutated when either hash changed, so a new row re-measures what it judges. The
-> equivalence check assumes the function's `check` preconditions as
-> antecedents, as the proof tier does (#499), so a check-bearing function is no
-> longer refused outright. It can still be refused: the candidate's arithmetic
-> is checked for defects with none of the checks assumed, so a function whose
-> checks are what bound its arithmetic is refused. The checks of the functions
-> either side calls are compared rather than assumed: the two sides must reject
-> on the same inputs, and return the same value where neither rejects. Its verdict decides what a survivor may become: a
-> **disproved** survivor is never acceptable, and the error names Z3's witness
-> input and the boundary row that kills the variant (the prover returns the
-> model; the language server's quick fix inserts the row); a **refused**
-> survivor may be accepted in the baseline with a non-empty reason. An
-> acceptance is pinned to both hashes, so a change to the declaration or its
-> judges voids it, and an acceptance no survivor needs any more is a stale
-> acceptance error. Accepted survivors print no per-build warning; the summary
-> line counts them. Every build asks the equivalence check again about the
-> accepted survivors of unchanged declarations (their rows hash pins their
-> judges, so only the verdict can move): one now proved is stale, and one now
-> disproved is an error naming the row, so a cold CI build notices a prover
-> that improved. The language server publishes the build's TRULIC3017
-> survivors from `.trulic/mutation-results.json` and offers the row as a quick
-> fix on that diagnostic.
+> **Rows and incremental evidence (#922, superseded schema).** The rows hash
+> covers the specification blocks that can judge a declaration. A new row
+> re-measures what it judges, even if executable logic stays unchanged.
+> The current schema and diagnostic replay rule are the #1280/#1285 amendment
+> above. The editor reads the last build's source-pinned result and offers a
+> distinguishing row as a quick fix, with a blank expected side for sampling.
 
 > **Amendment 2026-10-30 (#755).** The catalog gains five edits.
 > `ArgumentTransposition` swaps two adjacent arguments of a call whose callee
@@ -88,16 +95,22 @@ the four-state verification model. This ADR records the native re-derivation.
 > stay out: a literal edit is killed by almost any row and says little, and
 > `*` to `/` changes an `Integer` expression's type. The baseline (schema 0.3)
 > names the catalog version that measured it. Another catalog mutates every
-> declaration, and an acceptance whose two hashes still match holds and keeps
-> its reason. Only `--update-baseline` writes the file, so a plain build
-> measures again, and says so, until the new catalog is recorded. A
+> declaration. Only `--update-baseline` writes the file, so a plain build
+> measures again until the new catalog is recorded. A
 > transposition declines when the body binds either name again, and when it
 > reads the pair symmetrically, up to the order of the operands of `==`, `!=`,
 > and of `+` and `*` over numbers whose operands call nothing, and the two
 > arguments at the call call nothing either (the first rejection of two calls
 > depends on their order): that swap is the original, and the
-> equivalence check refuses many of them (an `Integer` overflow is
-> reachable), so each would need a reason in the baseline.
+> shared-fault rule above can establish equality despite a common overflow.
+> The catalog still omits these syntactic no-ops.
+
+> **Source identity (#1280).** Logic, specified and rows hashes follow binder
+> identities in the declaration's source scope. Field labels, literal text and
+> same-named declarations outside that scope add no dependency. Proof keys,
+> incremental descriptors, mutation oracle closure and editor scheduling use
+> that owner. `HashBindingIdentityTests` protects the complete MutationPolicy
+> declaration population against an unimported `Evidence` union.
 
 ## Decision
 
@@ -176,18 +189,15 @@ printed as context; it is never a gate.
 
 **Equivalence: SMT pruning slot from day one.** Indistinguishable candidates
 are lazily submitted to the encoder to prove variant ≡ original over the
-declared input domain *including defect-freedom side-condition deltas* —
-ℤ-equivalence alone is unsound under bounded runtime integers (ADR-0008/0009).
-Proved-equivalent variants are excluded with a certificate. The function's
-`check` preconditions are antecedents of the claim (amendment 2026-10-22). A
-disproof carries Z3's model, from which the build names the distinguishing
-input and the row that pins it. A refusal leaves
-the variant **indistinguishable** and records its diagnostic code and cause.
-It never becomes `Equivalent` or the unassessed outcome. Reclassifying a
-refusal would let a variant escape through the encoder's boundary. Constrained
-aliases make this matter: tight `check` bounds manufacture equivalent variants
-precisely on well-typed code. The check runs by default because a proof can
-only remove a false finding. `--no-prove-equivalence` skips its SMT cost.
+declared runtime input domain, with equal modeled fault domains and equal
+observations where neither version faults. Ordinary claims retain ADR-0009
+safety. Refused or unknown queries use the deterministic sampler; extern-tainted
+functions keep the row oracle. Proven and sampled equivalences remain distinct
+outcomes, and sampled evidence carries TRULIC3006. The sampler never turns an
+unsupported evaluation or a lost input into agreement. A distinguishing sample
+names the input and a row with `___` as its expected side. The preserved
+migration set and duplicate-rank control are in `SampledEquivalenceTests`.
+A final refusal remains indistinguishable with its cause.
 
 **Command: `compile mutate`.** A separate command in the `compile X` family —
 mutation answers a different question (specification strength, not code

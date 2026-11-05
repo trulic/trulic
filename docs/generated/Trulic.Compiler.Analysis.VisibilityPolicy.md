@@ -18,6 +18,10 @@ Who can reach a declaration.
 
 Whether another Trulic module can import the declaration.
 
+**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+
+**Mutation:** 2 variants · 2 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
 **Verified behaviors:**
 
 - **import visibility** _[verified]_
@@ -28,6 +32,10 @@ Whether another Trulic module can import the declaration.
 ### `pure EmitsPublic(value: DeclarationVisibility): Boolean`
 
 Whether the host can name the emitted declaration.
+
+**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+
+**Mutation:** 2 variants · 2 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -40,6 +48,10 @@ Whether the host can name the emitted declaration.
 
 The accessibility keyword of the emitted declaration.
 
+**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
+
+**Mutation:** no variants
+
 **Verified behaviors:**
 
 - **emitted accessibility** _[verified]_
@@ -51,6 +63,10 @@ The accessibility keyword of the emitted declaration.
 
 The visibility recorded in documentation.
 
+**Evidence:** 3 outcomes · 3 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 3
+
+**Mutation:** no variants
+
 **Verified behaviors:**
 
 - **documented visibility** _[verified]_
@@ -58,7 +74,15 @@ The visibility recorded in documentation.
   - `DeclarationVisibility.Internal` == "internal"
   - `DeclarationVisibility.Private` == "private"
 
+## Module evidence
+
+**Evidence:** 5 outcomes · 5 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 7
+
+**Mutation:** 4 variants · 4 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
 ## Trust
+
+**Totals:** 5 outcomes · 5 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 7; mutation: 4 variants · 4 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 

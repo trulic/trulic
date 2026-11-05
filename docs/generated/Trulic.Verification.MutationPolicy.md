@@ -6,9 +6,9 @@
 > (ADR-0019): fold the (state, reason) evidence of the variant's executed
 > oracle rows into a native outcome — distinguished (by row failure, by
 > defect, by analysis, by a forall claim), indistinguishable, no independent
-> oracle, unassessed, or proved equivalent. The mutation runner calls the
-> functions generated from this module instead of re-implementing the
-> fold; the C# adapter translates vocabulary only.
+> oracle, unassessed, or equivalent by proof or sampling. The mutation
+> runner calls the generated functions instead of re-implementing the fold;
+> the C# adapter translates vocabulary only.
 
 ## Unions
 
@@ -46,9 +46,10 @@ Which channel separated a variant from the original.
 
 ### `EquivalenceEvidence`
 
-How a variant was proved equivalent to the original.
+How a variant was judged equivalent to the original.
 
-- **`Proved`** — The SMT tier proved variant and original compute the same function over the declared input domain, defect-freedom side-conditions included (ADR-0019).
+- **`Proved`** — The SMT tier proved variant and original compute the same function over the declared input domain, with equal modeled fault behavior and equal successful observations (ADR-0019).
+- **`Sampled`** — The deterministic sample found no distinguishing input.
 
 ### `MutationOutcome`
 
@@ -74,9 +75,10 @@ classification.
 What the lazy equivalence check concluded about an indistinguishable
 candidate.
 
-- **`Proved`** — Variant ≡ original over the declared domain, defect-freedom deltas included.
-- **`Disproved`** — The prover found a separating input — the variant is distinguishable in principle, just not by the current rows.
-- **`RefusedCheck`** — The encoder declined (unencodable types, defect-freedom unprovable, out-of-fragment construct). The variant stays indistinguishable and the runner records the diagnostic code and cause — never silently equivalent.
+- **`Proved`** — Variant and original have equal modeled fault domains and observations.
+- **`EquivalentBySampling`** — No distinguishing input in the deterministic sample.
+- **`Disproved`** — The check found a separating input — the variant is distinguishable in principle, just not by the current rows.
+- **`RefusedCheck`** — Neither mechanism can compare the variant. The runner records the diagnostic code and cause; the variant stays indistinguishable.
 
 ### `MutationLoss`
 
@@ -90,6 +92,17 @@ none of them can disagree.
 - **`NothingAssessed`** — No variant entered the distinguishing-power denominator, and entanglement is part of why: the run assessed nothing.
 - **`NothingDerived`** — The catalog derived no variant at all, so the run measured its own reach rather than the verify surface (#755).
 
+## Enums
+
+### `EquivalenceSampling`
+
+Fixed equivalence sampling constants; no project configuration overrides them.
+
+| Member | Value | Wire string | Description |
+|---|---|---|---|
+| `Seed` | 1285 | `Seed` | — |
+| `Cases` | 1000 | `Cases` | — |
+
 ## Functions
 
 ### `pure SignalOf(state: RowState, reason: RowReason): RowSignal`
@@ -99,6 +112,10 @@ its job; an Unverified row with a defect reason is the variant crashing
 where the original did not; an Unverified row lost to the harness — and
 a Refused row, which declined rather than judged — is evidence of
 nothing.
+
+**Evidence:** 5 outcomes · 5 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 5
+
+**Mutation:** 5 variants · 5 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -123,6 +140,10 @@ row separates the variant no matter what the others did — and an
 evidence loss dominates agreement, because the lost row might have
 distinguished. The fold's identity is Agrees.
 
+**Evidence:** 5 outcomes · 5 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 4
+
+**Mutation:** 2 variants · 2 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
 **Verified behaviors:**
 
 - **Signal fold precedence** _[verified]_
@@ -145,6 +166,10 @@ the folded row evidence decides. A variant whose site no oracle row
 reaches executes nothing, folds the identity (Agrees), and is honestly
 Indistinguishable.
 
+**Evidence:** 7 outcomes · 7 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 5
+
+**Mutation:** 5 variants · 5 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
 **Verified behaviors:**
 
 - **Variant classification** _[verified]_
@@ -164,6 +189,10 @@ Refused is evidence (the claim no longer holds, or no longer even
 encodes); a flip to Unverified is solver loss, evidence of nothing;
 Verified is no flip at all.
 
+**Evidence:** 3 outcomes · 3 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 3
+
+**Mutation:** no variants
+
 **Verified behaviors:**
 
 - **Proof flip per variant outcome** _[verified]_
@@ -179,6 +208,10 @@ can only upgrade an Indistinguishable variant — every other outcome is
 already decided by a stronger channel, or by the absence of any
 entitled channel.
 
+**Evidence:** 4 outcomes · 4 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 3
+
+**Mutation:** 2 variants · 2 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
 **Verified behaviors:**
 
 - **Proof tier application** _[verified]_
@@ -190,14 +223,18 @@ entitled channel.
 
 ### `pure ApplyEquivalence(rowOutcome: MutationOutcome, verdict: EquivalenceVerdict): MutationOutcome`
 
-Fold the equivalence verdict into an outcome. Only a proved
-equivalence reclassifies, and only an Indistinguishable candidate is
-ever submitted; a disproof or refusal leaves the finding standing.
+Fold proof or sampled evidence into an outcome. Only an
+Indistinguishable candidate is submitted; disproof and refusal leave it.
+
+**Evidence:** 5 outcomes · 5 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 4
+
+**Mutation:** 3 variants · 3 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
 - **Equivalence application** _[verified]_
   - `(MutationOutcome.Indistinguishable, EquivalenceVerdict.Proved)` == MutationOutcome.Equivalent(EquivalenceEvidence.Proved)
+  - `(MutationOutcome.Indistinguishable, EquivalenceVerdict.EquivalentBySampling)` == MutationOutcome.Equivalent(EquivalenceEvidence.Sampled)
   - `(MutationOutcome.Indistinguishable, EquivalenceVerdict.Disproved)` == MutationOutcome.Indistinguishable
   - `(MutationOutcome.Indistinguishable, EquivalenceVerdict.RefusedCheck)` == MutationOutcome.Indistinguishable
   - `(MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure), EquivalenceVerdict.Proved)` == MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure)
@@ -208,6 +245,10 @@ ever submitted; a disproof or refusal leaves the finding standing.
 Whether a distinguishing channel enters the distinguishing-power
 denominator: analysis rejection is evidence about the type system, not
 the rows, so it is reported separately and excluded (ADR-0019).
+
+**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
+
+**Mutation:** no variants
 
 **Verified behaviors:**
 
@@ -234,6 +275,10 @@ so a denominator only they empty is no loss. Which gate the caller
 selected plays no part: this is what the run measured, and every output
 reads it, and the build fails on VariantsLost and NothingAssessed.
 
+**Evidence:** 10 outcomes · 10 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 5
+
+**Mutation:** 12 variants · 12 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
 **Verified behaviors:**
 
 - **Measurement loss** _[verified]_
@@ -255,6 +300,10 @@ function's survivors surface: its callers' rows are its oracle (#1278).
 Distinguished variants are the oracle working; no-oracle, unassessed,
 and proved-equivalent variants carry no under-constraint claim.
 
+**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
+
+**Mutation:** 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
 **Verified behaviors:**
 
 - **Contract diagnostic surface** _[verified]_
@@ -270,9 +319,13 @@ and proved-equivalent variants carry no under-constraint claim.
 
 Whether an outcome enters the distinguishing-power denominator.
 Analysis-rejected variants are evidence about the type system, not the
-rows; proved-equivalent variants compute the same function; a variant
+rows; equivalent variants carry proof or sampled evidence; a variant
 with no independent oracle, or one lost to infrastructure, asserts
 nothing either way.
+
+**Evidence:** 3 outcomes · 3 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 3
+
+**Mutation:** no variants
 
 **Verified behaviors:**
 
@@ -286,7 +339,15 @@ nothing either way.
   - `MutationOutcome.Unassessed` == false
   - `MutationOutcome.Equivalent(EquivalenceEvidence.Proved)` == false
 
+## Module evidence
+
+**Evidence:** 46 outcomes · 46 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 36
+
+**Mutation:** 30 variants · 30 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
 ## Trust
+
+**Totals:** 46 outcomes · 46 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 36; mutation: 30 variants · 30 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 

@@ -1,0 +1,144 @@
+[
+  {
+    "Suite": "Trulic.Verification.Tests",
+    "Before": 3552,
+    "After": 3578,
+    "ChangedMethods": {
+      "Trulic.Verification.Tests.Smt.AliasResolutionProofTests.RetypedClaimOverAnImportedRecord_DoesNotReencodeItsForeignCheck": {
+        "Before": 0,
+        "After": 1
+      },
+      "Trulic.Verification.Tests.Smt.ClaimScopeTierAgreementTests.ANamedReorderedRetypedShadow_LandsOnTheSameSlotsInBothTiers": {
+        "Before": 0,
+        "After": 1
+      },
+      "Trulic.Verification.Tests.Smt.ClaimScopeTierAgreementTests.ARetypedShadow_HasTheWrittenTypeInBothTiers": {
+        "Before": 0,
+        "After": 1
+      },
+      "Trulic.Verification.Tests.Smt.ClaimScopeTierAgreementTests.ARetypedShadow_LandsOnTheSameParameterDomainInBothTiers": {
+        "Before": 0,
+        "After": 1
+      },
+      "Trulic.Verification.Tests.Smt.ForallBindingTypeTests.ABindingThatNamesARefinedAlias_DoesNotAssumeItsCheck": {
+        "Before": 1,
+        "After": 0
+      },
+      "Trulic.Verification.Tests.Smt.ForallBindingTypeTests.ANarrowerWrittenAlias_KeepsItsChecks": {
+        "Before": 0,
+        "After": 1
+      },
+      "Trulic.Verification.Tests.Smt.ForallBindingTypeTests.AWiderShadow_ExcludesTheRejectedBranchBeforeTheBody": {
+        "Before": 0,
+        "After": 1
+      },
+      "Trulic.Verification.Tests.Smt.ForallBindingTypeTests.AWiderShadow_LandsOnTheParameterAliasBeforeTheCall": {
+        "Before": 0,
+        "After": 1
+      },
+      "Trulic.Verification.Tests.Smt.ForallBindingTypeTests.AWiderTimelineShadow_LandsOnTheParameterAliasBeforeTheCall": {
+        "Before": 0,
+        "After": 1
+      },
+      "Trulic.Verification.Tests.Smt.ForallBindingTypeTests.AWiderWrittenType_DoesNotKeepTheParametersAliasChecks": {
+        "Before": 0,
+        "After": 1
+      },
+      "Trulic.Verification.Tests.Smt.ForallBindingTypeTests.AWrittenIntegerBinding_UsesTheIntegerSort": {
+        "Before": 0,
+        "After": 1
+      },
+      "Trulic.Verification.Tests.Smt.ForallBindingTypeTests.ConstructedRecordLanding_DoesNotAssumeItsCheckArithmeticIsInRange": {
+        "Before": 0,
+        "After": 1
+      },
+      "Trulic.Verification.Tests.Smt.ForallBindingTypeTests.EachRowUsesOnlyItsOwnParameterLandingChecks": {
+        "Before": 0,
+        "After": 1
+      },
+      "Trulic.Verification.Tests.Smt.ForallBindingTypeTests.NestedAliasLanding_EvaluatesChecksFromInnerToOuter": {
+        "Before": 0,
+        "After": 1
+      },
+      "Trulic.Verification.Tests.Smt.ForallBindingTypeTests.OutcomeWitnesses_UseTheWrittenBindingSort": {
+        "Before": 0,
+        "After": 1
+      },
+      "Trulic.Verification.Tests.Smt.ForallBindingTypeTests.RejectsRow_ExcludesAnInputRejectedByTheParameterLanding": {
+        "Before": 0,
+        "After": 1
+      },
+      "Trulic.Verification.Tests.Smt.ForallBindingTypeTests.Review2_NestedSmtDischarge": {
+        "Before": 0,
+        "After": 2
+      },
+      "Trulic.Verification.Tests.Smt.ForallBindingTypeTests.Review_EquivalenceBoundedIncrement": {
+        "Before": 0,
+        "After": 1
+      },
+      "Trulic.Verification.Tests.Smt.ForallBindingTypeTests.Review_MultiClauseAliasPreservesOrder": {
+        "Before": 0,
+        "After": 1
+      },
+      "Trulic.Verification.Tests.Smt.ForallBindingTypeTests.Review_NestedRecordOverflow": {
+        "Before": 0,
+        "After": 1
+      },
+      "Trulic.Verification.Tests.Smt.ForallBindingTypeTests.UnsupportedAliasLandingCheck_IsToleratedForDischarge": {
+        "Before": 0,
+        "After": 1
+      },
+      "Trulic.Verification.Tests.Smt.OutcomeReachabilityTests.ConstructedNestedRecordLanding_CreditsNoRejectedBranch": {
+        "Before": 0,
+        "After": 1
+      },
+      "Trulic.Verification.Tests.Smt.OutcomeReachabilityTests.LandingFacts_DoNotShiftFunctionCheckGuards": {
+        "Before": 0,
+        "After": 1
+      },
+      "Trulic.Verification.Tests.Smt.OutcomeReachabilityTests.NamedReorderedRetypedRow_CreditsOutcomesFromTheMappedParameterInputs": {
+        "Before": 0,
+        "After": 1
+      },
+      "Trulic.Verification.Tests.Smt.OutcomeReachabilityTests.RecordCheckTheWitnessEncoderCannotRead_CreditsNoOutcome": {
+        "Before": 0,
+        "After": 1
+      },
+      "Trulic.Verification.Tests.Smt.OutcomeReachabilityTests.RetypedClaim_CreditsOnlyOutcomesItsParameterSlotAdmits": {
+        "Before": 0,
+        "After": 1
+      },
+      "Trulic.Verification.Tests.Smt.OutcomeReachabilityTests.RetypedRecordRowWhoseSlotCheckCannotEncode_CreditsNoOutcome": {
+        "Before": 0,
+        "After": 1
+      }
+    },
+    "Source": "Incoming #1314 test edits only; no integration-authored test edits"
+  },
+  {
+    "Suite": "Trulic.Lsp.Tests",
+    "Before": 1238,
+    "After": 1239,
+    "ChangedMethods": {
+      "Trulic.Lsp.Tests.Refactoring.RefactoringEdgeCaseTests.Rename_Field_ReachesAnUntypedForallBindingMember": {
+        "Before": 0,
+        "After": 1
+      }
+    },
+    "Source": "Incoming #1314 test edits only; no integration-authored test edits"
+  },
+  {
+    "Suite": "Trulic.Compiler.Tests",
+    "Before": 12360,
+    "After": 12360,
+    "ChangedMethods": {},
+    "Source": "Incoming #1314 test edits only; no integration-authored test edits"
+  },
+  {
+    "Suite": "Trulic.Compiler.Tests.E2E",
+    "Before": 48203,
+    "After": 48203,
+    "ChangedMethods": {},
+    "Source": "Incoming #1314 test edits only; no integration-authored test edits"
+  }
+]
