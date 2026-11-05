@@ -111,8 +111,8 @@ internal static class BenchmarkHelpers
                 // (TRULIC3005) and has real work to do.
                 sb.AppendLine($"pure Compute{i}(a: Integer, b: Integer): Integer");
                 sb.AppendLine($"  verify \"two paths\" {{");
-                sb.AppendLine($"    (50, 1) == 51");
-                sb.AppendLine($"    (1, 2) == 2");
+                sb.AppendLine($"    (a: 50, b: 1) == 51");
+                sb.AppendLine($"    (a: 1, b: 2) == 2");
                 sb.AppendLine("  }");
                 sb.AppendLine("{");
                 sb.AppendLine("  if (a > 40) {");
@@ -148,8 +148,8 @@ internal static class BenchmarkHelpers
                 // fails the rejection-completeness module VC.
                 sb.AppendLine($"pure Compute{i}(a: Integer, b: Integer): Integer");
                 sb.AppendLine($"  verify \"both branches\" {{");
-                sb.AppendLine($"    (3, 1) == 4");
-                sb.AppendLine($"    (1, 2) == 2");
+                sb.AppendLine($"    (a: 3, b: 1) == 4");
+                sb.AppendLine($"    (a: 1, b: 2) == 2");
                 sb.AppendLine("  }");
                 sb.AppendLine("{");
             }

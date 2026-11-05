@@ -333,6 +333,9 @@ union RefusalCause {
   /// named. Closing it means whichever sort the receiver turns out to be; the
   /// census reports the ambiguity rather than guessing.
   UnencodedCollectionMember
+  /// A verify row supplies a capability value that the proof tier does not
+  /// encode. The tier refuses the whole row instead of dropping that value.
+  UnencodedCapabilityInput
   /// A decision-table column whose declared type reaches no encodable sort — a
   /// union, an enum, a date. A datatype sort for the column closes it.
   UnencodableTableColumn
@@ -386,6 +389,7 @@ pure RefusalOwnershipOf(cause: RefusalCause): RefusalOwnership
     (RefusalCause.UnencodedListMember) == RefusalOwnership.EncoderOwned
     (RefusalCause.UnencodedMapMember) == RefusalOwnership.EncoderOwned
     (RefusalCause.UnencodedCollectionMember) == RefusalOwnership.EncoderOwned
+    (RefusalCause.UnencodedCapabilityInput) == RefusalOwnership.EncoderOwned
     (RefusalCause.UnencodableTableColumn) == RefusalOwnership.EncoderOwned
     (RefusalCause.StringRefinementBeyondEquality) == RefusalOwnership.EncoderOwned
   }
@@ -409,6 +413,7 @@ pure RefusalOwnershipOf(cause: RefusalCause): RefusalOwnership
     UnencodedListMember => RefusalOwnership.EncoderOwned
     UnencodedMapMember => RefusalOwnership.EncoderOwned
     UnencodedCollectionMember => RefusalOwnership.EncoderOwned
+    UnencodedCapabilityInput => RefusalOwnership.EncoderOwned
     UnencodableTableColumn => RefusalOwnership.EncoderOwned
     StringRefinementBeyondEquality => RefusalOwnership.EncoderOwned
   };

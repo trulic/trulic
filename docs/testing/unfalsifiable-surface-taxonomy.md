@@ -33,6 +33,15 @@ reports arrive and after a newer workspace edit makes those reports stale.
 counts analysis input reads for one and twelve helpers; it does not measure
 other work or wall-clock performance.
 
+CI selection can omit readers of shared inputs while each selected test passes.
+`CiChangeSelectionTests.DocumentationSelection_CoversMarkdownAndTestingDocumentsReaders`
+checks direct Markdown readers and callers of `TestingDocuments` or `TypingCorpus`
+against the documentation filter. Its class summary states the limits of that scan.
+`CiChangeSelectionTests.DocumentationSelection_CoversTheCliProofChangelogReader`
+pins the CLI check that reads the proof result changelog.
+`CiChangeSelectionTests.DocumentationSelection_CoversGrammarKeywordDrift`
+pins the grammar keyword check in the focused lane.
+
 A scan of built solution outputs can pass over fewer projects after a scoped build.
 `WorkflowCoverageMergeTests.SuiteLanes_RunCompleteProjectsWithOriginalCoverage`
 pins the full E2E solution build so `DocCommentOwnershipTests` retains its population
@@ -90,12 +99,24 @@ these checks; it does not enforce latency thresholds.
 pins verify-row identities and every outcome state, including loaded phase execution.
 Counterfactual runs must fail its guard; the compile phase must reject invalid emitted C#.
 
+A parity test that asserts only `Verified` cannot distinguish a proof from a
+sample, or show that reordered labels still bind the intended inputs.
+`VerifyRowLabelTierParityTests` now asserts proof evidence, sample counts and
+refusal reasons. Its sampler grid includes a wrong positional twin that must
+fail, so the fixture can expose a binding swap.
+
 ### Wrong altitude
+
+A lexeme-only grammar invariant cannot distinguish a built-in type from a variant declared with the same spelling. The extension's declaration-role controls cross union/error/enum heads with payload and signature type uses; a role marker alone does not prove that the grammar assigned the right role. See `grammarInvariants.test.ts` and `grammarScopes.test.ts`.
 
 An absence assertion over a retired diagnostic producer cannot establish fact identity. `TransitionOutcomeReachabilityTests.FactIdentity_UsesTheExecutedVariant` executes shadowed, resolved and qualified fact heads and checks both taken and missing outcomes.
 
 A static per-target transition tally cannot establish per-arrow execution. `TrulicCoverageTests.TransitionArrows_WithSameTarget_RemainDistinctOutcomes` observes emitted sites and executed outcomes instead.
 
+A worker-start deadline measures scheduling before cancellation occurs.
+`DeadOutcomeRuleTests.ACancelledRun_StopsTheQueryItHasInFlight` cancels at worker
+acquisition and measures completion from that boundary. A missing execution
+cancellation scope must still make the test fail.
 
 A closed literal row cannot establish which value names a verify row admits.
 `UndefinedReferenceAnalyzerTests.ClosedVerifyRows_StaySilent` is only a silence
@@ -128,6 +149,7 @@ A numeric parity grid after decimal rounding cannot distinguish a fractional tok
 from the integer it rounds to. `ComplexityConfigTests.MaximumUsesExactDecimalToken`
 asserts the original tokens against explicit integral Int32 results.
 
+Real filesystem probes of malformed UNC paths can stall before an assertion runs. `SourceFileLocatorTests.InvalidPathCharacters_DoNotReachTheFilesystemProbe` crosses path prefixes, invalid characters and live controls with an injected probe; the real-file cases retain filename fallback.
 
 An unconditional delegated entry cannot expose a missing success-domain dependency. `TransitionOutcomeReachabilityTests.InheritedEntryDomain_UsesDelegatedSuccessBeforeOwnChecks` crosses source, guard and rejection gates with live controls, nested checks, local/imported unions and record kinds.
 
@@ -466,6 +488,10 @@ define the remaining boundary, and
 the paraphrase gate that was declined.
 
 ### Never executed
+
+Different pushes can select different gates.
+`CiChangeSelectionTests.PushRuns_KeepTheirOwnConcurrencyGroup` pins their separate
+groups; GitHub evaluates those expressions and schedules the runs.
 
 An extension test-file citation can resolve even if the file contains no tests.
 The [output inventory's resolution limits](output-validation-inventory.md#what-holds-this-file-and-what-does-not)

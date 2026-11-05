@@ -612,8 +612,9 @@ public static partial class LogicHasher
 
         // Normalization and binding use the same visible source scope.
         var logicCalleeEmits = UfcsRewriter.BuildCalleeEmits(modules);
+        var moduleLookup = UfcsRewriter.BuildModuleLookup(modules);
         return modules
-            .Select(m => UfcsRewriter.RewriteModule(m, allModules: modules, calleeEmits: logicCalleeEmits))
+            .Select(m => UfcsRewriter.RewriteModule(m, allModules: modules, moduleLookup: moduleLookup, calleeEmits: logicCalleeEmits))
             .ToList();
     }
 

@@ -971,6 +971,32 @@ public class MessageSnapshotTests
         AssertMatchesSnapshot("semantic-projection-reject-no-contract", rendered);
     }
 
+    [Theory]
+    [InlineData(DiagnosticCodes.CapabilityLabelCaseMismatch, "semantic-capability-label-case")]
+    [InlineData(DiagnosticCodes.SameTypedRowInputsShouldBeLabelled, "semantic-row-label-advisory")]
+    public void SemanticDiagnostic_RowLabels_RenderedMessage_MatchesSnapshot(
+        string code, string snapshot)
+    {
+        const string source = """
+            module Test.RowLabels
+
+            contextual Between(start: Instant, finish: Instant): Boolean using [Moment]
+              verify "row" {
+                ("2026-01-01T00:00:00Z", "2026-01-02T00:00:00Z", moment: "2026-01-01T12:00:00Z") == true
+              }
+            {
+              return start <= Moment && Moment <= finish;
+            }
+            """;
+
+        var result = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]);
+        var diagnostic = Assert.Single(result.Diagnostics, d => d.Code == code);
+        var rendered = DiagnosticRenderer.RenderAll(
+            [diagnostic], source, "semantic-row-labels.trulic");
+
+        AssertMatchesSnapshot(snapshot, rendered);
+    }
+
     // -----------------------------------------------------------------------
     // Golden-file plumbing
     // -----------------------------------------------------------------------

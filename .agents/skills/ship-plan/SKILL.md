@@ -63,7 +63,9 @@ validation commands, review sources, and completion criteria in
 `artifacts/ship-plan-<id>/state.md`. Include the pinned base SHA, existing PR
 branch when adopting one, authorization for push and review requests, and every
 run mode.
-Preserve an umbrella's extra completion criteria beyond its child issues.
+A named umbrella covers all its subtasks and extra acceptance criteria unless
+the user narrows the scope. Map every requirement to a work item or a plan-level
+completion check in `state.md`; a PR milestone does not narrow that scope.
 
 ### Choose the run modes
 
@@ -86,10 +88,11 @@ plan, its PRs, and any planned stack in the dialog.
 
 - **Drive to merged:** take each PR through the draft, Copilot, publication,
   CI, and merge. Merge when the merge checks pass.
-- **Drive to ready:** do the same work, but stop at the merge checks. Never
-  merge or enter a merge queue. Hand off once, under
-  [Publish and finish](#publish-and-finish). For a stack, hand off only when
-  the entire stack is ready to merge.
+- **Drive to ready:** do the same work through each PR's merge checks. Never
+  merge or enter a merge queue. A ready PR completes that item's delivery stage;
+  continue the remaining plan under
+  [Coordinate only when something changes](#coordinate-only-when-something-changes).
+  Hand off under [Publish and finish](#publish-and-finish).
 
 Both drive modes ask nothing. After a PR's loop approves, that PR's checkpoints
 use decide yourself, whatever the checkpoint mode.
@@ -413,11 +416,20 @@ for information or pauses the work:
   request Copilot.
 - Copilot review complete: apply one correction batch if needed, then apply
   publication checks and publish.
-- Published reviews and required CI complete: apply merge checks and merge.
+- Published reviews and required CI complete: apply merge checks. In drive to
+  merged, merge; in drive to ready, mark the PR ready and leave it unmerged.
 
-Continue through ready transitions until the plan is complete or a specific
-prerequisite remains pending. Do not end with a status-only handoff when the
-next action is authorized and its prerequisites are satisfied. Name any pending
+After each item reaches its drive-mode milestone, update `state.md` and
+immediately advance the next ready item. While CI or reviews wait, advance
+independent work; use a second builder only under the worker limits in
+[Set the contract](#set-the-contract), with separate worktrees under
+[Build](#build). Do not add workers merely to watch pending work.
+
+Continue through ready transitions across the whole recorded plan. A pending
+prerequisite blocks only the items that depend on it; hand off for that
+prerequisite only after all other ready work advances. Do not end with a
+status-only handoff when the next action is authorized and its prerequisites
+are satisfied. Name any pending
 review round by reviewer, assigned delta, and reviewed/target SHAs; a completed
 reviewer's idle state is not work in progress.
 
@@ -457,10 +469,10 @@ the worker limits and the loop's stops bound overhead without an intake budget q
 ## Publish and finish
 
 Before opening the draft, rebase locally onto the current `origin/main`, then
-run the local CI gate on the rebased head. This avoids a rebase push after
-publication. Apply the procedure's publication checks, publish the draft, then
-activate its published-phase review sources and obtain green required CI on the
-current head. Apply the separate merge checks after those sources complete.
+run the [local CI gate](references/validation.md#local-ci-gate) on the rebased
+head. This avoids a rebase push after publication. Apply the procedure's
+publication checks, publish the draft, then activate its published-phase review
+sources and obtain green required CI on the current head. Apply the separate merge checks after those sources complete.
 
 After publication, every push runs full CI. Batch all fixes into one push, and
 run the affected local checks before it. Fix genuine CI failures within the
@@ -475,13 +487,19 @@ files or the code it depends on. Check that integration locally first.
 
 In drive to merged, merge when the checks pass. Never use `--admin` or another
 bypass. Retain the chosen mode across the run, including after a resumption.
-In drive to ready, never merge. Before the handoff, fetch and check the live PR
-head, base, checks, reviews, and mergeability, then report one state: ready to
-merge, waiting for a required approval, or blocked with the cause and what it
-needs. Leave the PR open and unmerged, and unwatch it before the handoff.
+In drive to ready, before the handoff, fetch and check each live PR's head,
+base, checks, reviews, and mergeability. Report each as ready to merge, waiting
+for a required approval, or blocked with the cause and what it needs. Unwatch
+open PRs before the handoff.
 
-Finish the plan against its recorded acceptance criteria. Report delivered
-work, fixes added during the work, prepared decision issues, validation,
+Hand off once when all work items reach their drive-mode milestones and all
+plan-level acceptance criteria pass, or when a specific prerequisite prevents
+further progress under
+[Coordinate only when something changes](#coordinate-only-when-something-changes).
+Include every unfinished item and unmet criterion with its prerequisite and
+next action. For stacks, apply [Stacked PRs](#stacked-prs).
+
+Report delivered work, fixes added during the work, prepared decision issues, validation,
 review rounds and model, post-publication
 pushes and CI runs, and available usage.
 Release, publish, or other external actions need their own existing authority;
@@ -531,13 +549,15 @@ to every layer. So each published layer costs a full CI run on every push.
 - Publish the layers together when all of them are ready, then merge them with
   one `gh stack merge <top PR> --squash`. The merge is all-or-nothing, so no
   layer is rebased and rerun between merges. Drive to merged covers this
-  command. In drive to ready, hand off the stack once, when every layer is
-  published and passes the merge checks; do not hand off layer by layer.
+  command. In drive to ready, the stack is ready when every layer is published
+  and passes the merge checks; use the whole-plan handoff in
+  [Publish and finish](#publish-and-finish).
 - Merge a lower part first only when the upper work needs it in `main`, or the
   upper layers cannot be ready in this run. Use `gh stack merge <PR>` for that
   part. Keep any submitted upper layers as drafts and unfinished upper work
   local until its review approves and it meets those gate conditions.
   In drive to ready, the stack
-  cannot pass that point without a merge; hand off the lower part as ready and
-  name the upper layers as waiting on it. GitHub rebases them after the merge, and
+  cannot pass that point without a merge; record the lower part as ready and
+  the upper layers as waiting on it. Continue independent items before the
+  whole-plan handoff. GitHub rebases them after the merge, and
   their later publication is their one full CI run.

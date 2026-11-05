@@ -44,7 +44,7 @@ public static class DocumentationHtmlEmitter
         if (mermaidScript is null) throw new ArgumentNullException(nameof(mermaidScript));
 
         var externTaint = ExternTaintAnalyzer.Analyze(modules);
-        var trust = modules.ToDictionary(m => m.Name, m => TrustReport.For(m, externTaint, buildTrust), StringComparer.Ordinal);
+        var trust = modules.ToDictionary(m => m.Name, m => TrustReport.For(m, modules, externTaint, buildTrust), StringComparer.Ordinal);
         var obligations = modules.ToDictionary(
             m => m.Name,
             m => DocCallerCredit.ObligationsOf(m, modules, callerCredit),

@@ -587,9 +587,10 @@ public sealed class LiveVerificationCoordinator : IDisposable
         var edges = CallGraph.Build(closure).Edges;
         // Transition rows also reach functions referenced by guards and updates.
         var starts = bodied.ToDictionary(caller => caller, caller => (IEnumerable<string>)[caller], StringComparer.Ordinal);
-        foreach (var module in closure)
+        var analyses = LogicHasher.ReferenceAnalyses(closure);
+        foreach (var module in analyses.Modules)
         {
-            var analysis = LogicHasher.ReferenceAnalysis(module, closure);
+            var analysis = analyses.For(module);
             foreach (var (name, block, _) in IncrementalDriver.TransitionRowOwners(module))
             {
                 var references = LogicHasher.BoundReferences(block, analysis);

@@ -142,9 +142,9 @@ Examples.Core), so Core's ApplyDiscount accepts it as-is.
 **Verified behaviors:**
 
 - **Submit emits OrderSubmitted** _[verified]_
-  - `(Order.Draft, moment: "2026-01-20T12:00:00Z")` == Order.Draft with { Status: OrderStatus.Submitted } emits [OrderEvent.OrderSubmitted { OrderId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", CustomerId: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb", At: "2026-01-20T12:00:00Z" }]
+  - `(Order.Draft, Moment: "2026-01-20T12:00:00Z")` == Order.Draft with { Status: OrderStatus.Submitted } emits [OrderEvent.OrderSubmitted { OrderId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", CustomerId: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb", At: "2026-01-20T12:00:00Z" }]
 - **Submitting an order that is not a draft is refused** _[verified]_
-  - `(Order.Submitted, moment: "2026-01-20T12:00:00Z")` rejects OrderError.InvalidStateTransition
+  - `(Order.Submitted, Moment: "2026-01-20T12:00:00Z")` rejects OrderError.InvalidStateTransition
 
 ## Outcome owner evidence
 

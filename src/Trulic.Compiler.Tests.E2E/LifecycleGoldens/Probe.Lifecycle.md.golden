@@ -21,11 +21,11 @@ Whether a record's deletion went through, as the host's status column stores it.
 
 | State | `MarkForReview` | `InvalidateReview` | `Succeed` | `Fail` | `Retry` | `Resolve` |
 | --- | --- | --- | --- | --- | --- | --- |
-| `NotAttempted` | → `DeletionCandidate` | not allowed | not allowed | not allowed | not allowed | not allowed |
-| `DeletionCandidate` | not allowed | → `NotAttempted` | → `Deleted` | → `NeedsManualDeletion` when `reason == Permanent \|\| attempts >= 3`; → `Failed` | not allowed | not allowed |
+| `NotAttempted` | → `DeletionCandidate` (plain arrow; no row owed) | not allowed | not allowed | not allowed | not allowed | not allowed |
+| `DeletionCandidate` | not allowed | → `NotAttempted` (plain arrow; no row owed) | → `Deleted` (plain arrow; no row owed) | → `NeedsManualDeletion` when `reason == Permanent \|\| attempts >= 3`; → `Failed` (plain arrow; no row owed) | not allowed | not allowed |
 | `Deleted` | not allowed | not allowed | not allowed | not allowed | not allowed | not allowed |
-| `Failed` | not allowed | not allowed | not allowed | not allowed | → `DeletionCandidate` | not allowed |
-| `NeedsManualDeletion` | not allowed | not allowed | not allowed | not allowed | not allowed | → `Deleted` |
+| `Failed` | not allowed | not allowed | not allowed | not allowed | → `DeletionCandidate` (plain arrow; no row owed) | not allowed |
+| `NeedsManualDeletion` | not allowed | not allowed | not allowed | not allowed | not allowed | → `Deleted` (plain arrow; no row owed) |
 
 **State transitions:**
 

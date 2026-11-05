@@ -281,6 +281,24 @@ public sealed class MutationRatchetTests
             variants.Select(v => identities[v]));
     }
     [Theory]
+    [InlineData(0)]
+    [InlineData(2)]
+    public void Read_PreservesPartialRefusalEvidence(int requiredBoundaries)
+    {
+        var sample = new Trulic.Compiler.CodeGen.DocSamplingEvidence(1285, 1000, 0, 0, 0, 0,
+            requiredBoundaries, false, [], new string('0', 64), [], null, null, null);
+        var variant = new Trulic.Compiler.CodeGen.DocMutationVariant("M.F", ["M.F"], "ArithmeticSwap", "+ -> -", 1,
+            Trulic.Compiler.CodeGen.DocMutationVerdict.Indistinguishable, Trulic.Compiler.CodeGen.DocEquivalenceVerdict.Refused,
+            "TRULIC3015", "unsupported inputs", null, null, sample);
+        var entry = new MutationRatchet.Entry("0000000000000000", "0000000000000000",
+            Trulic.Compiler.CodeGen.DocMutationCounts.Of([variant]), [variant]);
+        var json = MutationRatchet.Write(new Dictionary<string, MutationRatchet.Entry> { ["M.F"] = entry });
+        var result = MutationRatchet.Read(json);
+        Assert.Null(result.Problem);
+        Assert.Equal(json, MutationRatchet.Write(result.Stored!.Entries));
+    }
+
+    [Theory]
     [InlineData("count")]
     [InlineData("variantMissing")]
     [InlineData("unknownVerdict")]
@@ -297,6 +315,9 @@ public sealed class MutationRatchetTests
     [InlineData("attempts")]
     [InlineData("boundaries")]
     [InlineData("digest")]
+    [InlineData("zeroBoundaries")]
+    [InlineData("missingProverCode")]
+    [InlineData("missingProverCause")]
     public void Read_DeclinesIncompleteOrContradictoryEvidence(string defect)
     {
         var sample = new Trulic.Compiler.CodeGen.DocSamplingEvidence(1285, 1000, 1000, 1000, 0, 0, 1, true,
@@ -327,6 +348,12 @@ public sealed class MutationRatchetTests
             case "attempts": detail["Sampling"]!["Attempted"] = 999; break;
             case "boundaries": detail["Sampling"]!["BoundaryInputs"]!.AsArray().Clear(); break;
             case "digest": detail["Sampling"]!["InputDigest"] = new string('z', 64); break;
+            case "zeroBoundaries":
+                detail["Sampling"]!["RequiredBoundaryCases"] = 0;
+                detail["Sampling"]!["BoundaryInputs"]!.AsArray().Clear();
+                break;
+            case "missingProverCode": detail["Sampling"]!["ProverDiagnosticCode"] = null; break;
+            case "missingProverCause": detail["Sampling"]!["ProverCause"] = " "; break;
             default: throw new ArgumentOutOfRangeException(nameof(defect));
         }
         Assert.Equal((null, MutationRatchet.ReadProblem.Malformed), MutationRatchet.Read(json.ToJsonString()));

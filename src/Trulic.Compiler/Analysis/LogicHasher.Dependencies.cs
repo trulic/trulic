@@ -35,8 +35,8 @@ public static partial class LogicHasher
         return seed;
     }
 
-    internal static ModuleAnalysis ReferenceAnalysis(ModuleDecl module, IReadOnlyList<ModuleDecl> modules) =>
-        ModuleAnalysis.Build(UfcsRewriter.RewriteModule(module, allModules: modules), modules);
+    internal static ModuleAnalysisSet ReferenceAnalyses(IReadOnlyList<ModuleDecl> modules) =>
+        ModuleAnalysisSet.Build(RewriteForHashing(modules));
 
     internal static HashSet<string> BoundReferences(AstNode node, ModuleAnalysis analysis)
     {

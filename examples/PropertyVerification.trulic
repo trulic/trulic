@@ -83,7 +83,7 @@ type Amount: Decimal
 /// hold would read as that law in the rendered docs.
 pure Sum(a: Amount, b: Amount): Decimal
   verify "concrete case" {
-    (1.50, 2.50) == 4.00
+    (a: 1.50, b: 2.50) == 4.00
   }
   verify "addition commutes" forall (a, b) {
     (a, b) == it(b, a)
@@ -121,7 +121,7 @@ pure Abs(n: Integer): Integer
 /// surfaces on reruns.
 pure ApplyDiscount(amount: Decimal, rate: Decimal): Decimal
   verify "10% off 100" {
-    (100.00, 0.10) == 90.00
+    (amount: 100.00, rate: 0.10) == 90.00
   }
   verify "zero rate is the identity" forall (amount) {
     (amount, 0.0) == amount

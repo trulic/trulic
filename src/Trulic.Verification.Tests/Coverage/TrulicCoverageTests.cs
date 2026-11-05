@@ -2648,7 +2648,7 @@ public class TrulicCoverageTests : IDisposable
             contextual IsLate(deadline: Instant): Boolean
               using [Moment, CauseId]
               verify "late" {
-                ("2026-03-01T00:00:00Z", moment: "2026-03-02T00:00:00Z") == true
+                ("2026-03-01T00:00:00Z", Moment: "2026-03-02T00:00:00Z") == true
                 ("2026-03-01T00:00:00Z") == false
               }
             {

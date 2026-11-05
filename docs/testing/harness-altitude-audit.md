@@ -125,6 +125,10 @@ remediation guidance below is where it is named.
 | `ExecutionStageTests` | 1 | named | low | Drives the stages through `VerifyRunner` and gates its fixture with `SemanticAnalyzer.Analyze` |
 | `IncrementalDriverTests` | 1 | named | low | Exercises `IncrementalDriver`, which analyses before it verifies |
 | `MutationRatchetTests` | 2 | named | low | Checks fixture analysis before baseline and visibility measurements |
+| `MutationEvidenceTests` | 1 | none | low | The source constructs a mutation value for a pure DTO projection; no proof, execution or semantic verdict runs. Complete enum mappings and provenance fields are the subject. |
+| `SampledConversionTests` | 10 | named | low | Comparison fixtures pass semantic analysis and emitted/executed controls provide an independent oracle. The conversion-kind grid builds a type analysis as its subject, rather than verifying that fixture. |
+| `SampledEquivalenceTests` | 16 | named | low | Source fixtures pass semantic analysis before the shared comparison mechanism; tests distinguish equivalence, counterexamples and refusal, and preserve the complete migration population. |
+| `SharedDefectEquivalenceTests` | 7 | named | low | The comparison helper gates both versions with semantic analysis; ordinary-claim controls retain defect-freedom, and asymmetric fault domains must remain distinguishable or refused. |
 | `ModuleAnalysisTests` | 59 | none | low | `ModuleAnalysis` *is* the resolution layer, so the parsed shape is its subject |
 | `ClaimEntryNamingOwnershipTests` | 1 | named | low | Gates its fixtures with `SemanticAnalyzer.Analyze` before the assertion |
 | `SlotObligationTests` | 1 | named | low | Same, naming the abort in `VerifyRunner` as the reason |

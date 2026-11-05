@@ -116,15 +116,15 @@
 **Verified behaviors:**
 
 - **below minimum is clamped up** _[verified]_
-  - `(0, 10, 100)` == 10
+  - `(value: 0, min: 10, max: 100)` == 10
 - **above maximum is clamped down** _[verified]_
-  - `(200, 0, 100)` == 100
+  - `(value: 200, min: 0, max: 100)` == 100
 - **value in range is unchanged** _[verified]_
-  - `(50, 0, 100)` == 50
+  - `(value: 50, min: 0, max: 100)` == 50
 - **equal bounds give that bound** _[verified]_
-  - `(0, 0, 0)` == 0
+  - `(value: 0, min: 0, max: 0)` == 0
 - **crossed bounds are rejected** _[verified]_
-  - `(1, 1, 0)` rejects ClampError.BoundsCrossed
+  - `(value: 1, min: 1, max: 0)` rejects ClampError.BoundsCrossed
 
 ## Outcome owner evidence
 

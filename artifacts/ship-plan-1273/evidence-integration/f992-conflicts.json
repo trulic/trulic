@@ -1,0 +1,121 @@
+[
+  {
+    "file": "src/Trulic.Cli/Build/DocsOutput.cs",
+    "hunks": 1,
+    "resolution": "retain owned evidence/version/references; retain auto-merged dependency changes outside conflicts"
+  },
+  {
+    "file": "src/Trulic.Compiler/CodeGen/DocumentationJsonEmitter.cs",
+    "hunks": 7,
+    "resolution": "retain owned evidence/version/references; retain auto-merged dependency changes outside conflicts"
+  },
+  {
+    "file": "src/Trulic.Compiler/CodeGen/TransitionCoverage.cs",
+    "hunks": 2,
+    "resolution": "retain owned evidence/version/references; retain auto-merged dependency changes outside conflicts"
+  },
+  {
+    "file": "src/Trulic.Verification/Coverage/TrulicCoverage.cs",
+    "hunks": 4,
+    "resolution": "retain owned evidence/version/references; retain auto-merged dependency changes outside conflicts"
+  },
+  {
+    "file": "docs/spec/doc-artifact.schema.json",
+    "hunks": 3,
+    "resolution": "retain owned evidence/version/references; retain auto-merged dependency changes outside conflicts"
+  },
+  {
+    "file": "docs/spec/doc-artifact.CHANGELOG.md",
+    "hunks": 1,
+    "resolution": "retain owned evidence/version/references; retain auto-merged dependency changes outside conflicts"
+  },
+  {
+    "file": "src/Trulic.Cli.Tests/DocsTransitionCoverageTests.cs",
+    "hunks": 2,
+    "resolution": "retain owned evidence/version/references; retain auto-merged dependency changes outside conflicts"
+  },
+  {
+    "file": "src/Trulic.Compiler.Tests.E2E/ProseSeverityClaimTests.cs",
+    "hunks": 1,
+    "resolution": "retain owned evidence/version/references; retain auto-merged dependency changes outside conflicts"
+  },
+  {
+    "file": "src/Trulic.Compiler.Tests/CodeGen/DocArtifactSchemaTests.cs",
+    "hunks": 1,
+    "resolution": "retain owned evidence/version/references; retain auto-merged dependency changes outside conflicts"
+  },
+  {
+    "file": "src/Trulic.Compiler.Tests/CodeGen/DocumentationJsonEmitterTests.cs",
+    "hunks": 2,
+    "resolution": "retain owned evidence/version/references; retain auto-merged dependency changes outside conflicts"
+  },
+  {
+    "file": "src/Trulic.Compiler.Tests/CodeGen/EnumDocumentationTests.cs",
+    "hunks": 1,
+    "resolution": "retain owned evidence/version/references; retain auto-merged dependency changes outside conflicts"
+  },
+  {
+    "file": "src/Trulic.Compiler.Tests/CodeGen/TransitionCoverageDocsTests.cs",
+    "hunks": 2,
+    "resolution": "retain owned evidence/version/references; retain auto-merged dependency changes outside conflicts"
+  },
+  {
+    "file": "src/Trulic.Compiler/CodeGen/DocumentationMarkdownEmitter.cs",
+    "hunks": 4,
+    "resolution": "combine binder rowSlotOf/allModules with evidence/reference arguments"
+  },
+  {
+    "file": "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic",
+    "hunks": 2,
+    "resolution": "incoming named labels with approved NumericKind values, closed signatures retained"
+  },
+  {
+    "file": "docs/testing/unfalsifiable-surface-taxonomy.md",
+    "hunks": 2,
+    "resolution": "retain incoming acquisition cancellation and malformed-path probe evidence"
+  },
+  {
+    "file": "docs/generated/Commerce.Orders.md",
+    "resolution": "temporary owned measurement/golden; must fully regenerate from merged sources before commit"
+  },
+  {
+    "file": "docs/generated/Examples.Core.md",
+    "resolution": "temporary owned measurement/golden; must fully regenerate from merged sources before commit"
+  },
+  {
+    "file": "docs/generated/Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md",
+    "resolution": "temporary owned measurement/golden; must fully regenerate from merged sources before commit"
+  },
+  {
+    "file": "docs/generated/docs.json",
+    "resolution": "temporary owned measurement/golden; must fully regenerate from merged sources before commit"
+  },
+  {
+    "file": "docs/generated/index.html",
+    "resolution": "temporary owned measurement/golden; must fully regenerate from merged sources before commit"
+  },
+  {
+    "file": "mutation-baseline.json",
+    "resolution": "temporary owned measurement/golden; must fully regenerate from merged sources before commit"
+  },
+  {
+    "file": "src/Trulic.Compiler.Tests.E2E/probes/probes-index.txt",
+    "resolution": "derive ordinal complete probe-directory inventory, preserving both populations"
+  },
+  {
+    "file": "src/Trulic.Compiler.Tests/CodeGen/Fixtures/degenerate.doc.json",
+    "resolution": "temporary owned measurement/golden; must fully regenerate from merged sources before commit"
+  },
+  {
+    "file": "src/Trulic.Compiler.Tests/CodeGen/Fixtures/full-coverage.doc.json",
+    "resolution": "temporary owned measurement/golden; must fully regenerate from merged sources before commit"
+  },
+  {
+    "file": "src/Trulic.Compiler.Tests/CodeGen/Fixtures/private.doc.json",
+    "resolution": "temporary owned measurement/golden; must fully regenerate from merged sources before commit"
+  },
+  {
+    "file": "vscode-extension/test/__snapshots__/corpus/Orders.trulic.txt",
+    "resolution": "reviewed dependency Orders named-input grammar snapshot; validate extension"
+  }
+]

@@ -330,7 +330,7 @@ The following capabilities can be declared:
 | `CauseId`  | `Uuid`      | `Guid`           | Deterministic causality root for ID derivation (Request/Event/Correlation ID) |
 | `Collation` | `Collation` | `Trulic.Runtime.Collation` | Host-supplied linguistic text order |
 
-The Trulic type is what a verify row's capability input is checked and coerced as; the host type is the parameter the generated code declares, and is that Trulic type's own mapping. A `using [...]` clause names the capability exactly as declared, while a verify row's **label** is matched case-insensitively (`moment:`, `Moment:`) and reaches the host under the declared name either way. A row may also supply a capability **positionally**: inputs past the declared parameters pair with the capability list in declaration order, and answer to the same declared type as the labelled form — so `("u", "2026-01-20T12:00:00")` on a `using [Moment]` function is refused by `TRULIC2105` exactly as `("u", moment: "2026-01-20T12:00:00")` is.
+The Trulic type is what a verify row's capability input is checked and coerced as; the host type is the parameter the generated code declares, and is that Trulic type's own mapping. A `using [...]` clause and a verify-row capability label use the exact declared spelling (`Moment:`, not `moment:`). A row may also supply a capability **positionally**: inputs past the declared parameters pair with the capability list in declaration order, and answer to the same declared type as the labelled form — so `("u", "2026-01-20T12:00:00")` on a `using [Moment]` function is refused by `TRULIC2105` exactly as `("u", Moment: "2026-01-20T12:00:00")` is.
 
 Capabilities are:
 
@@ -355,7 +355,7 @@ contextual Process(label: String): Instant
     ("standard") == "2026-01-01T00:00:00Z"
 
     // By label.
-    ("standard", moment: "2025-01-01T00:00:00Z") == "2025-01-01T00:00:00Z"
+    ("standard", Moment: "2025-01-01T00:00:00Z") == "2025-01-01T00:00:00Z"
 
     // Positionally, past the declared parameters, in `using` order.
     ("standard", "2025-01-01T00:00:00Z") == "2025-01-01T00:00:00Z"
@@ -5960,11 +5960,11 @@ union Slot {
 contextual Timeliness(slot: Slot): String
     using [Moment]
     verify "the bound capability decides the arm" {
-        (Slot.Confirmed(Instant("2026-01-02T00:00:00Z")), moment: "2026-01-01T00:00:00Z") == "late"
-        (Slot.Confirmed(Instant("2025-12-31T00:00:00Z")), moment: "2026-01-01T00:00:00Z") == "ontime"
+        (Slot.Confirmed(Instant("2026-01-02T00:00:00Z")), Moment: "2026-01-01T00:00:00Z") == "late"
+        (Slot.Confirmed(Instant("2025-12-31T00:00:00Z")), Moment: "2026-01-01T00:00:00Z") == "ontime"
     }
     verify "a slot with no instant never reaches the guard" {
-        (Slot.Pending, moment: "2026-01-01T00:00:00Z") == "ontime"
+        (Slot.Pending, Moment: "2026-01-01T00:00:00Z") == "ontime"
     }
 {
     let now = Moment;                              // bind once, in the body
@@ -6967,6 +6967,36 @@ pure Transfer(
 }
 ```
 
+Function rows can label declared parameters. Parameter labels use the exact
+lowercase declaration name; capability labels use the exact PascalCase
+capability name. Positional inputs form a prefix, and labelled inputs follow.
+Together they must supply each parameter exactly once. A missing, duplicate,
+unknown, or misplaced input is an error. A positional input past the declared
+parameters and capability tail is `TRULIC2183`.
+
+```trulic
+pure Margin(revenue: Decimal, cost: Decimal, count: Integer): Decimal
+  verify "labelled" {
+    (cost: 600.0, revenue: 1000.0, count: 3) == 400.0
+  }
+{
+  return revenue - cost;
+}
+```
+
+`TRULIC6006` advises labels when two positional inputs have the same exact
+declared type, even when other parameters separate them. A bare input that
+echoes its parameter name does not trigger the advisory. The rule applies to
+function `verify` and `verify … forall` rows. Transition and alias rows keep
+their existing forms. `trulic compile fix` labels the first ambiguous input
+and the positional suffix.
+
+Labels make a row's binding visible. They complement
+[argument-transposition mutation](#612-mutation-analysis), which checks whether
+the verification surface detects swapped same-typed inputs, and
+[attached examples](#8-attached-examples), which give constructed inputs stable
+domain names. Neither replaces explicit labels at the call-shaped row.
+
 ### 6.1.1 Comparison Expectations
 
 Verify inputs and expected values do not bind the enclosing function's parameters.
@@ -7285,7 +7315,7 @@ contextual ProcessOrder(order: Order): Receipt
     (Order.Standard) == Receipt { ProcessedAt: "2026-01-01T00:00:00Z" }
 
     // Labelled - overrides that capability for this row
-    (Order.Standard, moment: "2024-01-01T12:00:00Z") == Receipt { ProcessedAt: "2024-01-01T12:00:00Z" }
+    (Order.Standard, Moment: "2024-01-01T12:00:00Z") == Receipt { ProcessedAt: "2024-01-01T12:00:00Z" }
   }
 {
   // ...

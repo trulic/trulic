@@ -167,10 +167,6 @@ public partial class ValueSlotTypingE2ETests
     {
         ["FieldDecl.Default"] = "no parser production fills a field default and no emitter lowers one; "
             + "WalkStructureMembers checks it so the position is typed on the day the parser produces it",
-        ["VerifyBlock.Assertions"] = "a row of facts over a union with type cases (#744 with #1241, D8): the "
-            + "analysis targets its sequence at a list of the group's union, so a type case's value stands in "
-            + "it as itself; the manifest writes the sequence at that list type in its own row walk, not "
-            + "through EmitCoerced. Every other row's typed values are VerifyAssertion.Inputs",
     };
 
     /// <summary>The positions the emitter types and the analysis does not, each with why.</summary>

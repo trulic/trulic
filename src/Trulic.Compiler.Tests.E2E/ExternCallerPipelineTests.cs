@@ -27,7 +27,7 @@ public class ExternCallerPipelineTests
         contextual Ready(n: Integer): Boolean
           using [Moment]
           verify "ready" {
-            (1, moment: "2026-01-01T00:00:00Z") == true
+            (1, Moment: "2026-01-01T00:00:00Z") == true
           }
         {
           return n > 0;

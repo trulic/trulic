@@ -275,19 +275,20 @@ public partial class CodegenPathParityTests
     [Fact]
     public void Generator_Applies_Config_Severity_Overrides_To_Reported_Diagnostics()
     {
-        // A top-of-function `if (cond) { reject E; }` guard yields an overridable
-        // TRULIC6xxx suggestion. trulic.json can escalate or suppress it, and the
+        // Two same-typed positional row inputs yield TRULIC6006. trulic.json
+        // can change or suppress it, and the
         // generator must surface the same severity the CLI renders via
         // ApplyOverrides (#234).
         const string src =
-            "module Demo.Guard\n\nerror E {\n  Bad\n}\n\n" +
-            "pure F(x: Integer): Integer\n  rejects E\n  verify \"ok\" {\n    (1) == 1\n  }\n" +
-            "  verify \"bad\" {\n    (0) rejects E.Bad\n  }\n{\n  if (x == 0) {\n    reject E.Bad;\n  }\n  return x;\n}\n";
+            "module Demo.RowLabels\n\n" +
+            "pure Add(left: Integer, right: Integer): Integer\n" +
+            "  verify \"row\" {\n    (1, 2) == 3\n  }\n" +
+            "{\n  return left + right;\n}\n";
         var input = new[] { (Path: "/g/Guard.trulic", Source: src) };
 
         // Baseline (no config): the suggestion is reported below error severity.
         var (_, baseDiags) = RunCliEmit(input, config: null);
-        var suggestion = baseDiags.FirstOrDefault(d => d.Code.StartsWith("TRULIC6", StringComparison.Ordinal));
+        var suggestion = baseDiags.FirstOrDefault(d => d.Code == "TRULIC6006");
         Assert.NotNull(suggestion);
         Assert.NotEqual(CompilerSeverity.Error, suggestion!.Severity);
 
@@ -297,6 +298,10 @@ public partial class CodegenPathParityTests
         var (sgUpSources, sgUpDiags) = RunGenerator(input, (Path: "/g/trulic.json", Source: escalate));
         Assert.Contains(sgUpDiags, d => d.Id == suggestion.Code && d.Severity == RoslynSeverity.Error);
         Assert.NotEmpty(sgUpSources); // an escalated suggestion doesn't stop codegen
+
+        var inform = $"{{ \"diagnostics\": {{ \"{suggestion.Code}\": \"info\" }} }}";
+        var (_, sgInfoDiags) = RunGenerator(input, (Path: "/g/trulic.json", Source: inform));
+        Assert.Contains(sgInfoDiags, d => d.Id == suggestion.Code && d.Severity == RoslynSeverity.Info);
 
         // Suppressed: the generator drops it entirely.
         var suppress = $"{{ \"diagnostics\": {{ \"{suggestion.Code}\": \"none\" }} }}";

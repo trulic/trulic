@@ -1,2 +1,2 @@
-status: clean
-issue: #839
+status: rejected TRULIC2178
+issue: #1305

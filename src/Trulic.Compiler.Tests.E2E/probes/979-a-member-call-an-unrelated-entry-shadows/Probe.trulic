@@ -39,7 +39,7 @@ shape Settings {
 }
 
 contextual Read(s: Settings): Boolean using [Moment]
-  verify "reads" { (Settings.One, moment: "2026-01-01T00:00:00Z") == true }
+  verify "reads" { (Settings.One, Moment: "2026-01-01T00:00:00Z") == true }
 {
   return s.N > 0;
 }

@@ -168,16 +168,26 @@ public static class CallerRows
     /// redacting parameter of the caller, and each value written at a tagged
     /// field (review N20), read as the placeholder, as the caller's own page
     /// shows it.</summary>
-    private static string? RowText(IReadOnlyList<ModuleDecl> modules, VerificationResult row, CallSiteSecrets secrets)
+    private static string? RowText(
+        IReadOnlyList<ModuleDecl> modules, VerificationResult row, CallSiteSecrets secrets)
     {
         if (Locate(modules, row) is not { } at) return null;
-        var secret = at.Function ? secrets.Declared(FunctionOf(modules, row.TargetFunction)) : [];
+        var function = FunctionOf(modules, row.TargetFunction);
+        var owner = function is null
+            ? null
+            : modules.FirstOrDefault(module => module.Declarations.Contains(function));
+        var typed = owner is null ? null : ModuleAnalysis.Build(owner, modules).Typed;
+        var secret = at.Function ? secrets.Declared(function, at.Row, typed) : [];
         var assertion = secret.Count == 0
             ? at.Row
             : at.Row with
             {
                 Inputs = [.. at.Row.Inputs.Select((input, i) =>
-                    secret.Contains(i) ? new IdentifierExpr(DocRedaction.Placeholder, input.Location) : input)],
+                    secret.Contains(i)
+                        ? input is FieldAssignment named
+                            ? named with { Value = new IdentifierExpr(DocRedaction.Placeholder, named.Value.Location) }
+                            : new IdentifierExpr(DocRedaction.Placeholder, input.Location)
+                        : input)],
             };
         return Formatter.FormatVerifyRow(secrets.TaggedFields.Redact(assertion), at.Function);
     }

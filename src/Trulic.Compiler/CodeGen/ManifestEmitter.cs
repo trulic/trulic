@@ -1480,30 +1480,20 @@ public static class ManifestEmitter
     {
         var args = new List<string>();
         var capabilityArgs = new List<(string Name, string Value)>();
-        var providedCapabilities = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var paramIndex = 0;
+        var providedCapabilities = new HashSet<string>(StringComparer.Ordinal);
         var ownedCapabilityIndex = 0;
-        foreach (var input in assertion.Inputs)
+        var slots = _aliases?.Typed.WrittenRowSlotsOf(assertion) ?? [];
+        foreach (var slot in slots)
         {
-            switch (input)
+            switch (slot.Kind)
             {
-                case FieldAssignment fa:
-                    // Capability input like Moment: "2026-01-20T12:00:00Z"
-                    capabilityArgs.Add((fa.Path[0], CoerceOwnedCapabilityValue(
-                        sb, fa.Value, CapabilityTypeRef(fa.Path[0]), ref ownedCapabilityIndex)));
-                    providedCapabilities.Add(fa.Path[0]);
+                case RowSlotKind.Capability:
+                    capabilityArgs.Add((slot.Name, CoerceOwnedCapabilityValue(
+                        sb, slot.Input, slot.Declared, ref ownedCapabilityIndex)));
+                    providedCapabilities.Add(slot.Name);
                     break;
-                default:
-                    var slot = RowSlotOf(input) ?? Analysis.Binding.Typer.PositionalRowSlot(func, paramIndex);
-                    paramIndex++;
-                    args.Add(slot is { Kind: RowSlotKind.Capability }
-                        ? CoerceOwnedCapabilityValue(sb, input, slot.Value.Type, ref ownedCapabilityIndex)
-                        : CoerceValue(input, slot?.Type));
-                    // A positional past the declared params consumes a
-                    // capability — track it so it is not double-forwarded
-                    // from ctx.
-                    if (slot is { Kind: RowSlotKind.Capability } capability)
-                        providedCapabilities.Add(capability.Name);
+                case RowSlotKind.Parameter:
+                    args.Add(CoerceValue(slot.Input, slot.Declared));
                     break;
             }
         }

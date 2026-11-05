@@ -587,15 +587,12 @@ public class CodeGenCompilationTests
             """);
     }
 
-    // #495: the same-line with-update must be visible to ContractValidator so the
-    // TRULIC3001 happy-path obligation fires (the transition has with-update logic
-    // but no verify). An update folded into the target as a WithExpr leaves
-    // `WithUpdates` empty, and a line break silently disables the enforcement
-    // gate.
-    [Fact]
-    public void TransitionArrow_SameLineWith_TriggersHappyPathObligation()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TransitionArrow_WithUpdate_RecordsItsObligedOutcome(bool nextLine)
     {
-        var module = TrulicParser.Parse("""
+        var source = """
             module Test.WithTransition
 
             union OrderStatus {
@@ -612,10 +609,32 @@ public class CodeGenCompilationTests
                 }
               }
             }
-            """);
-        var diagnostics = Analysis.SemanticAnalyzer.Analyze([module]).Diagnostics;
-        Assert.Contains(diagnostics, d =>
-            d.Code == Diagnostics.DiagnosticCodes.MissingHappyPathVerification);
+            """;
+        if (nextLine) source = source.Replace("Submitted with", "Submitted\n              with", StringComparison.Ordinal);
+        var module = TrulicParser.Parse(source);
+        Assert.Empty(Analysis.SemanticAnalyzer.Analyze([module]).Diagnostics);
+        var arrow = module.Declarations.OfType<Ast.ShapeDecl>().Single().Transitions!.Entries.Single().Arrows.Single();
+        Assert.Equal("Submitted", Assert.IsType<Ast.IdentifierExpr>(arrow.TargetVariant).Name);
+        Assert.Equal(new[] { "UpdatedAt" }, Assert.Single(arrow.WithUpdates).Path);
+
+        var directory = Directory.CreateTempSubdirectory("trulic-with-outcome-");
+        try
+        {
+            var path = Path.Combine(directory.FullName, "Module.trulic");
+            File.WriteAllText(path, source);
+            var run = global::Trulic.Verification.VerifyRunner.RunFiles([path]);
+            var owner = Assert.Single(global::Trulic.Verification.Coverage.TrulicCoverage.Compute(run),
+                owner => owner.Target == "Test.WithTransition.Order.Submit");
+            var outcome = Assert.Single(owner.Outcomes);
+            Assert.Equal((BranchSiteKind.Arrow, 0, arrow.Location.Line, arrow.Location.Column),
+                (outcome.Key.Kind, outcome.Key.OutcomeId, outcome.Key.Line, outcome.Key.Column));
+            Assert.Equal(global::Trulic.Verification.Coverage.CoverageEvidence.None, outcome.Evidence);
+            Assert.Equal(new[] { outcome.Key }, owner.UnmetObligations().Select(o => o.Key));
+            Assert.Equal(new[] { "TRULIC3005: Test.WithTransition.Order.Submit: Arrow outcome 0 is reached by no verify row. "
+                + "The verifier could not name inputs a row can write that reach it, so no row is suggested" },
+                run.Diagnostics.Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error).Select(d => d.Code + ": " + d.Message));
+        }
+        finally { directory.Delete(recursive: true); }
     }
 
     [Fact]

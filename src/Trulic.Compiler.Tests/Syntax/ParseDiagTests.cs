@@ -83,7 +83,7 @@ public class ParseDiagTests
               rejects OrderError
               using [Moment]
               verify "emits event" {
-                ("draft", moment: "2026-01-20T12:00:00Z")
+                ("draft", Moment: "2026-01-20T12:00:00Z")
                   == "submitted"
                   emits [OrderEvent.OrderSubmitted { OrderId: "aaa" }]
               }
@@ -187,7 +187,7 @@ public class ParseDiagTests
             contextual Audit(userId: String): String
               using [Moment, CauseId]
               verify "Audit stamp" {
-                ("user-1", moment: "2026-02-01T10:00:00Z", causeId: "10000000-0000-0000-0000-000000000001")
+                ("user-1", Moment: "2026-02-01T10:00:00Z", CauseId: "10000000-0000-0000-0000-000000000001")
                   == "user-1"
               }
             {
@@ -782,7 +782,7 @@ public class ParseDiagTests
             contextual CreateAuditStamp(userId: String): String
               using [Moment, CauseId]
               verify "Audit stamp" {
-                ("user-1", moment: "2026-02-01T10:00:00Z", causeId: "10000000-0000-0000-0000-000000000001")
+                ("user-1", Moment: "2026-02-01T10:00:00Z", CauseId: "10000000-0000-0000-0000-000000000001")
                   == "user-1"
               }
             {
@@ -934,7 +934,7 @@ public class ParseDiagTests
             contextual Fn(id: String): String
               using [Moment]
               verify "emits event" {
-                ("x", moment: "2026-01-01T00:00:00Z")
+                ("x", Moment: "2026-01-01T00:00:00Z")
                   == "done"
                   emits [Evt.Happened { Id: "x" }]
               }

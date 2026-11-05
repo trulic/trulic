@@ -67,6 +67,35 @@ public class ConfigSeverityOverrideWireTests
             Published("""{ "diagnostics": { "TRULIC3001": "warning" } }"""));
     }
 
+    [Theory]
+    [InlineData("info", LspSeverity.Information)]
+    [InlineData("error", LspSeverity.Error)]
+    public void RowLabelAdvisory_IsPublishedAtTheConfiguredSeverity(
+        string configured, LspSeverity expected)
+    {
+        Assert.Equal(expected, PublishedRowLabel(configured).Single().Item2);
+    }
+
+    [Fact]
+    public void SilencedRowLabelAdvisory_IsNotPublished()
+    {
+        Assert.Empty(PublishedRowLabel("none"));
+    }
+
+    private static List<(string, LspSeverity, int)> PublishedRowLabel(string severity)
+    {
+        const string source = """
+            module Audit.RowLabels
+
+            pure Sum(left: Integer, right: Integer): Integer
+              verify "row" { (1, 2) == 3 }
+            {
+              return left + right;
+            }
+            """;
+        return Published($$"""{ "diagnostics": { "TRULIC6006": "{{severity}}" } }""", source);
+    }
+
     /// <summary>The published set of <see cref="Source"/>, as (code,
     /// severity, line), with <paramref name="config"/> as its project's
     /// <c>trulic.json</c>, loaded by the loader the CLI uses.</summary>

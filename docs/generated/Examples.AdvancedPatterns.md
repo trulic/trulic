@@ -127,7 +127,7 @@ Name: "Widget"
 **Verified behaviors:**
 
 - **Audit stamp** _[verified]_
-  - `("user-1", moment: "2026-02-01T10:00:00Z", causeId: "10000000-0000-0000-0000-000000000001")` == "user-1"
+  - `("user-1", Moment: "2026-02-01T10:00:00Z", CauseId: "10000000-0000-0000-0000-000000000001")` == "user-1"
 
 ### `pure FirstPage(products: List<Product>): Page<Product>`
 

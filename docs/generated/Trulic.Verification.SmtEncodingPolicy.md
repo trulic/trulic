@@ -85,6 +85,7 @@ that kind rather than that the census cannot see it.
 - **`UnencodedListMember`** — A member only a `List` carries. Closing it means a sequence carrying its real element type, so the member has terms to work over.
 - **`UnencodedMapMember`** — A member only a `Map` carries. Closing it means a finite-set or map sort with membership, so a key question has an answer.
 - **`UnencodedCollectionMember`** — A member more than one collection kind carries, so the receiver is not named. Closing it means whichever sort the receiver turns out to be; the census reports the ambiguity rather than guessing.
+- **`UnencodedCapabilityInput`** — A verify row supplies a capability value that the proof tier does not encode. The tier refuses the whole row instead of dropping that value.
 - **`UnencodableTableColumn`** — A decision-table column whose declared type reaches no encodable sort — a union, an enum, a date. A datatype sort for the column closes it.
 - **`StringRefinementBeyondEquality`** — A `String` column carries a refinement the string-hybrid solver cannot state. It states equality and membership over string literals, and `.Length` against an integer literal; what remains is format (`matches`), prefix and suffix tests, ordering between strings, a comparison against a non-literal, and any relation between two string columns. The string theory closes those.
 - **`NonExactDecimalDivision`** — `/` whose operands are not statically exact. Under the Decimal-as-Real encoding the solver would accept a model the runtime rounds or rejects, so the tier declines (#268).
@@ -280,9 +281,9 @@ unbounded domain must not promise defect-freedom the runtime does not give
 (ADR-0009). Widening the encoder for one of those four would make the
 answer wrong rather than better.
 
-**Evidence:** 14 outcomes · 14 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 14
+**Evidence:** 15 outcomes · 15 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 15
 
-**Mutation:** 14 variants · 14 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 15 variants · 15 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -296,6 +297,7 @@ answer wrong rather than better.
   - `RefusalCause.UnencodedListMember` == RefusalOwnership.EncoderOwned
   - `RefusalCause.UnencodedMapMember` == RefusalOwnership.EncoderOwned
   - `RefusalCause.UnencodedCollectionMember` == RefusalOwnership.EncoderOwned
+  - `RefusalCause.UnencodedCapabilityInput` == RefusalOwnership.EncoderOwned
   - `RefusalCause.UnencodableTableColumn` == RefusalOwnership.EncoderOwned
   - `RefusalCause.StringRefinementBeyondEquality` == RefusalOwnership.EncoderOwned
 - **The language intends an answer a wider encoder would make wrong** _[verified]_
@@ -306,13 +308,13 @@ answer wrong rather than better.
 
 ## Module evidence
 
-**Evidence:** 50 outcomes · 50 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 50
+**Evidence:** 51 outcomes · 51 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 51
 
-**Mutation:** 43 variants · 43 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 44 variants · 44 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 ## Trust
 
-**Totals:** 50 outcomes · 50 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 50; mutation: 43 variants · 43 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Totals:** 51 outcomes · 51 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 51; mutation: 44 variants · 44 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 

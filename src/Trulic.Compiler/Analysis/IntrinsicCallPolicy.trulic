@@ -621,34 +621,34 @@ union ArgumentLookup {
 /// kind does not carry, or one whose argument is a callback, is Unknown.
 pure ArgumentsOf(kind: String, member: String): ArgumentLookup
   verify "every argument-taking member of every kind" {
-    ("String", "contains") == ArgumentLookup.Found([ArgumentContract.Exact("String")])
-    ("String", "startsWith") == ArgumentLookup.Found([ArgumentContract.Exact("String")])
-    ("String", "endsWith") == ArgumentLookup.Found([ArgumentContract.Exact("String")])
-    ("String", "slice") == ArgumentLookup.Found([ArgumentContract.Exact("Integer"), ArgumentContract.Exact("Integer")])
-    ("String", "split") == ArgumentLookup.Found([ArgumentContract.Exact("String")])
-    ("String", "take") == ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
-    ("String", "drop") == ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
-    ("String", "toLower") == ArgumentLookup.Found([ArgumentContract.Exact("Locale")])
-    ("String", "toUpper") == ArgumentLookup.Found([ArgumentContract.Exact("Locale")])
-    ("List", "add") == ArgumentLookup.Found([ArgumentContract.Element])
-    ("List", "contains") == ArgumentLookup.Found([ArgumentContract.Element])
-    ("List", "get") == ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
-    ("List", "set") == ArgumentLookup.Found([ArgumentContract.Exact("Integer"), ArgumentContract.Element])
-    ("List", "take") == ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
-    ("List", "drop") == ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
-    ("Map", "containsKey") == ArgumentLookup.Found([ArgumentContract.MapKey])
-    ("Map", "get") == ArgumentLookup.Found([ArgumentContract.MapKey])
-    ("Map", "set") == ArgumentLookup.Found([ArgumentContract.MapKey, ArgumentContract.MapValue])
-    ("Map", "remove") == ArgumentLookup.Found([ArgumentContract.MapKey])
-    ("Map", "take") == ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
-    ("Map", "drop") == ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
-    ("Instant", "add") == ArgumentLookup.Found([ArgumentContract.Exact("Duration")])
-    ("LocalDateTime", "add") == ArgumentLookup.Found([ArgumentContract.Exact("Duration")])
-    ("Time", "add") == ArgumentLookup.Found([ArgumentContract.Exact("Duration")])
-    ("Duration", "add") == ArgumentLookup.Found([ArgumentContract.Exact("Duration")])
-    ("Map", "contains") == ArgumentLookup.Unknown
-    ("List", "map") == ArgumentLookup.Unknown
-    ("Bytes", "take") == ArgumentLookup.Unknown
+    (kind: "String", member: "contains") == ArgumentLookup.Found([ArgumentContract.Exact("String")])
+    (kind: "String", member: "startsWith") == ArgumentLookup.Found([ArgumentContract.Exact("String")])
+    (kind: "String", member: "endsWith") == ArgumentLookup.Found([ArgumentContract.Exact("String")])
+    (kind: "String", member: "slice") == ArgumentLookup.Found([ArgumentContract.Exact("Integer"), ArgumentContract.Exact("Integer")])
+    (kind: "String", member: "split") == ArgumentLookup.Found([ArgumentContract.Exact("String")])
+    (kind: "String", member: "take") == ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
+    (kind: "String", member: "drop") == ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
+    (kind: "String", member: "toLower") == ArgumentLookup.Found([ArgumentContract.Exact("Locale")])
+    (kind: "String", member: "toUpper") == ArgumentLookup.Found([ArgumentContract.Exact("Locale")])
+    (kind: "List", member: "add") == ArgumentLookup.Found([ArgumentContract.Element])
+    (kind: "List", member: "contains") == ArgumentLookup.Found([ArgumentContract.Element])
+    (kind: "List", member: "get") == ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
+    (kind: "List", member: "set") == ArgumentLookup.Found([ArgumentContract.Exact("Integer"), ArgumentContract.Element])
+    (kind: "List", member: "take") == ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
+    (kind: "List", member: "drop") == ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
+    (kind: "Map", member: "containsKey") == ArgumentLookup.Found([ArgumentContract.MapKey])
+    (kind: "Map", member: "get") == ArgumentLookup.Found([ArgumentContract.MapKey])
+    (kind: "Map", member: "set") == ArgumentLookup.Found([ArgumentContract.MapKey, ArgumentContract.MapValue])
+    (kind: "Map", member: "remove") == ArgumentLookup.Found([ArgumentContract.MapKey])
+    (kind: "Map", member: "take") == ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
+    (kind: "Map", member: "drop") == ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
+    (kind: "Instant", member: "add") == ArgumentLookup.Found([ArgumentContract.Exact("Duration")])
+    (kind: "LocalDateTime", member: "add") == ArgumentLookup.Found([ArgumentContract.Exact("Duration")])
+    (kind: "Time", member: "add") == ArgumentLookup.Found([ArgumentContract.Exact("Duration")])
+    (kind: "Duration", member: "add") == ArgumentLookup.Found([ArgumentContract.Exact("Duration")])
+    (kind: "Map", member: "contains") == ArgumentLookup.Unknown
+    (kind: "List", member: "map") == ArgumentLookup.Unknown
+    (kind: "Bytes", member: "take") == ArgumentLookup.Unknown
   }
 {
   return table (kind, member) {
@@ -691,19 +691,19 @@ union ResultLookup {
 /// collection operation states one. A member a kind does not carry is Unknown.
 pure ResultOf(kind: String, member: String): ResultLookup
   verify "every result the keyed rows state" {
-    ("String", "contains") == ResultLookup.Found(ResultContract.Exact("Boolean"))
-    ("String", "toLower") == ResultLookup.Found(ResultContract.Exact("String"))
-    ("String", "toUpper") == ResultLookup.Found(ResultContract.Exact("String"))
-    ("List", "contains") == ResultLookup.Found(ResultContract.Exact("Boolean"))
-    ("List", "get") == ResultLookup.Found(ResultContract.OptionOfElement)
-    ("Map", "containsKey") == ResultLookup.Found(ResultContract.Exact("Boolean"))
-    ("Map", "get") == ResultLookup.Found(ResultContract.OptionOfMapValue)
-    ("Instant", "add") == ResultLookup.Found(ResultContract.Exact("Instant"))
-    ("LocalDateTime", "add") == ResultLookup.Found(ResultContract.Exact("LocalDateTime"))
-    ("Time", "add") == ResultLookup.Found(ResultContract.Exact("Time"))
-    ("Duration", "add") == ResultLookup.Found(ResultContract.Exact("Duration"))
-    ("Map", "contains") == ResultLookup.Unknown
-    ("String", "get") == ResultLookup.Unknown
+    (kind: "String", member: "contains") == ResultLookup.Found(ResultContract.Exact("Boolean"))
+    (kind: "String", member: "toLower") == ResultLookup.Found(ResultContract.Exact("String"))
+    (kind: "String", member: "toUpper") == ResultLookup.Found(ResultContract.Exact("String"))
+    (kind: "List", member: "contains") == ResultLookup.Found(ResultContract.Exact("Boolean"))
+    (kind: "List", member: "get") == ResultLookup.Found(ResultContract.OptionOfElement)
+    (kind: "Map", member: "containsKey") == ResultLookup.Found(ResultContract.Exact("Boolean"))
+    (kind: "Map", member: "get") == ResultLookup.Found(ResultContract.OptionOfMapValue)
+    (kind: "Instant", member: "add") == ResultLookup.Found(ResultContract.Exact("Instant"))
+    (kind: "LocalDateTime", member: "add") == ResultLookup.Found(ResultContract.Exact("LocalDateTime"))
+    (kind: "Time", member: "add") == ResultLookup.Found(ResultContract.Exact("Time"))
+    (kind: "Duration", member: "add") == ResultLookup.Found(ResultContract.Exact("Duration"))
+    (kind: "Map", member: "contains") == ResultLookup.Unknown
+    (kind: "String", member: "get") == ResultLookup.Unknown
   }
 {
   return table (kind, member) {

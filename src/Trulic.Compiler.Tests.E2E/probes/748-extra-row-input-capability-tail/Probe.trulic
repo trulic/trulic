@@ -1,0 +1,12 @@
+module Probe.ExtraRowInput.CapabilityTail
+
+contextual At(n: Integer): Instant using [Moment]
+  verify "concrete" {
+    (1, "2026-01-01T00:00:00Z") == "2026-01-01T00:00:00Z"
+  }
+  verify "extra universal input" forall (n: Integer) {
+    (n, "2026-01-01T00:00:00Z", 999) == "2026-01-01T00:00:00Z"
+  }
+{
+  return Moment;
+}

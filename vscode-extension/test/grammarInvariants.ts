@@ -55,9 +55,10 @@ export function genericOverValue(token: Token): boolean {
   );
 }
 
-/** A built-in type name that the union-variant rule claimed. */
+/** A built-in type use that the union-variant rule claimed. */
 export function builtInAsVariant(token: Token, builtIns: ReadonlySet<string>): boolean {
   return (
     paintedScope(token) === "variable.other.variant.trulic" && builtIns.has(token.text.trim())
+    && !token.scopes.includes("meta.declaration.variant.trulic")
   );
 }

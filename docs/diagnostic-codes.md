@@ -199,6 +199,12 @@
 | TRULIC2175 | MemberSpelling |
 | TRULIC2176 | PrivateDeclarationImported |
 | TRULIC2177 | InconsistentVisibility |
+| TRULIC2178 | CapabilityLabelCaseMismatch |
+| TRULIC2179 | PositionalRowInputAfterLabel |
+| TRULIC2180 | MissingRowParameter |
+| TRULIC2181 | DuplicateRowInput |
+| TRULIC2182 | UnknownRowLabel |
+| TRULIC2183 | ExtraPositionalRowInput |
 
 ## 3xxx — Verification & contracts (obligations, `verify … forall`, extern purity)
 
@@ -271,6 +277,7 @@
 | TRULIC6003 | CompoundIfRejectShouldBePrecondition |
 | TRULIC6004 | IfRejectChainShouldBePreconditions |
 | TRULIC6005 | FilenameDoesNotMatchModuleLeaf |
+| TRULIC6006 | SameTypedRowInputsShouldBeLabelled |
 
 ## 8xxx — Tool-internal errors
 

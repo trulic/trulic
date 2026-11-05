@@ -44,7 +44,7 @@ public class ContextualCapabilityThreadingTests
 
     private static string Prog(string calleeCaps, string callerCaps, string callerVerify, string call)
     {
-        var calleeMoment = calleeCaps.Length > 0 ? $", moment: \"{Moment}\"" : "";
+        var calleeMoment = calleeCaps.Length > 0 ? $", Moment: \"{Moment}\"" : "";
         return $$"""
             module App
 
@@ -86,7 +86,7 @@ public class ContextualCapabilityThreadingTests
         contextual Read(s: Settings): Boolean
           using [Moment]
           verify "reads" {
-            (Settings.One, moment: "2026-01-01T00:00:00Z") == true
+            (Settings.One, Moment: "2026-01-01T00:00:00Z") == true
           }
         {
           return s.N > 0;
@@ -95,7 +95,7 @@ public class ContextualCapabilityThreadingTests
         contextual Pick(s: Settings): Integer
           using [Moment]
           verify "smoke" {
-            (Settings.One, moment: "2026-01-01T00:00:00Z") == 1
+            (Settings.One, Moment: "2026-01-01T00:00:00Z") == 1
           }
         {
           return match s.Read() {
@@ -121,14 +121,14 @@ public class ContextualCapabilityThreadingTests
     {
         ["caller and callee declare the same capability"] = new(
             Prog("using [Moment]", "using [Moment]",
-                $"    (1, moment: \"{Moment}\") == 1\n    (0, moment: \"{Moment}\") == 2",
+                $"    (1, Moment: \"{Moment}\") == 1\n    (0, Moment: \"{Moment}\") == 2",
                 "Read(n)"),
             [], [], "the reported shape"),
 
         ["the caller declares more than the callee needs"] = new(
             Prog("using [Moment]", "using [Moment, CauseId]",
-                $"    (1, moment: \"{Moment}\", causeId: \"{Cause}\") == 1\n"
-                + $"    (0, moment: \"{Moment}\", causeId: \"{Cause}\") == 2",
+                $"    (1, Moment: \"{Moment}\", CauseId: \"{Cause}\") == 1\n"
+                + $"    (0, Moment: \"{Moment}\", CauseId: \"{Cause}\") == 2",
                 "Read(n)"),
             [], [], "only the callee's declared capabilities are passed, in its declared order"),
 
@@ -139,7 +139,7 @@ public class ContextualCapabilityThreadingTests
 
         ["the callee declares no capabilities (control)"] = new(
             Prog("", "using [Moment]",
-                $"    (1, moment: \"{Moment}\") == 1\n    (0, moment: \"{Moment}\") == 2",
+                $"    (1, Moment: \"{Moment}\") == 1\n    (0, Moment: \"{Moment}\") == 2",
                 "Read(n)"),
             [], [], "nothing to thread; without this the grid could pass on a rule that threads always"),
 
@@ -148,7 +148,7 @@ public class ContextualCapabilityThreadingTests
         // program is now refused before it reaches the emitter at all.
         ["the caller lacks a capability the callee needs"] = new(
             Prog("using [Moment, CauseId]", "using [Moment]",
-                $"    (1, moment: \"{Moment}\") == 1\n    (0, moment: \"{Moment}\") == 2",
+                $"    (1, Moment: \"{Moment}\") == 1\n    (0, Moment: \"{Moment}\") == 2",
                 "Read(n)"),
             ["TRULIC2119"], [], "#657 — the caller cannot supply 'CauseId'"),
 
@@ -173,13 +173,13 @@ public class ContextualCapabilityThreadingTests
         // to happen through the lowered call.
         ["the UFCS spelling, primitive receiver"] = new(
             Prog("using [Moment]", "using [Moment]",
-                $"    (1, moment: \"{Moment}\") == 1\n    (0, moment: \"{Moment}\") == 2",
+                $"    (1, Moment: \"{Moment}\") == 1\n    (0, Moment: \"{Moment}\") == 2",
                 "n.Read()"),
             [], [], "lowered to a plain static call, with the caller's capability threaded"),
 
         ["the UFCS spelling, primitive receiver, no capabilities"] = new(
             Prog("", "using [Moment]",
-                $"    (1, moment: \"{Moment}\") == 1\n    (0, moment: \"{Moment}\") == 2",
+                $"    (1, Moment: \"{Moment}\") == 1\n    (0, Moment: \"{Moment}\") == 2",
                 "n.Read()"),
             [], [], "lowered to a plain static call; nothing to thread"),
 
@@ -382,7 +382,7 @@ public class ContextualCapabilityThreadingTests
                 contextual Read(s: Settings): Boolean
                   using [Moment]
                   verify "reads" {
-                    (Settings.One, moment: "{{Moment}}") == true
+                    (Settings.One, Moment: "{{Moment}}") == true
                   }
                 {
                   return s.N > 0;
@@ -418,7 +418,7 @@ public class ContextualCapabilityThreadingTests
         contextual Read(s: Settings): Boolean
           using [Moment]
           verify "reads" {
-            (Settings.One, moment: "{{Moment}}") == true
+            (Settings.One, Moment: "{{Moment}}") == true
           }
         {
           return s.N > 0;
@@ -453,7 +453,7 @@ public class ContextualCapabilityThreadingTests
         contextual Ready(n: Integer): Boolean
           using [Moment]
           verify "ready" {
-            (1, moment: "{{Moment}}") == true
+            (1, Moment: "{{Moment}}") == true
           }
         {
           return n > 0;
@@ -479,8 +479,8 @@ public class ContextualCapabilityThreadingTests
         contextual Ready(n: Integer): Boolean
           using [Moment]
           verify "ready" {
-            (1, moment: "{{Moment}}") == true
-            (0, moment: "{{Moment}}") == false
+            (1, Moment: "{{Moment}}") == true
+            (0, Moment: "{{Moment}}") == false
           }
         {
           return n > 0;
@@ -526,7 +526,7 @@ public class ContextualCapabilityThreadingTests
     /// </summary>
     private static string PureCaller(string calleeCaps, string call)
     {
-        var calleeMoment = calleeCaps.Length > 0 ? $", moment: \"{Moment}\"" : "";
+        var calleeMoment = calleeCaps.Length > 0 ? $", Moment: \"{Moment}\"" : "";
         return $$"""
             module App
 
@@ -565,7 +565,7 @@ public class ContextualCapabilityThreadingTests
         contextual Ready(n: Integer): Boolean
           using [Moment]
           verify "ready" {
-            (1, moment: "{{Moment}}") == true
+            (1, Moment: "{{Moment}}") == true
           }
         {
           return n > 0;
@@ -591,7 +591,7 @@ public class ContextualCapabilityThreadingTests
         contextual Bump(n: Integer): Integer
           using [Moment]
           verify "bump" {
-            (1, moment: "{{Moment}}") == 2
+            (1, Moment: "{{Moment}}") == 2
           }
         {
           return n + 1;
@@ -667,7 +667,7 @@ public class ContextualCapabilityThreadingTests
         var modules = new List<ModuleDecl>
         {
             TrulicParser.Parse(Prog("using [Moment]", "using [Moment]",
-                $"    (1, moment: \"{Moment}\") == 1\n    (0, moment: \"{Moment}\") == 2",
+                $"    (1, Moment: \"{Moment}\") == 1\n    (0, Moment: \"{Moment}\") == 2",
                 "n.Read()")),
         };
         Assert.DoesNotContain(
@@ -715,7 +715,7 @@ public class ContextualCapabilityThreadingTests
 
         var remedied = PureCaller("using [Moment]", "Stamp(s)")
             .Replace("pure Caller(s: String): String", "contextual Caller(s: String): String\n  using [Moment]", StringComparison.Ordinal)
-            .Replace("    (\"p\") == \"p\"", $"    (\"p\", moment: \"{Moment}\") == \"p\"", StringComparison.Ordinal);
+            .Replace("    (\"p\") == \"p\"", $"    (\"p\", Moment: \"{Moment}\") == \"p\"", StringComparison.Ordinal);
         var modules = new List<ModuleDecl> { TrulicParser.Parse(remedied) };
 
         Assert.DoesNotContain(

@@ -67,13 +67,13 @@ public class TrustReportTests
             ("2000-01-01T00:00:00Z") == true
           }
           verify "named moment" {
-            ("2026-03-01T00:00:00Z", moment: "2026-03-01T00:00:00Z") == false
+            ("2026-03-01T00:00:00Z", Moment: "2026-03-01T00:00:00Z") == false
           }
           verify "positional moment" {
             ("2026-03-01T00:00:00Z", "2026-03-01T00:00:00Z") == false
           }
           verify "one row of two defaults" {
-            ("2026-03-01T00:00:00Z", moment: "2026-03-01T00:00:00Z") == false
+            ("2026-03-01T00:00:00Z", Moment: "2026-03-01T00:00:00Z") == false
             ("2000-01-01T00:00:00Z") == true
           }
         {
@@ -96,7 +96,7 @@ public class TrustReportTests
     {
         var modules = Modules();
 
-        var entries = TrustReport.For(modules[1], ExternTaintAnalyzer.Analyze(modules), BuildEntries);
+        var entries = TrustReport.For(modules[1], modules, ExternTaintAnalyzer.Analyze(modules), BuildEntries);
 
         Assert.Equal(
             [
@@ -119,7 +119,41 @@ public class TrustReportTests
     {
         var modules = Modules();
 
-        Assert.Empty(TrustReport.For(modules[0], ExternTaintAnalyzer.Analyze(modules), buildEntries: null));
+        Assert.Empty(TrustReport.For(modules[0], modules, ExternTaintAnalyzer.Analyze(modules), buildEntries: null));
+    }
+
+    [Fact]
+    public void ContextualDefaults_UseExactTypedCapabilitySlots_NotParameterLabelSpelling()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.ContextualDefaults
+
+            contextual At(moment: Integer): Instant using [Moment]
+              verify "positional default" {
+                (1) == "2026-01-01T00:00:00Z"
+              }
+              verify "label collision defaults" {
+                (moment: 1) == "2026-01-01T00:00:00Z"
+              }
+              verify "explicit capability" {
+                (moment: 1, Moment: "2026-01-01T00:00:00Z") == "2026-01-01T00:00:00Z"
+              }
+              verify "explicit reordered" {
+                (Moment: "2026-01-01T00:00:00Z", moment: 1) == "2026-01-01T00:00:00Z"
+              }
+            { return Moment; }
+            """);
+
+        var entries = TrustReport.For(module, [module], ExternTaintAnalyzer.Analyze([module]), buildEntries: null);
+
+        Assert.Equal(
+            [
+                new TrustEntry(TrustKind.ContextualDefault, "At", "label collision defaults",
+                    "a row observes the canonical Moment default"),
+                new TrustEntry(TrustKind.ContextualDefault, "At", "positional default",
+                    "a row observes the canonical Moment default"),
+            ],
+            entries);
     }
 
     [Fact]
