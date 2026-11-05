@@ -2,15 +2,15 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://trulic.dev/spec/doc-artifact.schema.json",
   "title": "Trulic Documentation Artifact",
-  "description": "Schema for the JSON artifact emitted by `trulic compile`. Frozen at version 0.30; downstream tools can rely on the shape described here. Any change MUST bump the top-level `version` field and add an entry to the accompanying CHANGELOG.",
+  "description": "Schema for the JSON artifact emitted by `trulic compile`. Frozen at version 0.31; downstream tools can rely on the shape described here. Any change MUST bump the top-level `version` field and add an entry to the accompanying CHANGELOG.",
   "type": "object",
   "required": ["version", "modules", "referenceIndex", "requirements", "tagGovernance"],
   "additionalProperties": false,
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.30",
-      "description": "Artifact schema version. Pinned to `0.30` so this schema refuses to validate future shapes that haven't been reflected here yet."
+      "const": "0.31",
+      "description": "Artifact schema version. Pinned to `0.31` so this schema refuses to validate future shapes that haven't been reflected here yet."
     },
     "modules": {
       "type": "array",
@@ -35,10 +35,25 @@
   "$defs": {
     "module": {
       "type": "object",
-      "required": ["name", "imports", "tags", "types", "traits", "unions", "enums", "errors", "shapes", "entities", "functions", "trust"],
+      "required": ["outcomeOwners", "name", "imports", "tags", "types", "traits", "unions", "enums", "errors", "shapes", "entities", "functions", "trust"],
       "additionalProperties": false,
       "properties": {
         "name": { "type": "string", "description": "The module's identity: its fully-qualified dotted name (e.g. `Examples.Core`). Under folder-derived names (`module_names`, ADR-0014) this is the derived FQN." },
+        "outcomeOwners": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["target", "kind", "cc"],
+            "properties": {
+              "target": { "type": "string" },
+              "kind": { "enum": ["function", "check", "transition", "facts"] },
+              "cc": { "type": "integer", "minimum": 1 },
+              "lines": { "type": "integer", "minimum": 0 },
+              "outcomes": { "type": "integer", "minimum": 0 }
+            }
+          }
+        },
         "isExtern": {
           "type": "boolean",
           "description": "True when the module was declared `extern module Foo` (ADR-0001). An extern module contains only `extern` function declarations plus the error and union types referenced in their signatures. Optional for backwards compatibility with artifacts emitted by compilers predating this field; current compilers always emit it."
@@ -390,6 +405,7 @@
               "additionalProperties": false,
               "properties": {
                 "to": { "type": "string", "description": "The state the arrow enters; the state itself for `=> unchanged`." },
+                "requiresEvidence": { "type": "boolean", "description": "False for a plain arrow, which remains counted but owes no row." },
                 "unchanged": { "type": "boolean", "const": true, "description": "Present when the arrow keeps the state (`=> unchanged`)." },
                 "when": { "type": "string", "description": "The rendered `when` guard. Omitted for an unguarded arrow." },
                 "pattern": { "type": "string", "description": "The source this cell's state is written as where it is a pattern that binds (`Hold h`, `Booked(g)`), rendered as source: the guard and the checks read its names. Omitted when the source names its state alone." }

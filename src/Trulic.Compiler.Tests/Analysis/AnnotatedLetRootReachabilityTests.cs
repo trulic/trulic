@@ -116,7 +116,6 @@ public class AnnotatedLetRootReachabilityTests
             [
                 "TRULIC2050@21:25 [Error]",
                 "TRULIC2099@22:28 [Error]",
-                "TRULIC3001@18:5 [Error]",
             ],
             Rendered(source));
 
@@ -216,9 +215,7 @@ public class AnnotatedLetRootReachabilityTests
             """;
 
         Assert.Equal(
-            [
-                "TRULIC3001@18:5 [Error]",
-            ],
+            [],
             Rendered(source));
 
         // The same root with a `let` in it is a parse failure, which is the

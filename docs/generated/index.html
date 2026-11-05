@@ -543,8 +543,8 @@ not list.</p>
 <tr><th>State</th><th><code>MarkForReview</code></th><th><code>Succeed</code></th><th><code>Fail</code></th><th><code>Retry</code></th></tr>
 </thead>
 <tbody>
-<tr><td><code>NotAttempted</code></td><td>→ <code>DeletionCandidate</code></td><td>not allowed</td><td>not allowed</td><td>not allowed</td></tr>
-<tr><td><code>DeletionCandidate</code></td><td>not allowed</td><td>→ <code>Deleted</code></td><td>→ <code>NeedsManualDeletion</code> when <code>reason == Permanent || attempts &gt;= 3</code>; → <code>Failed</code></td><td>not allowed</td></tr>
+<tr><td><code>NotAttempted</code></td><td>→ <code>DeletionCandidate</code> (plain arrow; no row owed)</td><td>not allowed</td><td>not allowed</td><td>not allowed</td></tr>
+<tr><td><code>DeletionCandidate</code></td><td>not allowed</td><td>→ <code>Deleted</code> (plain arrow; no row owed)</td><td>→ <code>NeedsManualDeletion</code> when <code>reason == Permanent || attempts &gt;= 3</code>; → <code>Failed</code> (plain arrow; no row owed)</td><td>not allowed</td></tr>
 <tr><td><code>Deleted</code></td><td>not allowed</td><td>not allowed</td><td>not allowed</td><td>not allowed</td></tr>
 <tr><td><code>Failed</code></td><td>not allowed</td><td>not allowed</td><td>not allowed</td><td>→ <code>DeletionCandidate</code> when <code>attempts &lt; 3</code>; otherwise rejects <code>DeletionError.GaveUp</code></td></tr>
 <tr><td><code>NeedsManualDeletion</code></td><td>not allowed</td><td>not allowed</td><td>not allowed</td><td>not allowed</td></tr>
@@ -773,7 +773,7 @@ Audit: Audit.Initial
 <tr><th>State</th><th><code>Confirm</code></th><th><code>Pay</code></th><th><code>Ship</code></th><th><code>Cancel</code></th></tr>
 </thead>
 <tbody>
-<tr><td><code>Draft</code></td><td>→ <code>Confirmed</code></td><td>not allowed</td><td>not allowed</td><td>→ <code>Cancelled</code></td></tr>
+<tr><td><code>Draft</code></td><td>→ <code>Confirmed</code> (plain arrow; no row owed)</td><td>not allowed</td><td>not allowed</td><td>→ <code>Cancelled</code></td></tr>
 <tr><td><code>Confirmed</code></td><td>not allowed</td><td>→ <code>Paid</code></td><td>not allowed</td><td>→ <code>Cancelled</code></td></tr>
 <tr><td><code>Paid</code></td><td>not allowed</td><td>not allowed</td><td>→ <code>Shipped</code></td><td>→ <code>Cancelled</code></td></tr>
 <tr><td><code>Shipped</code></td><td>not allowed</td><td>not allowed</td><td>not allowed</td><td>not allowed</td></tr>
@@ -1623,7 +1623,7 @@ Status: OrderStatus.Draft
 </thead>
 <tbody>
 <tr><td><code>Draft</code></td><td>→ <code>Paid</code></td><td>not allowed</td><td>→ <code>Cancelled</code></td></tr>
-<tr><td><code>Paid</code></td><td>not allowed</td><td>→ <code>Shipped</code></td><td>→ <code>Cancelled</code></td></tr>
+<tr><td><code>Paid</code></td><td>not allowed</td><td>→ <code>Shipped</code> (plain arrow; no row owed)</td><td>→ <code>Cancelled</code></td></tr>
 <tr><td><code>Shipped</code></td><td>not allowed</td><td>not allowed</td><td>not allowed</td></tr>
 <tr><td><code>Cancelled</code></td><td>not allowed</td><td>not allowed</td><td>not allowed</td></tr>
 </tbody>
@@ -1655,6 +1655,7 @@ flowchart LR
 <li><code>Pay(Order.Draft, 19.99)</code> rejects OrderError.InvalidPayment — inferred: <code>Pay(Order.Draft, 19.99): Order</code></li>
 <li><code>Ship(Order.Draft with { Status: OrderStatus.Paid })</code> is { Status: OrderStatus.Shipped } — inferred: <code>Ship(Order.Draft with { Status: OrderStatus.Paid }): Order</code></li>
 <li><code>Ship</code> is not allowed on <code>Order.Draft</code></li>
+<li><code>Cancel(Order.Draft, "customer request")</code> is { Status: OrderStatus.Cancelled { Reason: "customer request" } } — inferred: <code>Cancel(Order.Draft, "customer request"): Order</code></li>
 </ul>
 </li>
 </ul>

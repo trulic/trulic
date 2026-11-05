@@ -233,6 +233,78 @@ public static class TransitionEmitter
         return sb.ToString();
     }
 
+    [ThreadStatic] private static string? _coverageOwner;
+    [ThreadStatic] private static bool _outerTracking;
+    [ThreadStatic] private static TransitionArrow? _projectedArrow;
+    [ThreadStatic] private static SourceLocation? _otherwiseLocation;
+    [ThreadStatic] private static Dictionary<AstNode, int>? _outcomeIds;
+    [ThreadStatic] private static Dictionary<AstNode, string>? _conditions;
+
+    private static string Guard(AstNode condition) => Condition(condition, check: false);
+    private static string Check(AstNode condition) => Condition(condition, check: true);
+    private static string Condition(AstNode condition, bool check)
+    {
+        if (_conditions!.TryGetValue(condition, out var emitted)) return emitted;
+        emitted = $"((__line = {condition.Location.Line}) >= 0 && ({(check ? ExpressionEmitter.EmitCheckCondition(condition) : ExpressionEmitter.EmitTransitionGuard(condition))}))";
+        _conditions.Add(condition, emitted);
+        return emitted;
+    }
+
+
+    private static int OutcomeId(AstNode node, BranchSiteKind kind)
+    {
+        if (_outcomeIds!.TryGetValue(node, out var id)) return id;
+        var source = kind == BranchSiteKind.Arrow && node is TransitionArrow { Inherited: true } && _projectedArrow is { } projection
+            ? projection : kind == BranchSiteKind.Otherwise && _otherwiseLocation is { } otherwise
+                ? node with { Location = otherwise } : node;
+        id = ExpressionEmitter.RecordTransitionOutcome(source, kind);
+        _outcomeIds.Add(node, id);
+        return id;
+    }
+
+    private static void OpenFrame(StringBuilder sb, string result, IEnumerable<string> arguments, string? resultArguments = null)
+    {
+        var vc = EmittedTypeNames.VerificationContext;
+        sb.AppendLine($"        long __call = {vc}.IsActive ? {vc}.EnterCall(\"{CommonEmitter.EscapeStringLiteral(_coverageOwner!)}\", 0, new object?[] {{ {string.Join(", ", arguments)} }}) : -1;");
+        sb.AppendLine("        long __line = 0;");
+        sb.AppendLine("        try");
+        sb.AppendLine("        {");
+        sb.AppendLine($"            {result} __result = __Run();");
+        sb.AppendLine($"            return {vc}.Exited<{resultArguments ?? result}>(__call, 0, __line, __result);");
+        sb.AppendLine($"            {result} __Run()");
+        sb.AppendLine("            {");
+    }
+
+    private static void CloseFrame(StringBuilder sb)
+    {
+        var vc = EmittedTypeNames.VerificationContext;
+        sb.AppendLine("            }");
+        sb.AppendLine("        }");
+        sb.AppendLine($"        catch (global::System.Exception __thrown) when ({vc}.Threw(__call, 0, __line, __thrown))");
+        sb.AppendLine("        { throw; }");
+    }
+
+    private static void BeginOwner(string target, TransitionsBlock? block = null, TransitionEntry? entry = null)
+    {
+        _coverageOwner = target;
+        _projectedArrow = block is not null && entry is not null && entry.Arrows.Any(arrow => arrow.Inherited)
+            ? TransitionOwners.ProjectedArrow(block, entry, entry.Arrows[0]) : null;
+        _otherwiseLocation = entry?.OtherwiseLocation;
+        _outcomeIds = new Dictionary<AstNode, int>();
+        _conditions = new Dictionary<AstNode, string>();
+        _outerTracking = ExpressionEmitter.BranchTrackingEnabled;
+        if (!ExpressionEmitter.BranchIdSessionActive) ExpressionEmitter.ResetBranchCounter();
+        ExpressionEmitter.SetBranchTrackingEnabled(true);
+        BranchTableCollector.BeginFunction();
+    }
+
+    private static void EndOwner(string target)
+    {
+        BranchTableCollector.EndFunction(target);
+        ExpressionEmitter.SetBranchTrackingEnabled(_outerTracking);
+        _coverageOwner = null;
+    }
+
     private static void EmitBlock(
         StringBuilder sb,
         string declName,
@@ -260,6 +332,8 @@ public static class TransitionEmitter
             var state = StateOf(selfType, fields, statusField);
             var errorType = ChannelTypeOf(trans, state.Type);
             ExpressionEmitter.SetCapabilityContext(calleeCapabilities, trans.Capabilities);
+            var target = TransitionOwners.CommandTarget((ExpressionEmitter.EmittingModuleName ?? "") + "." + declName, trans, entry);
+            BeginOwner(target, trans, entry);
             try
             {
                 EmitTransitionMethod(
@@ -268,6 +342,7 @@ public static class TransitionEmitter
             }
             finally
             {
+                EndOwner(target);
                 ExpressionEmitter.SetCapabilityContext(null, null);
             }
         }
@@ -310,7 +385,12 @@ public static class TransitionEmitter
 
         if (typeParams.Count == 0)
             foreach (var group in trans.Handles)
-                EmitFacts(sb, declName, fields, StateOf(declName, fields, statusField), group, seed, stateUnion);
+            {
+                var target = TransitionOwners.FactTarget((ExpressionEmitter.EmittingModuleName ?? "") + "." + declName, group);
+                BeginOwner(target);
+                try { EmitFacts(sb, declName, fields, StateOf(declName, fields, statusField), group, seed, stateUnion); }
+                finally { EndOwner(target); }
+            }
     }
 
     /// <summary><c>Initial</c> (#744): the record a block's <c>init { … }</c> seeds.</summary>
@@ -360,6 +440,8 @@ public static class TransitionEmitter
         }
         sb.AppendLine($"    {(checks is null ? "public static" : "internal static")} {stepType} {(checks is null ? "Apply" : "Apply__Body")}({selfType} self, {eventType} @event)");
         sb.AppendLine("    {");
+        EmitSubjectMark(sb, replay: false);
+        OpenFrame(sb, stepType, ["self", "@event"], errorType is null ? null : $"{selfType}, {errorType}");
         sb.AppendLine("        switch (@event)");
         sb.AppendLine("        {");
         foreach (var variant in TransitionFacts.VariantsNamed(group))
@@ -413,7 +495,7 @@ public static class TransitionEmitter
             {
                 if (closedAll)
                     break;
-                var guard = arrow.Guard is { } written ? $" when ({ExpressionEmitter.Emit(written)})" : "";
+                var guard = arrow.Guard is { } written ? $" when ({Guard(written)})" : "";
                 var patterns = arrow.FromAny
                     ? ["_"]
                     : arrow.SourceVariants.Where(source => !closed.Contains(source))
@@ -444,6 +526,7 @@ public static class TransitionEmitter
         sb.AppendLine("            default:");
         sb.AppendLine($"                throw new {EmittedFrameworkTypeNames.ArgumentException}(\"not a fact of this block\", nameof(@event));");
         sb.AppendLine("        }");
+        CloseFrame(sb);
         sb.AppendLine("    }");
         sb.AppendLine();
 
@@ -492,6 +575,16 @@ public static class TransitionEmitter
     private static void EmitFactOutcome(
         StringBuilder sb, TransitionArrow arrow, string success, string selfType, string? errorType, string indent)
     {
+        var arrowId = OutcomeId(arrow, BranchSiteKind.Arrow);
+        var at = arrow.Inherited && _projectedArrow is { } projection ? projection.Location : arrow.Location;
+        sb.Append($"(((__line = {at.Line}) >= 0 && {EmittedTypeNames.VerificationContext}.RecordBranchTaken({arrowId}, 0)) ? ");
+        var value = new StringBuilder();
+        EmitFactArrowValue(value, arrow, success, selfType, errorType, indent);
+        sb.Append(value).Append(" : throw new global::System.InvalidOperationException())");
+    }
+
+    private static void EmitFactArrowValue(StringBuilder sb, TransitionArrow arrow, string success, string selfType, string? errorType, string indent)
+    {
         if (errorType is null)
         {
             sb.Append(success);
@@ -499,7 +592,7 @@ public static class TransitionEmitter
         }
         foreach (var check in arrow.Checks)
         {
-            sb.AppendLine($"!({ExpressionEmitter.Emit(check.Condition)})");
+            sb.AppendLine($"!({Check(check.Condition)})");
             sb.AppendLine($"{indent}    ? {EmittedTypeNames.Result}.Error<{selfType}, {errorType}>({ExpressionEmitter.Emit(check.RejectsExpr)})");
             sb.AppendLine($"{indent}    :");
             sb.Append(indent);
@@ -1029,10 +1122,12 @@ public static class TransitionEmitter
         // `with` updates and guards reference them directly, no default injected.
         sb.Append(CommonEmitter.EmitCapabilityInstantNormalization(capabilities, "        "));
         EmitSubjectMark(sb, replay: false);
+        OpenFrame(sb, result, Enumerable.Repeat("self", creation ? 0 : 1).Concat(entry.Params.Select(p => CommonEmitter.EscapeCSharpIdentifier(p.Name))), $"{selfType}, {errorType}");
 
         if (creation)
         {
             EmitCreationChain(sb, entry, fields, state, selfType, errorType, stateUnion);
+            CloseFrame(sb);
             sb.AppendLine("    }");
             sb.AppendLine();
             EmitCan(sb, entry, typeParamList, paramStr, capabilities);
@@ -1043,6 +1138,7 @@ public static class TransitionEmitter
             && entry.Arrows.Any(arrow => arrow.Inherited))
         {
             EmitDecoratingEntry(sb, entry, fields, state, selfType, errorType, stateUnion, unionBlock);
+            CloseFrame(sb);
             sb.AppendLine("    }");
             sb.AppendLine();
             EmitCan(sb, entry, typeParamList, paramStr, capabilities);
@@ -1062,7 +1158,7 @@ public static class TransitionEmitter
             if (closedAll)
                 break;
             var success = Success(arrow, fields, state, selfType, entry: entry, stateUnion: stateUnion);
-            var guard = arrow.Guard is { } written ? $" when ({ExpressionEmitter.Emit(written)})" : "";
+            var guard = arrow.Guard is { } written ? $" when ({Guard(written)})" : "";
             // `_` (#744, a whole record's one state) leaves every state.
             if (arrow.FromAny)
             {
@@ -1116,6 +1212,7 @@ public static class TransitionEmitter
         if (!closedAll)
             sb.AppendLine($"            _ => {EmittedTypeNames.Result}.Error<{selfType}, {errorType}>(new {errorType}.NotAllowed({state.Read}, \"{entry.Name}\")),");
         sb.AppendLine("        };");
+        CloseFrame(sb);
         sb.AppendLine("    }");
         sb.AppendLine();
         EmitCan(sb, entry, typeParamList, paramStr, capabilities);
@@ -1177,7 +1274,7 @@ public static class TransitionEmitter
                 sb.AppendLine(";");
                 return;
             }
-            sb.AppendLine($"({ExpressionEmitter.Emit(guard)})");
+            sb.AppendLine($"({Guard(guard)})");
             sb.Append("            ? (");
             EmitOutcome(sb, arrow, success, selfType, errorType, "              ");
             sb.AppendLine(")");
@@ -1188,8 +1285,14 @@ public static class TransitionEmitter
             : $"throw new global::System.InvalidOperationException(\"transition '{entry.Name}' has no arrow whose guard holds\");");
     }
 
-    private static string Rejected(AstNode otherwise, string selfType, string errorType) =>
-        $"{EmittedTypeNames.Result}.Error<{selfType}, {errorType}>(new {errorType}.Rejected({ExpressionEmitter.Emit(otherwise)}))";
+    private static string Rejected(AstNode otherwise, string selfType, string errorType)
+    {
+        var id = OutcomeId(otherwise, BranchSiteKind.Otherwise);
+        return $"(((__line = {(_otherwiseLocation ?? otherwise.Location).Line}) >= 0 && {EmittedTypeNames.VerificationContext}.RecordBranchTaken({id}, 0)) ? {EmittedTypeNames.Result}.Error<{selfType}, {errorType}>(new {errorType}.Rejected({ExpressionEmitter.Emit(otherwise)})) : throw new global::System.InvalidOperationException())";
+    }
+
+    private static string LineValue(string value, SourceLocation at) =>
+        $"((__line = {at.Line}) >= 0 ? {value} : throw new global::System.InvalidOperationException())";
 
     /// <summary>
     /// The value an arrow that passes its checks produces: the target state
@@ -1223,6 +1326,7 @@ public static class TransitionEmitter
                     ? ExpressionEmitter.EmitAtCheckedSlot(targetVariant, slot)
                     : ExpressionEmitter.Emit(targetVariant)
                 : QualifyTargetVariant(targetVariant, state.Type);
+            target = LineValue(target, targetVariant.Location);
             if (state.Field is null)
                 return target;
             updates.Add($"{state.Field} = {target}");
@@ -1235,7 +1339,7 @@ public static class TransitionEmitter
         foreach (var update in arrow.WithUpdates)
         {
             var fieldType = ExpressionEmitter.ResolveFieldPathType(fields, update.Path);
-            var value = ExpressionEmitter.EmitCoerced(update.Value, fieldType);
+            var value = LineValue(ExpressionEmitter.EmitCoerced(update.Value, fieldType), update.Value.Location);
             updates.Add(update.Path.Count == 1
                 ? $"{update.Path[0]} = {value}"
                 : ExpressionEmitter.BuildDeepWith("self", fields, update.Path, value));
@@ -1256,9 +1360,19 @@ public static class TransitionEmitter
     private static void EmitOutcome(
         StringBuilder sb, TransitionArrow arrow, string success, string selfType, string errorType, string indent)
     {
+        var arrowId = OutcomeId(arrow, BranchSiteKind.Arrow);
+        var at = arrow.Inherited && _projectedArrow is { } projection ? projection.Location : arrow.Location;
+        sb.Append($"(((__line = {at.Line}) >= 0 && {EmittedTypeNames.VerificationContext}.RecordBranchTaken({arrowId}, 0)) ? ");
+        var value = new StringBuilder();
+        EmitArrowValue(value, arrow, success, selfType, errorType, indent);
+        sb.Append(value).Append(" : throw new global::System.InvalidOperationException())");
+    }
+
+    private static void EmitArrowValue(StringBuilder sb, TransitionArrow arrow, string success, string selfType, string errorType, string indent)
+    {
         foreach (var check in arrow.Checks)
         {
-            var condition = ExpressionEmitter.Emit(check.Condition);
+            var condition = Check(check.Condition);
             var rejection = ExpressionEmitter.Emit(check.RejectsExpr);
 
             if (check.Because is not null)

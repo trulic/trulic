@@ -705,7 +705,7 @@ public sealed class CompileFixCommandTests : IDisposable
 
     // A projection over an alias of a union (#744): `handles` names the union
     // itself (TRULIC2004 on an alias), so the merge writes the union the alias
-    // renames. The fix never writes what the next compile refuses.
+    // renames. The merge checks the resulting module's analysis.
     private static readonly string Tally = """
         module App
 
@@ -836,23 +836,23 @@ public sealed class CompileFixCommandTests : IDisposable
         Assert.Equal(source, File.ReadAllText(path));
     }
 
-    // A fact that moves the state owes a row of facts that takes it
-    // (TRULIC3001), which a projection never owed: the merge cannot invent
-    // the row, so it leaves the projection as written and names the error
-    // the merged module would raise.
     [Fact]
-    public void AProjectionWhoseRowsSkipAMovingHandler_IsLeftAsWritten_WithTheReason()
+    public void AMigratedProjection_ReportsTheFactOutcomeItsRowsDoNotTake()
     {
         var source = Tally.Replace("    [Ev.Bump, Ev.Reset] is { Count: 0 }\n", "", StringComparison.Ordinal);
         Assert.NotEqual(Tally, source);
         var path = Write("a.trulic", source);
-        var (exit, output) = RunFix("--check");
-
-        Assert.Equal(1, exit);
-        Assert.Contains(
-            "projection 'Tally': merged, the next compile would refuse it: TRULIC3001 Fact 'Tally.Reset' moves the state, but no row of facts takes it",
-            output.ReplaceLineEndings(" "), StringComparison.Ordinal);
-        Assert.Equal(source, File.ReadAllText(path));
+        Assert.Equal((0, "  fixed a.trulic (1 fix(es))\nFixed 1 of 1 file(s).\n"), RunFix());
+        var run = Trulic.Verification.VerifyRunner.RunFiles([path]);
+        Assert.Equal(Trulic.Verification.VerificationState.Verified,
+            Assert.Single(run.Results, Trulic.Verification.Coverage.RowOutcomes.Ran).State);
+        var owner = Assert.Single(Trulic.Verification.Coverage.TrulicCoverage.Compute(run));
+        Assert.Equal("App.Tally.handles:Ev", owner.Target);
+        Assert.Equal(new[] { true, false }, owner.Outcomes.Select(outcome => outcome.MeetsObligation));
+        Assert.Equal(new[] { "TRULIC3005: App.Tally.handles:Ev: Arrow outcome 0 is reached by no verify row. "
+            + "The verifier could not name inputs a row can write that reach it, so no row is suggested" },
+            run.Diagnostics.Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
+                .Select(d => d.Code + ": " + d.Message));
     }
 
     // A projection's handler could call a function that rejects into its

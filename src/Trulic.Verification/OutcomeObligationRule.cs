@@ -60,6 +60,7 @@ public static class OutcomeObligationRule
         System.Threading.CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(modules);
+        modules = TransitionDecoration.Expand(modules);
         ArgumentNullException.ThrowIfNull(coverage);
         var byTarget = new Dictionary<string, FunctionCoverage>(StringComparer.Ordinal);
         foreach (var fn in coverage)
@@ -86,7 +87,7 @@ public static class OutcomeObligationRule
                             $"Rejection '{missing}' is used in function '{fn.Name}' but has no verification",
                             DiagnosticSeverity.Error, fn.Location)));
                 var untaken = covered.Outcomes
-                    .Where(o => o.Evidence != CoverageEvidence.Dead && !o.MeetsObligation)
+                    .Where(o => o.RequiresEvidence && o.Evidence != CoverageEvidence.Dead && !o.MeetsObligation)
                     .Select(o => o.Key)
                     .Distinct()
                     .OrderBy(k => k.Line).ThenBy(k => k.Column).ThenBy(k => k.Kind).ThenBy(k => k.OutcomeId)
@@ -109,6 +110,18 @@ public static class OutcomeObligationRule
                 }
             }
         }
+        for (var i = 0; i < modules.Count; i++)
+            foreach (var owner in TransitionOwners.Of(modules[i]))
+                if (byTarget.TryGetValue(owner.Target, out var covered))
+                    foreach (var outcome in covered.UnmetObligations().DistinctBy(o => o.Key)
+                        .OrderBy(o => o.Key.Line).ThenBy(o => o.Key.Column).ThenBy(o => o.Key.Kind).ThenBy(o => o.Key.OutcomeId))
+                    {
+                        var key = outcome.Key;
+                        findings.Add(new Finding(i, owner.Target, key, new CompilerDiagnostic(
+                            DiagnosticCodes.UntakenOutcome,
+                            $"{owner.Target}: {key.Kind} outcome {key.OutcomeId} is reached by no verify row",
+                            DiagnosticSeverity.Error, new SourceLocation(key.Line, key.Column))));
+                    }
         if (!suggest) return findings;
 
         var asked = findings

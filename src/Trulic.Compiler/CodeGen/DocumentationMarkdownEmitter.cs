@@ -1366,7 +1366,8 @@ public static class DocumentationMarkdownEmitter
                     var parts = cell.Steps.Select(step =>
                         (step.Pattern is { } pattern ? $"`{EscapePipe(pattern)}` " : "")
                         + (step.Unchanged ? $"keeps `{step.Target}`" : $"→ `{step.Target}`")
-                        + (step.When is { } when ? $" when `{EscapePipe(when)}`" : ""));
+                        + (step.When is { } when ? $" when `{EscapePipe(when)}`" : "")
+                        + (step.Plain ? " (plain arrow; no row owed)" : ""));
                     if (cell.Otherwise is { } rejects)
                         parts = parts.Append($"otherwise rejects `{EscapePipe(rejects)}`");
                     sb.Append(string.Join("; ", parts));

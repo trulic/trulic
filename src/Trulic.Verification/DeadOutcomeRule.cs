@@ -41,6 +41,8 @@ public static class DeadOutcomeRule
         /// greys that span. Null when the source has no end there.
         /// </summary>
         public SourceLocation? End { get; init; }
+
+        internal bool IsTransitionOwner { get; init; }
     }
 
     /// <summary>
@@ -53,9 +55,9 @@ public static class DeadOutcomeRule
         IReadOnlyList<Finding> Findings);
 
     /// <summary>
-    /// Asks every function body in <paramref name="modules"/>, or only the
+    /// Asks every executable outcome owner in <paramref name="modules"/>, or only the
     /// <paramref name="targets"/> (<c>Module.Function</c>) when given: the
-    /// editor asks the functions an edit changed, with the rest of the system
+    /// editor asks the owners an edit changed, with the rest of the system
     /// as context. Outcomes in <paramref name="reachable"/> (by target) are
     /// known to be taken and are not asked.
     /// </summary>
@@ -67,20 +69,31 @@ public static class DeadOutcomeRule
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(modules);
+        modules = TransitionDecoration.Expand(modules);
         // A solver reads its cancellation from this scope, so without it a
         // cancelled run waited out the query in flight (Copilot r4439292429).
         using var executionCancellation = SolverBounds.UseExecutionCancellation(cancellationToken);
         var externTaint = ExternTaintAnalyzer.Analyze(modules);
         var calleeEmits = UfcsRewriter.BuildCalleeEmits(modules);
-        var work = new List<(int Module, FunctionDecl Written, FunctionDecl Normalized, ModuleDecl NormalizedModule, ModuleAnalysis Analysis, object Gate)>();
+        var moduleLookup = UfcsRewriter.BuildModuleLookup(modules);
+        var work = new List<(int Module, FunctionDecl Written, FunctionDecl Normalized, ModuleDecl NormalizedModule, ModuleAnalysis Analysis, object Gate, TransitionOutcomeFunctions.Projection? Transition)>();
         for (var i = 0; i < modules.Count; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var name = modules[i].Name;
             bool Asked(FunctionDecl function) => targets is null || targets.Contains(CheckOwners.Target(modules[i], function));
-            if (!CheckOwners.Functions(modules[i]).Any(f => f.Body is not null && Asked(f)))
+            bool AskedOwner(TransitionOwners.Owner owner) => targets is null || targets.Contains(owner.Target) || targets.Contains(owner.Host);
+            if (!CheckOwners.Functions(modules[i]).Any(f => f.Body is not null && Asked(f))
+                && !TransitionOwners.Of(modules[i]).Any(AskedOwner))
                 continue;
             var normalized = ProofClaimKeys.Normalize(modules, i, calleeEmits);
+            var projections = TransitionOutcomeFunctions.Build(normalized, ModuleAnalysis.Build(normalized, modules), moduleLookup).ToList();
+            if (projections.Count > 0)
+            {
+                normalized = normalized with { Declarations = [.. normalized.Declarations, .. projections.SelectMany(p => p.Dependencies.Append(p.Function))] };
+                var (scope, lookup) = UfcsRewriter.BuildSubstitutedScope(modules, i, normalized);
+                normalized = UfcsRewriter.RewriteModule(normalized, allModules: scope, moduleLookup: lookup, calleeEmits: calleeEmits);
+            }
             var analysis = ModuleAnalysis.Build(normalized, modules);
             var gate = new object();
             // A finding names its function by name, so a name the module
@@ -92,17 +105,30 @@ public static class DeadOutcomeRule
                 .ToDictionary(g => g.Key, g => g.Single(), StringComparer.Ordinal);
             foreach (var fn in CheckOwners.Functions(normalized))
                 if (fn.Body is not null && written.TryGetValue(CheckOwners.Target(normalized, fn), out var original))
-                    work.Add((i, original, fn, normalized, analysis, gate));
+                    work.Add((i, original, fn, normalized, analysis, gate, null));
+            var transitionSources = TransitionOutcomeFunctions.Build(modules[i], ModuleAnalysis.Build(modules[i], modules), moduleLookup)
+                .GroupBy(p => p.Owner.Target, StringComparer.Ordinal).Where(g => g.Count() == 1)
+                .ToDictionary(g => g.Key, g => g.Single(), StringComparer.Ordinal);
+            foreach (var projection in projections)
+                if (AskedOwner(projection.Owner) && transitionSources.TryGetValue(projection.Owner.Target, out var original))
+                    work.Add((i, original.Function, normalized.Declarations.OfType<FunctionDecl>().Single(f => f.Name == projection.Function.Name), normalized, analysis, gate, original));
         }
 
         var answers = new IReadOnlyList<OutcomeReachability.DeadOutcome>[work.Count];
         SmtWorkScheduler.For(work.Count, maxParallelSmt, w =>
         {
-            var (module, _, fn, normalized, analysis, gate) = work[w];
+            var (module, _, fn, normalized, analysis, gate, transition) = work[w];
             var target = CheckOwners.Target(modules[module], fn);
             var known = reachable?.GetValueOrDefault(target) ?? new HashSet<OutcomeKey>();
             lock (gate)
-                answers[w] = OutcomeReachability.DeadIn(fn, normalized, analysis, externTaint, known);
+            {
+                var answer = OutcomeReachability.DeadIn(fn, normalized, analysis, externTaint,
+                    transition is null ? known : new HashSet<OutcomeKey>());
+                answers[w] = transition is null ? answer : answer
+                    .Where(d => transition.Map(d.Key) is { } key && !known.Contains(key))
+                    .Select(d => d with { Key = transition.Map(d.Key)!.Value,
+                        Parent = d.Parent is { } parent ? transition.Map(parent) : null }).ToList();
+            }
         }, cancellationToken);
 
         var dead = new Dictionary<string, IReadOnlySet<OutcomeKey>>(StringComparer.Ordinal);
@@ -110,18 +136,44 @@ public static class DeadOutcomeRule
         for (var w = 0; w < work.Count; w++)
         {
             if (answers[w].Count == 0) continue;
-            var (module, written, _, _, _, _) = work[w];
+            var (module, written, _, _, _, _, transition) = work[w];
             var keys = answers[w].Select(d => d.Key).ToHashSet();
             dead[CheckOwners.Target(modules[module], written)] = keys;
             var sites = DecisionSites.Of(written);
             foreach (var outcome in answers[w])
             {
                 if (outcome.Parent is { } parent && keys.Contains(parent)) continue;
-                if (Describe(written, sites, keys, outcome) is (var diagnostic, var end))
-                    findings.Add(new Finding(module, written, outcome.Key, diagnostic) { End = end });
+                if ((transition is null ? Describe(written, sites, keys, outcome)
+                    : DescribeTransition(transition, sites, keys, outcome)) is (var diagnostic, var end))
+                    findings.Add(new Finding(module, written, outcome.Key, diagnostic) { End = end, IsTransitionOwner = transition is not null });
             }
         }
         return new Output(dead, findings);
+    }
+
+    private static (CompilerDiagnostic Diagnostic, SourceLocation? End)? DescribeTransition(
+        TransitionOutcomeFunctions.Projection projection, DecisionSites sites, HashSet<OutcomeKey> dead,
+        OutcomeReachability.DeadOutcome outcome)
+    {
+        var key = outcome.Key;
+        if (projection.Conditions.TryGetValue((new SourceLocation(key.Line, key.Column), key.Kind), out var condition))
+        {
+            if (key.Kind == BranchSiteKind.Guard && projection.Owner.Arrows.Any(arrow => arrow.Guard?.Location == condition.Location
+                && dead.Contains(OutcomeKey.At(arrow.Location, BranchSiteKind.Arrow, 0)))) return null;
+            var leaves = ExpressionEmitter.GuardLeaves(condition);
+            if (key.OutcomeId / 2 >= leaves.Count) return null;
+            var leaf = leaves[key.OutcomeId / 2];
+            var side = key.OutcomeId % 2 == 0 ? "false" : "true";
+            return (Report(projection.Function, leaf.Location,
+                $"{projection.Function.Name}: {key.Kind.ToString().ToLowerInvariant()} leaf (line {leaf.Location.Line}) is never {side}: {Reason(outcome, $"that makes it {side}")}. Remove it."), leaf.End);
+        }
+        if (key.Kind is BranchSiteKind.Arrow or BranchSiteKind.Otherwise)
+        {
+            var at = new SourceLocation(key.Line, key.Column);
+            return (Report(projection.Function, at,
+                $"{projection.Function.Name}: {key.Kind.ToString().ToLowerInvariant()} (line {at.Line}) is unreachable: {Reason(outcome, "for it")}. Remove it."), null);
+        }
+        return Describe(projection.Function, sites, dead, outcome);
     }
 
     /// <summary>

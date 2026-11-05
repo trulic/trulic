@@ -1,9 +1,51 @@
 {
-  "version": "0.30",
+  "version": "0.31",
   "modules": [
     {
       "name": "Test.FullCoverage",
       "isExtern": false,
+      "outcomeOwners": [
+        {
+          "target": "check:Test.FullCoverage.Money",
+          "kind": "check",
+          "cc": 2
+        },
+        {
+          "target": "check:Test.FullCoverage.Quantity",
+          "kind": "check",
+          "cc": 2
+        },
+        {
+          "target": "Test.FullCoverage.CanCancel",
+          "kind": "function",
+          "cc": 3
+        },
+        {
+          "target": "Test.FullCoverage.SubmitOrder",
+          "kind": "function",
+          "cc": 2
+        },
+        {
+          "target": "Test.FullCoverage.AnonymizeEmail",
+          "kind": "function",
+          "cc": 1
+        },
+        {
+          "target": "Test.FullCoverage.Order.Confirm",
+          "kind": "transition",
+          "cc": 1
+        },
+        {
+          "target": "Test.FullCoverage.Order.Pay",
+          "kind": "transition",
+          "cc": 1
+        },
+        {
+          "target": "Test.FullCoverage.OrderCount.handles:OrderEvent",
+          "kind": "facts",
+          "cc": 1
+        }
+      ],
       "rationale": "Full-coverage fixture for the documentation pipeline.\nEvery construct declared below should round-trip through the emitter\nwith its docs, fields, and verify assertions intact.",
       "imports": [],
       "tags": [
@@ -516,7 +558,8 @@
               "allowed": true,
               "arrows": [
                 {
-                  "to": "Confirmed"
+                  "to": "Confirmed",
+                  "requiresEvidence": false
                 }
               ]
             },
@@ -536,7 +579,8 @@
               "allowed": true,
               "arrows": [
                 {
-                  "to": "Paid"
+                  "to": "Paid",
+                  "requiresEvidence": false
                 }
               ]
             },

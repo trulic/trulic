@@ -10,8 +10,8 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// Contract Rejection Obligations are binding: a declared rejection kind with
 /// no <c>verify</c> row producing it is
 /// <see cref="DiagnosticCodes.MissingRejectionVerification"/> at
-/// <see cref="DiagnosticSeverity.Error"/>, at every declaration kind that can
-/// carry a rejection contract (#859).
+/// <see cref="DiagnosticSeverity.Error"/>, for functions. Transition and fact outcomes use the
+/// outcome obligation after execution.
 /// <para>
 /// The severity is the claim, not the code. The obligation shipped for four
 /// releases as a warning while four documents said the build failed, and it
@@ -41,98 +41,25 @@ public class RejectionObligationIsBindingTests
         }
         """;
 
-    /// <summary>
-    /// A transition entry whose guard rejects a kind no verify row produces.
-    /// </summary>
-    private const string TransitionSite = """
-        module Test.Obligation.Transition
-
-        error DoorError { Blocked(Reason: String) }
-        union DoorState { Open, Closed }
-
-        shape Door {
-            State: DoorState
-            Jammed: Boolean
-
-            transitions on State {
-                Close {
-                    Open => Closed
-                        check !Jammed
-                            rejects DoorError.Blocked { Reason: "jammed" }
-                            because "A jammed door cannot be closed"
-                }
-
-                Open {
-                    Closed => Open
-                }
-
-                verify "happy only" {
-                    Close(Door.Working) is { State: DoorState.Closed }
-                }
-            }
-
-            example Working {
-                State: DoorState.Open
-                Jammed: false
-            }
-        }
-        """;
-
-    /// <summary>
-    /// A fact whose check rejects a kind no row of facts produces.
-    /// Re-expressed from a projection handler's <c>reject</c> (#744, D5).
-    /// </summary>
-    private const string FactSite = """
-        module Test.Obligation.Fact
-
-        error LedgerError { Negative(Amount: Decimal) }
-        union LedgerEvent { Debited(Amount: Decimal) }
-        shape Ledger {
-          Balance: Decimal
-
-          transitions {
-            init { Balance: 0.00 }
-
-            LedgerEvent {
-              Debited evt: _ => with { Balance: Balance - evt.Amount }
-                check evt.Amount <= Balance rejects LedgerError.Negative { Amount: evt.Amount }
-            }
-
-            verify "happy only" {
-              [ LedgerEvent.Debited { Amount: 0.00 } ] is { Balance: 0.00 }
-            }
-          }
-        }
-        """;
-
     private static IReadOnlyList<Diagnostic> Analyze(string source) =>
         SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics;
 
     private static string Describe(IEnumerable<Diagnostic> diagnostics) =>
         string.Join("\n", diagnostics.Select(d => $"  {d.Code} {d.Severity}: {d.Message}"));
 
-    public static TheoryData<string, string, string> Sites => new()
-    {
-        { "function", FunctionSite, "DivideByZero" },
-        { "transition", TransitionSite, "Blocked" },
-        { "fact", FactSite, "Negative" },
-    };
-
     /// <summary>
-    /// Each of the three sites raises the obligation exactly once, naming the
-    /// kind, at Error.
+    /// Functions retain their static rejection obligation; commands and facts
+    /// defer their outcomes until execution.
     /// </summary>
-    [Theory]
-    [MemberData(nameof(Sites))]
-    public void AnUndemonstratedRejection_IsAnError_AtEverySite(string site, string source, string kind)
+    [Fact]
+    public void AFunctionRejectionWithoutARow_IsAnError()
     {
-        var diagnostics = Analyze(source);
-
+        var diagnostics = Analyze(FunctionSite);
         var owed = Assert.Single(
             diagnostics, d => d.Code == DiagnosticCodes.MissingRejectionVerification);
         Assert.Equal(DiagnosticSeverity.Error, owed.Severity);
-        Assert.Contains(kind, owed.Message, System.StringComparison.Ordinal);
-        Assert.True(owed.Location.Line > 0, $"{site}: diagnostic carries no location");
+        Assert.Contains("DivideByZero", owed.Message, System.StringComparison.Ordinal);
+        Assert.True(owed.Location.Line > 0, "function: diagnostic carries no location");
     }
 
     /// <summary>
@@ -141,18 +68,14 @@ public class RejectionObligationIsBindingTests
     /// fixture that also tripped an unrelated error would make the exit-code
     /// half of this claim vacuous.
     /// </summary>
-    [Theory]
-    [MemberData(nameof(Sites))]
-    public void TheObligation_IsTheOnlyErrorTheFixtureCarries(string site, string source, string kind)
+    [Fact]
+    public void TheObligation_IsTheOnlyErrorTheFixtureCarries()
     {
-        _ = kind;
-        var errors = Analyze(source)
+        var errors = Analyze(FunctionSite)
             .Where(d => d.Severity == DiagnosticSeverity.Error)
             .ToList();
 
-        Assert.True(
-            errors.All(d => d.Code == DiagnosticCodes.MissingRejectionVerification),
-            $"{site} carries an unrelated error:\n{Describe(errors)}");
+        Assert.Equal(DiagnosticCodes.MissingRejectionVerification, Assert.Single(errors).Code);
     }
 
     /// <summary>

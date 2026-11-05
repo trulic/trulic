@@ -201,15 +201,6 @@ public class TransitionDecorationCopiesTests
     }
 
     [Fact]
-    public void AMissingRejectionRow_ForAClauseOnAnOverloadedTransition_IsReportedOnce()
-    {
-        var source = Door(GoClauses, BumpClauses,
-            DoorRows.ReplaceOnce("      Bump(Door.Fresh, 100) rejects DoorError.Big\n", ""));
-        var hit = Assert.Single(Analyze(source).Diagnostics, d => d.Code == DiagnosticCodes.MissingRejectionVerification);
-        Assert.Equal(LineOf(source, "check j < 100"), hit.Location.Line);
-    }
-
-    [Fact]
     public void AClauseOnAnOverloadedTransition_IsOneMutationSite_EditedInEveryOverload()
     {
         var analysis = Analyze(Door(GoClauses, BumpClauses));

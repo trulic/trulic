@@ -75,7 +75,7 @@ Status: OrderStatus.Draft
 | State | `Pay` | `Ship` | `Cancel` |
 | --- | --- | --- | --- |
 | `Draft` | → `Paid` | not allowed | → `Cancelled` |
-| `Paid` | not allowed | → `Shipped` | → `Cancelled` |
+| `Paid` | not allowed | → `Shipped` (plain arrow; no row owed) | → `Cancelled` |
 | `Shipped` | not allowed | not allowed | not allowed |
 | `Cancelled` | not allowed | not allowed | not allowed |
 
@@ -108,6 +108,7 @@ flowchart LR
   - `Pay(Order.Draft, 19.99)` rejects OrderError.InvalidPayment — inferred: `Pay(Order.Draft, 19.99): Order`
   - `Ship(Order.Draft with { Status: OrderStatus.Paid })` is { Status: OrderStatus.Shipped } — inferred: `Ship(Order.Draft with { Status: OrderStatus.Paid }): Order`
   - `Ship` is not allowed on `Order.Draft`
+  - `Cancel(Order.Draft, "customer request")` is { Status: OrderStatus.Cancelled { Reason: "customer request" } } — inferred: `Cancel(Order.Draft, "customer request"): Order`
 
 ## Functions
 

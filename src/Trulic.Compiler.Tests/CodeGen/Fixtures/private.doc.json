@@ -1,9 +1,10 @@
 {
-  "version": "0.30",
+  "version": "0.31",
   "modules": [
     {
       "name": "Docs.Host",
       "isExtern": true,
+      "outcomeOwners": [],
       "implPaths": [
         "Host.impl.cs"
       ],
@@ -78,6 +79,13 @@
     {
       "name": "Docs.Private",
       "isExtern": false,
+      "outcomeOwners": [
+        {
+          "target": "Docs.Private.H",
+          "kind": "function",
+          "cc": 1
+        }
+      ],
       "imports": [],
       "tags": [],
       "types": [

@@ -74,6 +74,16 @@ public static partial class ExpressionEmitter
 
     private static int NextBranchId() => _branchIdCounter++;
 
+    internal static int RecordTransitionOutcome(AstNode node, BranchSiteKind kind)
+    {
+        var id = NextBranchId();
+        BranchTableCollector.Record(new EmittedBranchSite(id, kind, node.Location,
+            [new BranchOutcome(0, node.Location, node.End)]));
+        return id;
+    }
+
+    internal static string EmitTransitionGuard(AstNode guard) => EmitGuard(guard);
+
     /// <summary>
     /// Registers a match's decision point with the branch-table collector —
     /// shared by the statement and expression lowerings so both report the

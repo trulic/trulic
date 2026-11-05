@@ -311,6 +311,15 @@ public static class LedgerTransitions
     /// <summary>Takes the fact <paramref name="event"/> into <paramref name="self"/>.</summary>
     public static global::Trulic.Runtime.Result<Ledger, LedgerError> Apply(Ledger self, global::Snapshot.RejectingReadModels.LedgerEvent @event)
     {
+        global::Trulic.Runtime.Verification.VerificationContext.TransitionBegins();
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Snapshot.RejectingReadModels.Ledger.handles:LedgerEvent", 0, new object?[] { self, @event }) : -1;
+        long __line = 0;
+        try
+        {
+            global::Trulic.Runtime.Result<Ledger, LedgerError> __result = __Run();
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<Ledger, LedgerError>(__call, 0, __line, __result);
+            global::Trulic.Runtime.Result<Ledger, LedgerError> __Run()
+            {
         switch (@event)
         {
             case global::Snapshot.RejectingReadModels.LedgerEvent.Variants.Deposited __fact:
@@ -318,7 +327,7 @@ public static class LedgerTransitions
                 global::Snapshot.RejectingReadModels.LedgerEvent.Variants.Deposited evt = __fact;
                 return self switch
                 {
-                    _ => global::Trulic.Runtime.Result.Ok<Ledger, LedgerError>(self with { Balance = checked(self.Balance + evt.Amount) }),
+                    _ => (((__line = 24) >= 0 && global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0)) ? global::Trulic.Runtime.Result.Ok<Ledger, LedgerError>(self with { Balance = ((__line = 24) >= 0 ? checked(self.Balance + evt.Amount) : throw new global::System.InvalidOperationException()) }) : throw new global::System.InvalidOperationException()),
                 };
             }
             case global::Snapshot.RejectingReadModels.LedgerEvent.Variants.Withdrawn __fact:
@@ -326,15 +335,19 @@ public static class LedgerTransitions
                 global::Snapshot.RejectingReadModels.LedgerEvent.Variants.Withdrawn evt = __fact;
                 return self switch
                 {
-                    _ => !((evt.Amount <= self.Balance))
+                    _ => (((__line = 25) >= 0 && global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(1, 0)) ? !(((__line = 26) >= 0 && (global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(2, 0, 1, (evt.Amount <= self.Balance)))))
                             ? global::Trulic.Runtime.Result.Error<Ledger, LedgerError>(LedgerError.Overdrawn(evt.Amount))
                             :
-                        global::Trulic.Runtime.Result.Ok<Ledger, LedgerError>(self with { Balance = checked(self.Balance - evt.Amount) }),
+                        global::Trulic.Runtime.Result.Ok<Ledger, LedgerError>(self with { Balance = ((__line = 25) >= 0 ? checked(self.Balance - evt.Amount) : throw new global::System.InvalidOperationException()) }) : throw new global::System.InvalidOperationException()),
                 };
             }
             default:
                 throw new global::System.ArgumentException("not a fact of this block", nameof(@event));
         }
+            }
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, 0, __line, __thrown))
+        { throw; }
     }
 
     /// <summary>Takes <paramref name="events"/> in order into <paramref name="state"/>; the first rejection is the result.</summary>

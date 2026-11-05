@@ -2311,6 +2311,8 @@ internal sealed partial class SmtEncoder : IDisposable
         {
             CallExpr call => EncodeCall(call, env),
             ReturnStatement ret => Encode(ret.Value, env),
+            Block block => EncodeBlock(block, env)
+                ?? throw new EncoderUnknownException("the expression block rejects on every path"),
             RoundedExpr rounded => EncodeExactIntegerDivision(rounded, env),
             _ => throw new EncoderUnknownException(
                 $"expression form `{node.GetType().Name}` is not encoded"),
