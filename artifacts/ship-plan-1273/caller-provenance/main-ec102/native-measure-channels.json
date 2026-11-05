@@ -1,0 +1,150 @@
+{
+  "Head": "a9ba756f13fce7f5852be6da714a16e96df7be2b",
+  "Cases": [
+    {
+      "Disabled": "1",
+      "Route": "standalone",
+      "OutputShape": "plain",
+      "Exit": 0,
+      "Stdout": "plain fixture\n",
+      "Stderr": "workload-warning\n",
+      "AllThreeFlagsCleared": true
+    },
+    {
+      "Disabled": "1",
+      "Route": "standalone",
+      "OutputShape": "json",
+      "Exit": 0,
+      "Stdout": "{\"status\":\"fixture\"}\n",
+      "Stderr": "workload-warning\n",
+      "AllThreeFlagsCleared": true
+    },
+    {
+      "Disabled": "1",
+      "Route": "standalone",
+      "OutputShape": "plain",
+      "Exit": 37,
+      "Stdout": "plain fixture\n",
+      "Stderr": "workload-warning\n",
+      "AllThreeFlagsCleared": true
+    },
+    {
+      "Disabled": "1",
+      "Route": "standalone",
+      "OutputShape": "json",
+      "Exit": 37,
+      "Stdout": "{\"status\":\"fixture\"}\n",
+      "Stderr": "workload-warning\n",
+      "AllThreeFlagsCleared": true
+    },
+    {
+      "Disabled": "1",
+      "Route": "sourced",
+      "OutputShape": "plain",
+      "Exit": 0,
+      "Stdout": "plain fixture\n",
+      "Stderr": "workload-warning\n",
+      "AllThreeFlagsCleared": true
+    },
+    {
+      "Disabled": "1",
+      "Route": "sourced",
+      "OutputShape": "json",
+      "Exit": 0,
+      "Stdout": "{\"status\":\"fixture\"}\n",
+      "Stderr": "workload-warning\n",
+      "AllThreeFlagsCleared": true
+    },
+    {
+      "Disabled": "1",
+      "Route": "sourced",
+      "OutputShape": "plain",
+      "Exit": 37,
+      "Stdout": "plain fixture\n",
+      "Stderr": "workload-warning\n",
+      "AllThreeFlagsCleared": true
+    },
+    {
+      "Disabled": "1",
+      "Route": "sourced",
+      "OutputShape": "json",
+      "Exit": 37,
+      "Stdout": "{\"status\":\"fixture\"}\n",
+      "Stderr": "workload-warning\n",
+      "AllThreeFlagsCleared": true
+    },
+    {
+      "Disabled": "0",
+      "Route": "standalone",
+      "OutputShape": "plain",
+      "Exit": 0,
+      "Stdout": "plain fixture\n",
+      "Stderr": "CI performance telemetry unavailable; metrics are unknown.\nworkload-warning\n",
+      "AllThreeFlagsCleared": true
+    },
+    {
+      "Disabled": "0",
+      "Route": "standalone",
+      "OutputShape": "json",
+      "Exit": 0,
+      "Stdout": "{\"status\":\"fixture\"}\n",
+      "Stderr": "CI performance telemetry unavailable; metrics are unknown.\nworkload-warning\n",
+      "AllThreeFlagsCleared": true
+    },
+    {
+      "Disabled": "0",
+      "Route": "standalone",
+      "OutputShape": "plain",
+      "Exit": 37,
+      "Stdout": "plain fixture\n",
+      "Stderr": "CI performance telemetry unavailable; metrics are unknown.\nworkload-warning\n",
+      "AllThreeFlagsCleared": true
+    },
+    {
+      "Disabled": "0",
+      "Route": "standalone",
+      "OutputShape": "json",
+      "Exit": 37,
+      "Stdout": "{\"status\":\"fixture\"}\n",
+      "Stderr": "CI performance telemetry unavailable; metrics are unknown.\nworkload-warning\n",
+      "AllThreeFlagsCleared": true
+    },
+    {
+      "Disabled": "0",
+      "Route": "sourced",
+      "OutputShape": "plain",
+      "Exit": 0,
+      "Stdout": "plain fixture\n",
+      "Stderr": "CI performance telemetry unavailable; metrics are unknown.\nworkload-warning\n",
+      "AllThreeFlagsCleared": true
+    },
+    {
+      "Disabled": "0",
+      "Route": "sourced",
+      "OutputShape": "json",
+      "Exit": 0,
+      "Stdout": "{\"status\":\"fixture\"}\n",
+      "Stderr": "CI performance telemetry unavailable; metrics are unknown.\nworkload-warning\n",
+      "AllThreeFlagsCleared": true
+    },
+    {
+      "Disabled": "0",
+      "Route": "sourced",
+      "OutputShape": "plain",
+      "Exit": 37,
+      "Stdout": "plain fixture\n",
+      "Stderr": "CI performance telemetry unavailable; metrics are unknown.\nworkload-warning\n",
+      "AllThreeFlagsCleared": true
+    },
+    {
+      "Disabled": "0",
+      "Route": "sourced",
+      "OutputShape": "json",
+      "Exit": 37,
+      "Stdout": "{\"status\":\"fixture\"}\n",
+      "Stderr": "CI performance telemetry unavailable; metrics are unknown.\nworkload-warning\n",
+      "AllThreeFlagsCleared": true
+    }
+  ],
+  "NativeScope": "disabled/unavailable fallback; Linux-enabled collection not claimed"
+}

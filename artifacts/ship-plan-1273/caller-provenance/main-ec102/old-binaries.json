@@ -1,0 +1,169 @@
+{
+  "executionHead": "0c14aeaeedc0935564dc6d64bedf50fee8dbb08d",
+  "applicableReviewedSource": "65020a081f1673ef068e86f1b7240391c5755173",
+  "oldNormalInputsVerified": 430,
+  "projects": [
+    "Trulic.Analyzers",
+    "Trulic.BuildTools",
+    "Trulic.Cli",
+    "Trulic.Compiler",
+    "Trulic.Lsp",
+    "Trulic.Runtime",
+    "Trulic.SourceGenerator",
+    "Trulic.Testing",
+    "Trulic.Verification",
+    "Trulic.Verification.Execution"
+  ],
+  "images": [
+    {
+      "path": "src/Trulic.Analyzers/bin/Release/netstandard2.0/Trulic.Analyzers.dll",
+      "archive": "artifacts/ship-plan-1273/caller-provenance/main-ec102/before/Trulic.Analyzers/netstandard2.0/Trulic.Analyzers.dll",
+      "sha256": "8afcac5405a16bd2ee80835cfabc37cb4ec920cd6f7ccbca663f8d8205219fe3"
+    },
+    {
+      "path": "src/Trulic.BuildTools/bin/Release/net10.0/Trulic.BuildTools.dll",
+      "archive": "artifacts/ship-plan-1273/caller-provenance/main-ec102/before/Trulic.BuildTools/net10.0/Trulic.BuildTools.dll",
+      "sha256": "323eb8ec92ced2c6ba13c1935fd8ec56021f2f1bac4ce8c4711cf8ac8580ef59"
+    },
+    {
+      "path": "src/Trulic.BuildTools/bin/Release/net10.0/Trulic.Runtime.dll",
+      "archive": "artifacts/ship-plan-1273/caller-provenance/main-ec102/before/Trulic.BuildTools/net10.0/Trulic.Runtime.dll",
+      "sha256": "1744737b3b35ed26be92180c6170066abf8aff5c67d887999cd5ca81c286dd54"
+    },
+    {
+      "path": "src/Trulic.Cli/bin/Release/net10.0/Trulic.Compiler.dll",
+      "archive": "artifacts/ship-plan-1273/caller-provenance/main-ec102/before/Trulic.Cli/net10.0/Trulic.Compiler.dll",
+      "sha256": "300d98cef75e533e26a020a0c93b1c5f7ddf7519956266861e0a1eb5005f7fda"
+    },
+    {
+      "path": "src/Trulic.Cli/bin/Release/net10.0/trulic.dll",
+      "archive": "artifacts/ship-plan-1273/caller-provenance/main-ec102/before/Trulic.Cli/net10.0/trulic.dll",
+      "sha256": "f49a9cd431ad041bd00aaec4d513a86f01fec8268488c0f124ddba767ce57cb6"
+    },
+    {
+      "path": "src/Trulic.Cli/bin/Release/net10.0/Trulic.Lsp.dll",
+      "archive": "artifacts/ship-plan-1273/caller-provenance/main-ec102/before/Trulic.Cli/net10.0/Trulic.Lsp.dll",
+      "sha256": "a113aaa59782773648d47f1eb0ec97d940040d893ddb6967f23cdebc5ceaa77c"
+    },
+    {
+      "path": "src/Trulic.Cli/bin/Release/net10.0/Trulic.Runtime.dll",
+      "archive": "artifacts/ship-plan-1273/caller-provenance/main-ec102/before/Trulic.Cli/net10.0/Trulic.Runtime.dll",
+      "sha256": "1744737b3b35ed26be92180c6170066abf8aff5c67d887999cd5ca81c286dd54"
+    },
+    {
+      "path": "src/Trulic.Cli/bin/Release/net10.0/Trulic.Verification.dll",
+      "archive": "artifacts/ship-plan-1273/caller-provenance/main-ec102/before/Trulic.Cli/net10.0/Trulic.Verification.dll",
+      "sha256": "feca1a67fdbfafff81224f8d95e3229fa707894b82eb087e31153ee1d2b68afe"
+    },
+    {
+      "path": "src/Trulic.Cli/bin/Release/net10.0/Trulic.Verification.Execution.dll",
+      "archive": "artifacts/ship-plan-1273/caller-provenance/main-ec102/before/Trulic.Cli/net10.0/Trulic.Verification.Execution.dll",
+      "sha256": "5c0c6c9bcc418275e48b94836b283c720c3ed52c91f200c362311cf128083c00"
+    },
+    {
+      "path": "src/Trulic.Compiler/bin/Release/netstandard2.0/Trulic.Compiler.dll",
+      "archive": "artifacts/ship-plan-1273/caller-provenance/main-ec102/before/Trulic.Compiler/netstandard2.0/Trulic.Compiler.dll",
+      "sha256": "300d98cef75e533e26a020a0c93b1c5f7ddf7519956266861e0a1eb5005f7fda"
+    },
+    {
+      "path": "src/Trulic.Compiler/bin/Release/netstandard2.0/Trulic.Runtime.dll",
+      "archive": "artifacts/ship-plan-1273/caller-provenance/main-ec102/before/Trulic.Compiler/netstandard2.0/Trulic.Runtime.dll",
+      "sha256": "1744737b3b35ed26be92180c6170066abf8aff5c67d887999cd5ca81c286dd54"
+    },
+    {
+      "path": "src/Trulic.Lsp/bin/Release/net10.0/Trulic.Compiler.dll",
+      "archive": "artifacts/ship-plan-1273/caller-provenance/main-ec102/before/Trulic.Lsp/net10.0/Trulic.Compiler.dll",
+      "sha256": "300d98cef75e533e26a020a0c93b1c5f7ddf7519956266861e0a1eb5005f7fda"
+    },
+    {
+      "path": "src/Trulic.Lsp/bin/Release/net10.0/Trulic.Lsp.dll",
+      "archive": "artifacts/ship-plan-1273/caller-provenance/main-ec102/before/Trulic.Lsp/net10.0/Trulic.Lsp.dll",
+      "sha256": "a113aaa59782773648d47f1eb0ec97d940040d893ddb6967f23cdebc5ceaa77c"
+    },
+    {
+      "path": "src/Trulic.Lsp/bin/Release/net10.0/Trulic.Runtime.dll",
+      "archive": "artifacts/ship-plan-1273/caller-provenance/main-ec102/before/Trulic.Lsp/net10.0/Trulic.Runtime.dll",
+      "sha256": "1744737b3b35ed26be92180c6170066abf8aff5c67d887999cd5ca81c286dd54"
+    },
+    {
+      "path": "src/Trulic.Lsp/bin/Release/net10.0/Trulic.Verification.dll",
+      "archive": "artifacts/ship-plan-1273/caller-provenance/main-ec102/before/Trulic.Lsp/net10.0/Trulic.Verification.dll",
+      "sha256": "feca1a67fdbfafff81224f8d95e3229fa707894b82eb087e31153ee1d2b68afe"
+    },
+    {
+      "path": "src/Trulic.Lsp/bin/Release/net10.0/Trulic.Verification.Execution.dll",
+      "archive": "artifacts/ship-plan-1273/caller-provenance/main-ec102/before/Trulic.Lsp/net10.0/Trulic.Verification.Execution.dll",
+      "sha256": "5c0c6c9bcc418275e48b94836b283c720c3ed52c91f200c362311cf128083c00"
+    },
+    {
+      "path": "src/Trulic.Runtime/bin/Release/netstandard2.0/Trulic.Runtime.dll",
+      "archive": "artifacts/ship-plan-1273/caller-provenance/main-ec102/before/Trulic.Runtime/netstandard2.0/Trulic.Runtime.dll",
+      "sha256": "1744737b3b35ed26be92180c6170066abf8aff5c67d887999cd5ca81c286dd54"
+    },
+    {
+      "path": "src/Trulic.SourceGenerator/bin/Release/netstandard2.0/Trulic.Analyzers.dll",
+      "archive": "artifacts/ship-plan-1273/caller-provenance/main-ec102/before/Trulic.SourceGenerator/netstandard2.0/Trulic.Analyzers.dll",
+      "sha256": "8afcac5405a16bd2ee80835cfabc37cb4ec920cd6f7ccbca663f8d8205219fe3"
+    },
+    {
+      "path": "src/Trulic.SourceGenerator/bin/Release/netstandard2.0/Trulic.Compiler.dll",
+      "archive": "artifacts/ship-plan-1273/caller-provenance/main-ec102/before/Trulic.SourceGenerator/netstandard2.0/Trulic.Compiler.dll",
+      "sha256": "300d98cef75e533e26a020a0c93b1c5f7ddf7519956266861e0a1eb5005f7fda"
+    },
+    {
+      "path": "src/Trulic.SourceGenerator/bin/Release/netstandard2.0/Trulic.Runtime.dll",
+      "archive": "artifacts/ship-plan-1273/caller-provenance/main-ec102/before/Trulic.SourceGenerator/netstandard2.0/Trulic.Runtime.dll",
+      "sha256": "1744737b3b35ed26be92180c6170066abf8aff5c67d887999cd5ca81c286dd54"
+    },
+    {
+      "path": "src/Trulic.SourceGenerator/bin/Release/netstandard2.0/Trulic.SourceGenerator.dll",
+      "archive": "artifacts/ship-plan-1273/caller-provenance/main-ec102/before/Trulic.SourceGenerator/netstandard2.0/Trulic.SourceGenerator.dll",
+      "sha256": "a2bb28d9df5b4332bbdaf4048141febaa083cc9806953023ad5d8ccf6f80b5de"
+    },
+    {
+      "path": "src/Trulic.Testing/bin/Release/net10.0/Trulic.Runtime.dll",
+      "archive": "artifacts/ship-plan-1273/caller-provenance/main-ec102/before/Trulic.Testing/net10.0/Trulic.Runtime.dll",
+      "sha256": "1744737b3b35ed26be92180c6170066abf8aff5c67d887999cd5ca81c286dd54"
+    },
+    {
+      "path": "src/Trulic.Testing/bin/Release/net10.0/Trulic.Testing.dll",
+      "archive": "artifacts/ship-plan-1273/caller-provenance/main-ec102/before/Trulic.Testing/net10.0/Trulic.Testing.dll",
+      "sha256": "44a6b0f8b960d655b8712dd0272f28ed09a83a20f74e750aefb8f3bcd5c58b8a"
+    },
+    {
+      "path": "src/Trulic.Testing/bin/Release/net10.0/Trulic.Verification.Execution.dll",
+      "archive": "artifacts/ship-plan-1273/caller-provenance/main-ec102/before/Trulic.Testing/net10.0/Trulic.Verification.Execution.dll",
+      "sha256": "5c0c6c9bcc418275e48b94836b283c720c3ed52c91f200c362311cf128083c00"
+    },
+    {
+      "path": "src/Trulic.Verification/bin/Release/net10.0/Trulic.Compiler.dll",
+      "archive": "artifacts/ship-plan-1273/caller-provenance/main-ec102/before/Trulic.Verification/net10.0/Trulic.Compiler.dll",
+      "sha256": "300d98cef75e533e26a020a0c93b1c5f7ddf7519956266861e0a1eb5005f7fda"
+    },
+    {
+      "path": "src/Trulic.Verification/bin/Release/net10.0/Trulic.Runtime.dll",
+      "archive": "artifacts/ship-plan-1273/caller-provenance/main-ec102/before/Trulic.Verification/net10.0/Trulic.Runtime.dll",
+      "sha256": "1744737b3b35ed26be92180c6170066abf8aff5c67d887999cd5ca81c286dd54"
+    },
+    {
+      "path": "src/Trulic.Verification/bin/Release/net10.0/Trulic.Verification.dll",
+      "archive": "artifacts/ship-plan-1273/caller-provenance/main-ec102/before/Trulic.Verification/net10.0/Trulic.Verification.dll",
+      "sha256": "feca1a67fdbfafff81224f8d95e3229fa707894b82eb087e31153ee1d2b68afe"
+    },
+    {
+      "path": "src/Trulic.Verification/bin/Release/net10.0/Trulic.Verification.Execution.dll",
+      "archive": "artifacts/ship-plan-1273/caller-provenance/main-ec102/before/Trulic.Verification/net10.0/Trulic.Verification.Execution.dll",
+      "sha256": "5c0c6c9bcc418275e48b94836b283c720c3ed52c91f200c362311cf128083c00"
+    },
+    {
+      "path": "src/Trulic.Verification.Execution/bin/Release/net10.0/Trulic.Runtime.dll",
+      "archive": "artifacts/ship-plan-1273/caller-provenance/main-ec102/before/Trulic.Verification.Execution/net10.0/Trulic.Runtime.dll",
+      "sha256": "1744737b3b35ed26be92180c6170066abf8aff5c67d887999cd5ca81c286dd54"
+    },
+    {
+      "path": "src/Trulic.Verification.Execution/bin/Release/net10.0/Trulic.Verification.Execution.dll",
+      "archive": "artifacts/ship-plan-1273/caller-provenance/main-ec102/before/Trulic.Verification.Execution/net10.0/Trulic.Verification.Execution.dll",
+      "sha256": "5c0c6c9bcc418275e48b94836b283c720c3ed52c91f200c362311cf128083c00"
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+[
+  {
+    "source": "C:\\Dev\\trulic\\artifacts\\ship-plan-1273\\publication\\main1321-impact.json",
+    "archive": "parent-main-impact.gz.hex",
+    "bytes": 105512,
+    "sha256": "ec809f961bd6cb964927671c33a0f76499296fc5b9b31369f1481a8547a0957e"
+  },
+  {
+    "source": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-e9f9fc43\\artifacts\\ship-plan-1273\\transition-followup\\main1321-integration\\review.md",
+    "archive": "lower-review.gz.hex",
+    "bytes": 7874,
+    "sha256": "8ed4d8f35e51d7e2f0dd3a88a818978990ec4adf36b0cdd9495d1f18d4c04231"
+  },
+  {
+    "source": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-e9f9fc43\\artifacts\\ship-plan-1273\\transition-followup\\main1321-integration\\impact-matrix.md",
+    "archive": "lower-impact.gz.hex",
+    "bytes": 3664,
+    "sha256": "5107554899790c022e9b068c5d495b65c2ecf1a4e7ff2943c4e6442680fedc87"
+  },
+  {
+    "source": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-e9f9fc43\\artifacts\\ship-plan-1273\\transition-followup\\main1321-integration\\validation.md",
+    "archive": "lower-validation.gz.hex",
+    "bytes": 6002,
+    "sha256": "7d3c819d5d2a927a821487f4bb2b58c16a71d612a18e7df30eb479175ecf9790"
+  },
+  {
+    "source": "artifacts\\ship-plan-1273\\caller-provenance\\final-native\\review-hygiene.md",
+    "archive": "caller-hygiene-approval.gz.hex",
+    "bytes": 5514,
+    "sha256": "3fa4b4ce12cd752fa447760b74d6758fcbf8d2a223381b21f787fb0ef734897c"
+  }
+]
