@@ -1,0 +1,266 @@
+[
+  {
+    "report": "CI1-bootstrap.trx",
+    "exit": 0,
+    "counters": {
+      "total": "9",
+      "executed": "9",
+      "passed": "9",
+      "failed": "0",
+      "error": "0",
+      "timeout": "0",
+      "aborted": "0",
+      "inconclusive": "0",
+      "passedButRunAborted": "0",
+      "notRunnable": "0",
+      "notExecuted": "0",
+      "disconnected": "0",
+      "warning": "0",
+      "completed": "0",
+      "inProgress": "0",
+      "pending": "0"
+    },
+    "outcomes": {
+      "Passed": 9
+    },
+    "archive": "CI1-bootstrap.trx.gz.hex",
+    "nativeBytes": 14395,
+    "nativeSha256": "14f7c826fc4d95ac002b3bedf0043d77d12a132765cf4070687d68744c87d8af",
+    "sourceBinding": "Merged 1c + pinned141, scoped CI1 adapter; source hashes in source-identity.json bind final committed input; no prior run relabelled."
+  },
+  {
+    "report": "CI1-cli-green.trx",
+    "exit": 0,
+    "counters": {
+      "total": "20",
+      "executed": "20",
+      "passed": "20",
+      "failed": "0",
+      "error": "0",
+      "timeout": "0",
+      "aborted": "0",
+      "inconclusive": "0",
+      "passedButRunAborted": "0",
+      "notRunnable": "0",
+      "notExecuted": "0",
+      "disconnected": "0",
+      "warning": "0",
+      "completed": "0",
+      "inProgress": "0",
+      "pending": "0"
+    },
+    "outcomes": {
+      "Passed": 20
+    },
+    "archive": "CI1-cli-green.trx.gz.hex",
+    "nativeBytes": 30253,
+    "nativeSha256": "ce56c26f3d222a7332659f018d40a868d7b092d018a68252b45760ef477fba4d",
+    "sourceBinding": "Merged 1c + pinned141, scoped CI1 adapter; source hashes in source-identity.json bind final committed input; no prior run relabelled."
+  },
+  {
+    "report": "CI1-compiler-green.trx",
+    "exit": 0,
+    "counters": {
+      "total": "558",
+      "executed": "558",
+      "passed": "558",
+      "failed": "0",
+      "error": "0",
+      "timeout": "0",
+      "aborted": "0",
+      "inconclusive": "0",
+      "passedButRunAborted": "0",
+      "notRunnable": "0",
+      "notExecuted": "0",
+      "disconnected": "0",
+      "warning": "0",
+      "completed": "0",
+      "inProgress": "0",
+      "pending": "0"
+    },
+    "outcomes": {
+      "Passed": 558
+    },
+    "archive": "CI1-compiler-green.trx.gz.hex",
+    "nativeBytes": 933417,
+    "nativeSha256": "a32ebf9cf16922d1a3651aa8a2fccce96705f083d712acf03610a8146ea778cb",
+    "sourceBinding": "Merged 1c + pinned141, scoped CI1 adapter; source hashes in source-identity.json bind final committed input; no prior run relabelled."
+  },
+  {
+    "report": "CI1-red-calls.trx",
+    "exit": 1,
+    "counters": {
+      "total": "36",
+      "executed": "36",
+      "passed": "28",
+      "failed": "8",
+      "error": "0",
+      "timeout": "0",
+      "aborted": "0",
+      "inconclusive": "0",
+      "passedButRunAborted": "0",
+      "notRunnable": "0",
+      "notExecuted": "0",
+      "disconnected": "0",
+      "warning": "0",
+      "completed": "0",
+      "inProgress": "0",
+      "pending": "0"
+    },
+    "outcomes": {
+      "Failed": 8,
+      "Passed": 28
+    },
+    "archive": "CI1-red-calls.trx.gz.hex",
+    "nativeBytes": 78197,
+    "nativeSha256": "39d0e332b7a5ce3c56412801846801713dc2d6c4ab2bfaebcbcd32dec9306b91",
+    "sourceBinding": "Merged 1c + pinned141, scoped CI1 adapter; source hashes in source-identity.json bind final committed input; no prior run relabelled."
+  },
+  {
+    "report": "CI1-red-valid.trx",
+    "exit": 1,
+    "counters": {
+      "total": "24",
+      "executed": "24",
+      "passed": "20",
+      "failed": "4",
+      "error": "0",
+      "timeout": "0",
+      "aborted": "0",
+      "inconclusive": "0",
+      "passedButRunAborted": "0",
+      "notRunnable": "0",
+      "notExecuted": "0",
+      "disconnected": "0",
+      "warning": "0",
+      "completed": "0",
+      "inProgress": "0",
+      "pending": "0"
+    },
+    "outcomes": {
+      "Passed": 20,
+      "Failed": 4
+    },
+    "archive": "CI1-red-valid.trx.gz.hex",
+    "nativeBytes": 48510,
+    "nativeSha256": "86a35c282ffa4834c85c81225a8fff3a2bf81dc2eaf899101826a8aae71e4629",
+    "sourceBinding": "Merged 1c + pinned141, scoped CI1 adapter; source hashes in source-identity.json bind final committed input; no prior run relabelled."
+  },
+  {
+    "report": "CI1-red.trx",
+    "exit": 1,
+    "counters": {
+      "total": "24",
+      "executed": "24",
+      "passed": "12",
+      "failed": "12",
+      "error": "0",
+      "timeout": "0",
+      "aborted": "0",
+      "inconclusive": "0",
+      "passedButRunAborted": "0",
+      "notRunnable": "0",
+      "notExecuted": "0",
+      "disconnected": "0",
+      "warning": "0",
+      "completed": "0",
+      "inProgress": "0",
+      "pending": "0"
+    },
+    "outcomes": {
+      "Failed": 12,
+      "Passed": 12
+    },
+    "archive": "CI1-red.trx.gz.hex",
+    "nativeBytes": 67479,
+    "nativeSha256": "f013c9927faac6650fe53b223e343db25f8e00fa933a31db18dd8b48466d92a4",
+    "sourceBinding": "Merged 1c + pinned141, scoped CI1 adapter; source hashes in source-identity.json bind final committed input; no prior run relabelled."
+  },
+  {
+    "report": "CI1-schema.trx",
+    "exit": 0,
+    "counters": {
+      "total": "16",
+      "executed": "16",
+      "passed": "16",
+      "failed": "0",
+      "error": "0",
+      "timeout": "0",
+      "aborted": "0",
+      "inconclusive": "0",
+      "passedButRunAborted": "0",
+      "notRunnable": "0",
+      "notExecuted": "0",
+      "disconnected": "0",
+      "warning": "0",
+      "completed": "0",
+      "inProgress": "0",
+      "pending": "0"
+    },
+    "outcomes": {
+      "Passed": 16
+    },
+    "archive": "CI1-schema.trx.gz.hex",
+    "nativeBytes": 24344,
+    "nativeSha256": "19b1bda3bcc0740d415a4a8a3caf4bd1df2f2645368e3c04e4d9bc9c41916833",
+    "sourceBinding": "Merged 1c + pinned141, scoped CI1 adapter; source hashes in source-identity.json bind final committed input; no prior run relabelled."
+  },
+  {
+    "report": "CI1-verification-green.trx",
+    "exit": 0,
+    "counters": {
+      "total": "352",
+      "executed": "352",
+      "passed": "352",
+      "failed": "0",
+      "error": "0",
+      "timeout": "0",
+      "aborted": "0",
+      "inconclusive": "0",
+      "passedButRunAborted": "0",
+      "notRunnable": "0",
+      "notExecuted": "0",
+      "disconnected": "0",
+      "warning": "0",
+      "completed": "0",
+      "inProgress": "0",
+      "pending": "0"
+    },
+    "outcomes": {
+      "Passed": 352
+    },
+    "archive": "CI1-verification-green.trx.gz.hex",
+    "nativeBytes": 558115,
+    "nativeSha256": "9e2e425bd81c0bfb83a9de89787d287d4dd9caf9ad7d192d4136608828ecb447",
+    "sourceBinding": "Merged 1c + pinned141, scoped CI1 adapter; source hashes in source-identity.json bind final committed input; no prior run relabelled."
+  },
+  {
+    "report": "CI1-doc-gates.trx",
+    "exit": 0,
+    "counters": {
+      "total": "60",
+      "executed": "60",
+      "passed": "60",
+      "failed": "0",
+      "error": "0",
+      "timeout": "0",
+      "aborted": "0",
+      "inconclusive": "0",
+      "passedButRunAborted": "0",
+      "notRunnable": "0",
+      "notExecuted": "0",
+      "disconnected": "0",
+      "warning": "0",
+      "completed": "0",
+      "inProgress": "0",
+      "pending": "0"
+    },
+    "outcomes": {
+      "Passed": 60
+    },
+    "archive": "CI1-doc-gates.trx.gz.hex",
+    "nativeBytes": 92312,
+    "nativeSha256": "625c6ad13118c47213143a161761cfcf5c3ab1a320a77c480fe5b5bf6ddc674f",
+    "sourceBinding": "Final merged source; focused staged corpus, not a full E2E gate."
+  }
+]

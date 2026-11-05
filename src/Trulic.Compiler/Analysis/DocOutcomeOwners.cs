@@ -8,7 +8,7 @@ public static class DocOutcomeOwners
 {
     public static IEnumerable<DocOutcomeOwner> Of(ModuleDecl module)
     {
-        foreach (var function in CheckOwners.Functions(module).Where(function => function.Body is not null))
+        foreach (var function in CheckOwners.Functions(module).Where(function => function.Body is not null || function.Checks.Count > 0))
         {
             var target = CheckOwners.Target(module, function);
             yield return new(target, CheckOwners.DeclarationTarget(target), function.IsCheckOwnerProjection ? "check" : "function",

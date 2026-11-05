@@ -152,13 +152,13 @@ Examples.Core), so Core's ApplyDiscount accepts it as-is.
 
 **Evidence:** 3 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 1 without evidence (1 plain; no row owed) · CC 1
 
-**Mutation:** no variants
+**Mutation:** 2 variants · 1 by rows · 0 by defect · 1 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 ### `Examples.EventsAndProjections.PaymentLedger.handles:OrderEvent`
 
 **Evidence:** 5 outcomes · 4 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 1 without evidence (1 plain; no row owed) · CC 2
 
-**Mutation:** no variants
+**Mutation:** 1 variants · 0 by rows · 0 by defect · 1 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 ## Module evidence
 

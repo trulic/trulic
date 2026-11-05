@@ -151,19 +151,19 @@ flowchart LR
 
 **Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
 
-**Mutation:** no variants
+**Mutation:** 2 variants · 0 by rows · 0 by defect · 2 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 ### `check:Commerce.Orders.Rate`
 
 **Evidence:** 4 outcomes · 4 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 3
 
-**Mutation:** no variants
+**Mutation:** 4 variants · 0 by rows · 1 by defect · 3 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 ### `Commerce.Orders.Order.Pay`
 
 **Evidence:** 3 outcomes · 3 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
 
-**Mutation:** no variants
+**Mutation:** 2 variants · 2 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 ### `Commerce.Orders.Order.Ship`
 

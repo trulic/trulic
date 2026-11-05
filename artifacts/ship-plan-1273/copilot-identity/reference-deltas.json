@@ -1,0 +1,120 @@
+[
+  {
+    "Owner": "Examples.Core.DeletionStatus.Fail",
+    "Before": [
+      {
+        "target": "Examples.Core.DeletionStatus",
+        "entry": "DeletionStatus_failures_Case1",
+        "kind": "row"
+      },
+      {
+        "target": "Examples.Core.DeletionStatus.Fail",
+        "entry": "forall_DeletionStatus_a_permanent_failure_needs_a_person",
+        "kind": "proof"
+      }
+    ],
+    "After": [
+      {
+        "target": "Examples.Core.DeletionStatus",
+        "entry": "DeletionStatus_failures_Case1",
+        "kind": "row"
+      },
+      {
+        "target": "Examples.Core.DeletionStatus",
+        "entry": "forall_DeletionStatus_a_permanent_failure_needs_a_person",
+        "kind": "proof"
+      }
+    ]
+  },
+  {
+    "Owner": "Examples.Core.DeletionStatus.Fail",
+    "Before": [
+      {
+        "target": "Examples.Core.DeletionStatus",
+        "entry": "DeletionStatus_failures_Case1",
+        "kind": "row"
+      },
+      {
+        "target": "Examples.Core.DeletionStatus",
+        "entry": "DeletionStatus_failures_Case2",
+        "kind": "row"
+      },
+      {
+        "target": "Examples.Core.DeletionStatus.Fail",
+        "entry": "forall_DeletionStatus_a_permanent_failure_needs_a_person",
+        "kind": "proof"
+      }
+    ],
+    "After": [
+      {
+        "target": "Examples.Core.DeletionStatus",
+        "entry": "DeletionStatus_failures_Case1",
+        "kind": "row"
+      },
+      {
+        "target": "Examples.Core.DeletionStatus",
+        "entry": "DeletionStatus_failures_Case2",
+        "kind": "row"
+      },
+      {
+        "target": "Examples.Core.DeletionStatus",
+        "entry": "forall_DeletionStatus_a_permanent_failure_needs_a_person",
+        "kind": "proof"
+      }
+    ]
+  },
+  {
+    "Owner": "Examples.Core.DeletionStatus.Retry",
+    "Before": [
+      {
+        "target": "Examples.Core.DeletionStatus",
+        "entry": "DeletionStatus_retries_Case1",
+        "kind": "row"
+      },
+      {
+        "target": "Examples.Core.DeletionStatus.Retry",
+        "entry": "forall_DeletionStatus_a_retry_returns_to_review",
+        "kind": "proof"
+      }
+    ],
+    "After": [
+      {
+        "target": "Examples.Core.DeletionStatus",
+        "entry": "DeletionStatus_retries_Case1",
+        "kind": "row"
+      },
+      {
+        "target": "Examples.Core.DeletionStatus",
+        "entry": "forall_DeletionStatus_a_retry_returns_to_review",
+        "kind": "proof"
+      }
+    ]
+  },
+  {
+    "Owner": "Examples.Core.DeletionStatus.Retry",
+    "Before": [
+      {
+        "target": "Examples.Core.DeletionStatus",
+        "entry": "DeletionStatus_retries_Case1",
+        "kind": "row"
+      },
+      {
+        "target": "Examples.Core.DeletionStatus.Retry",
+        "entry": "forall_DeletionStatus_a_retry_returns_to_review",
+        "kind": "proof"
+      }
+    ],
+    "After": [
+      {
+        "target": "Examples.Core.DeletionStatus",
+        "entry": "DeletionStatus_retries_Case1",
+        "kind": "row"
+      },
+      {
+        "target": "Examples.Core.DeletionStatus",
+        "entry": "forall_DeletionStatus_a_retry_returns_to_review",
+        "kind": "proof"
+      }
+    ]
+  }
+]

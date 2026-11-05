@@ -48,7 +48,7 @@ internal static class DocEvidenceEntries
         var rows = owner.Runs.Where(run => run.Calls.Any(call => call.Took.Contains(outcome.Key)))
             .Select(run => new DocEvidenceReference(run.Row.TargetFunction, run.Row.EntryName, "row"));
         var proven = claims.Where(claim => claim.Target == owner.Target && claim.Reached?.Contains(outcome.Key) == true)
-            .Select(claim => new DocEvidenceReference(claim.Target, claim.Name, claim.Sampled ? "sampled" : "proof"));
+            .Select(claim => new DocEvidenceReference(claim.ClaimTarget, claim.Name, claim.Sampled ? "sampled" : "proof"));
         return rows.Concat(proven).Distinct().OrderBy(reference => reference.Target, StringComparer.Ordinal)
             .ThenBy(reference => reference.Entry, StringComparer.Ordinal).ThenBy(reference => reference.Kind, StringComparer.Ordinal).ToArray();
     }

@@ -584,7 +584,7 @@ pure CalculateDiscount(amount: Money): Money
 
 Each module page, `docs.json` and the single HTML page carry three things no comment states, because the build derives them (#922):
 
-- **The evidence block (#1280).** Each executable owner and module shows its strongest coverage-kind counts, mutation-verdict counts and CC. The trust report gives totals. Pages show counts; JSON holds the complete typed variant list. See [Mutation Analysis](#612-mutation-analysis).
+- **The evidence block (#1280).** Each executable owner and module shows its strongest coverage-kind counts, mutation-verdict counts and CC. The trust report gives totals. Pages show counts; JSON holds the complete typed variant list. [The generated evidence rule](coverage.md#generated-evidence-blocks) separates executable owners from recorded claim hosts. See [Mutation Analysis](#612-mutation-analysis).
 - **The trust report (#1047).** A `## Trust` section ends every module page and lists what the module's claims rest on, or says `No trust entries.` There are five kinds:
   - `extern reached`: a function whose call graph reaches an `extern`, with that extern's `because` text (§4.1, Extern Functions).
   - `refused`: a `forall` claim that neither Z3 nor sampling answered.

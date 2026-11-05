@@ -66,6 +66,7 @@ remediation guidance below is where it is named.
 | Class | Parse sites | Analysis | Risk | Note |
 |---|---|---|---|---|
 | `PrivateRejectionEvidenceTests` | 1 | named | low | Scaling fixtures assert clean semantic analysis before the obligation and documentation owners run; the subject-evidence matrix tests their recorded-call predicate directly |
+| `DocEvidenceIdentityTests` | 4 | named | low | Direct projections require clean analysis; claim references use real verification results, and unsupported syntax has explicit rejection assertions |
 | `CallInliningTests` | 1 | named | low | Every case but one runs `VerifyRunner` and asserts the fixture is analysis-clean first, the soundness lever among them; the one parse feeds the single question no analysis-clean module can ask, a recursive callee, which TRULIC2038 refuses before the encoder sees it, and the test names that where it is used |
 | `AuditVerdictPinTests` | 1 | named | low | Every case runs `VerifyRunner` and asserts the fixture has no error diagnostic first; the one parse re-reads that same fixture to ask Z3 directly, because the pipeline samples the claim Z3 refuses (#922) and Z3's own refusal is the half being pinned |
 | `LetConstantProofTests` | 2 | named | low | One fixture, held as a constant: the first case runs `SemanticAnalyzer` over it and asserts no error diagnostic and that every `let` is an `Integer`; the two proof cases parse that same constant to discharge its claims directly, the past-32-bit one Verified and the wrap Failed (#1241, D1) |

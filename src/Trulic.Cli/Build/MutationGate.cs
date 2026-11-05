@@ -103,14 +103,13 @@ internal static class MutationGate
             || MutationRatchet.IsChanged(target, current, stored)
             || stored[target].Verdicts is null || stored[target].Variants is null
             || stored[target].Variants!.Any(variant => variant.Verdict == DocMutationVerdict.Unassessed);
-        MutationRunReport report;
-        using (var runner = new MutationRunner())
-            report = runner.Run(baseline, new MutationRunOptions
-            {
-                IncludeProofTier = true, CheckEquivalence = true,
-                MaxDegreeOfParallelism = Environment.ProcessorCount,
-                CacheRoot = system.Directory, TargetFilter = Changed,
-            }, cancellationToken);
+        using var runner = new MutationRunner();
+        var report = runner.Run(baseline, new MutationRunOptions
+        {
+            IncludeProofTier = true, CheckEquivalence = true,
+            MaxDegreeOfParallelism = Environment.ProcessorCount,
+            CacheRoot = system.Directory, TargetFilter = Changed,
+        }, cancellationToken);
         var identities = MutationRatchet.Identities(report.Variants.Select(result => result.Variant));
         var measured = report.Variants.GroupBy(result => result.Variant.TargetFqn, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => (IReadOnlyList<DocMutationVariant>)group.Select(result =>
@@ -134,14 +133,25 @@ internal static class MutationGate
             var key = (variant.Subject, variant.Op, variant.Edit, variant.Occurrence);
             if (!sites.ContainsKey(key))
             {
-                var module = baseline.Modules.Where(module => variant.Subject.StartsWith(module.Name + ".", StringComparison.Ordinal))
-                    .OrderByDescending(module => module.Name.Length).First();
-                var catalog = MutationRatchet.InRunOrder(MutationVariantGenerator.Generate(module, baseline.Modules));
+                var catalog = runner.OrderedVariants(baseline, new MutationRunOptions(), new MutationOracleIndex(baseline))
+                    .Select(item => item.Variant);
                 foreach (var (candidate, identity) in MutationRatchet.Identities(catalog))
                     sites[(candidate.TargetFqn, identity.Op, identity.Edit, identity.Occurrence)] = candidate;
             }
             return sites.TryGetValue(key, out var found) ? found
                 : throw new InvalidOperationException("Persisted mutation identity is absent from the current catalog: " + key);
+        }
+        foreach (var (target, entry) in evidence.ToArray())
+        {
+            var variants = entry.Variants!.Select(variant =>
+            {
+                var site = Locate(variant);
+                var module = baseline.Modules.Where(module => variant.Subject.StartsWith(module.Name + ".", StringComparison.Ordinal))
+                    .OrderByDescending(module => module.Name.Length).First();
+                var owners = MutationEvidence.Owners(module, site);
+                return variant.Owners.SequenceEqual(owners, StringComparer.Ordinal) ? variant : variant with { Owners = owners };
+            }).ToArray();
+            evidence[target] = entry with { Variants = variants };
         }
         var errors = 0;
         var diagnostics = new Dictionary<(string Target, string Op, string Edit, int Occurrence), Diagnostic>();

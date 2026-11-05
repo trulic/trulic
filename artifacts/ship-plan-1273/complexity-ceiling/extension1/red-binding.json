@@ -1,0 +1,13 @@
+{
+  "redReport": "CI1-red-calls.trx",
+  "cells": 36,
+  "executed": 36,
+  "passed": 28,
+  "failed": 8,
+  "nativeExit": 1,
+  "cause": "all checked extern cells omit the expected function coverage owner",
+  "adapterBeforeArchive": "coverage-before-adapter.cs.gz.hex",
+  "testSourceArchive": "red-calls-source-reconstructed.cs.gz.hex",
+  "testSourceSha256": "9c1e242a74b923eebf6c82c3dcb5657dfa33d633002a043403abd19fb3320b18",
+  "reconstruction": "Only subsequent IsMetadataOnly assertions removed from the final source; no production behavior was changed before red."
+}

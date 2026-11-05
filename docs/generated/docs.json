@@ -1,7 +1,7 @@
 {
   "version": "0.32",
   "evidence": {
-    "cc": 640,
+    "cc": 642,
     "coverage": {
       "byExample": 648,
       "byProofOnly": 1,
@@ -677,7 +677,7 @@
             "kind": "row"
           },
           {
-            "target": "Examples.Core.DeletionStatus.Fail",
+            "target": "Examples.Core.DeletionStatus",
             "entry": "forall_DeletionStatus_a_permanent_failure_needs_a_person",
             "kind": "proof"
           }
@@ -732,7 +732,7 @@
             "kind": "row"
           },
           {
-            "target": "Examples.Core.DeletionStatus.Fail",
+            "target": "Examples.Core.DeletionStatus",
             "entry": "forall_DeletionStatus_a_permanent_failure_needs_a_person",
             "kind": "proof"
           }
@@ -782,7 +782,7 @@
             "kind": "row"
           },
           {
-            "target": "Examples.Core.DeletionStatus.Retry",
+            "target": "Examples.Core.DeletionStatus",
             "entry": "forall_DeletionStatus_a_retry_returns_to_review",
             "kind": "proof"
           }
@@ -802,7 +802,7 @@
             "kind": "row"
           },
           {
-            "target": "Examples.Core.DeletionStatus.Retry",
+            "target": "Examples.Core.DeletionStatus",
             "entry": "forall_DeletionStatus_a_retry_returns_to_review",
             "kind": "proof"
           }
@@ -13568,7 +13568,7 @@
       {
         "subject": "Commerce.Orders.Money",
         "owners": [
-          "Commerce.Orders.Money"
+          "check:Commerce.Orders.Money"
         ],
         "op": "RelationalSwap",
         "edit": ">= -> >",
@@ -13590,7 +13590,7 @@
       {
         "subject": "Commerce.Orders.Money",
         "owners": [
-          "Commerce.Orders.Money"
+          "check:Commerce.Orders.Money"
         ],
         "op": "RejectionKindSwap",
         "edit": "OrderError.InvalidMoney -> OrderError.InvalidRate",
@@ -13612,7 +13612,7 @@
       {
         "subject": "Commerce.Orders.Order",
         "owners": [
-          "Commerce.Orders.Order"
+          "Commerce.Orders.Order.Pay"
         ],
         "op": "ArrowTargetSwap",
         "edit": "Draft => Paid -> Draft => Shipped",
@@ -13634,7 +13634,7 @@
       {
         "subject": "Commerce.Orders.Order",
         "owners": [
-          "Commerce.Orders.Order"
+          "Commerce.Orders.Order.Pay"
         ],
         "op": "RelationalSwap",
         "edit": "== -> !=",
@@ -13656,7 +13656,7 @@
       {
         "subject": "Commerce.Orders.Rate",
         "owners": [
-          "Commerce.Orders.Rate"
+          "check:Commerce.Orders.Rate"
         ],
         "op": "BooleanConnectiveSwap",
         "edit": "&& -> ||",
@@ -13678,7 +13678,7 @@
       {
         "subject": "Commerce.Orders.Rate",
         "owners": [
-          "Commerce.Orders.Rate"
+          "check:Commerce.Orders.Rate"
         ],
         "op": "RelationalSwap",
         "edit": ">= -> >",
@@ -13700,7 +13700,7 @@
       {
         "subject": "Commerce.Orders.Rate",
         "owners": [
-          "Commerce.Orders.Rate"
+          "check:Commerce.Orders.Rate"
         ],
         "op": "RelationalSwap",
         "edit": "<= -> <",
@@ -13722,7 +13722,7 @@
       {
         "subject": "Commerce.Orders.Rate",
         "owners": [
-          "Commerce.Orders.Rate"
+          "check:Commerce.Orders.Rate"
         ],
         "op": "RejectionKindSwap",
         "edit": "OrderError.InvalidRate -> OrderError.InvalidMoney",
@@ -13744,7 +13744,7 @@
       {
         "subject": "Examples.AdvancedPatterns.UserId",
         "owners": [
-          "Examples.AdvancedPatterns.UserId"
+          "check:Examples.AdvancedPatterns.UserId"
         ],
         "op": "RelationalSwap",
         "edit": "> -> >=",
@@ -13766,7 +13766,7 @@
       {
         "subject": "Examples.AliasVerification.RadiusKm",
         "owners": [
-          "Examples.AliasVerification.RadiusKm"
+          "check:Examples.AliasVerification.RadiusKm"
         ],
         "op": "RelationalSwap",
         "edit": "> -> >=",
@@ -14140,7 +14140,7 @@
       {
         "subject": "Examples.Core.DeletionStatus",
         "owners": [
-          "Examples.Core.DeletionStatus"
+          "Examples.Core.DeletionStatus.Fail"
         ],
         "op": "ArrowTargetSwap",
         "edit": "DeletionCandidate => NeedsManualDeletion when reason == Permanent || attempts >= 3 -> DeletionCandidate => NotAttempted when reason == Permanent || attempts >= 3",
@@ -14162,7 +14162,7 @@
       {
         "subject": "Examples.Core.DeletionStatus",
         "owners": [
-          "Examples.Core.DeletionStatus"
+          "Examples.Core.DeletionStatus.Fail"
         ],
         "op": "BooleanConnectiveSwap",
         "edit": "|| -> &&",
@@ -14184,7 +14184,7 @@
       {
         "subject": "Examples.Core.DeletionStatus",
         "owners": [
-          "Examples.Core.DeletionStatus"
+          "Examples.Core.DeletionStatus.Fail"
         ],
         "op": "RelationalSwap",
         "edit": "== -> !=",
@@ -14206,7 +14206,7 @@
       {
         "subject": "Examples.Core.DeletionStatus",
         "owners": [
-          "Examples.Core.DeletionStatus"
+          "Examples.Core.DeletionStatus.Fail"
         ],
         "op": "ArrowGuardEdit",
         "edit": "DeletionCandidate => NeedsManualDeletion when reason == Permanent || attempts >= 3 -> DeletionCandidate => NeedsManualDeletion",
@@ -14228,7 +14228,7 @@
       {
         "subject": "Examples.Core.DeletionStatus",
         "owners": [
-          "Examples.Core.DeletionStatus"
+          "Examples.Core.DeletionStatus.Fail"
         ],
         "op": "ArrowGuardEdit",
         "edit": "when reason == Permanent || attempts >= 3 -> when !(reason == Permanent || attempts >= 3)",
@@ -14250,7 +14250,7 @@
       {
         "subject": "Examples.Core.DeletionStatus",
         "owners": [
-          "Examples.Core.DeletionStatus"
+          "Examples.Core.DeletionStatus.Fail"
         ],
         "op": "VariantValueStep",
         "edit": "Permanent -> Transient",
@@ -14272,7 +14272,7 @@
       {
         "subject": "Examples.Core.DeletionStatus",
         "owners": [
-          "Examples.Core.DeletionStatus"
+          "Examples.Core.DeletionStatus.Fail"
         ],
         "op": "RelationalSwap",
         "edit": ">= -> >",
@@ -14294,7 +14294,7 @@
       {
         "subject": "Examples.Core.DeletionStatus",
         "owners": [
-          "Examples.Core.DeletionStatus"
+          "Examples.Core.DeletionStatus.Fail"
         ],
         "op": "ArrowTargetSwap",
         "edit": "DeletionCandidate => Failed -> DeletionCandidate => NeedsManualDeletion",
@@ -14316,7 +14316,7 @@
       {
         "subject": "Examples.Core.DeletionStatus",
         "owners": [
-          "Examples.Core.DeletionStatus"
+          "Examples.Core.DeletionStatus.Retry"
         ],
         "op": "ArrowTargetSwap",
         "edit": "Failed => DeletionCandidate when attempts < 3 -> Failed => Deleted when attempts < 3",
@@ -14338,7 +14338,7 @@
       {
         "subject": "Examples.Core.DeletionStatus",
         "owners": [
-          "Examples.Core.DeletionStatus"
+          "Examples.Core.DeletionStatus.Retry"
         ],
         "op": "RelationalSwap",
         "edit": "< -> <=",
@@ -14360,7 +14360,7 @@
       {
         "subject": "Examples.Core.DeletionStatus",
         "owners": [
-          "Examples.Core.DeletionStatus"
+          "Examples.Core.DeletionStatus.Retry"
         ],
         "op": "ArrowGuardEdit",
         "edit": "Failed => DeletionCandidate when attempts < 3 -> Failed => DeletionCandidate",
@@ -14382,7 +14382,7 @@
       {
         "subject": "Examples.Core.DeletionStatus",
         "owners": [
-          "Examples.Core.DeletionStatus"
+          "Examples.Core.DeletionStatus.Retry"
         ],
         "op": "ArrowGuardEdit",
         "edit": "when attempts < 3 -> when !(attempts < 3)",
@@ -14404,7 +14404,7 @@
       {
         "subject": "Examples.Core.Order",
         "owners": [
-          "Examples.Core.Order"
+          "Examples.Core.Order.Pay"
         ],
         "op": "ArrowTargetSwap",
         "edit": "Confirmed => Paid -> Confirmed => Shipped",
@@ -14426,7 +14426,7 @@
       {
         "subject": "Examples.Core.Order",
         "owners": [
-          "Examples.Core.Order"
+          "Examples.Core.Order.Pay"
         ],
         "op": "RelationalSwap",
         "edit": "== -> !=",
@@ -14448,7 +14448,7 @@
       {
         "subject": "Examples.Core.Order",
         "owners": [
-          "Examples.Core.Order"
+          "Examples.Core.Order.Ship"
         ],
         "op": "ArrowTargetSwap",
         "edit": "Paid => Shipped -> Paid => Draft",
@@ -14624,7 +14624,7 @@
       {
         "subject": "Examples.EventsAndProjections.CustomerDashboard",
         "owners": [
-          "Examples.EventsAndProjections.CustomerDashboard"
+          "Examples.EventsAndProjections.CustomerDashboard.handles:OrderEvent"
         ],
         "op": "ArithmeticSwap",
         "edit": "+ -> -",
@@ -14646,7 +14646,7 @@
       {
         "subject": "Examples.EventsAndProjections.CustomerDashboard",
         "owners": [
-          "Examples.EventsAndProjections.CustomerDashboard"
+          "Examples.EventsAndProjections.CustomerDashboard.handles:OrderEvent"
         ],
         "op": "ArithmeticSwap",
         "edit": "+ -> -",
@@ -14668,7 +14668,7 @@
       {
         "subject": "Examples.EventsAndProjections.PaymentLedger",
         "owners": [
-          "Examples.EventsAndProjections.PaymentLedger"
+          "Examples.EventsAndProjections.PaymentLedger.handles:OrderEvent"
         ],
         "op": "ArithmeticSwap",
         "edit": "+ -> -",
@@ -15086,7 +15086,7 @@
       {
         "subject": "Examples.PropertyVerification.Amount",
         "owners": [
-          "Examples.PropertyVerification.Amount"
+          "check:Examples.PropertyVerification.Amount"
         ],
         "op": "BooleanConnectiveSwap",
         "edit": "&& -> ||",
@@ -15108,7 +15108,7 @@
       {
         "subject": "Examples.PropertyVerification.Amount",
         "owners": [
-          "Examples.PropertyVerification.Amount"
+          "check:Examples.PropertyVerification.Amount"
         ],
         "op": "RelationalSwap",
         "edit": ">= -> >",
@@ -15130,7 +15130,7 @@
       {
         "subject": "Examples.PropertyVerification.Amount",
         "owners": [
-          "Examples.PropertyVerification.Amount"
+          "check:Examples.PropertyVerification.Amount"
         ],
         "op": "RelationalSwap",
         "edit": "<= -> <",
@@ -15394,7 +15394,7 @@
       {
         "subject": "Examples.Shared.Money",
         "owners": [
-          "Examples.Shared.Money"
+          "check:Examples.Shared.Money"
         ],
         "op": "RelationalSwap",
         "edit": ">= -> >",
@@ -15416,7 +15416,7 @@
       {
         "subject": "Examples.Shared.Quantity",
         "owners": [
-          "Examples.Shared.Quantity"
+          "check:Examples.Shared.Quantity"
         ],
         "op": "RelationalSwap",
         "edit": "> -> >=",
@@ -15438,7 +15438,7 @@
       {
         "subject": "Examples.Shared.Rate",
         "owners": [
-          "Examples.Shared.Rate"
+          "check:Examples.Shared.Rate"
         ],
         "op": "BooleanConnectiveSwap",
         "edit": "&& -> ||",
@@ -15460,7 +15460,7 @@
       {
         "subject": "Examples.Shared.Rate",
         "owners": [
-          "Examples.Shared.Rate"
+          "check:Examples.Shared.Rate"
         ],
         "op": "RelationalSwap",
         "edit": ">= -> >",
@@ -15482,7 +15482,7 @@
       {
         "subject": "Examples.Shared.Rate",
         "owners": [
-          "Examples.Shared.Rate"
+          "check:Examples.Shared.Rate"
         ],
         "op": "RelationalSwap",
         "edit": "<= -> <",
@@ -15504,7 +15504,7 @@
       {
         "subject": "Examples.Shared.Sku",
         "owners": [
-          "Examples.Shared.Sku"
+          "check:Examples.Shared.Sku"
         ],
         "op": "RelationalSwap",
         "edit": "> -> >=",
@@ -15526,7 +15526,7 @@
       {
         "subject": "Examples.Shared.ZipCode",
         "owners": [
-          "Examples.Shared.ZipCode"
+          "check:Examples.Shared.ZipCode"
         ],
         "op": "RelationalSwap",
         "edit": "== -> !=",
@@ -16648,7 +16648,7 @@
       {
         "subject": "Standard.Digests.HmacSha256Tag",
         "owners": [
-          "Standard.Digests.HmacSha256Tag"
+          "check:Standard.Digests.HmacSha256Tag"
         ],
         "op": "RelationalSwap",
         "edit": "== -> !=",
@@ -16670,7 +16670,7 @@
       {
         "subject": "Standard.Digests.HmacSha512Tag",
         "owners": [
-          "Standard.Digests.HmacSha512Tag"
+          "check:Standard.Digests.HmacSha512Tag"
         ],
         "op": "RelationalSwap",
         "edit": "== -> !=",
@@ -16692,7 +16692,7 @@
       {
         "subject": "Standard.Digests.Md5Digest",
         "owners": [
-          "Standard.Digests.Md5Digest"
+          "check:Standard.Digests.Md5Digest"
         ],
         "op": "RelationalSwap",
         "edit": "== -> !=",
@@ -16714,7 +16714,7 @@
       {
         "subject": "Standard.Digests.Sha1Digest",
         "owners": [
-          "Standard.Digests.Sha1Digest"
+          "check:Standard.Digests.Sha1Digest"
         ],
         "op": "RelationalSwap",
         "edit": "== -> !=",
@@ -16736,7 +16736,7 @@
       {
         "subject": "Standard.Digests.Sha256Digest",
         "owners": [
-          "Standard.Digests.Sha256Digest"
+          "check:Standard.Digests.Sha256Digest"
         ],
         "op": "RelationalSwap",
         "edit": "== -> !=",
@@ -16758,7 +16758,7 @@
       {
         "subject": "Standard.Digests.Sha512Digest",
         "owners": [
-          "Standard.Digests.Sha512Digest"
+          "check:Standard.Digests.Sha512Digest"
         ],
         "op": "RelationalSwap",
         "edit": "== -> !=",
@@ -27373,7 +27373,7 @@
           {
             "subject": "Examples.AdvancedPatterns.UserId",
             "owners": [
-              "Examples.AdvancedPatterns.UserId"
+              "check:Examples.AdvancedPatterns.UserId"
             ],
             "op": "RelationalSwap",
             "edit": "> -> >=",
@@ -27520,8 +27520,8 @@
               "none": 0
             },
             "mutation": {
-              "variants": 0,
-              "byRow": 0,
+              "variants": 1,
+              "byRow": 1,
               "byDefect": 0,
               "byAnalysis": 0,
               "byProof": 0,
@@ -27563,7 +27563,30 @@
                 ]
               }
             ],
-            "variants": []
+            "variants": [
+              {
+                "subject": "Examples.AdvancedPatterns.UserId",
+                "owners": [
+                  "check:Examples.AdvancedPatterns.UserId"
+                ],
+                "op": "RelationalSwap",
+                "edit": "> -> >=",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 3,
+                "disqualifiedRows": 0,
+                "executedRows": 3,
+                "siteReached": true,
+                "inDenominator": true,
+                "rowNote": null
+              }
+            ]
           },
           "lines": 1,
           "outcomes": 2
@@ -28125,7 +28148,7 @@
           {
             "subject": "Examples.AliasVerification.RadiusKm",
             "owners": [
-              "Examples.AliasVerification.RadiusKm"
+              "check:Examples.AliasVerification.RadiusKm"
             ],
             "op": "RelationalSwap",
             "edit": "> -> >=",
@@ -28162,8 +28185,8 @@
               "none": 0
             },
             "mutation": {
-              "variants": 0,
-              "byRow": 0,
+              "variants": 1,
+              "byRow": 1,
               "byDefect": 0,
               "byAnalysis": 0,
               "byProof": 0,
@@ -28205,7 +28228,30 @@
                 ]
               }
             ],
-            "variants": []
+            "variants": [
+              {
+                "subject": "Examples.AliasVerification.RadiusKm",
+                "owners": [
+                  "check:Examples.AliasVerification.RadiusKm"
+                ],
+                "op": "RelationalSwap",
+                "edit": "> -> >=",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 2,
+                "disqualifiedRows": 0,
+                "executedRows": 2,
+                "siteReached": true,
+                "inDenominator": true,
+                "rowNote": null
+              }
+            ]
           },
           "lines": 1,
           "outcomes": 2
@@ -29790,7 +29836,7 @@
                 "kind": "row"
               },
               {
-                "target": "Examples.Core.DeletionStatus.Fail",
+                "target": "Examples.Core.DeletionStatus",
                 "entry": "forall_DeletionStatus_a_permanent_failure_needs_a_person",
                 "kind": "proof"
               }
@@ -29845,7 +29891,7 @@
                 "kind": "row"
               },
               {
-                "target": "Examples.Core.DeletionStatus.Fail",
+                "target": "Examples.Core.DeletionStatus",
                 "entry": "forall_DeletionStatus_a_permanent_failure_needs_a_person",
                 "kind": "proof"
               }
@@ -29895,7 +29941,7 @@
                 "kind": "row"
               },
               {
-                "target": "Examples.Core.DeletionStatus.Retry",
+                "target": "Examples.Core.DeletionStatus",
                 "entry": "forall_DeletionStatus_a_retry_returns_to_review",
                 "kind": "proof"
               }
@@ -29915,7 +29961,7 @@
                 "kind": "row"
               },
               {
-                "target": "Examples.Core.DeletionStatus.Retry",
+                "target": "Examples.Core.DeletionStatus",
                 "entry": "forall_DeletionStatus_a_retry_returns_to_review",
                 "kind": "proof"
               }
@@ -30095,7 +30141,7 @@
           {
             "subject": "Examples.Core.DeletionStatus",
             "owners": [
-              "Examples.Core.DeletionStatus"
+              "Examples.Core.DeletionStatus.Fail"
             ],
             "op": "ArrowTargetSwap",
             "edit": "DeletionCandidate => NeedsManualDeletion when reason == Permanent || attempts >= 3 -> DeletionCandidate => NotAttempted when reason == Permanent || attempts >= 3",
@@ -30117,7 +30163,7 @@
           {
             "subject": "Examples.Core.DeletionStatus",
             "owners": [
-              "Examples.Core.DeletionStatus"
+              "Examples.Core.DeletionStatus.Fail"
             ],
             "op": "BooleanConnectiveSwap",
             "edit": "|| -> &&",
@@ -30139,7 +30185,7 @@
           {
             "subject": "Examples.Core.DeletionStatus",
             "owners": [
-              "Examples.Core.DeletionStatus"
+              "Examples.Core.DeletionStatus.Fail"
             ],
             "op": "RelationalSwap",
             "edit": "== -> !=",
@@ -30161,7 +30207,7 @@
           {
             "subject": "Examples.Core.DeletionStatus",
             "owners": [
-              "Examples.Core.DeletionStatus"
+              "Examples.Core.DeletionStatus.Fail"
             ],
             "op": "ArrowGuardEdit",
             "edit": "DeletionCandidate => NeedsManualDeletion when reason == Permanent || attempts >= 3 -> DeletionCandidate => NeedsManualDeletion",
@@ -30183,7 +30229,7 @@
           {
             "subject": "Examples.Core.DeletionStatus",
             "owners": [
-              "Examples.Core.DeletionStatus"
+              "Examples.Core.DeletionStatus.Fail"
             ],
             "op": "ArrowGuardEdit",
             "edit": "when reason == Permanent || attempts >= 3 -> when !(reason == Permanent || attempts >= 3)",
@@ -30205,7 +30251,7 @@
           {
             "subject": "Examples.Core.DeletionStatus",
             "owners": [
-              "Examples.Core.DeletionStatus"
+              "Examples.Core.DeletionStatus.Fail"
             ],
             "op": "VariantValueStep",
             "edit": "Permanent -> Transient",
@@ -30227,7 +30273,7 @@
           {
             "subject": "Examples.Core.DeletionStatus",
             "owners": [
-              "Examples.Core.DeletionStatus"
+              "Examples.Core.DeletionStatus.Fail"
             ],
             "op": "RelationalSwap",
             "edit": ">= -> >",
@@ -30249,7 +30295,7 @@
           {
             "subject": "Examples.Core.DeletionStatus",
             "owners": [
-              "Examples.Core.DeletionStatus"
+              "Examples.Core.DeletionStatus.Fail"
             ],
             "op": "ArrowTargetSwap",
             "edit": "DeletionCandidate => Failed -> DeletionCandidate => NeedsManualDeletion",
@@ -30271,7 +30317,7 @@
           {
             "subject": "Examples.Core.DeletionStatus",
             "owners": [
-              "Examples.Core.DeletionStatus"
+              "Examples.Core.DeletionStatus.Retry"
             ],
             "op": "ArrowTargetSwap",
             "edit": "Failed => DeletionCandidate when attempts < 3 -> Failed => Deleted when attempts < 3",
@@ -30293,7 +30339,7 @@
           {
             "subject": "Examples.Core.DeletionStatus",
             "owners": [
-              "Examples.Core.DeletionStatus"
+              "Examples.Core.DeletionStatus.Retry"
             ],
             "op": "RelationalSwap",
             "edit": "< -> <=",
@@ -30315,7 +30361,7 @@
           {
             "subject": "Examples.Core.DeletionStatus",
             "owners": [
-              "Examples.Core.DeletionStatus"
+              "Examples.Core.DeletionStatus.Retry"
             ],
             "op": "ArrowGuardEdit",
             "edit": "Failed => DeletionCandidate when attempts < 3 -> Failed => DeletionCandidate",
@@ -30337,7 +30383,7 @@
           {
             "subject": "Examples.Core.DeletionStatus",
             "owners": [
-              "Examples.Core.DeletionStatus"
+              "Examples.Core.DeletionStatus.Retry"
             ],
             "op": "ArrowGuardEdit",
             "edit": "when attempts < 3 -> when !(attempts < 3)",
@@ -30359,7 +30405,7 @@
           {
             "subject": "Examples.Core.Order",
             "owners": [
-              "Examples.Core.Order"
+              "Examples.Core.Order.Pay"
             ],
             "op": "ArrowTargetSwap",
             "edit": "Confirmed => Paid -> Confirmed => Shipped",
@@ -30381,7 +30427,7 @@
           {
             "subject": "Examples.Core.Order",
             "owners": [
-              "Examples.Core.Order"
+              "Examples.Core.Order.Pay"
             ],
             "op": "RelationalSwap",
             "edit": "== -> !=",
@@ -30403,7 +30449,7 @@
           {
             "subject": "Examples.Core.Order",
             "owners": [
-              "Examples.Core.Order"
+              "Examples.Core.Order.Ship"
             ],
             "op": "ArrowTargetSwap",
             "edit": "Paid => Shipped -> Paid => Draft",
@@ -31432,8 +31478,8 @@
               "none": 0
             },
             "mutation": {
-              "variants": 0,
-              "byRow": 0,
+              "variants": 2,
+              "byRow": 2,
               "byDefect": 0,
               "byAnalysis": 0,
               "byProof": 0,
@@ -31495,7 +31541,52 @@
                 ]
               }
             ],
-            "variants": []
+            "variants": [
+              {
+                "subject": "Examples.Core.Order",
+                "owners": [
+                  "Examples.Core.Order.Pay"
+                ],
+                "op": "ArrowTargetSwap",
+                "edit": "Confirmed => Paid -> Confirmed => Shipped",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 6,
+                "disqualifiedRows": 3,
+                "executedRows": 6,
+                "siteReached": true,
+                "inDenominator": true,
+                "rowNote": null
+              },
+              {
+                "subject": "Examples.Core.Order",
+                "owners": [
+                  "Examples.Core.Order.Pay"
+                ],
+                "op": "RelationalSwap",
+                "edit": "== -> !=",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 6,
+                "disqualifiedRows": 3,
+                "executedRows": 6,
+                "siteReached": true,
+                "inDenominator": true,
+                "rowNote": null
+              }
+            ]
           },
           "lines": 3,
           "outcomes": 3
@@ -31515,8 +31606,8 @@
               "none": 0
             },
             "mutation": {
-              "variants": 0,
-              "byRow": 0,
+              "variants": 1,
+              "byRow": 1,
               "byDefect": 0,
               "byAnalysis": 0,
               "byProof": 0,
@@ -31543,7 +31634,30 @@
                 ]
               }
             ],
-            "variants": []
+            "variants": [
+              {
+                "subject": "Examples.Core.Order",
+                "owners": [
+                  "Examples.Core.Order.Ship"
+                ],
+                "op": "ArrowTargetSwap",
+                "edit": "Paid => Shipped -> Paid => Draft",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 6,
+                "disqualifiedRows": 3,
+                "executedRows": 6,
+                "siteReached": true,
+                "inDenominator": true,
+                "rowNote": null
+              }
+            ]
           },
           "lines": 2,
           "outcomes": 1
@@ -31707,8 +31821,8 @@
               "none": 0
             },
             "mutation": {
-              "variants": 1,
-              "byRow": 1,
+              "variants": 9,
+              "byRow": 9,
               "byDefect": 0,
               "byAnalysis": 0,
               "byProof": 0,
@@ -31753,7 +31867,7 @@
                     "kind": "row"
                   },
                   {
-                    "target": "Examples.Core.DeletionStatus.Fail",
+                    "target": "Examples.Core.DeletionStatus",
                     "entry": "forall_DeletionStatus_a_permanent_failure_needs_a_person",
                     "kind": "proof"
                   }
@@ -31808,7 +31922,7 @@
                     "kind": "row"
                   },
                   {
-                    "target": "Examples.Core.DeletionStatus.Fail",
+                    "target": "Examples.Core.DeletionStatus",
                     "entry": "forall_DeletionStatus_a_permanent_failure_needs_a_person",
                     "kind": "proof"
                   }
@@ -31852,6 +31966,182 @@
                 "siteReached": true,
                 "inDenominator": true,
                 "rowNote": null
+              },
+              {
+                "subject": "Examples.Core.DeletionStatus",
+                "owners": [
+                  "Examples.Core.DeletionStatus.Fail"
+                ],
+                "op": "ArrowTargetSwap",
+                "edit": "DeletionCandidate => NeedsManualDeletion when reason == Permanent || attempts >= 3 -> DeletionCandidate => NotAttempted when reason == Permanent || attempts >= 3",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 10,
+                "disqualifiedRows": 0,
+                "executedRows": 10,
+                "siteReached": true,
+                "inDenominator": true,
+                "rowNote": null
+              },
+              {
+                "subject": "Examples.Core.DeletionStatus",
+                "owners": [
+                  "Examples.Core.DeletionStatus.Fail"
+                ],
+                "op": "BooleanConnectiveSwap",
+                "edit": "|| -> &&",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 10,
+                "disqualifiedRows": 0,
+                "executedRows": 10,
+                "siteReached": true,
+                "inDenominator": true,
+                "rowNote": null
+              },
+              {
+                "subject": "Examples.Core.DeletionStatus",
+                "owners": [
+                  "Examples.Core.DeletionStatus.Fail"
+                ],
+                "op": "RelationalSwap",
+                "edit": "== -> !=",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 10,
+                "disqualifiedRows": 0,
+                "executedRows": 10,
+                "siteReached": true,
+                "inDenominator": true,
+                "rowNote": null
+              },
+              {
+                "subject": "Examples.Core.DeletionStatus",
+                "owners": [
+                  "Examples.Core.DeletionStatus.Fail"
+                ],
+                "op": "ArrowGuardEdit",
+                "edit": "DeletionCandidate => NeedsManualDeletion when reason == Permanent || attempts >= 3 -> DeletionCandidate => NeedsManualDeletion",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 10,
+                "disqualifiedRows": 0,
+                "executedRows": 10,
+                "siteReached": true,
+                "inDenominator": true,
+                "rowNote": null
+              },
+              {
+                "subject": "Examples.Core.DeletionStatus",
+                "owners": [
+                  "Examples.Core.DeletionStatus.Fail"
+                ],
+                "op": "ArrowGuardEdit",
+                "edit": "when reason == Permanent || attempts >= 3 -> when !(reason == Permanent || attempts >= 3)",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 10,
+                "disqualifiedRows": 0,
+                "executedRows": 10,
+                "siteReached": true,
+                "inDenominator": true,
+                "rowNote": null
+              },
+              {
+                "subject": "Examples.Core.DeletionStatus",
+                "owners": [
+                  "Examples.Core.DeletionStatus.Fail"
+                ],
+                "op": "VariantValueStep",
+                "edit": "Permanent -> Transient",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 10,
+                "disqualifiedRows": 0,
+                "executedRows": 10,
+                "siteReached": true,
+                "inDenominator": true,
+                "rowNote": null
+              },
+              {
+                "subject": "Examples.Core.DeletionStatus",
+                "owners": [
+                  "Examples.Core.DeletionStatus.Fail"
+                ],
+                "op": "RelationalSwap",
+                "edit": ">= -> >",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 10,
+                "disqualifiedRows": 0,
+                "executedRows": 10,
+                "siteReached": true,
+                "inDenominator": true,
+                "rowNote": null
+              },
+              {
+                "subject": "Examples.Core.DeletionStatus",
+                "owners": [
+                  "Examples.Core.DeletionStatus.Fail"
+                ],
+                "op": "ArrowTargetSwap",
+                "edit": "DeletionCandidate => Failed -> DeletionCandidate => NeedsManualDeletion",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 10,
+                "disqualifiedRows": 0,
+                "executedRows": 10,
+                "siteReached": true,
+                "inDenominator": true,
+                "rowNote": null
               }
             ]
           },
@@ -31873,8 +32163,8 @@
               "none": 0
             },
             "mutation": {
-              "variants": 0,
-              "byRow": 0,
+              "variants": 4,
+              "byRow": 4,
               "byDefect": 0,
               "byAnalysis": 0,
               "byProof": 0,
@@ -31914,7 +32204,7 @@
                     "kind": "row"
                   },
                   {
-                    "target": "Examples.Core.DeletionStatus.Retry",
+                    "target": "Examples.Core.DeletionStatus",
                     "entry": "forall_DeletionStatus_a_retry_returns_to_review",
                     "kind": "proof"
                   }
@@ -31934,7 +32224,7 @@
                     "kind": "row"
                   },
                   {
-                    "target": "Examples.Core.DeletionStatus.Retry",
+                    "target": "Examples.Core.DeletionStatus",
                     "entry": "forall_DeletionStatus_a_retry_returns_to_review",
                     "kind": "proof"
                   }
@@ -31956,7 +32246,96 @@
                 ]
               }
             ],
-            "variants": []
+            "variants": [
+              {
+                "subject": "Examples.Core.DeletionStatus",
+                "owners": [
+                  "Examples.Core.DeletionStatus.Retry"
+                ],
+                "op": "ArrowTargetSwap",
+                "edit": "Failed => DeletionCandidate when attempts < 3 -> Failed => Deleted when attempts < 3",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 10,
+                "disqualifiedRows": 0,
+                "executedRows": 10,
+                "siteReached": true,
+                "inDenominator": true,
+                "rowNote": null
+              },
+              {
+                "subject": "Examples.Core.DeletionStatus",
+                "owners": [
+                  "Examples.Core.DeletionStatus.Retry"
+                ],
+                "op": "RelationalSwap",
+                "edit": "< -> <=",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 10,
+                "disqualifiedRows": 0,
+                "executedRows": 10,
+                "siteReached": true,
+                "inDenominator": true,
+                "rowNote": null
+              },
+              {
+                "subject": "Examples.Core.DeletionStatus",
+                "owners": [
+                  "Examples.Core.DeletionStatus.Retry"
+                ],
+                "op": "ArrowGuardEdit",
+                "edit": "Failed => DeletionCandidate when attempts < 3 -> Failed => DeletionCandidate",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 10,
+                "disqualifiedRows": 0,
+                "executedRows": 10,
+                "siteReached": true,
+                "inDenominator": true,
+                "rowNote": null
+              },
+              {
+                "subject": "Examples.Core.DeletionStatus",
+                "owners": [
+                  "Examples.Core.DeletionStatus.Retry"
+                ],
+                "op": "ArrowGuardEdit",
+                "edit": "when attempts < 3 -> when !(attempts < 3)",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 10,
+                "disqualifiedRows": 0,
+                "executedRows": 10,
+                "siteReached": true,
+                "inDenominator": true,
+                "rowNote": null
+              }
+            ]
           },
           "lines": 2,
           "outcomes": 4
@@ -32441,7 +32820,7 @@
                       "kind": "row"
                     },
                     {
-                      "target": "Examples.Core.DeletionStatus.Fail",
+                      "target": "Examples.Core.DeletionStatus",
                       "entry": "forall_DeletionStatus_a_permanent_failure_needs_a_person",
                       "kind": "proof"
                     }
@@ -32516,7 +32895,7 @@
                       "kind": "row"
                     },
                     {
-                      "target": "Examples.Core.DeletionStatus.Retry",
+                      "target": "Examples.Core.DeletionStatus",
                       "entry": "forall_DeletionStatus_a_retry_returns_to_review",
                       "kind": "proof"
                     }
@@ -34092,7 +34471,7 @@
           {
             "subject": "Examples.EventsAndProjections.CustomerDashboard",
             "owners": [
-              "Examples.EventsAndProjections.CustomerDashboard"
+              "Examples.EventsAndProjections.CustomerDashboard.handles:OrderEvent"
             ],
             "op": "ArithmeticSwap",
             "edit": "+ -> -",
@@ -34114,7 +34493,7 @@
           {
             "subject": "Examples.EventsAndProjections.CustomerDashboard",
             "owners": [
-              "Examples.EventsAndProjections.CustomerDashboard"
+              "Examples.EventsAndProjections.CustomerDashboard.handles:OrderEvent"
             ],
             "op": "ArithmeticSwap",
             "edit": "+ -> -",
@@ -34136,7 +34515,7 @@
           {
             "subject": "Examples.EventsAndProjections.PaymentLedger",
             "owners": [
-              "Examples.EventsAndProjections.PaymentLedger"
+              "Examples.EventsAndProjections.PaymentLedger.handles:OrderEvent"
             ],
             "op": "ArithmeticSwap",
             "edit": "+ -> -",
@@ -34313,10 +34692,10 @@
               "none": 1
             },
             "mutation": {
-              "variants": 0,
-              "byRow": 0,
+              "variants": 2,
+              "byRow": 1,
               "byDefect": 0,
-              "byAnalysis": 0,
+              "byAnalysis": 1,
               "byProof": 0,
               "equivalentZ3": 0,
               "equivalentSampled": 0,
@@ -34365,7 +34744,52 @@
                 "references": []
               }
             ],
-            "variants": []
+            "variants": [
+              {
+                "subject": "Examples.EventsAndProjections.CustomerDashboard",
+                "owners": [
+                  "Examples.EventsAndProjections.CustomerDashboard.handles:OrderEvent"
+                ],
+                "op": "ArithmeticSwap",
+                "edit": "+ -> -",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 1,
+                "disqualifiedRows": 0,
+                "executedRows": 1,
+                "siteReached": true,
+                "inDenominator": true,
+                "rowNote": null
+              },
+              {
+                "subject": "Examples.EventsAndProjections.CustomerDashboard",
+                "owners": [
+                  "Examples.EventsAndProjections.CustomerDashboard.handles:OrderEvent"
+                ],
+                "op": "ArithmeticSwap",
+                "edit": "+ -> -",
+                "occurrence": 2,
+                "verdict": "DistinguishedByAnalysis",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 1,
+                "disqualifiedRows": 0,
+                "executedRows": 0,
+                "siteReached": false,
+                "inDenominator": false,
+                "rowNote": null
+              }
+            ]
           },
           "lines": 8,
           "outcomes": 3
@@ -34385,10 +34809,10 @@
               "none": 1
             },
             "mutation": {
-              "variants": 0,
+              "variants": 1,
               "byRow": 0,
               "byDefect": 0,
-              "byAnalysis": 0,
+              "byAnalysis": 1,
               "byProof": 0,
               "equivalentZ3": 0,
               "equivalentSampled": 0,
@@ -34472,7 +34896,30 @@
                 "references": []
               }
             ],
-            "variants": []
+            "variants": [
+              {
+                "subject": "Examples.EventsAndProjections.PaymentLedger",
+                "owners": [
+                  "Examples.EventsAndProjections.PaymentLedger.handles:OrderEvent"
+                ],
+                "op": "ArithmeticSwap",
+                "edit": "+ -> -",
+                "occurrence": 1,
+                "verdict": "DistinguishedByAnalysis",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 2,
+                "disqualifiedRows": 0,
+                "executedRows": 0,
+                "siteReached": false,
+                "inDenominator": false,
+                "rowNote": null
+              }
+            ]
           },
           "lines": 4,
           "outcomes": 5
@@ -38407,7 +38854,7 @@
           {
             "subject": "Commerce.Orders.Money",
             "owners": [
-              "Commerce.Orders.Money"
+              "check:Commerce.Orders.Money"
             ],
             "op": "RelationalSwap",
             "edit": ">= -> >",
@@ -38429,7 +38876,7 @@
           {
             "subject": "Commerce.Orders.Money",
             "owners": [
-              "Commerce.Orders.Money"
+              "check:Commerce.Orders.Money"
             ],
             "op": "RejectionKindSwap",
             "edit": "OrderError.InvalidMoney -> OrderError.InvalidRate",
@@ -38451,7 +38898,7 @@
           {
             "subject": "Commerce.Orders.Order",
             "owners": [
-              "Commerce.Orders.Order"
+              "Commerce.Orders.Order.Pay"
             ],
             "op": "ArrowTargetSwap",
             "edit": "Draft => Paid -> Draft => Shipped",
@@ -38473,7 +38920,7 @@
           {
             "subject": "Commerce.Orders.Order",
             "owners": [
-              "Commerce.Orders.Order"
+              "Commerce.Orders.Order.Pay"
             ],
             "op": "RelationalSwap",
             "edit": "== -> !=",
@@ -38495,7 +38942,7 @@
           {
             "subject": "Commerce.Orders.Rate",
             "owners": [
-              "Commerce.Orders.Rate"
+              "check:Commerce.Orders.Rate"
             ],
             "op": "BooleanConnectiveSwap",
             "edit": "&& -> ||",
@@ -38517,7 +38964,7 @@
           {
             "subject": "Commerce.Orders.Rate",
             "owners": [
-              "Commerce.Orders.Rate"
+              "check:Commerce.Orders.Rate"
             ],
             "op": "RelationalSwap",
             "edit": ">= -> >",
@@ -38539,7 +38986,7 @@
           {
             "subject": "Commerce.Orders.Rate",
             "owners": [
-              "Commerce.Orders.Rate"
+              "check:Commerce.Orders.Rate"
             ],
             "op": "RelationalSwap",
             "edit": "<= -> <",
@@ -38561,7 +39008,7 @@
           {
             "subject": "Commerce.Orders.Rate",
             "owners": [
-              "Commerce.Orders.Rate"
+              "check:Commerce.Orders.Rate"
             ],
             "op": "RejectionKindSwap",
             "edit": "OrderError.InvalidRate -> OrderError.InvalidMoney",
@@ -38598,10 +39045,10 @@
               "none": 0
             },
             "mutation": {
-              "variants": 0,
+              "variants": 2,
               "byRow": 0,
               "byDefect": 0,
-              "byAnalysis": 0,
+              "byAnalysis": 2,
               "byProof": 0,
               "equivalentZ3": 0,
               "equivalentSampled": 0,
@@ -38651,7 +39098,52 @@
                 ]
               }
             ],
-            "variants": []
+            "variants": [
+              {
+                "subject": "Commerce.Orders.Money",
+                "owners": [
+                  "check:Commerce.Orders.Money"
+                ],
+                "op": "RelationalSwap",
+                "edit": ">= -> >",
+                "occurrence": 1,
+                "verdict": "DistinguishedByAnalysis",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 3,
+                "disqualifiedRows": 13,
+                "executedRows": 0,
+                "siteReached": false,
+                "inDenominator": false,
+                "rowNote": null
+              },
+              {
+                "subject": "Commerce.Orders.Money",
+                "owners": [
+                  "check:Commerce.Orders.Money"
+                ],
+                "op": "RejectionKindSwap",
+                "edit": "OrderError.InvalidMoney -> OrderError.InvalidRate",
+                "occurrence": 1,
+                "verdict": "DistinguishedByAnalysis",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 3,
+                "disqualifiedRows": 13,
+                "executedRows": 0,
+                "siteReached": false,
+                "inDenominator": false,
+                "rowNote": null
+              }
+            ]
           },
           "lines": 1,
           "outcomes": 2
@@ -38671,10 +39163,10 @@
               "none": 0
             },
             "mutation": {
-              "variants": 0,
+              "variants": 4,
               "byRow": 0,
-              "byDefect": 0,
-              "byAnalysis": 0,
+              "byDefect": 1,
+              "byAnalysis": 3,
               "byProof": 0,
               "equivalentZ3": 0,
               "equivalentSampled": 0,
@@ -38749,7 +39241,96 @@
                 ]
               }
             ],
-            "variants": []
+            "variants": [
+              {
+                "subject": "Commerce.Orders.Rate",
+                "owners": [
+                  "check:Commerce.Orders.Rate"
+                ],
+                "op": "BooleanConnectiveSwap",
+                "edit": "&& -> ||",
+                "occurrence": 1,
+                "verdict": "DistinguishedByAnalysis",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 5,
+                "disqualifiedRows": 0,
+                "executedRows": 0,
+                "siteReached": false,
+                "inDenominator": false,
+                "rowNote": null
+              },
+              {
+                "subject": "Commerce.Orders.Rate",
+                "owners": [
+                  "check:Commerce.Orders.Rate"
+                ],
+                "op": "RelationalSwap",
+                "edit": ">= -> >",
+                "occurrence": 1,
+                "verdict": "DistinguishedByAnalysis",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 5,
+                "disqualifiedRows": 0,
+                "executedRows": 0,
+                "siteReached": false,
+                "inDenominator": false,
+                "rowNote": null
+              },
+              {
+                "subject": "Commerce.Orders.Rate",
+                "owners": [
+                  "check:Commerce.Orders.Rate"
+                ],
+                "op": "RelationalSwap",
+                "edit": "<= -> <",
+                "occurrence": 1,
+                "verdict": "DistinguishedByDefect",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 5,
+                "disqualifiedRows": 0,
+                "executedRows": 4,
+                "siteReached": true,
+                "inDenominator": true,
+                "rowNote": null
+              },
+              {
+                "subject": "Commerce.Orders.Rate",
+                "owners": [
+                  "check:Commerce.Orders.Rate"
+                ],
+                "op": "RejectionKindSwap",
+                "edit": "OrderError.InvalidRate -> OrderError.InvalidMoney",
+                "occurrence": 1,
+                "verdict": "DistinguishedByAnalysis",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 5,
+                "disqualifiedRows": 0,
+                "executedRows": 0,
+                "siteReached": false,
+                "inDenominator": false,
+                "rowNote": null
+              }
+            ]
           },
           "lines": 1,
           "outcomes": 4
@@ -38967,8 +39548,8 @@
               "none": 0
             },
             "mutation": {
-              "variants": 0,
-              "byRow": 0,
+              "variants": 2,
+              "byRow": 2,
               "byDefect": 0,
               "byAnalysis": 0,
               "byProof": 0,
@@ -39030,7 +39611,52 @@
                 ]
               }
             ],
-            "variants": []
+            "variants": [
+              {
+                "subject": "Commerce.Orders.Order",
+                "owners": [
+                  "Commerce.Orders.Order.Pay"
+                ],
+                "op": "ArrowTargetSwap",
+                "edit": "Draft => Paid -> Draft => Shipped",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 5,
+                "disqualifiedRows": 6,
+                "executedRows": 5,
+                "siteReached": true,
+                "inDenominator": true,
+                "rowNote": null
+              },
+              {
+                "subject": "Commerce.Orders.Order",
+                "owners": [
+                  "Commerce.Orders.Order.Pay"
+                ],
+                "op": "RelationalSwap",
+                "edit": "== -> !=",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 5,
+                "disqualifiedRows": 6,
+                "executedRows": 5,
+                "siteReached": true,
+                "inDenominator": true,
+                "rowNote": null
+              }
+            ]
           },
           "lines": 2,
           "outcomes": 3
@@ -39987,7 +40613,7 @@
           {
             "subject": "Examples.PropertyVerification.Amount",
             "owners": [
-              "Examples.PropertyVerification.Amount"
+              "check:Examples.PropertyVerification.Amount"
             ],
             "op": "BooleanConnectiveSwap",
             "edit": "&& -> ||",
@@ -40009,7 +40635,7 @@
           {
             "subject": "Examples.PropertyVerification.Amount",
             "owners": [
-              "Examples.PropertyVerification.Amount"
+              "check:Examples.PropertyVerification.Amount"
             ],
             "op": "RelationalSwap",
             "edit": ">= -> >",
@@ -40031,7 +40657,7 @@
           {
             "subject": "Examples.PropertyVerification.Amount",
             "owners": [
-              "Examples.PropertyVerification.Amount"
+              "check:Examples.PropertyVerification.Amount"
             ],
             "op": "RelationalSwap",
             "edit": "<= -> <",
@@ -40188,9 +40814,9 @@
               "none": 0
             },
             "mutation": {
-              "variants": 0,
-              "byRow": 0,
-              "byDefect": 0,
+              "variants": 3,
+              "byRow": 1,
+              "byDefect": 2,
               "byAnalysis": 0,
               "byProof": 0,
               "equivalentZ3": 0,
@@ -40276,7 +40902,74 @@
                 ]
               }
             ],
-            "variants": []
+            "variants": [
+              {
+                "subject": "Examples.PropertyVerification.Amount",
+                "owners": [
+                  "check:Examples.PropertyVerification.Amount"
+                ],
+                "op": "BooleanConnectiveSwap",
+                "edit": "&& -> ||",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 5,
+                "disqualifiedRows": 0,
+                "executedRows": 5,
+                "siteReached": true,
+                "inDenominator": true,
+                "rowNote": null
+              },
+              {
+                "subject": "Examples.PropertyVerification.Amount",
+                "owners": [
+                  "check:Examples.PropertyVerification.Amount"
+                ],
+                "op": "RelationalSwap",
+                "edit": ">= -> >",
+                "occurrence": 1,
+                "verdict": "DistinguishedByDefect",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 5,
+                "disqualifiedRows": 0,
+                "executedRows": 5,
+                "siteReached": true,
+                "inDenominator": true,
+                "rowNote": null
+              },
+              {
+                "subject": "Examples.PropertyVerification.Amount",
+                "owners": [
+                  "check:Examples.PropertyVerification.Amount"
+                ],
+                "op": "RelationalSwap",
+                "edit": "<= -> <",
+                "occurrence": 1,
+                "verdict": "DistinguishedByDefect",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 5,
+                "disqualifiedRows": 0,
+                "executedRows": 4,
+                "siteReached": true,
+                "inDenominator": true,
+                "rowNote": null
+              }
+            ]
           },
           "lines": 1,
           "outcomes": 4
@@ -41685,7 +42378,7 @@
           {
             "subject": "Examples.Shared.Money",
             "owners": [
-              "Examples.Shared.Money"
+              "check:Examples.Shared.Money"
             ],
             "op": "RelationalSwap",
             "edit": ">= -> >",
@@ -41707,7 +42400,7 @@
           {
             "subject": "Examples.Shared.Quantity",
             "owners": [
-              "Examples.Shared.Quantity"
+              "check:Examples.Shared.Quantity"
             ],
             "op": "RelationalSwap",
             "edit": "> -> >=",
@@ -41729,7 +42422,7 @@
           {
             "subject": "Examples.Shared.Rate",
             "owners": [
-              "Examples.Shared.Rate"
+              "check:Examples.Shared.Rate"
             ],
             "op": "BooleanConnectiveSwap",
             "edit": "&& -> ||",
@@ -41751,7 +42444,7 @@
           {
             "subject": "Examples.Shared.Rate",
             "owners": [
-              "Examples.Shared.Rate"
+              "check:Examples.Shared.Rate"
             ],
             "op": "RelationalSwap",
             "edit": ">= -> >",
@@ -41773,7 +42466,7 @@
           {
             "subject": "Examples.Shared.Rate",
             "owners": [
-              "Examples.Shared.Rate"
+              "check:Examples.Shared.Rate"
             ],
             "op": "RelationalSwap",
             "edit": "<= -> <",
@@ -41795,7 +42488,7 @@
           {
             "subject": "Examples.Shared.Sku",
             "owners": [
-              "Examples.Shared.Sku"
+              "check:Examples.Shared.Sku"
             ],
             "op": "RelationalSwap",
             "edit": "> -> >=",
@@ -41817,7 +42510,7 @@
           {
             "subject": "Examples.Shared.ZipCode",
             "owners": [
-              "Examples.Shared.ZipCode"
+              "check:Examples.Shared.ZipCode"
             ],
             "op": "RelationalSwap",
             "edit": "== -> !=",
@@ -41854,10 +42547,10 @@
               "none": 0
             },
             "mutation": {
-              "variants": 0,
+              "variants": 1,
               "byRow": 0,
               "byDefect": 0,
-              "byAnalysis": 0,
+              "byAnalysis": 1,
               "byProof": 0,
               "equivalentZ3": 0,
               "equivalentSampled": 0,
@@ -41967,7 +42660,30 @@
                 ]
               }
             ],
-            "variants": []
+            "variants": [
+              {
+                "subject": "Examples.Shared.Money",
+                "owners": [
+                  "check:Examples.Shared.Money"
+                ],
+                "op": "RelationalSwap",
+                "edit": ">= -> >",
+                "occurrence": 1,
+                "verdict": "DistinguishedByAnalysis",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 14,
+                "disqualifiedRows": 16,
+                "executedRows": 0,
+                "siteReached": false,
+                "inDenominator": false,
+                "rowNote": null
+              }
+            ]
           },
           "lines": 1,
           "outcomes": 2
@@ -41987,10 +42703,10 @@
               "none": 0
             },
             "mutation": {
-              "variants": 0,
+              "variants": 1,
               "byRow": 0,
               "byDefect": 0,
-              "byAnalysis": 0,
+              "byAnalysis": 1,
               "byProof": 0,
               "equivalentZ3": 0,
               "equivalentSampled": 0,
@@ -42030,7 +42746,30 @@
                 ]
               }
             ],
-            "variants": []
+            "variants": [
+              {
+                "subject": "Examples.Shared.Quantity",
+                "owners": [
+                  "check:Examples.Shared.Quantity"
+                ],
+                "op": "RelationalSwap",
+                "edit": "> -> >=",
+                "occurrence": 1,
+                "verdict": "DistinguishedByAnalysis",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 12,
+                "disqualifiedRows": 13,
+                "executedRows": 0,
+                "siteReached": false,
+                "inDenominator": false,
+                "rowNote": null
+              }
+            ]
           },
           "lines": 1,
           "outcomes": 2
@@ -42050,8 +42789,8 @@
               "none": 0
             },
             "mutation": {
-              "variants": 0,
-              "byRow": 0,
+              "variants": 1,
+              "byRow": 1,
               "byDefect": 0,
               "byAnalysis": 0,
               "byProof": 0,
@@ -42093,7 +42832,30 @@
                 ]
               }
             ],
-            "variants": []
+            "variants": [
+              {
+                "subject": "Examples.Shared.Sku",
+                "owners": [
+                  "check:Examples.Shared.Sku"
+                ],
+                "op": "RelationalSwap",
+                "edit": "> -> >=",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 2,
+                "disqualifiedRows": 9,
+                "executedRows": 2,
+                "siteReached": true,
+                "inDenominator": true,
+                "rowNote": null
+              }
+            ]
           },
           "lines": 1,
           "outcomes": 2
@@ -42176,10 +42938,10 @@
               "none": 0
             },
             "mutation": {
-              "variants": 0,
+              "variants": 1,
               "byRow": 0,
               "byDefect": 0,
-              "byAnalysis": 0,
+              "byAnalysis": 1,
               "byProof": 0,
               "equivalentZ3": 0,
               "equivalentSampled": 0,
@@ -42219,7 +42981,30 @@
                 ]
               }
             ],
-            "variants": []
+            "variants": [
+              {
+                "subject": "Examples.Shared.ZipCode",
+                "owners": [
+                  "check:Examples.Shared.ZipCode"
+                ],
+                "op": "RelationalSwap",
+                "edit": "== -> !=",
+                "occurrence": 1,
+                "verdict": "DistinguishedByAnalysis",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 7,
+                "disqualifiedRows": 0,
+                "executedRows": 0,
+                "siteReached": false,
+                "inDenominator": false,
+                "rowNote": null
+              }
+            ]
           },
           "lines": 1,
           "outcomes": 2
@@ -42239,10 +43024,10 @@
               "none": 0
             },
             "mutation": {
-              "variants": 0,
+              "variants": 3,
               "byRow": 0,
-              "byDefect": 0,
-              "byAnalysis": 0,
+              "byDefect": 2,
+              "byAnalysis": 1,
               "byProof": 0,
               "equivalentZ3": 0,
               "equivalentSampled": 0,
@@ -42327,7 +43112,74 @@
                 ]
               }
             ],
-            "variants": []
+            "variants": [
+              {
+                "subject": "Examples.Shared.Rate",
+                "owners": [
+                  "check:Examples.Shared.Rate"
+                ],
+                "op": "BooleanConnectiveSwap",
+                "edit": "&& -> ||",
+                "occurrence": 1,
+                "verdict": "DistinguishedByAnalysis",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 6,
+                "disqualifiedRows": 0,
+                "executedRows": 0,
+                "siteReached": false,
+                "inDenominator": false,
+                "rowNote": null
+              },
+              {
+                "subject": "Examples.Shared.Rate",
+                "owners": [
+                  "check:Examples.Shared.Rate"
+                ],
+                "op": "RelationalSwap",
+                "edit": ">= -> >",
+                "occurrence": 1,
+                "verdict": "DistinguishedByDefect",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 6,
+                "disqualifiedRows": 0,
+                "executedRows": 6,
+                "siteReached": true,
+                "inDenominator": true,
+                "rowNote": null
+              },
+              {
+                "subject": "Examples.Shared.Rate",
+                "owners": [
+                  "check:Examples.Shared.Rate"
+                ],
+                "op": "RelationalSwap",
+                "edit": "<= -> <",
+                "occurrence": 1,
+                "verdict": "DistinguishedByDefect",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 6,
+                "disqualifiedRows": 0,
+                "executedRows": 5,
+                "siteReached": true,
+                "inDenominator": true,
+                "rowNote": null
+              }
+            ]
           },
           "lines": 1,
           "outcomes": 4
@@ -113789,7 +114641,7 @@
           {
             "subject": "Standard.Digests.HmacSha256Tag",
             "owners": [
-              "Standard.Digests.HmacSha256Tag"
+              "check:Standard.Digests.HmacSha256Tag"
             ],
             "op": "RelationalSwap",
             "edit": "== -> !=",
@@ -113811,7 +114663,7 @@
           {
             "subject": "Standard.Digests.HmacSha512Tag",
             "owners": [
-              "Standard.Digests.HmacSha512Tag"
+              "check:Standard.Digests.HmacSha512Tag"
             ],
             "op": "RelationalSwap",
             "edit": "== -> !=",
@@ -113833,7 +114685,7 @@
           {
             "subject": "Standard.Digests.Md5Digest",
             "owners": [
-              "Standard.Digests.Md5Digest"
+              "check:Standard.Digests.Md5Digest"
             ],
             "op": "RelationalSwap",
             "edit": "== -> !=",
@@ -113855,7 +114707,7 @@
           {
             "subject": "Standard.Digests.Sha1Digest",
             "owners": [
-              "Standard.Digests.Sha1Digest"
+              "check:Standard.Digests.Sha1Digest"
             ],
             "op": "RelationalSwap",
             "edit": "== -> !=",
@@ -113877,7 +114729,7 @@
           {
             "subject": "Standard.Digests.Sha256Digest",
             "owners": [
-              "Standard.Digests.Sha256Digest"
+              "check:Standard.Digests.Sha256Digest"
             ],
             "op": "RelationalSwap",
             "edit": "== -> !=",
@@ -113899,7 +114751,7 @@
           {
             "subject": "Standard.Digests.Sha512Digest",
             "owners": [
-              "Standard.Digests.Sha512Digest"
+              "check:Standard.Digests.Sha512Digest"
             ],
             "op": "RelationalSwap",
             "edit": "== -> !=",
@@ -113936,8 +114788,8 @@
               "none": 0
             },
             "mutation": {
-              "variants": 0,
-              "byRow": 0,
+              "variants": 1,
+              "byRow": 1,
               "byDefect": 0,
               "byAnalysis": 0,
               "byProof": 0,
@@ -113979,7 +114831,30 @@
                 ]
               }
             ],
-            "variants": []
+            "variants": [
+              {
+                "subject": "Standard.Digests.Sha256Digest",
+                "owners": [
+                  "check:Standard.Digests.Sha256Digest"
+                ],
+                "op": "RelationalSwap",
+                "edit": "== -> !=",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 4,
+                "disqualifiedRows": 0,
+                "executedRows": 4,
+                "siteReached": true,
+                "inDenominator": true,
+                "rowNote": null
+              }
+            ]
           },
           "lines": 1,
           "outcomes": 2
@@ -113999,8 +114874,8 @@
               "none": 0
             },
             "mutation": {
-              "variants": 0,
-              "byRow": 0,
+              "variants": 1,
+              "byRow": 1,
               "byDefect": 0,
               "byAnalysis": 0,
               "byProof": 0,
@@ -114042,7 +114917,30 @@
                 ]
               }
             ],
-            "variants": []
+            "variants": [
+              {
+                "subject": "Standard.Digests.Sha512Digest",
+                "owners": [
+                  "check:Standard.Digests.Sha512Digest"
+                ],
+                "op": "RelationalSwap",
+                "edit": "== -> !=",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 4,
+                "disqualifiedRows": 0,
+                "executedRows": 4,
+                "siteReached": true,
+                "inDenominator": true,
+                "rowNote": null
+              }
+            ]
           },
           "lines": 1,
           "outcomes": 2
@@ -114062,8 +114960,8 @@
               "none": 0
             },
             "mutation": {
-              "variants": 0,
-              "byRow": 0,
+              "variants": 1,
+              "byRow": 1,
               "byDefect": 0,
               "byAnalysis": 0,
               "byProof": 0,
@@ -114105,7 +115003,30 @@
                 ]
               }
             ],
-            "variants": []
+            "variants": [
+              {
+                "subject": "Standard.Digests.HmacSha256Tag",
+                "owners": [
+                  "check:Standard.Digests.HmacSha256Tag"
+                ],
+                "op": "RelationalSwap",
+                "edit": "== -> !=",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 3,
+                "disqualifiedRows": 0,
+                "executedRows": 3,
+                "siteReached": true,
+                "inDenominator": true,
+                "rowNote": null
+              }
+            ]
           },
           "lines": 1,
           "outcomes": 2
@@ -114125,8 +115046,8 @@
               "none": 0
             },
             "mutation": {
-              "variants": 0,
-              "byRow": 0,
+              "variants": 1,
+              "byRow": 1,
               "byDefect": 0,
               "byAnalysis": 0,
               "byProof": 0,
@@ -114168,7 +115089,30 @@
                 ]
               }
             ],
-            "variants": []
+            "variants": [
+              {
+                "subject": "Standard.Digests.HmacSha512Tag",
+                "owners": [
+                  "check:Standard.Digests.HmacSha512Tag"
+                ],
+                "op": "RelationalSwap",
+                "edit": "== -> !=",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 3,
+                "disqualifiedRows": 0,
+                "executedRows": 3,
+                "siteReached": true,
+                "inDenominator": true,
+                "rowNote": null
+              }
+            ]
           },
           "lines": 1,
           "outcomes": 2
@@ -114188,8 +115132,8 @@
               "none": 0
             },
             "mutation": {
-              "variants": 0,
-              "byRow": 0,
+              "variants": 1,
+              "byRow": 1,
               "byDefect": 0,
               "byAnalysis": 0,
               "byProof": 0,
@@ -114231,7 +115175,30 @@
                 ]
               }
             ],
-            "variants": []
+            "variants": [
+              {
+                "subject": "Standard.Digests.Md5Digest",
+                "owners": [
+                  "check:Standard.Digests.Md5Digest"
+                ],
+                "op": "RelationalSwap",
+                "edit": "== -> !=",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 4,
+                "disqualifiedRows": 0,
+                "executedRows": 4,
+                "siteReached": true,
+                "inDenominator": true,
+                "rowNote": null
+              }
+            ]
           },
           "lines": 1,
           "outcomes": 2
@@ -114251,8 +115218,8 @@
               "none": 0
             },
             "mutation": {
-              "variants": 0,
-              "byRow": 0,
+              "variants": 1,
+              "byRow": 1,
               "byDefect": 0,
               "byAnalysis": 0,
               "byProof": 0,
@@ -114294,7 +115261,30 @@
                 ]
               }
             ],
-            "variants": []
+            "variants": [
+              {
+                "subject": "Standard.Digests.Sha1Digest",
+                "owners": [
+                  "check:Standard.Digests.Sha1Digest"
+                ],
+                "op": "RelationalSwap",
+                "edit": "== -> !=",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 4,
+                "disqualifiedRows": 0,
+                "executedRows": 4,
+                "siteReached": true,
+                "inDenominator": true,
+                "rowNote": null
+              }
+            ]
           },
           "lines": 1,
           "outcomes": 2
@@ -115120,7 +116110,7 @@
       "name": "Standard.Security",
       "isExtern": true,
       "evidence": {
-        "cc": 0,
+        "cc": 2,
         "coverage": {
           "byExample": 0,
           "byProofOnly": 0,
@@ -115233,7 +116223,158 @@
           }
         ]
       },
-      "outcomeOwners": [],
+      "outcomeOwners": [
+        {
+          "target": "Standard.Security.Pbkdf2",
+          "kind": "function",
+          "cc": 1,
+          "evidence": {
+            "cc": 1,
+            "coverage": {
+              "byExample": 0,
+              "byProofOnly": 0,
+              "sampledOnly": 0,
+              "unverifiedOnly": 0,
+              "dead": 0,
+              "none": 0
+            },
+            "mutation": {
+              "variants": 2,
+              "byRow": 2,
+              "byDefect": 0,
+              "byAnalysis": 0,
+              "byProof": 0,
+              "equivalentZ3": 0,
+              "equivalentSampled": 0,
+              "survivors": 0,
+              "noIndependentOracle": 0,
+              "unassessed": 0
+            },
+            "outcomes": [],
+            "variants": [
+              {
+                "subject": "Standard.Security.Pbkdf2",
+                "owners": [
+                  "Standard.Security.Pbkdf2"
+                ],
+                "op": "RelationalSwap",
+                "edit": ">= -> >",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 4,
+                "disqualifiedRows": 0,
+                "executedRows": 4,
+                "siteReached": true,
+                "inDenominator": true,
+                "rowNote": null
+              },
+              {
+                "subject": "Standard.Security.Pbkdf2",
+                "owners": [
+                  "Standard.Security.Pbkdf2"
+                ],
+                "op": "RelationalSwap",
+                "edit": ">= -> >",
+                "occurrence": 2,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 4,
+                "disqualifiedRows": 0,
+                "executedRows": 4,
+                "siteReached": true,
+                "inDenominator": true,
+                "rowNote": null
+              }
+            ]
+          }
+        },
+        {
+          "target": "Standard.Security.Pbkdf2Bytes",
+          "kind": "function",
+          "cc": 1,
+          "evidence": {
+            "cc": 1,
+            "coverage": {
+              "byExample": 0,
+              "byProofOnly": 0,
+              "sampledOnly": 0,
+              "unverifiedOnly": 0,
+              "dead": 0,
+              "none": 0
+            },
+            "mutation": {
+              "variants": 2,
+              "byRow": 2,
+              "byDefect": 0,
+              "byAnalysis": 0,
+              "byProof": 0,
+              "equivalentZ3": 0,
+              "equivalentSampled": 0,
+              "survivors": 0,
+              "noIndependentOracle": 0,
+              "unassessed": 0
+            },
+            "outcomes": [],
+            "variants": [
+              {
+                "subject": "Standard.Security.Pbkdf2Bytes",
+                "owners": [
+                  "Standard.Security.Pbkdf2Bytes"
+                ],
+                "op": "RelationalSwap",
+                "edit": ">= -> >",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 4,
+                "disqualifiedRows": 0,
+                "executedRows": 4,
+                "siteReached": true,
+                "inDenominator": true,
+                "rowNote": null
+              },
+              {
+                "subject": "Standard.Security.Pbkdf2Bytes",
+                "owners": [
+                  "Standard.Security.Pbkdf2Bytes"
+                ],
+                "op": "RelationalSwap",
+                "edit": ">= -> >",
+                "occurrence": 2,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 4,
+                "disqualifiedRows": 0,
+                "executedRows": 4,
+                "siteReached": true,
+                "inDenominator": true,
+                "rowNote": null
+              }
+            ]
+          }
+        }
+      ],
       "implPaths": [
         "Security.impl.cs"
       ],

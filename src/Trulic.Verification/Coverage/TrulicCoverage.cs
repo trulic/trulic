@@ -191,6 +191,9 @@ public sealed record FunctionCoverage(
     /// <summary>Source CC, absent only when source-owner metadata is unavailable.</summary>
     public int? CyclomaticComplexity { get; init; }
 
+    /// <summary>Source metadata without a modeled body measurement.</summary>
+    public bool IsMetadataOnly { get; init; }
+
     /// <summary>Every decision outcome of the body, with its evidence.</summary>
     public IEnumerable<OutcomeCoverage> Outcomes => Lines.SelectMany(l => l.Outcomes);
 
@@ -223,13 +226,15 @@ public sealed record FunctionCoverage(
 /// (true). <see cref="Reached"/> is null when the claim reaches no part of the
 /// body; such a claim credits nothing.
 /// </summary>
-/// <param name="Target">The claim's function, <c>Module.Function</c>.</param>
+/// <param name="Target">The executable owner whose outcomes receive the credit.</param>
 /// <param name="Reached">The outcomes it reaches; empty when it reaches the
 /// body but no decision in it.</param>
 /// <param name="Sampled">True for a sampled claim, false for a proven one.</param>
 public sealed record ClaimCredit(string Target, IReadOnlySet<OutcomeKey>? Reached, bool Sampled)
 {
     public string Name { get; init; } = "";
+    /// <summary>The recorded claim host, paired with <see cref="Name"/>.</summary>
+    public string ClaimTarget { get; init; } = Target;
 }
 
 /// <summary>
@@ -398,7 +403,7 @@ public static class TrulicCoverage
                 .SelectMany(site => site.Outcomes.Select(outcome => OutcomeKey.At(site.Location, site.Kind, outcome.OutcomeId))).ToHashSet();
             mapped.UnionWith((reached ?? []).Where(emitted.Contains));
             credits.Add(new ClaimCredit(transition.Target, reached is null ? null : mapped,
-                Sampled: !VerificationStatePolicy.IsProven(result)) { Name = result.EntryName });
+                Sampled: !VerificationStatePolicy.IsProven(result)) { Name = result.EntryName, ClaimTarget = result.TargetFunction });
         }
         return credits;
     }
@@ -485,8 +490,17 @@ public static class TrulicCoverage
             var complexities = DocOutcomeOwners.Of(module).ToDictionary(owner => owner.Target, owner => owner.Cc, StringComparer.Ordinal);
             foreach (var fn in CheckOwners.Functions(module))
             {
-                if (fn.Body is null) continue; // extern: no Trulic body to cover
                 var target = CheckOwners.Target(module, fn);
+                if (fn.Body is null)
+                {
+                    if (complexities.TryGetValue(target, out var complexity))
+                        coverage.Add(new FunctionCoverage(target, module.Name, path, [])
+                        {
+                            CyclomaticComplexity = complexity,
+                            IsMetadataOnly = true,
+                        });
+                    continue;
+                }
                 var ends = StatementEnds(fn.Body);
                 var runs = (rowsByTarget.GetValueOrDefault(target) ?? [])
                     .Select(r => RowRun.Of(r.Row, r.Credited, target, ends, fn.Checks))

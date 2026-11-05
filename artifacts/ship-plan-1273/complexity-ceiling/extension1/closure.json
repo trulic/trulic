@@ -1,0 +1,18 @@
+{
+  "archivesVerified": 22,
+  "nativeReports": 9,
+  "F1F3FilesUnchanged": true,
+  "CPFilesIncomingExact": [
+    "src/Trulic.Cli/Build/MutationGate.cs",
+    "src/Trulic.Verification/Mutation/MutationEvidence.cs",
+    "src/Trulic.Verification/Mutation/MutationRunner.cs",
+    "src/Trulic.Verification/DocEvidenceEntries.cs",
+    "src/Trulic.Cli.Tests/EvidencePersistenceTests.cs",
+    "src/Trulic.Verification.Tests/DocEvidenceIdentityTests.cs"
+  ],
+  "singleAnalysisDescriptor": true,
+  "baselineFullVerdictMapping": "PASS",
+  "NoLegacyAcceptedReasonFields": true,
+  "fullGate": "HOLD: parent review and new lower/main775",
+  "extension1": "CONSUMED"
+}

@@ -1,0 +1,493 @@
+{
+  "lowerFullDeclarationObjectsPreserved": 294,
+  "lowerVariantMeasurementAndProvenanceObjectsUnchangedExceptApprovedOwners": 609,
+  "approvedOwnerArrayChanges": [
+    {
+      "declaration": "Commerce.Orders.Money",
+      "op": "RelationalSwap",
+      "occurrence": 1,
+      "beforeOwners": [
+        "Commerce.Orders.Money"
+      ],
+      "afterOwners": [
+        "check:Commerce.Orders.Money"
+      ]
+    },
+    {
+      "declaration": "Commerce.Orders.Money",
+      "op": "RejectionKindSwap",
+      "occurrence": 1,
+      "beforeOwners": [
+        "Commerce.Orders.Money"
+      ],
+      "afterOwners": [
+        "check:Commerce.Orders.Money"
+      ]
+    },
+    {
+      "declaration": "Commerce.Orders.Order",
+      "op": "ArrowTargetSwap",
+      "occurrence": 1,
+      "beforeOwners": [
+        "Commerce.Orders.Order"
+      ],
+      "afterOwners": [
+        "Commerce.Orders.Order.Pay"
+      ]
+    },
+    {
+      "declaration": "Commerce.Orders.Order",
+      "op": "RelationalSwap",
+      "occurrence": 1,
+      "beforeOwners": [
+        "Commerce.Orders.Order"
+      ],
+      "afterOwners": [
+        "Commerce.Orders.Order.Pay"
+      ]
+    },
+    {
+      "declaration": "Commerce.Orders.Rate",
+      "op": "BooleanConnectiveSwap",
+      "occurrence": 1,
+      "beforeOwners": [
+        "Commerce.Orders.Rate"
+      ],
+      "afterOwners": [
+        "check:Commerce.Orders.Rate"
+      ]
+    },
+    {
+      "declaration": "Commerce.Orders.Rate",
+      "op": "RelationalSwap",
+      "occurrence": 1,
+      "beforeOwners": [
+        "Commerce.Orders.Rate"
+      ],
+      "afterOwners": [
+        "check:Commerce.Orders.Rate"
+      ]
+    },
+    {
+      "declaration": "Commerce.Orders.Rate",
+      "op": "RelationalSwap",
+      "occurrence": 1,
+      "beforeOwners": [
+        "Commerce.Orders.Rate"
+      ],
+      "afterOwners": [
+        "check:Commerce.Orders.Rate"
+      ]
+    },
+    {
+      "declaration": "Commerce.Orders.Rate",
+      "op": "RejectionKindSwap",
+      "occurrence": 1,
+      "beforeOwners": [
+        "Commerce.Orders.Rate"
+      ],
+      "afterOwners": [
+        "check:Commerce.Orders.Rate"
+      ]
+    },
+    {
+      "declaration": "Examples.AdvancedPatterns.UserId",
+      "op": "RelationalSwap",
+      "occurrence": 1,
+      "beforeOwners": [
+        "Examples.AdvancedPatterns.UserId"
+      ],
+      "afterOwners": [
+        "check:Examples.AdvancedPatterns.UserId"
+      ]
+    },
+    {
+      "declaration": "Examples.AliasVerification.RadiusKm",
+      "op": "RelationalSwap",
+      "occurrence": 1,
+      "beforeOwners": [
+        "Examples.AliasVerification.RadiusKm"
+      ],
+      "afterOwners": [
+        "check:Examples.AliasVerification.RadiusKm"
+      ]
+    },
+    {
+      "declaration": "Examples.Core.DeletionStatus",
+      "op": "ArrowTargetSwap",
+      "occurrence": 1,
+      "beforeOwners": [
+        "Examples.Core.DeletionStatus"
+      ],
+      "afterOwners": [
+        "Examples.Core.DeletionStatus.Fail"
+      ]
+    },
+    {
+      "declaration": "Examples.Core.DeletionStatus",
+      "op": "BooleanConnectiveSwap",
+      "occurrence": 1,
+      "beforeOwners": [
+        "Examples.Core.DeletionStatus"
+      ],
+      "afterOwners": [
+        "Examples.Core.DeletionStatus.Fail"
+      ]
+    },
+    {
+      "declaration": "Examples.Core.DeletionStatus",
+      "op": "RelationalSwap",
+      "occurrence": 1,
+      "beforeOwners": [
+        "Examples.Core.DeletionStatus"
+      ],
+      "afterOwners": [
+        "Examples.Core.DeletionStatus.Fail"
+      ]
+    },
+    {
+      "declaration": "Examples.Core.DeletionStatus",
+      "op": "ArrowGuardEdit",
+      "occurrence": 1,
+      "beforeOwners": [
+        "Examples.Core.DeletionStatus"
+      ],
+      "afterOwners": [
+        "Examples.Core.DeletionStatus.Fail"
+      ]
+    },
+    {
+      "declaration": "Examples.Core.DeletionStatus",
+      "op": "ArrowGuardEdit",
+      "occurrence": 1,
+      "beforeOwners": [
+        "Examples.Core.DeletionStatus"
+      ],
+      "afterOwners": [
+        "Examples.Core.DeletionStatus.Fail"
+      ]
+    },
+    {
+      "declaration": "Examples.Core.DeletionStatus",
+      "op": "VariantValueStep",
+      "occurrence": 1,
+      "beforeOwners": [
+        "Examples.Core.DeletionStatus"
+      ],
+      "afterOwners": [
+        "Examples.Core.DeletionStatus.Fail"
+      ]
+    },
+    {
+      "declaration": "Examples.Core.DeletionStatus",
+      "op": "RelationalSwap",
+      "occurrence": 1,
+      "beforeOwners": [
+        "Examples.Core.DeletionStatus"
+      ],
+      "afterOwners": [
+        "Examples.Core.DeletionStatus.Fail"
+      ]
+    },
+    {
+      "declaration": "Examples.Core.DeletionStatus",
+      "op": "ArrowTargetSwap",
+      "occurrence": 1,
+      "beforeOwners": [
+        "Examples.Core.DeletionStatus"
+      ],
+      "afterOwners": [
+        "Examples.Core.DeletionStatus.Fail"
+      ]
+    },
+    {
+      "declaration": "Examples.Core.DeletionStatus",
+      "op": "ArrowTargetSwap",
+      "occurrence": 1,
+      "beforeOwners": [
+        "Examples.Core.DeletionStatus"
+      ],
+      "afterOwners": [
+        "Examples.Core.DeletionStatus.Retry"
+      ]
+    },
+    {
+      "declaration": "Examples.Core.DeletionStatus",
+      "op": "RelationalSwap",
+      "occurrence": 1,
+      "beforeOwners": [
+        "Examples.Core.DeletionStatus"
+      ],
+      "afterOwners": [
+        "Examples.Core.DeletionStatus.Retry"
+      ]
+    },
+    {
+      "declaration": "Examples.Core.DeletionStatus",
+      "op": "ArrowGuardEdit",
+      "occurrence": 1,
+      "beforeOwners": [
+        "Examples.Core.DeletionStatus"
+      ],
+      "afterOwners": [
+        "Examples.Core.DeletionStatus.Retry"
+      ]
+    },
+    {
+      "declaration": "Examples.Core.DeletionStatus",
+      "op": "ArrowGuardEdit",
+      "occurrence": 1,
+      "beforeOwners": [
+        "Examples.Core.DeletionStatus"
+      ],
+      "afterOwners": [
+        "Examples.Core.DeletionStatus.Retry"
+      ]
+    },
+    {
+      "declaration": "Examples.Core.Order",
+      "op": "ArrowTargetSwap",
+      "occurrence": 1,
+      "beforeOwners": [
+        "Examples.Core.Order"
+      ],
+      "afterOwners": [
+        "Examples.Core.Order.Pay"
+      ]
+    },
+    {
+      "declaration": "Examples.Core.Order",
+      "op": "RelationalSwap",
+      "occurrence": 1,
+      "beforeOwners": [
+        "Examples.Core.Order"
+      ],
+      "afterOwners": [
+        "Examples.Core.Order.Pay"
+      ]
+    },
+    {
+      "declaration": "Examples.Core.Order",
+      "op": "ArrowTargetSwap",
+      "occurrence": 1,
+      "beforeOwners": [
+        "Examples.Core.Order"
+      ],
+      "afterOwners": [
+        "Examples.Core.Order.Ship"
+      ]
+    },
+    {
+      "declaration": "Examples.EventsAndProjections.CustomerDashboard",
+      "op": "ArithmeticSwap",
+      "occurrence": 1,
+      "beforeOwners": [
+        "Examples.EventsAndProjections.CustomerDashboard"
+      ],
+      "afterOwners": [
+        "Examples.EventsAndProjections.CustomerDashboard.handles:OrderEvent"
+      ]
+    },
+    {
+      "declaration": "Examples.EventsAndProjections.CustomerDashboard",
+      "op": "ArithmeticSwap",
+      "occurrence": 2,
+      "beforeOwners": [
+        "Examples.EventsAndProjections.CustomerDashboard"
+      ],
+      "afterOwners": [
+        "Examples.EventsAndProjections.CustomerDashboard.handles:OrderEvent"
+      ]
+    },
+    {
+      "declaration": "Examples.EventsAndProjections.PaymentLedger",
+      "op": "ArithmeticSwap",
+      "occurrence": 1,
+      "beforeOwners": [
+        "Examples.EventsAndProjections.PaymentLedger"
+      ],
+      "afterOwners": [
+        "Examples.EventsAndProjections.PaymentLedger.handles:OrderEvent"
+      ]
+    },
+    {
+      "declaration": "Examples.PropertyVerification.Amount",
+      "op": "BooleanConnectiveSwap",
+      "occurrence": 1,
+      "beforeOwners": [
+        "Examples.PropertyVerification.Amount"
+      ],
+      "afterOwners": [
+        "check:Examples.PropertyVerification.Amount"
+      ]
+    },
+    {
+      "declaration": "Examples.PropertyVerification.Amount",
+      "op": "RelationalSwap",
+      "occurrence": 1,
+      "beforeOwners": [
+        "Examples.PropertyVerification.Amount"
+      ],
+      "afterOwners": [
+        "check:Examples.PropertyVerification.Amount"
+      ]
+    },
+    {
+      "declaration": "Examples.PropertyVerification.Amount",
+      "op": "RelationalSwap",
+      "occurrence": 1,
+      "beforeOwners": [
+        "Examples.PropertyVerification.Amount"
+      ],
+      "afterOwners": [
+        "check:Examples.PropertyVerification.Amount"
+      ]
+    },
+    {
+      "declaration": "Examples.Shared.Money",
+      "op": "RelationalSwap",
+      "occurrence": 1,
+      "beforeOwners": [
+        "Examples.Shared.Money"
+      ],
+      "afterOwners": [
+        "check:Examples.Shared.Money"
+      ]
+    },
+    {
+      "declaration": "Examples.Shared.Quantity",
+      "op": "RelationalSwap",
+      "occurrence": 1,
+      "beforeOwners": [
+        "Examples.Shared.Quantity"
+      ],
+      "afterOwners": [
+        "check:Examples.Shared.Quantity"
+      ]
+    },
+    {
+      "declaration": "Examples.Shared.Rate",
+      "op": "BooleanConnectiveSwap",
+      "occurrence": 1,
+      "beforeOwners": [
+        "Examples.Shared.Rate"
+      ],
+      "afterOwners": [
+        "check:Examples.Shared.Rate"
+      ]
+    },
+    {
+      "declaration": "Examples.Shared.Rate",
+      "op": "RelationalSwap",
+      "occurrence": 1,
+      "beforeOwners": [
+        "Examples.Shared.Rate"
+      ],
+      "afterOwners": [
+        "check:Examples.Shared.Rate"
+      ]
+    },
+    {
+      "declaration": "Examples.Shared.Rate",
+      "op": "RelationalSwap",
+      "occurrence": 1,
+      "beforeOwners": [
+        "Examples.Shared.Rate"
+      ],
+      "afterOwners": [
+        "check:Examples.Shared.Rate"
+      ]
+    },
+    {
+      "declaration": "Examples.Shared.Sku",
+      "op": "RelationalSwap",
+      "occurrence": 1,
+      "beforeOwners": [
+        "Examples.Shared.Sku"
+      ],
+      "afterOwners": [
+        "check:Examples.Shared.Sku"
+      ]
+    },
+    {
+      "declaration": "Examples.Shared.ZipCode",
+      "op": "RelationalSwap",
+      "occurrence": 1,
+      "beforeOwners": [
+        "Examples.Shared.ZipCode"
+      ],
+      "afterOwners": [
+        "check:Examples.Shared.ZipCode"
+      ]
+    },
+    {
+      "declaration": "Standard.Digests.HmacSha256Tag",
+      "op": "RelationalSwap",
+      "occurrence": 1,
+      "beforeOwners": [
+        "Standard.Digests.HmacSha256Tag"
+      ],
+      "afterOwners": [
+        "check:Standard.Digests.HmacSha256Tag"
+      ]
+    },
+    {
+      "declaration": "Standard.Digests.HmacSha512Tag",
+      "op": "RelationalSwap",
+      "occurrence": 1,
+      "beforeOwners": [
+        "Standard.Digests.HmacSha512Tag"
+      ],
+      "afterOwners": [
+        "check:Standard.Digests.HmacSha512Tag"
+      ]
+    },
+    {
+      "declaration": "Standard.Digests.Md5Digest",
+      "op": "RelationalSwap",
+      "occurrence": 1,
+      "beforeOwners": [
+        "Standard.Digests.Md5Digest"
+      ],
+      "afterOwners": [
+        "check:Standard.Digests.Md5Digest"
+      ]
+    },
+    {
+      "declaration": "Standard.Digests.Sha1Digest",
+      "op": "RelationalSwap",
+      "occurrence": 1,
+      "beforeOwners": [
+        "Standard.Digests.Sha1Digest"
+      ],
+      "afterOwners": [
+        "check:Standard.Digests.Sha1Digest"
+      ]
+    },
+    {
+      "declaration": "Standard.Digests.Sha256Digest",
+      "op": "RelationalSwap",
+      "occurrence": 1,
+      "beforeOwners": [
+        "Standard.Digests.Sha256Digest"
+      ],
+      "afterOwners": [
+        "check:Standard.Digests.Sha256Digest"
+      ]
+    },
+    {
+      "declaration": "Standard.Digests.Sha512Digest",
+      "op": "RelationalSwap",
+      "occurrence": 1,
+      "beforeOwners": [
+        "Standard.Digests.Sha512Digest"
+      ],
+      "afterOwners": [
+        "check:Standard.Digests.Sha512Digest"
+      ]
+    }
+  ],
+  "upperPolicyEntryPreserved": true,
+  "upperPolicyVariants": 2,
+  "newMutationMeasurement": false
+}

@@ -24,6 +24,13 @@ file arriving beside them fails until an axis claims it.
 
 ### Pins nothing
 
+Declaration totals do not pin executable-owner identity or a claim reference's
+recorded host. `DocEvidenceIdentityTests` crosses checked declarations with
+same-named functions, transition owners and original claim records.
+`EvidencePersistenceTests.PersistedCheckedAliasAndSameNamedFunction_RetainDistinctWholeEvidence`
+checks exact owner counts, complete lists and rendered evidence after unchanged
+builds. Equal edits on colliding names prevent spelling-based attribution.
+
 Private caller examples need a zero-outcome fixture: outcome-credit tests cannot
 observe their absence. `CallerRowsTests` pins exact quotes and crosses subject,
 identity, exit, verification state and own rows.
