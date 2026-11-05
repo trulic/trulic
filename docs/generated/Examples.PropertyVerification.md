@@ -70,6 +70,10 @@ overflows (throws) near `Integer`'s extremes, so an unbounded claim
 is Refused for reachable overflow (ADR-0009 defect-freedom). Bounding
 the domain proves both the identity and that no defect is reachable.
 
+**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+
+**Mutation:** no variants
+
 **Verified behaviors:**
 
 - **concrete case** _[verified]_
@@ -100,6 +104,10 @@ That is worth stating here, because the first claim needs the alias
 to say it and this one does not. A claim named for a law it does not
 hold would read as that law in the rendered docs.
 
+**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+
+**Mutation:** 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
 **Verified behaviors:**
 
 - **concrete case** _[verified]_
@@ -119,6 +127,10 @@ non-negative input must pass through `Abs` unchanged. The
 explicitly typed binding form (`n: Integer`) is how to
 quantify over a type that isn't a parameter of the function.
 
+**Evidence:** 2 outcomes · 1 by rows · 1 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
+
+**Mutation:** 2 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 1 equivalent (Z3) · 0 equivalent (Sampled)
+
 **Verified behaviors:**
 
 - **negative input flips sign** _[verified]_
@@ -137,6 +149,10 @@ the sampler would answer instead, with a seed derived from the
 module, function, and block name so the same counter-example
 surfaces on reruns.
 
+**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+
+**Mutation:** 3 variants · 2 by rows · 0 by defect · 1 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
 **Verified behaviors:**
 
 - **10% off 100** _[verified]_
@@ -149,9 +165,23 @@ surfaces on reruns.
 - **non-negative rate never inflates a non-negative amount** _[proven]_ — `forall (amount, rate) where amount >= 0.0 && rate >= 0.0 && rate <= 1.0`
   - `(amount, rate)` <= amount — inferred: `amount: Decimal`, `rate: Decimal`
 
+## Outcome owner evidence
+
+### `check:Examples.PropertyVerification.Amount`
+
+**Evidence:** 4 outcomes · 4 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 3
+
+**Mutation:** 3 variants · 1 by rows · 2 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
+## Module evidence
+
+**Evidence:** 6 outcomes · 5 by rows · 1 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 8
+
+**Mutation:** 9 variants · 5 by rows · 2 by defect · 1 by analysis · 0 by proof · 1 equivalent (Z3) · 0 equivalent (Sampled)
+
 ## Trust
 
-| Kind | Declaration | Rests on | Reason |
-|------|-------------|----------|--------|
-| accepted survivor | `Abs` | `RelationalSwap < -> <= #1` | Equivalent: the edit differs only at n = 0, where both branches return 0. The equivalence check refuses (TRULIC3016) because `0 - n` can overflow at the Integer minimum, which both versions share. |
+**Totals:** 6 outcomes · 5 by rows · 1 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 8; mutation: 9 variants · 5 by rows · 2 by defect · 1 by analysis · 0 by proof · 1 equivalent (Z3) · 0 equivalent (Sampled)
+
+No trust entries.
 

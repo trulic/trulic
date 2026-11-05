@@ -263,13 +263,22 @@ internal static class EquivalenceWitness
     /// <summary>The literal for a value at <paramref name="type"/>, as
     /// written in its function: each field of a record at the type its own
     /// declaration names (Codex P2 on #1286).</summary>
-    private static string? Literal(object value, TypeRef type, ModuleAnalysis analysis) =>
+    internal static string? Literal(object value, TypeRef type, ModuleAnalysis analysis) =>
         Literal(value, analysis.BindType(type), analysis);
 
     private static string? Literal(object value, BoundType? type, ModuleAnalysis analysis)
     {
         if (type is null || analysis.ResolveBaseType(type) is not { } resolved)
             return null;
+        if (value is ConjectureSampler.VariantValue { Payload: null or { Count: 0 } } variant
+            && analysis.EffectiveVariantsOf(resolved.Base.Type.Name)?.Any(member => member.Name == variant.Variant) == true)
+            return resolved.Base.Type.Name + "." + variant.Variant;
+        if (value is IEnumerable<object> list && resolved.Base.TypeArguments.Count == 1
+            && resolved.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "List" })
+        {
+            var items = list.Select(item => Literal(item, resolved.Base.TypeArguments[0], analysis)).ToArray();
+            return items.Any(item => item is null) ? null : "[" + string.Join(", ", items) + "]";
+        }
         if (value is not ConjectureSampler.RecordValue record)
             return Literal(value, resolved.Base.Identity switch
             {

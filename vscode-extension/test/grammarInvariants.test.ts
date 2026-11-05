@@ -101,6 +101,10 @@ describe("the generic-over-value invariant", () => {
 });
 
 describe("the built-in-as-variant invariant", () => {
+  it.each(["Integer", "String", "List"])("passes %s as a declared variant name", (name) => {
+    expect(builtInAsVariant(token(name, "meta.declaration.variant.trulic", "variable.other.variant.trulic"), BUILT_INS)).toBe(false);
+  });
+
   it("reports a built-in type the variant rule claimed", () => {
     expect(builtInAsVariant(token("String", "variable.other.variant.trulic"), BUILT_INS)).toBe(true);
   });

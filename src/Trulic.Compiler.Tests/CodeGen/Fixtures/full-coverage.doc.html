@@ -41,7 +41,7 @@ blockquote { margin: 0; padding: 0 16px; border-left: 3px solid var(--line); col
 <ul>
 <li><a href="#m-Test.FullCoverage">Test.FullCoverage</a></li>
 <li><a href="#trust-report">Trust report</a></li>
-<li><a href="#accepted-debt">Accepted mutation debt</a></li>
+<li><a href="#sampled-equivalences">Sampled mutation equivalences</a></li>
 <li><a href="#extern-justifications">Extern justifications</a></li>
 <li><a href="#obligation-map">Obligation map</a></li>
 </ul>
@@ -280,7 +280,6 @@ flowchart LR
 The Status change itself goes through the Confirm transition — a direct
 <code>with { Status: … }</code> write is rejected (TRULIC2092) because Status is
 governed by the transitions block.</p>
-<p><strong>Obligations:</strong> Happy paths 0/1 · Rejections 0/1 (missing: InvalidStateTransition)</p>
 <p><strong>Rejects:</strong> <code>OrderError</code></p>
 <p><strong>Uses capabilities:</strong> <code>Moment</code></p>
 </div>
@@ -301,13 +300,13 @@ governed by the transitions block.</p>
 </section>
 <section id="trust-report" class="page">
 <h1>Trust report</h1>
-<p>What the system's claims rest on, module by module: the externs reached, the claims refused or only sampled, the rows that observe a canonical capability default, and the accepted mutation survivors.</p>
+<p>What the system's claims rest on, module by module: the externs reached, the claims refused or only sampled, the rows that observe a canonical capability default, and the sampled mutation equivalences.</p>
 <p>No trust entries.</p>
 </section>
-<section id="accepted-debt" class="page">
-<h1>Accepted mutation debt</h1>
-<p>The mutation survivors <code>mutation-baseline.json</code> accepts, each with the reason it may stand. A change to the declaration or to the rows that judge it voids the acceptance.</p>
-<p>No accepted survivors.</p>
+<section id="sampled-equivalences" class="page">
+<h1>Sampled mutation equivalences</h1>
+<p>Deterministic comparisons retained in <code>mutation-baseline.json</code>. Sampling is evidence, not proof.</p>
+<p>No sampled equivalences.</p>
 </section>
 <section id="extern-justifications" class="page">
 <h1>Extern justifications</h1>

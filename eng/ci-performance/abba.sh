@@ -31,7 +31,7 @@ for run in baseline-1 candidate-1 candidate-2 baseline-2; do
     git rev-parse HEAD > "$out/$run/source-after.txt"
     git diff --binary HEAD > "$out/$run/dirty-after.patch"
 done
-helper=$(dirname "$0")/compare.cs
+helper=$(dirname "$0")/compare.sh
 for run in candidate-1 candidate-2 baseline-2; do
-    dotnet run "$helper" -- "$out/baseline-1" "$out/$run" > "$out/$run/population.json"
+    bash "$helper" "$out/baseline-1" "$out/$run" > "$out/$run/population.json"
 done

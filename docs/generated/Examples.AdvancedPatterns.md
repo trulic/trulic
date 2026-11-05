@@ -94,12 +94,20 @@ Name: "Widget"
 
 ### `pure AttachmentSize(a: Attachment): Integer`
 
+**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+
+**Mutation:** no variants
+
 **Verified behaviors:**
 
 - **Attachment size** _[verified]_
   - `Attachment.Tiny` == 2
 
 ### `pure DiscountTier(amount: Money): String`
+
+**Evidence:** 3 outcomes · 3 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 3
+
+**Mutation:** no variants
 
 **Verified behaviors:**
 
@@ -110,6 +118,10 @@ Name: "Widget"
 
 ### `contextual CreateAuditStamp(userId: UserId): String`
 
+**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+
+**Mutation:** no variants
+
 **Uses capabilities:** `Moment`, `CauseId`
 
 **Verified behaviors:**
@@ -119,12 +131,32 @@ Name: "Widget"
 
 ### `pure FirstPage(products: List<Product>): Page<Product>`
 
+**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+
+**Mutation:** no variants
+
 **Verified behaviors:**
 
 - **First page envelope** _[verified]_
   - `[Product.Widget]` is { PageNumber: 1, PageSize: 50, TotalCount: 1 }
 
+## Outcome owner evidence
+
+### `check:Examples.AdvancedPatterns.UserId`
+
+**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
+
+**Mutation:** 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
+## Module evidence
+
+**Evidence:** 5 outcomes · 5 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 8
+
+**Mutation:** 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
 ## Trust
+
+**Totals:** 5 outcomes · 5 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 8; mutation: 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 

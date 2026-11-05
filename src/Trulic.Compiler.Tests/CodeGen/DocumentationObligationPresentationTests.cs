@@ -51,7 +51,6 @@ public sealed class DocumentationObligationPresentationTests
             var start = markdown.IndexOf("### `pure F(", StringComparison.Ordinal);
             var end = markdown.IndexOf("### `pure Caller(", start, StringComparison.Ordinal);
             var expected = "### `pure F(n: Integer): Integer`\n\n"
-                + (summary.Length > 0 ? "**Obligations:** " + summary + "\n\n" : "")
                 + (rejects ? "**Rejects:** `E`\n\n" : "")
                 + (rows.Length > 0 ? "**Verified behaviors:**\n\n- **own**\n"
                     + (happy ? "  - `1` == 1\n" : "")

@@ -128,7 +128,7 @@ public class SourceGeneratorBenchmarks
                 throw new InvalidOperationException($"Generator {workload} changes output: {hint}.");
     }
 
-    /// <summary>Shared function names link this corpus under <see cref="LogicHasher.ComputeTargetHashes"/>.</summary>
+    /// <summary>Checks output isolation from <see cref="LogicHasher.ComputeTargetHashes"/> across unimported modules.</summary>
     private void AssertEdited(GeneratorDriver driver, AdditionalText editedText,
         EditKind edit, int editIndex, IReadOnlyDictionary<string, string> baseline)
     {
@@ -145,11 +145,13 @@ public class SourceGeneratorBenchmarks
             var changed = actual.Keys.Where(hint =>
                     !string.Equals(actual[hint], baseline[hint], StringComparison.Ordinal))
                 .Order(StringComparer.Ordinal);
-            var expected = Enumerable.Range(0, _texts50.Length)
-                .Select(i => $"Bench.Gen{i}.__TrulicVerificationManifest.g.cs")
-                .Append($"Gen{editIndex}Functions.g.cs").Order(StringComparer.Ordinal);
+            var expected = new[]
+            {
+                $"Bench.Gen{editIndex}.__TrulicVerificationManifest.g.cs",
+                $"Gen{editIndex}Functions.g.cs",
+            }.Order(StringComparer.Ordinal);
             if (!changed.SequenceEqual(expected, StringComparer.Ordinal))
-                throw new InvalidOperationException("The body edit must change exactly its functions file and all 50 verification manifests.");
+                throw new InvalidOperationException("The body edit must change exactly its functions file and its verification manifest.");
         }
     }
 

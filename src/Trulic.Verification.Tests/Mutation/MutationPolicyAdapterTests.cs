@@ -19,6 +19,34 @@ namespace Trulic.Verification.Tests.Mutation;
 /// </summary>
 public class MutationPolicyAdapterTests
 {
+    [Fact]
+    public void ApplyEquivalence_CoversTheWholeOutcomeVerdictGrid_WithExactCounts()
+    {
+        Assert.Equal(new[] { "Proved", "EquivalentBySampling", "Disproved", "Refused" }, Enum.GetNames<EquivalenceVerdict>());
+        Assert.Equal(new[] { "Proved", "Sampled" }, typeof(Policy.EquivalenceEvidence).GetNestedType("Variants")!
+            .GetNestedTypes().Select(type => type.Name).OrderBy(name => name, StringComparer.Ordinal));
+        Assert.Equal(9, Enum.GetValues<MutationVariantOutcome>().Length);
+        var counts = new Dictionary<MutationVariantOutcome, int>();
+        foreach (var outcome in Enum.GetValues<MutationVariantOutcome>())
+        foreach (var verdict in Enum.GetValues<EquivalenceVerdict>())
+        {
+            var expected = outcome == MutationVariantOutcome.Indistinguishable ? verdict switch
+            {
+                EquivalenceVerdict.Proved => MutationVariantOutcome.EquivalentProved,
+                EquivalenceVerdict.EquivalentBySampling => MutationVariantOutcome.EquivalentBySampling,
+                _ => outcome,
+            } : outcome;
+            var actual = MutationOutcomePolicy.FromPolicy(MutationOutcomePolicy.ApplyEquivalence(MutationOutcomePolicy.ToPolicy(outcome), verdict));
+            Assert.Equal(expected, actual);
+            counts[actual] = counts.GetValueOrDefault(actual) + 1;
+        }
+        Assert.Equal(36, counts.Values.Sum());
+        Assert.Equal(9, counts.Count);
+        foreach (var outcome in Enum.GetValues<MutationVariantOutcome>())
+            Assert.Equal(outcome is MutationVariantOutcome.EquivalentProved or MutationVariantOutcome.EquivalentBySampling ? 5
+                : outcome == MutationVariantOutcome.Indistinguishable ? 2 : 4, counts[outcome]);
+    }
+
     private static readonly Policy.RowState[] AllStates =
     {
         Policy.RowState.Verified, Policy.RowState.Failed,
@@ -184,10 +212,13 @@ public class MutationPolicyAdapterTests
             [Policy.MutationOutcome.NoIndependentOracle] = false,
             [Policy.MutationOutcome.Unassessed] = false,
             [Policy.MutationOutcome.Equivalent(Policy.EquivalenceEvidence.Proved)] = false,
+            [Policy.MutationOutcome.Equivalent(Policy.EquivalenceEvidence.Sampled)] = false,
         };
         foreach (var (outcome, inDenominator) in expected)
             Assert.Equal(inDenominator, MutationOutcomePolicy.CountsInDenominator(outcome));
         Assert.Equal(4, expected.Values.Count(v => v));
+        Assert.Equal(9, expected.Count);
+        Assert.Equal(5, expected.Values.Count(v => !v));
     }
 
     [Fact]
@@ -203,6 +234,7 @@ public class MutationPolicyAdapterTests
             [Policy.MutationOutcome.NoIndependentOracle] = MutationVariantOutcome.NoIndependentOracle,
             [Policy.MutationOutcome.Unassessed] = MutationVariantOutcome.Unassessed,
             [Policy.MutationOutcome.Equivalent(Policy.EquivalenceEvidence.Proved)] = MutationVariantOutcome.EquivalentProved,
+            [Policy.MutationOutcome.Equivalent(Policy.EquivalenceEvidence.Sampled)] = MutationVariantOutcome.EquivalentBySampling,
         };
         foreach (var (policy, expected) in mapping)
             Assert.Equal(expected, MutationOutcomePolicy.FromPolicy(policy));
