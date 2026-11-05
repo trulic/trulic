@@ -417,6 +417,27 @@ public class RenameEngineTests
     }
 
     [Fact]
+    public void Rename_FunctionParameter_ToUntypedBindingInAnotherClaim_IsRefused()
+    {
+        const string uri = "file:///claim-untyped-capture.trulic";
+        const string source = """
+            module Rn.ClaimUntypedCapture
+            pure Use(amount: Integer): Boolean
+              verify "scope" forall (amount) { (amount: amount) == true }
+              verify "other" forall (n) { (amount: 0) == n }
+            { return amount > 0; }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(uri, source);
+
+        var outcome = RenameEngine.Rename(workspace, uri, 2, 11, "n");
+
+        Assert.Null(outcome.Edits);
+        Assert.Equal(DiagnosticCodes.RenameConflict, outcome.Refusal!.Code);
+        Assert.Contains("'n' is already bound", outcome.Refusal.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Rename_FunctionParameter_RewritesTheWholeDecomposedForallBinding()
     {
         const string uri = "file:///claim-nfd.trulic";

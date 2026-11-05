@@ -5,6 +5,7 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Formatting;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Cli.Commands;
 
@@ -109,18 +110,29 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
                 return 1;
             }
 
-            var forallBindings = ForallBindingRewriter.Rewrite(grammar.Output);
+            pending.Add((filePath, fileName, original, grammar.Output,
+                namespaceStripped + result.Applied + grammar.Applied));
+            systemSources.Add(grammar.Output);
+            systemPaths.Add(filePath);
+        }
+
+        // A claim predicate can name a field of an imported return type. Plan
+        // omitted bindings only after every grammar rewrite has supplied the
+        // full system that resolves that subject.
+        var bindingModules = systemSources.Select(TrulicParser.Parse).ToList();
+        for (var i = 0; i < pending.Count; i++)
+        {
+            var (filePath, fileName, original, input, fixes) = pending[i];
+            var forallBindings = ForallBindingRewriter.Rewrite(input, bindingModules);
             if (forallBindings.Output is null)
             {
                 AnsiConsole.MarkupLine($"  [red]✗[/] {Markup.Escape(fileName)} (cannot parse)");
-                DiagnosticOutput.WriteParseDiagnostics(forallBindings.Diagnostics, grammar.Output, fileName);
+                DiagnosticOutput.WriteParseDiagnostics(forallBindings.Diagnostics, input, fileName);
                 return 1;
             }
-
-            pending.Add((filePath, fileName, original, forallBindings.Output,
-                namespaceStripped + result.Applied + grammar.Applied + forallBindings.Applied));
-            systemSources.Add(forallBindings.Output);
-            systemPaths.Add(filePath);
+            pending[i] = (filePath, fileName, original, forallBindings.Output,
+                fixes + forallBindings.Applied);
+            systemSources[i] = forallBindings.Output;
         }
 
         // Phase 1b, over the system: the retired `projection` (#744), merged

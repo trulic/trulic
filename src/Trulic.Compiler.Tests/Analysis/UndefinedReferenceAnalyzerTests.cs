@@ -402,6 +402,21 @@ public class UndefinedReferenceAnalyzerTests
     }
 
     [Theory]
+    [InlineData("{ (omitted: 0, listed: listed, values: Map<Integer, Integer> { omitted: listed }) == true }")]
+    [InlineData("where Map<Integer, Integer> { omitted: listed }.Length > 0 { (omitted: 0, listed: listed, values: values) == true }")]
+    public void FunctionClaim_MapEntryKeyReadsAnOmittedParameter(string claim)
+    {
+        var diagnostics = Analyze($$"""
+            module Test.MapKey
+            pure Use(omitted: Integer, listed: Integer, values: Map<Integer, Integer>): Boolean
+              verify "scope" forall (listed, values) {{claim}}
+            { return true; }
+            """);
+
+        Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.ForallParameterNotBound);
+    }
+
+    [Theory]
     [InlineData("forall (k)")]
     [InlineData("forall (k: Decimal)")]
     public void FunctionClaim_ListedParameterIsInScope(string bindings)

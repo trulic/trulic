@@ -24,9 +24,10 @@ public static class ForallBindingRewriter
         IReadOnlyList<Diagnostic> Diagnostics,
         IReadOnlyList<Plan> Plans);
 
-    public static RewriteResult Rewrite(string source)
+    public static RewriteResult Rewrite(
+        string source, IReadOnlyList<ModuleDecl>? systemModules = null)
     {
-        var planned = Plans(source);
+        var planned = Plans(source, systemModules);
         if (planned.Output is null || planned.Plans.Count == 0)
             return planned;
 
@@ -37,7 +38,8 @@ public static class ForallBindingRewriter
         return planned with { Output = output.ToString(), Applied = planned.Plans.Count };
     }
 
-    public static RewriteResult Plans(string source)
+    public static RewriteResult Plans(
+        string source, IReadOnlyList<ModuleDecl>? systemModules = null)
     {
         if (source is null) throw new ArgumentNullException(nameof(source));
         var lex = Lexer.Tokenize(source);
@@ -47,9 +49,24 @@ public static class ForallBindingRewriter
         if (module is null || parseDiagnostics.Any(d => d.Severity == DiagnosticSeverity.Error))
             return new RewriteResult(null, 0, parseDiagnostics, []);
 
-        var symbols = new SymbolTable(module.Name);
-        symbols.Register(module);
-        var findings = UndefinedReferenceAnalyzer.Analyze(module, symbols)
+        var modules = systemModules is null
+            ? new List<ModuleDecl> { module }
+            : systemModules.Where(candidate => candidate.Name != module.Name).Append(module).ToList();
+        IReadOnlyList<Diagnostic> diagnostics;
+        if (modules.Count == 1)
+        {
+            var symbols = new SymbolTable(module.Name);
+            symbols.Register(module);
+            diagnostics = UndefinedReferenceAnalyzer.Analyze(module, symbols);
+        }
+        else
+        {
+            diagnostics = SemanticAnalyzer.Analyze(modules).ModuleDiagnostics
+                .Where(item => item.ModuleName == module.Name)
+                .Select(item => item.Diagnostic)
+                .ToList();
+        }
+        var findings = diagnostics
             .Where(d => d.MissingForallBinding is not null)
             .ToList();
         var plans = new List<Plan>();

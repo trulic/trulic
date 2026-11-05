@@ -1089,6 +1089,8 @@ public static class UndefinedReferenceAnalyzer
                     Walk(assignment, scope, context);
                 break;
             case FieldAssignment fieldAssignment:
+                if (fieldAssignment.Key is not null)
+                    Walk(fieldAssignment.Key, scope, context);
                 Walk(fieldAssignment.Value, scope, context);
                 break;
             case IndexedFieldAssignment indexed:
@@ -1099,7 +1101,7 @@ public static class UndefinedReferenceAnalyzer
                 break;
             case ConstructExpr construct:
                 foreach (var assignment in construct.Assignments)
-                    Walk(assignment.Value, scope, context);
+                    Walk(assignment, scope, context);
                 break;
             case ListExpr list:
                 foreach (var element in list.Elements)

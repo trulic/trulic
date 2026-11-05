@@ -76,6 +76,29 @@ public class ClaimScopeTierAgreementTests
     }
 
     [Fact]
+    public void MissingMapKeyDiagnostic_IsNotAcceptedByEitherTierWhenAnalysisIsBypassed()
+    {
+        var module = TrulicParser.Parse($$"""
+            module Test.Bypass
+            pure Use(omitted: Integer, listed: Integer): Integer
+              verify "scope" forall (listed) {
+                (omitted: 0, listed: listed) == Map<Integer, Integer> { omitted: listed }
+              }
+            { return listed; }
+            """);
+        var fn = module.Declarations.OfType<FunctionDecl>().Single();
+        var claim = fn.ForallBlocks.Single();
+
+        var sampled = ConjectureSampler.Sample(claim, fn, module, seed: 1, caseCount: 1);
+        var proved = ProofDischargeEngine.Discharge(claim, fn, module);
+
+        Assert.Equal(ConjectureSampler.Outcome.Unverified, sampled.Outcome);
+        Assert.Equal(ProofDischargeEngine.Outcome.Unverified, proved.Outcome);
+        Assert.Contains("ConstructExpr", sampled.Detail, StringComparison.Ordinal);
+        Assert.Contains("ConstructExpr", proved.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ARetypedShadow_HasTheWrittenTypeInBothTiers()
     {
         var module = TrulicParser.Parse("""

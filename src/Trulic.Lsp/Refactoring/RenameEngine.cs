@@ -488,9 +488,11 @@ public static class RenameEngine
                         .Declarations.OfType<FunctionDecl>()
                         .FirstOrDefault(candidate => candidate.Name == key.Container);
                     var conflictingBinding = function?.ForallBlocks
-                        .Where(block => block.Bindings.Any(binding => binding.Name == key.Name))
-                        .SelectMany(block => block.Bindings)
-                        .FirstOrDefault(binding => binding.Name == newName);
+                        .SelectMany(block => block.Bindings
+                            .Where(binding => binding.Name == newName
+                                && (binding.Type is null
+                                    || block.Bindings.Any(candidate => candidate.Name == key.Name))))
+                        .FirstOrDefault();
                     if (conflictingBinding is not null)
                     {
                         return new RenameRefusal(

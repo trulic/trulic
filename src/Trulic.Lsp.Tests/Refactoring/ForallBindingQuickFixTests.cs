@@ -77,6 +77,84 @@ public class ForallBindingQuickFixTests
             && item.CodeAction!.Title.Contains("forall", StringComparison.OrdinalIgnoreCase));
     }
 
+    [Fact]
+    public async Task QuickFix_UsesImportedPredicateFieldsWhenPlanningBindings()
+    {
+        const string libUri = "file:///lib.trulic";
+        const string appUri = "file:///app.trulic";
+        const string app = """
+            module App
+            import Lib { Holder }
+            pure Keep(V: Integer, omitted: Integer, h: Holder): Holder
+              verify "scope" forall (h) {
+                (V: 0, omitted: 0, h: h) is { V >= omitted }
+              }
+            { return h; }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(libUri, "module Lib\nshape Holder { V: Integer }");
+        workspace.OpenDocument(appUri, app);
+        var handler = new TrulicCodeActionHandler(workspace);
+        var read = app.LastIndexOf("omitted", StringComparison.Ordinal);
+        var before = app[..read];
+        var diagnostic = new LspDiagnostic
+        {
+            Code = DiagnosticCodes.ForallParameterNotBound,
+            Message = "Parameter 'omitted' is not bound",
+            Range = new LspRange(
+                new Position(before.Count(c => c == '\n'), read - before.LastIndexOf('\n') - 1),
+                new Position(before.Count(c => c == '\n'), read - before.LastIndexOf('\n'))),
+        };
+
+        var result = await handler.Handle(new CodeActionParams
+        {
+            TextDocument = new TextDocumentIdentifier { Uri = DocumentUri.From(appUri) },
+            Range = diagnostic.Range,
+            Context = new CodeActionContext { Diagnostics = new Container<LspDiagnostic>(diagnostic) },
+        }, CancellationToken.None);
+
+        var action = Assert.Single(result!, item => item.IsCodeAction).CodeAction!;
+        var edit = Assert.Single(Assert.Single(action.Edit!.Changes!).Value);
+        Assert.Equal(", omitted", edit.NewText);
+    }
+
+    [Fact]
+    public async Task QuickFix_AppendsAParameterReadAsAMapKey()
+    {
+        const string source = """
+            module Test.MapKey
+            pure Use(omitted: Integer, listed: Integer): Boolean
+              verify "scope" forall (listed) {
+                (omitted: 0, listed: listed) == Map<Integer, Integer> { omitted: listed }
+              }
+            { return true; }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(Uri, source);
+        var handler = new TrulicCodeActionHandler(workspace);
+        var read = source.LastIndexOf("omitted", StringComparison.Ordinal);
+        var before = source[..read];
+        var diagnostic = new LspDiagnostic
+        {
+            Code = DiagnosticCodes.ForallParameterNotBound,
+            Message = "Parameter 'omitted' is not bound",
+            Range = new LspRange(
+                new Position(before.Count(c => c == '\n'), read - before.LastIndexOf('\n') - 1),
+                new Position(before.Count(c => c == '\n'), read - before.LastIndexOf('\n'))),
+        };
+
+        var result = await handler.Handle(new CodeActionParams
+        {
+            TextDocument = new TextDocumentIdentifier { Uri = DocumentUri.From(Uri) },
+            Range = diagnostic.Range,
+            Context = new CodeActionContext { Diagnostics = new Container<LspDiagnostic>(diagnostic) },
+        }, CancellationToken.None);
+
+        var action = Assert.Single(result!, item => item.IsCodeAction).CodeAction!;
+        var edit = Assert.Single(Assert.Single(action.Edit!.Changes!).Value);
+        Assert.Equal(", omitted", edit.NewText);
+    }
+
     private static string Apply(string source, TextEdit edit)
     {
         var lines = source.Split('\n').ToList();

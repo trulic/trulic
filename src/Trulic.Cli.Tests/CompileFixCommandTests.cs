@@ -451,6 +451,49 @@ public sealed class CompileFixCommandTests : IDisposable
     }
 
     [Fact]
+    public void Default_UsesImportedPredicateFieldsWhenPlanningClaimBindings()
+    {
+        Write("lib.trulic", """
+            module Lib
+            shape Holder { V: Integer }
+            """);
+        var path = Write("app.trulic", """
+            module App
+            import Lib { Holder }
+            pure Keep(V: Integer, omitted: Integer, h: Holder): Holder
+              verify "scope" forall (h) {
+                (V: 0, omitted: 0, h: h) is { V >= omitted }
+              }
+            { return h; }
+            """);
+
+        var (exit, _) = RunFix();
+
+        Assert.Equal(0, exit);
+        var output = File.ReadAllText(path);
+        Assert.Contains("forall (h, omitted)", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("forall (h, V", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Default_AppendsAParameterReadAsAMapKey()
+    {
+        var path = Write("a.trulic", """
+            module N
+            pure Use(omitted: Integer, listed: Integer): Boolean
+              verify "scope" forall (listed) {
+                (omitted: 0, listed: listed) == Map<Integer, Integer> { omitted: listed }
+              }
+            { return true; }
+            """);
+
+        var (exit, _) = RunFix();
+
+        Assert.Equal(0, exit);
+        Assert.Contains("forall (listed, omitted)", File.ReadAllText(path), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Check_OnADeadOutcome_BesideAnErrorTheProjectLowered_ExitsOne()
     {
         // #1276 sweep: the rewrite left a system with an analysis error as

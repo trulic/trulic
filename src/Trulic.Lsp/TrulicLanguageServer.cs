@@ -1851,7 +1851,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
         if (!diagnostics.Any(d => d.Code?.String == DiagnosticCodes.ForallParameterNotBound)) yield break;
         var source = _workspace.GetDocumentContent(uri);
         if (source is null) yield break;
-        var plans = ForallBindingRewriter.Plans(source).Plans;
+        var plans = ForallBindingRewriter.Plans(source, _workspace.GetAllModules()).Plans;
         foreach (var plan in plans)
         {
             var matching = diagnostics.Where(d =>
