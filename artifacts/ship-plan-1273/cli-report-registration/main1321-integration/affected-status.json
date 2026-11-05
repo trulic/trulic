@@ -74,17 +74,20 @@
     },
     "Failures": [
       {
-        "Test": "Trulic.Compiler.Tests.E2E.MutationBlindSpotMapTests.MapsGateModes_AreExactlyThePerPullRequestGates",
-        "Message": "The repository root trulic.json does not load."
+        "Test": "Trulic.Compiler.Tests.E2E.MutationBlindSpotMapTests.MapsGateModes_AreExactlyThePerPullRequestGates"
       },
       {
-        "Test": "Trulic.Compiler.Tests.E2E.MutationBlindSpotMapTests.MapsUnmeasuredProjects_AreExactlyThoseInNeitherCatalog",
-        "Message": "The repository root trulic.json does not load."
+        "Test": "Trulic.Compiler.Tests.E2E.MutationBlindSpotMapTests.MapsUnmeasuredProjects_AreExactlyThoseInNeitherCatalog"
       },
       {
-        "Test": "Trulic.Compiler.Tests.E2E.ForeignSpellingResidualTests.TheRetiredSpellings_SurviveOnlyWhereAReasonIsWritten",
-        "Message": "A retired spelling (Int64, Int32, Byte, DateTime; ADR-0038) moved:\n  src/Trulic.Cli.Tests/RegistrationReportTests.cs: spells a retired name 2 time(s) and is not on the list\nWrite `Integer` with a `check` clause, or `LocalDateTime`. A file that must keep the old name goes on the list with its reason."
+        "Test": "Trulic.Compiler.Tests.E2E.ForeignSpellingResidualTests.TheRetiredSpellings_SurviveOnlyWhereAReasonIsWritten"
       }
-    ]
+    ],
+    "FailureMessagesArchive": {
+      "archive": "evidence.zip",
+      "entry": "affected-status.json",
+      "sha256": "78494ea727fb3507938c7d6dec1b3efc5adda4e4b21a1e494e4c56c885dc89af",
+      "note": "Complete original status and error messages remain byte-for-byte in the archive; counts and failed identities here retain original attribution."
+    }
   }
 ]
