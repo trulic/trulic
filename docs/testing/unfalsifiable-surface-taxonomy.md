@@ -480,6 +480,11 @@ An extension test-file citation can resolve even if the file contains no tests.
 The [output inventory's resolution limits](output-validation-inventory.md#what-holds-this-file-and-what-does-not)
 distinguish file existence from executable assertions.
 
+A path fixture can mean different things on different platforms. `\\server\share`
+is a remote path on Windows and a file name on the Linux CI host, so CI never
+ran the remote lookup. `SourceFileLocatorTests.A_Remote_Recorded_Path_Probes_Only_The_File_Name_Beside_The_Assembly`
+records the probe arguments, and gets the same result on every platform.
+
 The decision is a **mechanism**. A documentation snippet's `verify` rows run
 rather than merely compile, the opt-out is an `emit`-gated `no-verify` fence
 flag under [ADR-0017](../adr/0017-spec-honesty-cuts-and-rejections.md)'s
