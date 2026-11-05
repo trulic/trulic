@@ -77,6 +77,34 @@ public class ForallBindingTypeTests : IDisposable
         Assert.True(assessment.Verdict == Trulic.Verification.Mutation.EquivalenceVerdict.Proved, $"{assessment.Verdict}: {assessment.Cause}");
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Review2_NestedSmtDischarge(bool earlierGuard)
+    {
+        var guard = earlierGuard ? "check Count < 9223372036854775807 rejects E.Bad" : "";
+        var source = $$"""
+            module Test.NestedSmtGuard
+            error E { Bad }
+            shape Bag {
+              Count: Integer
+              {{guard}}
+              check Count + 1 > 0 rejects E.Bad
+            }
+            shape Box { Inner: Bag }
+            pure One(b: Box): Integer
+              verify "concrete" { (Box { Inner: Bag { Count: 0 } }) == 1 }
+              verify "claim" forall (q: Integer) { (Box { Inner: Bag { Count: q } }) == 1 }
+            { return 1; }
+            """;
+        var module = TrulicParser.Parse(source);
+        Assert.DoesNotContain(SemanticAnalyzer.Analyze([module]).Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var fn = module.Declarations.OfType<FunctionDecl>().Single();
+        var result = ProofDischargeEngine.Discharge(fn.ForallBlocks.Single(), fn, module);
+        var expected = earlierGuard ? ProofDischargeEngine.Outcome.Verified : ProofDischargeEngine.Outcome.Refused;
+        Assert.True(result.Outcome == expected, $"{result.Outcome}: {result.Detail}");
+    }
+
     [Fact]
     public void ConstructedRecordLanding_DoesNotAssumeItsCheckArithmeticIsInRange()
     {

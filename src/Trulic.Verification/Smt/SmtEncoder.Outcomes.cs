@@ -12,6 +12,12 @@ namespace Trulic.Verification.Smt;
 
 internal sealed partial class SmtEncoder
 {
+    private sealed record RecordCheckAssumption(
+        BoolExpr Term,
+        string TypeName,
+        int ObligationStart,
+        int ObligationEnd);
+
     /// <summary>
     /// One decision outcome of the function's body as the encoder entered it
     /// for one call: the call (<see cref="Row"/>), the path guards that reach
@@ -133,14 +139,16 @@ internal sealed partial class SmtEncoder
                 // built. The proof may range over more; credit may not.
                 if (_analysis.IsAmbiguousAggregate(type.Name))
                     throw new EncoderUnknownException($"`{type.Name}` names two records");
+                var recordChecks = new List<RecordCheckAssumption>();
                 AssumeRecordChecks(
                     new IdentifierExpr(name, type.Location),
                     _analysis.BindType(type),
                     env,
-                    aliases,
+                    recordChecks,
                     depth: 0,
                     includeNested: true,
                     tolerateUnknownChecks: false);
+                aliases.AddRange(recordChecks.Select(check => (check.Term, check.TypeName)));
                 // A union input is one of its variants and not two of them,
                 // as the proof asserts of it (UnionInputs).
                 // The variants are read by the union's name here, as the
@@ -311,9 +319,9 @@ internal sealed partial class SmtEncoder
     /// shape or entity <paramref name="type"/> is, read of
     /// <paramref name="receiver"/>: a bare name in one is the value's field,
     /// as <see cref="InvariantPreservationGenerator"/> reads it. A field that
-    /// is itself a record adds its own checks. The arithmetic of a check stays
-    /// in range for every value built, since one it overflows on never passes
-    /// the check.
+    /// is itself a record adds its own checks. A domain caller assumes the
+    /// arithmetic range of a built value's checks; a row-landing caller keeps
+    /// each range obligation for defect discharge under earlier checks.
     /// <para>
     /// Every type is the bound one (#1241): an alias reads as the record it
     /// names, and a field's type is the one the record's own module names
@@ -328,7 +336,7 @@ internal sealed partial class SmtEncoder
     /// </summary>
     private void AssumeRecordChecks(
         AstNode receiver, BoundType? type, Environment env,
-        List<(BoolExpr, string)> aliases, int depth, bool includeNested,
+        List<RecordCheckAssumption> aliases, int depth, bool includeNested,
         bool tolerateUnknownChecks,
         bool preserveCheckObligations = false)
     {
@@ -391,7 +399,12 @@ internal sealed partial class SmtEncoder
                     if (!preserveCheckObligations)
                         for (var i = mark; i < _exprEncoder.OverflowObligations.Count; i++)
                             stated.Add(_exprEncoder.InRange(_exprEncoder.OverflowObligations[i]));
-                    aliases.AddRange(stated.Select(c => (c, name)));
+                    var end = _exprEncoder.OverflowObligations.Count;
+                    aliases.AddRange(stated.Select(term => new RecordCheckAssumption(
+                        term,
+                        name,
+                        mark,
+                        end)));
                 }
 
                 if (!tolerateUnknownChecks)

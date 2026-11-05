@@ -1453,7 +1453,7 @@ internal sealed partial class SmtEncoder : IDisposable
                 end)));
         }
 
-        var recordChecks = new List<(BoolExpr Term, string TypeName)>();
+        var recordChecks = new List<RecordCheckAssumption>();
         var recordMark = _exprEncoder.OverflowObligations.Count;
         try
         {
@@ -1472,15 +1472,15 @@ internal sealed partial class SmtEncoder : IDisposable
             _exprEncoder.DropObligationsSince(recordMark);
             recordChecks.Clear();
         }
-        foreach (var (term, typeName) in recordChecks)
+        foreach (var check in recordChecks)
             encoded.Add(new RowSlotLandingCheck(
-                term,
+                check.Term,
                 new ProofAssumption(
-                    $"check of `{typeName}`",
+                    $"check of `{check.TypeName}`",
                     parameter.Location.Line,
                     parameter.Location.Column),
-                recordMark,
-                _exprEncoder.OverflowObligations.Count));
+                check.ObligationStart,
+                check.ObligationEnd));
         return encoded;
     }
 
