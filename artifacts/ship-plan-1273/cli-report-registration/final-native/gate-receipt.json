@@ -1,0 +1,222 @@
+{
+  "reviewedSourceHead": "9472cd0748ce18586f7623f7aec85e08a053bbf6",
+  "runtimeExecutionHead": "9472cd0748ce18586f7623f7aec85e08a053bbf6",
+  "pinnedMain": "ec102008948d939ad2716d10542ed599710bd706",
+  "localReview": {
+    "rounds": 1,
+    "verdict": "APPROVE",
+    "reviewer": "gpt-6.1-sol high",
+    "findings": 0,
+    "correction": "UNUSED"
+  },
+  "sourceInputs": 3575,
+  "sourceInputsSHA256": "007f7cafbac9e73726814218e00c6bd1a3d72fbd1ee45ab69ee72d181de3062a",
+  "allFrozenInputsUnchanged": true,
+  "canonicalMainAuthorities": 687,
+  "canonicalMainModesAndBlobsUnchanged": true,
+  "vendor": {
+    "upstreamFiles": 147,
+    "changedOwnerFiles": 2,
+    "patchAdded": 39,
+    "patchRemoved": 75,
+    "patchSHA256": "23880554b7eee8e022b6ab674c2487890581e323b3e1b00e89fc7160976fce9e",
+    "upstreamCommit": "6f30fcabec457a6e5c10870cefb62fe8259ecb1c",
+    "notices": {
+      "LICENSE.md": "3b7331fb6deae7edd8e09f16173b9c61de0358c86cccd69de894ed3643d0ca91",
+      "OpenCLI-LICENSE.md": "e1f4dc128d3407ca7b6f53defef5ac76604109d4f7f57c2b30175b1ca77218fc"
+    },
+    "sourceProjectSha256": "a42a7cb72e93dcdc8fb298f66ce2f897e8917a62145e83ba84f7197761395e20"
+  },
+  "freshNativeWindows": {
+    "projects": 7,
+    "testRows": 67520,
+    "passed": 67520,
+    "failed": 0,
+    "skipped": 0,
+    "projectPopulations": {
+      "Trulic.Compiler.Tests": 12772,
+      "Trulic.Verification.Tests": 3655,
+      "Trulic.Lsp.Tests": 1254,
+      "Trulic.Cli.Tests": 1140,
+      "Trulic.Testing.Tests": 412,
+      "Trulic.Analyzers.Tests": 69,
+      "Trulic.Compiler.Tests.E2E": 48218
+    },
+    "collectors": 5,
+    "doubleMergeSixTotalsEqual": true,
+    "lineCoverage": 97.7,
+    "branchCoverage": 90.86,
+    "fullCliCausalCells": {
+      "RegistrationReportTests.ReportHelp_DoesNotReadSourceOrWriteReports": 690,
+      "RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact": 64,
+      "RegistrationReportTests.InvalidReports_RefuseBeforeReadingSource": 16,
+      "PublicMissingValueProbeTests.StrictMissingValue_MustNotExecute": 3,
+      "VendorBranchArgumentTests.BranchArgumentsAndChildren_KeepTheirOwners": 32,
+      "VendorBranchArgumentTests.Population_CrossesEverySelectionAndHelpState": 1
+    },
+    "extensionTests": 463,
+    "extensionSourceFiles": 17,
+    "benchmarkClasses": 39,
+    "benchmarkMethods": 182,
+    "nativeControlsFresh": 2,
+    "nativeControlsRetained": 12,
+    "rootPasses": [
+      "cold-single-report-first",
+      "warm-multiple-reports-first"
+    ],
+    "runtimeAssemblies": 37,
+    "matchedShippingFiles": 48,
+    "allShippingCommandsExitZero": true
+  },
+  "retained": {
+    "upstreamTests": 474,
+    "upstreamExecution": "cee0a59676276f8be3c6225968fe804e917ca78c",
+    "upstreamEmbeddedSourceChecksums": 91,
+    "originalUpstreamFilesByteEqual": 184,
+    "runtimeChangedMetadataModules": 7,
+    "equalMethods": 33270,
+    "completeRuntimeDllFiles": 38,
+    "portableHelperExecutions": 10,
+    "f3Controls": 16,
+    "originalNativeControlsPreserved": 14
+  },
+  "sourcePatchSha256": "73a00677c90707cca0e980d3d081cc31bd488305189c3bb2dfadc0b389681f79",
+  "normalCliVendorBindings": {
+    "head": "9472cd0748ce18586f7623f7aec85e08a053bbf6",
+    "fullCliTests": 1140,
+    "bindings": {
+      "Spectre.Console.Cli.dll": {
+        "fullCliLoadedSHA256": "9de33a53374f76635b6655265a0d7868e590d32a5cdb0a3ee9e4644f0324fb73",
+        "normalReferenceSHA256": "9de33a53374f76635b6655265a0d7868e590d32a5cdb0a3ee9e4644f0324fb73",
+        "rebuild1SHA256": "9de33a53374f76635b6655265a0d7868e590d32a5cdb0a3ee9e4644f0324fb73",
+        "rebuild2SHA256": "9de33a53374f76635b6655265a0d7868e590d32a5cdb0a3ee9e4644f0324fb73"
+      },
+      "Spectre.Console.Cli.pdb": {
+        "fullCliLoadedSHA256": "784121a236ff2a159a9e95662b21785e7d421945776d3ed2b4e6f1e08f6c80d3",
+        "normalReferenceSHA256": "784121a236ff2a159a9e95662b21785e7d421945776d3ed2b4e6f1e08f6c80d3",
+        "rebuild1SHA256": "784121a236ff2a159a9e95662b21785e7d421945776d3ed2b4e6f1e08f6c80d3",
+        "rebuild2SHA256": "784121a236ff2a159a9e95662b21785e7d421945776d3ed2b4e6f1e08f6c80d3"
+      }
+    },
+    "claim": "Exact DLL/PDB equality transfers the fresh metadata/SourceLink/provenance assertions to shipping; full suite retains its actual execution context"
+  },
+  "rebuilds": [
+    {
+      "round": 1,
+      "head": "9472cd0748ce18586f7623f7aec85e08a053bbf6",
+      "command": [
+        "dotnet",
+        "build",
+        "third_party/Spectre.Console.Cli/Spectre.Console.Cli.csproj",
+        "-c",
+        "Release",
+        "--no-restore",
+        "-t:Rebuild",
+        "-m:1",
+        "-nr:false",
+        "-p:UseSharedCompilation=false"
+      ],
+      "hashes": {
+        "Spectre.Console.Cli.dll": "9de33a53374f76635b6655265a0d7868e590d32a5cdb0a3ee9e4644f0324fb73",
+        "Spectre.Console.Cli.pdb": "784121a236ff2a159a9e95662b21785e7d421945776d3ed2b4e6f1e08f6c80d3"
+      }
+    },
+    {
+      "round": 2,
+      "head": "9472cd0748ce18586f7623f7aec85e08a053bbf6",
+      "command": [
+        "dotnet",
+        "build",
+        "third_party/Spectre.Console.Cli/Spectre.Console.Cli.csproj",
+        "-c",
+        "Release",
+        "--no-restore",
+        "-t:Rebuild",
+        "-m:1",
+        "-nr:false",
+        "-p:UseSharedCompilation=false"
+      ],
+      "hashes": {
+        "Spectre.Console.Cli.dll": "9de33a53374f76635b6655265a0d7868e590d32a5cdb0a3ee9e4644f0324fb73",
+        "Spectre.Console.Cli.pdb": "784121a236ff2a159a9e95662b21785e7d421945776d3ed2b4e6f1e08f6c80d3"
+      }
+    }
+  ],
+  "root": {
+    "head": "9472cd0748ce18586f7623f7aec85e08a053bbf6",
+    "passes": [
+      {
+        "name": "cold",
+        "reportMode": "single",
+        "exit": 0,
+        "counters": {
+          "total": "1136",
+          "passed": "1135",
+          "failed": "0",
+          "notExecuted": "1"
+        },
+        "renderedPages": 42,
+        "wholeMeasuredDeclarations": 295,
+        "wholeMeasuredVariants": 611,
+        "wholeTRXSemanticReferenceEqual": true,
+        "wholeCoberturaReferenceEqual": false,
+        "guardDrift": [],
+        "outputs": {
+          "guard.json": "43f39273ef5768723a5063fa09ffa8197693c4f9d8d79d7022d2b754662e1cbd",
+          "mutation-results.json": "830902f44ba80a29fb233abb979b575bbbea79c05d75f4f6e7ae73bc347b80bd",
+          "source.trx": "76cb7ea04511d950386b22a46467d9db36ee6d9fe46f9e60066ed706f4327e11"
+        }
+      },
+      {
+        "name": "warm",
+        "reportMode": "multiple",
+        "exit": 0,
+        "counters": {
+          "total": "1136",
+          "passed": "1135",
+          "failed": "0",
+          "notExecuted": "1"
+        },
+        "renderedPages": 42,
+        "wholeMeasuredDeclarations": 295,
+        "wholeMeasuredVariants": 611,
+        "wholeTRXSemanticReferenceEqual": true,
+        "wholeCoberturaReferenceEqual": true,
+        "guardDrift": [],
+        "outputs": {
+          "guard.json": "43f39273ef5768723a5063fa09ffa8197693c4f9d8d79d7022d2b754662e1cbd",
+          "mutation-results.json": "830902f44ba80a29fb233abb979b575bbbea79c05d75f4f6e7ae73bc347b80bd",
+          "source.trx": "0945cbbb817d07eabc1af5dd32c7ab81d6fcde699f9bc6574ed870da902ec6e0",
+          "source.xml": "c8174fb16094f6cf185ab242976cbbd5d526a5b5b24725d0c984071a02d67baf"
+        }
+      }
+    ],
+    "rawFrozenInputs": 43,
+    "owners": 191,
+    "CC": 642,
+    "migrations": 12,
+    "migrationHistoricalIdentities": 13,
+    "sampledEquivalences": 10,
+    "provedMigrationCases": 2,
+    "baselineUpdateDisabled": true,
+    "normalRuntimeConfigSHA256": "38bc77885f52861e8324908b4d02ceb9380dcc817e9c29665b564bb1db2ff32c",
+    "sourceReportReference": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\artifacts\\ship-plan-1273\\complexity-ceiling\\final-native\\root-warm",
+    "reportComparison": "Whole XML trees; only TRX random run GUID/timestamp and explicit absolute checkout identity differ. No row, diagnostic, output field, counter or Cobertura field omitted.",
+    "limitation": "Existing CLI write seams compare complete staging before installation and restore original docs bytes. Full CLI/E2E exercise actual write/atomic paths. No forced mutation measurement; Linux paths remain CI-only."
+  },
+  "sourceInputScope": "All3575 reviewed non-artifact build/test/runtime/doc inputs. New diagnostic fixtures remain ignored or outside the checkout; no product/test/project/golden/configuration/policy edit.",
+  "warning": "Unchanged main file-based comparator on local SDK10.0.400 reports NU1903 for implicit ILCompiler10.0.11. Its tests pass. Primary advisory and complete20 normal graphs distinguish this from the clean CLI/vendor graph and resolved obsolete Git dependency. No SDK/policy change or suppression.",
+  "remaining": [
+    "Final committed authored-corpus reader pass",
+    "Parent standalone DRAFT/publication",
+    "Mandatory Copilot review on validated published head",
+    "Full current required CI including other OS/Linux native paths"
+  ],
+  "limitations": [
+    "NativeWindows only; no Linux/proc/cgroup/signal/ABBA claim",
+    "Rebuild hashes apply only to the two explicit identical contexts",
+    "Retained old passes keep actual original execution attribution",
+    "Supplemental telemetry reader assumptions and failed prebuild are preserved separately"
+  ],
+  "usage": "unavailable"
+}

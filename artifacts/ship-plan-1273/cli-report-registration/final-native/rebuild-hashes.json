@@ -1,0 +1,42 @@
+[
+  {
+    "round": 1,
+    "head": "9472cd0748ce18586f7623f7aec85e08a053bbf6",
+    "command": [
+      "dotnet",
+      "build",
+      "third_party/Spectre.Console.Cli/Spectre.Console.Cli.csproj",
+      "-c",
+      "Release",
+      "--no-restore",
+      "-t:Rebuild",
+      "-m:1",
+      "-nr:false",
+      "-p:UseSharedCompilation=false"
+    ],
+    "hashes": {
+      "Spectre.Console.Cli.dll": "9de33a53374f76635b6655265a0d7868e590d32a5cdb0a3ee9e4644f0324fb73",
+      "Spectre.Console.Cli.pdb": "784121a236ff2a159a9e95662b21785e7d421945776d3ed2b4e6f1e08f6c80d3"
+    }
+  },
+  {
+    "round": 2,
+    "head": "9472cd0748ce18586f7623f7aec85e08a053bbf6",
+    "command": [
+      "dotnet",
+      "build",
+      "third_party/Spectre.Console.Cli/Spectre.Console.Cli.csproj",
+      "-c",
+      "Release",
+      "--no-restore",
+      "-t:Rebuild",
+      "-m:1",
+      "-nr:false",
+      "-p:UseSharedCompilation=false"
+    ],
+    "hashes": {
+      "Spectre.Console.Cli.dll": "9de33a53374f76635b6655265a0d7868e590d32a5cdb0a3ee9e4644f0324fb73",
+      "Spectre.Console.Cli.pdb": "784121a236ff2a159a9e95662b21785e7d421945776d3ed2b4e6f1e08f6c80d3"
+    }
+  }
+]

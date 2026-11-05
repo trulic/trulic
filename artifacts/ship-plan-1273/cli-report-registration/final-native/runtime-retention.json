@@ -1,0 +1,170 @@
+{
+  "executionHead": "cee0a59676276f8be3c6225968fe804e917ca78c",
+  "applicabilityHead": "9472cd0748ce18586f7623f7aec85e08a053bbf6",
+  "completeSourceInputsEqual": 3575,
+  "completeRuntimeDLLFiles": 38,
+  "wholeBinaryUnchanged": [
+    "libz3.dll",
+    "MediatR.dll",
+    "Microsoft.Bcl.AsyncInterfaces.dll",
+    "Microsoft.CodeAnalysis.CSharp.dll",
+    "Microsoft.CodeAnalysis.dll",
+    "Microsoft.Extensions.Configuration.Abstractions.dll",
+    "Microsoft.Extensions.Configuration.Binder.dll",
+    "Microsoft.Extensions.Configuration.dll",
+    "Microsoft.Extensions.DependencyInjection.Abstractions.dll",
+    "Microsoft.Extensions.DependencyInjection.dll",
+    "Microsoft.Extensions.Logging.Abstractions.dll",
+    "Microsoft.Extensions.Logging.dll",
+    "Microsoft.Extensions.Options.ConfigurationExtensions.dll",
+    "Microsoft.Extensions.Options.dll",
+    "Microsoft.Extensions.Primitives.dll",
+    "Microsoft.VisualStudio.Threading.dll",
+    "Microsoft.VisualStudio.Validation.dll",
+    "Microsoft.Z3.dll",
+    "Namotion.Reflection.dll",
+    "Nerdbank.Streams.dll",
+    "Newtonsoft.Json.dll",
+    "NJsonSchema.Annotations.dll",
+    "NJsonSchema.dll",
+    "OmniSharp.Extensions.JsonRpc.dll",
+    "OmniSharp.Extensions.LanguageProtocol.dll",
+    "OmniSharp.Extensions.LanguageServer.dll",
+    "OmniSharp.Extensions.LanguageServer.Shared.dll",
+    "Spectre.Console.Ansi.dll",
+    "Spectre.Console.dll",
+    "System.IO.Hashing.dll",
+    "System.Reactive.dll"
+  ],
+  "changedMetadataComparisons": [
+    {
+      "name": "Spectre.Console.Cli.dll",
+      "methods": 2068,
+      "beforeSHA256": "33FCA28928654C72878C3D59D448A83EE1ADDB8F7950FD3FBE184A9E24F59BE5",
+      "afterSHA256": "9DE33A53374F76635B6655265A0D7868E590D32A5CDB0A3EE9E4644F0324FB73",
+      "beforeMvid": "d02c929f-72a4-4d85-98c5-7a72c11d63bf",
+      "afterMvid": "f9bbe074-ccbf-4921-907e-3c3480e1be02",
+      "beforeVersionAttributes": {
+        "AssemblyFileVersionAttribute": "0.0.0.0",
+        "AssemblyInformationalVersionAttribute": "0.55.0-trulic.1+cee0a59676276f8be3c6225968fe804e917ca78c"
+      },
+      "afterVersionAttributes": {
+        "AssemblyFileVersionAttribute": "0.0.0.0",
+        "AssemblyInformationalVersionAttribute": "0.55.0-trulic.1+9472cd0748ce18586f7623f7aec85e08a053bbf6"
+      },
+      "referenceVersionChanges": []
+    },
+    {
+      "name": "Trulic.Compiler.dll",
+      "methods": 18420,
+      "beforeSHA256": "2BD0714E0AC0A7F60B906E41BD7D20A1B5F39AEEDED2FE98F046860EC8A677E9",
+      "afterSHA256": "2EAEED5C6CA4C72052467729F82C411EEA75B158FC13300FEC0F041CEA590636",
+      "beforeMvid": "db61c75b-9bd7-4254-b847-d9ce672088db",
+      "afterMvid": "90cc90c6-8f3b-40a7-88a2-4751c8ed428b",
+      "beforeVersionAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.444+cee0a59676276f8be3c6225968fe804e917ca78c"
+      },
+      "afterVersionAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.446+9472cd0748ce18586f7623f7aec85e08a053bbf6"
+      },
+      "referenceVersionChanges": []
+    },
+    {
+      "name": "trulic.dll",
+      "methods": 723,
+      "beforeSHA256": "BC6748F8B4A7CED085FE5F5E1FD888C6C34C76854C7AB7F46D0CCDD04A09B33D",
+      "afterSHA256": "423E66BEC0482595DEE0B21609FE17B9A4FF76D421DE279AC26130C3E9180B54",
+      "beforeMvid": "cdbf0d03-b003-4df1-959f-695a3aaf0342",
+      "afterMvid": "ac5fd6a1-8f15-4d6d-8fd5-a98d4a144700",
+      "beforeVersionAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.444+cee0a59676276f8be3c6225968fe804e917ca78c"
+      },
+      "afterVersionAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.446+9472cd0748ce18586f7623f7aec85e08a053bbf6"
+      },
+      "referenceVersionChanges": []
+    },
+    {
+      "name": "Trulic.Lsp.dll",
+      "methods": 2677,
+      "beforeSHA256": "1DF3EEABA177BCDB41B031F8D0BD4E4393A5CEDBBD57BDA04E3AC5D2C2CB904F",
+      "afterSHA256": "CC47107428ACCEDD3EF9B7B2BAA88B555050D0DD68EC61BEACDFC6B5A7001056",
+      "beforeMvid": "eed6e965-be94-4716-bf36-72b7f56713cb",
+      "afterMvid": "9fa710ee-5ba5-43f1-8705-5f0e2dda2997",
+      "beforeVersionAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.444+cee0a59676276f8be3c6225968fe804e917ca78c"
+      },
+      "afterVersionAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.446+9472cd0748ce18586f7623f7aec85e08a053bbf6"
+      },
+      "referenceVersionChanges": []
+    },
+    {
+      "name": "Trulic.Runtime.dll",
+      "methods": 993,
+      "beforeSHA256": "4F58E42348DCBDEC9065E3B6D75BCEDCBDD45B5551B8A4D42D76F4B6892CBF72",
+      "afterSHA256": "8D16455C7EEE18A560490B552B73984252A2AF80BA737F36E4BA07CC2D7B6ADC",
+      "beforeMvid": "1c756283-ccfb-495f-b3fc-90e8f1594590",
+      "afterMvid": "b27db3a5-3a32-4a64-8d0e-973b8dab9220",
+      "beforeVersionAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.444+cee0a59676276f8be3c6225968fe804e917ca78c"
+      },
+      "afterVersionAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.446+9472cd0748ce18586f7623f7aec85e08a053bbf6"
+      },
+      "referenceVersionChanges": []
+    },
+    {
+      "name": "Trulic.Verification.dll",
+      "methods": 7297,
+      "beforeSHA256": "8077E4825583FFC9D811AF33E05C524A9F2EAA794F9FAFFE55F63623C1A21E98",
+      "afterSHA256": "ED8F6A3AEF020C40C6B64822ED090FAA4DABF39A7DFEE23BC72EC94989A99DA5",
+      "beforeMvid": "94afcf8c-6991-426c-bc55-9d94d451f4f0",
+      "afterMvid": "f2fc1e65-0f8c-4e21-b77c-c4f2e3584f69",
+      "beforeVersionAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.444+cee0a59676276f8be3c6225968fe804e917ca78c"
+      },
+      "afterVersionAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.446+9472cd0748ce18586f7623f7aec85e08a053bbf6"
+      },
+      "referenceVersionChanges": []
+    },
+    {
+      "name": "Trulic.Verification.Execution.dll",
+      "methods": 1092,
+      "beforeSHA256": "E0A2027FEBB3E60B99C9A4B32DAD65EBE3466FC877FAB9C13D038D720073BAF8",
+      "afterSHA256": "AF57AEE3E2C37403F978186B78A9AFC695F849571288FF896156D5CB7A1B5717",
+      "beforeMvid": "fc29c20b-c16a-4058-8027-5b06fa6370df",
+      "afterMvid": "c1931ce0-14f7-4aad-a1b9-fe67c4a3fefa",
+      "beforeVersionAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.444+cee0a59676276f8be3c6225968fe804e917ca78c"
+      },
+      "afterVersionAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.446+9472cd0748ce18586f7623f7aec85e08a053bbf6"
+      },
+      "referenceVersionChanges": []
+    }
+  ],
+  "methodBodiesSignaturesLocalsExceptionsStringsAndResourcesEqual": true,
+  "readerSource": "mergedmain-ec102/native-current.py unchanged; original record and complete outputs retained at CEE, not rerun or relabeled",
+  "upstreamTestsRetained": 474,
+  "limitation": "Whole binaries change with repository metadata. Equality applies to the recorded managed methods/resources and reference identities; Trulic reference version changes are explicit.",
+  "preservedHistoricalNativeCommands": 14,
+  "retainedCurrentNativeControls": 12,
+  "requiresFreshMetadataAndShippingControls": [
+    "version-shortcut",
+    "four-reports"
+  ]
+}

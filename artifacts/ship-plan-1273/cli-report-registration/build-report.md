@@ -1,5 +1,7 @@
 # CLI-REPORT-1 build report
 
+Current round1 approval and frozen-source final Windows gate: [final-native/build-report.md](final-native/build-report.md). Earlier sections preserve implementation decisions and actual historical attribution.
+
 The integrated source fixes repeated report-first parsing, strict missing values and ancestor help at the dependency owner. Product configuration adds UseStrictParsing and a project reference; Program, command registration and settings retain their original shapes. See validation.md for every command, full output and observed failure.
 
 The user-visible tradeoff is strict unknown-option rejection. Callers must correct/remove unsupported options. Existing root help/version shortcuts retain precedence. Canonical user policy lives in docs/getting-started.md; no generic ADR is added.

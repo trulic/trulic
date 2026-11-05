@@ -1,0 +1,19 @@
+{
+  "head": "9472cd0748ce18586f7623f7aec85e08a053bbf6",
+  "fullCliTests": 1140,
+  "bindings": {
+    "Spectre.Console.Cli.dll": {
+      "fullCliLoadedSHA256": "9de33a53374f76635b6655265a0d7868e590d32a5cdb0a3ee9e4644f0324fb73",
+      "normalReferenceSHA256": "9de33a53374f76635b6655265a0d7868e590d32a5cdb0a3ee9e4644f0324fb73",
+      "rebuild1SHA256": "9de33a53374f76635b6655265a0d7868e590d32a5cdb0a3ee9e4644f0324fb73",
+      "rebuild2SHA256": "9de33a53374f76635b6655265a0d7868e590d32a5cdb0a3ee9e4644f0324fb73"
+    },
+    "Spectre.Console.Cli.pdb": {
+      "fullCliLoadedSHA256": "784121a236ff2a159a9e95662b21785e7d421945776d3ed2b4e6f1e08f6c80d3",
+      "normalReferenceSHA256": "784121a236ff2a159a9e95662b21785e7d421945776d3ed2b4e6f1e08f6c80d3",
+      "rebuild1SHA256": "784121a236ff2a159a9e95662b21785e7d421945776d3ed2b4e6f1e08f6c80d3",
+      "rebuild2SHA256": "784121a236ff2a159a9e95662b21785e7d421945776d3ed2b4e6f1e08f6c80d3"
+    }
+  },
+  "claim": "Exact DLL/PDB equality transfers the fresh metadata/SourceLink/provenance assertions to shipping; full suite retains its actual execution context"
+}

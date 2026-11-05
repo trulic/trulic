@@ -1,0 +1,54 @@
+{
+  "executionHead": "9472cd0748ce18586f7623f7aec85e08a053bbf6",
+  "productSourceChange": false,
+  "correctionAllowance": "UNUSED",
+  "attempts": [
+    {
+      "id": "evidence-stage-ignored-parent",
+      "nativeExit": 1,
+      "cause": "git add staged the explicit tracked artifact files but also reported their ignored parent path and returned1. No commit occurred.",
+      "resolution": "Inspect the complete staged path list,force-add only the same explicit owned records,and verify the staged diff contains artifacts only. No reset or source change."
+    },
+    {
+      "id": "telemetry-cross-context-reader",
+      "nativeExit": 1,
+      "evidence": ["audit-telemetry-attempt1.log", "audit-telemetry-attempt1.exit", "telemetry-attribution-delta.json"],
+      "cause": "The supplemental reader assumed caller-label equality across collected and uncollected contexts. BeginAt explicitly permits CallerMemberName fallback when no Fact frame exists.",
+      "resolution": "Preserve all 963 prior fallback records and their exact qualification delta. Fresh9592 owner counts agree; all642 current labels bind uniquely to completed fresh TRX methods. No source, test or policy change."
+    },
+    {
+      "id": "telemetry-nested-type-reader",
+      "nativeExit": 1,
+      "evidence": ["audit-telemetry-attempt2.log", "audit-telemetry-attempt2.exit", "telemetry-caller-reader-attempt2.json"],
+      "cause": "The reader compared reflection DeclaringType.Name with the TRX's qualified nested-type spelling. Twelve current labels name nested partition types.",
+      "resolution": "Derive the exact reflection spelling from every fresh TRX method, require each observed label to bind uniquely, and retain the complete642-label map. No unknown or ambiguous caller is ignored."
+    },
+    {
+      "id": "framework-prebuild-without-assets",
+      "nativeExit": 1,
+      "evidence": ["framework-serial-prebuild.log", "suite-status-attempt1.json", "run-suites-attempt1.log", "run-suites.exit"],
+      "cause": "The diagnostic runner incorrectly used --no-restore before this adopter had an assets file. No test execution preceded this failure.",
+      "resolution": "The normal serial Release build with restore passed. The complete suites start only after that prerequisite succeeds.",
+      "resolvedCommandRecord": "framework-serial-prebuild-restored in suite-status.json"
+    },
+    {
+      "id": "upstream-symbol-reader",
+      "nativeExit": 1,
+      "cause": "The initial reader assumed a separate test PDB. The unchanged upstream test build uses DebugType=embedded.",
+      "resolution": "Read the embedded portable PDB from the retained test assembly. All 91 compiled document checksums match current files.",
+      "evidence": "upstream-pdb-source-checksums.json",
+      "testsRerun": 0,
+      "sourceOrBuildMetadataEdit": false
+    },
+    {
+      "id": "helper-read-command",
+      "cause": "A read-only PowerShell command used Bash brace syntax and failed before execution.",
+      "resolution": "Read the actual helper population with rg globs. No gate or source file changed."
+    },
+    {
+      "id": "reportgenerator-version-query",
+      "cause": "The preliminary -version query did not select the tool's version display.",
+      "resolution": "dotnet tool list --global independently identifies ReportGenerator 5.5.11. No coverage merge ran in that query."
+    }
+  ]
+}

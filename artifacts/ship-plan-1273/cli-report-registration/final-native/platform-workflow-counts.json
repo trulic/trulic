@@ -1,0 +1,97 @@
+{
+  "head": "9472cd0748ce18586f7623f7aec85e08a053bbf6",
+  "subsets": [
+    {
+      "surface": "Windows collation",
+      "lane": "unit",
+      "cases": 22,
+      "passed": 22,
+      "source": "Complete fresh native suite; membership, not another execution"
+    },
+    {
+      "surface": "Windows full CLI",
+      "lane": "cli",
+      "cases": 1140,
+      "passed": 1140,
+      "source": "Complete fresh native suite; membership, not another execution"
+    },
+    {
+      "surface": "Windows diagrams",
+      "lane": "unit",
+      "cases": 29,
+      "passed": 29,
+      "source": "Complete fresh native suite; membership, not another execution"
+    },
+    {
+      "surface": "Windows lifecycle",
+      "lane": "e2e",
+      "cases": 29,
+      "passed": 29,
+      "source": "Complete fresh native suite; membership, not another execution"
+    },
+    {
+      "surface": "Windows hover/workspace/mutation",
+      "lane": "lsp",
+      "cases": 90,
+      "passed": 90,
+      "source": "Complete fresh native suite; membership, not another execution"
+    },
+    {
+      "surface": "Invariant numeric counterexample",
+      "lane": "verification-smt",
+      "cases": 3,
+      "passed": 3,
+      "source": "Complete fresh native suite; membership, not another execution"
+    },
+    {
+      "surface": "Workflow namespace",
+      "lane": "e2e",
+      "cases": 3469,
+      "passed": 3469,
+      "source": "Complete fresh native suite; membership, not another execution"
+    },
+    {
+      "surface": "Bootstrap",
+      "lane": "unit",
+      "cases": 1,
+      "passed": 1,
+      "source": "Complete fresh native suite; membership, not another execution"
+    },
+    {
+      "surface": "Documentation schema",
+      "lane": "unit",
+      "cases": 15,
+      "passed": 15,
+      "source": "Complete fresh native suite; membership, not another execution"
+    },
+    {
+      "surface": "Citation",
+      "lane": "e2e",
+      "cases": 16,
+      "passed": 16,
+      "source": "Complete fresh native suite; membership, not another execution"
+    },
+    {
+      "surface": "Prose",
+      "lane": "e2e",
+      "cases": 10,
+      "passed": 10,
+      "source": "Complete fresh native suite; membership, not another execution"
+    },
+    {
+      "surface": "Output inventory",
+      "lane": "e2e",
+      "cases": 25,
+      "passed": 25,
+      "source": "Complete fresh native suite; membership, not another execution"
+    },
+    {
+      "surface": "Third-party provenance/negative controls",
+      "lane": "cli",
+      "cases": 2,
+      "passed": 2,
+      "source": "Complete fresh native suite; membership, not another execution"
+    }
+  ],
+  "otherOS": "CI-only; no native Linux/proc/cgroup/signal/ABBA claim"
+}
