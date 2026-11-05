@@ -743,48 +743,54 @@ public class CodeGenCompilationTests
     }
 
     [Fact]
-    public void SignedIntegerLiteralPatterns_CompileAtTheHostBoundaries()
+    public void SignedIntegerLiteralPatterns_RunAtTheHostBoundaries()
     {
-        AssertEmittedCodeCompiles("""
+        var source = """
             module Test.SignedPatterns
 
             pure Pick(n: Integer): Integer
-              verify "signed patterns" {
-                (-9223372036854775808) == 1
-                (-255) == 2
-                (-1) == 3
-                (0) == 0
-              }
+              verify "minimum" { (-9223372036854775808) == 1 }
+              verify "maximum" { (9223372036854775807) == 4 }
+              verify "hex" { (-255) == 2 }
+              verify "negative" { (-1) == 3 }
+              verify "zero" { (0) == 0 }
             {
               return match n {
                 -9223372036854775808 => 1
+                9223372036854775807 => 4
                 -0xFF => 2
                 -1 => 3
                 _ => 0
               };
             }
-            """);
+            """;
+
+        Assert.Equal(
+            ["minimum: Pass", "maximum: Pass", "hex: Pass", "negative: Pass", "zero: Pass"],
+            ListSlotElementGridTests.RunRows([source], withActual: false));
     }
 
     [Fact]
-    public void AParenthesizedSignedLiteralPatternOverAnAlias_Compiles()
+    public void AParenthesizedSignedLiteralPatternOverAnAlias_RunsItsRows()
     {
-        AssertEmittedCodeCompiles("""
+        var source = """
             module Test.ParenthesizedSign
             type Temp: Integer
 
             pure Pick(t: Temp): Integer
-              verify "both arms" {
-                (-1) == 5
-                (0) == 7
-              }
+              verify "negative" { (-1) == 5 }
+              verify "other" { (0) == 7 }
             {
               return match t {
                 -(1) => 5
                 _ => 7
               };
             }
-            """);
+            """;
+
+        Assert.Equal(
+            ["negative: Pass", "other: Pass"],
+            ListSlotElementGridTests.RunRows([source], withActual: false));
     }
 
     [Fact]

@@ -739,9 +739,9 @@ public class CSharpEmitterTests
     }
 
     [Fact]
-    public void SignedLiteralPatterns_EmitTypedConstants()
+    public void SignedLiteralPatterns_EmitCompleteOrderedArmLists()
     {
-        var output = EmitCombined("""
+        var emitted = EmitAll("""
             module Test.SignedPatterns
             pure Whole(n: Integer): Integer {
               return match n {
@@ -759,10 +759,26 @@ public class CSharpEmitterTests
             }
             """);
 
-        Assert.Contains("-1 =>", output, StringComparison.Ordinal);
-        Assert.Contains("long.MinValue =>", output, StringComparison.Ordinal);
-        Assert.Contains("-0xFF =>", output, StringComparison.Ordinal);
-        Assert.Contains("-1.5m =>", output, StringComparison.Ordinal);
+        string[] ArmsFor(string methodName)
+        {
+            var method = emitted
+                .SelectMany(file => CSharpSyntaxTree.ParseText(file.SourceText).GetRoot()
+                    .DescendantNodes().OfType<MethodDeclarationSyntax>())
+                .Single(method => method.Identifier.Text == methodName);
+            return method.DescendantNodes().OfType<SwitchExpressionSyntax>().Single().Arms
+                .Select(arm =>
+                {
+                    var instrumented = Assert.IsType<ParenthesizedExpressionSyntax>(arm.Expression);
+                    var branch = Assert.IsType<ConditionalExpressionSyntax>(instrumented.Expression);
+                    return $"{arm.Pattern} => {branch.WhenTrue}";
+                })
+                .ToArray();
+        }
+
+        Assert.Equal(
+            ["-1 => 1", "long.MinValue => 2", "-0xFF => 3", "_ => 0"],
+            ArmsFor("Whole"));
+        Assert.Equal(["-1.5m => 1", "_ => 0"], ArmsFor("Fraction"));
     }
 
     [Fact]

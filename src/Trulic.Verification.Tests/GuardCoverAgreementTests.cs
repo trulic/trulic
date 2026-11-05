@@ -598,6 +598,28 @@ public class GuardCoverAgreementTests : IDisposable
         Assert.Equal(total ? VerificationState.Verified : VerificationState.Failed, TheProofsAnswer(name, source));
     }
 
+    [Theory]
+    [InlineData("negative-integer", "Integer", "n", "-1", "1")]
+    [InlineData("negative-decimal", "Decimal", "d", "-1.5", "1.5")]
+    public void ASignedLiteralGuardCover_DistinguishesTheNamedValueFromItsPositiveTwin(
+        string name, string type, string parameter, string negative, string positive)
+    {
+        string Source(string guard) => $$"""
+            module Agree.SignedLiteral
+            pure F({{parameter}}: {{type}}): Integer
+              verify "negative" { ({{negative}}) == 1 }
+            {
+              return match {{parameter}} {
+                {{negative}} => 1
+                _ when {{parameter}} != {{guard}} => 0
+              };
+            }
+            """;
+
+        Assert.Equal(VerificationState.Verified, TheProofsAnswer(name, Source(negative)));
+        Assert.Equal(VerificationState.Failed, TheProofsAnswer(name, Source(positive)));
+    }
+
     /// <summary>
     /// A variant arm qualified by the module, by the import's alias or by an
     /// alias of the union names the subject's union declaration, so the proof
