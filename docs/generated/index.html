@@ -327,7 +327,7 @@ Name: "Widget"
 <div class="decl" id="d-Examples.AdvancedPatterns.check" data-name="check">
 <h3><code>check:Examples.AdvancedPatterns.UserId</code></h3>
 <p><strong>Evidence:</strong> 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2</p>
-<p><strong>Mutation:</strong> no variants</p>
+<p><strong>Mutation:</strong> 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 </div>
 <h2>Module evidence</h2>
 <p><strong>Evidence:</strong> 5 outcomes · 5 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 8</p>
@@ -367,7 +367,7 @@ Name: "Widget"
 <div class="decl" id="d-Examples.AliasVerification.check" data-name="check">
 <h3><code>check:Examples.AliasVerification.RadiusKm</code></h3>
 <p><strong>Evidence:</strong> 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2</p>
-<p><strong>Mutation:</strong> no variants</p>
+<p><strong>Mutation:</strong> 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 </div>
 <h2>Module evidence</h2>
 <p><strong>Evidence:</strong> 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2</p>
@@ -596,9 +596,9 @@ not list.</p>
 </thead>
 <tbody>
 <tr><td><code>NotAttempted</code></td><td>→ <code>DeletionCandidate</code> (plain arrow; no row owed) [row <code>Examples.Core.DeletionStatus.DeletionStatus_review_Case1</code>]</td><td>not allowed</td><td>not allowed</td><td>not allowed</td></tr>
-<tr><td><code>DeletionCandidate</code></td><td>not allowed</td><td>→ <code>Deleted</code> (plain arrow; no row owed) [row <code>Examples.Core.DeletionStatus.DeletionStatus_review_Case2</code>]</td><td>→ <code>NeedsManualDeletion</code> when <code>reason == Permanent || attempts &gt;= 3</code> [row <code>Examples.Core.DeletionStatus.DeletionStatus_failures_Case1</code>, row <code>Examples.Core.DeletionStatus.DeletionStatus_failures_Case2</code>, proof <code>Examples.Core.DeletionStatus.Fail.forall_DeletionStatus_a_permanent_failure_needs_a_person</code>]; → <code>Failed</code> (plain arrow; no row owed) [row <code>Examples.Core.DeletionStatus.DeletionStatus_failures_Case3</code>]</td><td>not allowed</td></tr>
+<tr><td><code>DeletionCandidate</code></td><td>not allowed</td><td>→ <code>Deleted</code> (plain arrow; no row owed) [row <code>Examples.Core.DeletionStatus.DeletionStatus_review_Case2</code>]</td><td>→ <code>NeedsManualDeletion</code> when <code>reason == Permanent || attempts &gt;= 3</code> [row <code>Examples.Core.DeletionStatus.DeletionStatus_failures_Case1</code>, row <code>Examples.Core.DeletionStatus.DeletionStatus_failures_Case2</code>, proof <code>Examples.Core.DeletionStatus.forall_DeletionStatus_a_permanent_failure_needs_a_person</code>]; → <code>Failed</code> (plain arrow; no row owed) [row <code>Examples.Core.DeletionStatus.DeletionStatus_failures_Case3</code>]</td><td>not allowed</td></tr>
 <tr><td><code>Deleted</code></td><td>not allowed</td><td>not allowed</td><td>not allowed</td><td>not allowed</td></tr>
-<tr><td><code>Failed</code></td><td>not allowed</td><td>not allowed</td><td>not allowed</td><td>→ <code>DeletionCandidate</code> when <code>attempts &lt; 3</code> [row <code>Examples.Core.DeletionStatus.DeletionStatus_retries_Case1</code>, proof <code>Examples.Core.DeletionStatus.Retry.forall_DeletionStatus_a_retry_returns_to_review</code>]; otherwise rejects <code>DeletionError.GaveUp</code></td></tr>
+<tr><td><code>Failed</code></td><td>not allowed</td><td>not allowed</td><td>not allowed</td><td>→ <code>DeletionCandidate</code> when <code>attempts &lt; 3</code> [row <code>Examples.Core.DeletionStatus.DeletionStatus_retries_Case1</code>, proof <code>Examples.Core.DeletionStatus.forall_DeletionStatus_a_retry_returns_to_review</code>]; otherwise rejects <code>DeletionError.GaveUp</code></td></tr>
 <tr><td><code>NeedsManualDeletion</code></td><td>not allowed</td><td>not allowed</td><td>not allowed</td><td>not allowed</td></tr>
 </tbody>
 </table>
@@ -1037,12 +1037,12 @@ carries the author's chosen error.</p>
 <div class="decl" id="d-Examples.Core.Examples-2" data-name="examples">
 <h3><code>Examples.Core.Order.Pay</code></h3>
 <p><strong>Evidence:</strong> 3 outcomes · 3 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1</p>
-<p><strong>Mutation:</strong> no variants</p>
+<p><strong>Mutation:</strong> 2 variants · 2 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 </div>
 <div class="decl" id="d-Examples.Core.Examples-3" data-name="examples">
 <h3><code>Examples.Core.Order.Ship</code></h3>
 <p><strong>Evidence:</strong> 1 outcomes · 1 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1</p>
-<p><strong>Mutation:</strong> no variants</p>
+<p><strong>Mutation:</strong> 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 </div>
 <div class="decl" id="d-Examples.Core.Examples-4" data-name="examples">
 <h3><code>Examples.Core.Order.Cancel</code></h3>
@@ -1062,12 +1062,12 @@ carries the author's chosen error.</p>
 <div class="decl" id="d-Examples.Core.Examples-7" data-name="examples">
 <h3><code>Examples.Core.DeletionStatus.Fail</code></h3>
 <p><strong>Evidence:</strong> 6 outcomes · 6 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 4</p>
-<p><strong>Mutation:</strong> 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
+<p><strong>Mutation:</strong> 9 variants · 9 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 </div>
 <div class="decl" id="d-Examples.Core.Examples-8" data-name="examples">
 <h3><code>Examples.Core.DeletionStatus.Retry</code></h3>
 <p><strong>Evidence:</strong> 4 outcomes · 4 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2</p>
-<p><strong>Mutation:</strong> no variants</p>
+<p><strong>Mutation:</strong> 4 variants · 4 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 </div>
 <h2>Module evidence</h2>
 <p><strong>Evidence:</strong> 31 outcomes · 31 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 26</p>
@@ -1258,12 +1258,12 @@ Examples.Core), so Core's ApplyDiscount accepts it as-is.</p>
 <div class="decl" id="d-Examples.EventsAndProjections.Examples" data-name="examples">
 <h3><code>Examples.EventsAndProjections.CustomerDashboard.handles:OrderEvent</code></h3>
 <p><strong>Evidence:</strong> 3 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 1 without evidence (1 plain; no row owed) · CC 1</p>
-<p><strong>Mutation:</strong> no variants</p>
+<p><strong>Mutation:</strong> 2 variants · 1 by rows · 0 by defect · 1 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 </div>
 <div class="decl" id="d-Examples.EventsAndProjections.Examples-2" data-name="examples">
 <h3><code>Examples.EventsAndProjections.PaymentLedger.handles:OrderEvent</code></h3>
 <p><strong>Evidence:</strong> 5 outcomes · 4 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 1 without evidence (1 plain; no row owed) · CC 1</p>
-<p><strong>Mutation:</strong> no variants</p>
+<p><strong>Mutation:</strong> 1 variants · 0 by rows · 0 by defect · 1 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 </div>
 <h2>Module evidence</h2>
 <p><strong>Evidence:</strong> 10 outcomes · 8 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 2 without evidence (2 plain; no row owed) · CC 5</p>
@@ -1878,17 +1878,17 @@ flowchart LR
 <div class="decl" id="d-Commerce.Orders.check" data-name="check">
 <h3><code>check:Commerce.Orders.Money</code></h3>
 <p><strong>Evidence:</strong> 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2</p>
-<p><strong>Mutation:</strong> no variants</p>
+<p><strong>Mutation:</strong> 2 variants · 0 by rows · 0 by defect · 2 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 </div>
 <div class="decl" id="d-Commerce.Orders.check-2" data-name="check">
 <h3><code>check:Commerce.Orders.Rate</code></h3>
 <p><strong>Evidence:</strong> 4 outcomes · 4 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 3</p>
-<p><strong>Mutation:</strong> no variants</p>
+<p><strong>Mutation:</strong> 4 variants · 0 by rows · 1 by defect · 3 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 </div>
 <div class="decl" id="d-Commerce.Orders.Commerce" data-name="commerce">
 <h3><code>Commerce.Orders.Order.Pay</code></h3>
 <p><strong>Evidence:</strong> 3 outcomes · 3 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1</p>
-<p><strong>Mutation:</strong> no variants</p>
+<p><strong>Mutation:</strong> 2 variants · 2 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 </div>
 <div class="decl" id="d-Commerce.Orders.Commerce-2" data-name="commerce">
 <h3><code>Commerce.Orders.Order.Ship</code></h3>
@@ -2099,7 +2099,7 @@ surfaces on reruns.</p>
 <div class="decl" id="d-Examples.PropertyVerification.check" data-name="check">
 <h3><code>check:Examples.PropertyVerification.Amount</code></h3>
 <p><strong>Evidence:</strong> 4 outcomes · 4 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 3</p>
-<p><strong>Mutation:</strong> no variants</p>
+<p><strong>Mutation:</strong> 3 variants · 1 by rows · 2 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 </div>
 <h2>Module evidence</h2>
 <p><strong>Evidence:</strong> 6 outcomes · 5 by rows · 1 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 8</p>
@@ -2270,17 +2270,17 @@ and avoid repeating core primitives in every file.</p>
 <div class="decl" id="d-Examples.Shared.check" data-name="check">
 <h3><code>check:Examples.Shared.Money</code></h3>
 <p><strong>Evidence:</strong> 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2</p>
-<p><strong>Mutation:</strong> no variants</p>
+<p><strong>Mutation:</strong> 1 variants · 0 by rows · 0 by defect · 1 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 </div>
 <div class="decl" id="d-Examples.Shared.check-2" data-name="check">
 <h3><code>check:Examples.Shared.Quantity</code></h3>
 <p><strong>Evidence:</strong> 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2</p>
-<p><strong>Mutation:</strong> no variants</p>
+<p><strong>Mutation:</strong> 1 variants · 0 by rows · 0 by defect · 1 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 </div>
 <div class="decl" id="d-Examples.Shared.check-3" data-name="check">
 <h3><code>check:Examples.Shared.Sku</code></h3>
 <p><strong>Evidence:</strong> 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2</p>
-<p><strong>Mutation:</strong> no variants</p>
+<p><strong>Mutation:</strong> 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 </div>
 <div class="decl" id="d-Examples.Shared.check-4" data-name="check">
 <h3><code>check:Examples.Shared.Email</code></h3>
@@ -2290,12 +2290,12 @@ and avoid repeating core primitives in every file.</p>
 <div class="decl" id="d-Examples.Shared.check-5" data-name="check">
 <h3><code>check:Examples.Shared.ZipCode</code></h3>
 <p><strong>Evidence:</strong> 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2</p>
-<p><strong>Mutation:</strong> no variants</p>
+<p><strong>Mutation:</strong> 1 variants · 0 by rows · 0 by defect · 1 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 </div>
 <div class="decl" id="d-Examples.Shared.check-6" data-name="check">
 <h3><code>check:Examples.Shared.Rate</code></h3>
 <p><strong>Evidence:</strong> 4 outcomes · 4 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 3</p>
-<p><strong>Mutation:</strong> no variants</p>
+<p><strong>Mutation:</strong> 3 variants · 0 by rows · 2 by defect · 1 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 </div>
 <h2>Module evidence</h2>
 <p><strong>Evidence:</strong> 20 outcomes · 20 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 16</p>
@@ -6343,32 +6343,32 @@ interoperability, exactly as Standard.Security.Sha1 does.</p>
 <div class="decl" id="d-Standard.Digests.check" data-name="check">
 <h3><code>check:Standard.Digests.Sha256Digest</code></h3>
 <p><strong>Evidence:</strong> 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2</p>
-<p><strong>Mutation:</strong> no variants</p>
+<p><strong>Mutation:</strong> 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 </div>
 <div class="decl" id="d-Standard.Digests.check-2" data-name="check">
 <h3><code>check:Standard.Digests.Sha512Digest</code></h3>
 <p><strong>Evidence:</strong> 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2</p>
-<p><strong>Mutation:</strong> no variants</p>
+<p><strong>Mutation:</strong> 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 </div>
 <div class="decl" id="d-Standard.Digests.check-3" data-name="check">
 <h3><code>check:Standard.Digests.HmacSha256Tag</code></h3>
 <p><strong>Evidence:</strong> 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2</p>
-<p><strong>Mutation:</strong> no variants</p>
+<p><strong>Mutation:</strong> 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 </div>
 <div class="decl" id="d-Standard.Digests.check-4" data-name="check">
 <h3><code>check:Standard.Digests.HmacSha512Tag</code></h3>
 <p><strong>Evidence:</strong> 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2</p>
-<p><strong>Mutation:</strong> no variants</p>
+<p><strong>Mutation:</strong> 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 </div>
 <div class="decl" id="d-Standard.Digests.check-5" data-name="check">
 <h3><code>check:Standard.Digests.Md5Digest</code></h3>
 <p><strong>Evidence:</strong> 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2</p>
-<p><strong>Mutation:</strong> no variants</p>
+<p><strong>Mutation:</strong> 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 </div>
 <div class="decl" id="d-Standard.Digests.check-6" data-name="check">
 <h3><code>check:Standard.Digests.Sha1Digest</code></h3>
 <p><strong>Evidence:</strong> 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2</p>
-<p><strong>Mutation:</strong> no variants</p>
+<p><strong>Mutation:</strong> 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 </div>
 <h2>Module evidence</h2>
 <p><strong>Evidence:</strong> 12 outcomes · 12 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 12</p>

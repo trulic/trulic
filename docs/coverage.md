@@ -25,6 +25,12 @@ The generated Markdown, HTML and JSON pages also show coverage, mutation and CC
 per owner and module. Coverage uses each outcome's strongest evidence kind;
 mutation uses the stored per-variant verdicts. The trust report gives totals,
 without percentages. Matrix cells name their row and claim references.
+Checked declarations retain canonical `check:` identities apart from same-named
+functions. A reference names the recorded row or claim host, entry and kind;
+the owner that receives coverage credit remains separate.
+`DocEvidenceIdentityTests` and
+`EvidencePersistenceTests.PersistedCheckedAliasAndSameNamedFunction_RetainDistinctWholeEvidence`
+protect these joins and unchanged-build persistence.
 See [the canonical mutation and evidence rule](language-reference.md#612-mutation-analysis),
 `EvidencePersistenceTests`, `MutationEvidenceTests` and `DocEvidenceTests`.
 Mutation compares shared fault domains, reads the concrete literal behavior

@@ -28,6 +28,8 @@ amended: 2026-11-04
 > The evidence block replaces the old Obligations line. Transition cells name
 > the rows and claims that reached their source arrow. The existing editor hover
 > shows the same mutation vocabulary; no new editor feature is required.
+> Executable owners and recorded claim hosts are separate identities; their joins
+> follow [the generated evidence rule](../coverage.md#generated-evidence-blocks).
 > `SampledEquivalenceTests` pins the mechanism and historical migration set.
 
 > **Amendment 2026-10-21 (#922).** The `proof` and `conjecture` keywords are

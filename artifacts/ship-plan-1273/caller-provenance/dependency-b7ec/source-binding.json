@@ -1,0 +1,230 @@
+{
+  "patchSha256": "44F28D10F6FB0DE8990B1E0EB50C35086296905620A78EC16DA3FE388341FEBB",
+  "overlap": [
+    "CONTEXT.md",
+    "docs/coverage.md",
+    "docs/language-reference.md",
+    "docs/testing/unfalsifiable-surface-taxonomy.md",
+    "src/Trulic.Lsp/Verification/LiveVerificationCoordinator.cs"
+  ],
+  "files": [
+    {
+      "blob": "b468cf22d528bf9b64460371ac336b5559bee83a",
+      "path": "CONTEXT.md",
+      "sha256": "D5F1C6AB3A4F32272457B0B181BECCAB7824C84E236C0D492D0ADB9BA8F3504F"
+    },
+    {
+      "blob": "41e23b18eb017caa34298f89d4757c4f99f1c16e",
+      "path": "artifacts/ship-plan-1273/copilot-identity/baseline-owner-deltas.json",
+      "sha256": "45BEB3766FA29CBFA667494A042CFD805F408930C6EAD8CFA4BB09B5EA1DE728"
+    },
+    {
+      "blob": "03f0bfebfb5a91ca4f0a5a510ab5485e559853cf",
+      "path": "artifacts/ship-plan-1273/copilot-identity/coverage-impact.md",
+      "sha256": "A68BC3CD654BF93962D38C0DE4A28EBB73935A623D724870F87032733CC5C1A5"
+    },
+    {
+      "blob": "6a0f1f44611c3affbc0800f63c6e5d668fd023fa",
+      "path": "artifacts/ship-plan-1273/copilot-identity/dispositions.md",
+      "sha256": "0924AD75FFDAEE581B05734FBECACACEC23CB7FEDFCF26865C4A3A954B33C810"
+    },
+    {
+      "blob": "f9c53d8ce59a190e03876f9282b5ef3ed299803d",
+      "path": "artifacts/ship-plan-1273/copilot-identity/extern-check-checkpoint.md",
+      "sha256": "24DA65B7CF018E6B551157AFD343B636247B8FF17516D390B17DE9D673DB9102"
+    },
+    {
+      "blob": "c471090ede43b5cad360ac974727db4d5e746a7e",
+      "path": "artifacts/ship-plan-1273/copilot-identity/extern-descriptor-next-slice.md",
+      "sha256": "63B885C4463D3F62CC5F2CAFE4CE5BBA4952CF0DAD5158C697FFDE69B0AF616C"
+    },
+    {
+      "blob": "5fbf9afb29bbf6bb38ac01594676c90f81092cfe",
+      "path": "artifacts/ship-plan-1273/copilot-identity/preflight-native-counts.json",
+      "sha256": "0B8286A3652A5F65F845BCAB56FBE4EE1740DAE8F1DB169E1C29F540EF07151E"
+    },
+    {
+      "blob": "912d00ee31ba08028cb1c3be1dcc6b89e9eb26b9",
+      "path": "artifacts/ship-plan-1273/copilot-identity/reference-deltas.json",
+      "sha256": "6D8FD9BDBB82EE756B9551F50C67D8ECE3146702EBC9712338C9A80642481EC8"
+    },
+    {
+      "blob": "b8afc3495fbf27db0c9395b1ae3cb85451c254cd",
+      "path": "artifacts/ship-plan-1273/copilot-identity/root-attribution.json",
+      "sha256": "575F185861A73616226E69C12FC5EF7A4BDCD58D8EF1550229A4BF75F3CDB5F8"
+    },
+    {
+      "blob": "910996aa7337561c6e62c1090eaf275f8a1da664",
+      "path": "artifacts/ship-plan-1273/copilot-identity/state.md",
+      "sha256": "650531D7A7A5344DC98E7471A06208FB40C860B849EADA732526E6232ED6A33E"
+    },
+    {
+      "blob": "8dbce3b52bef2157dd6ac3b90bad2f7c94e53886",
+      "path": "artifacts/ship-plan-1273/copilot-identity/validation.md",
+      "sha256": "CA8C7D32C494E7C3ADBDCF3956F7242A7128B642DE801DA5A4B7D760E3DB885C"
+    },
+    {
+      "blob": "3130cd48fc74cd5368b0294db6882e344a3da53c",
+      "path": "docs/adr/0019-mutation-analysis-native-model.md",
+      "sha256": "63A345096127EEF627DDADEF5697124BCAC0C51CBA944593F67EB7DF365259DB"
+    },
+    {
+      "blob": "c1d5d7be6e381a45d0383afe1a54bea11455875e",
+      "path": "docs/coverage.md",
+      "sha256": "DCEA24C584911C53CF48DA196B2E9CF19F26B4D65D4067AF270B9654E6FC03BD"
+    },
+    {
+      "blob": "fe75bf95f640ea188da3666cb86c4ddb451eeaf1",
+      "path": "docs/generated/Commerce.Orders.md",
+      "sha256": "E7BABA1C4AA3036E5F5F1AF187A692CFDFB5877692261D1ABC5561C93BE0E2C2"
+    },
+    {
+      "blob": "3323c3808861ab218c1c3986c333f4164089f10d",
+      "path": "docs/generated/Examples.AdvancedPatterns.md",
+      "sha256": "33CED1BACF8ADEFED150F8B3295BD3B96193B75F279D92789ED2948189C5CFDB"
+    },
+    {
+      "blob": "3c59f8cba23432f8ac5f93ae365fec34a71bd8d7",
+      "path": "docs/generated/Examples.AliasVerification.md",
+      "sha256": "BDD7441C03FC7B1127536A0842476992965C3FB0FB616049C7645E31BE66237A"
+    },
+    {
+      "blob": "96881c3163e6e5464eb3e7c0b12a3eef380c8a51",
+      "path": "docs/generated/Examples.Core.md",
+      "sha256": "ED129F41B1FE045EA8B0348988C6FA0A2D2FC57F2778B214BB1E6FE933C959AE"
+    },
+    {
+      "blob": "ce8bdfa1fbef28a19e92689c082974a64e7c365c",
+      "path": "docs/generated/Examples.EventsAndProjections.md",
+      "sha256": "AA6091E841346A5E11E8913C66D542B9FD1F33A99A017C14FBACD39A9E999E85"
+    },
+    {
+      "blob": "1fad2e38acefddc936c0792cab3c60d6a8fc0b81",
+      "path": "docs/generated/Examples.PropertyVerification.md",
+      "sha256": "2075A60BB64653FE33DA8C043F8D9C4A8CFA7222219FCD28E08BFF47926BA753"
+    },
+    {
+      "blob": "dbb72e98875a6ce1522d70f18f9791f289ffafef",
+      "path": "docs/generated/Examples.Shared.md",
+      "sha256": "A7CFD1AD82903D6034FFC5F5E682DB8D2142D35947BE254DCD50DD411FCF462B"
+    },
+    {
+      "blob": "296f48cf190cee9f318f23376531fd4879d08b7e",
+      "path": "docs/generated/Standard.Digests.md",
+      "sha256": "F51E854EE1A6C45722AF507C85D16382330C533D2EE1469CD490670412055080"
+    },
+    {
+      "blob": "7214dc2950350f0e32fa4d6cec4714e44162eed1",
+      "path": "docs/generated/docs.json",
+      "sha256": "906ED1AB9392D47B4B3E9DE6A3069E5CB3342C3AC848C6F872A5B0A3041C2B2E"
+    },
+    {
+      "blob": "0cf29bca3d7887e56b9ea33fab969b2b13a3cced",
+      "path": "docs/generated/index.html",
+      "sha256": "A611CBAD3814B83C883014379484E6D2CBC549506D0E14B67A2AEC52EF3FF967"
+    },
+    {
+      "blob": "20a0d92c0b2181715fcc73dbedf6a6d6090cf220",
+      "path": "docs/language-reference.md",
+      "sha256": "34691F3F69A46C6B70A1C7E16C4A958AC781CC38EA62C3331B29D47571747FDE"
+    },
+    {
+      "blob": "e02c159b2bc8a95e24eaa0f2ffa34ac2bff03c0c",
+      "path": "docs/spec/doc-artifact.CHANGELOG.md",
+      "sha256": "977547C36184A1E355B9144D1273C7BF16479AC0D7ABF4ECA231D920D66374BA"
+    },
+    {
+      "blob": "af2f0d31007059321d561c4055a0e8c327aac8a3",
+      "path": "docs/spec/doc-artifact.schema.json",
+      "sha256": "BB1A1CAAD7579C4E9E37FA5D1F703BCBB3B4020E5D4873F05005B2BAA7E22906"
+    },
+    {
+      "blob": "47f1393b323a7f17374a670b4eeb115b414684f1",
+      "path": "docs/testing/harness-altitude-audit.md",
+      "sha256": "85528AD530FBAED2893DB6021B005EA2E9869F95DD99E42687DDBCD33C04B4FC"
+    },
+    {
+      "blob": "1f653842ac100e9372f395f860ce4aafa50561d6",
+      "path": "docs/testing/unfalsifiable-surface-taxonomy.md",
+      "sha256": "E34852223F15C45807B63020A8C072F6D24D14C8C341ED7D5FD819A48AE2C5A8"
+    },
+    {
+      "blob": "5e1a5f05534fc3416a7f02b7ac930e4f4de958e2",
+      "path": "mutation-baseline.json",
+      "sha256": "1D424CBFB14348440D008EA05901C0CDF69B2C95531696EDFC29ACDBC35B334A"
+    },
+    {
+      "blob": "49b300c79eb61c431217c00f5eecd0e17dee46fc",
+      "path": "src/Trulic.Cli.Tests/EvidencePersistenceTests.cs",
+      "sha256": "76CA261998DFC393AD7AFF04E4416842EA7D98ECDB5D1B4FE4D5534D4C8F9BE7"
+    },
+    {
+      "blob": "eac8ef9e16a7045aaadf5cf473a8fca78bbf35cb",
+      "path": "src/Trulic.Cli/Build/MutationGate.cs",
+      "sha256": "B2DBF9ACC5F92043F1D1CA05BEFE45AC691206502A7F4809AF6C2BF926EC0245"
+    },
+    {
+      "blob": "d0c53d10b8be4bed7ff1140fc8c83c5229e75f97",
+      "path": "src/Trulic.Lsp/Verification/LiveVerificationCoordinator.cs",
+      "sha256": "0FE850B6BA0E8B259BD8E376C8271567FB92EFDC2FA8B70C50A612C255195354"
+    },
+    {
+      "blob": "8696418b6663668476ff3d6034449ff7dc9064bb",
+      "path": "src/Trulic.Verification.Tests/DocEvidenceIdentityTests.cs",
+      "sha256": "36F1314902B5D30706ECC4113FF27E2595409EB295391DE9D7B0DA64432F937E"
+    },
+    {
+      "blob": "566c324e6a9f7097ca96475205d428e728a0e27c",
+      "path": "src/Trulic.Verification/Coverage/TrulicCoverage.cs",
+      "sha256": "F8E1C554822F5B05E7455F8C142A47D010117F593BFF9A864DFDDA72454F8B3B"
+    },
+    {
+      "blob": "aa8b50db2eb73e0e2fb77e75a9e4be6983d69520",
+      "path": "src/Trulic.Verification/DocEvidenceEntries.cs",
+      "sha256": "4FB27A115D8B37F68B8559619BD9907A459C613931251F92C1513BEB2D21B2F1"
+    },
+    {
+      "blob": "8c7533d65d5dba30bbabf5b83f25951cfd48e248",
+      "path": "src/Trulic.Verification/Mutation/MutationEvidence.cs",
+      "sha256": "EEACADDF650678E66766456EF8CE6D5E5E0E5F01BDE1C5A9DB472DCBE2C68F7C"
+    },
+    {
+      "blob": "4411f97f03e6953a72bf5ab2c88fb61b9652f7b6",
+      "path": "src/Trulic.Verification/Mutation/MutationRunner.cs",
+      "sha256": "B35D07D156B395C17A14D3E38529CC32F060B73C113AE7F275F673FFC7D8FBB1"
+    }
+  ],
+  "conflicts": [
+    "docs/testing/unfalsifiable-surface-taxonomy.md"
+  ],
+  "environment": {
+    "configuration": "Release",
+    "DOTNET_PROCESSOR_COUNT": "4",
+    "testThreads": 4,
+    "TRULIC_GRIDS": "sampled",
+    "analyzers": "normal"
+  },
+  "dependencyValidationHash": "478A29C28512ABAE86E82A65E3C0584C17DB727BBD296B235544E6E0C90A7B6A",
+  "dependencyReviewHash": "4FFC4C3411C823D67E870B4CF2D5259272427D4F671919928C23A5113D1C12EA",
+  "dependencyIdentical": [
+    "src/Trulic.Verification/Coverage/TrulicCoverage.cs",
+    "src/Trulic.Verification/DocEvidenceEntries.cs",
+    "src/Trulic.Verification/Mutation/MutationEvidence.cs",
+    "src/Trulic.Verification/Mutation/MutationRunner.cs",
+    "src/Trulic.Cli/Build/MutationGate.cs",
+    "src/Trulic.Verification.Tests/DocEvidenceIdentityTests.cs",
+    "src/Trulic.Cli.Tests/EvidencePersistenceTests.cs",
+    "mutation-baseline.json",
+    "docs/generated/docs.json"
+  ],
+  "mergedTree": "4c2ccac1f1e726030872b380e1f03016f182da0f",
+  "base": "2be30580d90f5258573d09c99f7a9754a7791d5f",
+  "caller": "97c8a3c2e13f663f2330dfee430e8fcf293e1b4e",
+  "dependency": "b7ecbba4f9687157a529f7669215723f5a8e3f86",
+  "unchangedCaller": [
+    "src/Trulic.Verification/CallerContext.cs",
+    "src/Trulic.Verification/OutcomeObligationRule.cs",
+    "src/Trulic.Verification/VerifyRunner.cs",
+    "src/Trulic.Verification/Coverage/CallerRows.cs"
+  ]
+}

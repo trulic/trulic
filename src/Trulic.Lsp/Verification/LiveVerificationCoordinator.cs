@@ -727,7 +727,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
                 if (result.State != VerificationState.Verified) continue;
                 var reached = claimOutcomes.GetValueOrDefault(VerifyRun.ClaimKey(target, entry.Name));
                 credits.Add(new ClaimCredit(target, reached?.ToHashSet(),
-                    Sampled: !VerificationStatePolicy.IsProven(result)));
+                    Sampled: !VerificationStatePolicy.IsProven(result)) { Name = result.EntryName, ClaimTarget = result.TargetFunction });
             }
             if (!answered) continue;
             judged.Add(target);
