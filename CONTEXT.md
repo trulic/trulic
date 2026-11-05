@@ -145,7 +145,7 @@ The per-function counts of the verification obligation (#204), judged by the obl
 _Avoid_: coverage report, coverage percentage.
 
 **Outcome obligation**:
-Every live outcome of a reported owner owes a verified row, a proven claim or a sampled run (`TRULIC3005`). The [owner and entry-domain rule](docs/language-reference.md#outcome-owners-and-entry-domains) defines the population and reachability. A row credits the outcomes its subject runs, including calls to helpers. Dead outcomes (`TRULIC3022`) owe no row.
+Every live outcome of a reported owner owes a verified row, a proven claim or a sampled run (`TRULIC3005`). The [owner and entry-domain rule](docs/language-reference.md#outcome-owners-and-entry-domains) defines the population and reachability. A row credits the outcomes its subject runs, including calls to helpers. Dead outcomes (`TRULIC3022`) owe no row. See the [caller diagnostic history contract](docs/language-reference.md#caller-diagnostic-history) for advisory former row labels.
 _Avoid_: trace distinctness, distinct traces (the retired count).
 
 **Cyclomatic complexity** (CC):

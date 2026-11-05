@@ -294,7 +294,7 @@ public class CallerRowGatingTests
         await coordinator.OnDocumentChangedAsync("app.trulic", edited);
         await WaitUntilAsync(() => Errors().Length == 2);
         var expected = new[] {
-            "TRULIC3005: Item: the false side of check `value < 10` (line 4) is reached by no verify row. "
+            "TRULIC3005: Item: the false side of check `value < 10` (line 4) is reached by no verify row. Previously reached through Gate.CheckApp.Caller: Caller \"all leaves\" row at 7:5. "
                 + "The inputs (value = 10) reach it: `trulic compile fix` adds the row `(10) == ___`, and the expected value is yours to state",
             sentinel,
         };
@@ -364,6 +364,8 @@ public class CallerRowGatingTests
         "TRULIC3005 (8,14): Clamp: then branch of `if (n < 0)` (line 8) is reached by no verify row. "
         + "The inputs (n = -1000) reach it: `trulic compile fix` adds the row `(-1000) == ___`, and the expected value is yours to state";
 
+    private static readonly string LowOwedWithCaller = LowOwed.Replace(". The inputs", ". Previously reached through Gate.App.Price: Price \"price\" row at 7:5. The inputs", System.StringComparison.Ordinal);
+
     private static string[] Owed(LiveVerificationCoordinator coordinator, System.Func<System.Collections.Generic.IReadOnlyList<ModuleDecl>>? closure = null) =>
     [
         .. coordinator.ExtraDiagnosticsForFile("lib.trulic", closure)
@@ -397,7 +399,7 @@ public class CallerRowGatingTests
         var edited = Parse(App.Replace("(-3) == 0", "(500) == 100", System.StringComparison.Ordinal));
         System.Collections.Generic.IReadOnlyList<ModuleDecl> Edited() => [lib, edited];
         await WaitUntilAsync(() => Owed(coordinator, Edited).Length == 2);
-        Assert.Equal([LowOwed, OtherOwed], Owed(coordinator, Edited));
+        Assert.Equal([LowOwedWithCaller, OtherOwed], Owed(coordinator, Edited));
     }
 
     /// <summary>
@@ -450,7 +452,10 @@ public class CallerRowGatingTests
             "app.trulic", Parse(App.Replace("(-3) == 0", "(500) == 100", System.StringComparison.Ordinal)));
 
         await WaitUntilAsync(() => refreshed.Contains("lib.trulic"));
-        Assert.Equal([LowOwed, OtherOwed], Owed(coordinator));
+        Assert.Equal([LowOwedWithCaller, OtherOwed], Owed(coordinator));
+        Assert.Equal([LowOwedWithCaller, OtherOwed], Owed(coordinator));
+        var suggested = coordinator.ExtraDiagnosticsForFile("lib.trulic").Where(d => d.Code == "TRULIC3005").Select(d => (d.SuggestedRow!.Function, d.SuggestedRow.Row)).ToArray();
+        Assert.Equal(new[] { ("Clamp", "(-1000) == ___"), ("Other", "(10) == ___") }, suggested);
     }
 
     /// <summary>
@@ -534,6 +539,12 @@ public class CallerRowGatingTests
         Assert.Equal(
             "TRULIC3005 (11,15): Ok: then branch of `if (n < -5)` (line 11) is reached by no verify row. "
             + "The inputs (n = -1000) reach it: `trulic compile fix` adds the row `(-1000) == ___`, and the expected value is yours to state",
+            Assert.Single(Owed(coordinator)));
+        await coordinator.OnDocumentChangedAsync("lib.trulic", Parse(Guarded.Replace("Lock(Closed, 2)", "Lock(Closed, -6)", System.StringComparison.Ordinal)));
+        await WaitUntilAsync(() => Owed(coordinator).Any(s => s.Contains("if (n > 1)", System.StringComparison.Ordinal)));
+        Assert.Equal(
+            "TRULIC3005 (8,14): Ok: then branch of `if (n > 1)` (line 8) is reached by no verify row. Previously reached through Gate.Door.Door: Door \"locking\" row at 29:7. "
+            + "The inputs (n = 2) reach it: `trulic compile fix` adds the row `(2) == ___`, and the expected value is yours to state",
             Assert.Single(Owed(coordinator)));
     }
 

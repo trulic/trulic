@@ -119,6 +119,8 @@ outcome obligation, #302) — and is not used for targeting. The issue
 body's framing of "#42 provides the verify → function map" is corrected
 here: #207's transitive Logic Hash is the targeting primitive.
 
+Former caller labels follow the [diagnostic history contract](../language-reference.md#caller-diagnostic-history). They explain unmet outcomes without replaying verification evidence.
+
 ### Cancel-by-Logic-Hash-diff on new edits
 
 On `ApplyEdit`, the scheduler cancels only in-flight discharges whose

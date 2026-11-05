@@ -434,9 +434,7 @@ counts in the report and meets no obligation
 A dead outcome (`TRULIC3022`) is out of both
 (`OutcomeObligationTests.ADeadOutcome_OwesNoRow`). A helper's outcome that
 some input reaches and no caller's row takes stays owed, by a row of its
-own, and the message names no caller row: a build has only its own rows'
-records, not the rows that took the outcome in an earlier build
-(`CallerRowsTests.AnOutcomeNoCallerTakes_StaysOwed`).
+own (`CallerRowsTests.AnOutcomeNoCallerTakes_StaysOwed`). Former caller context is advisory; see [the diagnostic history contract](language-reference.md#caller-diagnostic-history).
 
 The editor judges a function only once the rows of every function that
 calls it ran against the text the workspace holds, since any of them can

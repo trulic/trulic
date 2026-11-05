@@ -24,6 +24,9 @@ file arriving beside them fails until an axis claims it.
 
 ### Pins nothing
 
+Caller refresh alone does not assert former-row wording. `CallerRowGatingTests.AnEditOfTheCallersRow_RefreshesTheCalleesFile` pins both complete populations and the former identity; `CallerProvenanceTests.SeparateProcesses_RetainFormerRows_AndFixOnlyTheCallee` crosses process lifetime and the insertion destination.
+
+
 Private caller examples need a zero-outcome fixture: outcome-credit tests cannot
 observe their absence. `CallerRowsTests` pins exact quotes and crosses subject,
 identity, exit, verification state and own rows.

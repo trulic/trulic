@@ -57,6 +57,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
     // never points at text an edit has moved or changed. A closed file keeps
     // its reports (review r4438957998): its rows still credit the functions
     // they call while the workspace holds the text they ran.
+    private readonly CallerContext _callerContext = new();
     private readonly Dictionary<string, Dictionary<string, DeadOutcomeReport>> _deadOutcomesByFile =
         new(StringComparer.Ordinal);
     // The outcomes each proven claim reached when it last ran, by
@@ -271,6 +272,8 @@ public sealed class LiveVerificationCoordinator : IDisposable
         IReadOnlyList<(string, ModuleDecl)> snapshot;
         lock (_gate)
         {
+            foreach (var (path, previousModule) in _modules.ToArray())
+                CurrentOutcomeCoverage([previousModule, .. _modules.Values.Where(m => m.Name != previousModule.Name)], path);
             CancelClosedRunsLocked();
             _modules[filePath] = module;
             pool = EnsurePoolLocked();
@@ -766,6 +769,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
         var coverage = TrulicCoverage.Compute(semanticClosure, paths, rows, sites, claims, dead)
             .Where(f => hashes.ContainsKey(f.Target))
             .ToList();
+        lock (_gate) _callerContext.Update(closure, coverage);
         return (coverage, hashes);
     }
 
@@ -773,7 +777,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
     {
         if (CurrentOutcomeCoverage(closure, filePath) is not { } current) return [];
         return [.. OutcomeObligationRule.Check(closure, current.Coverage, suggest: true,
-                rows: asked => SuggestedRows(closure, asked, current.Hashes), config: _configuredSeverities?.Invoke())
+                rows: asked => SuggestedRows(closure, asked, current.Hashes), config: _configuredSeverities?.Invoke(), callerContext: _callerContext)
             .Select(f => f.Diagnostic.SuggestedRow is { } row && current.Hashes.TryGetValue(f.Target, out var hash)
                 ? f.Diagnostic with { SuggestedRow = row with { Hash = hash } }
                 : f.Diagnostic)];
@@ -981,6 +985,9 @@ public sealed class LiveVerificationCoordinator : IDisposable
                 if (CheckOwners.Functions(module).Any(f => credited.Contains(CheckOwners.Target(module, f))))
                     files.Add(file);
         }
+        lock (_gate)
+            foreach (var (path, module) in _modules.ToArray())
+                CurrentOutcomeCoverage([module, .. _modules.Values.Where(m => m.Name != module.Name)], path);
         foreach (var file in files)
             _onResultsChanged?.Invoke(file);
     }

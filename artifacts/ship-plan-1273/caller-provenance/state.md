@@ -1,0 +1,17 @@
+# Caller provenance contract
+
+Base: 2be30580d90f5258573d09c99f7a9754a7791d5f. Prepared branch: t3/caller-provenance-diagnostics.
+DECIDE YOURSELF; initial bounded implementation only; no external writes, agents or dependency integration.
+
+R1: Shared TRULIC3005 wording names former caller, block and row position. History is advisory and never coverage.
+R2: Bind to canonical target, transitive logic hash and outcome key; discard changed/deleted owners and toolchain versions. Duplicate owners decline.
+R3: Keep one latest caller set per outcome while unmet; replace on fresh coverage. Preserve only labels and row positions, never argument/result payloads. CallerRows owns label lookup. Position distinguishes duplicate rows without exposing values.
+R4: CLI uses a separate versioned .trulic/caller-context.json snapshot, with best-effort IO like ProofCache. Commit only after full execution and cancellation check. Missing/malformed/stale data falls back to generic diagnostics.
+R5: Editor snapshots verified report coverage before replacement; shared owner handles retention. Quick fixes remain on the callee.
+R6: Native Release .NET 10, sampled grids, normal analyzers, four threads; exact exits and TRX populations. Final combined gate waits for parent-approved CP1/CP2 head.
+
+Tradeoff: omit row text entirely, including redacted text; caller/block plus original line/column is unambiguous metadata and avoids storing secrets from expected expressions. No new language constructs, artifact schema fields or configuration. Cache selection/retention is data indexing, not a new business decision table.
+
+Review: round 0; correction unused for this separate cause. Prior umbrella ledgers remain consumed and unchanged. Parent owns independent review and final integration. Usage unavailable.
+
+Completion: initial bounded build is ready for independent parent review. No approved CP1/CP2 head has been supplied; no integration occurs. Final combined gate remains pending. Verification-final2 has 104 passes; context-completion retakes all 11 history cases after adding exact prune assertions. Editor-completion has 57 passes, CLI-final2 67, compiler-docs 34, e2e-docs 41. Native-counts reconciles each TRX against its exact per-test population. The red record has one executed failure before production changes.

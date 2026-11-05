@@ -57,6 +57,7 @@ public static class OutcomeObligationRule
         bool suggest = false,
         Func<IReadOnlyDictionary<string, IReadOnlyList<OutcomeKey>>, IReadOnlyDictionary<(string Target, OutcomeKey Key), RowSuggestion.Suggested>>? rows = null,
         Trulic.Compiler.Config.TrulicProjectConfig? config = null,
+        CallerContext? callerContext = null,
         System.Threading.CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(modules);
@@ -122,6 +123,13 @@ public static class OutcomeObligationRule
                             $"{owner.Target}: {key.Kind} outcome {key.OutcomeId} is reached by no verify row",
                             DiagnosticSeverity.Error, new SourceLocation(key.Line, key.Column))));
                     }
+        if (callerContext is not null)
+        {
+            callerContext.Update(modules, coverage);
+            findings = [.. findings.Select(f => f.Key is { } key
+                ? f with { Diagnostic = f.Diagnostic with { Message = f.Diagnostic.Message + callerContext.Sentence(f.Target, key) } }
+                : f)];
+        }
         if (!suggest) return findings;
 
         var asked = findings

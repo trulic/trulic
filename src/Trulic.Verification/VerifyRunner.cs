@@ -342,8 +342,10 @@ public static class VerifyRunner
         // it, so it is judged once the rows, the claims and the dead-outcome
         // rule have answered.
         // Each untaken outcome carries the row Z3's inputs make (#1276 Q2).
+        var outcomeCoverage = Coverage.TrulicCoverage.Compute(MakeRun(results));
+        var callerContext = cacheRoot is null ? null : CallerContext.ForRoot(cacheRoot);
         var obligation = OutcomeObligationRule.Check(
-            parsedModules, Coverage.TrulicCoverage.Compute(MakeRun(results)), suggest: true, cancellationToken: cancellationToken, config: config);
+            parsedModules, outcomeCoverage, suggest: true, cancellationToken: cancellationToken, config: config, callerContext: callerContext);
         AddAttributedDiagnostics(obligation.Select(f =>
             new ModuleDiagnostic(parsedModules[f.ModuleIndex].Name, f.Diagnostic)));
         untakenOutcomes = UntakenByTarget(obligation);
@@ -386,6 +388,8 @@ public static class VerifyRunner
             results = merged;
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
+        if (cacheRoot is not null) callerContext?.Save(cacheRoot);
         return MakeRun(results);
     }
 

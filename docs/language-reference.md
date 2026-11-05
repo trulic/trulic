@@ -7469,6 +7469,24 @@ path of its own (`TRULIC3001`), one row per declared rejection kind
 (`TRULIC3002`), and evidence for each of its reported outcomes
 (`TRULIC3005`, [owner and entry-domain rule](#outcome-owners-and-entry-domains)).
 
+#### Caller diagnostic history
+
+TRULIC3005 names former caller rows when the same unchanged outcome loses
+current evidence. Each label names the caller, verify block and original
+row position. History explains the diagnostic and never meets an obligation.
+`CallerContextTests.DiskRoundTrip_RetainsOnlyIdentities_AndNeverDischargesCoverage`
+and `CallerRowGatingTests.AnEditOfTheCallersRow_RefreshesTheCalleesFile` pin
+retention and editor wording. The suggested row still belongs to the callee.
+
+CLI processes replace a versioned `.trulic/caller-context.json` snapshot after
+complete verification. The editor retains context during its session. The
+snapshot stores identities and labels without input, expected or result values.
+It retains the latest caller set per outcome while that outcome remains unmet.
+Fresh evidence replaces that set. Changed owner hashes, deleted owners and a
+changed toolchain invalidate context. Missing, malformed or inapplicable history
+leaves the ordinary diagnostic; see
+`CallerContextTests.InapplicableHistory_LeavesTheWholeGenericOutput`.
+
 ### 6.6.2 Cyclomatic Complexity (CC)
 
 The cyclomatic complexity of a function is strict McCabe over its Trulic
