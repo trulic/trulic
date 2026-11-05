@@ -1,0 +1,22 @@
+{
+  "Head": "bddc0aadfd596360be90a7c485265e3684cabcb1",
+  "Package": "Trulic.SourceGenerator.0.2.1-alpha.0.436.nupkg",
+  "SHA256": "c624fd39f4421052fcb81624f2fee058b5420eb4898614c3fc983f7234547f28",
+  "Required": [
+    "analyzers/dotnet/cs/Trulic.Analyzers.dll",
+    "build/Trulic.SourceGenerator.props"
+  ],
+  "Entries": [
+    "_rels/.rels",
+    "Trulic.SourceGenerator.nuspec",
+    "analyzers/dotnet/cs/Microsoft.Bcl.AsyncInterfaces.dll",
+    "analyzers/dotnet/cs/Trulic.Analyzers.dll",
+    "analyzers/dotnet/cs/Trulic.Compiler.dll",
+    "analyzers/dotnet/cs/Trulic.Runtime.dll",
+    "analyzers/dotnet/cs/Trulic.SourceGenerator.dll",
+    "build/Trulic.SourceGenerator.props",
+    "[Content_Types].xml",
+    "package/services/metadata/core-properties/nuget.psmdcp"
+  ],
+  "Result": "pass"
+}

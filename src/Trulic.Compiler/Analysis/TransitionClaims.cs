@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.Analysis;
@@ -51,9 +52,9 @@ public static class TransitionClaims
     /// for an untyped name that is neither.
     /// </summary>
     public static TypeRef? BindingType(ForallBinding binding, TransitionEntry? entry, TypeRef host) =>
-        binding.Type
-        ?? entry?.Params.FirstOrDefault(p => string.Equals(p.Name, binding.Name, StringComparison.Ordinal))?.Type
-        ?? (string.Equals(binding.Name, StateBinding, StringComparison.Ordinal) ? host : null);
+        ForallBindingTypes.BeforeTyping(binding, name =>
+            entry?.Params.FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.Ordinal))?.Type
+            ?? (string.Equals(name, StateBinding, StringComparison.Ordinal) ? host : null));
 
     /// <summary>
     /// The names a claim block binds and their types, as

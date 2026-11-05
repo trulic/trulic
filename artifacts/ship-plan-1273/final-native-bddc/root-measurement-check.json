@@ -1,0 +1,17 @@
+{
+  "Base": "bddc0aadfd596360be90a7c485265e3684cabcb1",
+  "Schema": "0.4",
+  "Variants": 609,
+  "Verdicts": {
+    "DistinguishedByAnalysis": 28,
+    "DistinguishedByRowFailure": 557,
+    "DistinguishedByDefect": 5,
+    "EquivalentProved": 9,
+    "EquivalentBySampling": 10
+  },
+  "MigrationIdentities": 12,
+  "ExactStoredMigrationEvidenceUnchanged": true,
+  "RetiredAcceptanceKeys": false,
+  "BaselineSHA256": "ad9fa3626de8fb1534b2e6ee8a427df8507efb8ea8e3f75268406813902ce021",
+  "Source": "Fresh cold/warm builds reuse unchanged schema-0.4 measurements; this does not claim a new 609-variant mutation run."
+}

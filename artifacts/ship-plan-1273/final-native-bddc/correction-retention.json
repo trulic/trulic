@@ -1,0 +1,13 @@
+{
+  "Base": "bddc0aadfd596360be90a7c485265e3684cabcb1",
+  "ChangedNonArtifactFiles": [
+    "src/Trulic.Benchmarks/SourceGeneratorBenchmarks.cs",
+    "src/Trulic.Benchmarks/native-policy-expectations/cli.json",
+    "src/Trulic.Benchmarks/native-policy-expectations/lsp.json",
+    "src/Trulic.Benchmarks/native-policy-expectations/worstof.json"
+  ],
+  "EveryOtherTrackedInputUnchanged": true,
+  "CoverageIncludesCorrectedBenchmarkSource": false,
+  "Retained": "Full seven-suite Release runs, both verification shards, explicit workflow filter, five complete coverage reports and repeated merge, extension, packages/adopter, formatting, cold/warm root. They remain bddc executions; none is relabelled as the correction commit. Corrected benchmark build/smoke and affected text checks are fresh patch observations.",
+  "FinalHeadMetadataChecks": "Final-head source/delta identity and normal output evidence are recorded separately after commit."
+}

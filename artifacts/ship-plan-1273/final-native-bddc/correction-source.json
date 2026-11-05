@@ -1,0 +1,37 @@
+{
+  "Base": "bddc0aadfd596360be90a7c485265e3684cabcb1",
+  "Main": "fe6ef2b85c71fc3242efefd1b8c6a3392739be39",
+  "Dependency": "f99216ba7ff6ed60c5f8953e53713adf4fafe26d",
+  "Scope": "saved staged authorized correction; normal native Windows Release; no old run relabelled",
+  "SourceIndexSHA256": "e62ea967ae1f0d05fe3ab2f8540c318d30ef9e86f4ded6ff5aaecfa82a76a1f6",
+  "SourceIndexFiles": 3415,
+  "ChangedSourceFiles": [
+    {
+      "Path": "src/Trulic.Benchmarks/SourceGeneratorBenchmarks.cs",
+      "SHA256": "694a611f595dcbda00f3958ff85ed910440a74165cba8e7b9a2effc99e6696fb"
+    },
+    {
+      "Path": "src/Trulic.Benchmarks/native-policy-expectations/cli.json",
+      "SHA256": "c156e2d57bb5e748fb2782087fd9e10e7a561a20d63f4116b7b214ff70797cd8"
+    },
+    {
+      "Path": "src/Trulic.Benchmarks/native-policy-expectations/lsp.json",
+      "SHA256": "ca10c91e68822c69e433537e772785dc08a513b58c1ff8b0e56edb0cd6cfd7fe"
+    },
+    {
+      "Path": "src/Trulic.Benchmarks/native-policy-expectations/worstof.json",
+      "SHA256": "b679f57a6e039d3f3ef75e30a13cca859b5858149eaf378e1e1c31f3950f1f6f"
+    }
+  ],
+  "AffectedNative": {
+    "Passed": 35,
+    "Exit": 0,
+    "Executed": 35,
+    "Failed": 0,
+    "ReportSHA256": "d92a47c1cd1c1a3d3cd77317a2cac1e98a31d75095a1344720824bdd6bbcef3f",
+    "Total": 35,
+    "Skipped": 0
+  },
+  "Correction": "one authorized batch consumed",
+  "Usage": "unavailable"
+}

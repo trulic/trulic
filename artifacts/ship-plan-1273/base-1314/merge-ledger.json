@@ -1,0 +1,48 @@
+{
+  "OwnParent": "f612ea68829be5f0fd5722fb2ddf6796176e5856",
+  "Incoming": "2f30684a103ed812045c95bc9244ac9f43f79f6f",
+  "CommonAncestor": "fe6ef2b85c71fc3242efefd1b8c6a3392739be39",
+  "TextualConflicts": [],
+  "AutomaticOverlaps": [
+    "docs/language-reference.md",
+    "docs/spec/doc-artifact.schema.json",
+    "docs/testing/harness-altitude-audit.md",
+    "src/Trulic.Compiler/Analysis/Binding/Typer.cs",
+    "src/Trulic.Verification.Tests/Smt/AliasResolutionProofTests.cs",
+    "src/Trulic.Verification/Smt/ConjectureSampler.cs",
+    "src/Trulic.Verification/Smt/SmtEncoder.Outcomes.cs",
+    "src/Trulic.Verification/Smt/SmtEncoder.cs"
+  ],
+  "ChangedFiles": [
+    "CHANGELOG.md",
+    "docs/adr/0029-replace-the-time-model-with-instant-and-zone.md",
+    "docs/language-reference.md",
+    "docs/spec/doc-artifact.schema.json",
+    "docs/testing/harness-altitude-audit.md",
+    "src/Trulic.Compiler.Tests.E2E/probes/839-untyped-forall-binding-inherits-its-type/C1.trulic",
+    "src/Trulic.Compiler.Tests/Analysis/NumericNarrowingAnalyzerTests.cs",
+    "src/Trulic.Compiler/Analysis/Binding/ExpressionRootEnumerator.cs",
+    "src/Trulic.Compiler/Analysis/Binding/ForallBindingTypes.cs",
+    "src/Trulic.Compiler/Analysis/Binding/Typer.cs",
+    "src/Trulic.Compiler/Analysis/TransitionClaims.cs",
+    "src/Trulic.Compiler/Analysis/UfcsRewriter.cs",
+    "src/Trulic.Lsp.Tests/Refactoring/RefactoringEdgeCaseTests.cs",
+    "src/Trulic.Lsp/Refactoring/SymbolGraph.cs",
+    "src/Trulic.Verification.Tests/Smt/AliasResolutionProofTests.cs",
+    "src/Trulic.Verification.Tests/Smt/ClaimScopeTierAgreementTests.cs",
+    "src/Trulic.Verification.Tests/Smt/ForallBindingTypeTests.cs",
+    "src/Trulic.Verification.Tests/Smt/OutcomeReachabilityTests.cs",
+    "src/Trulic.Verification/Smt/ConjectureSampler.cs",
+    "src/Trulic.Verification/Smt/SmtEncoder.Outcomes.cs",
+    "src/Trulic.Verification/Smt/SmtEncoder.cs"
+  ],
+  "Resolution": "automatic shared-owner merge; audited in interaction-audit.md; no additional source repair",
+  "Bootstrap": {
+    "Exit": 0,
+    "Passed": 15,
+    "ContentChanges": []
+  },
+  "PreservedBenchmarkInputs": 4,
+  "Correction": "CONSUMED; f612 independent review APPROVE only",
+  "Usage": "unavailable"
+}

@@ -563,6 +563,34 @@ public class RefactoringEdgeCaseTests
     }
 
     [Fact]
+    public void Rename_Field_ReachesAnUntypedForallBindingMember()
+    {
+        var workspace = Workspace(("file:///forall.trulic", """
+            module Edge.ForallRename
+
+            shape Order {
+              Amount: Integer
+            }
+
+            pure Total(o: Order): Integer
+              verify "amount" forall (o) {
+                (o) == o.Amount
+              }
+            {
+              return 0;
+            }
+            """));
+
+        var outcome = RenameEngine.Rename(workspace, "file:///forall.trulic", 4, 4, "Total");
+
+        Assert.Null(outcome.Refusal);
+        Assert.NotNull(outcome.Edits);
+        Assert.Equal(2, outcome.Edits.Count);
+        Assert.Contains(outcome.Edits, edit => edit.Line == 4);
+        Assert.Contains(outcome.Edits, edit => edit.Line == 9);
+    }
+
+    [Fact]
     public void PrepareRename_ModuleWithDots_PlaceholderIsFullDottedName()
     {
         var workspace = Workspace(("file:///rn.trulic", RenameSource));
