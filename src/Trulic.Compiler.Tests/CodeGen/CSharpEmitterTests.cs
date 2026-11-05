@@ -759,7 +759,7 @@ public class CSharpEmitterTests
             }
             """);
 
-        Assert.Contains("-1L =>", output, StringComparison.Ordinal);
+        Assert.Contains("-1 =>", output, StringComparison.Ordinal);
         Assert.Contains("long.MinValue =>", output, StringComparison.Ordinal);
         Assert.Contains("-0xFF =>", output, StringComparison.Ordinal);
         Assert.Contains("-1.5m =>", output, StringComparison.Ordinal);

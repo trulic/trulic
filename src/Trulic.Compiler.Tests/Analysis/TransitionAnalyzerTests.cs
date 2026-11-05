@@ -3026,8 +3026,8 @@ public class TransitionAnalyzerTests
     [Fact]
     public void Match_DistinctIntegerLiterals_NoTRULIC2087()
     {
-        // Integer equality is decided (not gated on #373/#375); integer-literal
-        // subsumption is wave-2 territory, so TRULIC2087 stays out of it.
+        // Numeric literals collide by value. These two values stay distinct;
+        // Boolean is excluded because it is not a collidable literal kind.
         var (func, symbols) = ParseFunctionWithSymbols("""
             module Test.Match
             pure Classify(n: Integer): String {
@@ -3045,6 +3045,9 @@ public class TransitionAnalyzerTests
     [Theory]
     [InlineData("Integer", "-1", "-1")]
     [InlineData("Integer", "-0", "0")]
+    [InlineData("Integer", "0xFF", "255")]
+    [InlineData("Integer", "-0xFF", "-255")]
+    [InlineData("Integer", "-0x0", "0")]
     [InlineData("Decimal", "-1.0", "-1.00")]
     [InlineData("Decimal", "-0.0", "0.00")]
     public void Match_ValueEqualSignedNumericLiterals_ProduceTRULIC2087(

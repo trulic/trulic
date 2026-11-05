@@ -383,16 +383,18 @@ public class ConjectureSamplerMatchTests : IDisposable
         Assert.Equal(0, r.CasesRun);
     }
 
-    [Fact]
-    public void ANegativeLiteralPattern_Discharges()
+    [Theory]
+    [InlineData("(n) == if (n == -1) { 5 } else { 7 }", ConjectureSampler.Outcome.Verified)]
+    [InlineData("(n) == 7", ConjectureSampler.Outcome.Failed)]
+    public void ANegativeLiteralPattern_Discharges(string claim, ConjectureSampler.Outcome expected)
     {
-        var r = Sample("""
+        var r = Sample($$"""
             module Test.UnreadPatternConjecture
 
             pure Pick(n: Integer): Integer
               verify "the negative arm" { (-1) == 5 }
               verify "a negative literal pattern" forall (n) {
-                (n) == if (n == -1) { 5 } else { 7 }
+                {{claim}}
               }
             {
               return match n {
@@ -402,8 +404,32 @@ public class ConjectureSamplerMatchTests : IDisposable
             }
             """);
 
-        Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
-        Assert.Equal(50, r.CasesRun);
+        Assert.Equal(expected, r.Outcome);
+        Assert.InRange(r.CasesRun, expected == ConjectureSampler.Outcome.Verified ? 50 : 1, 50);
+        Assert.Null(r.Declined);
+    }
+
+    [Fact]
+    public void AComparisonPatternThisTierDoesNotRead_NamesTheForm()
+    {
+        var r = Sample("""
+            module Test.UnreadPatternConjecture
+
+            pure Pick(n: Integer): Integer
+              verify "zero" { (0) == 1 }
+              verify "comparison pattern" forall (n) {
+                (n) == if (n >= 0) { 1 } else { 0 }
+              }
+            {
+              return match n {
+                >= 0 => 1
+                _ => 0
+              };
+            }
+            """);
+
+        Assert.Equal(ConjectureSampler.Outcome.Unverified, r.Outcome);
+        Assert.Contains("match arm pattern `BinaryExpr`", r.Detail, StringComparison.Ordinal);
         Assert.Null(r.Declined);
     }
 

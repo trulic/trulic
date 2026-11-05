@@ -202,10 +202,7 @@ internal static class MatchArmSubsumption
     /// longer literal, which the proof reads exactly.</summary>
     private static bool ExactDecimal(string raw)
     {
-        var magnitude = raw.StartsWith("-", System.StringComparison.Ordinal)
-            || raw.StartsWith("+", System.StringComparison.Ordinal)
-                ? raw[1..]
-                : raw;
+        var magnitude = raw.StartsWith("-", System.StringComparison.Ordinal) ? raw[1..] : raw;
         return magnitude.Count(c => c == '.') <= 1
                && magnitude.All(c => c == '.' || c is >= '0' and <= '9')
                && magnitude.Count(c => c is >= '0' and <= '9') <= 28;
@@ -313,8 +310,9 @@ internal static class MatchArmSubsumption
     /// Original arm indices are preserved so branch-outcome ids stay stable.
     /// Literal collisions are never dropped here — they are refused up front
     /// (TRULIC2087, fail-closed). That stays true across the Boolean closer:
-    /// TRULIC2087 admits String and Decimal literals only, so a Boolean
-    /// subject's arms are outside its domain by construction, and
+    /// TRULIC2087 admits numeric and String literals. Boolean is not a
+    /// collidable literal kind, so a Boolean subject's arms are outside its
+    /// domain by construction, and
     /// <see cref="ReachablePrefix"/> does not read the emission closer at
     /// all — its boundary is the unguarded wildcard.
     /// </summary>

@@ -84,6 +84,16 @@ public class GuardCoverAgreementTests : IDisposable
               };
             }
             """ },
+        { "negative-integer-literal-and-guard", true, """
+            pure F(n: Integer): Integer
+              verify "negative" { (-1) == 1 }
+            {
+              return match n {
+                -1 => 1
+                _ when n != -1 => 0
+              };
+            }
+            """ },
         { "lambda", true, """
             pure F(ns: List<Integer>, n: Integer): List<Integer>
               verify "keeps" { ([1, 2], 3) == [1, 2] }

@@ -3014,31 +3014,20 @@ public static partial class ExpressionEmitter
     };
 
     /// <summary>
-    /// Emits an integer literal. <c>Integer</c> is 64-bit, but C# types a bare
-    /// literal as the narrowest of <c>int</c>/<c>uint</c>/<c>long</c> that
-    /// fits — so a value above <c>int</c> range freezes as <c>uint</c>/<c>long</c>
-    /// and a <c>var</c> binding or <c>checked</c> arithmetic misbehaves against
-    /// <c>long</c> Integer operands (#465). Suffix <c>L</c> once the value
-    /// exceeds <c>int</c> range so it is unambiguously 64-bit. A literal that
-    /// already fits <c>int</c> stays bare: it widens to <c>long</c> implicitly
-    /// in an <c>Integer</c> context, and — unlike an <c>L</c>-suffixed literal —
-    /// still fits the <c>byte</c> element of a <c>Bytes</c> literal.
+    /// Emits an integer literal. The <c>long</c> minimum uses its named host
+    /// constant because C# cannot type its positive magnitude as a
+    /// <c>long</c>. Values outside <c>int</c> range keep the established
+    /// <c>L</c> suffix; a negative value that fits <c>int</c> stays bare.
     /// </summary>
-    private static string EmitIntegerLiteral(string raw) =>
-        long.TryParse(raw, out var v) && v == long.MinValue
-            ? "long.MinValue"
-            : long.TryParse(raw, out v)
-              && (raw.StartsWith("-", System.StringComparison.Ordinal)
-                  || v > int.MaxValue || v < int.MinValue)
+    private static string EmitIntegerLiteral(string raw)
+    {
+        if (string.Equals(raw, "-9223372036854775808", System.StringComparison.Ordinal))
+            return "long.MinValue";
+        return long.TryParse(raw, out var value)
+               && (value > int.MaxValue || value < int.MinValue)
             ? raw + "L"
-            // Past `long` the spelling is the host's: a `ulong` literal, or
-            // past `ulong` no integral literal at all (CS1021). The binder
-            // types every untargeted whole number `Integer`, so no other
-            // width is right here; a `Decimal` slot spells the constant it
-            // fits (EmitCoercedCore, EmitNumericLiteralForTarget). The lexer
-            // strips digit separators and a hex literal is `HexByte`, so the
-            // raw text here is digits only.
             : raw;
+    }
 
     /// <summary>
     /// Emits a dotted name. A leading <b>import qualifier</b> is stripped first

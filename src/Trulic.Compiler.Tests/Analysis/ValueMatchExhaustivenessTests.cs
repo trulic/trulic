@@ -609,6 +609,24 @@ public class ValueMatchExhaustivenessTests
     }
 
     [Fact]
+    public void ADoubleNegativeLongMinimum_IsRefusedBeforeRangeAnalysis()
+    {
+        var (_, diagnostics) = TrulicParser.TryParse("""
+            module Test.Value
+            pure Pick(v: Integer): Integer {
+              return match v {
+                -(-9223372036854775808) => 1
+                _ => 0
+              };
+            }
+            """);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal(DiagnosticCodes.UnexpectedToken, diagnostic.Code);
+        Assert.Equal(new Trulic.Compiler.Ast.SourceLocation(4, 5), diagnostic.Location);
+    }
+
+    [Fact]
     public void WidthIsReadThroughTheAliasTerminal_NotTheAliasName()
     {
         // The range comes from what the terminal LOWERS to, so a refined alias

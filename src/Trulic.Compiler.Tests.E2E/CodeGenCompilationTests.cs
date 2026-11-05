@@ -767,6 +767,24 @@ public class CodeGenCompilationTests
     }
 
     [Fact]
+    public void ADoubleNegativeLiteralPattern_IsRefusedBeforeHostCompilation()
+    {
+        var (_, diagnostics) = TrulicParser.TryParse("""
+            module Test.DoubleNegative
+            pure Pick(n: Integer): Integer {
+              return match n {
+                -(-1) => 1
+                _ => 0
+              };
+            }
+            """);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal(Diagnostics.DiagnosticCodes.UnexpectedToken, diagnostic.Code);
+        Assert.Equal(new Trulic.Compiler.Ast.SourceLocation(4, 5), diagnostic.Location);
+    }
+
+    [Fact]
     public void MatchWithComparisonOverAliasChain_Compiles()
     {
         // #289: when the match subject is an alias whose base is itself an

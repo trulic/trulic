@@ -2735,10 +2735,6 @@ public static class TransitionAnalyzer
                 sign = -sign;
                 raw = raw[1..];
             }
-            else if (raw.StartsWith("+", StringComparison.Ordinal))
-            {
-                raw = raw[1..];
-            }
             // The leading zero keeps BigInteger's hex parse UNSIGNED: without it
             // `0xFF` reads as -1 and every hex literal with a high top bit
             // reports out of range.
@@ -3802,6 +3798,11 @@ public static class TransitionAnalyzer
                 when decimal.TryParse(lit.RawValue, System.Globalization.NumberStyles.Number,
                         System.Globalization.CultureInfo.InvariantCulture, out var d):
                 return new CollidableLiteral(false, lit.Kind, "", d, lit.RawValue);
+            case LiteralKind.HexByte
+                when IntegerLiteralValue(lit, negative: false, lit.RawValue) is { } integer
+                     && integer >= new BigInteger(decimal.MinValue)
+                     && integer <= new BigInteger(decimal.MaxValue):
+                return new CollidableLiteral(false, lit.Kind, "", (decimal)integer, lit.RawValue);
             default:
                 return null;
         }

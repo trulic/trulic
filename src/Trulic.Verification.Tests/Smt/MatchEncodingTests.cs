@@ -76,6 +76,29 @@ public class MatchEncodingTests
         Assert.Equal(expected, result.State);
     }
 
+    [Fact]
+    public void ADoubleNegativeLiteralPattern_IsRefusedBeforeVerification()
+    {
+        var run = Verify("""
+            module Match.DoubleNegative
+            pure Pick(n: Integer): Integer
+              verify "one" { (1) == 1 }
+              verify "all" forall (n) { (n) == 1 }
+            {
+              return match n {
+                -(-1) => 1
+                _ => 0
+              };
+            }
+            """);
+
+        var diagnostic = Assert.Single(run.Diagnostics);
+        Assert.Equal(DiagnosticCodes.UnexpectedToken, diagnostic.Code);
+        Assert.Contains("signed numeric literal pattern", diagnostic.Message, StringComparison.Ordinal);
+        Assert.Equal(new SourceLocation(7, 5), diagnostic.Location);
+        Assert.Empty(run.Results);
+    }
+
     /// <summary>
     /// A match over a union whose arm reads its payload discharges, and the
     /// payload's value is what the arm's body reasons about.

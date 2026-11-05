@@ -31,6 +31,19 @@ public class PatternGrammarParserTests
         Assert.Equal("1", Assert.IsType<LiteralExpr>(comparisonOperand.Operand).RawValue);
     }
 
+    [Theory]
+    [InlineData("-(-1)")]
+    [InlineData("-(-1.5)")]
+    [InlineData("-(-0xFF)")]
+    public void AParenthesizedSignedLiteral_CannotAcquireASecondSign(string pattern)
+    {
+        var error = Assert.Throws<ParseException>(() => Arm(pattern));
+
+        Assert.Contains("signed numeric literal pattern", error.Message, StringComparison.Ordinal);
+        Assert.Equal(1, error.Line);
+        Assert.Equal(11, error.Column);
+    }
+
     [Fact]
     public void ASignedNumericLiteral_IsOneLiteralInEveryNestedPatternPosition()
     {
