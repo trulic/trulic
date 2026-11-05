@@ -13,6 +13,37 @@ public class CyclomaticComplexityTests
     }
 
     [Fact]
+    public void CC_TransitionValueIncludesNestedDecision()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.CC
+            union State {
+              Idle
+              Ready
+              transitions {
+                init Idle
+                Go: Idle => if (true) { Ready } else { Idle }
+              }
+            }
+            """);
+        var owner = Assert.Single(TransitionOwners.Of(module));
+        Assert.Equal(2, owner.CyclomaticComplexity);
+    }
+
+    [Fact]
+    public void CC_ChecksIncludeLeavesAndNestedDecisions()
+    {
+        var function = ParseFunction("""
+            module Test.CC
+            error E { Bad }
+            pure Checked(x: Integer): Integer
+              check (if (x > 0) { true } else { false }) && x < 10 rejects E.Bad
+            { return x; }
+            """);
+        Assert.Equal(4, CyclomaticComplexity.Of(function));
+    }
+
+    [Fact]
     public void CC_LinearFunction_Returns1()
     {
         var func = ParseFunction("""

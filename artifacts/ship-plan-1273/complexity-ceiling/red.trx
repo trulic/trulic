@@ -1,0 +1,658 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TestRun id="807a284e-7b15-4d75-b1f7-07ca64aca362" name="ander@XPSAW 2026-11-05 01:01:49" runUser="XPSAW\ander" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Times creation="2026-11-05T01:01:49.3662178+01:00" queuing="2026-11-05T01:01:49.3662181+01:00" start="2026-11-05T01:01:46.1268206+01:00" finish="2026-11-05T01:01:49.4375022+01:00" />
+  <TestSettings name="default" id="2914ea18-ad76-4c70-8c7f-2457331c737d">
+    <Deployment runDeploymentRoot="ander_XPSAW_2026-11-05_01_01_49" />
+  </TestSettings>
+  <Results>
+    <UnitTestResult executionId="23b6832e-772e-4fa0-9e51-1dd404028dcf" testId="81d9cd87-891e-0bc7-60f6-96cd6e2b4e72" testName="Trulic.Compiler.Tests.Config.ComplexityConfigTests.ThresholdIsStrictAndOptional(json: &quot;{\&quot;complexity\&quot;:{\&quot;max\&quot;:7}}&quot;, count: 0)" computerName="XPSAW" duration="00:00:00.0001043" startTime="2026-11-05T01:01:49.3517603+01:00" endTime="2026-11-05T01:01:49.3517604+01:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="23b6832e-772e-4fa0-9e51-1dd404028dcf">
+      <Output>
+        <ErrorInfo>
+          <Message>Assert.Empty() Failure: Collection was not empty&#xD;
+Collection: [Warning TRULIC4002 (0,0): Unknown field 'complexity' in 'trulic.json'. This field is ignored.]</Message>
+          <StackTrace>   at Trulic.Compiler.Tests.Config.ComplexityConfigTests.ThresholdIsStrictAndOptional(String json, Int32 count) in C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\Config\ComplexityConfigTests.cs:line 22&#xD;
+   at InvokeStub_ComplexityConfigTests.ThresholdIsStrictAndOptional(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="823bdf45-3d21-49db-bd8c-8870e345ab07" testId="b850a90d-6baa-e131-062f-d0f9c7067c6a" testName="Trulic.Compiler.Tests.Config.ComplexityConfigTests.ThresholdIsStrictAndOptional(json: &quot;{\&quot;complexity\&quot;:{\&quot;max\&quot;:6}}&quot;, count: 0)" computerName="XPSAW" duration="00:00:00.0001754" startTime="2026-11-05T01:01:49.3522148+01:00" endTime="2026-11-05T01:01:49.3522149+01:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="823bdf45-3d21-49db-bd8c-8870e345ab07">
+      <Output>
+        <ErrorInfo>
+          <Message>Assert.Empty() Failure: Collection was not empty&#xD;
+Collection: [Warning TRULIC4002 (0,0): Unknown field 'complexity' in 'trulic.json'. This field is ignored.]</Message>
+          <StackTrace>   at Trulic.Compiler.Tests.Config.ComplexityConfigTests.ThresholdIsStrictAndOptional(String json, Int32 count) in C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\Config\ComplexityConfigTests.cs:line 22&#xD;
+   at InvokeStub_ComplexityConfigTests.ThresholdIsStrictAndOptional(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="3fb4f33b-4f83-46d8-b19b-087684c65704" testId="e249cb24-9d5c-e86b-7c20-95e063e89753" testName="Trulic.Compiler.Tests.Config.ComplexityConfigTests.RuntimeAndEditorAgree(section: &quot;{\&quot;max\&quot;:1.5}&quot;, valid: False)" computerName="XPSAW" duration="00:00:00.0197121" startTime="2026-11-05T01:01:49.3334126+01:00" endTime="2026-11-05T01:01:49.3335591+01:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="3fb4f33b-4f83-46d8-b19b-087684c65704">
+      <Output>
+        <ErrorInfo>
+          <Message>Assert.Equal() Failure: Values differ&#xD;
+Expected: Tuple ("TRULIC4001", Error)&#xD;
+Actual:   Tuple ("TRULIC4002", Warning)</Message>
+          <StackTrace>   at Trulic.Compiler.Tests.Config.ComplexityConfigTests.RuntimeAndEditorAgree(String section, Boolean valid) in C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\Config\ComplexityConfigTests.cs:line 47&#xD;
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="4f52b99d-3cd1-4043-b0b9-50c4ac1c7476" testId="049345e3-a116-b0b7-d230-5e4fdc256d35" testName="Trulic.Compiler.Tests.Config.ComplexityConfigTests.CeilingUsesOrdinarySeverityMapping(severity: &quot;error&quot;, expected: &quot;Error&quot;, count: 1)" computerName="XPSAW" duration="00:00:00.0001086" startTime="2026-11-05T01:01:49.3511564+01:00" endTime="2026-11-05T01:01:49.3511564+01:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="4f52b99d-3cd1-4043-b0b9-50c4ac1c7476">
+      <Output>
+        <ErrorInfo>
+          <Message>Assert.Empty() Failure: Collection was not empty&#xD;
+Collection: [Warning TRULIC4002 (0,0): Unknown field 'complexity' in 'trulic.json'. This field is ignored., Warning TRULIC4005 (0,0): Unknown diagnostic code 'TRULIC3023' in 'trulic.json'. This override is ignored.]</Message>
+          <StackTrace>   at Trulic.Compiler.Tests.Config.ComplexityConfigTests.CeilingUsesOrdinarySeverityMapping(String severity, String expected, Int32 count) in C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\Config\ComplexityConfigTests.cs:line 63&#xD;
+   at InvokeStub_ComplexityConfigTests.CeilingUsesOrdinarySeverityMapping(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="03873e99-49f7-43ad-94bf-68c909a52231" testId="37d2fd81-439d-59dc-ca24-2bf8891780b9" testName="Trulic.Compiler.Tests.Config.ComplexityConfigTests.RuntimeAndEditorAgree(section: &quot;{\&quot;max\&quot;:true}&quot;, valid: False)" computerName="XPSAW" duration="00:00:00.0000938" startTime="2026-11-05T01:01:49.3481267+01:00" endTime="2026-11-05T01:01:49.3481268+01:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="03873e99-49f7-43ad-94bf-68c909a52231">
+      <Output>
+        <ErrorInfo>
+          <Message>Assert.Equal() Failure: Values differ&#xD;
+Expected: Tuple ("TRULIC4001", Error)&#xD;
+Actual:   Tuple ("TRULIC4002", Warning)</Message>
+          <StackTrace>   at Trulic.Compiler.Tests.Config.ComplexityConfigTests.RuntimeAndEditorAgree(String section, Boolean valid) in C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\Config\ComplexityConfigTests.cs:line 47&#xD;
+   at InvokeStub_ComplexityConfigTests.RuntimeAndEditorAgree(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="3af84be2-f2bd-487b-92e5-5e5c3eeff3c6" testId="9ce78df9-a2c8-771d-6fac-edec45b96396" testName="Trulic.Compiler.Tests.Config.ComplexityConfigTests.RuntimeAndEditorAgree(section: &quot;{\&quot;max\&quot;:null}&quot;, valid: False)" computerName="XPSAW" duration="00:00:00.0001325" startTime="2026-11-05T01:01:49.3396266+01:00" endTime="2026-11-05T01:01:49.3396267+01:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="3af84be2-f2bd-487b-92e5-5e5c3eeff3c6">
+      <Output>
+        <ErrorInfo>
+          <Message>Assert.Equal() Failure: Values differ&#xD;
+Expected: Tuple ("TRULIC4001", Error)&#xD;
+Actual:   Tuple ("TRULIC4002", Warning)</Message>
+          <StackTrace>   at Trulic.Compiler.Tests.Config.ComplexityConfigTests.RuntimeAndEditorAgree(String section, Boolean valid) in C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\Config\ComplexityConfigTests.cs:line 47&#xD;
+   at InvokeStub_ComplexityConfigTests.RuntimeAndEditorAgree(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="8510a4e2-b4ba-445d-bcf5-ce59dcd83933" testId="fb52c06a-1826-5218-faf8-7302690efb26" testName="Trulic.Compiler.Tests.Config.ComplexityConfigTests.CeilingUsesOrdinarySeverityMapping(severity: null, expected: &quot;Warning&quot;, count: 1)" computerName="XPSAW" duration="00:00:00.0000475" startTime="2026-11-05T01:01:49.3494080+01:00" endTime="2026-11-05T01:01:49.3494081+01:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="8510a4e2-b4ba-445d-bcf5-ce59dcd83933">
+      <Output>
+        <ErrorInfo>
+          <Message>Assert.Empty() Failure: Collection was not empty&#xD;
+Collection: [Warning TRULIC4002 (0,0): Unknown field 'complexity' in 'trulic.json'. This field is ignored.]</Message>
+          <StackTrace>   at Trulic.Compiler.Tests.Config.ComplexityConfigTests.CeilingUsesOrdinarySeverityMapping(String severity, String expected, Int32 count) in C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\Config\ComplexityConfigTests.cs:line 63&#xD;
+   at InvokeStub_ComplexityConfigTests.CeilingUsesOrdinarySeverityMapping(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="fb0b0894-2770-4806-818c-2f8e1d684fba" testId="64fc9ae6-d0d7-ceb9-d7ea-410906aa43bc" testName="Trulic.Compiler.Tests.Config.ComplexityConfigTests.RuntimeAndEditorAgree(section: &quot;{\&quot;max\&quot;:\&quot;6\&quot;}&quot;, valid: False)" computerName="XPSAW" duration="00:00:00.0001032" startTime="2026-11-05T01:01:49.3398369+01:00" endTime="2026-11-05T01:01:49.3398369+01:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="fb0b0894-2770-4806-818c-2f8e1d684fba">
+      <Output>
+        <ErrorInfo>
+          <Message>Assert.Equal() Failure: Values differ&#xD;
+Expected: Tuple ("TRULIC4001", Error)&#xD;
+Actual:   Tuple ("TRULIC4002", Warning)</Message>
+          <StackTrace>   at Trulic.Compiler.Tests.Config.ComplexityConfigTests.RuntimeAndEditorAgree(String section, Boolean valid) in C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\Config\ComplexityConfigTests.cs:line 47&#xD;
+   at InvokeStub_ComplexityConfigTests.RuntimeAndEditorAgree(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="1879decb-8fd7-4107-b864-ecdc0e5c0346" testId="637c7a93-c6e7-f859-865e-b3c955695e0c" testName="Trulic.Compiler.Tests.Config.ComplexityConfigTests.RuntimeAndEditorAgree(section: &quot;{\&quot;max\&quot;:1}&quot;, valid: True)" computerName="XPSAW" duration="00:00:00.0000858" startTime="2026-11-05T01:01:49.3478831+01:00" endTime="2026-11-05T01:01:49.3478832+01:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="1879decb-8fd7-4107-b864-ecdc0e5c0346">
+      <Output>
+        <ErrorInfo>
+          <Message>Assert.Equal() Failure: Values differ&#xD;
+Expected: 0&#xD;
+Actual:   1</Message>
+          <StackTrace>   at Trulic.Compiler.Tests.Config.ComplexityConfigTests.RuntimeAndEditorAgree(String section, Boolean valid) in C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\Config\ComplexityConfigTests.cs:line 45&#xD;
+   at InvokeStub_ComplexityConfigTests.RuntimeAndEditorAgree(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="5cfcaf23-93e0-4189-8841-4ce0e8540ed1" testId="3947c57e-22ac-56a5-c9d4-83fae762a764" testName="Trulic.Compiler.Tests.Config.ComplexityConfigTests.ThresholdIsStrictAndOptional(json: &quot;{\&quot;complexity\&quot;:{}}&quot;, count: 0)" computerName="XPSAW" duration="00:00:00.0003880" startTime="2026-11-05T01:01:49.3515718+01:00" endTime="2026-11-05T01:01:49.3515718+01:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="5cfcaf23-93e0-4189-8841-4ce0e8540ed1">
+      <Output>
+        <ErrorInfo>
+          <Message>Assert.Empty() Failure: Collection was not empty&#xD;
+Collection: [Warning TRULIC4002 (0,0): Unknown field 'complexity' in 'trulic.json'. This field is ignored.]</Message>
+          <StackTrace>   at Trulic.Compiler.Tests.Config.ComplexityConfigTests.ThresholdIsStrictAndOptional(String json, Int32 count) in C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\Config\ComplexityConfigTests.cs:line 22&#xD;
+   at InvokeStub_ComplexityConfigTests.ThresholdIsStrictAndOptional(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="7d6cf375-fce8-45b8-a605-b719ef3ad2df" testId="664fd6ae-ac03-85b7-a3f7-2a4ea6d45b86" testName="Trulic.Compiler.Tests.Config.ComplexityConfigTests.CeilingUsesOrdinarySeverityMapping(severity: &quot;none&quot;, expected: &quot;&quot;, count: 0)" computerName="XPSAW" duration="00:00:00.0001711" startTime="2026-11-05T01:01:49.3496519+01:00" endTime="2026-11-05T01:01:49.3496520+01:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="7d6cf375-fce8-45b8-a605-b719ef3ad2df">
+      <Output>
+        <ErrorInfo>
+          <Message>Assert.Empty() Failure: Collection was not empty&#xD;
+Collection: [Warning TRULIC4002 (0,0): Unknown field 'complexity' in 'trulic.json'. This field is ignored., Warning TRULIC4005 (0,0): Unknown diagnostic code 'TRULIC3023' in 'trulic.json'. This override is ignored.]</Message>
+          <StackTrace>   at Trulic.Compiler.Tests.Config.ComplexityConfigTests.CeilingUsesOrdinarySeverityMapping(String severity, String expected, Int32 count) in C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\Config\ComplexityConfigTests.cs:line 63&#xD;
+   at InvokeStub_ComplexityConfigTests.CeilingUsesOrdinarySeverityMapping(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="0e84484f-54ac-4de4-bdaa-78402a89d99e" testId="cfb7189d-36f7-9173-54fc-798147cf952e" testName="Trulic.Compiler.Tests.Config.ComplexityConfigTests.ThresholdIsStrictAndOptional(json: &quot;{}&quot;, count: 0)" computerName="XPSAW" duration="00:00:00.0003463" startTime="2026-11-05T01:01:49.3520144+01:00" endTime="2026-11-05T01:01:49.3520145+01:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="0e84484f-54ac-4de4-bdaa-78402a89d99e">
+      <Output>
+        <ErrorInfo>
+          <Message>Trulic.Compiler.Syntax.ParseException : expected a name after `.`, found `Ceiling`</Message>
+          <StackTrace>   at Trulic.Compiler.Syntax.TrulicParser.Parse(String source) in C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler\Syntax\TrulicParser.cs:line 24&#xD;
+   at Trulic.Compiler.Tests.Config.ComplexityConfigTests.ThresholdIsStrictAndOptional(String json, Int32 count) in C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\Config\ComplexityConfigTests.cs:line 23&#xD;
+   at InvokeStub_ComplexityConfigTests.ThresholdIsStrictAndOptional(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="e9fcb993-3ec4-41ca-ab6a-a651b4a6c5ba" testId="f7783380-0fc8-15a3-0b06-91f811b9e564" testName="Trulic.Compiler.Tests.Config.ComplexityConfigTests.RuntimeAndEditorAgree(section: &quot;{}&quot;, valid: True)" computerName="XPSAW" duration="00:00:00.0000751" startTime="2026-11-05T01:01:49.3401372+01:00" endTime="2026-11-05T01:01:49.3401373+01:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="e9fcb993-3ec4-41ca-ab6a-a651b4a6c5ba">
+      <Output>
+        <ErrorInfo>
+          <Message>Assert.Equal() Failure: Values differ&#xD;
+Expected: 0&#xD;
+Actual:   1</Message>
+          <StackTrace>   at Trulic.Compiler.Tests.Config.ComplexityConfigTests.RuntimeAndEditorAgree(String section, Boolean valid) in C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\Config\ComplexityConfigTests.cs:line 45&#xD;
+   at InvokeStub_ComplexityConfigTests.RuntimeAndEditorAgree(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="3fe34063-3abf-444e-866e-10613e2e6149" testId="78ae7e68-68fa-ac06-5e0f-4314eb6236ed" testName="Trulic.Compiler.Tests.Config.ComplexityConfigTests.RuntimeAndEditorAgree(section: &quot;{\&quot;max\&quot;:0}&quot;, valid: False)" computerName="XPSAW" duration="00:00:00.0000972" startTime="2026-11-05T01:01:49.3476023+01:00" endTime="2026-11-05T01:01:49.3476024+01:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="3fe34063-3abf-444e-866e-10613e2e6149">
+      <Output>
+        <ErrorInfo>
+          <Message>Assert.Equal() Failure: Values differ&#xD;
+Expected: Tuple ("TRULIC4001", Error)&#xD;
+Actual:   Tuple ("TRULIC4002", Warning)</Message>
+          <StackTrace>   at Trulic.Compiler.Tests.Config.ComplexityConfigTests.RuntimeAndEditorAgree(String section, Boolean valid) in C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\Config\ComplexityConfigTests.cs:line 47&#xD;
+   at InvokeStub_ComplexityConfigTests.RuntimeAndEditorAgree(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="9e794d48-13e4-427a-8d62-d6f9e8463acb" testId="1af246e7-614e-b2e3-236d-3ef4796b3c54" testName="Trulic.Compiler.Tests.Config.ComplexityConfigTests.RuntimeAndEditorAgree(section: &quot;1&quot;, valid: False)" computerName="XPSAW" duration="00:00:00.0000981" startTime="2026-11-05T01:01:49.3407620+01:00" endTime="2026-11-05T01:01:49.3407621+01:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="9e794d48-13e4-427a-8d62-d6f9e8463acb">
+      <Output>
+        <ErrorInfo>
+          <Message>Assert.Equal() Failure: Values differ&#xD;
+Expected: Tuple ("TRULIC4001", Error)&#xD;
+Actual:   Tuple ("TRULIC4002", Warning)</Message>
+          <StackTrace>   at Trulic.Compiler.Tests.Config.ComplexityConfigTests.RuntimeAndEditorAgree(String section, Boolean valid) in C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\Config\ComplexityConfigTests.cs:line 47&#xD;
+   at InvokeStub_ComplexityConfigTests.RuntimeAndEditorAgree(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="7e4c01d2-08a1-4d1a-a5b0-837c501b2623" testId="8ece063c-ca16-8fb9-5331-cd407255b290" testName="Trulic.Compiler.Tests.Config.ComplexityConfigTests.RuntimeAndEditorAgree(section: &quot;{\&quot;max\&quot;:2147483648}&quot;, valid: False)" computerName="XPSAW" duration="00:00:00.0001388" startTime="2026-11-05T01:01:49.3405636+01:00" endTime="2026-11-05T01:01:49.3405636+01:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="7e4c01d2-08a1-4d1a-a5b0-837c501b2623">
+      <Output>
+        <ErrorInfo>
+          <Message>Assert.Equal() Failure: Values differ&#xD;
+Expected: Tuple ("TRULIC4001", Error)&#xD;
+Actual:   Tuple ("TRULIC4002", Warning)</Message>
+          <StackTrace>   at Trulic.Compiler.Tests.Config.ComplexityConfigTests.RuntimeAndEditorAgree(String section, Boolean valid) in C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\Config\ComplexityConfigTests.cs:line 47&#xD;
+   at InvokeStub_ComplexityConfigTests.RuntimeAndEditorAgree(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="505b0fc8-4d49-4ab0-923f-7364a5c6b82d" testId="c5eed77b-1746-4c2a-49fd-ff03721377c9" testName="Trulic.Compiler.Tests.Config.ComplexityConfigTests.CeilingUsesOrdinarySeverityMapping(severity: &quot;warning&quot;, expected: &quot;Warning&quot;, count: 1)" computerName="XPSAW" duration="00:00:00.0004387" startTime="2026-11-05T01:01:49.3491620+01:00" endTime="2026-11-05T01:01:49.3491621+01:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="505b0fc8-4d49-4ab0-923f-7364a5c6b82d">
+      <Output>
+        <ErrorInfo>
+          <Message>Assert.Empty() Failure: Collection was not empty&#xD;
+Collection: [Warning TRULIC4002 (0,0): Unknown field 'complexity' in 'trulic.json'. This field is ignored., Warning TRULIC4005 (0,0): Unknown diagnostic code 'TRULIC3023' in 'trulic.json'. This override is ignored.]</Message>
+          <StackTrace>   at Trulic.Compiler.Tests.Config.ComplexityConfigTests.CeilingUsesOrdinarySeverityMapping(String severity, String expected, Int32 count) in C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\Config\ComplexityConfigTests.cs:line 63&#xD;
+   at InvokeStub_ComplexityConfigTests.CeilingUsesOrdinarySeverityMapping(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="e555b51f-4fdc-4237-9c63-00a2f8664d3f" testId="2a9446d3-58a6-8b86-c64e-a4f9394d8a28" testName="Trulic.Compiler.Tests.Config.ComplexityConfigTests.RuntimeAndEditorAgree(section: &quot;{\&quot;max\&quot;:-1}&quot;, valid: False)" computerName="XPSAW" duration="00:00:00.0000936" startTime="2026-11-05T01:01:49.3486079+01:00" endTime="2026-11-05T01:01:49.3486079+01:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="e555b51f-4fdc-4237-9c63-00a2f8664d3f">
+      <Output>
+        <ErrorInfo>
+          <Message>Assert.Equal() Failure: Values differ&#xD;
+Expected: Tuple ("TRULIC4001", Error)&#xD;
+Actual:   Tuple ("TRULIC4002", Warning)</Message>
+          <StackTrace>   at Trulic.Compiler.Tests.Config.ComplexityConfigTests.RuntimeAndEditorAgree(String section, Boolean valid) in C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\Config\ComplexityConfigTests.cs:line 47&#xD;
+   at InvokeStub_ComplexityConfigTests.RuntimeAndEditorAgree(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="00348112-fdd5-4903-90bb-c4067acf3730" testId="661adc4d-55c9-1bbb-a661-f3261558ebe9" testName="Trulic.Compiler.Tests.Config.ComplexityConfigTests.RuntimeAndEditorAgree(section: &quot;{\&quot;max\&quot;:2147483647}&quot;, valid: True)" computerName="XPSAW" duration="00:00:00.0000888" startTime="2026-11-05T01:01:49.3403542+01:00" endTime="2026-11-05T01:01:49.3403545+01:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="00348112-fdd5-4903-90bb-c4067acf3730">
+      <Output>
+        <ErrorInfo>
+          <Message>Assert.Equal() Failure: Values differ&#xD;
+Expected: 0&#xD;
+Actual:   1</Message>
+          <StackTrace>   at Trulic.Compiler.Tests.Config.ComplexityConfigTests.RuntimeAndEditorAgree(String section, Boolean valid) in C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\Config\ComplexityConfigTests.cs:line 45&#xD;
+   at InvokeStub_ComplexityConfigTests.RuntimeAndEditorAgree(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="defe9aa2-aae0-424a-86b2-fc6f8994d1a0" testId="014bb9a0-37ba-b02a-ee3a-526e19aea585" testName="Trulic.Compiler.Tests.Config.ComplexityConfigTests.RuntimeAndEditorAgree(section: &quot;null&quot;, valid: False)" computerName="XPSAW" duration="00:00:00.0006911" startTime="2026-11-05T01:01:49.3393318+01:00" endTime="2026-11-05T01:01:49.3393319+01:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="defe9aa2-aae0-424a-86b2-fc6f8994d1a0">
+      <Output>
+        <ErrorInfo>
+          <Message>Assert.Equal() Failure: Values differ&#xD;
+Expected: Tuple ("TRULIC4001", Error)&#xD;
+Actual:   Tuple ("TRULIC4002", Warning)</Message>
+          <StackTrace>   at Trulic.Compiler.Tests.Config.ComplexityConfigTests.RuntimeAndEditorAgree(String section, Boolean valid) in C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\Config\ComplexityConfigTests.cs:line 47&#xD;
+   at InvokeStub_ComplexityConfigTests.RuntimeAndEditorAgree(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="dc4e3ba8-9080-43ca-a822-09a62405177e" testId="40a74931-5058-9ce9-3336-958d4453bf23" testName="Trulic.Compiler.Tests.Analysis.CyclomaticComplexityTests.CC_ChecksIncludeLeavesAndNestedDecisions" computerName="XPSAW" duration="00:00:00.0158635" startTime="2026-11-05T01:01:49.3379034+01:00" endTime="2026-11-05T01:01:49.3379036+01:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="dc4e3ba8-9080-43ca-a822-09a62405177e">
+      <Output>
+        <ErrorInfo>
+          <Message>Assert.Equal() Failure: Values differ&#xD;
+Expected: 4&#xD;
+Actual:   1</Message>
+          <StackTrace>   at Trulic.Compiler.Tests.Analysis.CyclomaticComplexityTests.CC_ChecksIncludeLeavesAndNestedDecisions() in C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\Analysis\CyclomaticComplexityTests.cs:line 43&#xD;
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
+   at System.Reflection.RuntimeMethodInfo.Invoke(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="6a7f2ebb-e77e-4b15-8770-408238ae2c7d" testId="a0b98028-515b-0a43-c0d5-02988bf7f6a8" testName="Trulic.Compiler.Tests.Config.ComplexityConfigTests.ThresholdIsStrictAndOptional(json: &quot;{\&quot;complexity\&quot;:{\&quot;max\&quot;:5}}&quot;, count: 1)" computerName="XPSAW" duration="00:00:00.0004323" startTime="2026-11-05T01:01:49.3513729+01:00" endTime="2026-11-05T01:01:49.3513729+01:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="6a7f2ebb-e77e-4b15-8770-408238ae2c7d">
+      <Output>
+        <ErrorInfo>
+          <Message>Assert.Empty() Failure: Collection was not empty&#xD;
+Collection: [Warning TRULIC4002 (0,0): Unknown field 'complexity' in 'trulic.json'. This field is ignored.]</Message>
+          <StackTrace>   at Trulic.Compiler.Tests.Config.ComplexityConfigTests.ThresholdIsStrictAndOptional(String json, Int32 count) in C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\Config\ComplexityConfigTests.cs:line 22&#xD;
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="8974233f-6327-4329-ae09-93e3f916e402" testId="c6d7c5a7-0ddd-ff06-8023-5470c3714d87" testName="Trulic.Compiler.Tests.Config.ComplexityConfigTests.CeilingUsesOrdinarySeverityMapping(severity: &quot;info&quot;, expected: &quot;Info&quot;, count: 1)" computerName="XPSAW" duration="00:00:00.0072590" startTime="2026-11-05T01:01:49.3489337+01:00" endTime="2026-11-05T01:01:49.3489339+01:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="8974233f-6327-4329-ae09-93e3f916e402">
+      <Output>
+        <ErrorInfo>
+          <Message>Assert.Empty() Failure: Collection was not empty&#xD;
+Collection: [Warning TRULIC4002 (0,0): Unknown field 'complexity' in 'trulic.json'. This field is ignored., Warning TRULIC4005 (0,0): Unknown diagnostic code 'TRULIC3023' in 'trulic.json'. This override is ignored.]</Message>
+          <StackTrace>   at Trulic.Compiler.Tests.Config.ComplexityConfigTests.CeilingUsesOrdinarySeverityMapping(String severity, String expected, Int32 count) in C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\Config\ComplexityConfigTests.cs:line 63&#xD;
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="880b41d0-ed03-4c45-b1cb-508276d34e6e" testId="c622382b-552e-1e08-9746-249680db8729" testName="Trulic.Compiler.Tests.Config.ComplexityConfigTests.RuntimeAndEditorAgree(section: &quot;[]&quot;, valid: False)" computerName="XPSAW" duration="00:00:00.0000966" startTime="2026-11-05T01:01:49.3483244+01:00" endTime="2026-11-05T01:01:49.3483244+01:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="880b41d0-ed03-4c45-b1cb-508276d34e6e">
+      <Output>
+        <ErrorInfo>
+          <Message>Assert.Equal() Failure: Values differ&#xD;
+Expected: Tuple ("TRULIC4001", Error)&#xD;
+Actual:   Tuple ("TRULIC4002", Warning)</Message>
+          <StackTrace>   at Trulic.Compiler.Tests.Config.ComplexityConfigTests.RuntimeAndEditorAgree(String section, Boolean valid) in C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\Config\ComplexityConfigTests.cs:line 47&#xD;
+   at InvokeStub_ComplexityConfigTests.RuntimeAndEditorAgree(Object, Span`1)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+  </Results>
+  <TestDefinitions>
+    <UnitTest name="Trulic.Compiler.Tests.Config.ComplexityConfigTests.RuntimeAndEditorAgree(section: &quot;{\&quot;max\&quot;:0}&quot;, valid: False)" storage="c:\users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\trulic.compiler.tests\bin\release\net10.0\trulic.compiler.tests.dll" id="78ae7e68-68fa-ac06-5e0f-4314eb6236ed">
+      <Execution id="3fe34063-3abf-444e-866e-10613e2e6149" />
+      <TestMethod codeBase="C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\bin\Release\net10.0\Trulic.Compiler.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner2/netcoreapp" className="Trulic.Compiler.Tests.Config.ComplexityConfigTests" name="RuntimeAndEditorAgree" />
+    </UnitTest>
+    <UnitTest name="Trulic.Compiler.Tests.Config.ComplexityConfigTests.CeilingUsesOrdinarySeverityMapping(severity: &quot;warning&quot;, expected: &quot;Warning&quot;, count: 1)" storage="c:\users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\trulic.compiler.tests\bin\release\net10.0\trulic.compiler.tests.dll" id="c5eed77b-1746-4c2a-49fd-ff03721377c9">
+      <Execution id="505b0fc8-4d49-4ab0-923f-7364a5c6b82d" />
+      <TestMethod codeBase="C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\bin\Release\net10.0\Trulic.Compiler.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner2/netcoreapp" className="Trulic.Compiler.Tests.Config.ComplexityConfigTests" name="CeilingUsesOrdinarySeverityMapping" />
+    </UnitTest>
+    <UnitTest name="Trulic.Compiler.Tests.Config.ComplexityConfigTests.RuntimeAndEditorAgree(section: &quot;{\&quot;max\&quot;:2147483648}&quot;, valid: False)" storage="c:\users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\trulic.compiler.tests\bin\release\net10.0\trulic.compiler.tests.dll" id="8ece063c-ca16-8fb9-5331-cd407255b290">
+      <Execution id="7e4c01d2-08a1-4d1a-a5b0-837c501b2623" />
+      <TestMethod codeBase="C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\bin\Release\net10.0\Trulic.Compiler.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner2/netcoreapp" className="Trulic.Compiler.Tests.Config.ComplexityConfigTests" name="RuntimeAndEditorAgree" />
+    </UnitTest>
+    <UnitTest name="Trulic.Compiler.Tests.Config.ComplexityConfigTests.RuntimeAndEditorAgree(section: &quot;null&quot;, valid: False)" storage="c:\users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\trulic.compiler.tests\bin\release\net10.0\trulic.compiler.tests.dll" id="014bb9a0-37ba-b02a-ee3a-526e19aea585">
+      <Execution id="defe9aa2-aae0-424a-86b2-fc6f8994d1a0" />
+      <TestMethod codeBase="C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\bin\Release\net10.0\Trulic.Compiler.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner2/netcoreapp" className="Trulic.Compiler.Tests.Config.ComplexityConfigTests" name="RuntimeAndEditorAgree" />
+    </UnitTest>
+    <UnitTest name="Trulic.Compiler.Tests.Config.ComplexityConfigTests.ThresholdIsStrictAndOptional(json: &quot;{\&quot;complexity\&quot;:{\&quot;max\&quot;:6}}&quot;, count: 0)" storage="c:\users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\trulic.compiler.tests\bin\release\net10.0\trulic.compiler.tests.dll" id="b850a90d-6baa-e131-062f-d0f9c7067c6a">
+      <Execution id="823bdf45-3d21-49db-bd8c-8870e345ab07" />
+      <TestMethod codeBase="C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\bin\Release\net10.0\Trulic.Compiler.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner2/netcoreapp" className="Trulic.Compiler.Tests.Config.ComplexityConfigTests" name="ThresholdIsStrictAndOptional" />
+    </UnitTest>
+    <UnitTest name="Trulic.Compiler.Tests.Config.ComplexityConfigTests.ThresholdIsStrictAndOptional(json: &quot;{\&quot;complexity\&quot;:{\&quot;max\&quot;:7}}&quot;, count: 0)" storage="c:\users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\trulic.compiler.tests\bin\release\net10.0\trulic.compiler.tests.dll" id="81d9cd87-891e-0bc7-60f6-96cd6e2b4e72">
+      <Execution id="23b6832e-772e-4fa0-9e51-1dd404028dcf" />
+      <TestMethod codeBase="C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\bin\Release\net10.0\Trulic.Compiler.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner2/netcoreapp" className="Trulic.Compiler.Tests.Config.ComplexityConfigTests" name="ThresholdIsStrictAndOptional" />
+    </UnitTest>
+    <UnitTest name="Trulic.Compiler.Tests.Config.ComplexityConfigTests.RuntimeAndEditorAgree(section: &quot;[]&quot;, valid: False)" storage="c:\users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\trulic.compiler.tests\bin\release\net10.0\trulic.compiler.tests.dll" id="c622382b-552e-1e08-9746-249680db8729">
+      <Execution id="880b41d0-ed03-4c45-b1cb-508276d34e6e" />
+      <TestMethod codeBase="C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\bin\Release\net10.0\Trulic.Compiler.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner2/netcoreapp" className="Trulic.Compiler.Tests.Config.ComplexityConfigTests" name="RuntimeAndEditorAgree" />
+    </UnitTest>
+    <UnitTest name="Trulic.Compiler.Tests.Config.ComplexityConfigTests.RuntimeAndEditorAgree(section: &quot;{}&quot;, valid: True)" storage="c:\users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\trulic.compiler.tests\bin\release\net10.0\trulic.compiler.tests.dll" id="f7783380-0fc8-15a3-0b06-91f811b9e564">
+      <Execution id="e9fcb993-3ec4-41ca-ab6a-a651b4a6c5ba" />
+      <TestMethod codeBase="C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\bin\Release\net10.0\Trulic.Compiler.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner2/netcoreapp" className="Trulic.Compiler.Tests.Config.ComplexityConfigTests" name="RuntimeAndEditorAgree" />
+    </UnitTest>
+    <UnitTest name="Trulic.Compiler.Tests.Config.ComplexityConfigTests.RuntimeAndEditorAgree(section: &quot;{\&quot;max\&quot;:-1}&quot;, valid: False)" storage="c:\users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\trulic.compiler.tests\bin\release\net10.0\trulic.compiler.tests.dll" id="2a9446d3-58a6-8b86-c64e-a4f9394d8a28">
+      <Execution id="e555b51f-4fdc-4237-9c63-00a2f8664d3f" />
+      <TestMethod codeBase="C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\bin\Release\net10.0\Trulic.Compiler.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner2/netcoreapp" className="Trulic.Compiler.Tests.Config.ComplexityConfigTests" name="RuntimeAndEditorAgree" />
+    </UnitTest>
+    <UnitTest name="Trulic.Compiler.Tests.Config.ComplexityConfigTests.CeilingUsesOrdinarySeverityMapping(severity: &quot;none&quot;, expected: &quot;&quot;, count: 0)" storage="c:\users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\trulic.compiler.tests\bin\release\net10.0\trulic.compiler.tests.dll" id="664fd6ae-ac03-85b7-a3f7-2a4ea6d45b86">
+      <Execution id="7d6cf375-fce8-45b8-a605-b719ef3ad2df" />
+      <TestMethod codeBase="C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\bin\Release\net10.0\Trulic.Compiler.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner2/netcoreapp" className="Trulic.Compiler.Tests.Config.ComplexityConfigTests" name="CeilingUsesOrdinarySeverityMapping" />
+    </UnitTest>
+    <UnitTest name="Trulic.Compiler.Tests.Config.ComplexityConfigTests.RuntimeAndEditorAgree(section: &quot;{\&quot;max\&quot;:1}&quot;, valid: True)" storage="c:\users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\trulic.compiler.tests\bin\release\net10.0\trulic.compiler.tests.dll" id="637c7a93-c6e7-f859-865e-b3c955695e0c">
+      <Execution id="1879decb-8fd7-4107-b864-ecdc0e5c0346" />
+      <TestMethod codeBase="C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\bin\Release\net10.0\Trulic.Compiler.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner2/netcoreapp" className="Trulic.Compiler.Tests.Config.ComplexityConfigTests" name="RuntimeAndEditorAgree" />
+    </UnitTest>
+    <UnitTest name="Trulic.Compiler.Tests.Config.ComplexityConfigTests.RuntimeAndEditorAgree(section: &quot;{\&quot;max\&quot;:2147483647}&quot;, valid: True)" storage="c:\users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\trulic.compiler.tests\bin\release\net10.0\trulic.compiler.tests.dll" id="661adc4d-55c9-1bbb-a661-f3261558ebe9">
+      <Execution id="00348112-fdd5-4903-90bb-c4067acf3730" />
+      <TestMethod codeBase="C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\bin\Release\net10.0\Trulic.Compiler.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner2/netcoreapp" className="Trulic.Compiler.Tests.Config.ComplexityConfigTests" name="RuntimeAndEditorAgree" />
+    </UnitTest>
+    <UnitTest name="Trulic.Compiler.Tests.Config.ComplexityConfigTests.CeilingUsesOrdinarySeverityMapping(severity: &quot;info&quot;, expected: &quot;Info&quot;, count: 1)" storage="c:\users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\trulic.compiler.tests\bin\release\net10.0\trulic.compiler.tests.dll" id="c6d7c5a7-0ddd-ff06-8023-5470c3714d87">
+      <Execution id="8974233f-6327-4329-ae09-93e3f916e402" />
+      <TestMethod codeBase="C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\bin\Release\net10.0\Trulic.Compiler.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner2/netcoreapp" className="Trulic.Compiler.Tests.Config.ComplexityConfigTests" name="CeilingUsesOrdinarySeverityMapping" />
+    </UnitTest>
+    <UnitTest name="Trulic.Compiler.Tests.Config.ComplexityConfigTests.RuntimeAndEditorAgree(section: &quot;{\&quot;max\&quot;:null}&quot;, valid: False)" storage="c:\users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\trulic.compiler.tests\bin\release\net10.0\trulic.compiler.tests.dll" id="9ce78df9-a2c8-771d-6fac-edec45b96396">
+      <Execution id="3af84be2-f2bd-487b-92e5-5e5c3eeff3c6" />
+      <TestMethod codeBase="C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\bin\Release\net10.0\Trulic.Compiler.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner2/netcoreapp" className="Trulic.Compiler.Tests.Config.ComplexityConfigTests" name="RuntimeAndEditorAgree" />
+    </UnitTest>
+    <UnitTest name="Trulic.Compiler.Tests.Config.ComplexityConfigTests.CeilingUsesOrdinarySeverityMapping(severity: &quot;error&quot;, expected: &quot;Error&quot;, count: 1)" storage="c:\users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\trulic.compiler.tests\bin\release\net10.0\trulic.compiler.tests.dll" id="049345e3-a116-b0b7-d230-5e4fdc256d35">
+      <Execution id="4f52b99d-3cd1-4043-b0b9-50c4ac1c7476" />
+      <TestMethod codeBase="C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\bin\Release\net10.0\Trulic.Compiler.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner2/netcoreapp" className="Trulic.Compiler.Tests.Config.ComplexityConfigTests" name="CeilingUsesOrdinarySeverityMapping" />
+    </UnitTest>
+    <UnitTest name="Trulic.Compiler.Tests.Config.ComplexityConfigTests.ThresholdIsStrictAndOptional(json: &quot;{\&quot;complexity\&quot;:{}}&quot;, count: 0)" storage="c:\users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\trulic.compiler.tests\bin\release\net10.0\trulic.compiler.tests.dll" id="3947c57e-22ac-56a5-c9d4-83fae762a764">
+      <Execution id="5cfcaf23-93e0-4189-8841-4ce0e8540ed1" />
+      <TestMethod codeBase="C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\bin\Release\net10.0\Trulic.Compiler.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner2/netcoreapp" className="Trulic.Compiler.Tests.Config.ComplexityConfigTests" name="ThresholdIsStrictAndOptional" />
+    </UnitTest>
+    <UnitTest name="Trulic.Compiler.Tests.Config.ComplexityConfigTests.CeilingUsesOrdinarySeverityMapping(severity: null, expected: &quot;Warning&quot;, count: 1)" storage="c:\users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\trulic.compiler.tests\bin\release\net10.0\trulic.compiler.tests.dll" id="fb52c06a-1826-5218-faf8-7302690efb26">
+      <Execution id="8510a4e2-b4ba-445d-bcf5-ce59dcd83933" />
+      <TestMethod codeBase="C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\bin\Release\net10.0\Trulic.Compiler.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner2/netcoreapp" className="Trulic.Compiler.Tests.Config.ComplexityConfigTests" name="CeilingUsesOrdinarySeverityMapping" />
+    </UnitTest>
+    <UnitTest name="Trulic.Compiler.Tests.Config.ComplexityConfigTests.RuntimeAndEditorAgree(section: &quot;1&quot;, valid: False)" storage="c:\users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\trulic.compiler.tests\bin\release\net10.0\trulic.compiler.tests.dll" id="1af246e7-614e-b2e3-236d-3ef4796b3c54">
+      <Execution id="9e794d48-13e4-427a-8d62-d6f9e8463acb" />
+      <TestMethod codeBase="C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\bin\Release\net10.0\Trulic.Compiler.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner2/netcoreapp" className="Trulic.Compiler.Tests.Config.ComplexityConfigTests" name="RuntimeAndEditorAgree" />
+    </UnitTest>
+    <UnitTest name="Trulic.Compiler.Tests.Config.ComplexityConfigTests.RuntimeAndEditorAgree(section: &quot;{\&quot;max\&quot;:1.5}&quot;, valid: False)" storage="c:\users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\trulic.compiler.tests\bin\release\net10.0\trulic.compiler.tests.dll" id="e249cb24-9d5c-e86b-7c20-95e063e89753">
+      <Execution id="3fb4f33b-4f83-46d8-b19b-087684c65704" />
+      <TestMethod codeBase="C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\bin\Release\net10.0\Trulic.Compiler.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner2/netcoreapp" className="Trulic.Compiler.Tests.Config.ComplexityConfigTests" name="RuntimeAndEditorAgree" />
+    </UnitTest>
+    <UnitTest name="Trulic.Compiler.Tests.Config.ComplexityConfigTests.ThresholdIsStrictAndOptional(json: &quot;{}&quot;, count: 0)" storage="c:\users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\trulic.compiler.tests\bin\release\net10.0\trulic.compiler.tests.dll" id="cfb7189d-36f7-9173-54fc-798147cf952e">
+      <Execution id="0e84484f-54ac-4de4-bdaa-78402a89d99e" />
+      <TestMethod codeBase="C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\bin\Release\net10.0\Trulic.Compiler.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner2/netcoreapp" className="Trulic.Compiler.Tests.Config.ComplexityConfigTests" name="ThresholdIsStrictAndOptional" />
+    </UnitTest>
+    <UnitTest name="Trulic.Compiler.Tests.Config.ComplexityConfigTests.ThresholdIsStrictAndOptional(json: &quot;{\&quot;complexity\&quot;:{\&quot;max\&quot;:5}}&quot;, count: 1)" storage="c:\users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\trulic.compiler.tests\bin\release\net10.0\trulic.compiler.tests.dll" id="a0b98028-515b-0a43-c0d5-02988bf7f6a8">
+      <Execution id="6a7f2ebb-e77e-4b15-8770-408238ae2c7d" />
+      <TestMethod codeBase="C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\bin\Release\net10.0\Trulic.Compiler.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner2/netcoreapp" className="Trulic.Compiler.Tests.Config.ComplexityConfigTests" name="ThresholdIsStrictAndOptional" />
+    </UnitTest>
+    <UnitTest name="Trulic.Compiler.Tests.Config.ComplexityConfigTests.RuntimeAndEditorAgree(section: &quot;{\&quot;max\&quot;:\&quot;6\&quot;}&quot;, valid: False)" storage="c:\users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\trulic.compiler.tests\bin\release\net10.0\trulic.compiler.tests.dll" id="64fc9ae6-d0d7-ceb9-d7ea-410906aa43bc">
+      <Execution id="fb0b0894-2770-4806-818c-2f8e1d684fba" />
+      <TestMethod codeBase="C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\bin\Release\net10.0\Trulic.Compiler.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner2/netcoreapp" className="Trulic.Compiler.Tests.Config.ComplexityConfigTests" name="RuntimeAndEditorAgree" />
+    </UnitTest>
+    <UnitTest name="Trulic.Compiler.Tests.Analysis.CyclomaticComplexityTests.CC_ChecksIncludeLeavesAndNestedDecisions" storage="c:\users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\trulic.compiler.tests\bin\release\net10.0\trulic.compiler.tests.dll" id="40a74931-5058-9ce9-3336-958d4453bf23">
+      <Execution id="dc4e3ba8-9080-43ca-a822-09a62405177e" />
+      <TestMethod codeBase="C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\bin\Release\net10.0\Trulic.Compiler.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner2/netcoreapp" className="Trulic.Compiler.Tests.Analysis.CyclomaticComplexityTests" name="CC_ChecksIncludeLeavesAndNestedDecisions" />
+    </UnitTest>
+    <UnitTest name="Trulic.Compiler.Tests.Config.ComplexityConfigTests.RuntimeAndEditorAgree(section: &quot;{\&quot;max\&quot;:true}&quot;, valid: False)" storage="c:\users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\trulic.compiler.tests\bin\release\net10.0\trulic.compiler.tests.dll" id="37d2fd81-439d-59dc-ca24-2bf8891780b9">
+      <Execution id="03873e99-49f7-43ad-94bf-68c909a52231" />
+      <TestMethod codeBase="C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\bin\Release\net10.0\Trulic.Compiler.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner2/netcoreapp" className="Trulic.Compiler.Tests.Config.ComplexityConfigTests" name="RuntimeAndEditorAgree" />
+    </UnitTest>
+  </TestDefinitions>
+  <TestEntries>
+    <TestEntry testId="81d9cd87-891e-0bc7-60f6-96cd6e2b4e72" executionId="23b6832e-772e-4fa0-9e51-1dd404028dcf" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="b850a90d-6baa-e131-062f-d0f9c7067c6a" executionId="823bdf45-3d21-49db-bd8c-8870e345ab07" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="e249cb24-9d5c-e86b-7c20-95e063e89753" executionId="3fb4f33b-4f83-46d8-b19b-087684c65704" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="049345e3-a116-b0b7-d230-5e4fdc256d35" executionId="4f52b99d-3cd1-4043-b0b9-50c4ac1c7476" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="37d2fd81-439d-59dc-ca24-2bf8891780b9" executionId="03873e99-49f7-43ad-94bf-68c909a52231" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="9ce78df9-a2c8-771d-6fac-edec45b96396" executionId="3af84be2-f2bd-487b-92e5-5e5c3eeff3c6" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="fb52c06a-1826-5218-faf8-7302690efb26" executionId="8510a4e2-b4ba-445d-bcf5-ce59dcd83933" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="64fc9ae6-d0d7-ceb9-d7ea-410906aa43bc" executionId="fb0b0894-2770-4806-818c-2f8e1d684fba" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="637c7a93-c6e7-f859-865e-b3c955695e0c" executionId="1879decb-8fd7-4107-b864-ecdc0e5c0346" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="3947c57e-22ac-56a5-c9d4-83fae762a764" executionId="5cfcaf23-93e0-4189-8841-4ce0e8540ed1" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="664fd6ae-ac03-85b7-a3f7-2a4ea6d45b86" executionId="7d6cf375-fce8-45b8-a605-b719ef3ad2df" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="cfb7189d-36f7-9173-54fc-798147cf952e" executionId="0e84484f-54ac-4de4-bdaa-78402a89d99e" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="f7783380-0fc8-15a3-0b06-91f811b9e564" executionId="e9fcb993-3ec4-41ca-ab6a-a651b4a6c5ba" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="78ae7e68-68fa-ac06-5e0f-4314eb6236ed" executionId="3fe34063-3abf-444e-866e-10613e2e6149" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="1af246e7-614e-b2e3-236d-3ef4796b3c54" executionId="9e794d48-13e4-427a-8d62-d6f9e8463acb" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="8ece063c-ca16-8fb9-5331-cd407255b290" executionId="7e4c01d2-08a1-4d1a-a5b0-837c501b2623" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="c5eed77b-1746-4c2a-49fd-ff03721377c9" executionId="505b0fc8-4d49-4ab0-923f-7364a5c6b82d" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="2a9446d3-58a6-8b86-c64e-a4f9394d8a28" executionId="e555b51f-4fdc-4237-9c63-00a2f8664d3f" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="661adc4d-55c9-1bbb-a661-f3261558ebe9" executionId="00348112-fdd5-4903-90bb-c4067acf3730" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="014bb9a0-37ba-b02a-ee3a-526e19aea585" executionId="defe9aa2-aae0-424a-86b2-fc6f8994d1a0" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="40a74931-5058-9ce9-3336-958d4453bf23" executionId="dc4e3ba8-9080-43ca-a822-09a62405177e" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="a0b98028-515b-0a43-c0d5-02988bf7f6a8" executionId="6a7f2ebb-e77e-4b15-8770-408238ae2c7d" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="c6d7c5a7-0ddd-ff06-8023-5470c3714d87" executionId="8974233f-6327-4329-ae09-93e3f916e402" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="c622382b-552e-1e08-9746-249680db8729" executionId="880b41d0-ed03-4c45-b1cb-508276d34e6e" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+  </TestEntries>
+  <TestLists>
+    <TestList name="Results Not in a List" id="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestList name="All Loaded Results" id="19431567-8539-422a-85d7-44ee4e166bda" />
+  </TestLists>
+  <ResultSummary outcome="Failed">
+    <Counters total="24" executed="24" passed="0" failed="24" error="0" timeout="0" aborted="0" inconclusive="0" passedButRunAborted="0" notRunnable="0" notExecuted="0" disconnected="0" warning="0" completed="0" inProgress="0" pending="0" />
+    <Output>
+      <StdOut>[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v2.8.2+699d445a1a (64-bit .NET 10.0.14)&#xD;
+[xUnit.net 00:00:00.80]   Discovering: Trulic.Compiler.Tests&#xD;
+[xUnit.net 00:00:02.09]   Discovered:  Trulic.Compiler.Tests&#xD;
+[xUnit.net 00:00:02.10]   Starting:    Trulic.Compiler.Tests&#xD;
+[xUnit.net 00:00:02.18]       Assert.Equal() Failure: Values differ&#xD;
+[xUnit.net 00:00:02.18]       Expected: Tuple ("TRULIC4001", Error)&#xD;
+[xUnit.net 00:00:02.18]       Actual:   Tuple ("TRULIC4002", Warning)&#xD;
+[xUnit.net 00:00:02.18]       Stack Trace:&#xD;
+[xUnit.net 00:00:02.18]         C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\Config\ComplexityConfigTests.cs(47,0): at Trulic.Compiler.Tests.Config.ComplexityConfigTests.RuntimeAndEditorAgree(String section, Boolean valid)&#xD;
+[xUnit.net 00:00:02.18]            at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
+[xUnit.net 00:00:02.18]            at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)&#xD;
+[xUnit.net 00:00:02.19]       Assert.Equal() Failure: Values differ&#xD;
+[xUnit.net 00:00:02.19]       Expected: 4&#xD;
+[xUnit.net 00:00:02.19]       Actual:   1&#xD;
+[xUnit.net 00:00:02.19]       Stack Trace:&#xD;
+[xUnit.net 00:00:02.19]         C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\Analysis\CyclomaticComplexityTests.cs(43,0): at Trulic.Compiler.Tests.Analysis.CyclomaticComplexityTests.CC_ChecksIncludeLeavesAndNestedDecisions()&#xD;
+[xUnit.net 00:00:02.19]            at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
+[xUnit.net 00:00:02.19]            at System.Reflection.RuntimeMethodInfo.Invoke(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:02.19]       Assert.Equal() Failure: Values differ&#xD;
+[xUnit.net 00:00:02.19]       Expected: Tuple ("TRULIC4001", Error)&#xD;
+[xUnit.net 00:00:02.19]       Actual:   Tuple ("TRULIC4002", Warning)&#xD;
+[xUnit.net 00:00:02.19]       Stack Trace:&#xD;
+[xUnit.net 00:00:02.19]         C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\Config\ComplexityConfigTests.cs(47,0): at Trulic.Compiler.Tests.Config.ComplexityConfigTests.RuntimeAndEditorAgree(String section, Boolean valid)&#xD;
+[xUnit.net 00:00:02.19]            at InvokeStub_ComplexityConfigTests.RuntimeAndEditorAgree(Object, Span`1)&#xD;
+[xUnit.net 00:00:02.19]            at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:02.19]       Assert.Equal() Failure: Values differ&#xD;
+[xUnit.net 00:00:02.19]       Expected: Tuple ("TRULIC4001", Error)&#xD;
+[xUnit.net 00:00:02.19]       Actual:   Tuple ("TRULIC4002", Warning)&#xD;
+[xUnit.net 00:00:02.19]       Stack Trace:&#xD;
+[xUnit.net 00:00:02.19]         C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\Config\ComplexityConfigTests.cs(47,0): at Trulic.Compiler.Tests.Config.ComplexityConfigTests.RuntimeAndEditorAgree(String section, Boolean valid)&#xD;
+[xUnit.net 00:00:02.19]            at InvokeStub_ComplexityConfigTests.RuntimeAndEditorAgree(Object, Span`1)&#xD;
+[xUnit.net 00:00:02.19]            at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:02.19]       Assert.Equal() Failure: Values differ&#xD;
+[xUnit.net 00:00:02.19]       Expected: Tuple ("TRULIC4001", Error)&#xD;
+[xUnit.net 00:00:02.19]       Actual:   Tuple ("TRULIC4002", Warning)&#xD;
+[xUnit.net 00:00:02.19]       Stack Trace:&#xD;
+[xUnit.net 00:00:02.19]         C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\Config\ComplexityConfigTests.cs(47,0): at Trulic.Compiler.Tests.Config.ComplexityConfigTests.RuntimeAndEditorAgree(String section, Boolean valid)&#xD;
+[xUnit.net 00:00:02.19]            at InvokeStub_ComplexityConfigTests.RuntimeAndEditorAgree(Object, Span`1)&#xD;
+[xUnit.net 00:00:02.19]            at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:02.19]       Assert.Equal() Failure: Values differ&#xD;
+[xUnit.net 00:00:02.19]       Expected: 0&#xD;
+[xUnit.net 00:00:02.19]       Actual:   1&#xD;
+[xUnit.net 00:00:02.19]       Stack Trace:&#xD;
+[xUnit.net 00:00:02.19]         C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\Config\ComplexityConfigTests.cs(45,0): at Trulic.Compiler.Tests.Config.ComplexityConfigTests.RuntimeAndEditorAgree(String section, Boolean valid)&#xD;
+[xUnit.net 00:00:02.19]            at InvokeStub_ComplexityConfigTests.RuntimeAndEditorAgree(Object, Span`1)&#xD;
+[xUnit.net 00:00:02.19]            at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:02.19]       Assert.Equal() Failure: Values differ&#xD;
+[xUnit.net 00:00:02.19]       Expected: 0&#xD;
+[xUnit.net 00:00:02.19]       Actual:   1&#xD;
+[xUnit.net 00:00:02.19]       Stack Trace:&#xD;
+[xUnit.net 00:00:02.19]         C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\Config\ComplexityConfigTests.cs(45,0): at Trulic.Compiler.Tests.Config.ComplexityConfigTests.RuntimeAndEditorAgree(String section, Boolean valid)&#xD;
+[xUnit.net 00:00:02.19]            at InvokeStub_ComplexityConfigTests.RuntimeAndEditorAgree(Object, Span`1)&#xD;
+[xUnit.net 00:00:02.19]            at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:02.19]       Assert.Equal() Failure: Values differ&#xD;
+[xUnit.net 00:00:02.19]       Expected: Tuple ("TRULIC4001", Error)&#xD;
+[xUnit.net 00:00:02.19]       Actual:   Tuple ("TRULIC4002", Warning)&#xD;
+[xUnit.net 00:00:02.19]       Stack Trace:&#xD;
+[xUnit.net 00:00:02.19]         C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\Config\ComplexityConfigTests.cs(47,0): at Trulic.Compiler.Tests.Config.ComplexityConfigTests.RuntimeAndEditorAgree(String section, Boolean valid)&#xD;
+[xUnit.net 00:00:02.19]            at InvokeStub_ComplexityConfigTests.RuntimeAndEditorAgree(Object, Span`1)&#xD;
+[xUnit.net 00:00:02.19]            at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:02.19]       Assert.Equal() Failure: Values differ&#xD;
+[xUnit.net 00:00:02.19]       Expected: Tuple ("TRULIC4001", Error)&#xD;
+[xUnit.net 00:00:02.19]       Actual:   Tuple ("TRULIC4002", Warning)&#xD;
+[xUnit.net 00:00:02.19]       Stack Trace:&#xD;
+[xUnit.net 00:00:02.19]         C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\Config\ComplexityConfigTests.cs(47,0): at Trulic.Compiler.Tests.Config.ComplexityConfigTests.RuntimeAndEditorAgree(String section, Boolean valid)&#xD;
+[xUnit.net 00:00:02.19]            at InvokeStub_ComplexityConfigTests.RuntimeAndEditorAgree(Object, Span`1)&#xD;
+[xUnit.net 00:00:02.19]            at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:02.20]       Assert.Equal() Failure: Values differ&#xD;
+[xUnit.net 00:00:02.20]       Expected: Tuple ("TRULIC4001", Error)&#xD;
+[xUnit.net 00:00:02.20]       Actual:   Tuple ("TRULIC4002", Warning)&#xD;
+[xUnit.net 00:00:02.20]       Stack Trace:&#xD;
+[xUnit.net 00:00:02.20]         C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\Config\ComplexityConfigTests.cs(47,0): at Trulic.Compiler.Tests.Config.ComplexityConfigTests.RuntimeAndEditorAgree(String section, Boolean valid)&#xD;
+[xUnit.net 00:00:02.20]            at InvokeStub_ComplexityConfigTests.RuntimeAndEditorAgree(Object, Span`1)&#xD;
+[xUnit.net 00:00:02.20]            at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:02.20]       Assert.Equal() Failure: Values differ&#xD;
+[xUnit.net 00:00:02.20]       Expected: 0&#xD;
+[xUnit.net 00:00:02.20]       Actual:   1&#xD;
+[xUnit.net 00:00:02.20]       Stack Trace:&#xD;
+[xUnit.net 00:00:02.20]         C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\Config\ComplexityConfigTests.cs(45,0): at Trulic.Compiler.Tests.Config.ComplexityConfigTests.RuntimeAndEditorAgree(String section, Boolean valid)&#xD;
+[xUnit.net 00:00:02.20]            at InvokeStub_ComplexityConfigTests.RuntimeAndEditorAgree(Object, Span`1)&#xD;
+[xUnit.net 00:00:02.20]            at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:02.20]       Assert.Equal() Failure: Values differ&#xD;
+[xUnit.net 00:00:02.20]       Expected: Tuple ("TRULIC4001", Error)&#xD;
+[xUnit.net 00:00:02.20]       Actual:   Tuple ("TRULIC4002", Warning)&#xD;
+[xUnit.net 00:00:02.20]       Stack Trace:&#xD;
+[xUnit.net 00:00:02.20]         C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\Config\ComplexityConfigTests.cs(47,0): at Trulic.Compiler.Tests.Config.ComplexityConfigTests.RuntimeAndEditorAgree(String section, Boolean valid)&#xD;
+[xUnit.net 00:00:02.20]            at InvokeStub_ComplexityConfigTests.RuntimeAndEditorAgree(Object, Span`1)&#xD;
+[xUnit.net 00:00:02.20]            at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:02.20]       Assert.Equal() Failure: Values differ&#xD;
+[xUnit.net 00:00:02.20]       Expected: Tuple ("TRULIC4001", Error)&#xD;
+[xUnit.net 00:00:02.20]       Actual:   Tuple ("TRULIC4002", Warning)&#xD;
+[xUnit.net 00:00:02.20]       Stack Trace:&#xD;
+[xUnit.net 00:00:02.20]         C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\Config\ComplexityConfigTests.cs(47,0): at Trulic.Compiler.Tests.Config.ComplexityConfigTests.RuntimeAndEditorAgree(String section, Boolean valid)&#xD;
+[xUnit.net 00:00:02.20]            at InvokeStub_ComplexityConfigTests.RuntimeAndEditorAgree(Object, Span`1)&#xD;
+[xUnit.net 00:00:02.20]            at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:02.20]       Assert.Equal() Failure: Values differ&#xD;
+[xUnit.net 00:00:02.20]       Expected: Tuple ("TRULIC4001", Error)&#xD;
+[xUnit.net 00:00:02.20]       Actual:   Tuple ("TRULIC4002", Warning)&#xD;
+[xUnit.net 00:00:02.20]       Stack Trace:&#xD;
+[xUnit.net 00:00:02.20]         C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\Config\ComplexityConfigTests.cs(47,0): at Trulic.Compiler.Tests.Config.ComplexityConfigTests.RuntimeAndEditorAgree(String section, Boolean valid)&#xD;
+[xUnit.net 00:00:02.20]            at InvokeStub_ComplexityConfigTests.RuntimeAndEditorAgree(Object, Span`1)&#xD;
+[xUnit.net 00:00:02.20]            at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:02.20]       Assert.Empty() Failure: Collection was not empty&#xD;
+[xUnit.net 00:00:02.20]       Collection: [Warning TRULIC4002 (0,0): Unknown field 'complexity' in 'trulic.json'. This field is ignored., Warning TRULIC4005 (0,0): Unknown diagnostic code 'TRULIC3023' in 'trulic.json'. This override is ignored.]&#xD;
+[xUnit.net 00:00:02.20]       Stack Trace:&#xD;
+[xUnit.net 00:00:02.20]         C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\Config\ComplexityConfigTests.cs(63,0): at Trulic.Compiler.Tests.Config.ComplexityConfigTests.CeilingUsesOrdinarySeverityMapping(String severity, String expected, Int32 count)&#xD;
+[xUnit.net 00:00:02.20]            at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
+[xUnit.net 00:00:02.20]            at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)&#xD;
+[xUnit.net 00:00:02.20]       Assert.Empty() Failure: Collection was not empty&#xD;
+[xUnit.net 00:00:02.20]       Collection: [Warning TRULIC4002 (0,0): Unknown field 'complexity' in 'trulic.json'. This field is ignored., Warning TRULIC4005 (0,0): Unknown diagnostic code 'TRULIC3023' in 'trulic.json'. This override is ignored.]&#xD;
+[xUnit.net 00:00:02.20]       Stack Trace:&#xD;
+[xUnit.net 00:00:02.20]         C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\Config\ComplexityConfigTests.cs(63,0): at Trulic.Compiler.Tests.Config.ComplexityConfigTests.CeilingUsesOrdinarySeverityMapping(String severity, String expected, Int32 count)&#xD;
+[xUnit.net 00:00:02.20]            at InvokeStub_ComplexityConfigTests.CeilingUsesOrdinarySeverityMapping(Object, Span`1)&#xD;
+[xUnit.net 00:00:02.20]            at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:02.20]       Assert.Empty() Failure: Collection was not empty&#xD;
+[xUnit.net 00:00:02.20]       Collection: [Warning TRULIC4002 (0,0): Unknown field 'complexity' in 'trulic.json'. This field is ignored.]&#xD;
+[xUnit.net 00:00:02.20]       Stack Trace:&#xD;
+[xUnit.net 00:00:02.20]         C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\Config\ComplexityConfigTests.cs(63,0): at Trulic.Compiler.Tests.Config.ComplexityConfigTests.CeilingUsesOrdinarySeverityMapping(String severity, String expected, Int32 count)&#xD;
+[xUnit.net 00:00:02.20]            at InvokeStub_ComplexityConfigTests.CeilingUsesOrdinarySeverityMapping(Object, Span`1)&#xD;
+[xUnit.net 00:00:02.20]            at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:02.20]       Assert.Empty() Failure: Collection was not empty&#xD;
+[xUnit.net 00:00:02.20]       Collection: [Warning TRULIC4002 (0,0): Unknown field 'complexity' in 'trulic.json'. This field is ignored., Warning TRULIC4005 (0,0): Unknown diagnostic code 'TRULIC3023' in 'trulic.json'. This override is ignored.]&#xD;
+[xUnit.net 00:00:02.20]       Stack Trace:&#xD;
+[xUnit.net 00:00:02.20]         C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\Config\ComplexityConfigTests.cs(63,0): at Trulic.Compiler.Tests.Config.ComplexityConfigTests.CeilingUsesOrdinarySeverityMapping(String severity, String expected, Int32 count)&#xD;
+[xUnit.net 00:00:02.20]            at InvokeStub_ComplexityConfigTests.CeilingUsesOrdinarySeverityMapping(Object, Span`1)&#xD;
+[xUnit.net 00:00:02.20]            at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:02.20]       Assert.Empty() Failure: Collection was not empty&#xD;
+[xUnit.net 00:00:02.20]       Collection: [Warning TRULIC4002 (0,0): Unknown field 'complexity' in 'trulic.json'. This field is ignored., Warning TRULIC4005 (0,0): Unknown diagnostic code 'TRULIC3023' in 'trulic.json'. This override is ignored.]&#xD;
+[xUnit.net 00:00:02.20]       Stack Trace:&#xD;
+[xUnit.net 00:00:02.20]         C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\Config\ComplexityConfigTests.cs(63,0): at Trulic.Compiler.Tests.Config.ComplexityConfigTests.CeilingUsesOrdinarySeverityMapping(String severity, String expected, Int32 count)&#xD;
+[xUnit.net 00:00:02.20]            at InvokeStub_ComplexityConfigTests.CeilingUsesOrdinarySeverityMapping(Object, Span`1)&#xD;
+[xUnit.net 00:00:02.20]            at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:02.20]       Assert.Empty() Failure: Collection was not empty&#xD;
+[xUnit.net 00:00:02.20]       Collection: [Warning TRULIC4002 (0,0): Unknown field 'complexity' in 'trulic.json'. This field is ignored.]&#xD;
+[xUnit.net 00:00:02.20]       Stack Trace:&#xD;
+[xUnit.net 00:00:02.20]         C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\Config\ComplexityConfigTests.cs(22,0): at Trulic.Compiler.Tests.Config.ComplexityConfigTests.ThresholdIsStrictAndOptional(String json, Int32 count)&#xD;
+[xUnit.net 00:00:02.20]            at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
+[xUnit.net 00:00:02.20]            at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)&#xD;
+[xUnit.net 00:00:02.20]       Assert.Empty() Failure: Collection was not empty&#xD;
+[xUnit.net 00:00:02.20]       Collection: [Warning TRULIC4002 (0,0): Unknown field 'complexity' in 'trulic.json'. This field is ignored.]&#xD;
+[xUnit.net 00:00:02.20]       Stack Trace:&#xD;
+[xUnit.net 00:00:02.20]         C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\Config\ComplexityConfigTests.cs(22,0): at Trulic.Compiler.Tests.Config.ComplexityConfigTests.ThresholdIsStrictAndOptional(String json, Int32 count)&#xD;
+[xUnit.net 00:00:02.20]            at InvokeStub_ComplexityConfigTests.ThresholdIsStrictAndOptional(Object, Span`1)&#xD;
+[xUnit.net 00:00:02.20]            at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:02.20]       Assert.Empty() Failure: Collection was not empty&#xD;
+[xUnit.net 00:00:02.20]       Collection: [Warning TRULIC4002 (0,0): Unknown field 'complexity' in 'trulic.json'. This field is ignored.]&#xD;
+[xUnit.net 00:00:02.20]       Stack Trace:&#xD;
+[xUnit.net 00:00:02.20]         C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\Config\ComplexityConfigTests.cs(22,0): at Trulic.Compiler.Tests.Config.ComplexityConfigTests.ThresholdIsStrictAndOptional(String json, Int32 count)&#xD;
+[xUnit.net 00:00:02.20]            at InvokeStub_ComplexityConfigTests.ThresholdIsStrictAndOptional(Object, Span`1)&#xD;
+[xUnit.net 00:00:02.20]            at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:02.20]       Trulic.Compiler.Syntax.ParseException : expected a name after `.`, found `Ceiling`&#xD;
+[xUnit.net 00:00:02.20]       Stack Trace:&#xD;
+[xUnit.net 00:00:02.20]         C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler\Syntax\TrulicParser.cs(24,0): at Trulic.Compiler.Syntax.TrulicParser.Parse(String source)&#xD;
+[xUnit.net 00:00:02.20]         C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\Config\ComplexityConfigTests.cs(23,0): at Trulic.Compiler.Tests.Config.ComplexityConfigTests.ThresholdIsStrictAndOptional(String json, Int32 count)&#xD;
+[xUnit.net 00:00:02.20]            at InvokeStub_ComplexityConfigTests.ThresholdIsStrictAndOptional(Object, Span`1)&#xD;
+[xUnit.net 00:00:02.20]            at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:02.20]       Assert.Empty() Failure: Collection was not empty&#xD;
+[xUnit.net 00:00:02.20]       Collection: [Warning TRULIC4002 (0,0): Unknown field 'complexity' in 'trulic.json'. This field is ignored.]&#xD;
+[xUnit.net 00:00:02.20]       Stack Trace:&#xD;
+[xUnit.net 00:00:02.20]         C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Compiler.Tests\Config\ComplexityConfigTests.cs(22,0): at Trulic.Compiler.Tests.Config.ComplexityConfigTests.ThresholdIsStrictAndOptional(String json, Int32 count)&#xD;
+[xUnit.net 00:00:02.20]            at InvokeStub_ComplexityConfigTests.ThresholdIsStrictAndOptional(Object, Span`1)&#xD;
+[xUnit.net 00:00:02.20]            at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:02.20]   Finished:    Trulic.Compiler.Tests&#xD;
+</StdOut>
+    </Output>
+    <RunInfos>
+      <RunInfo computerName="XPSAW" outcome="Error" timestamp="2026-11-05T01:01:49.3287043+01:00">
+        <Text>[xUnit.net 00:00:02.18]     Trulic.Compiler.Tests.Config.ComplexityConfigTests.RuntimeAndEditorAgree(section: "{\"max\":1.5}", valid: False) [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="XPSAW" outcome="Error" timestamp="2026-11-05T01:01:49.3379505+01:00">
+        <Text>[xUnit.net 00:00:02.19]     Trulic.Compiler.Tests.Analysis.CyclomaticComplexityTests.CC_ChecksIncludeLeavesAndNestedDecisions [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="XPSAW" outcome="Error" timestamp="2026-11-05T01:01:49.3392761+01:00">
+        <Text>[xUnit.net 00:00:02.19]     Trulic.Compiler.Tests.Config.ComplexityConfigTests.RuntimeAndEditorAgree(section: "null", valid: False) [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="XPSAW" outcome="Error" timestamp="2026-11-05T01:01:49.3398145+01:00">
+        <Text>[xUnit.net 00:00:02.19]     Trulic.Compiler.Tests.Config.ComplexityConfigTests.RuntimeAndEditorAgree(section: "{\"max\":null}", valid: False) [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="XPSAW" outcome="Error" timestamp="2026-11-05T01:01:49.3403511+01:00">
+        <Text>[xUnit.net 00:00:02.19]     Trulic.Compiler.Tests.Config.ComplexityConfigTests.RuntimeAndEditorAgree(section: "{\"max\":\"6\"}", valid: False) [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="XPSAW" outcome="Error" timestamp="2026-11-05T01:01:49.3408592+01:00">
+        <Text>[xUnit.net 00:00:02.19]     Trulic.Compiler.Tests.Config.ComplexityConfigTests.RuntimeAndEditorAgree(section: "{}", valid: True) [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="XPSAW" outcome="Error" timestamp="2026-11-05T01:01:49.3413820+01:00">
+        <Text>[xUnit.net 00:00:02.19]     Trulic.Compiler.Tests.Config.ComplexityConfigTests.RuntimeAndEditorAgree(section: "{\"max\":2147483647}", valid: True) [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="XPSAW" outcome="Error" timestamp="2026-11-05T01:01:49.3417865+01:00">
+        <Text>[xUnit.net 00:00:02.19]     Trulic.Compiler.Tests.Config.ComplexityConfigTests.RuntimeAndEditorAgree(section: "{\"max\":2147483648}", valid: False) [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="XPSAW" outcome="Error" timestamp="2026-11-05T01:01:49.3422533+01:00">
+        <Text>[xUnit.net 00:00:02.19]     Trulic.Compiler.Tests.Config.ComplexityConfigTests.RuntimeAndEditorAgree(section: "1", valid: False) [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="XPSAW" outcome="Error" timestamp="2026-11-05T01:01:49.3778035+01:00">
+        <Text>[xUnit.net 00:00:02.20]     Trulic.Compiler.Tests.Config.ComplexityConfigTests.RuntimeAndEditorAgree(section: "{\"max\":0}", valid: False) [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="XPSAW" outcome="Error" timestamp="2026-11-05T01:01:49.3779383+01:00">
+        <Text>[xUnit.net 00:00:02.20]     Trulic.Compiler.Tests.Config.ComplexityConfigTests.RuntimeAndEditorAgree(section: "{\"max\":1}", valid: True) [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="XPSAW" outcome="Error" timestamp="2026-11-05T01:01:49.3780158+01:00">
+        <Text>[xUnit.net 00:00:02.20]     Trulic.Compiler.Tests.Config.ComplexityConfigTests.RuntimeAndEditorAgree(section: "{\"max\":true}", valid: False) [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="XPSAW" outcome="Error" timestamp="2026-11-05T01:01:49.3780942+01:00">
+        <Text>[xUnit.net 00:00:02.20]     Trulic.Compiler.Tests.Config.ComplexityConfigTests.RuntimeAndEditorAgree(section: "[]", valid: False) [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="XPSAW" outcome="Error" timestamp="2026-11-05T01:01:49.3781704+01:00">
+        <Text>[xUnit.net 00:00:02.20]     Trulic.Compiler.Tests.Config.ComplexityConfigTests.RuntimeAndEditorAgree(section: "{\"max\":-1}", valid: False) [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="XPSAW" outcome="Error" timestamp="2026-11-05T01:01:49.3782607+01:00">
+        <Text>[xUnit.net 00:00:02.20]     Trulic.Compiler.Tests.Config.ComplexityConfigTests.CeilingUsesOrdinarySeverityMapping(severity: "info", expected: "Info", count: 1) [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="XPSAW" outcome="Error" timestamp="2026-11-05T01:01:49.3783309+01:00">
+        <Text>[xUnit.net 00:00:02.20]     Trulic.Compiler.Tests.Config.ComplexityConfigTests.CeilingUsesOrdinarySeverityMapping(severity: "warning", expected: "Warning", count: 1) [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="XPSAW" outcome="Error" timestamp="2026-11-05T01:01:49.3784214+01:00">
+        <Text>[xUnit.net 00:00:02.20]     Trulic.Compiler.Tests.Config.ComplexityConfigTests.CeilingUsesOrdinarySeverityMapping(severity: null, expected: "Warning", count: 1) [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="XPSAW" outcome="Error" timestamp="2026-11-05T01:01:49.3784975+01:00">
+        <Text>[xUnit.net 00:00:02.20]     Trulic.Compiler.Tests.Config.ComplexityConfigTests.CeilingUsesOrdinarySeverityMapping(severity: "none", expected: "", count: 0) [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="XPSAW" outcome="Error" timestamp="2026-11-05T01:01:49.3813670+01:00">
+        <Text>[xUnit.net 00:00:02.20]     Trulic.Compiler.Tests.Config.ComplexityConfigTests.CeilingUsesOrdinarySeverityMapping(severity: "error", expected: "Error", count: 1) [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="XPSAW" outcome="Error" timestamp="2026-11-05T01:01:49.3814440+01:00">
+        <Text>[xUnit.net 00:00:02.20]     Trulic.Compiler.Tests.Config.ComplexityConfigTests.ThresholdIsStrictAndOptional(json: "{\"complexity\":{\"max\":5}}", count: 1) [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="XPSAW" outcome="Error" timestamp="2026-11-05T01:01:49.3815125+01:00">
+        <Text>[xUnit.net 00:00:02.20]     Trulic.Compiler.Tests.Config.ComplexityConfigTests.ThresholdIsStrictAndOptional(json: "{\"complexity\":{}}", count: 0) [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="XPSAW" outcome="Error" timestamp="2026-11-05T01:01:49.3815889+01:00">
+        <Text>[xUnit.net 00:00:02.20]     Trulic.Compiler.Tests.Config.ComplexityConfigTests.ThresholdIsStrictAndOptional(json: "{\"complexity\":{\"max\":7}}", count: 0) [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="XPSAW" outcome="Error" timestamp="2026-11-05T01:01:49.3816573+01:00">
+        <Text>[xUnit.net 00:00:02.20]     Trulic.Compiler.Tests.Config.ComplexityConfigTests.ThresholdIsStrictAndOptional(json: "{}", count: 0) [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="XPSAW" outcome="Error" timestamp="2026-11-05T01:01:49.3817316+01:00">
+        <Text>[xUnit.net 00:00:02.20]     Trulic.Compiler.Tests.Config.ComplexityConfigTests.ThresholdIsStrictAndOptional(json: "{\"complexity\":{\"max\":6}}", count: 0) [FAIL]</Text>
+      </RunInfo>
+    </RunInfos>
+  </ResultSummary>
+</TestRun>

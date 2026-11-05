@@ -204,6 +204,7 @@ TRULIC3019	ExternMissingJustification
 TRULIC3020	UnprovenLanding
 TRULIC3021	LandingSoundnessAlarm
 TRULIC3022	UnreachableOutcome
+TRULIC3023	ComplexityCeilingExceeded
 TRULIC4001	ConfigJsonParseError
 TRULIC4002	ConfigUnknownField
 TRULIC4003	ConfigTrackerMissingIdPlaceholder

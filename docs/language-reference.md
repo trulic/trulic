@@ -7399,7 +7399,7 @@ and one row of a twelve-arm match leaves eleven arms owed
 
 Each command is an outcome owner. Each fact group is one owner shared by its `Apply` and `Replay` routes. Every selected arrow and `otherwise` is an outcome; guards and checks retain a false/true pair for each short-circuit leaf. An outcome with logic needs evidence under TRULIC3005, even when another arrow enters the same state. Plain arrows count in the report but owe no evidence: they have no guard, update, payload or check. Missing evidence remains visible. A proven claim credits only outcomes satisfiable under its `where` domain. Dead-outcome analysis ranges over executable entry routes, including rejected calls, rather than a successful claim's restricted domain (`TransitionOutcomeReachabilityTests.Checks_AskTheirExecutionDomain_WithoutAssumingTheirCondition`).
 
-A check owner has CC 1 plus one per evaluated leaf of its check conjunction chain. For a command or fact group, CC is 1 plus each arrow beyond the first in each source chain, each `when`, and each `&&` or `||` in that guard. The `outcomeOwners` array in `docs.json` records the target, kind and CC for every executable owner. Evidence rendering belongs to #1280; the configured ceiling belongs to #1282.
+A check owner counts its check conditions and rejection expressions under §6.6.2. A command or fact group counts arrow alternatives, guards, checks and evaluated target/update expressions. Inherited arrows contribute only the decorating owner's clauses. The `outcomeOwners` array in `docs.json` records each executable owner's target, kind and CC.
 
 The report covers function bodies, function, alias, shape and entity checks, commands and fact groups.
 Outcome owner keys preserve the language's two declaration namespaces:
@@ -7466,6 +7466,13 @@ CC = 1
 - Each decision outcome the runtime records is one CC counts, so CC and the
   recorded sites agree: `1 + sites − tables`, where a table counts one site
   per row (`BranchSitesTests.Site_Count_Aligns_With_CyclomaticComplexity`).
+
+**Configured ceiling.** `trulic.json` accepts `"complexity": { "max": 6 }`.
+`max` is an optional positive Int32. An absent section or `max` sets no ceiling.
+TRULIC3023 warns once per executable owner whose CC exceeds `max`.
+The ordinary `diagnostics` overrides accept `warning`, `error`, `info` and `none`.
+The ceiling has no owner-local syntax or exemption. It changes no coverage obligation.
+`ComplexityConfigTests` pins the threshold and configuration contract.
 
 CC sets no number of rows. It was once the obligation, as
 `1 + floor((CC − 1) / 4)` happy paths, which a function could meet with rows

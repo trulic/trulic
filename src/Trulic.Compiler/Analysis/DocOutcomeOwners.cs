@@ -1,9 +1,8 @@
-using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 
-namespace Trulic.Compiler.CodeGen;
+namespace Trulic.Compiler.Analysis;
 
-public sealed record DocOutcomeOwner(string Target, string Declaration, string Kind, int Cc);
+public sealed record DocOutcomeOwner(string Target, string Declaration, string Kind, int Cc, SourceLocation Location);
 
 public static class DocOutcomeOwners
 {
@@ -13,10 +12,9 @@ public static class DocOutcomeOwners
         {
             var target = CheckOwners.Target(module, function);
             yield return new(target, CheckOwners.DeclarationTarget(target), function.IsCheckOwnerProjection ? "check" : "function",
-                function.IsCheckOwnerProjection ? 1 + function.Checks.Sum(check => ExpressionEmitter.GuardLeaves(check.Condition).Count)
-                    : CyclomaticComplexity.Of(function));
+                CyclomaticComplexity.Of(function), function.Location);
         }
         foreach (var owner in TransitionOwners.Of(module))
-            yield return new(owner.Target, owner.Host, owner.Command is null ? "facts" : "transition", owner.CyclomaticComplexity);
+            yield return new(owner.Target, owner.Host, owner.Command is null ? "facts" : "transition", owner.CyclomaticComplexity, owner.Command?.Location ?? owner.Facts!.Location);
     }
 }

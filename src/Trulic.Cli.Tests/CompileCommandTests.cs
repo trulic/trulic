@@ -20,6 +20,31 @@ namespace Trulic.Cli.Tests;
 [Collection("CliConsole")]
 public sealed class CompileCommandTests
 {
+    [Theory]
+    [InlineData(null, 0)]
+    [InlineData("warning", 0)]
+    [InlineData("error", 1)]
+    [InlineData("info", 0)]
+    [InlineData("none", 0)]
+    public void ComplexityCeiling_UsesConfiguredBuildSeverity(string? severity, int expectedExit)
+    {
+        const string source = """
+            module Test.Metrics
+            pure Pick(b: Boolean): Integer
+              verify "both" { (true) == 1
+                (false) == 0 }
+            { return if (b) { 1 } else { 0 }; }
+            """;
+        InTempWorkspace(source, dir =>
+        {
+            var config = "{\"complexity\":{\"max\":1}" + (severity is null ? "" : ",\"diagnostics\":{\"TRULIC3023\":\"" + severity + "\"}") + "}";
+            File.WriteAllText(Path.Combine(dir, "trulic.json"), config);
+            var (exit, output) = RunVerify(dir);
+            Assert.Equal(expectedExit, exit);
+            Assert.Equal(severity == "none" ? 0 : 1, output.Split("TRULIC3023", StringSplitOptions.None).Length - 1);
+        });
+    }
+
     // A passing verify row: Double(3) == 6.
     private const string PassingModule = """
         module Test.Verify.Pass
@@ -390,14 +415,14 @@ public sealed class CompileCommandTests
             Assert.Contains("Coverage report written", output);
             var expected = """
                 <?xml version="1.0" encoding="utf-8"?>
-                <coverage line-rate="1" branch-rate="1" lines-covered="1" lines-valid="1" branches-covered="0" branches-valid="0" complexity="0" version="trulic" timestamp="0">
+                <coverage line-rate="1" branch-rate="1" lines-covered="1" lines-valid="1" branches-covered="0" branches-valid="0" complexity="1" version="trulic" timestamp="0">
                   <sources>
                     <source>SOURCES_ROOT</source>
                   </sources>
                   <packages>
-                    <package name="Test.Verify.Pass" line-rate="1" branch-rate="1" complexity="0">
+                    <package name="Test.Verify.Pass" line-rate="1" branch-rate="1" complexity="1">
                       <classes>
-                        <class name="Test.Verify.Pass.Double" filename="Module.trulic" line-rate="1" branch-rate="1" complexity="0">
+                        <class name="Test.Verify.Pass.Double" filename="Module.trulic" line-rate="1" branch-rate="1" complexity="1">
                           <methods />
                           <lines>
                             <line number="8" hits="1" branch="false" />
@@ -444,14 +469,14 @@ public sealed class CompileCommandTests
             Assert.Equal(0, exit);
             var expected = """
                 <?xml version="1.0" encoding="utf-8"?>
-                <coverage line-rate="1" branch-rate="1" lines-covered="3" lines-valid="3" branches-covered="2" branches-valid="2" complexity="0" version="trulic" timestamp="0">
+                <coverage line-rate="1" branch-rate="1" lines-covered="3" lines-valid="3" branches-covered="2" branches-valid="2" complexity="2" version="trulic" timestamp="0">
                   <sources>
                     <source>SOURCES_ROOT</source>
                   </sources>
                   <packages>
-                    <package name="Test.Verify.Abs" line-rate="1" branch-rate="1" complexity="0">
+                    <package name="Test.Verify.Abs" line-rate="1" branch-rate="1" complexity="2">
                       <classes>
-                        <class name="Test.Verify.Abs.Abs" filename="Module.trulic" line-rate="1" branch-rate="1" complexity="0">
+                        <class name="Test.Verify.Abs.Abs" filename="Module.trulic" line-rate="1" branch-rate="1" complexity="2">
                           <methods />
                           <lines>
                             <line number="11" hits="2" branch="true" condition-coverage="100% (2/2)" />
@@ -517,14 +542,14 @@ public sealed class CompileCommandTests
             Assert.Contains($"WRN TRULIC3022 Module.trulic(14,12): {DeadElseMessage}", Unwrapped(output), StringComparison.Ordinal);
             var expected = """
                 <?xml version="1.0" encoding="utf-8"?>
-                <coverage line-rate="1" branch-rate="1" lines-covered="4" lines-valid="4" branches-covered="3" branches-valid="3" complexity="0" version="trulic" timestamp="0">
+                <coverage line-rate="1" branch-rate="1" lines-covered="4" lines-valid="4" branches-covered="3" branches-valid="3" complexity="3" version="trulic" timestamp="0">
                   <sources>
                     <source>SOURCES_ROOT</source>
                   </sources>
                   <packages>
-                    <package name="Test.Verify.Dead" line-rate="1" branch-rate="1" complexity="0">
+                    <package name="Test.Verify.Dead" line-rate="1" branch-rate="1" complexity="3">
                       <classes>
-                        <class name="Test.Verify.Dead.Sign" filename="Module.trulic" line-rate="1" branch-rate="1" complexity="0">
+                        <class name="Test.Verify.Dead.Sign" filename="Module.trulic" line-rate="1" branch-rate="1" complexity="3">
                           <methods />
                           <lines>
                             <line number="9" hits="2" branch="true" condition-coverage="100% (2/2)" />
@@ -814,14 +839,14 @@ public sealed class CompileCommandTests
             Assert.Equal(0, exit);
             var expected = """
                 <?xml version="1.0" encoding="utf-8"?>
-                <coverage line-rate="0.6667" branch-rate="0.5" lines-covered="2" lines-valid="3" branches-covered="1" branches-valid="2" complexity="0" version="trulic" timestamp="0">
+                <coverage line-rate="0.6667" branch-rate="0.5" lines-covered="2" lines-valid="3" branches-covered="1" branches-valid="2" complexity="2" version="trulic" timestamp="0">
                   <sources>
                     <source>SOURCES_ROOT</source>
                   </sources>
                   <packages>
-                    <package name="Test.Verify.ClaimOnly" line-rate="0.6667" branch-rate="0.5" complexity="0">
+                    <package name="Test.Verify.ClaimOnly" line-rate="0.6667" branch-rate="0.5" complexity="2">
                       <classes>
-                        <class name="Test.Verify.ClaimOnly.Abs" filename="Module.trulic" line-rate="0.6667" branch-rate="0.5" complexity="0">
+                        <class name="Test.Verify.ClaimOnly.Abs" filename="Module.trulic" line-rate="0.6667" branch-rate="0.5" complexity="2">
                           <methods />
                           <lines>
                             <line number="8" hits="1" branch="true" condition-coverage="50% (1/2)" proven="true" />

@@ -149,7 +149,7 @@ Every live outcome of a reported owner owes a verified row, a proven claim or a 
 _Avoid_: trace distinctness, distinct traces (the retired count).
 
 **Cyclomatic complexity** (CC):
-A source measure of paths that sets no number of rows. [§6.6.2](docs/language-reference.md#662-cyclomatic-complexity-cc) defines the function measure; [outcome owners](docs/language-reference.md#outcome-owners-and-entry-domains) defines the other owners.
+A source measure of paths that sets no number of rows, with an optional project ceiling. [§6.6.2](docs/language-reference.md#662-cyclomatic-complexity-cc) defines the function measure; [outcome owners](docs/language-reference.md#outcome-owners-and-entry-domains) defines the other owners.
 _Avoid_: TCC (the retired name).
 
 **Forall claim**:

@@ -1,0 +1,19 @@
+module Trulic.Compiler.Analysis.ComplexityPolicy
+
+rationale {
+  A configured maximum is a source style ceiling for each executable owner.
+  Coverage obligations do not depend on this decision.
+}
+
+pure Exceeds(cc: Integer, maximum: Integer): Boolean
+  verify "Strict ceiling" {
+    (5, 6) == false
+    (6, 6) == false
+    (7, 6) == true
+    (1, 1) == false
+    (2, 1) == true
+    (2147483647, 2147483647) == false
+  }
+{
+  return cc > maximum;
+}

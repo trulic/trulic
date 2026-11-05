@@ -1,0 +1,61 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TestRun id="02f38444-0f3f-4346-9eb2-9ccf993ca931" name="ander@XPSAW 2026-11-05 01:14:05" runUser="XPSAW\ander" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Times creation="2026-11-05T01:14:05.3265443+01:00" queuing="2026-11-05T01:14:05.3265444+01:00" start="2026-11-05T01:14:01.5556046+01:00" finish="2026-11-05T01:14:05.3305739+01:00" />
+  <TestSettings name="default" id="aaebb4b9-50ef-4d09-8b9e-1ef06c59943a">
+    <Deployment runDeploymentRoot="ander_XPSAW_2026-11-05_01_14_05" />
+  </TestSettings>
+  <Results>
+    <UnitTestResult executionId="9dd028fe-2f71-49c1-b02c-034350380962" testId="3a9252ec-9043-7cb8-f34e-8bba4200d49e" testName="Trulic.Verification.Tests.Coverage.TrulicCoverageTests.CoberturaReport_PinsTheWholeDocument" computerName="XPSAW" duration="00:00:01.8819605" startTime="2026-11-05T01:14:05.2276510+01:00" endTime="2026-11-05T01:14:05.2277007+01:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="9dd028fe-2f71-49c1-b02c-034350380962">
+      <Output>
+        <ErrorInfo>
+          <Message>Assert.Equal() Failure: Strings differ&#xD;
+                                  ↓ (pos 172)&#xD;
+Expected: ···"lid="3" complexity="3" version="trulic" t"···&#xD;
+Actual:   ···"lid="3" complexity="0" version="trulic" t"···&#xD;
+                                  ↑ (pos 172)</Message>
+          <StackTrace>   at Trulic.Verification.Tests.Coverage.TrulicCoverageTests.CoberturaReport_PinsTheWholeDocument() in C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Verification.Tests\Coverage\TrulicCoverageTests.cs:line 1054&#xD;
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+  </Results>
+  <TestDefinitions>
+    <UnitTest name="Trulic.Verification.Tests.Coverage.TrulicCoverageTests.CoberturaReport_PinsTheWholeDocument" storage="c:\users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\trulic.verification.tests\bin\release\net10.0\trulic.verification.tests.dll" id="3a9252ec-9043-7cb8-f34e-8bba4200d49e">
+      <Execution id="9dd028fe-2f71-49c1-b02c-034350380962" />
+      <TestMethod codeBase="C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Verification.Tests\bin\Release\net10.0\Trulic.Verification.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner2/netcoreapp" className="Trulic.Verification.Tests.Coverage.TrulicCoverageTests" name="CoberturaReport_PinsTheWholeDocument" />
+    </UnitTest>
+  </TestDefinitions>
+  <TestEntries>
+    <TestEntry testId="3a9252ec-9043-7cb8-f34e-8bba4200d49e" executionId="9dd028fe-2f71-49c1-b02c-034350380962" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+  </TestEntries>
+  <TestLists>
+    <TestList name="Results Not in a List" id="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestList name="All Loaded Results" id="19431567-8539-422a-85d7-44ee4e166bda" />
+  </TestLists>
+  <ResultSummary outcome="Failed">
+    <Counters total="1" executed="1" passed="0" failed="1" error="0" timeout="0" aborted="0" inconclusive="0" passedButRunAborted="0" notRunnable="0" notExecuted="0" disconnected="0" warning="0" completed="0" inProgress="0" pending="0" />
+    <Output>
+      <StdOut>[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v2.8.2+699d445a1a (64-bit .NET 10.0.14)&#xD;
+[xUnit.net 00:00:00.79]   Discovering: Trulic.Verification.Tests&#xD;
+[xUnit.net 00:00:01.05]   Discovered:  Trulic.Verification.Tests&#xD;
+[xUnit.net 00:00:01.06]   Starting:    Trulic.Verification.Tests&#xD;
+[xUnit.net 00:00:02.97]       Assert.Equal() Failure: Strings differ&#xD;
+[xUnit.net 00:00:02.97]                                         ↓ (pos 172)&#xD;
+[xUnit.net 00:00:02.97]       Expected: ···"lid="3" complexity="3" version="trulic" t"···&#xD;
+[xUnit.net 00:00:02.97]       Actual:   ···"lid="3" complexity="0" version="trulic" t"···&#xD;
+[xUnit.net 00:00:02.97]                                         ↑ (pos 172)&#xD;
+[xUnit.net 00:00:02.97]       Stack Trace:&#xD;
+[xUnit.net 00:00:02.97]         C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c\src\Trulic.Verification.Tests\Coverage\TrulicCoverageTests.cs(1054,0): at Trulic.Verification.Tests.Coverage.TrulicCoverageTests.CoberturaReport_PinsTheWholeDocument()&#xD;
+[xUnit.net 00:00:02.97]            at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
+[xUnit.net 00:00:02.97]            at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)&#xD;
+[xUnit.net 00:00:02.98]   Finished:    Trulic.Verification.Tests&#xD;
+</StdOut>
+    </Output>
+    <RunInfos>
+      <RunInfo computerName="XPSAW" outcome="Error" timestamp="2026-11-05T01:14:05.2256096+01:00">
+        <Text>[xUnit.net 00:00:02.97]     Trulic.Verification.Tests.Coverage.TrulicCoverageTests.CoberturaReport_PinsTheWholeDocument [FAIL]</Text>
+      </RunInfo>
+    </RunInfos>
+  </ResultSummary>
+</TestRun>

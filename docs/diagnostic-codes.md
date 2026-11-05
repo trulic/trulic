@@ -226,6 +226,7 @@
 | TRULIC3020 | UnprovenLanding |
 | TRULIC3021 | LandingSoundnessAlarm |
 | TRULIC3022 | UnreachableOutcome |
+| TRULIC3023 | ComplexityCeilingExceeded |
 
 ## 4xxx — Configuration (trulic.json)
 

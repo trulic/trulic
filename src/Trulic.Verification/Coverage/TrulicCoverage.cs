@@ -188,6 +188,9 @@ public sealed record EvidenceMix(int ByExample, int ByProofOnly, int SampledOnly
 public sealed record FunctionCoverage(
     string Target, string ModuleName, string SourceFile, IReadOnlyList<LineCoverage> Lines)
 {
+    /// <summary>Source CC, absent only when source-owner metadata is unavailable.</summary>
+    public int? CyclomaticComplexity { get; init; }
+
     /// <summary>Every decision outcome of the body, with its evidence.</summary>
     public IEnumerable<OutcomeCoverage> Outcomes => Lines.SelectMany(l => l.Outcomes);
 
@@ -479,6 +482,7 @@ public static class TrulicCoverage
         {
             var module = modules[i];
             var path = modulePaths[i];
+            var complexities = DocOutcomeOwners.Of(module).ToDictionary(owner => owner.Target, owner => owner.Cc, StringComparer.Ordinal);
             foreach (var fn in CheckOwners.Functions(module))
             {
                 if (fn.Body is null) continue; // extern: no Trulic body to cover
@@ -500,6 +504,7 @@ public static class TrulicCoverage
                     target, module.Name, path,
                     CollectLines(fn, decisions, runs, evidence))
                 {
+                    CyclomaticComplexity = complexities[target],
                     RowsThatRanBody = runs.Count(r => r.Calls.Any(call => call.BodyEntered)),
                     Runs = [.. runs.Select(r => (r.Row, (IReadOnlyList<(CallRecord, IReadOnlySet<OutcomeKey>)>)
                         [.. r.Calls.Zip(r.CallRuns, (call, ran) => (call, ran.Outcomes))]))],
@@ -577,6 +582,7 @@ public static class TrulicCoverage
                 }
                 coverage.Add(new FunctionCoverage(owner.Target, module.Name, path, lines.ToLines())
                 {
+                    CyclomaticComplexity = complexities[owner.Target],
                     RowsThatRanBody = ownerRows.Count(r => r.Calls.Any(call => call.BodyEntered)),
                     Runs = ownerRows.Select(row => (row.Row, row.CallRuns)).ToArray(),
                 });

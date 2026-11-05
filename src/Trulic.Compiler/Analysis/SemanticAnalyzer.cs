@@ -851,6 +851,11 @@ public sealed class SemanticAnalyzer
         // analysis: the emitter, the docs, the diagram and the editor
         // (#744 with #1241, D8).
         var annotated = TransitionTargets.Annotate(modules, rewrittenModules, analyses);
+        if (config?.Complexity?.Max is { } maximum)
+            foreach (var module in annotated)
+                if (!moduleDiagnostics.Any(d => d.ModuleName == module.Name && d.Diagnostic.Severity == DiagnosticSeverity.Error
+                    && string.CompareOrdinal(d.Diagnostic.Code, "TRULIC3000") < 0))
+                    AddModuleDiagnostics(module.Name, ComplexityCeilingAnalyzer.Analyze(module, maximum));
         return new AnalysisResult(primaryTable, diagnostics, moduleDiagnostics, annotated) { Analyses = analyses };
     }
 

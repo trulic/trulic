@@ -178,6 +178,7 @@ public static class TrulicProjectConfigLoader
         ModuleNamesConfig? moduleNames = null;
         IReadOnlyList<SourceGlob> exclude = [];
         DocsConfig? docs = null;
+        ComplexityConfig? complexity = null;
 
         foreach (var prop in root.EnumerateObject())
         {
@@ -200,6 +201,10 @@ public static class TrulicProjectConfigLoader
 
                 case "trulic_lang":
                     trulicLang = ParseTrulicLang(prop.Value, configPath, diagnostics);
+                    break;
+
+                case "complexity":
+                    complexity = ParseComplexity(prop.Value, configPath, diagnostics);
                     break;
 
                 case "verify":
@@ -234,6 +239,7 @@ public static class TrulicProjectConfigLoader
 
         var config = new TrulicProjectConfig(trackerMap, severityMap, trulicLang, verify, namespacePrefix, formatting, moduleNames)
         {
+            Complexity = complexity,
             Exclude = exclude,
             Docs = docs ?? DocsConfig.Default,
         };
@@ -590,6 +596,36 @@ public static class TrulicProjectConfigLoader
 
     private static bool IsAsciiIdentifierPart(char c) =>
         IsAsciiIdentifierStart(c) || c is >= '0' and <= '9';
+
+    private static ComplexityConfig? ParseComplexity(JsonElement element, string configPath, List<Diagnostic> diagnostics)
+    {
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            diagnostics.Add(new Diagnostic(DiagnosticCodes.ConfigJsonParseError,
+                $"'complexity' in '{configPath}' must be an object.", DiagnosticSeverity.Error, FileLocation));
+            return null;
+        }
+        int? maximum = null;
+        foreach (var property in element.EnumerateObject())
+        {
+            if (property.Name != "max")
+            {
+                diagnostics.Add(new Diagnostic(DiagnosticCodes.ConfigUnknownField,
+                    $"Unknown field 'complexity.{property.Name}' in '{configPath}'. This field is ignored.",
+                    DiagnosticSeverity.Warning, FileLocation));
+                continue;
+            }
+            if (property.Value.ValueKind != JsonValueKind.Number || !property.Value.TryGetDecimal(out var value)
+                || value < 1 || value > int.MaxValue || decimal.Truncate(value) != value)
+            {
+                diagnostics.Add(new Diagnostic(DiagnosticCodes.ConfigJsonParseError,
+                    $"'complexity.max' in '{configPath}' must be a positive integer.", DiagnosticSeverity.Error, FileLocation));
+                continue;
+            }
+            maximum = (int)value;
+        }
+        return new ComplexityConfig(maximum);
+    }
 
     private static VerifyConfig? ParseVerify(
         JsonElement element,
