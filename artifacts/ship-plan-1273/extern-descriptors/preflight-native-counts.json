@@ -241,7 +241,7 @@
   "FirstBuild": {
     "ID": "descriptor-red",
     "Exit": 1,
-    "NativeTests": 0,
+    "ExecutedCount": 0,
     "Reason": "test nullability/analyzer errors,not regression proof"
   },
   "Limits": "Only final red reports establish the intended regression. Earlier fixture errors and classification expectations remain recorded."
