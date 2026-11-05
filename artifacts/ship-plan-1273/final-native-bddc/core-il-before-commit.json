@@ -1,0 +1,56 @@
+[
+  {
+    "Path": "src/Trulic.Compiler/bin/Release/netstandard2.0/Trulic.Compiler.dll",
+    "Methods": 18220,
+    "BodyAndSignatureSHA256": "bc8c3aff9015bea985fd3efff35bb89e12e3877bb7c60f9bb8d8442ebd50b373",
+    "FileSHA256": "b75618aa9ecf9203edd294799f58911660bfaa968f56b2d96befb17d100e1b0c"
+  },
+  {
+    "Path": "src/Trulic.Runtime/bin/Release/netstandard2.0/Trulic.Runtime.dll",
+    "Methods": 917,
+    "BodyAndSignatureSHA256": "5a48da8d31127bc0cb2365c6e03f0afec34824765e5764b2b2ce44c93d41d85e",
+    "FileSHA256": "9acfdd5983f14bfeb6e385fa25cca213c08eaf917e935ec88c5cd935ddc1d4d8"
+  },
+  {
+    "Path": "src/Trulic.Analyzers/bin/Release/netstandard2.0/Trulic.Analyzers.dll",
+    "Methods": 18,
+    "BodyAndSignatureSHA256": "e5367586eba8ad61c58dffc2f0620a052da5699cf893424b1a5c7023344b1fe5",
+    "FileSHA256": "fa877d6571f708422be12b39045a34108dd2fd8e2c1ea8d07fa2eb6e72a751b2"
+  },
+  {
+    "Path": "src/Trulic.SourceGenerator/bin/Release/netstandard2.0/Trulic.SourceGenerator.dll",
+    "Methods": 39,
+    "BodyAndSignatureSHA256": "349cd89d61b6a518a59ce7dc2e05808cfa4db01973a44ac0217e951a2d74ad5c",
+    "FileSHA256": "ed19eec0b9c484ee7d45b5bbabb5012e82b4829dd5658dba63bc59cba4886a4e"
+  },
+  {
+    "Path": "src/Trulic.Verification.Execution/bin/Release/net10.0/Trulic.Verification.Execution.dll",
+    "Methods": 1083,
+    "BodyAndSignatureSHA256": "a2ecf5ce648d60dc945ca1bdcf08b24afd70294a6c05079520841774bd6d7782",
+    "FileSHA256": "e3cca1905aa5297adfc74d720ffbe56f82b07b8f65b479c211154387e19e56c5"
+  },
+  {
+    "Path": "src/Trulic.Verification/bin/Release/net10.0/Trulic.Verification.dll",
+    "Methods": 7213,
+    "BodyAndSignatureSHA256": "9525d1eded49479c4f3e21b08b2f11885c492a1e81c1d1b1e2330db4a2e02a61",
+    "FileSHA256": "3f4570f570e24e2e67b277244eed41ff62241225c69f472a6273ec32c68484e5"
+  },
+  {
+    "Path": "src/Trulic.Lsp/bin/Release/net10.0/Trulic.Lsp.dll",
+    "Methods": 2650,
+    "BodyAndSignatureSHA256": "71122c0352876e117435486c34f7fecfefd78f26ec099efd16a98b1975e821e7",
+    "FileSHA256": "5ed56c3ccdcd274311b98f7aa0346fbc98289272fbafc3c4ecc72ec338fdf6bf"
+  },
+  {
+    "Path": "src/Trulic.Cli/bin/Release/net10.0/trulic.dll",
+    "Methods": 714,
+    "BodyAndSignatureSHA256": "0c18088fc4bc862ecdc093195a96e640702ab694fb10a6bc5aa5ed6cc3cf46f6",
+    "FileSHA256": "5f76864781f14d238a0f62d318ed12df34538e0d9823012ff882cb36c2776e6a"
+  },
+  {
+    "Path": "src/Trulic.Testing/bin/Release/net10.0/Trulic.Testing.dll",
+    "Methods": 95,
+    "BodyAndSignatureSHA256": "337dd46ef159cf34b7d8a183876db85b370414a34e840e44076c3121a4982fca",
+    "FileSHA256": "5c435e104d22eaf608271e1a90513368861367f1b366ad54d17183346dce0783"
+  }
+]

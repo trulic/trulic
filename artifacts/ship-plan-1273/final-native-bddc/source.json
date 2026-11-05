@@ -1,0 +1,18 @@
+{
+  "Head": "bddc0aadfd596360be90a7c485265e3684cabcb1",
+  "Main": "fe6ef2b85c71fc3242efefd1b8c6a3392739be39",
+  "Dependency": "f99216ba7ff6ed60c5f8953e53713adf4fafe26d",
+  "MainIsAncestor": true,
+  "PreDraftRebase": "NOOP; no rewrite or flatten",
+  "SourceIndexSHA256": "2fe845017a88ef3d313bb9bfcf88b6b25609325fecf6569db4c98e816bf9f342",
+  "PriorInputIdentity": "f992-source.json excludes artifacts; reviewer independently confirmed equality",
+  "Reuse": "Earlier results remain integration-patch observations. Five collected coverage populations and other final gates execute fresh on bddc; prior uncollected results are not relabelled.",
+  "OS": "Microsoft Windows 10.0.26300",
+  "SDK": "10.0.400",
+  "Grids": "sampled",
+  "ProcessorCount": 4,
+  "TestArguments": "xUnit.MaxParallelThreads=4; repository RunSettingsFilePath retained; TreatNoTestsAsError=true",
+  "Analyzers": "normal",
+  "Correction": "unused; no runnable-failure source fix without parent owner decision",
+  "Usage": "unavailable"
+}
