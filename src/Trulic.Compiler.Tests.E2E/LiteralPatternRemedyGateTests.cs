@@ -39,6 +39,12 @@ public class LiteralPatternRemedyGateTests
             ["ExternFault"] = DiagnosticCodes.UndefinedType,
         };
 
+    private static readonly string[] HostComparisonLiterals =
+        ["1L", "1.0m", "\"x\"", "true"];
+
+    private static readonly HashSet<string> HostComparisonRejectionDiagnostics =
+        ["CS0029", "CS0266", "CS8781"];
+
     private enum RemedyForm { Literal, Comparison }
 
     [AxisWithNoOwner(
@@ -145,8 +151,8 @@ public class LiteralPatternRemedyGateTests
                     advice is LiteralRemedy.Variants.LiteralOnly
                         or LiteralRemedy.Variants.LiteralOrComparison);
                 var comparisonAdvised = advice is LiteralRemedy.Variants.LiteralOrComparison;
-                var hostAcceptsComparison = HostAcceptsComparison(
-                    subject, HostComparisonLiteral(scalarClass));
+                var hostAcceptsComparison = HostComparisonLiterals.Any(
+                    literal => HostAcceptsComparison(subject, literal));
                 Assert.True(comparisonAdvised == hostAcceptsComparison,
                     $"{subject} ({scalarClass}): RemediesFor disagrees with the emitted host type");
                 AssertRemedy(subject, scalarClass, RemedyForm.Comparison, comparisonAdvised);
@@ -363,18 +369,18 @@ public class LiteralPatternRemedyGateTests
             RoslynReferences.Shared,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         using var stream = new MemoryStream();
-        return compilation.Emit(stream).Success;
-    }
+        var result = compilation.Emit(stream);
+        if (result.Success)
+            return true;
 
-    private static string HostComparisonLiteral(ScalarClass scalarClass) => scalarClass switch
-    {
-        ScalarClass.Variants.Bool => "true",
-        ScalarClass.Variants.Integral => "1L",
-        ScalarClass.Variants.Fractional => "1.0m",
-        ScalarClass.Variants.Text => "\"x\"",
-        ScalarClass.Variants.Opaque => "1L",
-        _ => throw new ArgumentOutOfRangeException(nameof(scalarClass), scalarClass, null),
-    };
+        var errors = result.Diagnostics.Where(diagnostic =>
+            diagnostic.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error).ToArray();
+        Assert.NotEmpty(errors);
+        Assert.All(errors, error => Assert.True(
+            HostComparisonRejectionDiagnostics.Contains(error.Id),
+            $"{subject} with {literal}: host probe failed with {error.Id}: {error.GetMessage()}"));
+        return false;
+    }
 
     private static string Program(string subject, string pattern, string declaration = "") => $$"""
         module Test.LiteralRemedy

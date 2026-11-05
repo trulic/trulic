@@ -1,9 +1,9 @@
 {
   "version": "0.32",
   "evidence": {
-    "cc": 642,
+    "cc": 648,
     "coverage": {
-      "byExample": 648,
+      "byExample": 654,
       "byProofOnly": 1,
       "sampledOnly": 0,
       "unverifiedOnly": 0,
@@ -11,8 +11,8 @@
       "none": 2
     },
     "mutation": {
-      "variants": 611,
-      "byRow": 559,
+      "variants": 613,
+      "byRow": 561,
       "byDefect": 5,
       "byAnalysis": 28,
       "byProof": 0,
@@ -5567,7 +5567,7 @@
         ]
       },
       {
-        "line": 102,
+        "line": 104,
         "column": 10,
         "kind": "Match",
         "ordinal": 0,
@@ -5582,7 +5582,7 @@
         ]
       },
       {
-        "line": 102,
+        "line": 104,
         "column": 10,
         "kind": "Match",
         "ordinal": 1,
@@ -5597,7 +5597,7 @@
         ]
       },
       {
-        "line": 102,
+        "line": 104,
         "column": 10,
         "kind": "Match",
         "ordinal": 2,
@@ -5612,7 +5612,7 @@
         ]
       },
       {
-        "line": 102,
+        "line": 104,
         "column": 10,
         "kind": "Match",
         "ordinal": 3,
@@ -5627,7 +5627,7 @@
         ]
       },
       {
-        "line": 102,
+        "line": 104,
         "column": 10,
         "kind": "Match",
         "ordinal": 4,
@@ -5642,7 +5642,7 @@
         ]
       },
       {
-        "line": 102,
+        "line": 104,
         "column": 10,
         "kind": "Match",
         "ordinal": 5,
@@ -5657,7 +5657,7 @@
         ]
       },
       {
-        "line": 102,
+        "line": 104,
         "column": 10,
         "kind": "Match",
         "ordinal": 6,
@@ -5672,7 +5672,7 @@
         ]
       },
       {
-        "line": 102,
+        "line": 104,
         "column": 10,
         "kind": "Match",
         "ordinal": 7,
@@ -5687,7 +5687,7 @@
         ]
       },
       {
-        "line": 102,
+        "line": 104,
         "column": 10,
         "kind": "Match",
         "ordinal": 8,
@@ -5702,7 +5702,7 @@
         ]
       },
       {
-        "line": 102,
+        "line": 104,
         "column": 10,
         "kind": "Match",
         "ordinal": 9,
@@ -5717,7 +5717,7 @@
         ]
       },
       {
-        "line": 102,
+        "line": 104,
         "column": 10,
         "kind": "Match",
         "ordinal": 10,
@@ -5732,7 +5732,7 @@
         ]
       },
       {
-        "line": 102,
+        "line": 104,
         "column": 10,
         "kind": "Match",
         "ordinal": 11,
@@ -5747,7 +5747,7 @@
         ]
       },
       {
-        "line": 102,
+        "line": 104,
         "column": 10,
         "kind": "Match",
         "ordinal": 12,
@@ -5758,7 +5758,17 @@
             "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType",
             "entry": "ClassOfType_Scalar_classes_of_type_names_Case13",
             "kind": "row"
-          },
+          }
+        ]
+      },
+      {
+        "line": 104,
+        "column": 10,
+        "kind": "Match",
+        "ordinal": 13,
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
           {
             "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType",
             "entry": "ClassOfType_Scalar_classes_of_type_names_Case14",
@@ -5772,6 +5782,11 @@
           {
             "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType",
             "entry": "ClassOfType_Scalar_classes_of_type_names_Case16",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType",
+            "entry": "ClassOfType_Scalar_classes_of_type_names_Case17",
             "kind": "row"
           },
           {
@@ -5797,7 +5812,7 @@
         ]
       },
       {
-        "line": 133,
+        "line": 136,
         "column": 10,
         "kind": "Match",
         "ordinal": 0,
@@ -5812,7 +5827,7 @@
         ]
       },
       {
-        "line": 133,
+        "line": 136,
         "column": 10,
         "kind": "Match",
         "ordinal": 1,
@@ -5827,7 +5842,7 @@
         ]
       },
       {
-        "line": 133,
+        "line": 136,
         "column": 10,
         "kind": "Match",
         "ordinal": 2,
@@ -5842,7 +5857,7 @@
         ]
       },
       {
-        "line": 133,
+        "line": 136,
         "column": 10,
         "kind": "Match",
         "ordinal": 3,
@@ -5857,7 +5872,7 @@
         ]
       },
       {
-        "line": 133,
+        "line": 136,
         "column": 10,
         "kind": "Match",
         "ordinal": 4,
@@ -5872,7 +5887,7 @@
         ]
       },
       {
-        "line": 133,
+        "line": 136,
         "column": 10,
         "kind": "Match",
         "ordinal": 5,
@@ -5887,7 +5902,7 @@
         ]
       },
       {
-        "line": 201,
+        "line": 204,
         "column": 10,
         "kind": "Table",
         "ordinal": 0,
@@ -5927,7 +5942,7 @@
         ]
       },
       {
-        "line": 201,
+        "line": 204,
         "column": 10,
         "kind": "Table",
         "ordinal": 1,
@@ -5962,7 +5977,7 @@
         ]
       },
       {
-        "line": 201,
+        "line": 204,
         "column": 10,
         "kind": "Table",
         "ordinal": 2,
@@ -5977,7 +5992,7 @@
         ]
       },
       {
-        "line": 201,
+        "line": 204,
         "column": 10,
         "kind": "Table",
         "ordinal": 3,
@@ -5992,7 +6007,7 @@
         ]
       },
       {
-        "line": 201,
+        "line": 204,
         "column": 10,
         "kind": "Table",
         "ordinal": 4,
@@ -6007,7 +6022,7 @@
         ]
       },
       {
-        "line": 201,
+        "line": 204,
         "column": 10,
         "kind": "Table",
         "ordinal": 5,
@@ -6022,7 +6037,7 @@
         ]
       },
       {
-        "line": 201,
+        "line": 204,
         "column": 10,
         "kind": "Table",
         "ordinal": 6,
@@ -6037,7 +6052,7 @@
         ]
       },
       {
-        "line": 201,
+        "line": 204,
         "column": 10,
         "kind": "Table",
         "ordinal": 7,
@@ -6147,10 +6162,85 @@
         ]
       },
       {
-        "line": 237,
+        "line": 240,
         "column": 10,
         "kind": "Match",
         "ordinal": 0,
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.ClosableByWildcard",
+            "entry": "ClosableByWildcard_Which_domains_the_valuematch_rule_owns_Case1",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "line": 240,
+        "column": 10,
+        "kind": "Match",
+        "ordinal": 1,
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.ClosableByWildcard",
+            "entry": "ClosableByWildcard_Which_domains_the_valuematch_rule_owns_Case2",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "line": 240,
+        "column": 10,
+        "kind": "Match",
+        "ordinal": 2,
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.ClosableByWildcard",
+            "entry": "ClosableByWildcard_Which_domains_the_valuematch_rule_owns_Case3",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "line": 240,
+        "column": 10,
+        "kind": "Match",
+        "ordinal": 3,
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.ClosableByWildcard",
+            "entry": "ClosableByWildcard_Which_domains_the_valuematch_rule_owns_Case4",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "line": 240,
+        "column": 10,
+        "kind": "Match",
+        "ordinal": 4,
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.ClosableByWildcard",
+            "entry": "ClosableByWildcard_Which_domains_the_valuematch_rule_owns_Case5",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "line": 240,
+        "column": 10,
+        "kind": "Match",
+        "ordinal": 5,
         "evidence": "ByExample",
         "requiresEvidence": true,
         "references": [
@@ -6162,42 +6252,7 @@
         ]
       },
       {
-        "line": 237,
-        "column": 10,
-        "kind": "Match",
-        "ordinal": 1,
-        "evidence": "ByExample",
-        "requiresEvidence": true,
-        "references": [
-          {
-            "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.ClosableByWildcard",
-            "entry": "ClosableByWildcard_Which_domains_the_valuematch_rule_owns_Case1",
-            "kind": "row"
-          },
-          {
-            "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.ClosableByWildcard",
-            "entry": "ClosableByWildcard_Which_domains_the_valuematch_rule_owns_Case2",
-            "kind": "row"
-          },
-          {
-            "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.ClosableByWildcard",
-            "entry": "ClosableByWildcard_Which_domains_the_valuematch_rule_owns_Case3",
-            "kind": "row"
-          },
-          {
-            "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.ClosableByWildcard",
-            "entry": "ClosableByWildcard_Which_domains_the_valuematch_rule_owns_Case4",
-            "kind": "row"
-          },
-          {
-            "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.ClosableByWildcard",
-            "entry": "ClosableByWildcard_Which_domains_the_valuematch_rule_owns_Case5",
-            "kind": "row"
-          }
-        ]
-      },
-      {
-        "line": 275,
+        "line": 265,
         "column": 10,
         "kind": "Match",
         "ordinal": 0,
@@ -6212,7 +6267,7 @@
         ]
       },
       {
-        "line": 275,
+        "line": 265,
         "column": 10,
         "kind": "Match",
         "ordinal": 1,
@@ -6227,7 +6282,7 @@
         ]
       },
       {
-        "line": 275,
+        "line": 265,
         "column": 10,
         "kind": "Match",
         "ordinal": 2,
@@ -6242,7 +6297,7 @@
         ]
       },
       {
-        "line": 275,
+        "line": 265,
         "column": 10,
         "kind": "Match",
         "ordinal": 3,
@@ -6257,7 +6312,7 @@
         ]
       },
       {
-        "line": 275,
+        "line": 265,
         "column": 10,
         "kind": "Match",
         "ordinal": 4,
@@ -6268,7 +6323,17 @@
             "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.RemediesFor",
             "entry": "RemediesFor_Which_remedies_compile_per_subject_class_Case5",
             "kind": "row"
-          },
+          }
+        ]
+      },
+      {
+        "line": 265,
+        "column": 10,
+        "kind": "Match",
+        "ordinal": 5,
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
           {
             "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.RemediesFor",
             "entry": "RemediesFor_Which_remedies_compile_per_subject_class_Case6",
@@ -21518,7 +21583,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 20,
+        "oracleRows": 21,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -21540,7 +21605,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 20,
+        "oracleRows": 21,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -21562,7 +21627,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 20,
+        "oracleRows": 21,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -21584,7 +21649,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 20,
+        "oracleRows": 21,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -21606,7 +21671,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 20,
+        "oracleRows": 21,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -21628,7 +21693,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 20,
+        "oracleRows": 21,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -21650,7 +21715,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 20,
+        "oracleRows": 21,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -21672,7 +21737,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 20,
+        "oracleRows": 21,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -21694,7 +21759,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 20,
+        "oracleRows": 21,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -21716,7 +21781,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 20,
+        "oracleRows": 21,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -21738,7 +21803,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 20,
+        "oracleRows": 21,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -21760,7 +21825,29 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 20,
+        "oracleRows": 21,
+        "disqualifiedRows": 0,
+        "executedRows": 1,
+        "siteReached": true,
+        "inDenominator": true,
+        "rowNote": null
+      },
+      {
+        "subject": "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType",
+        "owners": [
+          "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType"
+        ],
+        "op": "MatchArmResultStep",
+        "edit": "ScalarClass.Opaque -> ScalarClass.Unclassified",
+        "occurrence": 9,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 21,
         "disqualifiedRows": 0,
         "executedRows": 1,
         "siteReached": true,
@@ -21782,7 +21869,7 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 20,
+        "oracleRows": 21,
         "disqualifiedRows": 0,
         "executedRows": 8,
         "siteReached": true,
@@ -22092,7 +22179,29 @@
         "sampling": null,
         "oracleRows": 6,
         "disqualifiedRows": 0,
-        "executedRows": 2,
+        "executedRows": 1,
+        "siteReached": true,
+        "inDenominator": true,
+        "rowNote": null
+      },
+      {
+        "subject": "Trulic.Compiler.Analysis.MatchPatternPolicy.RemediesFor",
+        "owners": [
+          "Trulic.Compiler.Analysis.MatchPatternPolicy.RemediesFor"
+        ],
+        "op": "MatchArmResultStep",
+        "edit": "LiteralRemedy.NoLiteral -> LiteralRemedy.LiteralOrComparison",
+        "occurrence": 2,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 6,
+        "disqualifiedRows": 0,
+        "executedRows": 1,
         "siteReached": true,
         "inDenominator": true,
         "rowNote": null
@@ -70934,9 +71043,9 @@
       "name": "Trulic.Compiler.Analysis.MatchPatternPolicy",
       "isExtern": false,
       "evidence": {
-        "cc": 34,
+        "cc": 40,
         "coverage": {
-          "byExample": 34,
+          "byExample": 40,
           "byProofOnly": 0,
           "sampledOnly": 0,
           "unverifiedOnly": 0,
@@ -70944,8 +71053,8 @@
           "none": 0
         },
         "mutation": {
-          "variants": 33,
-          "byRow": 33,
+          "variants": 35,
+          "byRow": 35,
           "byDefect": 0,
           "byAnalysis": 0,
           "byProof": 0,
@@ -70957,7 +71066,7 @@
         },
         "outcomes": [
           {
-            "line": 102,
+            "line": 104,
             "column": 10,
             "kind": "Match",
             "ordinal": 0,
@@ -70972,7 +71081,7 @@
             ]
           },
           {
-            "line": 102,
+            "line": 104,
             "column": 10,
             "kind": "Match",
             "ordinal": 1,
@@ -70987,7 +71096,7 @@
             ]
           },
           {
-            "line": 102,
+            "line": 104,
             "column": 10,
             "kind": "Match",
             "ordinal": 2,
@@ -71002,7 +71111,7 @@
             ]
           },
           {
-            "line": 102,
+            "line": 104,
             "column": 10,
             "kind": "Match",
             "ordinal": 3,
@@ -71017,7 +71126,7 @@
             ]
           },
           {
-            "line": 102,
+            "line": 104,
             "column": 10,
             "kind": "Match",
             "ordinal": 4,
@@ -71032,7 +71141,7 @@
             ]
           },
           {
-            "line": 102,
+            "line": 104,
             "column": 10,
             "kind": "Match",
             "ordinal": 5,
@@ -71047,7 +71156,7 @@
             ]
           },
           {
-            "line": 102,
+            "line": 104,
             "column": 10,
             "kind": "Match",
             "ordinal": 6,
@@ -71062,7 +71171,7 @@
             ]
           },
           {
-            "line": 102,
+            "line": 104,
             "column": 10,
             "kind": "Match",
             "ordinal": 7,
@@ -71077,7 +71186,7 @@
             ]
           },
           {
-            "line": 102,
+            "line": 104,
             "column": 10,
             "kind": "Match",
             "ordinal": 8,
@@ -71092,7 +71201,7 @@
             ]
           },
           {
-            "line": 102,
+            "line": 104,
             "column": 10,
             "kind": "Match",
             "ordinal": 9,
@@ -71107,7 +71216,7 @@
             ]
           },
           {
-            "line": 102,
+            "line": 104,
             "column": 10,
             "kind": "Match",
             "ordinal": 10,
@@ -71122,7 +71231,7 @@
             ]
           },
           {
-            "line": 102,
+            "line": 104,
             "column": 10,
             "kind": "Match",
             "ordinal": 11,
@@ -71137,7 +71246,7 @@
             ]
           },
           {
-            "line": 102,
+            "line": 104,
             "column": 10,
             "kind": "Match",
             "ordinal": 12,
@@ -71148,7 +71257,17 @@
                 "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType",
                 "entry": "ClassOfType_Scalar_classes_of_type_names_Case13",
                 "kind": "row"
-              },
+              }
+            ]
+          },
+          {
+            "line": 104,
+            "column": 10,
+            "kind": "Match",
+            "ordinal": 13,
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
               {
                 "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType",
                 "entry": "ClassOfType_Scalar_classes_of_type_names_Case14",
@@ -71162,6 +71281,11 @@
               {
                 "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType",
                 "entry": "ClassOfType_Scalar_classes_of_type_names_Case16",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType",
+                "entry": "ClassOfType_Scalar_classes_of_type_names_Case17",
                 "kind": "row"
               },
               {
@@ -71187,7 +71311,7 @@
             ]
           },
           {
-            "line": 133,
+            "line": 136,
             "column": 10,
             "kind": "Match",
             "ordinal": 0,
@@ -71202,7 +71326,7 @@
             ]
           },
           {
-            "line": 133,
+            "line": 136,
             "column": 10,
             "kind": "Match",
             "ordinal": 1,
@@ -71217,7 +71341,7 @@
             ]
           },
           {
-            "line": 133,
+            "line": 136,
             "column": 10,
             "kind": "Match",
             "ordinal": 2,
@@ -71232,7 +71356,7 @@
             ]
           },
           {
-            "line": 133,
+            "line": 136,
             "column": 10,
             "kind": "Match",
             "ordinal": 3,
@@ -71247,7 +71371,7 @@
             ]
           },
           {
-            "line": 133,
+            "line": 136,
             "column": 10,
             "kind": "Match",
             "ordinal": 4,
@@ -71262,7 +71386,7 @@
             ]
           },
           {
-            "line": 133,
+            "line": 136,
             "column": 10,
             "kind": "Match",
             "ordinal": 5,
@@ -71277,7 +71401,7 @@
             ]
           },
           {
-            "line": 201,
+            "line": 204,
             "column": 10,
             "kind": "Table",
             "ordinal": 0,
@@ -71317,7 +71441,7 @@
             ]
           },
           {
-            "line": 201,
+            "line": 204,
             "column": 10,
             "kind": "Table",
             "ordinal": 1,
@@ -71352,7 +71476,7 @@
             ]
           },
           {
-            "line": 201,
+            "line": 204,
             "column": 10,
             "kind": "Table",
             "ordinal": 2,
@@ -71367,7 +71491,7 @@
             ]
           },
           {
-            "line": 201,
+            "line": 204,
             "column": 10,
             "kind": "Table",
             "ordinal": 3,
@@ -71382,7 +71506,7 @@
             ]
           },
           {
-            "line": 201,
+            "line": 204,
             "column": 10,
             "kind": "Table",
             "ordinal": 4,
@@ -71397,7 +71521,7 @@
             ]
           },
           {
-            "line": 201,
+            "line": 204,
             "column": 10,
             "kind": "Table",
             "ordinal": 5,
@@ -71412,7 +71536,7 @@
             ]
           },
           {
-            "line": 201,
+            "line": 204,
             "column": 10,
             "kind": "Table",
             "ordinal": 6,
@@ -71427,7 +71551,7 @@
             ]
           },
           {
-            "line": 201,
+            "line": 204,
             "column": 10,
             "kind": "Table",
             "ordinal": 7,
@@ -71537,10 +71661,85 @@
             ]
           },
           {
-            "line": 237,
+            "line": 240,
             "column": 10,
             "kind": "Match",
             "ordinal": 0,
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.ClosableByWildcard",
+                "entry": "ClosableByWildcard_Which_domains_the_valuematch_rule_owns_Case1",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "line": 240,
+            "column": 10,
+            "kind": "Match",
+            "ordinal": 1,
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.ClosableByWildcard",
+                "entry": "ClosableByWildcard_Which_domains_the_valuematch_rule_owns_Case2",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "line": 240,
+            "column": 10,
+            "kind": "Match",
+            "ordinal": 2,
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.ClosableByWildcard",
+                "entry": "ClosableByWildcard_Which_domains_the_valuematch_rule_owns_Case3",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "line": 240,
+            "column": 10,
+            "kind": "Match",
+            "ordinal": 3,
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.ClosableByWildcard",
+                "entry": "ClosableByWildcard_Which_domains_the_valuematch_rule_owns_Case4",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "line": 240,
+            "column": 10,
+            "kind": "Match",
+            "ordinal": 4,
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.ClosableByWildcard",
+                "entry": "ClosableByWildcard_Which_domains_the_valuematch_rule_owns_Case5",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "line": 240,
+            "column": 10,
+            "kind": "Match",
+            "ordinal": 5,
             "evidence": "ByExample",
             "requiresEvidence": true,
             "references": [
@@ -71552,42 +71751,7 @@
             ]
           },
           {
-            "line": 237,
-            "column": 10,
-            "kind": "Match",
-            "ordinal": 1,
-            "evidence": "ByExample",
-            "requiresEvidence": true,
-            "references": [
-              {
-                "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.ClosableByWildcard",
-                "entry": "ClosableByWildcard_Which_domains_the_valuematch_rule_owns_Case1",
-                "kind": "row"
-              },
-              {
-                "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.ClosableByWildcard",
-                "entry": "ClosableByWildcard_Which_domains_the_valuematch_rule_owns_Case2",
-                "kind": "row"
-              },
-              {
-                "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.ClosableByWildcard",
-                "entry": "ClosableByWildcard_Which_domains_the_valuematch_rule_owns_Case3",
-                "kind": "row"
-              },
-              {
-                "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.ClosableByWildcard",
-                "entry": "ClosableByWildcard_Which_domains_the_valuematch_rule_owns_Case4",
-                "kind": "row"
-              },
-              {
-                "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.ClosableByWildcard",
-                "entry": "ClosableByWildcard_Which_domains_the_valuematch_rule_owns_Case5",
-                "kind": "row"
-              }
-            ]
-          },
-          {
-            "line": 275,
+            "line": 265,
             "column": 10,
             "kind": "Match",
             "ordinal": 0,
@@ -71602,7 +71766,7 @@
             ]
           },
           {
-            "line": 275,
+            "line": 265,
             "column": 10,
             "kind": "Match",
             "ordinal": 1,
@@ -71617,7 +71781,7 @@
             ]
           },
           {
-            "line": 275,
+            "line": 265,
             "column": 10,
             "kind": "Match",
             "ordinal": 2,
@@ -71632,7 +71796,7 @@
             ]
           },
           {
-            "line": 275,
+            "line": 265,
             "column": 10,
             "kind": "Match",
             "ordinal": 3,
@@ -71647,7 +71811,7 @@
             ]
           },
           {
-            "line": 275,
+            "line": 265,
             "column": 10,
             "kind": "Match",
             "ordinal": 4,
@@ -71658,7 +71822,17 @@
                 "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.RemediesFor",
                 "entry": "RemediesFor_Which_remedies_compile_per_subject_class_Case5",
                 "kind": "row"
-              },
+              }
+            ]
+          },
+          {
+            "line": 265,
+            "column": 10,
+            "kind": "Match",
+            "ordinal": 5,
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
               {
                 "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.RemediesFor",
                 "entry": "RemediesFor_Which_remedies_compile_per_subject_class_Case6",
@@ -71815,7 +71989,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 20,
+            "oracleRows": 21,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -71837,7 +72011,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 20,
+            "oracleRows": 21,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -71859,7 +72033,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 20,
+            "oracleRows": 21,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -71881,7 +72055,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 20,
+            "oracleRows": 21,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -71903,7 +72077,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 20,
+            "oracleRows": 21,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -71925,7 +72099,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 20,
+            "oracleRows": 21,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -71947,7 +72121,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 20,
+            "oracleRows": 21,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -71969,7 +72143,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 20,
+            "oracleRows": 21,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -71991,7 +72165,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 20,
+            "oracleRows": 21,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -72013,7 +72187,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 20,
+            "oracleRows": 21,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -72035,7 +72209,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 20,
+            "oracleRows": 21,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -72057,7 +72231,29 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 20,
+            "oracleRows": 21,
+            "disqualifiedRows": 0,
+            "executedRows": 1,
+            "siteReached": true,
+            "inDenominator": true,
+            "rowNote": null
+          },
+          {
+            "subject": "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType",
+            "owners": [
+              "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType"
+            ],
+            "op": "MatchArmResultStep",
+            "edit": "ScalarClass.Opaque -> ScalarClass.Unclassified",
+            "occurrence": 9,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 21,
             "disqualifiedRows": 0,
             "executedRows": 1,
             "siteReached": true,
@@ -72079,7 +72275,7 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 20,
+            "oracleRows": 21,
             "disqualifiedRows": 0,
             "executedRows": 8,
             "siteReached": true,
@@ -72389,7 +72585,29 @@
             "sampling": null,
             "oracleRows": 6,
             "disqualifiedRows": 0,
-            "executedRows": 2,
+            "executedRows": 1,
+            "siteReached": true,
+            "inDenominator": true,
+            "rowNote": null
+          },
+          {
+            "subject": "Trulic.Compiler.Analysis.MatchPatternPolicy.RemediesFor",
+            "owners": [
+              "Trulic.Compiler.Analysis.MatchPatternPolicy.RemediesFor"
+            ],
+            "op": "MatchArmResultStep",
+            "edit": "LiteralRemedy.NoLiteral -> LiteralRemedy.LiteralOrComparison",
+            "occurrence": 2,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 6,
+            "disqualifiedRows": 0,
+            "executedRows": 1,
             "siteReached": true,
             "inDenominator": true,
             "rowNote": null
@@ -72400,11 +72618,11 @@
         {
           "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType",
           "kind": "function",
-          "cc": 13,
+          "cc": 14,
           "evidence": {
-            "cc": 13,
+            "cc": 14,
             "coverage": {
-              "byExample": 13,
+              "byExample": 14,
               "byProofOnly": 0,
               "sampledOnly": 0,
               "unverifiedOnly": 0,
@@ -72412,8 +72630,8 @@
               "none": 0
             },
             "mutation": {
-              "variants": 13,
-              "byRow": 13,
+              "variants": 14,
+              "byRow": 14,
               "byDefect": 0,
               "byAnalysis": 0,
               "byProof": 0,
@@ -72425,7 +72643,7 @@
             },
             "outcomes": [
               {
-                "line": 102,
+                "line": 104,
                 "column": 10,
                 "kind": "Match",
                 "ordinal": 0,
@@ -72440,7 +72658,7 @@
                 ]
               },
               {
-                "line": 102,
+                "line": 104,
                 "column": 10,
                 "kind": "Match",
                 "ordinal": 1,
@@ -72455,7 +72673,7 @@
                 ]
               },
               {
-                "line": 102,
+                "line": 104,
                 "column": 10,
                 "kind": "Match",
                 "ordinal": 2,
@@ -72470,7 +72688,7 @@
                 ]
               },
               {
-                "line": 102,
+                "line": 104,
                 "column": 10,
                 "kind": "Match",
                 "ordinal": 3,
@@ -72485,7 +72703,7 @@
                 ]
               },
               {
-                "line": 102,
+                "line": 104,
                 "column": 10,
                 "kind": "Match",
                 "ordinal": 4,
@@ -72500,7 +72718,7 @@
                 ]
               },
               {
-                "line": 102,
+                "line": 104,
                 "column": 10,
                 "kind": "Match",
                 "ordinal": 5,
@@ -72515,7 +72733,7 @@
                 ]
               },
               {
-                "line": 102,
+                "line": 104,
                 "column": 10,
                 "kind": "Match",
                 "ordinal": 6,
@@ -72530,7 +72748,7 @@
                 ]
               },
               {
-                "line": 102,
+                "line": 104,
                 "column": 10,
                 "kind": "Match",
                 "ordinal": 7,
@@ -72545,7 +72763,7 @@
                 ]
               },
               {
-                "line": 102,
+                "line": 104,
                 "column": 10,
                 "kind": "Match",
                 "ordinal": 8,
@@ -72560,7 +72778,7 @@
                 ]
               },
               {
-                "line": 102,
+                "line": 104,
                 "column": 10,
                 "kind": "Match",
                 "ordinal": 9,
@@ -72575,7 +72793,7 @@
                 ]
               },
               {
-                "line": 102,
+                "line": 104,
                 "column": 10,
                 "kind": "Match",
                 "ordinal": 10,
@@ -72590,7 +72808,7 @@
                 ]
               },
               {
-                "line": 102,
+                "line": 104,
                 "column": 10,
                 "kind": "Match",
                 "ordinal": 11,
@@ -72605,7 +72823,7 @@
                 ]
               },
               {
-                "line": 102,
+                "line": 104,
                 "column": 10,
                 "kind": "Match",
                 "ordinal": 12,
@@ -72616,7 +72834,17 @@
                     "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType",
                     "entry": "ClassOfType_Scalar_classes_of_type_names_Case13",
                     "kind": "row"
-                  },
+                  }
+                ]
+              },
+              {
+                "line": 104,
+                "column": 10,
+                "kind": "Match",
+                "ordinal": 13,
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
                   {
                     "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType",
                     "entry": "ClassOfType_Scalar_classes_of_type_names_Case14",
@@ -72630,6 +72858,11 @@
                   {
                     "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType",
                     "entry": "ClassOfType_Scalar_classes_of_type_names_Case16",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType",
+                    "entry": "ClassOfType_Scalar_classes_of_type_names_Case17",
                     "kind": "row"
                   },
                   {
@@ -72671,7 +72904,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 20,
+                "oracleRows": 21,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -72693,7 +72926,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 20,
+                "oracleRows": 21,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -72715,7 +72948,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 20,
+                "oracleRows": 21,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -72737,7 +72970,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 20,
+                "oracleRows": 21,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -72759,7 +72992,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 20,
+                "oracleRows": 21,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -72781,7 +73014,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 20,
+                "oracleRows": 21,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -72803,7 +73036,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 20,
+                "oracleRows": 21,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -72825,7 +73058,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 20,
+                "oracleRows": 21,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -72847,7 +73080,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 20,
+                "oracleRows": 21,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -72869,7 +73102,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 20,
+                "oracleRows": 21,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -72891,7 +73124,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 20,
+                "oracleRows": 21,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -72913,7 +73146,29 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 20,
+                "oracleRows": 21,
+                "disqualifiedRows": 0,
+                "executedRows": 1,
+                "siteReached": true,
+                "inDenominator": true,
+                "rowNote": null
+              },
+              {
+                "subject": "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType",
+                "owners": [
+                  "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType"
+                ],
+                "op": "MatchArmResultStep",
+                "edit": "ScalarClass.Opaque -> ScalarClass.Unclassified",
+                "occurrence": 9,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 21,
                 "disqualifiedRows": 0,
                 "executedRows": 1,
                 "siteReached": true,
@@ -72935,7 +73190,7 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 20,
+                "oracleRows": 21,
                 "disqualifiedRows": 0,
                 "executedRows": 8,
                 "siteReached": true,
@@ -72944,8 +73199,8 @@
               }
             ]
           },
-          "lines": 14,
-          "outcomes": 13
+          "lines": 15,
+          "outcomes": 14
         },
         {
           "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfLiteral",
@@ -72975,7 +73230,7 @@
             },
             "outcomes": [
               {
-                "line": 133,
+                "line": 136,
                 "column": 10,
                 "kind": "Match",
                 "ordinal": 0,
@@ -72990,7 +73245,7 @@
                 ]
               },
               {
-                "line": 133,
+                "line": 136,
                 "column": 10,
                 "kind": "Match",
                 "ordinal": 1,
@@ -73005,7 +73260,7 @@
                 ]
               },
               {
-                "line": 133,
+                "line": 136,
                 "column": 10,
                 "kind": "Match",
                 "ordinal": 2,
@@ -73020,7 +73275,7 @@
                 ]
               },
               {
-                "line": 133,
+                "line": 136,
                 "column": 10,
                 "kind": "Match",
                 "ordinal": 3,
@@ -73035,7 +73290,7 @@
                 ]
               },
               {
-                "line": 133,
+                "line": 136,
                 "column": 10,
                 "kind": "Match",
                 "ordinal": 4,
@@ -73050,7 +73305,7 @@
                 ]
               },
               {
-                "line": 133,
+                "line": 136,
                 "column": 10,
                 "kind": "Match",
                 "ordinal": 5,
@@ -73231,7 +73486,7 @@
             },
             "outcomes": [
               {
-                "line": 201,
+                "line": 204,
                 "column": 10,
                 "kind": "Table",
                 "ordinal": 0,
@@ -73271,7 +73526,7 @@
                 ]
               },
               {
-                "line": 201,
+                "line": 204,
                 "column": 10,
                 "kind": "Table",
                 "ordinal": 1,
@@ -73306,7 +73561,7 @@
                 ]
               },
               {
-                "line": 201,
+                "line": 204,
                 "column": 10,
                 "kind": "Table",
                 "ordinal": 2,
@@ -73321,7 +73576,7 @@
                 ]
               },
               {
-                "line": 201,
+                "line": 204,
                 "column": 10,
                 "kind": "Table",
                 "ordinal": 3,
@@ -73336,7 +73591,7 @@
                 ]
               },
               {
-                "line": 201,
+                "line": 204,
                 "column": 10,
                 "kind": "Table",
                 "ordinal": 4,
@@ -73351,7 +73606,7 @@
                 ]
               },
               {
-                "line": 201,
+                "line": 204,
                 "column": 10,
                 "kind": "Table",
                 "ordinal": 5,
@@ -73366,7 +73621,7 @@
                 ]
               },
               {
-                "line": 201,
+                "line": 204,
                 "column": 10,
                 "kind": "Table",
                 "ordinal": 6,
@@ -73381,7 +73636,7 @@
                 ]
               },
               {
-                "line": 201,
+                "line": 204,
                 "column": 10,
                 "kind": "Table",
                 "ordinal": 7,
@@ -73698,11 +73953,11 @@
         {
           "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.ClosableByWildcard",
           "kind": "function",
-          "cc": 2,
+          "cc": 6,
           "evidence": {
-            "cc": 2,
+            "cc": 6,
             "coverage": {
-              "byExample": 2,
+              "byExample": 6,
               "byProofOnly": 0,
               "sampledOnly": 0,
               "unverifiedOnly": 0,
@@ -73723,10 +73978,85 @@
             },
             "outcomes": [
               {
-                "line": 237,
+                "line": 240,
                 "column": 10,
                 "kind": "Match",
                 "ordinal": 0,
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.ClosableByWildcard",
+                    "entry": "ClosableByWildcard_Which_domains_the_valuematch_rule_owns_Case1",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "line": 240,
+                "column": 10,
+                "kind": "Match",
+                "ordinal": 1,
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.ClosableByWildcard",
+                    "entry": "ClosableByWildcard_Which_domains_the_valuematch_rule_owns_Case2",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "line": 240,
+                "column": 10,
+                "kind": "Match",
+                "ordinal": 2,
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.ClosableByWildcard",
+                    "entry": "ClosableByWildcard_Which_domains_the_valuematch_rule_owns_Case3",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "line": 240,
+                "column": 10,
+                "kind": "Match",
+                "ordinal": 3,
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.ClosableByWildcard",
+                    "entry": "ClosableByWildcard_Which_domains_the_valuematch_rule_owns_Case4",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "line": 240,
+                "column": 10,
+                "kind": "Match",
+                "ordinal": 4,
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.ClosableByWildcard",
+                    "entry": "ClosableByWildcard_Which_domains_the_valuematch_rule_owns_Case5",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "line": 240,
+                "column": 10,
+                "kind": "Match",
+                "ordinal": 5,
                 "evidence": "ByExample",
                 "requiresEvidence": true,
                 "references": [
@@ -73736,56 +74066,21 @@
                     "kind": "row"
                   }
                 ]
-              },
-              {
-                "line": 237,
-                "column": 10,
-                "kind": "Match",
-                "ordinal": 1,
-                "evidence": "ByExample",
-                "requiresEvidence": true,
-                "references": [
-                  {
-                    "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.ClosableByWildcard",
-                    "entry": "ClosableByWildcard_Which_domains_the_valuematch_rule_owns_Case1",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.ClosableByWildcard",
-                    "entry": "ClosableByWildcard_Which_domains_the_valuematch_rule_owns_Case2",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.ClosableByWildcard",
-                    "entry": "ClosableByWildcard_Which_domains_the_valuematch_rule_owns_Case3",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.ClosableByWildcard",
-                    "entry": "ClosableByWildcard_Which_domains_the_valuematch_rule_owns_Case4",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.ClosableByWildcard",
-                    "entry": "ClosableByWildcard_Which_domains_the_valuematch_rule_owns_Case5",
-                    "kind": "row"
-                  }
-                ]
               }
             ],
             "variants": []
           },
-          "lines": 3,
-          "outcomes": 2
+          "lines": 7,
+          "outcomes": 6
         },
         {
           "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.RemediesFor",
           "kind": "function",
-          "cc": 5,
+          "cc": 6,
           "evidence": {
-            "cc": 5,
+            "cc": 6,
             "coverage": {
-              "byExample": 5,
+              "byExample": 6,
               "byProofOnly": 0,
               "sampledOnly": 0,
               "unverifiedOnly": 0,
@@ -73793,8 +74088,8 @@
               "none": 0
             },
             "mutation": {
-              "variants": 5,
-              "byRow": 5,
+              "variants": 6,
+              "byRow": 6,
               "byDefect": 0,
               "byAnalysis": 0,
               "byProof": 0,
@@ -73806,7 +74101,7 @@
             },
             "outcomes": [
               {
-                "line": 275,
+                "line": 265,
                 "column": 10,
                 "kind": "Match",
                 "ordinal": 0,
@@ -73821,7 +74116,7 @@
                 ]
               },
               {
-                "line": 275,
+                "line": 265,
                 "column": 10,
                 "kind": "Match",
                 "ordinal": 1,
@@ -73836,7 +74131,7 @@
                 ]
               },
               {
-                "line": 275,
+                "line": 265,
                 "column": 10,
                 "kind": "Match",
                 "ordinal": 2,
@@ -73851,7 +74146,7 @@
                 ]
               },
               {
-                "line": 275,
+                "line": 265,
                 "column": 10,
                 "kind": "Match",
                 "ordinal": 3,
@@ -73866,7 +74161,7 @@
                 ]
               },
               {
-                "line": 275,
+                "line": 265,
                 "column": 10,
                 "kind": "Match",
                 "ordinal": 4,
@@ -73877,7 +74172,17 @@
                     "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.RemediesFor",
                     "entry": "RemediesFor_Which_remedies_compile_per_subject_class_Case5",
                     "kind": "row"
-                  },
+                  }
+                ]
+              },
+              {
+                "line": 265,
+                "column": 10,
+                "kind": "Match",
+                "ordinal": 5,
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
                   {
                     "target": "Trulic.Compiler.Analysis.MatchPatternPolicy.RemediesFor",
                     "entry": "RemediesFor_Which_remedies_compile_per_subject_class_Case6",
@@ -73992,15 +74297,37 @@
                 "sampling": null,
                 "oracleRows": 6,
                 "disqualifiedRows": 0,
-                "executedRows": 2,
+                "executedRows": 1,
+                "siteReached": true,
+                "inDenominator": true,
+                "rowNote": null
+              },
+              {
+                "subject": "Trulic.Compiler.Analysis.MatchPatternPolicy.RemediesFor",
+                "owners": [
+                  "Trulic.Compiler.Analysis.MatchPatternPolicy.RemediesFor"
+                ],
+                "op": "MatchArmResultStep",
+                "edit": "LiteralRemedy.NoLiteral -> LiteralRemedy.LiteralOrComparison",
+                "occurrence": 2,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 6,
+                "disqualifiedRows": 0,
+                "executedRows": 1,
                 "siteReached": true,
                 "inDenominator": true,
                 "rowNote": null
               }
             ]
           },
-          "lines": 6,
-          "outcomes": 5
+          "lines": 7,
+          "outcomes": 6
         }
       ],
       "rationale": "Whether a match arm's literal pattern can ever match its subject. Both\nsides reduce to a scalar class first — the literal by its lexed kind,\nthe subject by the type name its alias chain terminates at — and the\ncross of the two classes decides. Anything outside the closed scalar\nvocabulary reduces to Unclassified, which yields Undetermined so the\nanalyzer declines instead of guessing: a subject whose terminal is a\nunion, a shape, or a type this table does not name is not refused, and\nneither is a literal kind that has no scalar class. Compiled into\nTrulic.Compiler through the checked-in bootstrap snapshot (ADR-0018).",
