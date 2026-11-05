@@ -1,0 +1,20 @@
+{
+  "Id": "B001",
+  "Head": "9346eb8dadb6998898626da5012329578050148f",
+  "Executable": "dotnet",
+  "Arguments": [
+    "build",
+    "src/Trulic.sln",
+    "-c",
+    "Release",
+    "-m:1",
+    "-nr:false",
+    "-p:UseSharedCompilation=false"
+  ],
+  "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c",
+  "StartUtc": "2026-11-05T04:13:50.0767213Z",
+  "EndUtc": "2026-11-05T04:17:49.3076834Z",
+  "ProcessExit": 0,
+  "Log": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\artifacts\\ship-plan-1273\\complexity-ceiling\\final-integration\\B001.log",
+  "Completed": true
+}

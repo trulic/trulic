@@ -1,0 +1,97 @@
+{
+  "SourceHead": "eada22434ae57598c6248011d7cd6bc7370c3047",
+  "ProductionBinaryProvenance": "Frozen 9f Release LSP test output; external binding manifest records exact loaded inputs.",
+  "Fixture": "Trulic.Lsp.Tests.Verification.CallerRowGatingTests",
+  "CalleeUnchanged": true,
+  "CallerEdit": {
+    "Before": "(-3) == 0",
+    "After": "(500) == 100"
+  },
+  "Before": [
+    {
+      "Code": "TRULIC3005",
+      "Severity": "Error",
+      "Message": "Clamp: then branch of \u0060if (n \u003E 100)\u0060 (line 11) is reached by no verify row. The inputs (n = 101) reach it: \u0060trulic compile fix\u0060 adds the row \u0060(101) == ___\u0060, and the expected value is yours to state",
+      "Help": "add a verify row whose path takes it, or a \u0060verify \u2026 forall\u0060 claim that reaches it; a row of a function that calls \u0060Clamp\u0060 counts too",
+      "Line": 11,
+      "Column": 16,
+      "SuggestedRow": {
+        "Function": "Clamp",
+        "Row": "(101) == ___",
+        "Hash": 4369517831840236131
+      }
+    },
+    {
+      "Code": "TRULIC3005",
+      "Severity": "Error",
+      "Message": "Other: then branch of \u0060if (n \u003E 9)\u0060 (line 22) is reached by no verify row. The inputs (n = 10) reach it: \u0060trulic compile fix\u0060 adds the row \u0060(10) == ___\u0060, and the expected value is yours to state",
+      "Help": "add a verify row whose path takes it, or a \u0060verify \u2026 forall\u0060 claim that reaches it; a row of a function that calls \u0060Other\u0060 counts too",
+      "Line": 22,
+      "Column": 14,
+      "SuggestedRow": {
+        "Function": "Other",
+        "Row": "(10) == ___",
+        "Hash": 10840867231317470051
+      }
+    }
+  ],
+  "After": [
+    {
+      "Code": "TRULIC3005",
+      "Severity": "Error",
+      "Message": "Clamp: then branch of \u0060if (n \u003C 0)\u0060 (line 8) is reached by no verify row. The inputs (n = -1000) reach it: \u0060trulic compile fix\u0060 adds the row \u0060(-1000) == ___\u0060, and the expected value is yours to state",
+      "Help": "add a verify row whose path takes it, or a \u0060verify \u2026 forall\u0060 claim that reaches it; a row of a function that calls \u0060Clamp\u0060 counts too",
+      "Line": 8,
+      "Column": 14,
+      "SuggestedRow": {
+        "Function": "Clamp",
+        "Row": "(-1000) == ___",
+        "Hash": 4369517831840236131
+      }
+    },
+    {
+      "Code": "TRULIC3005",
+      "Severity": "Error",
+      "Message": "Other: then branch of \u0060if (n \u003E 9)\u0060 (line 22) is reached by no verify row. The inputs (n = 10) reach it: \u0060trulic compile fix\u0060 adds the row \u0060(10) == ___\u0060, and the expected value is yours to state",
+      "Help": "add a verify row whose path takes it, or a \u0060verify \u2026 forall\u0060 claim that reaches it; a row of a function that calls \u0060Other\u0060 counts too",
+      "Line": 22,
+      "Column": 14,
+      "SuggestedRow": {
+        "Function": "Other",
+        "Row": "(10) == ___",
+        "Hash": 10840867231317470051
+      }
+    }
+  ],
+  "RefreshedFiles": [
+    "app.trulic",
+    "lib.trulic"
+  ],
+  "EditorAction": {
+    "Title": "Add verify row \u0060(-1000) == ___\u0060 to Clamp",
+    "Uri": "file:///lib.trulic",
+    "Version": 1,
+    "Edits": [
+      {
+        "StartLine": 5,
+        "StartCharacter": 0,
+        "EndLine": 5,
+        "EndCharacter": 0,
+        "NewText": "    (-1000) == ___\r\n"
+      }
+    ]
+  },
+  "CompileFix": [
+    {
+      "Path": "lib.trulic",
+      "Applied": 2,
+      "Output": "module Gate.Lib\r\n\r\npure Clamp(n: Integer): Integer\r\n  verify \u0022clamp\u0022 {\r\n    (5) == 5\r\n    (-1000) == ___\n  }\r\n{\r\n  if (n \u003C 0) {\r\n    return 0;\r\n  }\r\n  if (n \u003E 100) {\r\n    return 100;\r\n  }\r\n  return n;\r\n}\r\n\r\npure Other(n: Integer): Integer\r\n  verify \u0022other\u0022 {\r\n    (1) == 1\r\n    (10) == ___\n  }\r\n{\r\n  if (n \u003E 9) {\r\n    return 9;\r\n  }\r\n  return n;\r\n}"
+    },
+    {
+      "Path": "app.trulic",
+      "Applied": 0,
+      "Output": "module Gate.App\r\n\r\nimport Gate.Lib { Clamp }\r\n\r\npure Price(n: Integer): Integer\r\n  verify \u0022price\u0022 {\r\n    (500) == 100\r\n  }\r\n{\r\n  return Clamp(n);\r\n}"
+    }
+  ],
+  "PriorCallerNamedInNewDiagnostic": false
+}

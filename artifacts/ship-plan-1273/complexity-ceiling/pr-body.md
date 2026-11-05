@@ -39,3 +39,9 @@ The original immutable dependency is approved. The numeric builder combines the 
 The parent cherry-picks the reviewed shared F3 commit into the lower dependency. It then supplies the final immutable head.
 
 The parent checks retained evidence, runs affected checks, and runs the final benchmark. The parent controls publication.
+
+The local checkpoint combines the approved upper source with immutable 2be. Its normal Release builds and nine bootstrap and diagnostic tests pass.
+
+The numeric builder owns two new identity repairs. The final gate waits for that reviewed immutable source.
+
+Issue 1278 retains an open requirement for prior caller provenance. The acceptance audit confirms the gap and records the callee fix destination.
