@@ -1,0 +1,583 @@
+[
+  {
+    "Id": "F201",
+    "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+    "ProcessExit": 0,
+    "Completed": true,
+    "NativeSummaryOutcome": "Completed",
+    "Counters": {
+      "total": "9",
+      "executed": "9",
+      "passed": "9",
+      "failed": "0",
+      "error": "0",
+      "timeout": "0",
+      "aborted": "0",
+      "inconclusive": "0",
+      "passedButRunAborted": "0",
+      "notRunnable": "0",
+      "notExecuted": "0",
+      "disconnected": "0",
+      "warning": "0",
+      "completed": "0",
+      "inProgress": "0",
+      "pending": "0"
+    },
+    "PerResultOutcomes": {
+      "Passed": 9
+    },
+    "NativeSha256": "5dbec0a4b912f18dcc01383a3f6a58b42970a87d8f9f90fa64fb55149c3cc997",
+    "NativeBytes": 14039,
+    "Archive": "F201.trx.gz.hex",
+    "Encoding": "hex(gzip(native bytes))",
+    "Failures": []
+  },
+  {
+    "Id": "F202",
+    "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+    "ProcessExit": 0,
+    "Completed": true,
+    "NativeSummaryOutcome": "Completed",
+    "Counters": {
+      "total": "9",
+      "executed": "9",
+      "passed": "9",
+      "failed": "0",
+      "error": "0",
+      "timeout": "0",
+      "aborted": "0",
+      "inconclusive": "0",
+      "passedButRunAborted": "0",
+      "notRunnable": "0",
+      "notExecuted": "0",
+      "disconnected": "0",
+      "warning": "0",
+      "completed": "0",
+      "inProgress": "0",
+      "pending": "0"
+    },
+    "PerResultOutcomes": {
+      "Passed": 9
+    },
+    "NativeSha256": "353de26024dbfa2395874f4c8991f1933424b15c6cddeb5864d56ce712f5ea71",
+    "NativeBytes": 14039,
+    "Archive": "F202.trx.gz.hex",
+    "Encoding": "hex(gzip(native bytes))",
+    "Failures": []
+  },
+  {
+    "Id": "F203",
+    "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+    "ProcessExit": 0,
+    "Completed": true,
+    "NativeSummaryOutcome": "Completed",
+    "Counters": {
+      "total": "1243",
+      "executed": "1243",
+      "passed": "1243",
+      "failed": "0",
+      "error": "0",
+      "timeout": "0",
+      "aborted": "0",
+      "inconclusive": "0",
+      "passedButRunAborted": "0",
+      "notRunnable": "0",
+      "notExecuted": "0",
+      "disconnected": "0",
+      "warning": "0",
+      "completed": "0",
+      "inProgress": "0",
+      "pending": "0"
+    },
+    "PerResultOutcomes": {
+      "Passed": 1243
+    },
+    "NativeSha256": "ce848cfa5126bac8869433940032a7dac651bfc0a5bc6d3ab9e1c8e42638bb37",
+    "NativeBytes": 1807879,
+    "Archive": "F203.trx.gz.hex",
+    "Encoding": "hex(gzip(native bytes))",
+    "Failures": []
+  },
+  {
+    "Id": "G002",
+    "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+    "ProcessExit": 1,
+    "Completed": true,
+    "NativeSummaryOutcome": "Failed",
+    "Counters": {
+      "total": "12744",
+      "executed": "12744",
+      "passed": "12742",
+      "failed": "2",
+      "error": "0",
+      "timeout": "0",
+      "aborted": "0",
+      "inconclusive": "0",
+      "passedButRunAborted": "0",
+      "notRunnable": "0",
+      "notExecuted": "0",
+      "disconnected": "0",
+      "warning": "0",
+      "completed": "0",
+      "inProgress": "0",
+      "pending": "0"
+    },
+    "PerResultOutcomes": {
+      "Passed": 12742,
+      "Failed": 2
+    },
+    "NativeSha256": "af88b245ecad314647fcd9c4ea6dc9e240eee0486228e1303e6461df85fdb7d4",
+    "NativeBytes": 19848180,
+    "Archive": "G002.trx.gz.hex",
+    "Encoding": "hex(gzip(native bytes))",
+    "Failures": [
+      {
+        "testName": "Trulic.Compiler.Tests.Analysis.CoLoweredKindConvergenceTests.EveryAnalyzer_ReachesAWholeCoLoweredKindClass_OrTheBaselineNamesIt",
+        "message": "An analyzer now classifies part of a class the emitters lower through one case, and not the rest. That is a NECESSARY condition on the analyzer's coverage and not a sufficient one: it does not prove a program exists, and an analyzer can reach every member and still decide the wrong thing. Read the class, decide whether the missing member is one this analyzer must judge, then teach it the member or add the row against the issue that owns the gap:\r\n  + ComplexityCeilingAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr\r\n  + ComplexityCeilingAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr\r\n  + ComplexityCeilingAnalyzer | ExpressionEmitter.Emit | MemberAccessExpr QualifiedIdentifierExpr\r\nRegenerate with UPDATE_GOLDENS=1 and read the diff before committing it.\r\n"
+      },
+      {
+        "testName": "Trulic.Compiler.Tests.Analysis.CoLoweredKindConvergenceTests.TheCoLoweredKindClasses_AreWhatTheEmittersTreatAsOneCase",
+        "message": "This file carries TWO populations and either one can move it.\nTHE CLASSES \u2014 an emitter gained a case, or a witness stopped being shared. A class that GREW is a node kind every analyzer reaching its siblings must now reach; a class that VANISHED means the gate stopped watching a merge it used to see.\nTHE REACH CENSUS and the per-analyzer status \u2014 an analyzer gained or LOST a class it reaches, and no emitter need have moved. A name leaving a `reached by` line is an analyzer that lost its LAST member of that class: coverage got worse, and the crossing cannot see it because a row needs one member reached and one not. That is the only red that case produces.\nRead the diff before regenerating.\r\nIf the new output is intentional, re-run with UPDATE_GOLDENS=1 and review the diff.\r\n--- expected ---\r\n# Co-lowered kind classes (#689, #690). Each block is one DISPATCH\n# method, the node KINDS its cases lower through one helper, and the\n# helpers that witness it. Derived from the shipped assembly's IL by\n# CoLoweredKindConvergenceTests.DeriveClasses; regenerate with UPDATE_GOLDENS=1.\n\nExpressionEmitter.AlwaysExits\n    ExprStatement MatchExpr\n      via ExpressionEmitter.LiveArms\n      via ExpressionEmitter.MatchAlwaysExits\n      via MatchArmSubsumption.ArmCoverage\n      via MatchArmSubsumption.FullyCoveredVariant\n      via MatchArmSubsumption.LiveArms\n      via MatchArmSubsumption.LiveArmsUnder\n      via RejectionSites.ArmOwner\n      via RejectionSites.HandlingOf\n      via RejectionSites.KindKey\n      reached by AliasMixingAnalyzer BuiltInConstructorAnalyzer BytesConstructorAnalyzer CallCapabilityAnalyzer ComparisonOperatorAnalyzer DivisionGuardAnalyzer ExpressionPositionMatchAnalyzer ForeignVariantPatternAnalyzer GuardCapabilityAnalyzer IntegerRangeAnalyzer IntrinsicCallAnalyzer NumericNarrowingAnalyzer OrderabilityAnalyzer RejectionRowAnalyzer ScalarArithmeticAnalyzer ScalarEqualityAnalyzer SemanticAnalyzer TaintAnalyzer TraitEqualityAnalyzer TransitionAnalyzer UndefinedReferenceAnalyzer ValueNameCaseAnalyzer VariantConstructionAnalyzer VisibilityAnalyzer\n\nExpressionEmitter.Emit\n    BinaryExpr MemberAccessExpr QualifiedIdentifierExpr\n      via ExpressionEmitter.SourceTypeOf\n      via ExpressionEmitter.TemporalShapeOf\n      reached by AliasMixingAnalyzer BoundaryParserTypeAnalyzer BuiltInConstructorAnalyzer BytesConstructorAnalyzer BytesReceiverAnalyzer CallArityAnalyzer CallCapabilityAnalyzer ComparisonOperatorAnalyzer DivisionGuardAnalyzer EntityIdentityAnalyzer ExternTaintAnalyzer ForeignVariantPatternAnalyzer GenericCheckVisibilityAnalyzer GenericTypeArgumentSpellingAnalyzer GuardCapabilityAnalyzer IfRejectPreconditionAnalyzer ImplicitRenderingAnalyzer IntegerRangeAnalyzer IntrinsicCallAnalyzer IntrinsicReceiverAnalyzer MemberSurfaceAnalyzer NumericNarrowingAnalyzer OrderabilityAnalyzer RecursionAnalyzer RejectionRowAnalyzer ScalarArithmeticAnalyzer ScalarEqualityAnalyzer ScalarLiteralSpellingAnalyzer SemanticAnalyzer TaintAnalyzer TemporalArithmeticAnalyzer TemporalMemberAnalyzer TraitEqualityAnalyzer TransitionAnalyzer TransitionGraphAnalyzer UndefinedReferenceAnalyzer VariantConstructionAnalyzer VerifyExpectationAnalyzer VerifyRowLabelAnalyzer VisibilityAnalyzer\n\nExpressionEmitter.Emit\n    IfExpr MatchExpr\n      via ExpressionEmitter.EmitRecordedOutcome\n      reached by BuiltInConstructorAnalyzer BytesConstructorAnalyzer CallCapabilityAnalyzer DivisionGuardAnalyzer ExpressionPositionMatchAnalyzer ForeignVariantPatternAnalyzer GuardCapabilityAnalyzer IntegerRangeAnalyzer IntrinsicCallAnalyzer NumericNarrowingAnalyzer OrderabilityAnalyzer ScalarArithmeticAnalyzer ScalarEqualityAnalyzer SemanticAnalyzer TaintAnalyzer TraitEqualityAnalyzer TransitionAnalyzer UndefinedReferenceAnalyzer ValueNameCaseAnalyzer VariantConstructionAnalyzer VisibilityAnalyzer\n\nExpressionEmitter.Emit\n    MemberAccessExpr QualifiedIdentifierExpr\n      via ExpressionEmitter.BytesShapeOf\n      via ExpressionEmitter.ElementArgumentSlot\n      via ExpressionEmitter.EmitIntrinsicArgument\n      via ExpressionEmitter.EmitIntrinsicOperation\n      via ExpressionEmitter.EmitMemberArguments\n      via ExpressionEmitter.EmitReceiver\n      via ExpressionEmitter.IntrinsicOperationOf\n      via ExpressionEmitter.IsListBuilder\n      via ExpressionEmitter.TraitElementArgumentSlot\n      reached by AliasMixingAnalyzer BoundaryParserTypeAnalyzer BuiltInConstructorAnalyzer BytesConstructorAnalyzer BytesReceiverAnalyzer CallArityAnalyzer CallCapabilityAnalyzer ComparisonOperatorAnalyzer DivisionGuardAnalyzer EntityIdentityAnalyzer ExternTaintAnalyzer ForeignVariantPatternAnalyzer GenericCheckVisibilityAnalyzer GenericTypeArgumentSpellingAnalyzer GuardCapabilityAnalyzer IfRejectPreconditionAnalyzer ImplicitRenderingAnalyzer IntegerRangeAnalyzer IntrinsicCallAnalyzer IntrinsicReceiverAnalyzer MemberSurfaceAnalyzer NumericNarrowingAnalyzer OrderabilityAnalyzer RecursionAnalyzer RejectionRowAnalyzer ScalarArithmeticAnalyzer ScalarEqualityAnalyzer ScalarLiteralSpellingAnalyzer SemanticAnalyzer TaintAnalyzer TemporalArithmeticAnalyzer TemporalMemberAnalyzer TraitEqualityAnalyzer TransitionAnalyzer TransitionGraphAnalyzer UndefinedReferenceAnalyzer VariantConstructionAnalyzer VerifyExpectationAnalyzer VerifyRowLabelAnalyzer VisibilityAnalyzer\n\nExpressionEmitter.EmitStatementCore\n    LetStatement RejectStatement\n      via CommonEmitter.ResolveType\n      reached by CallCapabilityAnalyzer DivisionGuardAnalyzer ExpressionPositionMatchAnalyzer ForeignVariantPatternAnalyzer IfRejectPreconditionAnalyzer IntrinsicCallAnalyzer NumericNarrowingAnalyzer OrderabilityAnalyzer ScalarEqualityAnalyzer SemanticAnalyzer TaintAnalyzer TraitEqualityAnalyzer TransitionAnalyzer UndefinedReferenceAnalyzer ValueNameCaseAnalyzer VariantConstructionAnalyzer VisibilityAnalyzer\n\nManifestEmitter.RootSubjectMembers\n    IdentifierExpr QualifiedIdentifierExpr\n      via ManifestEmitter.<RootSubjectMembers>g__IsSubjectMember|60_1\n      via SubjectMemberBindings.Contains\n      via SubjectMemberBindings.Of\n      reached by AliasMixingAnalyzer BoundaryParserTypeAnalyzer BuiltInConstructorAnalyzer BytesConstructorAnalyzer BytesReceiverAnalyzer CallArityAnalyzer CallCapabilityAnalyzer ComparisonOperatorAnalyzer DivisionGuardAnalyzer EntityIdentityAnalyzer ExternTaintAnalyzer ForeignVariantPatternAnalyzer GenericCheckVisibilityAnalyzer GenericTypeArgumentSpellingAnalyzer GuardCapabilityAnalyzer IfRejectPreconditionAnalyzer ImplicitRenderingAnalyzer IntegerRangeAnalyzer IntrinsicCallAnalyzer IntrinsicReceiverAnalyzer MemberSurfaceAnalyzer NumericNarrowingAnalyzer OrderabilityAnalyzer RecursionAnalyzer RejectionRowAnalyzer ScalarArithmeticAnalyzer ScalarEqualityAnalyzer ScalarLiteralSpellingAnalyzer SemanticAnalyzer TaintAnalyzer TemporalArithmeticAnalyzer TemporalMemberAnalyzer TraitEqualityAnalyzer TransitionAnalyzer TransitionGraphAnalyzer UndefinedReferenceAnalyzer ValueNameCaseAnalyzer VariantConstructionAnalyzer VerifyExpectationAnalyzer VerifyRowLabelAnalyzer VisibilityAnalyzer\n\nSiblingCallQualifier.Rewrite\n    MatchExpr TableExpr\n      via ExpressionTypes.ArmBoundNames\n      reached by BuiltInConstructorAnalyzer BytesConstructorAnalyzer CallCapabilityAnalyzer DivisionGuardAnalyzer ExpressionPositionMatchAnalyzer ForeignVariantPatternAnalyzer GuardCapabilityAnalyzer IntegerRangeAnalyzer IntrinsicCallAnalyzer NumericNarrowingAnalyzer OrderabilityAnalyzer ScalarArithmeticAnalyzer ScalarEqualityAnalyzer SemanticAnalyzer TaintAnalyzer TraitEqualityAnalyzer TransitionAnalyzer UndefinedReferenceAnalyzer ValueNameCaseAnalyzer VariantConstructionAnalyzer VisibilityAnalyzer\n\n# Every analyzer, and what it does with the classes above.\n# converged  \u2014 reaches every class it touches whole\n# rows: N    \u2014 N rows in half-reached-baseline.txt\n# outside    \u2014 reaches no member of any class; the reason is in\n#              AnalyzersOutsideEveryClass\nAliasCycleAnalyzer \u2014 outside\nAliasMixingAnalyzer \u2014 rows: 1\nBoundaryParserTypeAnalyzer \u2014 rows: 1\nBuiltInConstructorAnalyzer \u2014 rows: 4\nBytesConstructorAnalyzer \u2014 rows: 4\nBytesReceiverAnalyzer \u2014 rows: 1\nCallArityAnalyzer \u2014 rows: 1\nCallCapabilityAnalyzer \u2014 converged\nCheckLabelAnalyzer \u2014 outside\nComparisonOperatorAnalyzer \u2014 rows: 1\nDivisionGuardAnalyzer \u2014 converged\nEmitNamespaceCollisionAnalyzer \u2014 outside\nEntityIdentityAnalyzer \u2014 rows: 1\nExamplesImportAnalyzer \u2014 outside\nExpressionPositionMatchAnalyzer \u2014 rows: 2\nExternModuleAnalyzer \u2014 outside\nExternTaintAnalyzer \u2014 rows: 1\nForeignVariantPatternAnalyzer \u2014 converged\nGenericCheckVisibilityAnalyzer \u2014 converged\nGenericTypeArgumentSpellingAnalyzer \u2014 rows: 2\nGuardCapabilityAnalyzer \u2014 rows: 4\nHostMemberNameAnalyzer \u2014 outside\nIfRejectPreconditionAnalyzer \u2014 converged\nImplicitRenderingAnalyzer \u2014 converged\nImportGraphAnalyzer \u2014 outside\nIntegerRangeAnalyzer \u2014 converged\nIntrinsicCallAnalyzer \u2014 converged\nIntrinsicReceiverAnalyzer \u2014 rows: 1\nMemberSurfaceAnalyzer \u2014 rows: 1\nNumericNarrowingAnalyzer \u2014 converged\nOrderabilityAnalyzer \u2014 converged\nPropertyVerificationAnalyzer \u2014 outside\nRecursionAnalyzer \u2014 rows: 1\nRecursiveValueLayoutAnalyzer \u2014 outside\nRejectionRowAnalyzer \u2014 rows: 1\nReservedVariantNameAnalyzer \u2014 outside\nScalarArithmeticAnalyzer \u2014 converged\nScalarEqualityAnalyzer \u2014 converged\nScalarLiteralSpellingAnalyzer \u2014 converged\nSemanticAnalyzer \u2014 converged\nSubjectKeywordAnalyzer \u2014 outside\nTaintAnalyzer \u2014 converged\nTemporalArithmeticAnalyzer \u2014 converged\nTemporalMemberAnalyzer \u2014 rows: 1\nTraitEqualityAnalyzer \u2014 converged\nTransitionAnalyzer \u2014 converged\nTransitionGraphAnalyzer \u2014 rows: 2\nTypeUnionAnalyzer \u2014 outside\nUndefinedReferenceAnalyzer \u2014 converged\nValueNameCaseAnalyzer \u2014 rows: 4\nVariantConstructionAnalyzer \u2014 converged\nVerifyExpectationAnalyzer \u2014 rows: 2\nVerifyLabelAnalyzer \u2014 outside\nVerifyRowLabelAnalyzer \u2014 rows: 1\nVisibilityAnalyzer \u2014 converged\n\r\n--- actual ---\r\n# Co-lowered kind classes (#689, #690). Each block is one DISPATCH\n# method, the node KINDS its cases lower through one helper, and the\n# helpers that witness it. Derived from the shipped assembly's IL by\n# CoLoweredKindConvergenceTests.DeriveClasses; regenerate with UPDATE_GOLDENS=1.\n\nExpressionEmitter.AlwaysExits\n    ExprStatement MatchExpr\n      via ExpressionEmitter.LiveArms\n      via ExpressionEmitter.MatchAlwaysExits\n      via MatchArmSubsumption.ArmCoverage\n      via MatchArmSubsumption.FullyCoveredVariant\n      via MatchArmSubsumption.LiveArms\n      via MatchArmSubsumption.LiveArmsUnder\n      via RejectionSites.ArmOwner\n      via RejectionSites.HandlingOf\n      via RejectionSites.KindKey\n      reached by AliasMixingAnalyzer BuiltInConstructorAnalyzer BytesConstructorAnalyzer CallCapabilityAnalyzer ComparisonOperatorAnalyzer ComplexityCeilingAnalyzer DivisionGuardAnalyzer ExpressionPositionMatchAnalyzer ForeignVariantPatternAnalyzer GuardCapabilityAnalyzer IntegerRangeAnalyzer IntrinsicCallAnalyzer NumericNarrowingAnalyzer OrderabilityAnalyzer RejectionRowAnalyzer ScalarArithmeticAnalyzer ScalarEqualityAnalyzer SemanticAnalyzer TaintAnalyzer TraitEqualityAnalyzer TransitionAnalyzer UndefinedReferenceAnalyzer ValueNameCaseAnalyzer VariantConstructionAnalyzer VisibilityAnalyzer\n\nExpressionEmitter.Emit\n    BinaryExpr MemberAccessExpr QualifiedIdentifierExpr\n      via ExpressionEmitter.SourceTypeOf\n      via ExpressionEmitter.TemporalShapeOf\n      reached by AliasMixingAnalyzer BoundaryParserTypeAnalyzer BuiltInConstructorAnalyzer BytesConstructorAnalyzer BytesReceiverAnalyzer CallArityAnalyzer CallCapabilityAnalyzer ComparisonOperatorAnalyzer ComplexityCeilingAnalyzer DivisionGuardAnalyzer EntityIdentityAnalyzer ExternTaintAnalyzer ForeignVariantPatternAnalyzer GenericCheckVisibilityAnalyzer GenericTypeArgumentSpellingAnalyzer GuardCapabilityAnalyzer IfRejectPreconditionAnalyzer ImplicitRenderingAnalyzer IntegerRangeAnalyzer IntrinsicCallAnalyzer IntrinsicReceiverAnalyzer MemberSurfaceAnalyzer NumericNarrowingAnalyzer OrderabilityAnalyzer RecursionAnalyzer RejectionRowAnalyzer ScalarArithmeticAnalyzer ScalarEqualityAnalyzer ScalarLiteralSpellingAnalyzer SemanticAnalyzer TaintAnalyzer TemporalArithmeticAnalyzer TemporalMemberAnalyzer TraitEqualityAnalyzer TransitionAnalyzer TransitionGraphAnalyzer UndefinedReferenceAnalyzer VariantConstructionAnalyzer VerifyExpectationAnalyzer VerifyRowLabelAnalyzer VisibilityAnalyzer\n\nExpressionEmitter.Emit\n    IfExpr MatchExpr\n      via ExpressionEmitter.EmitRecordedOutcome\n      reached by BuiltInConstructorAnalyzer BytesConstructorAnalyzer CallCapabilityAnalyzer ComplexityCeilingAnalyzer DivisionGuardAnalyzer ExpressionPositionMatchAnalyzer ForeignVariantPatternAnalyzer GuardCapabilityAnalyzer IntegerRangeAnalyzer IntrinsicCallAnalyzer NumericNarrowingAnalyzer OrderabilityAnalyzer ScalarArithmeticAnalyzer ScalarEqualityAnalyzer SemanticAnalyzer TaintAnalyzer TraitEqualityAnalyzer TransitionAnalyzer UndefinedReferenceAnalyzer ValueNameCaseAnalyzer VariantConstructionAnalyzer VisibilityAnalyzer\n\nExpressionEmitter.Emit\n    MemberAccessExpr QualifiedIdentifierExpr\n      via ExpressionEmitter.BytesShapeOf\n      via ExpressionEmitter.ElementArgumentSlot\n      via ExpressionEmitter.EmitIntrinsicArgument\n      via ExpressionEmitter.EmitIntrinsicOperation\n      via ExpressionEmitter.EmitMemberArguments\n      via ExpressionEmitter.EmitReceiver\n      via ExpressionEmitter.IntrinsicOperationOf\n      via ExpressionEmitter.IsListBuilder\n      via ExpressionEmitter.TraitElementArgumentSlot\n      reached by AliasMixingAnalyzer BoundaryParserTypeAnalyzer BuiltInConstructorAnalyzer BytesConstructorAnalyzer BytesReceiverAnalyzer CallArityAnalyzer CallCapabilityAnalyzer ComparisonOperatorAnalyzer ComplexityCeilingAnalyzer DivisionGuardAnalyzer EntityIdentityAnalyzer ExternTaintAnalyzer ForeignVariantPatternAnalyzer GenericCheckVisibilityAnalyzer GenericTypeArgumentSpellingAnalyzer GuardCapabilityAnalyzer IfRejectPreconditionAnalyzer ImplicitRenderingAnalyzer IntegerRangeAnalyzer IntrinsicCallAnalyzer IntrinsicReceiverAnalyzer MemberSurfaceAnalyzer NumericNarrowingAnalyzer OrderabilityAnalyzer RecursionAnalyzer RejectionRowAnalyzer ScalarArithmeticAnalyzer ScalarEqualityAnalyzer ScalarLiteralSpellingAnalyzer SemanticAnalyzer TaintAnalyzer TemporalArithmeticAnalyzer TemporalMemberAnalyzer TraitEqualityAnalyzer TransitionAnalyzer TransitionGraphAnalyzer UndefinedReferenceAnalyzer VariantConstructionAnalyzer VerifyExpectationAnalyzer VerifyRowLabelAnalyzer VisibilityAnalyzer\n\nExpressionEmitter.EmitStatementCore\n    LetStatement RejectStatement\n      via CommonEmitter.ResolveType\n      reached by CallCapabilityAnalyzer DivisionGuardAnalyzer ExpressionPositionMatchAnalyzer ForeignVariantPatternAnalyzer IfRejectPreconditionAnalyzer IntrinsicCallAnalyzer NumericNarrowingAnalyzer OrderabilityAnalyzer ScalarEqualityAnalyzer SemanticAnalyzer TaintAnalyzer TraitEqualityAnalyzer TransitionAnalyzer UndefinedReferenceAnalyzer ValueNameCaseAnalyzer VariantConstructionAnalyzer VisibilityAnalyzer\n\nManifestEmitter.RootSubjectMembers\n    IdentifierExpr QualifiedIdentifierExpr\n      via ManifestEmitter.<RootSubjectMembers>g__IsSubjectMember|60_1\n      via SubjectMemberBindings.Contains\n      via SubjectMemberBindings.Of\n      reached by AliasMixingAnalyzer BoundaryParserTypeAnalyzer BuiltInConstructorAnalyzer BytesConstructorAnalyzer BytesReceiverAnalyzer CallArityAnalyzer CallCapabilityAnalyzer ComparisonOperatorAnalyzer ComplexityCeilingAnalyzer DivisionGuardAnalyzer EntityIdentityAnalyzer ExternTaintAnalyzer ForeignVariantPatternAnalyzer GenericCheckVisibilityAnalyzer GenericTypeArgumentSpellingAnalyzer GuardCapabilityAnalyzer IfRejectPreconditionAnalyzer ImplicitRenderingAnalyzer IntegerRangeAnalyzer IntrinsicCallAnalyzer IntrinsicReceiverAnalyzer MemberSurfaceAnalyzer NumericNarrowingAnalyzer OrderabilityAnalyzer RecursionAnalyzer RejectionRowAnalyzer ScalarArithmeticAnalyzer ScalarEqualityAnalyzer ScalarLiteralSpellingAnalyzer SemanticAnalyzer TaintAnalyzer TemporalArithmeticAnalyzer TemporalMemberAnalyzer TraitEqualityAnalyzer TransitionAnalyzer TransitionGraphAnalyzer UndefinedReferenceAnalyzer ValueNameCaseAnalyzer VariantConstructionAnalyzer VerifyExpectationAnalyzer VerifyRowLabelAnalyzer VisibilityAnalyzer\n\nSiblingCallQualifier.Rewrite\n    MatchExpr TableExpr\n      via ExpressionTypes.ArmBoundNames\n      reached by BuiltInConstructorAnalyzer BytesConstructorAnalyzer CallCapabilityAnalyzer ComplexityCeilingAnalyzer DivisionGuardAnalyzer ExpressionPositionMatchAnalyzer ForeignVariantPatternAnalyzer GuardCapabilityAnalyzer IntegerRangeAnalyzer IntrinsicCallAnalyzer NumericNarrowingAnalyzer OrderabilityAnalyzer ScalarArithmeticAnalyzer ScalarEqualityAnalyzer SemanticAnalyzer TaintAnalyzer TraitEqualityAnalyzer TransitionAnalyzer UndefinedReferenceAnalyzer ValueNameCaseAnalyzer VariantConstructionAnalyzer VisibilityAnalyzer\n\n# Every analyzer, and what it does with the classes above.\n# converged  \u2014 reaches every class it touches whole\n# rows: N    \u2014 N rows in half-reached-baseline.txt\n# outside    \u2014 reaches no member of any class; the reason is in\n#              AnalyzersOutsideEveryClass\nAliasCycleAnalyzer \u2014 outside\nAliasMixingAnalyzer \u2014 rows: 1\nBoundaryParserTypeAnalyzer \u2014 rows: 1\nBuiltInConstructorAnalyzer \u2014 rows: 4\nBytesConstructorAnalyzer \u2014 rows: 4\nBytesReceiverAnalyzer \u2014 rows: 1\nCallArityAnalyzer \u2014 rows: 1\nCallCapabilityAnalyzer \u2014 converged\nCheckLabelAnalyzer \u2014 outside\nComparisonOperatorAnalyzer \u2014 rows: 1\nComplexityCeilingAnalyzer \u2014 rows: 3\nDivisionGuardAnalyzer \u2014 converged\nEmitNamespaceCollisionAnalyzer \u2014 outside\nEntityIdentityAnalyzer \u2014 rows: 1\nExamplesImportAnalyzer \u2014 outside\nExpressionPositionMatchAnalyzer \u2014 rows: 2\nExternModuleAnalyzer \u2014 outside\nExternTaintAnalyzer \u2014 rows: 1\nForeignVariantPatternAnalyzer \u2014 converged\nGenericCheckVisibilityAnalyzer \u2014 converged\nGenericTypeArgumentSpellingAnalyzer \u2014 rows: 2\nGuardCapabilityAnalyzer \u2014 rows: 4\nHostMemberNameAnalyzer \u2014 outside\nIfRejectPreconditionAnalyzer \u2014 converged\nImplicitRenderingAnalyzer \u2014 converged\nImportGraphAnalyzer \u2014 outside\nIntegerRangeAnalyzer \u2014 converged\nIntrinsicCallAnalyzer \u2014 converged\nIntrinsicReceiverAnalyzer \u2014 rows: 1\nMemberSurfaceAnalyzer \u2014 rows: 1\nNumericNarrowingAnalyzer \u2014 converged\nOrderabilityAnalyzer \u2014 converged\nPropertyVerificationAnalyzer \u2014 outside\nRecursionAnalyzer \u2014 rows: 1\nRecursiveValueLayoutAnalyzer \u2014 outside\nRejectionRowAnalyzer \u2014 rows: 1\nReservedVariantNameAnalyzer \u2014 outside\nScalarArithmeticAnalyzer \u2014 converged\nScalarEqualityAnalyzer \u2014 converged\nScalarLiteralSpellingAnalyzer \u2014 converged\nSemanticAnalyzer \u2014 converged\nSubjectKeywordAnalyzer \u2014 outside\nTaintAnalyzer \u2014 converged\nTemporalArithmeticAnalyzer \u2014 converged\nTemporalMemberAnalyzer \u2014 rows: 1\nTraitEqualityAnalyzer \u2014 converged\nTransitionAnalyzer \u2014 converged\nTransitionGraphAnalyzer \u2014 rows: 2\nTypeUnionAnalyzer \u2014 outside\nUndefinedReferenceAnalyzer \u2014 converged\nValueNameCaseAnalyzer \u2014 rows: 4\nVariantConstructionAnalyzer \u2014 converged\nVerifyExpectationAnalyzer \u2014 rows: 2\nVerifyLabelAnalyzer \u2014 outside\nVerifyRowLabelAnalyzer \u2014 rows: 1\nVisibilityAnalyzer \u2014 converged\n\r\n"
+      }
+    ]
+  },
+  {
+    "Id": "G003",
+    "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+    "ProcessExit": 1,
+    "Completed": true,
+    "NativeSummaryOutcome": "Failed",
+    "Counters": {
+      "total": "1243",
+      "executed": "1243",
+      "passed": "1241",
+      "failed": "2",
+      "error": "0",
+      "timeout": "0",
+      "aborted": "0",
+      "inconclusive": "0",
+      "passedButRunAborted": "0",
+      "notRunnable": "0",
+      "notExecuted": "0",
+      "disconnected": "0",
+      "warning": "0",
+      "completed": "0",
+      "inProgress": "0",
+      "pending": "0"
+    },
+    "PerResultOutcomes": {
+      "Passed": 1241,
+      "Failed": 2
+    },
+    "NativeSha256": "3711190855c0e9825d78eec12aeba580fed967ff08ccdc8a160e3eae16ffefd7",
+    "NativeBytes": 1810355,
+    "Archive": "G003.trx.gz.hex",
+    "Encoding": "hex(gzip(native bytes))",
+    "Failures": [
+      {
+        "testName": "Trulic.Lsp.Tests.Verification.ClosedRerunTests.UnansweredRun_RetriesTheSameHash(failure: 2)",
+        "message": "System.TimeoutException : The operation has timed out."
+      },
+      {
+        "testName": "Trulic.Lsp.Tests.Verification.ClosedRerunTests.UnansweredRun_RetriesTheSameHash(failure: 4)",
+        "message": "System.TimeoutException : The operation has timed out."
+      }
+    ]
+  },
+  {
+    "Id": "G004",
+    "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+    "ProcessExit": 0,
+    "Completed": true,
+    "NativeSummaryOutcome": "Completed",
+    "Counters": {
+      "total": "299",
+      "executed": "299",
+      "passed": "299",
+      "failed": "0",
+      "error": "0",
+      "timeout": "0",
+      "aborted": "0",
+      "inconclusive": "0",
+      "passedButRunAborted": "0",
+      "notRunnable": "0",
+      "notExecuted": "0",
+      "disconnected": "0",
+      "warning": "0",
+      "completed": "0",
+      "inProgress": "0",
+      "pending": "0"
+    },
+    "PerResultOutcomes": {
+      "Passed": 299
+    },
+    "NativeSha256": "e8395df8402ebf4b2232dec55795bde5170019c23c5a9af60b087ef3bd90a86c",
+    "NativeBytes": 418042,
+    "Archive": "G004.trx.gz.hex",
+    "Encoding": "hex(gzip(native bytes))",
+    "Failures": []
+  },
+  {
+    "Id": "G005",
+    "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+    "ProcessExit": 0,
+    "Completed": true,
+    "NativeSummaryOutcome": "Completed",
+    "Counters": {
+      "total": "184",
+      "executed": "184",
+      "passed": "184",
+      "failed": "0",
+      "error": "0",
+      "timeout": "0",
+      "aborted": "0",
+      "inconclusive": "0",
+      "passedButRunAborted": "0",
+      "notRunnable": "0",
+      "notExecuted": "0",
+      "disconnected": "0",
+      "warning": "0",
+      "completed": "0",
+      "inProgress": "0",
+      "pending": "0"
+    },
+    "PerResultOutcomes": {
+      "Passed": 184
+    },
+    "NativeSha256": "2148263e75bdfe530779f1efb412e7910b8cbd2262238c62201353a982324503",
+    "NativeBytes": 272997,
+    "Archive": "G005.trx.gz.hex",
+    "Encoding": "hex(gzip(native bytes))",
+    "Failures": []
+  },
+  {
+    "Id": "G006",
+    "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+    "ProcessExit": 0,
+    "Completed": true,
+    "NativeSummaryOutcome": "Completed",
+    "Counters": {
+      "total": "69",
+      "executed": "69",
+      "passed": "69",
+      "failed": "0",
+      "error": "0",
+      "timeout": "0",
+      "aborted": "0",
+      "inconclusive": "0",
+      "passedButRunAborted": "0",
+      "notRunnable": "0",
+      "notExecuted": "0",
+      "disconnected": "0",
+      "warning": "0",
+      "completed": "0",
+      "inProgress": "0",
+      "pending": "0"
+    },
+    "PerResultOutcomes": {
+      "Passed": 69
+    },
+    "NativeSha256": "817b05d17d7d966f1905c35a513c9c78bc5005348e9616d7eb6b681c62b6d03d",
+    "NativeBytes": 108630,
+    "Archive": "G006.trx.gz.hex",
+    "Encoding": "hex(gzip(native bytes))",
+    "Failures": []
+  },
+  {
+    "Id": "G007",
+    "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+    "ProcessExit": 0,
+    "Completed": true,
+    "NativeSummaryOutcome": "Completed",
+    "Counters": {
+      "total": "48208",
+      "executed": "48208",
+      "passed": "48208",
+      "failed": "0",
+      "error": "0",
+      "timeout": "0",
+      "aborted": "0",
+      "inconclusive": "0",
+      "passedButRunAborted": "0",
+      "notRunnable": "0",
+      "notExecuted": "0",
+      "disconnected": "0",
+      "warning": "0",
+      "completed": "0",
+      "inProgress": "0",
+      "pending": "0"
+    },
+    "PerResultOutcomes": {
+      "Passed": 48208
+    },
+    "NativeSha256": "68c740a89fc5abfeac32f7a4e3827b18152c736ca0c182979de53e0eb3daf182",
+    "NativeBytes": 80308323,
+    "Archive": "G007.trx.gz.hex",
+    "Encoding": "hex(gzip(native bytes))",
+    "Failures": []
+  },
+  {
+    "Id": "G008",
+    "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+    "ProcessExit": 0,
+    "Completed": true,
+    "NativeSummaryOutcome": "Completed",
+    "Counters": {
+      "total": "2065",
+      "executed": "2065",
+      "passed": "2065",
+      "failed": "0",
+      "error": "0",
+      "timeout": "0",
+      "aborted": "0",
+      "inconclusive": "0",
+      "passedButRunAborted": "0",
+      "notRunnable": "0",
+      "notExecuted": "0",
+      "disconnected": "0",
+      "warning": "0",
+      "completed": "0",
+      "inProgress": "0",
+      "pending": "0"
+    },
+    "PerResultOutcomes": {
+      "Passed": 2065
+    },
+    "NativeSha256": "8fa08390cfee28ef3e76c9bd34d17b104b84b7384ee803c5cefa819ef8fb64b0",
+    "NativeBytes": 3073461,
+    "Archive": "G008.trx.gz.hex",
+    "Encoding": "hex(gzip(native bytes))",
+    "Failures": []
+  },
+  {
+    "Id": "G009",
+    "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+    "ProcessExit": 0,
+    "Completed": true,
+    "NativeSummaryOutcome": "Completed",
+    "Counters": {
+      "total": "1496",
+      "executed": "1496",
+      "passed": "1496",
+      "failed": "0",
+      "error": "0",
+      "timeout": "0",
+      "aborted": "0",
+      "inconclusive": "0",
+      "passedButRunAborted": "0",
+      "notRunnable": "0",
+      "notExecuted": "0",
+      "disconnected": "0",
+      "warning": "0",
+      "completed": "0",
+      "inProgress": "0",
+      "pending": "0"
+    },
+    "PerResultOutcomes": {
+      "Passed": 1496
+    },
+    "NativeSha256": "fe45c667ee905a597cd4637977e43bcd5f137d0d0864159537f431343e7b6efb",
+    "NativeBytes": 2285826,
+    "Archive": "G009.trx.gz.hex",
+    "Encoding": "hex(gzip(native bytes))",
+    "Failures": []
+  },
+  {
+    "Id": "G010",
+    "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+    "ProcessExit": 0,
+    "Completed": true,
+    "NativeSummaryOutcome": "Completed",
+    "Counters": {
+      "total": "3469",
+      "executed": "3469",
+      "passed": "3469",
+      "failed": "0",
+      "error": "0",
+      "timeout": "0",
+      "aborted": "0",
+      "inconclusive": "0",
+      "passedButRunAborted": "0",
+      "notRunnable": "0",
+      "notExecuted": "0",
+      "disconnected": "0",
+      "warning": "0",
+      "completed": "0",
+      "inProgress": "0",
+      "pending": "0"
+    },
+    "PerResultOutcomes": {
+      "Passed": 3469
+    },
+    "NativeSha256": "37ae9973d5bd54069918869ed2e02ffde49603d8d169116200e288075eb07d01",
+    "NativeBytes": 5535738,
+    "Archive": "G010.trx.gz.hex",
+    "Encoding": "hex(gzip(native bytes))",
+    "Failures": []
+  },
+  {
+    "Id": "G011",
+    "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+    "ProcessExit": 0,
+    "Completed": true,
+    "NativeSummaryOutcome": "Completed",
+    "Counters": {
+      "total": "22",
+      "executed": "22",
+      "passed": "22",
+      "failed": "0",
+      "error": "0",
+      "timeout": "0",
+      "aborted": "0",
+      "inconclusive": "0",
+      "passedButRunAborted": "0",
+      "notRunnable": "0",
+      "notExecuted": "0",
+      "disconnected": "0",
+      "warning": "0",
+      "completed": "0",
+      "inProgress": "0",
+      "pending": "0"
+    },
+    "PerResultOutcomes": {
+      "Passed": 22
+    },
+    "NativeSha256": "a7b04ecae5d975e35ceac30c7af4a89e7ce731bf69c0bbf70e779a4d543ccea3",
+    "NativeBytes": 33351,
+    "Archive": "G011.trx.gz.hex",
+    "Encoding": "hex(gzip(native bytes))",
+    "Failures": []
+  },
+  {
+    "Id": "G012",
+    "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+    "ProcessExit": 0,
+    "Completed": true,
+    "NativeSummaryOutcome": "Completed",
+    "Counters": {
+      "total": "29",
+      "executed": "29",
+      "passed": "29",
+      "failed": "0",
+      "error": "0",
+      "timeout": "0",
+      "aborted": "0",
+      "inconclusive": "0",
+      "passedButRunAborted": "0",
+      "notRunnable": "0",
+      "notExecuted": "0",
+      "disconnected": "0",
+      "warning": "0",
+      "completed": "0",
+      "inProgress": "0",
+      "pending": "0"
+    },
+    "PerResultOutcomes": {
+      "Passed": 29
+    },
+    "NativeSha256": "706380b810ad1ce7ef5d6070dcaf788f41a5a8bc0a74ebe2b3928f83edc0fd8a",
+    "NativeBytes": 43583,
+    "Archive": "G012.trx.gz.hex",
+    "Encoding": "hex(gzip(native bytes))",
+    "Failures": []
+  },
+  {
+    "Id": "G013",
+    "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+    "ProcessExit": 0,
+    "Completed": true,
+    "NativeSummaryOutcome": "Completed",
+    "Counters": {
+      "total": "29",
+      "executed": "29",
+      "passed": "29",
+      "failed": "0",
+      "error": "0",
+      "timeout": "0",
+      "aborted": "0",
+      "inconclusive": "0",
+      "passedButRunAborted": "0",
+      "notRunnable": "0",
+      "notExecuted": "0",
+      "disconnected": "0",
+      "warning": "0",
+      "completed": "0",
+      "inProgress": "0",
+      "pending": "0"
+    },
+    "PerResultOutcomes": {
+      "Passed": 29
+    },
+    "NativeSha256": "90861ff3d0b47a5b30e471bb191275aa6f7508fc979e03a8017950ac3a6b6d63",
+    "NativeBytes": 44111,
+    "Archive": "G013.trx.gz.hex",
+    "Encoding": "hex(gzip(native bytes))",
+    "Failures": []
+  },
+  {
+    "Id": "G014",
+    "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+    "ProcessExit": 0,
+    "Completed": true,
+    "NativeSummaryOutcome": "Completed",
+    "Counters": {
+      "total": "90",
+      "executed": "90",
+      "passed": "90",
+      "failed": "0",
+      "error": "0",
+      "timeout": "0",
+      "aborted": "0",
+      "inconclusive": "0",
+      "passedButRunAborted": "0",
+      "notRunnable": "0",
+      "notExecuted": "0",
+      "disconnected": "0",
+      "warning": "0",
+      "completed": "0",
+      "inProgress": "0",
+      "pending": "0"
+    },
+    "PerResultOutcomes": {
+      "Passed": 90
+    },
+    "NativeSha256": "bc2cace254f1207511716eda8a17e7c52daf33ae48030382b978566e216d7514",
+    "NativeBytes": 127437,
+    "Archive": "G014.trx.gz.hex",
+    "Encoding": "hex(gzip(native bytes))",
+    "Failures": []
+  },
+  {
+    "Id": "G015",
+    "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+    "ProcessExit": 0,
+    "Completed": true,
+    "NativeSummaryOutcome": "Completed",
+    "Counters": {
+      "total": "3",
+      "executed": "3",
+      "passed": "3",
+      "failed": "0",
+      "error": "0",
+      "timeout": "0",
+      "aborted": "0",
+      "inconclusive": "0",
+      "passedButRunAborted": "0",
+      "notRunnable": "0",
+      "notExecuted": "0",
+      "disconnected": "0",
+      "warning": "0",
+      "completed": "0",
+      "inProgress": "0",
+      "pending": "0"
+    },
+    "PerResultOutcomes": {
+      "Passed": 3
+    },
+    "NativeSha256": "8c8a0c7c07e6c33ccba02d04da79097767df25e12f27bb1c2f6e82e79612ab45",
+    "NativeBytes": 6026,
+    "Archive": "G015.trx.gz.hex",
+    "Encoding": "hex(gzip(native bytes))",
+    "Failures": []
+  }
+]

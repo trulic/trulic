@@ -205,6 +205,7 @@
 | TRULIC2181 | DuplicateRowInput |
 | TRULIC2182 | UnknownRowLabel |
 | TRULIC2183 | ExtraPositionalRowInput |
+| TRULIC2184 | ForallParameterNotBound |
 
 ## 3xxx — Verification & contracts (obligations, `verify … forall`, extern purity)
 
@@ -232,6 +233,7 @@
 | TRULIC3020 | UnprovenLanding |
 | TRULIC3021 | LandingSoundnessAlarm |
 | TRULIC3022 | UnreachableOutcome |
+| TRULIC3023 | ComplexityCeilingExceeded |
 
 ## 4xxx — Configuration (trulic.json)
 

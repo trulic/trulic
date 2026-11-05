@@ -664,8 +664,14 @@ public sealed class SemanticAnalyzer
         // The binder supplies every root, scope and receiver type. The intrinsic
         // analyzers above retain their more specific diagnostics.
         foreach (var module in rewrittenModules)
+        {
+            var refusedHeads = new HashSet<SourceLocation>(moduleDiagnostics
+                .Where(d => d.ModuleName == module.Name
+                    && d.Diagnostic.Code == DiagnosticCodes.ForallParameterNotBound)
+                .Select(d => d.Diagnostic.Location));
             AddModuleDiagnostics(module.Name, MemberSurfaceAnalyzer.Analyze(
-                module, tables[module.Name], rewrittenModules, analyses.For(module)));
+                module, tables[module.Name], rewrittenModules, analyses.For(module), refusedHeads));
+        }
 
         // Phase 18: refuse a Decimal division result flowing into an integer
         // position (#531). `/` always yields Decimal and never truncates, so
@@ -853,6 +859,11 @@ public sealed class SemanticAnalyzer
         // analysis: the emitter, the docs, the diagram and the editor
         // (#744 with #1241, D8).
         var annotated = TransitionTargets.Annotate(modules, rewrittenModules, analyses);
+        if (config?.Complexity?.Max is { } maximum)
+            foreach (var module in annotated)
+                if (!moduleDiagnostics.Any(d => d.ModuleName == module.Name && d.Diagnostic.Severity == DiagnosticSeverity.Error
+                    && string.CompareOrdinal(d.Diagnostic.Code, "TRULIC3000") < 0))
+                    AddModuleDiagnostics(module.Name, ComplexityCeilingAnalyzer.Analyze(module, maximum));
         return new AnalysisResult(primaryTable, diagnostics, moduleDiagnostics, annotated) { Analyses = analyses };
     }
 

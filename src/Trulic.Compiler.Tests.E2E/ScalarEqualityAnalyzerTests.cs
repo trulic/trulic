@@ -245,18 +245,17 @@ public class ScalarEqualityAnalyzerTests
     }
 
     /// <summary>
-    /// A forall row reads every enclosing parameter: Z3 quantifies it and the
-    /// sampler draws it (#922), so `n` is an `Integer` here and the row's
-    /// equality is judged against it.
+    /// A forall row reads each listed parameter at its declared type, so the
+    /// row's equality is judged against <c>n</c> as an Integer.
     /// </summary>
     [Fact]
-    public void AForallReadsAnUnquantifiedParameter_AndItsEqualityIsJudged()
+    public void AForallReadsAListedParameter_AndItsEqualityIsJudged()
     {
         var diagnostics = EqualityDiagnostics("""
             module Test.ForallEqualityScope
 
             pure Keep(v: String, n: Integer): String
-              verify "scope" forall (v: String) {
+              verify "scope" forall (v: String, n) {
                 (v, n) == n
               }
             {

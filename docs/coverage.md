@@ -36,6 +36,9 @@ existing extern CC of one. Their modeled outcome lists stay empty; opaque
 externs without checks have no owner. `DocOutcomeOwnerPopulationTests` and
 `EvidencePersistenceTests.CheckedExternOwners_RetainWholeEvidenceWithoutHostCoverage`
 protect this population and persisted evidence without host-body credit.
+Cobertura carries empty classes for checked externs, with source CC and no
+modeled lines or outcomes. Their optional measured JSON figures stay absent.
+`ExternMetadataCoverageTests` protects this metadata boundary across row states.
 See [the canonical mutation and evidence rule](language-reference.md#612-mutation-analysis),
 `EvidencePersistenceTests`, `MutationEvidenceTests` and `DocEvidenceTests`.
 Mutation compares shared fault domains, reads the concrete literal behavior
@@ -44,7 +47,7 @@ comparisons deterministically. `SampledEquivalenceTests` protects that sequence
 and the historical migration identities. An extern-tainted variant remains
 row-only, and a refusal stays a real survivor; there is no human acceptance.
 Plain arrows remain counted and owe no row; totals identify that subset even
-when no row or claim reached it. Cobertura remains coverage-only.
+when no row or claim reached it. Cobertura also carries source CC; see [the CC rule](language-reference.md#662-cyclomatic-complexity-cc).
 
 ## What is measured
 
@@ -61,6 +64,9 @@ when no row or claim reached it. Cobertura remains coverage-only.
   (`TrulicCoverageTests.EntryRecord_OfACalleeASiblingsRowRan_CarriesItsArgumentsAndResult`),
   and, for a contextual function, the capabilities it ran with
   (`TrulicCoverageTests.EntryRecord_OfAContextualFunction_CarriesItsCapabilities`).
+- **Cyclomatic complexity**: each class carries its executable owner's source CC;
+  package and root values sum their classes
+  (`TrulicCoverageTests.CoberturaReport_PinsTheWholeDocument`).
 - **Transition owners**: commands and fact groups report their arrows, guards, checks and evaluated value roots under the [owner rule](language-reference.md#outcome-owners-and-entry-domains).
 - **Check owners**: function, alias, shape and entity checks record a false/true
   pair for every evaluated leaf. Their outcomes use the same obligation as
@@ -540,12 +546,6 @@ condition site. Short-circuited leaves record nothing;
 `TrulicCoverageTests.IfCondition_RecordsEveryEvaluatedLeaf` pins both forms.
 
 Commands and fact groups follow the [outcome-owner rule](language-reference.md#outcome-owners-and-entry-domains). `TransitionOutcomeReachabilityTests.CheckEntryDomain_ComesFromActualInputsAndEarlierDecisions` checks their dead-outcome domains across aliases, valid records, guards and earlier checks. `TrulicCoverageTests.TransitionArrows_WithSameTarget_RemainDistinctOutcomes` checks arrows with the same target. `TrulicCoverageTests.TransitionProof_CreditsOnlyItsWhereDomain` checks restricted proof credit. `TrulicCoverageTests.FactGroup_ReportsEveryArm_AndProjectIdsStayUnique` checks fact arms and project emission IDs.
-
-## What is outside the report
-
-- Cyclomatic complexity: the root, each package and each class carry
-  `complexity="0"`
-  (`TrulicCoverageTests.CoberturaReport_PinsTheWholeDocument`, #1282).
 
 ## Feeding an existing coverage pipeline
 

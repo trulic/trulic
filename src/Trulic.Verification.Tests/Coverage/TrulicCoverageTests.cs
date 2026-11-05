@@ -18,6 +18,105 @@ namespace Trulic.Verification.Tests.Coverage;
 public class TrulicCoverageTests : IDisposable
 {
     [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(false, false, true)]
+    [InlineData(false, true, false)]
+    [InlineData(false, true, true)]
+    [InlineData(true, false, false)]
+    [InlineData(true, false, true)]
+    [InlineData(true, true, false)]
+    [InlineData(true, true, true)]
+    public void FallbackPayloadComplexity_IsCountedOnceAndReported(bool facts, bool nested, bool secondArrow)
+    {
+        var value = nested ? "if (other) { 1 } else { 0 }" : "0";
+        var header = facts ? "Event { Set e {" : "Go(flag: Boolean, other: Boolean) {";
+        var guard = facts ? "e.Flag" : "flag";
+        value = facts ? value.Replace("other", "true", StringComparison.Ordinal) : value;
+        var source = $$"""
+            module Test.FallbackMetrics
+            error E { Bad(Amount: Integer) }
+            union Event { Set(Flag: Boolean, Other: Boolean) }
+            union State {
+              Idle
+              Ready
+              transitions {
+                init Idle
+                {{header}}
+                  {{(facts ? "_" : "Idle")}} => Ready when {{guard}}
+                  {{(secondArrow ? (facts ? "_ => Ready when e.Other" : "Idle => Ready when other") : "")}}
+                  {{(facts ? "_ => Idle" : "otherwise rejects E.Bad(" + value + ")")}}
+                {{(facts ? "} }" : "}")}}
+              }
+            }
+            """;
+        var (config, errors) = Compiler.Config.TrulicProjectConfigLoader.Parse("{\"complexity\":{\"max\":2}}", "trulic.json");
+        Assert.Empty(errors);
+        var module = Compiler.Syntax.TrulicParser.Parse(source);
+        if (facts)
+        {
+            // Fact fallback syntax is refused; exercise the shared AST field without inventing language syntax.
+            var state = module.Declarations.OfType<Compiler.Ast.UnionDecl>().Single(u => u.Name == "State");
+            var block = state.Transitions!;
+            var group = block.Handles.Single();
+            var fact = group.Facts.Single() with { OtherwiseRejects = Compiler.Syntax.TrulicParser.ParseExpression("E.Bad(" + value + ")") };
+            module = module with { Declarations = module.Declarations.Select(d => ReferenceEquals(d, state)
+                ? state with { Transitions = block with { Handles = [group with { Facts = [fact] }] } } : d).ToArray() };
+        }
+        var baseline = facts ? secondArrow ? 5 : 3 : secondArrow ? 4 : 2;
+        config = config with { Complexity = new Compiler.Config.ComplexityConfig(baseline) };
+        var analysis = Compiler.Analysis.SemanticAnalyzer.Analyze([module], config);
+        Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
+        var expected = baseline + (nested ? 1 : 0);
+        var target = "Test.FallbackMetrics.State." + (facts ? "handles:Event" : "Go");
+        Assert.Equal(new[] { (target, expected) }, analysis.Modules.SelectMany(Compiler.Analysis.DocOutcomeOwners.Of).Select(o => (o.Target, o.Cc)));
+        var findings = analysis.Diagnostics.Where(d => d.Code == "TRULIC3023").ToArray();
+        Assert.Equal(nested ? 1 : 0, findings.Length);
+        if (nested)
+            Assert.Equal($"{(facts ? "Fact group" : "Transition")} '{target}' has cyclomatic complexity {expected}, above the configured maximum of {baseline}.", findings[0].Message);
+        var coverage = TrulicCoverage.Compute(analysis.Modules, [Path.Combine(_dir, "Fallback.trulic")],
+            Array.Empty<VerificationResult>(), new Dictionary<string, IReadOnlyList<Compiler.CodeGen.EmittedBranchSite>>());
+        Assert.Equal(new int?[] { expected }, coverage.Select(o => o.CyclomaticComplexity));
+        var rendered = CoberturaExporter.ToCoberturaXml(coverage, _dir);
+        var expectedLines = (facts ? new[] { 10, 12 } : new[] { 10 }).Concat(secondArrow ? new[] { 11 } : []).Order().ToArray();
+        var expectedXml = $$"""
+            <?xml version="1.0" encoding="utf-8"?>
+            <coverage line-rate="0" branch-rate="1" lines-covered="0" lines-valid="{{expectedLines.Length}}" branches-covered="0" branches-valid="0" complexity="{{expected}}" version="trulic" timestamp="0">
+              <sources>
+                <source>{{new System.Xml.Linq.XText(_dir)}}</source>
+              </sources>
+              <packages>
+                <package name="Test.FallbackMetrics" line-rate="0" branch-rate="1" complexity="{{expected}}">
+                  <classes>
+                    <class name="{{target}}" filename="Fallback.trulic" line-rate="0" branch-rate="1" complexity="{{expected}}">
+                      <methods />
+                      <lines>
+            {{string.Join("\n", expectedLines.Select(line => $"            <line number=\"{line}\" hits=\"0\" branch=\"false\" />"))}}
+                      </lines>
+                    </class>
+                  </classes>
+                </package>
+              </packages>
+            </coverage>
+            """;
+        Assert.Equal(expectedXml.ReplaceLineEndings("\n"), rendered.ReplaceLineEndings("\n"));
+        var xml = System.Xml.Linq.XDocument.Parse(rendered);
+        Assert.Equal(new[] { expected, expected, expected }, xml.Root!.DescendantsAndSelf().Where(e => e.Attribute("complexity") is not null).Select(e => (int)e.Attribute("complexity")!));
+        using var json = System.Text.Json.JsonDocument.Parse(Compiler.CodeGen.DocumentationJsonEmitter.Emit(analysis.Modules, analysis));
+        Assert.Equal(new[] { expected }, json.RootElement.GetProperty("modules")[0].GetProperty("outcomeOwners").EnumerateArray().Select(o => o.GetProperty("cc").GetInt32()));
+    }
+
+    [Fact]
+    public void CoberturaDeclinesUnavailableSourceComplexity()
+    {
+        var owner = new FunctionCoverage("Test.Unknown", "Test", "unknown.trulic", []);
+        var error = Assert.Throws<InvalidOperationException>(() => CoberturaExporter.ToCoberturaXml([owner], _dir));
+        Assert.Equal("Source complexity is unavailable for 'Test.Unknown'.", error.Message);
+        var empty = System.Xml.Linq.XDocument.Parse(CoberturaExporter.ToCoberturaXml([], _dir));
+        Assert.Equal("0", empty.Root!.Attribute("complexity")!.Value);
+        Assert.Empty(empty.Descendants("class"));
+    }
+
+    [Theory]
     [InlineData(false, false)]
     [InlineData(false, true)]
     [InlineData(true, false)]
@@ -281,6 +380,16 @@ public class TrulicCoverageTests : IDisposable
                 owner => new Compiler.CodeGen.DocOwnerFigures(owner.Lines.Count, owner.Outcomes.Count()))));
         var figures = json.RootElement.GetProperty("modules")[0].GetProperty("outcomeOwners");
         Assert.Equal(new[] { 2, 2, 1, 4 }, figures.EnumerateArray().Select(o => o.GetProperty("cc").GetInt32()));
+        Assert.Equal(new int?[] { 2, 2, 1, 4 }, owners.Select(owner => owner.CyclomaticComplexity));
+        var xml = System.Xml.Linq.XDocument.Parse(CoberturaExporter.ToCoberturaXml(owners, _dir));
+        Assert.Equal(9, (int)xml.Root!.Attribute("complexity")!);
+        Assert.Equal(new[] { 9 }, xml.Descendants("package").Select(package => (int)package.Attribute("complexity")!));
+        Assert.Equal(new[] { 2, 1, 4, 2 }, xml.Descendants("class").Select(owner => (int)owner.Attribute("complexity")!));
+        var evidence = DocEvidenceEntries.From(run, null);
+        Assert.Equal(9, evidence.Modules["Test.FactOwners"].Cc);
+        Assert.Equal(9, evidence.Total().Cc);
+        Assert.Equal(owners.Select(owner => owner.CyclomaticComplexity), owners.Select(owner => (int?)evidence.Owners[owner.Target].Cc));
+
         Assert.Equal(new[] { 2, 2, 1, 6 }, figures.EnumerateArray().Select(o => o.GetProperty("outcomes").GetInt32()));
         Assert.Equal(new[] { 1, 1, 1, 2 }, figures.EnumerateArray().Select(o => o.GetProperty("lines").GetInt32()));
     }
@@ -1008,14 +1117,14 @@ public class TrulicCoverageTests : IDisposable
         // rows is an intentional, reviewed diff — not a silent mutation.
         var expected = """
             <?xml version="1.0" encoding="utf-8"?>
-            <coverage line-rate="0.5" branch-rate="0.3333" lines-covered="2" lines-valid="4" branches-covered="1" branches-valid="3" complexity="0" version="trulic" timestamp="0">
+            <coverage line-rate="0.5" branch-rate="0.3333" lines-covered="2" lines-valid="4" branches-covered="1" branches-valid="3" complexity="3" version="trulic" timestamp="0">
               <sources>
                 <source>SOURCES_ROOT</source>
               </sources>
               <packages>
-                <package name="Test.CoveragePartial" line-rate="0.5" branch-rate="0.3333" complexity="0">
+                <package name="Test.CoveragePartial" line-rate="0.5" branch-rate="0.3333" complexity="3">
                   <classes>
-                    <class name="Test.CoveragePartial.Classify" filename="Partial.trulic" line-rate="0.5" branch-rate="0.3333" complexity="0">
+                    <class name="Test.CoveragePartial.Classify" filename="Partial.trulic" line-rate="0.5" branch-rate="0.3333" complexity="3">
                       <methods />
                       <lines>
                         <line number="8" hits="1" branch="true" condition-coverage="33% (1/3)" />
@@ -1180,14 +1289,14 @@ public class TrulicCoverageTests : IDisposable
         // in its denominator and only the else side is credited.
         var expected = """
             <?xml version="1.0" encoding="utf-8"?>
-            <coverage line-rate="0.6667" branch-rate="0.5" lines-covered="2" lines-valid="3" branches-covered="1" branches-valid="2" complexity="0" version="trulic" timestamp="0">
+            <coverage line-rate="0.6667" branch-rate="0.5" lines-covered="2" lines-valid="3" branches-covered="1" branches-valid="2" complexity="2" version="trulic" timestamp="0">
               <sources>
                 <source>SOURCES_ROOT</source>
               </sources>
               <packages>
-                <package name="Test.CoverageClaimOnly" line-rate="0.6667" branch-rate="0.5" complexity="0">
+                <package name="Test.CoverageClaimOnly" line-rate="0.6667" branch-rate="0.5" complexity="2">
                   <classes>
-                    <class name="Test.CoverageClaimOnly.Abs" filename="ClaimOnly.trulic" line-rate="0.6667" branch-rate="0.5" complexity="0">
+                    <class name="Test.CoverageClaimOnly.Abs" filename="ClaimOnly.trulic" line-rate="0.6667" branch-rate="0.5" complexity="2">
                       <methods />
                       <lines>
                         <line number="8" hits="1" branch="true" condition-coverage="50% (1/2)" proven="true" />
@@ -1551,14 +1660,14 @@ public class TrulicCoverageTests : IDisposable
 
         var expected = """
             <?xml version="1.0" encoding="utf-8"?>
-            <coverage line-rate="1" branch-rate="1" lines-covered="3" lines-valid="3" branches-covered="2" branches-valid="2" complexity="0" version="trulic" timestamp="0">
+            <coverage line-rate="1" branch-rate="1" lines-covered="3" lines-valid="3" branches-covered="2" branches-valid="2" complexity="2" version="trulic" timestamp="0">
               <sources>
                 <source>SOURCES_ROOT</source>
               </sources>
               <packages>
-                <package name="Test.CoverageSampled" line-rate="1" branch-rate="1" complexity="0">
+                <package name="Test.CoverageSampled" line-rate="1" branch-rate="1" complexity="2">
                   <classes>
-                    <class name="Test.CoverageSampled.Halve" filename="Halve.trulic" line-rate="1" branch-rate="1" complexity="0">
+                    <class name="Test.CoverageSampled.Halve" filename="Halve.trulic" line-rate="1" branch-rate="1" complexity="2">
                       <methods />
                       <lines>
                         <line number="11" hits="2" branch="true" condition-coverage="100% (2/2)" />
@@ -1626,14 +1735,14 @@ public class TrulicCoverageTests : IDisposable
 
         var expected = """
             <?xml version="1.0" encoding="utf-8"?>
-            <coverage line-rate="1" branch-rate="1" lines-covered="3" lines-valid="3" branches-covered="2" branches-valid="2" complexity="0" version="trulic" timestamp="0">
+            <coverage line-rate="1" branch-rate="1" lines-covered="3" lines-valid="3" branches-covered="2" branches-valid="2" complexity="2" version="trulic" timestamp="0">
               <sources>
                 <source>SOURCES_ROOT</source>
               </sources>
               <packages>
-                <package name="Test.CoverageProofAndSample" line-rate="1" branch-rate="1" complexity="0">
+                <package name="Test.CoverageProofAndSample" line-rate="1" branch-rate="1" complexity="2">
                   <classes>
-                    <class name="Test.CoverageProofAndSample.Shrink" filename="ProofAndSample.trulic" line-rate="1" branch-rate="1" complexity="0">
+                    <class name="Test.CoverageProofAndSample.Shrink" filename="ProofAndSample.trulic" line-rate="1" branch-rate="1" complexity="2">
                       <methods />
                       <lines>
                         <line number="14" hits="3" branch="true" condition-coverage="100% (2/2)" />
@@ -1691,14 +1800,14 @@ public class TrulicCoverageTests : IDisposable
 
         var expected = """
             <?xml version="1.0" encoding="utf-8"?>
-            <coverage line-rate="1" branch-rate="1" lines-covered="3" lines-valid="3" branches-covered="2" branches-valid="2" complexity="0" version="trulic" timestamp="0">
+            <coverage line-rate="1" branch-rate="1" lines-covered="3" lines-valid="3" branches-covered="2" branches-valid="2" complexity="2" version="trulic" timestamp="0">
               <sources>
                 <source>SOURCES_ROOT</source>
               </sources>
               <packages>
-                <package name="Test.CoverageForall" line-rate="1" branch-rate="1" complexity="0">
+                <package name="Test.CoverageForall" line-rate="1" branch-rate="1" complexity="2">
                   <classes>
-                    <class name="Test.CoverageForall.Abs" filename="Abs.trulic" line-rate="1" branch-rate="1" complexity="0">
+                    <class name="Test.CoverageForall.Abs" filename="Abs.trulic" line-rate="1" branch-rate="1" complexity="2">
                       <methods />
                       <lines>
                         <line number="11" hits="2" branch="true" condition-coverage="100% (2/2)" />
@@ -1768,14 +1877,14 @@ public class TrulicCoverageTests : IDisposable
 
         var expected = """
             <?xml version="1.0" encoding="utf-8"?>
-            <coverage line-rate="1" branch-rate="1" lines-covered="4" lines-valid="4" branches-covered="3" branches-valid="3" complexity="0" version="trulic" timestamp="0">
+            <coverage line-rate="1" branch-rate="1" lines-covered="4" lines-valid="4" branches-covered="3" branches-valid="3" complexity="3" version="trulic" timestamp="0">
               <sources>
                 <source>SOURCES_ROOT</source>
               </sources>
               <packages>
-                <package name="Test.CoverageDead" line-rate="1" branch-rate="1" complexity="0">
+                <package name="Test.CoverageDead" line-rate="1" branch-rate="1" complexity="3">
                   <classes>
-                    <class name="Test.CoverageDead.Sign" filename="Dead.trulic" line-rate="1" branch-rate="1" complexity="0">
+                    <class name="Test.CoverageDead.Sign" filename="Dead.trulic" line-rate="1" branch-rate="1" complexity="3">
                       <methods />
                       <lines>
                         <line number="9" hits="2" branch="true" condition-coverage="100% (2/2)" />
@@ -1827,14 +1936,14 @@ public class TrulicCoverageTests : IDisposable
 
         var expected = """
             <?xml version="1.0" encoding="utf-8"?>
-            <coverage line-rate="1" branch-rate="1" lines-covered="3" lines-valid="3" branches-covered="5" branches-valid="5" complexity="0" version="trulic" timestamp="0">
+            <coverage line-rate="1" branch-rate="1" lines-covered="3" lines-valid="3" branches-covered="5" branches-valid="5" complexity="4" version="trulic" timestamp="0">
               <sources>
                 <source>SOURCES_ROOT</source>
               </sources>
               <packages>
-                <package name="Test.FallOff" line-rate="1" branch-rate="1" complexity="0">
+                <package name="Test.FallOff" line-rate="1" branch-rate="1" complexity="4">
                   <classes>
-                    <class name="Test.FallOff.Keep" filename="FallOff.trulic" line-rate="1" branch-rate="1" complexity="0">
+                    <class name="Test.FallOff.Keep" filename="FallOff.trulic" line-rate="1" branch-rate="1" complexity="4">
                       <methods />
                       <lines>
                         <line number="9" hits="2" branch="true" condition-coverage="100% (2/2)" />
@@ -2664,14 +2773,14 @@ public class TrulicCoverageTests : IDisposable
 
         var expected = """
             <?xml version="1.0" encoding="utf-8"?>
-            <coverage line-rate="0.75" branch-rate="1" lines-covered="3" lines-valid="4" branches-covered="2" branches-valid="2" complexity="0" version="trulic" timestamp="0">
+            <coverage line-rate="0.75" branch-rate="1" lines-covered="3" lines-valid="4" branches-covered="2" branches-valid="2" complexity="2" version="trulic" timestamp="0">
               <sources>
                 <source>SOURCES_ROOT</source>
               </sources>
               <packages>
-                <package name="Test.CoverageUnverified" line-rate="0.75" branch-rate="1" complexity="0">
+                <package name="Test.CoverageUnverified" line-rate="0.75" branch-rate="1" complexity="2">
                   <classes>
-                    <class name="Test.CoverageUnverified.Square" filename="Unverified.trulic" line-rate="0.75" branch-rate="1" complexity="0">
+                    <class name="Test.CoverageUnverified.Square" filename="Unverified.trulic" line-rate="0.75" branch-rate="1" complexity="2">
                       <methods />
                       <lines>
                         <line number="9" hits="2" branch="true" condition-coverage="100% (2/2)" />

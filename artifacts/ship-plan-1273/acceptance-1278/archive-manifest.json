@@ -1,0 +1,110 @@
+[
+  {
+    "original": "app-after.txt",
+    "archive": "app-after.txt.gz.hex",
+    "bytes": 148,
+    "sha256": "531cdb97cc588ef6cbf66087ca16c043d8d59eb27843b68c192ccc9b3614d4b5"
+  },
+  {
+    "original": "app-before.txt",
+    "archive": "app-before.txt.gz.hex",
+    "bytes": 145,
+    "sha256": "3b27c4cbb80af6e68cef86ae5469d993a0fb75ad5b61054aa7c2acc98fa435bf"
+  },
+  {
+    "original": "app-compile-fix.txt",
+    "archive": "app-compile-fix.txt.gz.hex",
+    "bytes": 148,
+    "sha256": "531cdb97cc588ef6cbf66087ca16c043d8d59eb27843b68c192ccc9b3614d4b5"
+  },
+  {
+    "original": "build-first.log",
+    "archive": "build-first.log.gz.hex",
+    "bytes": 839,
+    "sha256": "07a22123732bdba1444fdfbbd5f88edb77ef5bd9a3476175fc38af9192b63edb"
+  },
+  {
+    "original": "build-second.log",
+    "archive": "build-second.log.gz.hex",
+    "bytes": 295,
+    "sha256": "e2c8ebe9136336c5b29a3ad5af149bc063453aa72b0258ae4fde10da273421b4"
+  },
+  {
+    "original": "build.log",
+    "archive": "build.log.gz.hex",
+    "bytes": 295,
+    "sha256": "8e17e61c22a509562fdc82ccaf201e6674b76a9813245ff6ed69fa59c3c2d355"
+  },
+  {
+    "original": "cold-before.json",
+    "archive": "cold-before.json.gz.hex",
+    "bytes": 3262,
+    "sha256": "06829a746e20acdbd480b015612b37e4536b437e7944850254813fb437b3289d"
+  },
+  {
+    "original": "incoming-coverage.patch",
+    "archive": "incoming-coverage.patch.gz.hex",
+    "bytes": 2299,
+    "sha256": "c67eeb532a566df147da73139026fbc2d0ccf7de5c75c19f79bae06fd60d0346"
+  },
+  {
+    "original": "lib-before.txt",
+    "archive": "lib-before.txt.gz.hex",
+    "bytes": 313,
+    "sha256": "bae61c7bac94f5dca8723d8a19abf32363721c2ea151a7b16170db79f0f31d22"
+  },
+  {
+    "original": "lib-compile-fix.txt",
+    "archive": "lib-compile-fix.txt.gz.hex",
+    "bytes": 348,
+    "sha256": "84f6333e7eb4837586e0199765e96e9bf860a6f4ffbf4678421f13af04d9b494"
+  },
+  {
+    "original": "Probe-before-worker-copy.csproj.txt",
+    "archive": "Probe-before-worker-copy.csproj.txt.gz.hex",
+    "bytes": 660,
+    "sha256": "a32c7c05dec15520e6ff2a60951019f04b524ad5bc4cb4ddc8203b3bdf53217e"
+  },
+  {
+    "original": "Probe.csproj",
+    "archive": "Probe.csproj.gz.hex",
+    "bytes": 968,
+    "sha256": "7ec71e492dfe8de13a238b8985c40064d5f3b9b276156de55a650ad17696f820"
+  },
+  {
+    "original": "Program-first.cs.txt",
+    "archive": "Program-first.cs.txt.gz.hex",
+    "bytes": 6677,
+    "sha256": "3f34d188f537f7c371440965fdc71bb972ab75aa2e151207a8c6a09750829cf7"
+  },
+  {
+    "original": "Program-timeout.cs.txt",
+    "archive": "Program-timeout.cs.txt.gz.hex",
+    "bytes": 6977,
+    "sha256": "c6bf8321cae34f795c37de90ef07d8bc5c55144856858c19088c31de2fd5c8a5"
+  },
+  {
+    "original": "Program.cs",
+    "archive": "Program.cs.gz.hex",
+    "bytes": 8167,
+    "sha256": "276f48d0198f2a861de64c344b6d45ef5b7390ee573af7e7bb7dc5ab721ac14e"
+  },
+  {
+    "original": "run-first.log",
+    "archive": "run-first.log.gz.hex",
+    "bytes": 491,
+    "sha256": "bd4fa08a04ee446dc8d0619121b292ce37acd23a7da0a782f434ece196ed2f9a"
+  },
+  {
+    "original": "run-worker-failure.log",
+    "archive": "run-worker-failure.log.gz.hex",
+    "bytes": 6862,
+    "sha256": "780efb253c8f581b3c2170770335540e045cc0d6a0de28e7705bf45ce69392fc"
+  },
+  {
+    "original": "run.log",
+    "archive": "run.log.gz.hex",
+    "bytes": 1205,
+    "sha256": "e43b2c179974c89df79735dcd0c89fd41762aa9cec3257de38bc63d55df55630"
+  }
+]

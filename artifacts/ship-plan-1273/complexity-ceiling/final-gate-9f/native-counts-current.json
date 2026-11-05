@@ -1,0 +1,129 @@
+[
+  {
+    "report": "G002.trx",
+    "head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+    "summary": {
+      "total": "12744",
+      "executed": "12744",
+      "passed": "12742",
+      "failed": "2",
+      "error": "0",
+      "timeout": "0",
+      "aborted": "0",
+      "inconclusive": "0",
+      "passedButRunAborted": "0",
+      "notRunnable": "0",
+      "notExecuted": "0",
+      "disconnected": "0",
+      "warning": "0",
+      "completed": "0",
+      "inProgress": "0",
+      "pending": "0"
+    },
+    "outcomes": {
+      "Passed": 12742,
+      "Failed": 2
+    }
+  },
+  {
+    "report": "G003.trx",
+    "head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+    "summary": {
+      "total": "1243",
+      "executed": "1243",
+      "passed": "1241",
+      "failed": "2",
+      "error": "0",
+      "timeout": "0",
+      "aborted": "0",
+      "inconclusive": "0",
+      "passedButRunAborted": "0",
+      "notRunnable": "0",
+      "notExecuted": "0",
+      "disconnected": "0",
+      "warning": "0",
+      "completed": "0",
+      "inProgress": "0",
+      "pending": "0"
+    },
+    "outcomes": {
+      "Passed": 1241,
+      "Failed": 2
+    }
+  },
+  {
+    "report": "G004.trx",
+    "head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+    "summary": {
+      "total": "299",
+      "executed": "299",
+      "passed": "299",
+      "failed": "0",
+      "error": "0",
+      "timeout": "0",
+      "aborted": "0",
+      "inconclusive": "0",
+      "passedButRunAborted": "0",
+      "notRunnable": "0",
+      "notExecuted": "0",
+      "disconnected": "0",
+      "warning": "0",
+      "completed": "0",
+      "inProgress": "0",
+      "pending": "0"
+    },
+    "outcomes": {
+      "Passed": 299
+    }
+  },
+  {
+    "report": "G005.trx",
+    "head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+    "summary": {
+      "total": "184",
+      "executed": "184",
+      "passed": "184",
+      "failed": "0",
+      "error": "0",
+      "timeout": "0",
+      "aborted": "0",
+      "inconclusive": "0",
+      "passedButRunAborted": "0",
+      "notRunnable": "0",
+      "notExecuted": "0",
+      "disconnected": "0",
+      "warning": "0",
+      "completed": "0",
+      "inProgress": "0",
+      "pending": "0"
+    },
+    "outcomes": {
+      "Passed": 184
+    }
+  },
+  {
+    "report": "G006.trx",
+    "head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+    "summary": {
+      "total": "69",
+      "executed": "69",
+      "passed": "69",
+      "failed": "0",
+      "error": "0",
+      "timeout": "0",
+      "aborted": "0",
+      "inconclusive": "0",
+      "passedButRunAborted": "0",
+      "notRunnable": "0",
+      "notExecuted": "0",
+      "disconnected": "0",
+      "warning": "0",
+      "completed": "0",
+      "inProgress": "0",
+      "pending": "0"
+    },
+    "outcomes": {
+      "Passed": 69
+    }
+  }
+]

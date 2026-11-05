@@ -139,13 +139,13 @@ pure Counted(t: Tagged): Integer
     [Fact]
     public void ARecordParameterInAVerifyRowProof_AssumesItsChecks()
     {
-        // A bare parameter a proof reads, not rebound by `forall`, is the
-        // function's input: a record its caller built, so its checks hold.
+        // A parameter a proof binds is the function's input: a record its
+        // caller built, so its checks hold.
         var r = Discharge(@"
 module T
 " + Account + @"
 pure Headroom(a: Account, n: Integer): Integer
-  verify ""headroom is never negative"" forall (n) where n >= 0 && n <= 1000 {
+  verify ""headroom is never negative"" forall (a, n) where n >= 0 && n <= 1000 {
     (a, n) >= 0
   }
 {

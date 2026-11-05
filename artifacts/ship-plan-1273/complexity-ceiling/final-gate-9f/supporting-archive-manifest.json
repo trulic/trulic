@@ -1,0 +1,450 @@
+[
+  {
+    "Original": "coverage-check.py",
+    "Archive": "coverage-check.py.gz.hex",
+    "NativeBytes": 1417,
+    "NativeSha256": "75acd869d241fd5925e29f1f86750eee61c5b95f34ced1414d2b0b8a83ed747d",
+    "Encoding": "hex(gzip(native bytes))"
+  },
+  {
+    "Original": "F1-audit.ps1",
+    "Archive": "F1-audit.ps1.gz.hex",
+    "NativeBytes": 1501,
+    "NativeSha256": "afaf7be57cddff63911284fa1ef674e2bad740a66b7303c95dd744215f58c39e",
+    "Encoding": "hex(gzip(native bytes))"
+  },
+  {
+    "Original": "F1-behavior-audit.ps1",
+    "Archive": "F1-behavior-audit.ps1.gz.hex",
+    "NativeBytes": 1964,
+    "NativeSha256": "3effd72f362cd4522e6aedfdab9dc45079f61b847291126de720af5304b061b3",
+    "Encoding": "hex(gzip(native bytes))"
+  },
+  {
+    "Original": "F2-repro-queue.ps1",
+    "Archive": "F2-repro-queue.ps1.gz.hex",
+    "NativeBytes": 373,
+    "NativeSha256": "9aaa47ecfc6770d5046489db750f85e2378f7145403940a8cf241663d0d235ed",
+    "Encoding": "hex(gzip(native bytes))"
+  },
+  {
+    "Original": "F201.log",
+    "Archive": "F201.log.gz.hex",
+    "NativeBytes": 462,
+    "NativeSha256": "773d9744ef00bacdd1d60d40d103758286ca4273176019610e9a8b869609d68d",
+    "Encoding": "hex(gzip(native bytes))"
+  },
+  {
+    "Original": "F202-coverage.xml",
+    "Archive": "F202-coverage.xml.gz.hex",
+    "NativeBytes": 23764138,
+    "NativeSha256": "6630f6af6d9257b1b3487d159f4648fc538f4788a2bbb6ad86d81b8b88735ca1",
+    "Encoding": "hex(gzip(native bytes))"
+  },
+  {
+    "Original": "F202.log",
+    "Archive": "F202.log.gz.hex",
+    "NativeBytes": 668,
+    "NativeSha256": "b88c008c1032c2d0e991201816fe8d0f54c027e93969c0ccbb15d1c4e85820a3",
+    "Encoding": "hex(gzip(native bytes))"
+  },
+  {
+    "Original": "F203.log",
+    "Archive": "F203.log.gz.hex",
+    "NativeBytes": 607,
+    "NativeSha256": "120a5cf0d4ef84041b90786bc6475bf26dbbec88727f95845e7fd9b2534edd35",
+    "Encoding": "hex(gzip(native bytes))"
+  },
+  {
+    "Original": "G001.log",
+    "Archive": "G001.log.gz.hex",
+    "NativeBytes": 3359,
+    "NativeSha256": "7b805cb4cbcb310576f432302e54d65c9c36d048d8a29d6a959d0d9744872c3d",
+    "Encoding": "hex(gzip(native bytes))"
+  },
+  {
+    "Original": "G001b.log",
+    "Archive": "G001b.log.gz.hex",
+    "NativeBytes": 747,
+    "NativeSha256": "037a833199d3e7e390391b5bfca24faf0f56727c680ce9775ceacf79302e758d",
+    "Encoding": "hex(gzip(native bytes))"
+  },
+  {
+    "Original": "G002.log",
+    "Archive": "G002.log.gz.hex",
+    "NativeBytes": 22779,
+    "NativeSha256": "35437014fb414e54f8cc81f69cc46551ec6d862c3c2ca77ef953912d2e90a982",
+    "Encoding": "hex(gzip(native bytes))"
+  },
+  {
+    "Original": "G003-original-lsp.xml",
+    "Archive": "G003-original-lsp.xml.gz.hex",
+    "NativeBytes": 23927101,
+    "NativeSha256": "e265ffeae00ca9a222ed9619f923d7ce07fc36e0250303125e489ae7c19eed02",
+    "Encoding": "hex(gzip(native bytes))"
+  },
+  {
+    "Original": "G003.log",
+    "Archive": "G003.log.gz.hex",
+    "NativeBytes": 1806,
+    "NativeSha256": "6a61ccef24862ec12d501f0c4963ce2134803bc02df83a59bb182d8eec5df591",
+    "Encoding": "hex(gzip(native bytes))"
+  },
+  {
+    "Original": "G004.log",
+    "Archive": "G004.log.gz.hex",
+    "NativeBytes": 463,
+    "NativeSha256": "332d4a9bbad1d56ef4048e5cf3a7e19036ef96a52fddd2b3a6412aed29dd04e5",
+    "Encoding": "hex(gzip(native bytes))"
+  },
+  {
+    "Original": "G005.log",
+    "Archive": "G005.log.gz.hex",
+    "NativeBytes": 475,
+    "NativeSha256": "568fb0ca1d29adabb6b55fce31d800baf45ecf4678fbe5ec73effd439e3b75de",
+    "Encoding": "hex(gzip(native bytes))"
+  },
+  {
+    "Original": "G006.log",
+    "Archive": "G006.log.gz.hex",
+    "NativeBytes": 478,
+    "NativeSha256": "a4dd46f90393fd9afcf8fddaf85c38f29dd5e59cf7d67c0aa2b590bd25ee33fe",
+    "Encoding": "hex(gzip(native bytes))"
+  },
+  {
+    "Original": "G007.log",
+    "Archive": "G007.log.gz.hex",
+    "NativeBytes": 638,
+    "NativeSha256": "51a77be4fe57ad17d649803b80a92c262f9771ce21086c31595132709e06875d",
+    "Encoding": "hex(gzip(native bytes))"
+  },
+  {
+    "Original": "G008.log",
+    "Archive": "G008.log.gz.hex",
+    "NativeBytes": 650,
+    "NativeSha256": "a6ee9148d092d81fc9ba94ec2c7f4f840dea5497cedff217352441bdad40b266",
+    "Encoding": "hex(gzip(native bytes))"
+  },
+  {
+    "Original": "G009.log",
+    "Archive": "G009.log.gz.hex",
+    "NativeBytes": 652,
+    "NativeSha256": "7057ffd74ac18b54939d70a1607e8e30bf74c8bbc9ffae4279f9a2c6e05297dc",
+    "Encoding": "hex(gzip(native bytes))"
+  },
+  {
+    "Original": "G010.log",
+    "Archive": "G010.log.gz.hex",
+    "NativeBytes": 447,
+    "NativeSha256": "d6c703849c1c1d78c72142afcdebc9c3726b5b07ef313ee6e21a181308c6824d",
+    "Encoding": "hex(gzip(native bytes))"
+  },
+  {
+    "Original": "G011.log",
+    "Archive": "G011.log.gz.hex",
+    "NativeBytes": 474,
+    "NativeSha256": "31ab5d98644eb41222fc10d52ff33a7a92877afd2eef901dd72a0bea3d0b2e1c",
+    "Encoding": "hex(gzip(native bytes))"
+  },
+  {
+    "Original": "G012.log",
+    "Archive": "G012.log.gz.hex",
+    "NativeBytes": 477,
+    "NativeSha256": "34088611a0ceafd06b0c0b5cc44a0700c4e2292e59baf30fd3bd1b781f76e5c0",
+    "Encoding": "hex(gzip(native bytes))"
+  },
+  {
+    "Original": "G013.log",
+    "Archive": "G013.log.gz.hex",
+    "NativeBytes": 487,
+    "NativeSha256": "b99656b331d1bf8864adf538dba1768ed70a2a7d76504b5e00252dab11144af1",
+    "Encoding": "hex(gzip(native bytes))"
+  },
+  {
+    "Original": "G014.log",
+    "Archive": "G014.log.gz.hex",
+    "NativeBytes": 462,
+    "NativeSha256": "8eb6f9114862e5c393d7a4dfacf63852d4fcb5713004d400e00a195e7a91ccb8",
+    "Encoding": "hex(gzip(native bytes))"
+  },
+  {
+    "Original": "G015.log",
+    "Archive": "G015.log.gz.hex",
+    "NativeBytes": 489,
+    "NativeSha256": "bd62c8cf348932152d6282ca538da35903f73f75793d566fae37ca96045d5e8b",
+    "Encoding": "hex(gzip(native bytes))"
+  },
+  {
+    "Original": "G018.log",
+    "Archive": "G018.log.gz.hex",
+    "NativeBytes": 1108,
+    "NativeSha256": "e00e7c0b0c67f12cdc23e671c51fc72fa02e6fec67f4006f2f030ff668aff401",
+    "Encoding": "hex(gzip(native bytes))"
+  },
+  {
+    "Original": "G019.log",
+    "Archive": "G019.log.gz.hex",
+    "NativeBytes": 1111,
+    "NativeSha256": "3e5f014f3ab971537b8697181b0a5c1d1327f3e4496bb6522a7c578737240c47",
+    "Encoding": "hex(gzip(native bytes))"
+  },
+  {
+    "Original": "G020.log",
+    "Archive": "G020.log.gz.hex",
+    "NativeBytes": 1394,
+    "NativeSha256": "b404c7c03afa7b6e9a673df5c44f6d5cf3d4a12b9a55e1d3d9cede96e633710c",
+    "Encoding": "hex(gzip(native bytes))"
+  },
+  {
+    "Original": "G021.log",
+    "Archive": "G021.log.gz.hex",
+    "NativeBytes": 35,
+    "NativeSha256": "609fdd7b38eb733543558a66106e2088b82636c162e7895c2b18b0c6d5c3a2a3",
+    "Encoding": "hex(gzip(native bytes))"
+  },
+  {
+    "Original": "G030.log",
+    "Archive": "G030.log.gz.hex",
+    "NativeBytes": 471,
+    "NativeSha256": "2068d66b650690edee0b973a9aab5c567458b607bf88f2305b54fe6a5373ee9f",
+    "Encoding": "hex(gzip(native bytes))"
+  },
+  {
+    "Original": "G031.log",
+    "Archive": "G031.log.gz.hex",
+    "NativeBytes": 100,
+    "NativeSha256": "550da99daa372885d09772eb6656785102b02fa05da92ecadbde15990244f9b9",
+    "Encoding": "hex(gzip(native bytes))"
+  },
+  {
+    "Original": "G032.log",
+    "Archive": "G032.log.gz.hex",
+    "NativeBytes": 459,
+    "NativeSha256": "d7e6d8ca9aa0669c4c2bc7c8a77f138993fb381e6a2d4cc10b9415a99449abbd",
+    "Encoding": "hex(gzip(native bytes))"
+  },
+  {
+    "Original": "G033.log",
+    "Archive": "G033.log.gz.hex",
+    "NativeBytes": 504,
+    "NativeSha256": "271dc6c91d0340e01accdc0f573b7dcf7560d2424863d6fd33b703b840316984",
+    "Encoding": "hex(gzip(native bytes))"
+  },
+  {
+    "Original": "G034.log",
+    "Archive": "G034.log.gz.hex",
+    "NativeBytes": 459,
+    "NativeSha256": "65618b6eaef6fac174d40ae7f3e0369df5156c6c7d42b2d3112a59687f0e7dab",
+    "Encoding": "hex(gzip(native bytes))"
+  },
+  {
+    "Original": "G035.log",
+    "Archive": "G035.log.gz.hex",
+    "NativeBytes": 227,
+    "NativeSha256": "f37533b00fa1fbfc71469a6939245bd29ea6af079ffb1abde70ad4d01f8bab5c",
+    "Encoding": "hex(gzip(native bytes))"
+  },
+  {
+    "Original": "G035r.log",
+    "Archive": "G035r.log.gz.hex",
+    "NativeBytes": 164,
+    "NativeSha256": "0dd92f17f66acb6f4fd0482c3b181f3f442a78161cef6aa4077393efef23f22e",
+    "Encoding": "hex(gzip(native bytes))"
+  },
+  {
+    "Original": "G036.log",
+    "Archive": "G036.log.gz.hex",
+    "NativeBytes": 40,
+    "NativeSha256": "63196fa1061e34d290a1e947be660224e8ae93a468401ba02e909a705a9d93d6",
+    "Encoding": "hex(gzip(native bytes))"
+  },
+  {
+    "Original": "native.runsettings",
+    "Archive": "native.runsettings.gz.hex",
+    "NativeBytes": 427,
+    "NativeSha256": "2291efb291150bd78902c33c69827314ef8f108ab1cf84b5f788eaa0d9b13da9",
+    "Encoding": "hex(gzip(native bytes))"
+  },
+  {
+    "Original": "P001.log",
+    "Archive": "P001.log.gz.hex",
+    "NativeBytes": 110,
+    "NativeSha256": "54beccc55c1584d06b9b1b02fc9e72af43e50607dcfacea895d610ef3bfbefc1",
+    "Encoding": "hex(gzip(native bytes))"
+  },
+  {
+    "Original": "P002.log",
+    "Archive": "P002.log.gz.hex",
+    "NativeBytes": 69,
+    "NativeSha256": "a3c57879166649a845199601983af39a56531ebbd9285e58f9bf70a4a5b2b7d2",
+    "Encoding": "hex(gzip(native bytes))"
+  },
+  {
+    "Original": "P003.log",
+    "Archive": "P003.log.gz.hex",
+    "NativeBytes": 148,
+    "NativeSha256": "ab98ceb61cd74fe80b374ea28a21bab23747e8d1aa3eaacc400107eee9604209",
+    "Encoding": "hex(gzip(native bytes))"
+  },
+  {
+    "Original": "P004.log",
+    "Archive": "P004.log.gz.hex",
+    "NativeBytes": 176,
+    "NativeSha256": "1f73eaf1185097a06f72a4820d6a9af1d116845e7ea5ef103d62e1b5c143da26",
+    "Encoding": "hex(gzip(native bytes))"
+  },
+  {
+    "Original": "P005-child-stdout.log",
+    "Archive": "P005-child-stdout.log.gz.hex",
+    "NativeBytes": 3178,
+    "NativeSha256": "7738203aa9215ef79e4f72304921b69aed2198c328267a373e371d7a99d5298a",
+    "Encoding": "hex(gzip(native bytes))"
+  },
+  {
+    "Original": "P005.log",
+    "Archive": "P005.log.gz.hex",
+    "NativeBytes": 66,
+    "NativeSha256": "785aecac1b38e97181a24fe30c5dcfa929a44f822acb7ac213fd80ed8712543e",
+    "Encoding": "hex(gzip(native bytes))"
+  },
+  {
+    "Original": "P006.log",
+    "Archive": "P006.log.gz.hex",
+    "NativeBytes": 658,
+    "NativeSha256": "ede51dc8378822ea16460b3f99c3aa829f1022a76332a8d481207870a200bfd0",
+    "Encoding": "hex(gzip(native bytes))"
+  },
+  {
+    "Original": "package-check.py",
+    "Archive": "package-check.py.gz.hex",
+    "NativeBytes": 705,
+    "NativeSha256": "fd63db82bd51e8d4515b21ff615ddeb5a5e1bc484cfaa83261072f1b7ed7d662",
+    "Encoding": "hex(gzip(native bytes))"
+  },
+  {
+    "Original": "probe-check.py",
+    "Archive": "probe-check.py.gz.hex",
+    "NativeBytes": 1045,
+    "NativeSha256": "408141fa654dbc113688058ca0bd5bed7be49370bf0f8ebbb9b7ad06938adf3f",
+    "Encoding": "hex(gzip(native bytes))"
+  },
+  {
+    "Original": "remaining-test-queue.ps1",
+    "Archive": "remaining-test-queue.ps1.gz.hex",
+    "NativeBytes": 1916,
+    "NativeSha256": "4421a5215ef6cced320e315925e8b3ebddd7120e6cc99752aefa95c3d5218459",
+    "Encoding": "hex(gzip(native bytes))"
+  },
+  {
+    "Original": "runner.ps1",
+    "Archive": "runner.ps1.gz.hex",
+    "NativeBytes": 1162,
+    "NativeSha256": "3515234e06e2c7940424944100ef13fbad191d846cea755a6d88a7db45f1a8ad",
+    "Encoding": "hex(gzip(native bytes))"
+  },
+  {
+    "Original": "test-functions.ps1",
+    "Archive": "test-functions.ps1.gz.hex",
+    "NativeBytes": 869,
+    "NativeSha256": "1c0deec5e2854a32b43b996988363beb46993a1b27962f2535d81e5d41faeab8",
+    "Encoding": "hex(gzip(native bytes))"
+  },
+  {
+    "Original": "test-queue.ps1",
+    "Archive": "test-queue.ps1.gz.hex",
+    "NativeBytes": 1454,
+    "NativeSha256": "6ad7759a54bef8f84b7bece3a4b395ab662de5635f6374ea97f695a794f62a1c",
+    "Encoding": "hex(gzip(native bytes))"
+  },
+  {
+    "Original": "X001.log",
+    "Archive": "X001.log.gz.hex",
+    "NativeBytes": 10,
+    "NativeSha256": "c31460abeaa0f59a20005a976e4e28fb74e1932e6355d81bffe2f56573c08456",
+    "Encoding": "hex(gzip(native bytes))"
+  },
+  {
+    "Original": "X002.log",
+    "Archive": "X002.log.gz.hex",
+    "NativeBytes": 303,
+    "NativeSha256": "98f2e73781c08079dd7d70b86ff5201ae2413b5764935ac7f9f07553a6211640",
+    "Encoding": "hex(gzip(native bytes))"
+  },
+  {
+    "Original": "X003.log",
+    "Archive": "X003.log.gz.hex",
+    "NativeBytes": 41,
+    "NativeSha256": "44288c2bf04cf75b73a2959ee73a3fc6f765e73066f61d98bcec286d12435d3f",
+    "Encoding": "hex(gzip(native bytes))"
+  },
+  {
+    "Original": "X004.log",
+    "Archive": "X004.log.gz.hex",
+    "NativeBytes": 1849,
+    "NativeSha256": "170a3edc0e15446cee872c4fd2cb9c7995f0f8d4f6a28a834916ceffd4f0b9cc",
+    "Encoding": "hex(gzip(native bytes))"
+  },
+  {
+    "Original": "X005.log",
+    "Archive": "X005.log.gz.hex",
+    "NativeBytes": 54,
+    "NativeSha256": "65dce55ebea3c7a1bbc595a67afd1bb8a82965d40d86ae034723994b16655128",
+    "Encoding": "hex(gzip(native bytes))"
+  },
+  {
+    "Original": "coverage/e2e.xml",
+    "Archive": "coverage-e2e.xml.gz.hex",
+    "NativeBytes": 34053045,
+    "NativeSha256": "93154fdc942b4a6c8de20d8f6e164cd949e14770cd31f25d54cfada394a3fa51",
+    "Encoding": "hex(gzip(native bytes))"
+  },
+  {
+    "Original": "coverage/lsp.xml",
+    "Archive": "coverage-lsp.xml.gz.hex",
+    "NativeBytes": 23927121,
+    "NativeSha256": "043dd5bcb75a336437869ce9418ef89aae90d2fe3759bacd3aa4ef2e9c2f6a6b",
+    "Encoding": "hex(gzip(native bytes))"
+  },
+  {
+    "Original": "coverage/unit.xml",
+    "Archive": "coverage-unit.xml.gz.hex",
+    "NativeBytes": 30219502,
+    "NativeSha256": "9f84ae1fafd9e4bf4212dcb63273dbe5172a3832def117fcfe371c5537613b0f",
+    "Encoding": "hex(gzip(native bytes))"
+  },
+  {
+    "Original": "coverage/verification-rest.xml",
+    "Archive": "coverage-verification-rest.xml.gz.hex",
+    "NativeBytes": 28116081,
+    "NativeSha256": "f70f73265ca7caedef975ef7c2153a23b0445a2e3afe2f2bc7cc829c00a4c10e",
+    "Encoding": "hex(gzip(native bytes))"
+  },
+  {
+    "Original": "coverage/verification-smt.xml",
+    "Archive": "coverage-verification-smt.xml.gz.hex",
+    "NativeBytes": 28082569,
+    "NativeSha256": "71e071c2dbfeb28698b32a03b2b33eaa9cc2a542c0f7a474c9f5a650e04d0d01",
+    "Encoding": "hex(gzip(native bytes))"
+  },
+  {
+    "Original": "output-coverage-merged\\Cobertura.xml",
+    "Archive": "output-coverage-merged-Cobertura.xml.gz.hex",
+    "NativeBytes": 44695498,
+    "NativeSha256": "87bf1ffc377c1b3463d21cafaed3d82d97caca647c2e03d9a489da968f60550b",
+    "Encoding": "hex(gzip(native bytes))"
+  },
+  {
+    "Original": "output-coverage-remerged\\Cobertura.xml",
+    "Archive": "output-coverage-remerged-Cobertura.xml.gz.hex",
+    "NativeBytes": 44695498,
+    "NativeSha256": "905de99e03a6d8d4e919a8b0496125ddb602d10174c53d7ba532cbfcad0c80bb",
+    "Encoding": "hex(gzip(native bytes))"
+  },
+  {
+    "Original": "extension-results.json",
+    "Archive": "extension-results.json.gz.hex",
+    "NativeBytes": 155532,
+    "NativeSha256": "85cd3f0747ee36baef9798879d9a506dd28ad7d5f422ca6c750142cd7ff6e635",
+    "Encoding": "hex(gzip(native bytes))"
+  }
+]

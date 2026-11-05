@@ -1,0 +1,22 @@
+{
+  "scopeRecord": "artifacts/ship-plan-1273/publication/state.md",
+  "extension1": "CONSUMED; fresh independent delta review pending",
+  "correction": "F1/F3 CONSUMED unchanged",
+  "numericExtensions": "1/2 CONSUMED unchanged",
+  "parents": [
+    "1c061d8740499aae06de9d7efef1961a0ea57a4a",
+    "14138301a15cc6d421a42b5d644acf87d8724f7b"
+  ],
+  "CI1": "FIXED: valid 36-cell red8/28 then green inside 352 verification passes; explicit metadata-only records, canonical CC, no body evidence, optional figures omitted",
+  "consumerSweep": {
+    "CoberturaExporter": "Classes and all CC sums consume the complete coverage record population; empty records must have no lines",
+    "DocsOutput": "Owner figures currently project every record; filter explicit metadata-only entries to preserve absent optional measured figures",
+    "DocEvidenceEntries": "Empty outcomes/Runs contribute zero coverage/references; incoming ClaimTarget retained",
+    "CallerRows": "No outcomes/Runs means no caller quotes/credit; no historical context created",
+    "OutcomeObligationRule": "Function obligations/private rejections require a body; empty records cannot admit evidence",
+    "LiveVerificationCoordinator": "Current hashes/body/entry gating excludes extern judgment; no change to admission",
+    "MixByModule": "Adding empty EvidenceMix does not change any coverage-kind count"
+  },
+  "gridLimits": "Three parser-valid body/kind combinations, declared checks present/absent, four result states, and success/source-check-rejection exits. 36 cells: unchecked source controls have no declared check-rejection path. Synthetic subject-call records explicitly do not enter extern bodies; actual host success/rejection and cold/warm persistence use the reviewed CLI fixture. Illegal body/kind combinations are excluded by parser contract, not fabricated AST. Compiler six-cell population also sets ceiling1 and asserts zero extern versus two control warnings.",
+  "lowerGate": "PASS at source-equivalent c075 per parent event"
+}

@@ -1,0 +1,27 @@
+{
+  "F3SourceCommit": "1307049b3fb1133eaa841a01a2525db6e1c2e6c1",
+  "F3Parent": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+  "F1SourceCommit": "0935d74dc0c60c36771a2db7548436970e74ef4e",
+  "F3PatchSha256": "119cc245d4d4a9a582365d38e62bea0ee0244c14c94fe96c6f8d4168a1179821",
+  "F3StablePatchId": "1479e391d92dc92fc60bcf5f9ea95108f2fa90f7",
+  "F3Files": [
+    ".github/ci/test-abba.sh",
+    ".github/ci/test-compare.sh",
+    "docs/research/ci-performance-telemetry-2026-11-03.md",
+    "docs/testing/output-validation-inventory.md",
+    "eng/ci-performance/abba.sh",
+    "eng/ci-performance/compare.sh"
+  ],
+  "F1Files": [
+    "src/Trulic.Compiler.Tests/Analysis/CoLoweredKindConvergenceTests.PassThrough.cs",
+    "src/Trulic.Compiler.Tests/Analysis/CoLoweredKinds/derived-classes.txt",
+    "src/Trulic.Compiler.Tests/Analysis/CoLoweredKinds/pass-through-exemptions.txt"
+  ],
+  "LowerTarget": "010bc6a40c0a57b8c1a14fb48e19a265ce3a5b29",
+  "LowerApplyCheck": "PASS in an isolated temporary index seeded from immutable 010; --check only, no source checkout, patch application or branch merge",
+  "CCDependencyInF3": false,
+  "Review": "APPROVE at clean da87d289cd21c6e24911cac4af7fcdc3fc3dff41, no findings; F1 and F3 separately approved for reuse",
+  "CorrectionAllowance": "single batch CONSUMED; not one allowance per commit",
+  "ReviewRecord": "review.md",
+  "NextDependency": "Parent forwards immutable 010 plus exact reviewed F3 and fresh numeric-owned contracts; do not merge pre-F3 010 or mutable branch"
+}

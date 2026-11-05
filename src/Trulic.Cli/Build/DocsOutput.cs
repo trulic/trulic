@@ -138,6 +138,7 @@ internal static class DocsOutput
                     verificationStatus: verificationStatus,
                     buildTrust: buildTrust, callerCredit: callerCredit,
                     ownerFigures: verified ? Trulic.Verification.Coverage.TrulicCoverage.Compute(run)
+                        .Where(owner => !owner.IsMetadataOnly)
                         .ToDictionary(owner => owner.Target, owner => new DocOwnerFigures(owner.Lines.Count, owner.Outcomes.Count()), StringComparer.Ordinal) : null, evidence: evidenceReport));
             }
 

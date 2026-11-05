@@ -22,6 +22,12 @@ public sealed record SuggestedVerifyRow(string Function, string Row)
     public ulong? Hash { get; init; }
 }
 
+/// <summary>An enclosing parameter read by a function claim that did not bind it.</summary>
+public sealed record MissingForallBinding(
+    string Claim,
+    string Parameter,
+    SourceLocation BlockLocation);
+
 public record Diagnostic(
     string Code,
     string Message,
@@ -69,6 +75,9 @@ public record Diagnostic(
     /// beside <see cref="Message"/> so neither reads it back out of the text.
     /// </summary>
     public SuggestedVerifyRow? SuggestedRow { get; init; }
+
+    /// <summary>The binding that a claim must add for this read.</summary>
+    public MissingForallBinding? MissingForallBinding { get; init; }
 
     public override string ToString() =>
         $"{Severity} {Code} ({Location.Line},{Location.Column}): {Message}";

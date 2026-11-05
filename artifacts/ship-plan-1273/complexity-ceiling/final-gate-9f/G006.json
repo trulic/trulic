@@ -1,0 +1,24 @@
+{
+  "Id": "G006",
+  "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+  "Executable": "dotnet",
+  "Arguments": [
+    "test",
+    "src/Trulic.Analyzers.Tests/Trulic.Analyzers.Tests.csproj",
+    "--no-build",
+    "-c",
+    "Release",
+    "--settings",
+    "artifacts/ship-plan-1273/complexity-ceiling/final-gate-9f/native.runsettings",
+    "--results-directory",
+    "artifacts/ship-plan-1273/complexity-ceiling/final-gate-9f",
+    "--logger",
+    "trx;LogFileName=G006.trx"
+  ],
+  "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c",
+  "StartUtc": "2026-11-05T02:27:00.7186010Z",
+  "EndUtc": "2026-11-05T02:27:23.2212309Z",
+  "ProcessExit": 0,
+  "Log": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\artifacts\\ship-plan-1273\\complexity-ceiling\\final-gate-9f\\G006.log",
+  "Completed": true
+}

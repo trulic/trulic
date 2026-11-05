@@ -12,7 +12,8 @@ internal static class MemberSurfaceAnalyzer
         ModuleDecl module,
         SymbolTable symbols,
         IReadOnlyList<ModuleDecl> allModules,
-        ModuleAnalysis analysis)
+        ModuleAnalysis analysis,
+        ISet<SourceLocation>? refusedHeads = null)
     {
         var diagnostics = new List<Diagnostic>();
         var emitContext = EmitContext.Build(allModules);
@@ -26,6 +27,7 @@ internal static class MemberSurfaceAnalyzer
         {
             foreach (var site in BoundSites.CollectMemberOperations(root, analysis, IsCandidate))
             {
+                if (refusedHeads?.Contains(site.Node.Location) == true) continue;
                 var refusal = RefusalOf(
                     site, module, symbols, analysis, emitContext, temporalMembers,
                     builtInNamesOwnedInCSharp, importedTypesByQualifier);

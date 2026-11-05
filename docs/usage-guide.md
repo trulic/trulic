@@ -295,7 +295,7 @@ verify "Submitted orders cannot be re-submitted" {
 }
 ```
 
-**Verification obligations** — every function requires at least one happy-path verification (scaled by complexity). Functions with a `rejects` clause additionally need a verification per rejection kind; missing rejection-kind verifications are reported as warnings.
+**Verification obligations** — the [contract obligation rule](language-reference.md#661-contract-verification-obligations) and [owner and entry-domain rule](language-reference.md#outcome-owners-and-entry-domains) define the required evidence. [CC](language-reference.md#662-cyclomatic-complexity-cc) is the source measure with an optional project ceiling.
 
 ## 7a. Beyond `verify`: `verify … forall`
 
@@ -353,7 +353,7 @@ The sampler refuses a raw `String` or `Bytes` binding until a generator for thos
 
 Start at `verify` and climb only when a claim earns it.
 
-1. **Write `verify` rows first, always.** Rows are the only tier that discharges the contract obligations ([language reference §6.6.1](language-reference.md#661-contract-verification-obligations)). A `forall` block never executes, so it records no happy-path trace, and a universal claim is vacuously true of a function that rejects every input. Rows are also the only tier that runs on an `extern`, and the only one that prints a value trace when it fails. A function with a `forall` block and no rows does not build.
+1. **Write `verify` rows first, always.** Use the [contract obligations](language-reference.md#661-contract-verification-obligations) and [owner and entry-domain rule](language-reference.md#outcome-owners-and-entry-domains) when choosing those rows.
 2. **Add a `verify … forall` block when the property is a law over a domain.** It is `proven` when the body stays inside the SMT tier. An identity such as `(order, 0.0) == order.Total`, commutativity, monotonicity, an upper or lower bound. Integer and Decimal arithmetic without division, comparisons, `if`, shape and entity equality, and timeline differences all discharge. A proof of arithmetic also proves that the arithmetic never overflows over the domain, which no finite set of rows can show.
 3. **When Z3 refuses, bound the claim before you accept a sample.** `TRULIC3016` names the range the term left. A `where` clause or a `check` precondition usually lands the claim back in the tier, and a bound the code already writes counts too: a term on the right of `&&` is discharged under the left operand, and one on the right of `||` under its negation, so `x < 1000 && x * x < 1000000` needs no `where` clause of its own — while `x >= 1000 || x * x < 1000000` is bounded by `x < 1000`, which is what reaches the product. [`examples/PropertyVerification.trulic`](../examples/PropertyVerification.trulic) shows `Double` sampled unbounded and proven with a bound.
 4. **Accept `sampled(N)` only when the body is outside the tier for good.** Non-exact Decimal division, a `rounded` operation, a collection fold, a civil calendar component. The sampler keeps the claim written down and machine-checked. It is where a claim lands, never where it starts, and it is not a cheaper proof: a pass over a few hundred samples of an infinite domain is evidence, and the badge says `sampled(N)` so nobody reads it as more.

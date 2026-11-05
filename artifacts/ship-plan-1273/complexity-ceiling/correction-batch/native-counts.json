@@ -1,0 +1,348 @@
+[
+  {
+    "report": "correction-staged-doc-workflow-green.trx",
+    "processExit": 0,
+    "counters": {
+      "total": "73",
+      "executed": "73",
+      "passed": "73",
+      "failed": "0",
+      "error": "0",
+      "timeout": "0",
+      "aborted": "0",
+      "inconclusive": "0",
+      "passedButRunAborted": "0",
+      "notRunnable": "0",
+      "notExecuted": "0",
+      "disconnected": "0",
+      "warning": "0",
+      "completed": "0",
+      "inProgress": "0",
+      "pending": "0"
+    },
+    "outcomes": {
+      "Passed": 73
+    },
+    "archive": "correction-staged-doc-workflow-green.trx.gz.hex",
+    "nativeBytes": 111079,
+    "nativeSha256": "c540ef3f905649c194f22bb48c702153b340c939751da2d0b96d6eaffdbb7114",
+    "source": "9f plus correction source; source-commits.json and source-identity.json bind the final source. F2 binaries retain frozen 9f provenance.",
+    "failureCount": 0,
+    "failureDetailsArchive": "correction-staged-doc-workflow-green.trx.gz.hex"
+  },
+  {
+    "report": "correction-staged-doc-workflow.trx",
+    "processExit": 1,
+    "counters": {
+      "total": "73",
+      "executed": "73",
+      "passed": "72",
+      "failed": "1",
+      "error": "0",
+      "timeout": "0",
+      "aborted": "0",
+      "inconclusive": "0",
+      "passedButRunAborted": "0",
+      "notRunnable": "0",
+      "notExecuted": "0",
+      "disconnected": "0",
+      "warning": "0",
+      "completed": "0",
+      "inProgress": "0",
+      "pending": "0"
+    },
+    "outcomes": {
+      "Passed": 72,
+      "Failed": 1
+    },
+    "archive": "correction-staged-doc-workflow.trx.gz.hex",
+    "nativeBytes": 113646,
+    "nativeSha256": "51450b72c6efb517c5b78829933d7025a0ebea8fee5a2d0b4b3842721ba58839",
+    "source": "9f plus correction source; source-commits.json and source-identity.json bind the final source. F2 binaries retain frozen 9f provenance.",
+    "failureCount": 1,
+    "failureDetailsArchive": "correction-staged-doc-workflow.trx.gz.hex"
+  },
+  {
+    "report": "F1-affected-green.trx",
+    "processExit": 0,
+    "counters": {
+      "total": "442",
+      "executed": "442",
+      "passed": "442",
+      "failed": "0",
+      "error": "0",
+      "timeout": "0",
+      "aborted": "0",
+      "inconclusive": "0",
+      "passedButRunAborted": "0",
+      "notRunnable": "0",
+      "notExecuted": "0",
+      "disconnected": "0",
+      "warning": "0",
+      "completed": "0",
+      "inProgress": "0",
+      "pending": "0"
+    },
+    "outcomes": {
+      "Passed": 442
+    },
+    "archive": "F1-affected-green.trx.gz.hex",
+    "nativeBytes": 757755,
+    "nativeSha256": "ff69cb65d14e748b08a03683c5e56b98805e4ee724a42530ef189568f8629991",
+    "source": "9f plus correction source; source-commits.json and source-identity.json bind the final source. F2 binaries retain frozen 9f provenance.",
+    "failureCount": 0,
+    "failureDetailsArchive": "F1-affected-green.trx.gz.hex"
+  },
+  {
+    "report": "F1-before-census.trx",
+    "processExit": 1,
+    "counters": {
+      "total": "16",
+      "executed": "16",
+      "passed": "15",
+      "failed": "1",
+      "error": "0",
+      "timeout": "0",
+      "aborted": "0",
+      "inconclusive": "0",
+      "passedButRunAborted": "0",
+      "notRunnable": "0",
+      "notExecuted": "0",
+      "disconnected": "0",
+      "warning": "0",
+      "completed": "0",
+      "inProgress": "0",
+      "pending": "0"
+    },
+    "outcomes": {
+      "Passed": 15,
+      "Failed": 1
+    },
+    "archive": "F1-before-census.trx.gz.hex",
+    "nativeBytes": 66471,
+    "nativeSha256": "3f483ff070cde56d1dd65a0c37f2dfd4bc52a8e28bb357cf49e495c02bcd9881",
+    "source": "9f plus correction source; source-commits.json and source-identity.json bind the final source. F2 binaries retain frozen 9f provenance.",
+    "failureCount": 1,
+    "failureDetailsArchive": "F1-before-census.trx.gz.hex"
+  },
+  {
+    "report": "F1-census-regenerate.trx",
+    "processExit": 0,
+    "counters": {
+      "total": "1",
+      "executed": "1",
+      "passed": "1",
+      "failed": "0",
+      "error": "0",
+      "timeout": "0",
+      "aborted": "0",
+      "inconclusive": "0",
+      "passedButRunAborted": "0",
+      "notRunnable": "0",
+      "notExecuted": "0",
+      "disconnected": "0",
+      "warning": "0",
+      "completed": "0",
+      "inProgress": "0",
+      "pending": "0"
+    },
+    "outcomes": {
+      "Passed": 1
+    },
+    "archive": "F1-census-regenerate.trx.gz.hex",
+    "nativeBytes": 3083,
+    "nativeSha256": "b92862e88e701dce4c1d3ea6d2395d3b342c68976d0b87d87ada4f375694a706",
+    "source": "9f plus correction source; source-commits.json and source-identity.json bind the final source. F2 binaries retain frozen 9f provenance.",
+    "failureCount": 0,
+    "failureDetailsArchive": "F1-census-regenerate.trx.gz.hex"
+  },
+  {
+    "report": "F1-fixtures-green.trx",
+    "processExit": 0,
+    "counters": {
+      "total": "5",
+      "executed": "5",
+      "passed": "5",
+      "failed": "0",
+      "error": "0",
+      "timeout": "0",
+      "aborted": "0",
+      "inconclusive": "0",
+      "passedButRunAborted": "0",
+      "notRunnable": "0",
+      "notExecuted": "0",
+      "disconnected": "0",
+      "warning": "0",
+      "completed": "0",
+      "inProgress": "0",
+      "pending": "0"
+    },
+    "outcomes": {
+      "Passed": 5
+    },
+    "archive": "F1-fixtures-green.trx.gz.hex",
+    "nativeBytes": 9702,
+    "nativeSha256": "2c3b9f7f3dc62161e8dfafb2199a461ae95376126e941a1569fee5dc00310d56",
+    "source": "9f plus correction source; source-commits.json and source-identity.json bind the final source. F2 binaries retain frozen 9f provenance.",
+    "failureCount": 0,
+    "failureDetailsArchive": "F1-fixtures-green.trx.gz.hex"
+  },
+  {
+    "report": "F1-inventory-red.trx",
+    "processExit": 1,
+    "counters": {
+      "total": "5",
+      "executed": "5",
+      "passed": "1",
+      "failed": "4",
+      "error": "0",
+      "timeout": "0",
+      "aborted": "0",
+      "inconclusive": "0",
+      "passedButRunAborted": "0",
+      "notRunnable": "0",
+      "notExecuted": "0",
+      "disconnected": "0",
+      "warning": "0",
+      "completed": "0",
+      "inProgress": "0",
+      "pending": "0"
+    },
+    "outcomes": {
+      "Failed": 4,
+      "Passed": 1
+    },
+    "archive": "F1-inventory-red.trx.gz.hex",
+    "nativeBytes": 21645,
+    "nativeSha256": "dceca5318487ee55651b157b7ecbcde3d25f39f0410270baf2e607e1b604cef2",
+    "source": "9f plus correction source; source-commits.json and source-identity.json bind the final source. F2 binaries retain frozen 9f provenance.",
+    "failureCount": 4,
+    "failureDetailsArchive": "F1-inventory-red.trx.gz.hex"
+  },
+  {
+    "report": "F1-omitted-child-red.trx",
+    "processExit": 1,
+    "counters": {
+      "total": "5",
+      "executed": "5",
+      "passed": "1",
+      "failed": "4",
+      "error": "0",
+      "timeout": "0",
+      "aborted": "0",
+      "inconclusive": "0",
+      "passedButRunAborted": "0",
+      "notRunnable": "0",
+      "notExecuted": "0",
+      "disconnected": "0",
+      "warning": "0",
+      "completed": "0",
+      "inProgress": "0",
+      "pending": "0"
+    },
+    "outcomes": {
+      "Failed": 4,
+      "Passed": 1
+    },
+    "archive": "F1-omitted-child-red.trx.gz.hex",
+    "nativeBytes": 22289,
+    "nativeSha256": "d20aab6b625ef523ab85f97dda15790bb7a5a1bf159817b3a11b965fc812efe6",
+    "source": "9f plus correction source; source-commits.json and source-identity.json bind the final source. F2 binaries retain frozen 9f provenance.",
+    "failureCount": 4,
+    "failureDetailsArchive": "F1-omitted-child-red.trx.gz.hex"
+  },
+  {
+    "report": "F2-bounded-interaction.trx",
+    "processExit": 0,
+    "counters": {
+      "total": "23",
+      "executed": "23",
+      "passed": "23",
+      "failed": "0",
+      "error": "0",
+      "timeout": "0",
+      "aborted": "0",
+      "inconclusive": "0",
+      "passedButRunAborted": "0",
+      "notRunnable": "0",
+      "notExecuted": "0",
+      "disconnected": "0",
+      "warning": "0",
+      "completed": "0",
+      "inProgress": "0",
+      "pending": "0"
+    },
+    "outcomes": {
+      "Passed": 23
+    },
+    "archive": "F2-bounded-interaction.trx.gz.hex",
+    "nativeBytes": 34557,
+    "nativeSha256": "3ac257a6318b71f1c92ef7ad0b69c03a535ad6abb053c907f8be09b97f4522ca",
+    "source": "9f plus correction source; source-commits.json and source-identity.json bind the final source. F2 binaries retain frozen 9f provenance.",
+    "failureCount": 0,
+    "failureDetailsArchive": "F2-bounded-interaction.trx.gz.hex"
+  },
+  {
+    "report": "correction-final-evidence-green.trx",
+    "processExit": 1,
+    "counters": {
+      "total": "73",
+      "executed": "73",
+      "passed": "72",
+      "failed": "1",
+      "error": "0",
+      "timeout": "0",
+      "aborted": "0",
+      "inconclusive": "0",
+      "passedButRunAborted": "0",
+      "notRunnable": "0",
+      "notExecuted": "0",
+      "disconnected": "0",
+      "warning": "0",
+      "completed": "0",
+      "inProgress": "0",
+      "pending": "0"
+    },
+    "outcomes": {
+      "Passed": 72,
+      "Failed": 1
+    },
+    "archive": "correction-final-evidence-green.trx.gz.hex",
+    "nativeBytes": 113738,
+    "nativeSha256": "947d2196ed0cfb1fce53a03618a3c5427aa953704cd939fcf4d1ea0f8ff9013f",
+    "source": "0935d74dc0c60c36771a2db7548436970e74ef4e; final staged artifact corpus. Frozen 9f reports retain their provenance.",
+    "failureCount": 1,
+    "failureDetailsArchive": "correction-final-evidence-green.trx.gz.hex"
+  },
+  {
+    "report": "correction-final-evidence-pass.trx",
+    "processExit": 0,
+    "counters": {
+      "total": "73",
+      "executed": "73",
+      "passed": "73",
+      "failed": "0",
+      "error": "0",
+      "timeout": "0",
+      "aborted": "0",
+      "inconclusive": "0",
+      "passedButRunAborted": "0",
+      "notRunnable": "0",
+      "notExecuted": "0",
+      "disconnected": "0",
+      "warning": "0",
+      "completed": "0",
+      "inProgress": "0",
+      "pending": "0"
+    },
+    "outcomes": {
+      "Passed": 73
+    },
+    "archive": "correction-final-evidence-pass.trx.gz.hex",
+    "nativeBytes": 111079,
+    "nativeSha256": "3f2707a263f3dda8c6f5c2df917625492b9544b6021a981b74c1d8315beb2528",
+    "source": "0935d74dc0c60c36771a2db7548436970e74ef4e; final staged artifact corpus. Frozen 9f reports retain their provenance.",
+    "failureCount": 0,
+    "failureDetailsArchive": "correction-final-evidence-pass.trx.gz.hex"
+  }
+]

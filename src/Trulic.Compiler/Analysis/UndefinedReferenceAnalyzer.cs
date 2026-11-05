@@ -36,10 +36,9 @@ namespace Trulic.Compiler.Analysis;
 ///   and unrelated fields do not bind there. Predicate fields follow
 ///   <see cref="Binding.SubjectMemberBindings.FieldNames"/>, also consumed by
 ///   the manifest. Types, functions and import spellings remain visible.
-///   <c>verify … forall</c> rows keep the qualified-head-only walk
-///   (<see cref="Binding.ExpressionRootEnumerator.ClaimValueRoots"/>): no
-///   emitter lowers a claim, so a bare name there has no host diagnostic for
-///   this rule to replace. A transition row's synthesized HEAD is withheld by
+///   Function <c>verify … forall</c> rows use the same scope-aware walk, with
+///   only their bindings in scope. Transition claims retain their
+///   qualified-head-only walk. A transition row's synthesized HEAD is withheld by
 ///   its own owner, <see cref="VerifyAssertion.TransitionHead"/>, which
 ///   this walk never sees.</item>
 ///   <item>A transition arrow's target payload is walked in the arrow's scope,
@@ -139,10 +138,32 @@ public static class UndefinedReferenceAnalyzer
         }
         context.PreciseValueScope = false;
 
-        // A claim row takes the qualified-head-only walk: the SMT encoder and
-        // the sampler discharge it, so a bare name there is bound by
-        // a tier the host compiler never sees.
-        foreach (var root in Binding.ExpressionRootEnumerator.ClaimValueRoots(module))
+        // A function claim reads only its bindings. The ordinary walk threads
+        // lambda and match-arm binders, so a same-named inner binder remains
+        // local rather than looking like an omitted parameter.
+        context.PreciseValueScope = true;
+        foreach (var fn in module.Declarations.OfType<FunctionDecl>())
+        {
+            foreach (var block in fn.ForallBlocks)
+            {
+                context.OmittedClaimParameters = new HashSet<string>(fn.Params
+                    .Where(p => !block.Bindings.Any(b => string.Equals(b.Name, p.Name, StringComparison.Ordinal)))
+                    .Select(p => p.Name), StringComparer.Ordinal);
+                context.Claim = block;
+                foreach (var root in Binding.ExpressionRootEnumerator.FunctionClaimValueRoots(block, fn))
+                {
+                    var scope = Scope(root.Scope.Keys);
+                    scope.UnionWith(Binding.SubjectMemberBindings.FieldNames(root.PredicateSubject, analysis));
+                    Walk(root.Node, scope, context);
+                }
+            }
+        }
+        context.OmittedClaimParameters.Clear();
+        context.Claim = null;
+        context.PreciseValueScope = false;
+
+        // Transition claims keep their existing owner and typing diagnostic.
+        foreach (var root in Binding.ExpressionRootEnumerator.TransitionClaimValueRoots(module))
             CheckQualifiedHeadsUnder(root.Node, Scope(root.Scope.Keys), context);
 
         foreach (var decl in module.Declarations)
@@ -299,8 +320,7 @@ public static class UndefinedReferenceAnalyzer
     /// <summary>
     /// TRULIC2130 in a <c>verify … forall</c> row. The UFCS rewrite
     /// reads <see cref="Binding.ColorColorCalls"/> there too, so the refusal
-    /// reaches the claims; the other rules of this analyzer do not, because no
-    /// emitter lowers a claim.
+    /// reaches the claims through their bound expression roots.
     /// </summary>
     private static void RefuseTwoReadingsInClaims(
         ModuleDecl module, ModuleAnalysis analysis, Context context)
@@ -490,6 +510,10 @@ public static class UndefinedReferenceAnalyzer
         private HashSet<string>? _declarationHeads;
 
         public bool PreciseValueScope { get; set; }
+
+        public HashSet<string> OmittedClaimParameters { get; set; } = new(StringComparer.Ordinal);
+
+        public ForallBlock? Claim { get; set; }
 
         /// <summary>Variant names of every visible union/error declaration —
         /// bare variant constructor calls (e.g. an alias check's
@@ -1065,6 +1089,8 @@ public static class UndefinedReferenceAnalyzer
                     Walk(assignment, scope, context);
                 break;
             case FieldAssignment fieldAssignment:
+                if (fieldAssignment.Key is not null)
+                    Walk(fieldAssignment.Key, scope, context);
                 Walk(fieldAssignment.Value, scope, context);
                 break;
             case IndexedFieldAssignment indexed:
@@ -1075,7 +1101,7 @@ public static class UndefinedReferenceAnalyzer
                 break;
             case ConstructExpr construct:
                 foreach (var assignment in construct.Assignments)
-                    Walk(assignment.Value, scope, context);
+                    Walk(assignment, scope, context);
                 break;
             case ListExpr list:
                 foreach (var element in list.Elements)
@@ -1232,6 +1258,8 @@ public static class UndefinedReferenceAnalyzer
         // contexts), or a type name (constructor/receiver positions).
         if (context.IsFunction(id.Name) || context.VariantNames.Contains(id.Name) || context.IsTypeName(id.Name))
             return;
+        if (RefuseOmittedClaimParameter(id.Name, id.Location, context))
+            return;
         if (RefusePrivate(id.Name, id.Location, context))
             return;
 
@@ -1249,10 +1277,9 @@ public static class UndefinedReferenceAnalyzer
 
     /// <summary>
     /// Walks <paramref name="node"/> for qualified names and validates each
-    /// head, checking nothing else. Used for the
-    /// <c>verify … forall</c> rows, whose BARE-name rules are not this analyzer's (a
-    /// <c>forall</c> binding, the enclosing parameters a claim inherits), while
-    /// a dotted name's head resolves identically everywhere.
+    /// head, checking nothing else. Used for transition claim rows, whose
+    /// bare-name rules belong to transition typing, while a dotted name's head
+    /// resolves identically everywhere.
     /// Traversal is <see cref="AstWalk.Children"/>, so a new AST node kind is
     /// reached the moment the binder's walk covers it; interior binders are not
     /// threaded here because the head set already carries every name the module
@@ -1284,7 +1311,11 @@ public static class UndefinedReferenceAnalyzer
         QualifiedIdentifierExpr qualified, HashSet<string> scope, Context context)
     {
         var head = qualified.Parts[0];
-        if (scope.Contains(head) || context.IsDefinedHead(head))
+        if (scope.Contains(head))
+            return;
+        if (context.IsDefinedHead(head))
+            return;
+        if (RefuseOmittedClaimParameter(head, qualified.Location, context))
             return;
         if (RefusePrivate(head, qualified.Location, context))
             return;
@@ -1331,6 +1362,8 @@ public static class UndefinedReferenceAnalyzer
             || context.VariantNames.Contains(target.Name)
             || context.IsTypeName(target.Name))
             return;
+        if (RefuseOmittedClaimParameter(target.Name, target.Location, context))
+            return;
 
         // A foreign spelling as a literal constructor head, `DateTime("…")`,
         // is the type-position error (#1246): the author meant the built-in,
@@ -1357,6 +1390,24 @@ public static class UndefinedReferenceAnalyzer
                 : $"Function '{target.Name}' is not defined; did you mean '{suggestion}'?",
             DiagnosticSeverity.Error,
             target.Location));
+    }
+
+    private static bool RefuseOmittedClaimParameter(
+        string name, SourceLocation location, Context context)
+    {
+        if (!context.OmittedClaimParameters.Contains(name) || context.Claim is not { } claim)
+            return false;
+        context.Diagnostics.Add(new Diagnostic(
+            DiagnosticCodes.ForallParameterNotBound,
+            $"Parameter '{name}' is not bound by forall claim '{claim.Name}'",
+            DiagnosticSeverity.Error,
+            location)
+        {
+            Label = "the claim does not bind this parameter",
+            Help = $"add '{name}' to the `forall` list, or run `trulic compile fix`",
+            MissingForallBinding = new MissingForallBinding(claim.Name, name, claim.Location),
+        });
+        return true;
     }
 
     private static void CheckMemberCall(MemberAccessExpr member, Context context, bool arguments) =>

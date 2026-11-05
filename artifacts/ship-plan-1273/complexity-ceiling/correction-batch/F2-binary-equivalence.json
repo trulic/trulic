@@ -1,0 +1,55 @@
+{
+  "frozenInputHead": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+  "newHeadClaimed": false,
+  "unchangedReleaseInputs": {
+    "src/Trulic.Lsp.Tests/bin/Release/net10.0/Trulic.Compiler.dll": {
+      "bytes": 3690496,
+      "sha256": "9bd04d1782fb724a3bfc70ce30fead821909842319c906eca686204d9e9827fe"
+    },
+    "src/Trulic.Lsp.Tests/bin/Release/net10.0/Trulic.Compiler.pdb": {
+      "bytes": 966480,
+      "sha256": "f0a5c9473a300f6bc955225e1cf47cb2957cdd449131c62776a5199fef30200e"
+    },
+    "src/Trulic.Lsp.Tests/bin/Release/net10.0/Trulic.Lsp.dll": {
+      "bytes": 455168,
+      "sha256": "35a30540e2c08a8aed70ae158bc13274e22db3ae08fb2714b2cac59f45b57173"
+    },
+    "src/Trulic.Lsp.Tests/bin/Release/net10.0/Trulic.Lsp.pdb": {
+      "bytes": 148940,
+      "sha256": "64366bd3cff31ce4a7a0d3d5c6935d18163ad66b70e6fc9db1862f9885a642cd"
+    },
+    "src/Trulic.Lsp.Tests/bin/Release/net10.0/Trulic.Lsp.Tests.dll": {
+      "bytes": 939008,
+      "sha256": "eee2f4782b4dbcab0bf81b80658466a8ccd4c78601a20f42204fbb05baef93ed"
+    },
+    "src/Trulic.Lsp.Tests/bin/Release/net10.0/Trulic.Lsp.Tests.pdb": {
+      "bytes": 185260,
+      "sha256": "d73b0b758e0022558f85bb4cfde8e4cc139a699afcd58c99690c00f680f8a76d"
+    },
+    "src/Trulic.Lsp.Tests/bin/Release/net10.0/Trulic.Runtime.dll": {
+      "bytes": 198656,
+      "sha256": "b901c4e105fb0077e3dd329a2aac35952750379be3e02e767a586c08119373ec"
+    },
+    "src/Trulic.Lsp.Tests/bin/Release/net10.0/Trulic.Runtime.pdb": {
+      "bytes": 66628,
+      "sha256": "f833d0018ed0e65c7dac01962e376820a4c0da989302a8e2848e2e0a98d85d7e"
+    },
+    "src/Trulic.Lsp.Tests/bin/Release/net10.0/Trulic.Verification.dll": {
+      "bytes": 1380352,
+      "sha256": "d09a97e93bc621154f31259809994c161876aef99ea6cba4373c3f5ea275a4ce"
+    },
+    "src/Trulic.Lsp.Tests/bin/Release/net10.0/Trulic.Verification.Execution.dll": {
+      "bytes": 154624,
+      "sha256": "03ee7179f27bed96b4f4ecb0b72755cd87fbda75fa774ffb8bb21eefcc6b82e5"
+    },
+    "src/Trulic.Lsp.Tests/bin/Release/net10.0/Trulic.Verification.Execution.pdb": {
+      "bytes": 83704,
+      "sha256": "ede1c4b430f238618059a230397b0a8c31b49bedca6fc6486567a05df4b0525c"
+    },
+    "src/Trulic.Lsp.Tests/bin/Release/net10.0/Trulic.Verification.pdb": {
+      "bytes": 442736,
+      "sha256": "59c2fc567f9976d704e0a1b78b509660fdabf9c06ef862697e00fe77291aac65"
+    }
+  },
+  "bound": "one collected run of the three existing blocking/lifecycle test classes; no loops, timeout or concurrency change"
+}

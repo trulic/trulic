@@ -1,0 +1,134 @@
+[
+  {
+    "original": "bootstrap.log",
+    "archive": "bootstrap.log.gz.hex",
+    "bytes": 480,
+    "sha256": "014d1c958eb885ba12c1170b1079a69a72c65cf6c007d5dad32196e6ae94395b"
+  },
+  {
+    "original": "CI1-bootstrap.trx",
+    "archive": "CI1-bootstrap.trx.gz.hex",
+    "bytes": 14395,
+    "sha256": "14f7c826fc4d95ac002b3bedf0043d77d12a132765cf4070687d68744c87d8af"
+  },
+  {
+    "original": "CI1-cli-green.trx",
+    "archive": "CI1-cli-green.trx.gz.hex",
+    "bytes": 30253,
+    "sha256": "ce56c26f3d222a7332659f018d40a868d7b092d018a68252b45760ef477fba4d"
+  },
+  {
+    "original": "CI1-compiler-green.trx",
+    "archive": "CI1-compiler-green.trx.gz.hex",
+    "bytes": 933417,
+    "sha256": "a32ebf9cf16922d1a3651aa8a2fccce96705f083d712acf03610a8146ea778cb"
+  },
+  {
+    "original": "CI1-doc-gates.trx",
+    "archive": "CI1-doc-gates.trx.gz.hex",
+    "bytes": 92312,
+    "sha256": "625c6ad13118c47213143a161761cfcf5c3ab1a320a77c480fe5b5bf6ddc674f"
+  },
+  {
+    "original": "CI1-red-calls.trx",
+    "archive": "CI1-red-calls.trx.gz.hex",
+    "bytes": 78197,
+    "sha256": "39d0e332b7a5ce3c56412801846801713dc2d6c4ab2bfaebcbcd32dec9306b91"
+  },
+  {
+    "original": "CI1-red-valid.trx",
+    "archive": "CI1-red-valid.trx.gz.hex",
+    "bytes": 48510,
+    "sha256": "86a35c282ffa4834c85c81225a8fff3a2bf81dc2eaf899101826a8aae71e4629"
+  },
+  {
+    "original": "CI1-red.trx",
+    "archive": "CI1-red.trx.gz.hex",
+    "bytes": 67479,
+    "sha256": "f013c9927faac6650fe53b223e343db25f8e00fa933a31db18dd8b48466d92a4"
+  },
+  {
+    "original": "CI1-schema.trx",
+    "archive": "CI1-schema.trx.gz.hex",
+    "bytes": 24344,
+    "sha256": "19b1bda3bcc0740d415a4a8a3caf4bd1df2f2645368e3c04e4d9bc9c41916833"
+  },
+  {
+    "original": "CI1-verification-green.trx",
+    "archive": "CI1-verification-green.trx.gz.hex",
+    "bytes": 558115,
+    "sha256": "9e2e425bd81c0bfb83a9de89787d287d4dd9caf9ad7d192d4136608828ecb447"
+  },
+  {
+    "original": "cli-green.log",
+    "archive": "cli-green.log.gz.hex",
+    "bytes": 1790,
+    "sha256": "dce3e76e50ee655a99ac579d327f3ec264f6bac8d96da658f859007909b0ecf2"
+  },
+  {
+    "original": "compiler-green.log",
+    "archive": "compiler-green.log.gz.hex",
+    "bytes": 1150,
+    "sha256": "48359320d850ba56519040ce82aebc0d3e5e7e8f66a0af5f676e7d3257426fa5"
+  },
+  {
+    "original": "doc-gates.log",
+    "archive": "doc-gates.log.gz.hex",
+    "bytes": 1758,
+    "sha256": "7a01da30ae08c2d9ad023f6de0ca1f87223ba04e77c262b478c8eba8e56fcbea"
+  },
+  {
+    "original": "format.log",
+    "archive": "format.log.gz.hex",
+    "bytes": 35,
+    "sha256": "609fdd7b38eb733543558a66106e2088b82636c162e7895c2b18b0c6d5c3a2a3"
+  },
+  {
+    "original": "merge.log",
+    "archive": "merge.log.gz.hex",
+    "bytes": 3949,
+    "sha256": "4320cf5c346fffdae2ed88a83768382e5fb68099d6ea3f69c43118cfd6f5b9d9"
+  },
+  {
+    "original": "red-calls.log",
+    "archive": "red-calls.log.gz.hex",
+    "bytes": 11425,
+    "sha256": "31bc7abf159f750cdb3267d07027acabf9f64e1264a70930bb84ac7af930254c"
+  },
+  {
+    "original": "red-valid.log",
+    "archive": "red-valid.log.gz.hex",
+    "bytes": 6336,
+    "sha256": "d73182b000142833d5c4ca4ecb3b55be08f92946f7609ddd67f365c95e3cef94"
+  },
+  {
+    "original": "red.log",
+    "archive": "red.log.gz.hex",
+    "bytes": 16379,
+    "sha256": "519edab9ecd13555b7b3241f0c2888e9a06f512f9fc5cb62b4df3513ace59dc6"
+  },
+  {
+    "original": "root.log",
+    "archive": "root.log.gz.hex",
+    "bytes": 3338,
+    "sha256": "b4b703fc952938fa7ef45c754b3dc9bcfcb897b56ca4a7e7e4e4702ac444cbb8"
+  },
+  {
+    "original": "schema.log",
+    "archive": "schema.log.gz.hex",
+    "bytes": 477,
+    "sha256": "6fa8dad378283de6946c49381cd9a05603ef01ecc5e55959248351b8896e0025"
+  },
+  {
+    "original": "trulic.xml",
+    "archive": "trulic.xml.gz.hex",
+    "bytes": 99892,
+    "sha256": "13ec45536690cb3dffe0ca15d9907af862ec9e494130ff54a7caf01e7a3106ad"
+  },
+  {
+    "original": "verification-green.log",
+    "archive": "verification-green.log.gz.hex",
+    "bytes": 1631,
+    "sha256": "e6317f15fda101cd6f8918846876e399caa8039313faff0f4a0b9e57a14cdaea"
+  }
+]

@@ -1,0 +1,7 @@
+{
+  "original": "prepare-impact.py",
+  "archive": "prepare-impact.py.gz.hex",
+  "nativeBytes": 7552,
+  "nativeSha256": "05f3fcc8b16a429dbee0ee252376a231546596302057e7730c2c7fcf630b0a66",
+  "encoding": "hex(gzip(native bytes))"
+}

@@ -1,0 +1,10 @@
+{
+  "sourceHead": "9346eb8dadb6998898626da5012329578050148f",
+  "losslessArchivesVerified": 32,
+  "jsonValidity": "PASS",
+  "rootBaselineAndDocsNativeBytesUnchanged": "PASS",
+  "productionOrTestWorkingDiff": "NONE",
+  "correctionAuthorizationUnchangedFromApprovedEada": "PASS",
+  "fullGate": "INCOMPLETE, reviewed immutable CP1/CP2 dependency pending",
+  "runtimeChecksAfterHold": "NONE"
+}

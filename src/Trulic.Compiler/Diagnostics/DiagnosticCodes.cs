@@ -315,6 +315,8 @@ public static class DiagnosticCodes
     /// </summary>
     public const string UnreachableOutcome = "TRULIC3022";
 
+    public const string ComplexityCeilingExceeded = "TRULIC3023";
+
     // v0.3 — Decision table exhaustiveness
     public const string UnreachableTableRow = "TRULIC2013";
     public const string NonExhaustiveTable = "TRULIC2014";
@@ -2286,6 +2288,13 @@ public static class DiagnosticCodes
 
     /// <summary>A function row writes a positional input past its parameters and capabilities.</summary>
     public const string ExtraPositionalRowInput = "TRULIC2183";
+
+    /// <summary>
+    /// A function's <c>verify … forall</c> row or <c>where</c> clause reads an
+    /// enclosing parameter that the binding list omits (#1310). A claim reads
+    /// only its bindings; add the parameter to the list.
+    /// </summary>
+    public const string ForallParameterNotBound = "TRULIC2184";
 
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";

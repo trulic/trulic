@@ -1,0 +1,841 @@
+[
+  {
+    "Id": "F201",
+    "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+    "Executable": "dotnet",
+    "Arguments": [
+      "test",
+      "src/Trulic.Lsp.Tests/Trulic.Lsp.Tests.csproj",
+      "--no-build",
+      "-c",
+      "Release",
+      "--settings",
+      "artifacts/ship-plan-1273/complexity-ceiling/final-gate-9f/native.runsettings",
+      "--results-directory",
+      "artifacts/ship-plan-1273/complexity-ceiling/final-gate-9f",
+      "--logger",
+      "trx;LogFileName=F201.trx",
+      "--filter",
+      "FullyQualifiedName~Trulic.Lsp.Tests.Verification.ClosedRerunTests"
+    ],
+    "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c",
+    "StartUtc": "2026-11-05T02:44:13.1349445Z",
+    "EndUtc": "2026-11-05T02:44:14.6957090Z",
+    "ProcessExit": 0,
+    "Log": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\artifacts\\ship-plan-1273\\complexity-ceiling\\final-gate-9f\\F201.log",
+    "Completed": true
+  },
+  {
+    "Id": "F202",
+    "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+    "Executable": "dotnet-coverage",
+    "Arguments": [
+      "collect",
+      "-f",
+      "cobertura",
+      "-o",
+      "artifacts/ship-plan-1273/complexity-ceiling/final-gate-9f/F202-coverage.xml",
+      "dotnet test src/Trulic.Lsp.Tests/Trulic.Lsp.Tests.csproj --no-build -c Release --settings artifacts/ship-plan-1273/complexity-ceiling/final-gate-9f/native.runsettings --results-directory artifacts/ship-plan-1273/complexity-ceiling/final-gate-9f --logger \"trx;LogFileName=F202.trx\" --filter FullyQualifiedName~Trulic.Lsp.Tests.Verification.ClosedRerunTests"
+    ],
+    "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c",
+    "StartUtc": "2026-11-05T02:44:14.7730081Z",
+    "EndUtc": "2026-11-05T02:44:18.8684554Z",
+    "ProcessExit": 0,
+    "Log": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\artifacts\\ship-plan-1273\\complexity-ceiling\\final-gate-9f\\F202.log",
+    "Completed": true
+  },
+  {
+    "Id": "F203",
+    "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+    "Executable": "dotnet-coverage",
+    "Arguments": [
+      "collect",
+      "-f",
+      "cobertura",
+      "-o",
+      "coverage/lsp.xml",
+      "dotnet test src/Trulic.Lsp.Tests/Trulic.Lsp.Tests.csproj --no-build -c Release --settings artifacts/ship-plan-1273/complexity-ceiling/final-gate-9f/native.runsettings --results-directory artifacts/ship-plan-1273/complexity-ceiling/final-gate-9f --logger \"trx;LogFileName=F203.trx\""
+    ],
+    "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c",
+    "StartUtc": "2026-11-05T02:45:10.6405636Z",
+    "EndUtc": "2026-11-05T02:45:51.0282756Z",
+    "ProcessExit": 0,
+    "Log": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\artifacts\\ship-plan-1273\\complexity-ceiling\\final-gate-9f\\F203.log",
+    "Completed": true
+  },
+  {
+    "Id": "G001",
+    "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+    "Executable": "dotnet",
+    "Arguments": [
+      "build",
+      "src/Trulic.sln",
+      "-c",
+      "Release",
+      "-m:1",
+      "-nr:false",
+      "-p:UseSharedCompilation=false"
+    ],
+    "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c",
+    "StartUtc": "2026-11-05T02:14:10.4369533Z",
+    "EndUtc": "2026-11-05T02:20:36.8008269Z",
+    "ProcessExit": 0,
+    "Log": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\artifacts\\ship-plan-1273\\complexity-ceiling\\final-gate-9f\\G001.log",
+    "Completed": true
+  },
+  {
+    "Id": "G001b",
+    "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+    "Executable": "dotnet",
+    "Arguments": [
+      "build",
+      "src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj",
+      "-c",
+      "Release",
+      "-m:1",
+      "-nr:false",
+      "-p:UseSharedCompilation=false"
+    ],
+    "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c",
+    "StartUtc": "2026-11-05T02:21:29.9251100Z",
+    "EndUtc": "2026-11-05T02:22:17.1288620Z",
+    "ProcessExit": 0,
+    "Log": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\artifacts\\ship-plan-1273\\complexity-ceiling\\final-gate-9f\\G001b.log",
+    "Completed": true
+  },
+  {
+    "Id": "G002",
+    "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+    "Executable": "dotnet-coverage",
+    "Arguments": [
+      "collect",
+      "-f",
+      "cobertura",
+      "-o",
+      "coverage/unit.xml",
+      "dotnet test src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj --no-build -c Release --settings artifacts/ship-plan-1273/complexity-ceiling/final-gate-9f/native.runsettings --results-directory artifacts/ship-plan-1273/complexity-ceiling/final-gate-9f --logger \"trx;LogFileName=G002.trx\""
+    ],
+    "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c",
+    "StartUtc": "2026-11-05T02:22:17.3898636Z",
+    "EndUtc": "2026-11-05T02:23:26.0009583Z",
+    "ProcessExit": 1,
+    "Log": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\artifacts\\ship-plan-1273\\complexity-ceiling\\final-gate-9f\\G002.log",
+    "Completed": true
+  },
+  {
+    "Id": "G003",
+    "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+    "Executable": "dotnet-coverage",
+    "Arguments": [
+      "collect",
+      "-f",
+      "cobertura",
+      "-o",
+      "coverage/lsp.xml",
+      "dotnet test src/Trulic.Lsp.Tests/Trulic.Lsp.Tests.csproj --no-build -c Release --settings artifacts/ship-plan-1273/complexity-ceiling/final-gate-9f/native.runsettings --results-directory artifacts/ship-plan-1273/complexity-ceiling/final-gate-9f --logger \"trx;LogFileName=G003.trx\""
+    ],
+    "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c",
+    "StartUtc": "2026-11-05T02:23:26.1905709Z",
+    "EndUtc": "2026-11-05T02:24:41.4920597Z",
+    "ProcessExit": 1,
+    "Log": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\artifacts\\ship-plan-1273\\complexity-ceiling\\final-gate-9f\\G003.log",
+    "Completed": true
+  },
+  {
+    "Id": "G004",
+    "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+    "Executable": "dotnet",
+    "Arguments": [
+      "test",
+      "src/Trulic.Cli.Tests/Trulic.Cli.Tests.csproj",
+      "--no-build",
+      "-c",
+      "Release",
+      "--settings",
+      "artifacts/ship-plan-1273/complexity-ceiling/final-gate-9f/native.runsettings",
+      "--results-directory",
+      "artifacts/ship-plan-1273/complexity-ceiling/final-gate-9f",
+      "--logger",
+      "trx;LogFileName=G004.trx"
+    ],
+    "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c",
+    "StartUtc": "2026-11-05T02:24:41.5644269Z",
+    "EndUtc": "2026-11-05T02:25:49.0846005Z",
+    "ProcessExit": 0,
+    "Log": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\artifacts\\ship-plan-1273\\complexity-ceiling\\final-gate-9f\\G004.log",
+    "Completed": true
+  },
+  {
+    "Id": "G005",
+    "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+    "Executable": "dotnet",
+    "Arguments": [
+      "test",
+      "src/Trulic.Testing.Tests/Trulic.Testing.Tests.csproj",
+      "--no-build",
+      "-c",
+      "Release",
+      "--settings",
+      "artifacts/ship-plan-1273/complexity-ceiling/final-gate-9f/native.runsettings",
+      "--results-directory",
+      "artifacts/ship-plan-1273/complexity-ceiling/final-gate-9f",
+      "--logger",
+      "trx;LogFileName=G005.trx"
+    ],
+    "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c",
+    "StartUtc": "2026-11-05T02:25:49.1386589Z",
+    "EndUtc": "2026-11-05T02:27:00.6754841Z",
+    "ProcessExit": 0,
+    "Log": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\artifacts\\ship-plan-1273\\complexity-ceiling\\final-gate-9f\\G005.log",
+    "Completed": true
+  },
+  {
+    "Id": "G006",
+    "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+    "Executable": "dotnet",
+    "Arguments": [
+      "test",
+      "src/Trulic.Analyzers.Tests/Trulic.Analyzers.Tests.csproj",
+      "--no-build",
+      "-c",
+      "Release",
+      "--settings",
+      "artifacts/ship-plan-1273/complexity-ceiling/final-gate-9f/native.runsettings",
+      "--results-directory",
+      "artifacts/ship-plan-1273/complexity-ceiling/final-gate-9f",
+      "--logger",
+      "trx;LogFileName=G006.trx"
+    ],
+    "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c",
+    "StartUtc": "2026-11-05T02:27:00.7186010Z",
+    "EndUtc": "2026-11-05T02:27:23.2212309Z",
+    "ProcessExit": 0,
+    "Log": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\artifacts\\ship-plan-1273\\complexity-ceiling\\final-gate-9f\\G006.log",
+    "Completed": true
+  },
+  {
+    "Id": "G007",
+    "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+    "Executable": "dotnet-coverage",
+    "Arguments": [
+      "collect",
+      "-f",
+      "cobertura",
+      "-o",
+      "coverage/e2e.xml",
+      "dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj --no-build -c Release --settings artifacts/ship-plan-1273/complexity-ceiling/final-gate-9f/native.runsettings --results-directory artifacts/ship-plan-1273/complexity-ceiling/final-gate-9f --logger \"trx;LogFileName=G007.trx\""
+    ],
+    "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c",
+    "StartUtc": "2026-11-05T02:27:23.2671108Z",
+    "EndUtc": "2026-11-05T02:36:01.0089327Z",
+    "ProcessExit": 0,
+    "Log": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\artifacts\\ship-plan-1273\\complexity-ceiling\\final-gate-9f\\G007.log",
+    "Completed": true
+  },
+  {
+    "Id": "G008",
+    "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+    "Executable": "dotnet-coverage",
+    "Arguments": [
+      "collect",
+      "-f",
+      "cobertura",
+      "-o",
+      "coverage/verification-smt.xml",
+      "dotnet test src/Trulic.Verification.Tests/Trulic.Verification.Tests.csproj --no-build -c Release --settings artifacts/ship-plan-1273/complexity-ceiling/final-gate-9f/native.runsettings --results-directory artifacts/ship-plan-1273/complexity-ceiling/final-gate-9f --logger \"trx;LogFileName=G008.trx\" --filter FullyQualifiedName~Trulic.Verification.Tests.Smt."
+    ],
+    "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c",
+    "StartUtc": "2026-11-05T02:36:01.0503497Z",
+    "EndUtc": "2026-11-05T02:40:09.5554334Z",
+    "ProcessExit": 0,
+    "Log": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\artifacts\\ship-plan-1273\\complexity-ceiling\\final-gate-9f\\G008.log",
+    "Completed": true
+  },
+  {
+    "Id": "G009",
+    "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+    "Executable": "dotnet-coverage",
+    "Arguments": [
+      "collect",
+      "-f",
+      "cobertura",
+      "-o",
+      "coverage/verification-rest.xml",
+      "dotnet test src/Trulic.Verification.Tests/Trulic.Verification.Tests.csproj --no-build -c Release --settings artifacts/ship-plan-1273/complexity-ceiling/final-gate-9f/native.runsettings --results-directory artifacts/ship-plan-1273/complexity-ceiling/final-gate-9f --logger \"trx;LogFileName=G009.trx\" --filter FullyQualifiedName!~Trulic.Verification.Tests.Smt."
+    ],
+    "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c",
+    "StartUtc": "2026-11-05T02:40:09.6141002Z",
+    "EndUtc": "2026-11-05T02:43:45.5166369Z",
+    "ProcessExit": 0,
+    "Log": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\artifacts\\ship-plan-1273\\complexity-ceiling\\final-gate-9f\\G009.log",
+    "Completed": true
+  },
+  {
+    "Id": "G010",
+    "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+    "Executable": "dotnet",
+    "Arguments": [
+      "test",
+      "src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj",
+      "--no-build",
+      "-c",
+      "Release",
+      "--settings",
+      "artifacts/ship-plan-1273/complexity-ceiling/final-gate-9f/native.runsettings",
+      "--filter",
+      "FullyQualifiedName~Trulic.Compiler.Tests.E2E.Workflow",
+      "--results-directory",
+      "gate-results",
+      "--logger",
+      "trx;LogFileName=gates.trx",
+      "--",
+      "RunConfiguration.TreatNoTestsAsError=true"
+    ],
+    "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c",
+    "StartUtc": "2026-11-05T02:45:51.1074997Z",
+    "EndUtc": "2026-11-05T02:48:37.4345468Z",
+    "ProcessExit": 0,
+    "Log": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\artifacts\\ship-plan-1273\\complexity-ceiling\\final-gate-9f\\G010.log",
+    "Completed": true
+  },
+  {
+    "Id": "G011",
+    "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+    "Executable": "dotnet",
+    "Arguments": [
+      "test",
+      "src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj",
+      "--no-build",
+      "-c",
+      "Release",
+      "--settings",
+      "artifacts/ship-plan-1273/complexity-ceiling/final-gate-9f/native.runsettings",
+      "--results-directory",
+      "artifacts/ship-plan-1273/complexity-ceiling/final-gate-9f",
+      "--logger",
+      "trx;LogFileName=G011.trx",
+      "--filter",
+      "FullyQualifiedName~Trulic.Compiler.Tests.Runtime.CollationTests"
+    ],
+    "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c",
+    "StartUtc": "2026-11-05T02:48:37.5414759Z",
+    "EndUtc": "2026-11-05T02:48:44.9623454Z",
+    "ProcessExit": 0,
+    "Log": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\artifacts\\ship-plan-1273\\complexity-ceiling\\final-gate-9f\\G011.log",
+    "Completed": true
+  },
+  {
+    "Id": "G012",
+    "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+    "Executable": "dotnet",
+    "Arguments": [
+      "test",
+      "src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj",
+      "--no-build",
+      "-c",
+      "Release",
+      "--settings",
+      "artifacts/ship-plan-1273/complexity-ceiling/final-gate-9f/native.runsettings",
+      "--results-directory",
+      "artifacts/ship-plan-1273/complexity-ceiling/final-gate-9f",
+      "--logger",
+      "trx;LogFileName=G012.trx",
+      "--filter",
+      "FullyQualifiedName~MermaidEmitterTests|FullyQualifiedName~SeededStartStateTests|FullyQualifiedName~EmitIndex_SplitsWhereASegmentHasTwoChildren_AndCollapsesOneChildChains"
+    ],
+    "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c",
+    "StartUtc": "2026-11-05T02:48:45.4924473Z",
+    "EndUtc": "2026-11-05T02:48:50.8638496Z",
+    "ProcessExit": 0,
+    "Log": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\artifacts\\ship-plan-1273\\complexity-ceiling\\final-gate-9f\\G012.log",
+    "Completed": true
+  },
+  {
+    "Id": "G013",
+    "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+    "Executable": "dotnet",
+    "Arguments": [
+      "test",
+      "src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj",
+      "--no-build",
+      "-c",
+      "Release",
+      "--settings",
+      "artifacts/ship-plan-1273/complexity-ceiling/final-gate-9f/native.runsettings",
+      "--results-directory",
+      "artifacts/ship-plan-1273/complexity-ceiling/final-gate-9f",
+      "--logger",
+      "trx;LogFileName=G013.trx",
+      "--filter",
+      "FullyQualifiedName~Governance_MermaidOutput_NotEmpty|FullyQualifiedName~LifecycleAcceptanceTests|FullyQualifiedName~TransitionHandlesExecutionTests"
+    ],
+    "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c",
+    "StartUtc": "2026-11-05T02:48:50.9206502Z",
+    "EndUtc": "2026-11-05T02:49:07.9151027Z",
+    "ProcessExit": 0,
+    "Log": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\artifacts\\ship-plan-1273\\complexity-ceiling\\final-gate-9f\\G013.log",
+    "Completed": true
+  },
+  {
+    "Id": "G014",
+    "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+    "Executable": "dotnet",
+    "Arguments": [
+      "test",
+      "src/Trulic.Lsp.Tests/Trulic.Lsp.Tests.csproj",
+      "--no-build",
+      "-c",
+      "Release",
+      "--settings",
+      "artifacts/ship-plan-1273/complexity-ceiling/final-gate-9f/native.runsettings",
+      "--results-directory",
+      "artifacts/ship-plan-1273/complexity-ceiling/final-gate-9f",
+      "--logger",
+      "trx;LogFileName=G014.trx",
+      "--filter",
+      "FullyQualifiedName~Trulic.Lsp.Tests.HoverHandlerTests|FullyQualifiedName~Trulic.Lsp.Tests.WorkspaceRootTests|FullyQualifiedName~Trulic.Lsp.Tests.Verification.MutationStatusTests"
+    ],
+    "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c",
+    "StartUtc": "2026-11-05T02:49:07.9633953Z",
+    "EndUtc": "2026-11-05T02:49:10.3160650Z",
+    "ProcessExit": 0,
+    "Log": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\artifacts\\ship-plan-1273\\complexity-ceiling\\final-gate-9f\\G014.log",
+    "Completed": true
+  },
+  {
+    "Id": "G015",
+    "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+    "Executable": "dotnet",
+    "Arguments": [
+      "test",
+      "src/Trulic.Verification.Tests/Trulic.Verification.Tests.csproj",
+      "--no-build",
+      "-c",
+      "Release",
+      "--settings",
+      "artifacts/ship-plan-1273/complexity-ceiling/final-gate-9f/native.runsettings",
+      "--results-directory",
+      "artifacts/ship-plan-1273/complexity-ceiling/final-gate-9f",
+      "--logger",
+      "trx;LogFileName=G015.trx",
+      "--filter",
+      "FullyQualifiedName~Trulic.Verification.Tests.Smt.SamplerBoundaryTests.Counterexample_UsesInvariantNumericText"
+    ],
+    "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c",
+    "StartUtc": "2026-11-05T02:49:10.3671802Z",
+    "EndUtc": "2026-11-05T02:49:12.5330731Z",
+    "ProcessExit": 0,
+    "Log": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\artifacts\\ship-plan-1273\\complexity-ceiling\\final-gate-9f\\G015.log",
+    "Completed": true
+  },
+  {
+    "Id": "G018",
+    "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+    "Executable": "reportgenerator",
+    "Arguments": [
+      "-reports:coverage/*.xml",
+      "-targetdir:coverage-merged",
+      "-reporttypes:Cobertura"
+    ],
+    "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c",
+    "StartUtc": "2026-11-05T02:49:12.5772362Z",
+    "EndUtc": "2026-11-05T02:49:24.2902223Z",
+    "ProcessExit": 0,
+    "Log": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\artifacts\\ship-plan-1273\\complexity-ceiling\\final-gate-9f\\G018.log",
+    "Completed": true
+  },
+  {
+    "Id": "G019",
+    "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+    "Executable": "reportgenerator",
+    "Arguments": [
+      "-reports:coverage/*.xml",
+      "-targetdir:coverage-remerged",
+      "-reporttypes:Cobertura"
+    ],
+    "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c",
+    "StartUtc": "2026-11-05T02:49:24.3380533Z",
+    "EndUtc": "2026-11-05T02:49:33.7410490Z",
+    "ProcessExit": 0,
+    "Log": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\artifacts\\ship-plan-1273\\complexity-ceiling\\final-gate-9f\\G019.log",
+    "Completed": true
+  },
+  {
+    "Id": "G020",
+    "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+    "Executable": "python",
+    "Arguments": [
+      "artifacts/ship-plan-1273/complexity-ceiling/final-gate-9f/coverage-check.py"
+    ],
+    "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c",
+    "StartUtc": "2026-11-05T02:49:33.7766569Z",
+    "EndUtc": "2026-11-05T02:49:35.4827306Z",
+    "ProcessExit": 0,
+    "Log": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\artifacts\\ship-plan-1273\\complexity-ceiling\\final-gate-9f\\G020.log",
+    "Completed": true
+  },
+  {
+    "Id": "G021",
+    "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+    "Executable": "dotnet",
+    "Arguments": [
+      "run",
+      "--project",
+      "src/Trulic.Cli/Trulic.Cli.csproj",
+      "--no-build",
+      "-c",
+      "Release",
+      "--",
+      "compile",
+      "fix",
+      "--check"
+    ],
+    "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c",
+    "StartUtc": "2026-11-05T02:47:14.7720639Z",
+    "EndUtc": "2026-11-05T02:47:55.2164034Z",
+    "ProcessExit": 0,
+    "Log": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\artifacts\\ship-plan-1273\\complexity-ceiling\\final-gate-9f\\G021.log",
+    "Completed": true
+  },
+  {
+    "Id": "G030",
+    "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+    "Executable": "dotnet",
+    "Arguments": [
+      "pack",
+      "src/Trulic.SourceGenerator/Trulic.SourceGenerator.csproj",
+      "--no-build",
+      "-c",
+      "Release",
+      "-o",
+      "artifacts/pack",
+      "-m:1",
+      "-nr:false",
+      "-p:UseSharedCompilation=false"
+    ],
+    "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c",
+    "StartUtc": "2026-11-05T02:34:51.0333327Z",
+    "EndUtc": "2026-11-05T02:34:53.1456704Z",
+    "ProcessExit": 0,
+    "Log": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\artifacts\\ship-plan-1273\\complexity-ceiling\\final-gate-9f\\G030.log",
+    "Completed": true
+  },
+  {
+    "Id": "G031",
+    "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+    "Executable": "python",
+    "Arguments": [
+      "artifacts/ship-plan-1273/complexity-ceiling/final-gate-9f/package-check.py"
+    ],
+    "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c",
+    "StartUtc": "2026-11-05T02:34:53.2304342Z",
+    "EndUtc": "2026-11-05T02:34:53.3888096Z",
+    "ProcessExit": 0,
+    "Log": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\artifacts\\ship-plan-1273\\complexity-ceiling\\final-gate-9f\\G031.log",
+    "Completed": true
+  },
+  {
+    "Id": "G032",
+    "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+    "Executable": "dotnet",
+    "Arguments": [
+      "pack",
+      "src/Trulic.Runtime/Trulic.Runtime.csproj",
+      "--no-build",
+      "-c",
+      "Release",
+      "-o",
+      "artifacts/probe-feed",
+      "-m:1",
+      "-nr:false",
+      "-p:UseSharedCompilation=false"
+    ],
+    "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c",
+    "StartUtc": "2026-11-05T02:34:53.4437812Z",
+    "EndUtc": "2026-11-05T02:34:55.2405779Z",
+    "ProcessExit": 0,
+    "Log": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\artifacts\\ship-plan-1273\\complexity-ceiling\\final-gate-9f\\G032.log",
+    "Completed": true
+  },
+  {
+    "Id": "G033",
+    "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+    "Executable": "dotnet",
+    "Arguments": [
+      "pack",
+      "src/Trulic.Verification.Execution/Trulic.Verification.Execution.csproj",
+      "--no-build",
+      "-c",
+      "Release",
+      "-o",
+      "artifacts/probe-feed",
+      "-m:1",
+      "-nr:false",
+      "-p:UseSharedCompilation=false"
+    ],
+    "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c",
+    "StartUtc": "2026-11-05T02:34:55.3073190Z",
+    "EndUtc": "2026-11-05T02:34:57.4684421Z",
+    "ProcessExit": 0,
+    "Log": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\artifacts\\ship-plan-1273\\complexity-ceiling\\final-gate-9f\\G033.log",
+    "Completed": true
+  },
+  {
+    "Id": "G034",
+    "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+    "Executable": "dotnet",
+    "Arguments": [
+      "pack",
+      "src/Trulic.Testing/Trulic.Testing.csproj",
+      "--no-build",
+      "-c",
+      "Release",
+      "-o",
+      "artifacts/probe-feed",
+      "-m:1",
+      "-nr:false",
+      "-p:UseSharedCompilation=false"
+    ],
+    "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c",
+    "StartUtc": "2026-11-05T02:34:57.5372637Z",
+    "EndUtc": "2026-11-05T02:34:59.6095668Z",
+    "ProcessExit": 0,
+    "Log": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\artifacts\\ship-plan-1273\\complexity-ceiling\\final-gate-9f\\G034.log",
+    "Completed": true
+  },
+  {
+    "Id": "G035",
+    "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+    "Executable": "dotnet",
+    "Arguments": [
+      "build",
+      "src/Trulic.Testing.Probe/Trulic.Testing.Probe.csproj",
+      "--no-restore",
+      "-c",
+      "Release",
+      "-m:1",
+      "-nr:false",
+      "-p:UseSharedCompilation=false"
+    ],
+    "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c",
+    "StartUtc": "2026-11-05T02:36:31.2855002Z",
+    "EndUtc": "2026-11-05T02:36:40.4739265Z",
+    "ProcessExit": 0,
+    "Log": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\artifacts\\ship-plan-1273\\complexity-ceiling\\final-gate-9f\\G035.log",
+    "Completed": true
+  },
+  {
+    "Id": "G035r",
+    "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+    "Executable": "dotnet",
+    "Arguments": [
+      "restore",
+      "src/Trulic.Testing.Probe/Trulic.Testing.Probe.csproj",
+      "--force-evaluate",
+      "-p:Configuration=Release",
+      "-m:1",
+      "-nr:false",
+      "-p:UseSharedCompilation=false"
+    ],
+    "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c",
+    "StartUtc": "2026-11-05T02:36:27.6236767Z",
+    "EndUtc": "2026-11-05T02:36:31.1220037Z",
+    "ProcessExit": 0,
+    "Log": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\artifacts\\ship-plan-1273\\complexity-ceiling\\final-gate-9f\\G035r.log",
+    "Completed": true
+  },
+  {
+    "Id": "G036",
+    "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+    "Executable": "python",
+    "Arguments": [
+      "artifacts/ship-plan-1273/complexity-ceiling/final-gate-9f/probe-check.py"
+    ],
+    "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c",
+    "StartUtc": "2026-11-05T02:36:40.6258792Z",
+    "EndUtc": "2026-11-05T02:36:42.4435092Z",
+    "ProcessExit": 0,
+    "Log": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\artifacts\\ship-plan-1273\\complexity-ceiling\\final-gate-9f\\G036.log",
+    "Completed": true
+  },
+  {
+    "Id": "P001",
+    "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+    "Executable": "python",
+    "Arguments": [
+      ".github/ci/test-select-changes.py"
+    ],
+    "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c",
+    "StartUtc": "2026-11-05T02:18:29.1830263Z",
+    "EndUtc": "2026-11-05T02:18:42.8794082Z",
+    "ProcessExit": 0,
+    "Log": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\artifacts\\ship-plan-1273\\complexity-ceiling\\final-gate-9f\\P001.log",
+    "Completed": true
+  },
+  {
+    "Id": "P002",
+    "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+    "Executable": "C:/Program Files/Git/bin/bash.exe",
+    "Arguments": [
+      ".github/ci/test-resources.sh"
+    ],
+    "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c",
+    "StartUtc": "2026-11-05T02:18:43.3107664Z",
+    "EndUtc": "2026-11-05T02:18:50.6416119Z",
+    "ProcessExit": 0,
+    "Log": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\artifacts\\ship-plan-1273\\complexity-ceiling\\final-gate-9f\\P002.log",
+    "Completed": true
+  },
+  {
+    "Id": "P003",
+    "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+    "Executable": "C:/Program Files/Git/bin/bash.exe",
+    "Arguments": [
+      "-c",
+      "dotnet() { if [[ $1 == run && $2 == eng/ci-performance/compare.cs ]]; then command dotnet run -c Release --property:UseSharedCompilation=false \"${@:2}\"; else command dotnet \"$@\"; fi; }; export -f dotnet; bash .github/ci/test-compare.sh"
+    ],
+    "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c",
+    "StartUtc": "2026-11-05T02:39:44.0802070Z",
+    "EndUtc": "2026-11-05T02:39:51.2150540Z",
+    "ProcessExit": 1,
+    "Log": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\artifacts\\ship-plan-1273\\complexity-ceiling\\final-gate-9f\\P003.log",
+    "Completed": true
+  },
+  {
+    "Id": "P004",
+    "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+    "Executable": "dotnet",
+    "Arguments": [
+      "run",
+      "-c",
+      "Release",
+      "--property:UseSharedCompilation=false",
+      "eng/ci-performance/compare.cs",
+      "--",
+      "artifacts/ship-plan-1273/complexity-ceiling/final-gate-9f/compare-repro/a",
+      "artifacts/ship-plan-1273/complexity-ceiling/final-gate-9f/compare-repro/b"
+    ],
+    "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c",
+    "StartUtc": "2026-11-05T02:40:25.8343801Z",
+    "EndUtc": "2026-11-05T02:40:26.3715164Z",
+    "ProcessExit": 0,
+    "Log": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\artifacts\\ship-plan-1273\\complexity-ceiling\\final-gate-9f\\P004.log",
+    "Completed": true
+  },
+  {
+    "Id": "P005",
+    "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+    "Executable": "C:/Program Files/Git/bin/bash.exe",
+    "Arguments": [
+      "-c",
+      "dotnet() { if [[ $1 == run && $2 == eng/ci-performance/compare.cs ]]; then command dotnet run -c Release --property:UseSharedCompilation=false \"${@:2}\" | tee -a artifacts/ship-plan-1273/complexity-ceiling/final-gate-9f/P005-child-stdout.log; return ${PIPESTATUS[0]}; else command dotnet \"$@\"; fi; }; export -f dotnet; bash .github/ci/test-compare.sh"
+    ],
+    "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c",
+    "StartUtc": "2026-11-05T02:41:13.2038140Z",
+    "EndUtc": "2026-11-05T02:41:34.4606465Z",
+    "ProcessExit": 0,
+    "Log": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\artifacts\\ship-plan-1273\\complexity-ceiling\\final-gate-9f\\P005.log",
+    "Completed": true
+  },
+  {
+    "Id": "P006",
+    "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+    "Executable": "dotnet",
+    "Arguments": [
+      "run",
+      "--no-cache",
+      "-c",
+      "Release",
+      "--property:UseSharedCompilation=false",
+      "eng/ci-performance/compare.cs",
+      "--",
+      "artifacts/ship-plan-1273/complexity-ceiling/final-gate-9f/compare-repro/a",
+      "artifacts/ship-plan-1273/complexity-ceiling/final-gate-9f/compare-repro/b"
+    ],
+    "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c",
+    "StartUtc": "2026-11-05T02:42:08.7872362Z",
+    "EndUtc": "2026-11-05T02:42:10.3789150Z",
+    "ProcessExit": 0,
+    "Log": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\artifacts\\ship-plan-1273\\complexity-ceiling\\final-gate-9f\\P006.log",
+    "Completed": true
+  },
+  {
+    "Id": "X001",
+    "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+    "Executable": "node",
+    "Arguments": [
+      "--version"
+    ],
+    "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c",
+    "StartUtc": "2026-11-05T02:16:36.0188956Z",
+    "EndUtc": "2026-11-05T02:16:36.0718135Z",
+    "ProcessExit": 0,
+    "Log": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\artifacts\\ship-plan-1273\\complexity-ceiling\\final-gate-9f\\X001.log",
+    "Completed": true
+  },
+  {
+    "Id": "X002",
+    "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+    "Executable": "npm.cmd",
+    "Arguments": [
+      "ci",
+      "--no-audit",
+      "--no-fund"
+    ],
+    "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\vscode-extension",
+    "StartUtc": "2026-11-05T02:16:36.1251055Z",
+    "EndUtc": "2026-11-05T02:16:50.6146649Z",
+    "ProcessExit": 0,
+    "Log": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\artifacts\\ship-plan-1273\\complexity-ceiling\\final-gate-9f\\X002.log",
+    "Completed": true
+  },
+  {
+    "Id": "X003",
+    "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+    "Executable": "npm.cmd",
+    "Arguments": [
+      "run",
+      "lint"
+    ],
+    "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\vscode-extension",
+    "StartUtc": "2026-11-05T02:16:50.6577858Z",
+    "EndUtc": "2026-11-05T02:16:51.8155474Z",
+    "ProcessExit": 0,
+    "Log": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\artifacts\\ship-plan-1273\\complexity-ceiling\\final-gate-9f\\X003.log",
+    "Completed": true
+  },
+  {
+    "Id": "X004",
+    "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+    "Executable": "npm.cmd",
+    "Arguments": [
+      "test",
+      "--",
+      "--maxWorkers=4",
+      "--reporter=default",
+      "--reporter=json",
+      "--outputFile=../artifacts/ship-plan-1273/complexity-ceiling/final-gate-9f/extension-results.json"
+    ],
+    "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\vscode-extension",
+    "StartUtc": "2026-11-05T02:16:51.8689659Z",
+    "EndUtc": "2026-11-05T02:17:04.4688952Z",
+    "ProcessExit": 0,
+    "Log": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\artifacts\\ship-plan-1273\\complexity-ceiling\\final-gate-9f\\X004.log",
+    "Completed": true
+  },
+  {
+    "Id": "X005",
+    "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+    "Executable": "npm.cmd",
+    "Arguments": [
+      "run",
+      "compile"
+    ],
+    "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\vscode-extension",
+    "StartUtc": "2026-11-05T02:17:04.5141817Z",
+    "EndUtc": "2026-11-05T02:17:05.0740302Z",
+    "ProcessExit": 0,
+    "Log": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\artifacts\\ship-plan-1273\\complexity-ceiling\\final-gate-9f\\X005.log",
+    "Completed": true
+  }
+]

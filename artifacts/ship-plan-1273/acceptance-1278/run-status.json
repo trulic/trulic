@@ -1,0 +1,5 @@
+{
+  "Command": "dotnet artifacts/ship-plan-1273/acceptance-1278/bin/Release/net10.0/Probe.dll artifacts/ship-plan-1273/acceptance-1278",
+  "Exit": 0,
+  "Scope": "One bounded real coordinator caller edit, actual editor action, shared compile-fix rewrite and cold-run observation; frozen production outputs."
+}

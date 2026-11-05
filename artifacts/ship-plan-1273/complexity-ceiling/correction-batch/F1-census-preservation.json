@@ -1,0 +1,24 @@
+{
+  "base": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+  "censusChanges": "six existing reach lists gain only ComplexityCeilingAnalyzer; one status line rows: 3",
+  "classPopulationAndWitnessesUnchanged": true,
+  "oldAnalyzerMembershipUnchanged": true,
+  "newPassThroughRows": [
+    "ComplexityCeilingAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr | an arm-body wrapper adds no decision; the evaluated walk counts decisions in its expression\n",
+    "ComplexityCeilingAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | a member access adds no decision; the evaluated walk counts decisions in its receiver\n",
+    "ComplexityCeilingAnalyzer | ExpressionEmitter.Emit | MemberAccessExpr QualifiedIdentifierExpr | a member access adds no decision; the evaluated walk counts decisions in its receiver\n"
+  ],
+  "allExistingPassThroughRowsUnchanged": true,
+  "defectBaselineUnchanged": true,
+  "protectedFilesUnchanged": [
+    "src/Trulic.Compiler/Analysis/ComplexityCeilingAnalyzer.cs",
+    "src/Trulic.Compiler/Analysis/CyclomaticComplexity.cs",
+    "src/Trulic.Compiler/Analysis/TransitionOwners.cs",
+    "src/Trulic.Compiler/Analysis/DocOutcomeOwners.cs",
+    "src/Trulic.Compiler.Tests/Analysis/CoLoweredKindConvergenceTests.cs",
+    "eng/ci-performance/compare.cs",
+    "global.json",
+    "src/Directory.Packages.props",
+    "src/Directory.Build.props"
+  ]
+}

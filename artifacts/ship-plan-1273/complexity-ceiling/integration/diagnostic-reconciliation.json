@@ -1,0 +1,33 @@
+{
+  "DiagnosticCode": "TRULIC3023",
+  "DiagnosticName": "ComplexityCeilingExceeded",
+  "ConstantInventoryCount": 243,
+  "AllConstantCodesUnique": true,
+  "SnapshotOccurrences": 1,
+  "Band": 3,
+  "DefaultSeverity": "Warning",
+  "Overrides": [
+    "warning",
+    "error",
+    "info",
+    "none"
+  ],
+  "ExternalReservationClaimed": false,
+  "Files": {
+    "src/Trulic.Compiler/Diagnostics/DiagnosticCodes.cs": "c004b708bdfb84ac824d6c853471a42285c02b19d9ebc9d3aef331893b9e17fc",
+    "src/Trulic.Compiler/Analysis/ComplexityCeilingAnalyzer.cs": "5d5a8840e9b14fea32bfbf098c24456b298d319fd2574a579462ac08521c07b3",
+    "src/Trulic.Compiler/Analysis/DocOutcomeOwners.cs": "cc5a865081e5d3969c733094e214047d9d83bc9e392a8a5301fa8fae4048d1f7",
+    "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic": "58592df63692427bffd063e47d741349ab16659fbce9eecbd1e4c62bc3ece260",
+    "src/Trulic.Compiler/Config/TrulicProjectConfig.cs": "6cb60073ee4cef27c7cb7717ed4fbccd3fb830825eaa5a0c10b2866b7295660e",
+    "src/Trulic.Compiler/Config/TrulicProjectConfigLoader.cs": "fea66ab2dcde3553e4643f37bb72d4abf9fdc2fdacd2b16375c24d739cb5de4e",
+    "docs/diagnostic-codes.md": "15d22f8fc859b47b90b5a685b9bb9a6c2956a8fbb2dc93337a77466ce52bac0f",
+    "src/Trulic.Compiler.Tests/Diagnostics/DiagnosticCodes.Snapshot.txt": "acca8ac349e3401e241ea9c6f146a61485253e977e904be00a691d35d89c2eee",
+    "vscode-extension/schemas/trulic.schema.json": "a5c672711981c8ab806a44a1b38e8487f515161f7151f357cf72855d69a03290"
+  },
+  "EditorMaxSchema": {
+    "type": "integer",
+    "minimum": 1,
+    "maximum": 2147483647
+  },
+  "ValidationReports": "integration-regenerate.trx.gz and integration-compiler-release.trx.gz; full merged E2E includes the generator severity channels"
+}

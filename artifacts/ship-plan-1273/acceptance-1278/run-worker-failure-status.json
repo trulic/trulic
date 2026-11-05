@@ -1,0 +1,5 @@
+{
+  "Command": "dotnet artifacts/ship-plan-1273/acceptance-1278/bin/Release/net10.0/Probe.dll artifacts/ship-plan-1273/acceptance-1278",
+  "Exit": -532462766,
+  "Scope": "Instrumented bounded capture; same frozen binaries; no suite/production edit."
+}

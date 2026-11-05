@@ -1,0 +1,14 @@
+{
+  "main": "2f30684a103ed812045c95bc9244ac9f43f79f6f",
+  "immutableMainCoordinatorSha256": "6050388ea9d49f2978e44ee21da701a7622b7ee0b1940f16bb3069a3758b2ae4",
+  "currentCoordinatorNativeSha256": "ad1345d414001d34cad94391b2131b0f37e0f5de3c3f51bad4c6bbdd9acc03bb",
+  "classCaseCounts": {
+    "Trulic.Lsp.Tests.Verification.DriverPoolConcurrencyTests": 5,
+    "Trulic.Lsp.Tests.Verification.ClosedRerunTests": 9,
+    "Trulic.Lsp.Tests.Verification.VerificationSchedulerConcurrencyTests": 9
+  },
+  "causeConfirmed": false,
+  "semanticEdits": false,
+  "additionalBroadLoops": 0,
+  "timeoutOrConcurrencyChanges": false
+}

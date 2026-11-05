@@ -1,0 +1,5 @@
+{
+  "Command": "dotnet build artifacts/ship-plan-1273/acceptance-1278/Probe.csproj -c Release -m:1 -nr:false -p:UseSharedCompilation=false",
+  "Exit": 0,
+  "Scope": "Only artifact probe; copies the existing solver-worker runtime config/deps without modifying production."
+}

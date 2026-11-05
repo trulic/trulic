@@ -15,7 +15,13 @@ public static class TransitionOwners
             : Facts!.Facts.SelectMany(f => f.Arrows);
 
         public int CyclomaticComplexity => 1 + Chains().Sum(chain => System.Math.Max(0, chain.Count - 1))
-            + Arrows.Where(a => !a.Inherited && a.Guard is not null).Sum(a => ExpressionLeaves(a.Guard!));
+            + Arrows.Where(a => !a.Inherited && a.Guard is not null).Sum(a => Analysis.CyclomaticComplexity.OfCondition(a.Guard!))
+            + Arrows.Sum(a => a.Checks.Sum(Analysis.CyclomaticComplexity.OfCheck)
+                + (a.TargetVariant is null ? 0 : Analysis.CyclomaticComplexity.ComputeNodeComplexity(a.TargetVariant))
+                + a.WithUpdates.Sum(update => Analysis.CyclomaticComplexity.ComputeNodeComplexity(update.Value)))
+            + (Command is { } command ? new[] { command } : Facts!.Facts)
+                .Where(entry => entry.LentFrom is null && entry.OtherwiseRejects is not null)
+                .Sum(entry => Analysis.CyclomaticComplexity.ComputeNodeComplexity(entry.OtherwiseRejects!));
 
         private IEnumerable<IReadOnlyList<TransitionArrow>> Chains()
         {
@@ -38,9 +44,6 @@ public static class TransitionOwners
                 }
         }
     }
-
-    private static int ExpressionLeaves(AstNode condition) => condition is BinaryExpr { Operator: "&&" or "||" } binary
-        ? ExpressionLeaves(binary.Left) + ExpressionLeaves(binary.Right) : 1;
 
     public static string CommandTarget(string host, TransitionsBlock block, TransitionEntry command) =>
         TransitionChains.ChainOwner(host, block, command);
