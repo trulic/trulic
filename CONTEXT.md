@@ -222,7 +222,7 @@ A clause linking a supported verification block, function, or transition to exte
 _Avoid_: traces, references, satisfies.
 
 **Affected-verify targeting**:
-The discipline of re-running only those verifies whose target declaration's transitive Logic Hash changed in the current edit (#276) — the target being the function, alias, shape, entity, or union the verify groups under. Underpins the LSP live-feedback latency budget — most edits leave most of the workspace's Logic Hashes untouched, so unaffected entries hit the proof-discharge cache. Distinct from the trace fingerprint (#42), which serves the coverage-distinctness analyzer (TRULIC3005), not the targeting decision. See [ADR-0004](docs/adr/0004-live-verification-lsp-integration.md).
+The discipline of re-running only those verifies whose target declaration's transitive Logic Hash changed in the current edit (#276) — the target being the function, alias, shape, entity, or union the verify groups under. Underpins the LSP live-feedback latency budget — most edits leave most of the workspace's Logic Hashes untouched, so unaffected entries hit the proof-discharge cache. Distinct from the recorded call/outcome evidence that source coverage reads for the [outcome obligation](docs/language-reference.md#outcome-owners-and-entry-domains). See [ADR-0004](docs/adr/0004-live-verification-lsp-integration.md).
 _Avoid_: incremental verification, dirty-set tracking.
 
 ### Events, read models, and governance

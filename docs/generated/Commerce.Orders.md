@@ -161,7 +161,7 @@ flowchart LR
 
 ### `Commerce.Orders.Order.Pay`
 
-**Evidence:** 3 outcomes · 3 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+**Evidence:** 3 outcomes · 3 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
 
 **Mutation:** no variants
 
@@ -179,13 +179,13 @@ flowchart LR
 
 ## Module evidence
 
-**Evidence:** 11 outcomes · 11 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 10
+**Evidence:** 11 outcomes · 11 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 11
 
 **Mutation:** 14 variants · 7 by rows · 1 by defect · 6 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 ## Trust
 
-**Totals:** 11 outcomes · 11 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 10; mutation: 14 variants · 7 by rows · 1 by defect · 6 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Totals:** 11 outcomes · 11 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 11; mutation: 14 variants · 7 by rows · 1 by defect · 6 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 

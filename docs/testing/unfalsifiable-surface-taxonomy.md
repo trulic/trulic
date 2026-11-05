@@ -147,7 +147,7 @@ An owner-derived CC fixture population cannot detect a missing owner or root.
 pins source-derived locations and counts, and detects owner/root omission mutants.
 A numeric parity grid after decimal rounding cannot distinguish a fractional token
 from the integer it rounds to. `ComplexityConfigTests.MaximumUsesExactDecimalToken`
-asserts the original tokens against explicit integral Int32 results.
+asserts the original tokens against explicit bounded integral results.
 
 Real filesystem probes of malformed UNC paths can stall before an assertion runs. `SourceFileLocatorTests.InvalidPathCharacters_DoNotReachTheFilesystemProbe` crosses path prefixes, invalid characters and live controls with an injected probe; the real-file cases retain filename fallback.
 

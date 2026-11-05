@@ -156,19 +156,19 @@ Examples.Core), so Core's ApplyDiscount accepts it as-is.
 
 ### `Examples.EventsAndProjections.PaymentLedger.handles:OrderEvent`
 
-**Evidence:** 5 outcomes · 4 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 1 without evidence (1 plain; no row owed) · CC 1
+**Evidence:** 5 outcomes · 4 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 1 without evidence (1 plain; no row owed) · CC 2
 
 **Mutation:** no variants
 
 ## Module evidence
 
-**Evidence:** 10 outcomes · 8 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 2 without evidence (2 plain; no row owed) · CC 5
+**Evidence:** 10 outcomes · 8 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 2 without evidence (2 plain; no row owed) · CC 6
 
 **Mutation:** 4 variants · 2 by rows · 0 by defect · 2 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 ## Trust
 
-**Totals:** 10 outcomes · 8 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 2 without evidence (2 plain; no row owed) · CC 5; mutation: 4 variants · 2 by rows · 0 by defect · 2 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Totals:** 10 outcomes · 8 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 2 without evidence (2 plain; no row owed) · CC 6; mutation: 4 variants · 2 by rows · 0 by defect · 2 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 

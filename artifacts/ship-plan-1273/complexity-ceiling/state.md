@@ -1,10 +1,19 @@
-# #1282 current state
+# #1282 integrated local state
 
-- Worktree/branch: C:/Users/ander/.t3/worktrees/trulic/t3-fa9c469c, t3/complexity-ceiling-config.
-- Underlying pinned base: b3441358f76d127e98e079656777780375732621. First build/review head: 8f41bffe5423518b270104aeeba4d029482b37d0. Original source ledger/patch remain unchanged; state-before-round1.md and build-report-before-round1.md preserve the earlier checkpoint.
-- Requirements and Q12/Q13 decisions remain: optional project-only positive Int32 ceiling, no default/exemptions/syntax/coverage key; ordinary warning/error/info/none; source CC and report agreement from one shared descriptor.
-- Review round 1 is spent (CHANGES). C1/C2/C3 are repaired in one local batch, pending the parent's scoped re-check. Correction allowance unused. See round1-repair.md and the verbatim review-round1.md.
-- Validation: validation.md and native archive/count manifests. grid-evidence.md records the complete population, exact mapping counts, mutants and omitted sub-cubes.
-- Approved dependency inputs remain f99216ba7ff6ed60c5f8953e53713adf4fafe26d and reader 3fdb943d. The numeric builder/parent still owns their combined integration; no mutable branch or dirty source is merged here.
-- INTEGRATIONREQUIRED: parent-provided combined immutable approved head, TRULIC3023 uniqueness/inventory reconciliation, root baseline/docs regeneration, scoped independent review and final integrated native Windows Release gate. The umbrella remains active.
-- Scope exclusions remain primary transition reachability, SourceFileLocator and mutation persistence/verdict/hash changes. No external actions, watches, subagents, Ubuntu or root regeneration. No monitoring active. Usage telemetry unavailable.
+Checkout: C:/Users/ander/.t3/worktrees/trulic/t3-fa9c469c. Branch: t3/complexity-ceiling-config. Native Windows only. No external action or monitoring is authorized for this builder.
+
+Underlying pinned base: b3441358f76d127e98e079656777780375732621. Initial head: 8f41bffe5423518b270104aeeba4d029482b37d0. Approved repair: 01df289f9c4a3acd8fe85eb978dd9e47cbf94fbf. Original source ledgers, red reports and historical records remain unchanged. state-before-round1.md and state-before-integration.md preserve their source-time decisions and dependencies.
+
+Merge a70619aca41ebd1767b8c2290c03b2f65e9ebc6b has ordered parents 01df289f9c4a3acd8fe85eb978dd9e47cbf94fbf and bddc0aadfd596360be90a7c485265e3684cabcb1. The latter combines approved 3fdb943de149f40d085c659f85aa4a0c8a3c2ea9 and f99216ba7ff6ed60c5f8953e53713adf4fafe26d. Its independent review now approves it without findings; the earlier provisional dependency status is superseded. No dirty source or mutable branch was merged.
+
+DECIDEYOURSELF Q12 remains: project-only optional positive bounded integer complexity.max, no default ceiling, owner exemption, coverage key or syntax. Q13 remains: an ordinary overridable band-3 diagnostic and source CC metadata with actual report sums. TRULIC3023 is unique on the combined source; no external reservation is claimed. Ordinary default/warning/error/info/none channels remain covered.
+
+C1/C2/C3 stay resolved and approved at 01df. Two CC review rounds are spent; correction unused. The original independent owner census, 336 source cases, 984 valid threshold cells, eight fallback cases and explicit omitted cells remain unchanged. See grid-evidence.md and review-round2.md. Underlying numeric/evidence ledgers and approvals are preserved.
+
+The merge has one conflict: retain both CC/token-grid and SourceFileLocator evidence paragraphs in the taxonomy. No transition reachability, SourceFileLocator, persisted mutation field, hash algorithm, sampler or typed named-slot implementation changes occur in the integration follow-up. The source descriptor remains in Analysis with source locations, distinct checked/function/overload/fact identities and all evidence consumers.
+
+The combined bootstrap and canonical root artifacts are regenerated. The new policy's six rows require main's twelve input labels. A provisional root measurement started too early, before the format check completed; it is preserved and replaced by a cold canonical rerun. The only hash change between those two measurements is the new policy's row hash. All 294 approved common baseline entries and their full variant evidence remain unchanged. See integration/measurement.json, cc-source-audit.json, output-hashes.json and provisional-root-note.md.
+
+Native Release affected validation and the complete E2E run are recorded in validation.md. The affected compiler selection passes 1,681 tests; full verification and LSP pass 3,561 and 1,243. The full E2E executes 48,208 without exclusions; its five inventory/staging failures are repaired and all 45 affected documentation gates pass. All 45 final artifact-staged gates also pass. The canonical source patch and decoded evidence hashes are verified before the local follow-up commit. This completes the authorized local integration phase; independent integration-delta review and the final native gate remain with the parent. Exact integration-delta review and the parent's final native gate remain INTEGRATIONREQUIRED. Dependency approval is no longer a blocker. The lower primary PR remains the parent's publication concern; any native ghstack action is outside this builder's scope. The umbrella remains active.
+
+No push, PR, issue comment, external request, subagent, other-OS run or watcher occurs. Usage telemetry is unavailable; no token or cost total is inferred.

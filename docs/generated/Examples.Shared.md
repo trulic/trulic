@@ -103,7 +103,7 @@
 
 ### `pure Clamp(value: Integer, min: Integer, max: Integer): Integer`
 
-**Evidence:** 6 outcomes · 6 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 3
+**Evidence:** 6 outcomes · 6 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 4
 
 **Mutation:** 7 variants · 5 by rows · 0 by defect · 0 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)
 
@@ -166,13 +166,13 @@
 
 ## Module evidence
 
-**Evidence:** 20 outcomes · 20 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 16
+**Evidence:** 20 outcomes · 20 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 17
 
 **Mutation:** 14 variants · 6 by rows · 2 by defect · 4 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)
 
 ## Trust
 
-**Totals:** 20 outcomes · 20 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 16; mutation: 14 variants · 6 by rows · 2 by defect · 4 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)
+**Totals:** 20 outcomes · 20 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 17; mutation: 14 variants · 6 by rows · 2 by defect · 4 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 

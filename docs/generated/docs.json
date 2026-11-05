@@ -1,7 +1,7 @@
 {
   "version": "0.32",
   "evidence": {
-    "cc": 623,
+    "cc": 640,
     "coverage": {
       "byExample": 648,
       "byProofOnly": 1,
@@ -11,8 +11,8 @@
       "none": 2
     },
     "mutation": {
-      "variants": 609,
-      "byRow": 557,
+      "variants": 611,
+      "byRow": 559,
       "byDefect": 5,
       "byAnalysis": 28,
       "byProof": 0,
@@ -18032,6 +18032,50 @@
         "rowNote": null
       },
       {
+        "subject": "Trulic.Compiler.Analysis.ComplexityPolicy.Exceeds",
+        "owners": [
+          "Trulic.Compiler.Analysis.ComplexityPolicy.Exceeds"
+        ],
+        "op": "ParameterTransposition",
+        "edit": "(cc: Integer, maximum: Integer) -> (maximum: Integer, cc: Integer)",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 6,
+        "disqualifiedRows": 0,
+        "executedRows": 6,
+        "siteReached": true,
+        "inDenominator": true,
+        "rowNote": null
+      },
+      {
+        "subject": "Trulic.Compiler.Analysis.ComplexityPolicy.Exceeds",
+        "owners": [
+          "Trulic.Compiler.Analysis.ComplexityPolicy.Exceeds"
+        ],
+        "op": "RelationalSwap",
+        "edit": "> -> >=",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 6,
+        "disqualifiedRows": 0,
+        "executedRows": 6,
+        "siteReached": true,
+        "inDenominator": true,
+        "rowNote": null
+      },
+      {
         "subject": "Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFitOf",
         "owners": [
           "Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFitOf"
@@ -29360,7 +29404,7 @@
       "name": "Examples.Core",
       "isExtern": false,
       "evidence": {
-        "cc": 26,
+        "cc": 30,
         "coverage": {
           "byExample": 31,
           "byProofOnly": 0,
@@ -30616,9 +30660,9 @@
         {
           "target": "Examples.Core.AddItem",
           "kind": "function",
-          "cc": 1,
+          "cc": 2,
           "evidence": {
-            "cc": 1,
+            "cc": 2,
             "coverage": {
               "byExample": 2,
               "byProofOnly": 0,
@@ -30887,9 +30931,9 @@
         {
           "target": "Examples.Core.CompletionRatio",
           "kind": "function",
-          "cc": 1,
+          "cc": 2,
           "evidence": {
-            "cc": 1,
+            "cc": 2,
             "coverage": {
               "byExample": 2,
               "byProofOnly": 0,
@@ -30973,9 +31017,9 @@
         {
           "target": "Examples.Core.PageCount",
           "kind": "function",
-          "cc": 1,
+          "cc": 2,
           "evidence": {
-            "cc": 1,
+            "cc": 2,
             "coverage": {
               "byExample": 2,
               "byProofOnly": 0,
@@ -31376,9 +31420,9 @@
         {
           "target": "Examples.Core.Order.Pay",
           "kind": "transition",
-          "cc": 1,
+          "cc": 2,
           "evidence": {
-            "cc": 1,
+            "cc": 2,
             "coverage": {
               "byExample": 3,
               "byProofOnly": 0,
@@ -33878,7 +33922,7 @@
       "name": "Examples.EventsAndProjections",
       "isExtern": false,
       "evidence": {
-        "cc": 5,
+        "cc": 6,
         "coverage": {
           "byExample": 8,
           "byProofOnly": 0,
@@ -34329,9 +34373,9 @@
         {
           "target": "Examples.EventsAndProjections.PaymentLedger.handles:OrderEvent",
           "kind": "facts",
-          "cc": 1,
+          "cc": 2,
           "evidence": {
-            "cc": 1,
+            "cc": 2,
             "coverage": {
               "byExample": 4,
               "byProofOnly": 0,
@@ -35122,7 +35166,7 @@
       "name": "Examples.FunctionImports",
       "isExtern": false,
       "evidence": {
-        "cc": 2,
+        "cc": 4,
         "coverage": {
           "byExample": 4,
           "byProofOnly": 0,
@@ -35457,9 +35501,9 @@
         {
           "target": "Examples.FunctionImports.BoundedValue",
           "kind": "function",
-          "cc": 1,
+          "cc": 2,
           "evidence": {
-            "cc": 1,
+            "cc": 2,
             "coverage": {
               "byExample": 2,
               "byProofOnly": 0,
@@ -35646,9 +35690,9 @@
         {
           "target": "Examples.FunctionImports.BoundedValueQualified",
           "kind": "function",
-          "cc": 1,
+          "cc": 2,
           "evidence": {
-            "cc": 1,
+            "cc": 2,
             "coverage": {
               "byExample": 2,
               "byProofOnly": 0,
@@ -38019,7 +38063,7 @@
       "name": "Commerce.Orders",
       "isExtern": false,
       "evidence": {
-        "cc": 10,
+        "cc": 11,
         "coverage": {
           "byExample": 11,
           "byProofOnly": 0,
@@ -38911,9 +38955,9 @@
         {
           "target": "Commerce.Orders.Order.Pay",
           "kind": "transition",
-          "cc": 1,
+          "cc": 2,
           "evidence": {
-            "cc": 1,
+            "cc": 2,
             "coverage": {
               "byExample": 3,
               "byProofOnly": 0,
@@ -40950,7 +40994,7 @@
       "name": "Examples.Shared",
       "isExtern": false,
       "evidence": {
-        "cc": 16,
+        "cc": 17,
         "coverage": {
           "byExample": 20,
           "byProofOnly": 0,
@@ -42291,9 +42335,9 @@
         {
           "target": "Examples.Shared.Clamp",
           "kind": "function",
-          "cc": 3,
+          "cc": 4,
           "evidence": {
-            "cc": 3,
+            "cc": 4,
             "coverage": {
               "byExample": 6,
               "byProofOnly": 0,
@@ -43386,7 +43430,7 @@
       "name": "Patterns.Money",
       "isExtern": false,
       "evidence": {
-        "cc": 13,
+        "cc": 20,
         "coverage": {
           "byExample": 26,
           "byProofOnly": 0,
@@ -45409,9 +45453,9 @@
         {
           "target": "Patterns.Money.Add",
           "kind": "function",
-          "cc": 1,
+          "cc": 2,
           "evidence": {
-            "cc": 1,
+            "cc": 2,
             "coverage": {
               "byExample": 2,
               "byProofOnly": 0,
@@ -45539,9 +45583,9 @@
         {
           "target": "Patterns.Money.Subtract",
           "kind": "function",
-          "cc": 1,
+          "cc": 2,
           "evidence": {
-            "cc": 1,
+            "cc": 2,
             "coverage": {
               "byExample": 2,
               "byProofOnly": 0,
@@ -45724,9 +45768,9 @@
         {
           "target": "Patterns.Money.LessThan",
           "kind": "function",
-          "cc": 1,
+          "cc": 2,
           "evidence": {
-            "cc": 1,
+            "cc": 2,
             "coverage": {
               "byExample": 2,
               "byProofOnly": 0,
@@ -45859,9 +45903,9 @@
         {
           "target": "Patterns.Money.GreaterThan",
           "kind": "function",
-          "cc": 1,
+          "cc": 2,
           "evidence": {
-            "cc": 1,
+            "cc": 2,
             "coverage": {
               "byExample": 2,
               "byProofOnly": 0,
@@ -45994,9 +46038,9 @@
         {
           "target": "Patterns.Money.Allocate",
           "kind": "function",
-          "cc": 6,
+          "cc": 7,
           "evidence": {
-            "cc": 6,
+            "cc": 7,
             "coverage": {
               "byExample": 14,
               "byProofOnly": 0,
@@ -47432,9 +47476,9 @@
         {
           "target": "Patterns.Money.AllocateEvenly",
           "kind": "function",
-          "cc": 1,
+          "cc": 2,
           "evidence": {
-            "cc": 1,
+            "cc": 2,
             "coverage": {
               "byExample": 2,
               "byProofOnly": 0,
@@ -47518,9 +47562,9 @@
         {
           "target": "Patterns.Money.AllocationDrift",
           "kind": "function",
-          "cc": 1,
+          "cc": 2,
           "evidence": {
-            "cc": 1,
+            "cc": 2,
             "coverage": {
               "byExample": 2,
               "byProofOnly": 0,
@@ -55070,6 +55114,293 @@
                   ],
                   "inputTypes": [
                     "String"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false",
+                    "valueType": "Boolean"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "trust": []
+    },
+    {
+      "name": "Trulic.Compiler.Analysis.ComplexityPolicy",
+      "isExtern": false,
+      "evidence": {
+        "cc": 1,
+        "coverage": {
+          "byExample": 0,
+          "byProofOnly": 0,
+          "sampledOnly": 0,
+          "unverifiedOnly": 0,
+          "dead": 0,
+          "none": 0
+        },
+        "mutation": {
+          "variants": 2,
+          "byRow": 2,
+          "byDefect": 0,
+          "byAnalysis": 0,
+          "byProof": 0,
+          "equivalentZ3": 0,
+          "equivalentSampled": 0,
+          "survivors": 0,
+          "noIndependentOracle": 0,
+          "unassessed": 0
+        },
+        "outcomes": [],
+        "variants": [
+          {
+            "subject": "Trulic.Compiler.Analysis.ComplexityPolicy.Exceeds",
+            "owners": [
+              "Trulic.Compiler.Analysis.ComplexityPolicy.Exceeds"
+            ],
+            "op": "ParameterTransposition",
+            "edit": "(cc: Integer, maximum: Integer) -> (maximum: Integer, cc: Integer)",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 6,
+            "disqualifiedRows": 0,
+            "executedRows": 6,
+            "siteReached": true,
+            "inDenominator": true,
+            "rowNote": null
+          },
+          {
+            "subject": "Trulic.Compiler.Analysis.ComplexityPolicy.Exceeds",
+            "owners": [
+              "Trulic.Compiler.Analysis.ComplexityPolicy.Exceeds"
+            ],
+            "op": "RelationalSwap",
+            "edit": "> -> >=",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 6,
+            "disqualifiedRows": 0,
+            "executedRows": 6,
+            "siteReached": true,
+            "inDenominator": true,
+            "rowNote": null
+          }
+        ]
+      },
+      "outcomeOwners": [
+        {
+          "target": "Trulic.Compiler.Analysis.ComplexityPolicy.Exceeds",
+          "kind": "function",
+          "cc": 1,
+          "evidence": {
+            "cc": 1,
+            "coverage": {
+              "byExample": 0,
+              "byProofOnly": 0,
+              "sampledOnly": 0,
+              "unverifiedOnly": 0,
+              "dead": 0,
+              "none": 0
+            },
+            "mutation": {
+              "variants": 2,
+              "byRow": 2,
+              "byDefect": 0,
+              "byAnalysis": 0,
+              "byProof": 0,
+              "equivalentZ3": 0,
+              "equivalentSampled": 0,
+              "survivors": 0,
+              "noIndependentOracle": 0,
+              "unassessed": 0
+            },
+            "outcomes": [],
+            "variants": [
+              {
+                "subject": "Trulic.Compiler.Analysis.ComplexityPolicy.Exceeds",
+                "owners": [
+                  "Trulic.Compiler.Analysis.ComplexityPolicy.Exceeds"
+                ],
+                "op": "ParameterTransposition",
+                "edit": "(cc: Integer, maximum: Integer) -> (maximum: Integer, cc: Integer)",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 6,
+                "disqualifiedRows": 0,
+                "executedRows": 6,
+                "siteReached": true,
+                "inDenominator": true,
+                "rowNote": null
+              },
+              {
+                "subject": "Trulic.Compiler.Analysis.ComplexityPolicy.Exceeds",
+                "owners": [
+                  "Trulic.Compiler.Analysis.ComplexityPolicy.Exceeds"
+                ],
+                "op": "RelationalSwap",
+                "edit": "> -> >=",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 6,
+                "disqualifiedRows": 0,
+                "executedRows": 6,
+                "siteReached": true,
+                "inDenominator": true,
+                "rowNote": null
+              }
+            ]
+          },
+          "lines": 1,
+          "outcomes": 0
+        }
+      ],
+      "rationale": "A configured maximum is a source style ceiling for each executable owner.\nCoverage obligations do not depend on this decision.",
+      "imports": [],
+      "tags": [],
+      "types": [],
+      "traits": [],
+      "unions": [],
+      "enums": [],
+      "errors": [],
+      "shapes": [],
+      "entities": [],
+      "functions": [
+        {
+          "name": "Exceeds",
+          "kind": "pure",
+          "visibility": "public",
+          "returns": "Boolean",
+          "obligations": {
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
+          "params": [
+            {
+              "name": "cc",
+              "type": "Integer"
+            },
+            {
+              "name": "maximum",
+              "type": "Integer"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Strict ceiling",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "cc: 5",
+                    "maximum: 6"
+                  ],
+                  "inputTypes": [
+                    "Integer",
+                    "Integer"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "cc: 6",
+                    "maximum: 6"
+                  ],
+                  "inputTypes": [
+                    "Integer",
+                    "Integer"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "cc: 7",
+                    "maximum: 6"
+                  ],
+                  "inputTypes": [
+                    "Integer",
+                    "Integer"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "cc: 1",
+                    "maximum: 1"
+                  ],
+                  "inputTypes": [
+                    "Integer",
+                    "Integer"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "cc: 2",
+                    "maximum: 1"
+                  ],
+                  "inputTypes": [
+                    "Integer",
+                    "Integer"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "cc: 2147483647",
+                    "maximum: 2147483647"
+                  ],
+                  "inputTypes": [
+                    "Integer",
+                    "Integer"
                   ],
                   "expected": {
                     "kind": "equality",

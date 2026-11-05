@@ -7258,6 +7258,68 @@
       },
       "Variants": []
     },
+    "Trulic.Compiler.Analysis.ComplexityPolicy.Exceeds": {
+      "Logic": "57f722d1c422ad6a",
+      "Rows": "dc32875e4fb8ee19",
+      "Verdicts": {
+        "Variants": 2,
+        "ByRow": 2,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentSampled": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": [
+        {
+          "Subject": "Trulic.Compiler.Analysis.ComplexityPolicy.Exceeds",
+          "Owners": [
+            "Trulic.Compiler.Analysis.ComplexityPolicy.Exceeds"
+          ],
+          "Op": "ParameterTransposition",
+          "Edit": "(cc: Integer, maximum: Integer) -> (maximum: Integer, cc: Integer)",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 6,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 6,
+          "SiteReached": true,
+          "InDenominator": true,
+          "RowNote": null
+        },
+        {
+          "Subject": "Trulic.Compiler.Analysis.ComplexityPolicy.Exceeds",
+          "Owners": [
+            "Trulic.Compiler.Analysis.ComplexityPolicy.Exceeds"
+          ],
+          "Op": "RelationalSwap",
+          "Edit": "> -> >=",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 6,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 6,
+          "SiteReached": true,
+          "InDenominator": true,
+          "RowNote": null
+        }
+      ]
+    },
     "Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit": {
       "Logic": "4f21d5759224d2b9",
       "Rows": "3c04188f514907af",

@@ -7,12 +7,12 @@ rationale {
 
 pure Exceeds(cc: Integer, maximum: Integer): Boolean
   verify "Strict ceiling" {
-    (5, 6) == false
-    (6, 6) == false
-    (7, 6) == true
-    (1, 1) == false
-    (2, 1) == true
-    (2147483647, 2147483647) == false
+    (cc: 5, maximum: 6) == false
+    (cc: 6, maximum: 6) == false
+    (cc: 7, maximum: 6) == true
+    (cc: 1, maximum: 1) == false
+    (cc: 2, maximum: 1) == true
+    (cc: 2147483647, maximum: 2147483647) == false
   }
 {
   return cc > maximum;

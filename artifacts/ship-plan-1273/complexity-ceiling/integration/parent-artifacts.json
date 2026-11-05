@@ -1,0 +1,16 @@
+{
+  "before-bdd-baseline.json": {
+    "commit": "bddc0aadfd596360be90a7c485265e3684cabcb1",
+    "archive": "before-bdd-baseline.json.gz.hex",
+    "sha256": "ad9fa3626de8fb1534b2e6ee8a427df8507efb8ea8e3f75268406813902ce021",
+    "bytes": 586082,
+    "encoding": "hex(gzip(native bytes))"
+  },
+  "before-bdd-docs.json": {
+    "commit": "bddc0aadfd596360be90a7c485265e3684cabcb1",
+    "archive": "before-bdd-docs.json.gz.hex",
+    "sha256": "e5183c3801580c87be801e0b5320381ac59b9679f8ffe004fc10e5a772f91edb",
+    "bytes": 3897208,
+    "encoding": "hex(gzip(native bytes))"
+  }
+}

@@ -1,0 +1,353 @@
+[
+  {
+    "file": "integration-artifact-staged-gates.trx",
+    "archive": "integration-artifact-staged-gates.trx.gz.hex",
+    "encoding": "hex(gzip(native bytes))",
+    "sha256": "65bbc523978787371acf487f735a177856882adbda60fd6f7c8efca10f284338",
+    "bytes": 66833,
+    "processExit": 0,
+    "counters": {
+      "total": "45",
+      "executed": "45",
+      "passed": "45",
+      "failed": "0",
+      "error": "0",
+      "timeout": "0",
+      "aborted": "0",
+      "inconclusive": "0",
+      "passedButRunAborted": "0",
+      "notRunnable": "0",
+      "notExecuted": "0",
+      "disconnected": "0",
+      "warning": "0",
+      "completed": "0",
+      "inProgress": "0",
+      "pending": "0"
+    },
+    "outcomes": {
+      "Passed": 45
+    }
+  },
+  {
+    "file": "integration-cli-cc-pin.trx",
+    "archive": "integration-cli-cc-pin.trx.gz.hex",
+    "encoding": "hex(gzip(native bytes))",
+    "sha256": "e327520366a350cfd22fd24c379df3c13d296220d439fd8b93730d66e8401ca1",
+    "bytes": 4377,
+    "processExit": 0,
+    "counters": {
+      "total": "2",
+      "executed": "2",
+      "passed": "2",
+      "failed": "0",
+      "error": "0",
+      "timeout": "0",
+      "aborted": "0",
+      "inconclusive": "0",
+      "passedButRunAborted": "0",
+      "notRunnable": "0",
+      "notExecuted": "0",
+      "disconnected": "0",
+      "warning": "0",
+      "completed": "0",
+      "inProgress": "0",
+      "pending": "0"
+    },
+    "outcomes": {
+      "Passed": 2
+    }
+  },
+  {
+    "file": "integration-cli-release.trx",
+    "archive": "integration-cli-release.trx.gz.hex",
+    "encoding": "hex(gzip(native bytes))",
+    "sha256": "4fd529838308918d7cb64a532ee3e4857b0cade1f384b47ac0916cd9567b3180",
+    "bytes": 420709,
+    "processExit": 1,
+    "counters": {
+      "total": "299",
+      "executed": "299",
+      "passed": "298",
+      "failed": "1",
+      "error": "0",
+      "timeout": "0",
+      "aborted": "0",
+      "inconclusive": "0",
+      "passedButRunAborted": "0",
+      "notRunnable": "0",
+      "notExecuted": "0",
+      "disconnected": "0",
+      "warning": "0",
+      "completed": "0",
+      "inProgress": "0",
+      "pending": "0"
+    },
+    "outcomes": {
+      "Passed": 298,
+      "Failed": 1
+    }
+  },
+  {
+    "file": "integration-compiler-release.trx",
+    "archive": "integration-compiler-release.trx.gz.hex",
+    "encoding": "hex(gzip(native bytes))",
+    "sha256": "44e16736be4ddd8794bb46020bcfd6de1648fca444a434cf8ec46f75b7c06f93",
+    "bytes": 2629199,
+    "processExit": 0,
+    "counters": {
+      "total": "1681",
+      "executed": "1681",
+      "passed": "1681",
+      "failed": "0",
+      "error": "0",
+      "timeout": "0",
+      "aborted": "0",
+      "inconclusive": "0",
+      "passedButRunAborted": "0",
+      "notRunnable": "0",
+      "notExecuted": "0",
+      "disconnected": "0",
+      "warning": "0",
+      "completed": "0",
+      "inProgress": "0",
+      "pending": "0"
+    },
+    "outcomes": {
+      "Passed": 1681
+    }
+  },
+  {
+    "file": "integration-e2e-release.trx",
+    "archive": "integration-e2e-release.trx.gz.hex",
+    "encoding": "hex(gzip(native bytes))",
+    "sha256": "1b834376284623c7ec8781b26fdd4dd3defa014cdebf64f7c8f1d8ae54dfedef",
+    "bytes": 80323642,
+    "processExit": 1,
+    "counters": {
+      "total": "48208",
+      "executed": "48208",
+      "passed": "48203",
+      "failed": "5",
+      "error": "0",
+      "timeout": "0",
+      "aborted": "0",
+      "inconclusive": "0",
+      "passedButRunAborted": "0",
+      "notRunnable": "0",
+      "notExecuted": "0",
+      "disconnected": "0",
+      "warning": "0",
+      "completed": "0",
+      "inProgress": "0",
+      "pending": "0"
+    },
+    "outcomes": {
+      "Passed": 48203,
+      "Failed": 5
+    }
+  },
+  {
+    "file": "integration-lsp-release.trx",
+    "archive": "integration-lsp-release.trx.gz.hex",
+    "encoding": "hex(gzip(native bytes))",
+    "sha256": "77110d86e072311cb56d24d3e8371dc1b5d5d9860373bec22e4a3b9acd699fad",
+    "bytes": 1807879,
+    "processExit": 0,
+    "counters": {
+      "total": "1243",
+      "executed": "1243",
+      "passed": "1243",
+      "failed": "0",
+      "error": "0",
+      "timeout": "0",
+      "aborted": "0",
+      "inconclusive": "0",
+      "passedButRunAborted": "0",
+      "notRunnable": "0",
+      "notExecuted": "0",
+      "disconnected": "0",
+      "warning": "0",
+      "completed": "0",
+      "inProgress": "0",
+      "pending": "0"
+    },
+    "outcomes": {
+      "Passed": 1243
+    }
+  },
+  {
+    "file": "integration-named-bootstrap.trx",
+    "archive": "integration-named-bootstrap.trx.gz.hex",
+    "encoding": "hex(gzip(native bytes))",
+    "sha256": "477e89287e549052cf004faaa9d288c1b92d799201413f3b238fdb9ac02e9ec7",
+    "bytes": 3041,
+    "processExit": 0,
+    "counters": {
+      "total": "1",
+      "executed": "1",
+      "passed": "1",
+      "failed": "0",
+      "error": "0",
+      "timeout": "0",
+      "aborted": "0",
+      "inconclusive": "0",
+      "passedButRunAborted": "0",
+      "notRunnable": "0",
+      "notExecuted": "0",
+      "disconnected": "0",
+      "warning": "0",
+      "completed": "0",
+      "inProgress": "0",
+      "pending": "0"
+    },
+    "outcomes": {
+      "Passed": 1
+    }
+  },
+  {
+    "file": "integration-pre-regeneration.trx",
+    "archive": "integration-pre-regeneration.trx.gz.hex",
+    "encoding": "hex(gzip(native bytes))",
+    "sha256": "731ea81c2e41f3779c8779c1a2e448210830b41ead81f1f6868ea6f44b14bf52",
+    "bytes": 709830,
+    "processExit": 0,
+    "counters": {
+      "total": "409",
+      "executed": "409",
+      "passed": "409",
+      "failed": "0",
+      "error": "0",
+      "timeout": "0",
+      "aborted": "0",
+      "inconclusive": "0",
+      "passedButRunAborted": "0",
+      "notRunnable": "0",
+      "notExecuted": "0",
+      "disconnected": "0",
+      "warning": "0",
+      "completed": "0",
+      "inProgress": "0",
+      "pending": "0"
+    },
+    "outcomes": {
+      "Passed": 409
+    }
+  },
+  {
+    "file": "integration-regenerate.trx",
+    "archive": "integration-regenerate.trx.gz.hex",
+    "encoding": "hex(gzip(native bytes))",
+    "sha256": "680d90b7edfab1ccd85a1c7602deecb9c33ccdf4e5cfca4e1cdb3510acae50c3",
+    "bytes": 14395,
+    "processExit": 0,
+    "counters": {
+      "total": "9",
+      "executed": "9",
+      "passed": "9",
+      "failed": "0",
+      "error": "0",
+      "timeout": "0",
+      "aborted": "0",
+      "inconclusive": "0",
+      "passedButRunAborted": "0",
+      "notRunnable": "0",
+      "notExecuted": "0",
+      "disconnected": "0",
+      "warning": "0",
+      "completed": "0",
+      "inProgress": "0",
+      "pending": "0"
+    },
+    "outcomes": {
+      "Passed": 9
+    }
+  },
+  {
+    "file": "integration-staged-doc-gates-final.trx",
+    "archive": "integration-staged-doc-gates-final.trx.gz.hex",
+    "encoding": "hex(gzip(native bytes))",
+    "sha256": "a12b18b38ee0ccb1422f3f1ca50680d2cefea276162d003bb38c3a899940855f",
+    "bytes": 66833,
+    "processExit": 0,
+    "counters": {
+      "total": "45",
+      "executed": "45",
+      "passed": "45",
+      "failed": "0",
+      "error": "0",
+      "timeout": "0",
+      "aborted": "0",
+      "inconclusive": "0",
+      "passedButRunAborted": "0",
+      "notRunnable": "0",
+      "notExecuted": "0",
+      "disconnected": "0",
+      "warning": "0",
+      "completed": "0",
+      "inProgress": "0",
+      "pending": "0"
+    },
+    "outcomes": {
+      "Passed": 45
+    }
+  },
+  {
+    "file": "integration-staged-doc-gates.trx",
+    "archive": "integration-staged-doc-gates.trx.gz.hex",
+    "encoding": "hex(gzip(native bytes))",
+    "sha256": "7bffa730759548085003fc5d929e434568349e8786fcc4b870a3612885ffe53a",
+    "bytes": 77746,
+    "processExit": 1,
+    "counters": {
+      "total": "45",
+      "executed": "45",
+      "passed": "41",
+      "failed": "4",
+      "error": "0",
+      "timeout": "0",
+      "aborted": "0",
+      "inconclusive": "0",
+      "passedButRunAborted": "0",
+      "notRunnable": "0",
+      "notExecuted": "0",
+      "disconnected": "0",
+      "warning": "0",
+      "completed": "0",
+      "inProgress": "0",
+      "pending": "0"
+    },
+    "outcomes": {
+      "Passed": 41,
+      "Failed": 4
+    }
+  },
+  {
+    "file": "integration-verification-release.trx",
+    "archive": "integration-verification-release.trx.gz.hex",
+    "encoding": "hex(gzip(native bytes))",
+    "sha256": "ddee8198f6dca04ae94ee0c36024ff5a73c557c3149001fdd4b99caded52029c",
+    "bytes": 5357656,
+    "processExit": 0,
+    "counters": {
+      "total": "3561",
+      "executed": "3561",
+      "passed": "3561",
+      "failed": "0",
+      "error": "0",
+      "timeout": "0",
+      "aborted": "0",
+      "inconclusive": "0",
+      "passedButRunAborted": "0",
+      "notRunnable": "0",
+      "notExecuted": "0",
+      "disconnected": "0",
+      "warning": "0",
+      "completed": "0",
+      "inProgress": "0",
+      "pending": "0"
+    },
+    "outcomes": {
+      "Passed": 3561
+    }
+  }
+]

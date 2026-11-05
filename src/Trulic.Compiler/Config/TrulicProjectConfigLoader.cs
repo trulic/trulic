@@ -643,7 +643,7 @@ public static class TrulicProjectConfigLoader
             if (token[at] is '+' or '-') at++;
             for (; at < token.Length; at++)
             {
-                // A nonzero coefficient cannot fit Int32 after an exponent larger than its entire token.
+                // A nonzero coefficient cannot fit a signed 32-bit integer after an exponent larger than its entire token.
                 if (exponent > token.Length + 10L) return false;
                 exponent = exponent * 10 + token[at] - '0';
             }

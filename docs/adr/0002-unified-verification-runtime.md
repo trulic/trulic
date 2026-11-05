@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-05-27
-amended: 2026-11-04
+amended: 2026-11-05
 ---
 
 # Unified verification runtime
@@ -12,11 +12,9 @@ amended: 2026-11-04
 > kinds; `PrivateRejectionEvidenceTests` checks the recording boundary.
 
 > **Amendment 2026-11-02 (#302, #1273).** The runtime judges the outcome
-> obligation after the rows ran: every outcome of every decision in a body (each
-> decision listed in language-reference §6.6.1) is taken
-> by a `Verified` row whose recorded path takes it, a proven claim whose
-> domain reaches it, or a sample that ran it, and `TRULIC3005` names each one
-> that is not, at its line
+> obligation after the rows ran, under the
+> [owner and entry-domain rule](../language-reference.md#outcome-owners-and-entry-domains).
+> `TRULIC3005` names each untaken outcome at its line
 > (`OutcomeObligationTests.OneRowOfATwelveArmMatch_NamesTheElevenArmsNoRowTakes`).
 > A `Failed` row is credited by the report and not by the obligation
 > (`OutcomeObligationTests.AFailedRow_IsCreditedByTheReport_AndNotByTheObligation`),

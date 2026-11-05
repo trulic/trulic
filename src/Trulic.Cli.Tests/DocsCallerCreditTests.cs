@@ -108,7 +108,7 @@ public sealed class DocsCallerCreditTests : IDisposable
             """
             ### `pure Clamp(n: Integer): Integer`
 
-            **Evidence:** 4 outcomes · 4 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
+            **Evidence:** 4 outcomes · 4 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 3
 
             **Mutation:** not measured
 

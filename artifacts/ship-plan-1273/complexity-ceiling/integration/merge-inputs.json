@@ -1,0 +1,16 @@
+{
+  "ccParent": "01df289f9c4a3acd8fe85eb978dd9e47cbf94fbf",
+  "dependencyParent": "bddc0aadfd596360be90a7c485265e3684cabcb1",
+  "dependencyParents": [
+    "3fdb943de149f40d085c659f85aa4a0c8a3c2ea9",
+    "f99216ba7ff6ed60c5f8953e53713adf4fafe26d"
+  ],
+  "dependencyReview": "APPROVE",
+  "conflicts": {
+    "docs/testing/unfalsifiable-surface-taxonomy.md": "Retain both independent CC/token-grid and SourceFileLocator evidence paragraphs."
+  },
+  "ccReviewRounds": 2,
+  "ccReview": "APPROVE",
+  "correctionUsed": false,
+  "dependencyReviewReport": "C:/Users/ander/.t3/worktrees/trulic/t3-82b4f041/artifacts/ship-plan-1273/evidence-integration/review-f992-integration.md"
+}
