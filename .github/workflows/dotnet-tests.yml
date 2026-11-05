@@ -1118,6 +1118,8 @@ jobs:
           pwsh -File .github/ci/test-workflow-telemetry.ps1
           dotnet run --project eng/ci-telemetry/Summary.csproj -c Release -- --self-test
           pwsh -File .github/ci/test-summary.ps1
+          pwsh -File .github/ci/test-resource-summary.ps1
+          bash .github/ci/test-coverage-pair.sh
           bash .github/ci/test-compare.sh
           bash .github/ci/test-resources.sh
           bash .github/ci/test-abba.sh
@@ -1152,6 +1154,9 @@ jobs:
         # non-zero when the file is not there.
         run: test -f gate-results/gates.trx
 
+      - name: Recorder budget contracts
+        run: pwsh -File .github/ci/test-recorder-budget.ps1
+
       - name: Upload crash dumps
         if: failure()
         uses: actions/upload-artifact@v4
@@ -1162,4 +1167,3 @@ jobs:
             **/*.dmp
           if-no-files-found: ignore
           retention-days: 7
-

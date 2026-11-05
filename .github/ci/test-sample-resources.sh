@@ -16,4 +16,3 @@ truncate -s 8388608 "$tmp/capped"
 CI_PERF_SAMPLE_ONCE=1 bash "$helper" "$tmp/capped" "$tmp/proc" "$tmp/cgroup"
 [[ $(wc -c < "$tmp/capped") == 8388608 ]]
 echo 'PASS: scope, missing counters, one snapshot and cap'
-

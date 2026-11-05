@@ -459,7 +459,7 @@ internal static class GateProvenanceAudit
         {
             ["CompilationTelemetryTests"] = new(
                 NoClaim, "",
-                "each test supplies one disabled, unwritable or enabled scope; no population completeness claim"),
+                "each isolated child supplies one recorder boundary fixture; no population completeness claim"),
             ["AdrNumberingTests"] = new(
                 Derived, "CommittedAdrs_EachClaimTheirOwnNumber",
                 "the population is every Markdown file under docs/adr/, read from the directory",

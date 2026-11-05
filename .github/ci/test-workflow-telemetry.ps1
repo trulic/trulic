@@ -13,7 +13,7 @@ $e2e = ($lanes | Where-Object { $_.Groups[1].Value -eq 'e2e' }).Value
 foreach ($required in @('run: bash .github/ci/coverage-pair.sh', '--version 10.0.750501', 'dotnet-coverage collect -f cobertura -o coverage/e2e.xml')) {
     if (-not $e2e.Contains($required)) { throw "Missing $required" }
 }
-foreach ($required in @('bash .github/ci/test-sample-resources.sh', 'bash .github/ci/test-deep-active.sh', 'Summary.csproj -c Release -- --self-test', 'test-workflow-telemetry.ps1')) {
+foreach ($required in @('bash .github/ci/test-sample-resources.sh', 'bash .github/ci/test-deep-active.sh', 'Summary.csproj -c Release -- --self-test', 'test-workflow-telemetry.ps1', 'test-resource-summary.ps1', 'test-coverage-pair.sh', 'test-recorder-budget.ps1')) {
     if (-not $text.Contains($required)) { throw "Contract not connected: $required" }
 }
 'PASS: both lane integrations, original covered gate, expiry tool and connected contracts'

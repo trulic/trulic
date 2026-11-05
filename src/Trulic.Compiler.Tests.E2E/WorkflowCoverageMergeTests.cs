@@ -77,8 +77,14 @@ public class WorkflowCoverageMergeTests
             step => WorkflowYaml.Scalar(step, "name") == "Telemetry helper contracts");
         Assert.Null(WorkflowYaml.Child(helperStep, "if"));
         Assert.Null(WorkflowYaml.Child(helperStep, "continue-on-error"));
-        Assert.Equal("python .github/ci/test-select-changes.py\nbash .github/ci/test-measure.sh\nbash .github/ci/test-sample-resources.sh\nbash .github/ci/test-summary-cap.sh\nbash .github/ci/test-trace-host.sh\nbash .github/ci/test-deep-active.sh\npwsh -File .github/ci/test-workflow-telemetry.ps1\ndotnet run --project eng/ci-telemetry/Summary.csproj -c Release -- --self-test\npwsh -File .github/ci/test-summary.ps1\nbash .github/ci/test-compare.sh\nbash .github/ci/test-resources.sh\nbash .github/ci/test-abba.sh",
+        Assert.Equal("python .github/ci/test-select-changes.py\nbash .github/ci/test-measure.sh\nbash .github/ci/test-sample-resources.sh\nbash .github/ci/test-summary-cap.sh\nbash .github/ci/test-trace-host.sh\nbash .github/ci/test-deep-active.sh\npwsh -File .github/ci/test-workflow-telemetry.ps1\ndotnet run --project eng/ci-telemetry/Summary.csproj -c Release -- --self-test\npwsh -File .github/ci/test-summary.ps1\npwsh -File .github/ci/test-resource-summary.ps1\nbash .github/ci/test-coverage-pair.sh\nbash .github/ci/test-compare.sh\nbash .github/ci/test-resources.sh\nbash .github/ci/test-abba.sh",
             WorkflowYaml.Scalar(helperStep, "run")!.Trim());
+
+        var budgetStep = Assert.Single(Steps(WorkflowYaml.Child(jobs, "workflow-gates")!),
+            step => WorkflowYaml.Scalar(step, "name") == "Recorder budget contracts");
+        Assert.Equal("pwsh -File .github/ci/test-recorder-budget.ps1", WorkflowYaml.Scalar(budgetStep, "run")!.Trim());
+        Assert.Null(WorkflowYaml.Child(budgetStep, "if"));
+        Assert.Null(WorkflowYaml.Child(budgetStep, "continue-on-error"));
 
         var e2eStep = Assert.Single(Steps(e2e!), step => WorkflowYaml.Scalar(step, "name") == "E2E Tests");
         Assert.Equal("UTC", WorkflowYaml.Scalar(WorkflowYaml.Child(e2eStep, "env"), "TZ"));

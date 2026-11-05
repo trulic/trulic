@@ -207,3 +207,8 @@ the first is the largest.
   added under one of those names fails rather than disappearing. Two suffixes
   and no such requirement is what let `WitnessPrettyPrinter` and
   `ExecutionTraceRenderer` ship with no row at all.
+
+CI telemetry output uses `.github/ci/test-summary.ps1` to check complete JSON,
+Markdown and job summaries through the actual pruning script. Independent
+resource and pair fixtures run under `test-resource-summary.ps1` and
+`test-coverage-pair.sh`; both form part of `workflow-gates`.
