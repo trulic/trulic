@@ -132,7 +132,7 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
             }
             pending[i] = (filePath, fileName, original, forallBindings.Output,
                 fixes + forallBindings.Applied);
-            systemSources[i] = forallBindings.Output;
+            systemSources[systemPaths.IndexOf(filePath)] = forallBindings.Output;
         }
 
         // Phase 1b, over the system: the retired `projection` (#744), merged

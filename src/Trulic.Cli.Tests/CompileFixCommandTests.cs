@@ -1026,6 +1026,62 @@ public sealed class CompileFixCommandTests : IDisposable
         Assert.Equal(FormatterMustSkip, File.ReadAllText(path)); // untouched
     }
 
+    [Fact]
+    public void Default_ARewriteSafetySkip_DoesNotShiftLaterSystemSources()
+    {
+        const string skipped = """
+            module A
+
+            type Age: Integer
+                check value >= 0 /* Keep this condition note. */ rejects E.Bad
+
+            pure KeepNonnegative(value: Integer): Integer
+                rejects E
+            {
+                if (value < 0) {
+                    // Keep this explanation with the guard.
+                    reject E.Bad;
+                }
+                return value;
+            }
+
+            error E { Bad }
+            """;
+        var skippedPath = Write("a.trulic", skipped);
+        var keepPath = Write("b.trulic", """
+            module B
+
+            shape Keep { Value: Integer }
+            """);
+        var lastPath = Write("c.trulic", """
+            module C
+
+            shape Last { Value: Integer }
+            """);
+
+        var (exit, output) = RunFix();
+
+        Assert.Equal(0, exit);
+        Assert.Contains("skipped a.trulic (rewrite would drop a comment)", output, StringComparison.Ordinal);
+        Assert.Equal(skipped, File.ReadAllText(skippedPath));
+        Assert.Equal("""
+            module B
+
+            shape Keep {
+                Value: Integer
+            }
+
+            """.ReplaceLineEndings("\n"), File.ReadAllText(keepPath).ReplaceLineEndings("\n"));
+        Assert.Equal("""
+            module C
+
+            shape Last {
+                Value: Integer
+            }
+
+            """.ReplaceLineEndings("\n"), File.ReadAllText(lastPath).ReplaceLineEndings("\n"));
+    }
+
     // #744: a comment after a `never` claim stays on its line, so the file
     // is formatted rather than skipped.
     private const string NeverWithComment = """
