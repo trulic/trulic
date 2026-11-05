@@ -1,0 +1,46 @@
+{
+  "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+  "Inputs": {
+    "e2e.xml": {
+      "bytes": 34053045,
+      "sha256": "93154fdc942b4a6c8de20d8f6e164cd949e14770cd31f25d54cfada394a3fa51"
+    },
+    "lsp.xml": {
+      "bytes": 23927121,
+      "sha256": "043dd5bcb75a336437869ce9418ef89aae90d2fe3759bacd3aa4ef2e9c2f6a6b"
+    },
+    "unit.xml": {
+      "bytes": 30219502,
+      "sha256": "9f84ae1fafd9e4bf4212dcb63273dbe5172a3832def117fcfe371c5537613b0f"
+    },
+    "verification-rest.xml": {
+      "bytes": 28116081,
+      "sha256": "f70f73265ca7caedef975ef7c2153a23b0445a2e3afe2f2bc7cc829c00a4c10e"
+    },
+    "verification-smt.xml": {
+      "bytes": 28082569,
+      "sha256": "71e071c2dbfeb28698b32a03b2b33eaa9cc2a542c0f7a474c9f5a650e04d0d01"
+    }
+  },
+  "FirstTotals": {
+    "line-rate": "0.9767428764500506",
+    "branch-rate": "0.9075696726299136",
+    "lines-covered": "277520",
+    "lines-valid": "284128",
+    "branches-covered": "104405",
+    "branches-valid": "115038"
+  },
+  "SecondTotals": {
+    "line-rate": "0.9767428764500506",
+    "branch-rate": "0.9075696726299136",
+    "lines-covered": "277520",
+    "lines-valid": "284128",
+    "branches-covered": "104405",
+    "branches-valid": "115038"
+  },
+  "LinePercent": "97.67",
+  "BranchPercent": "90.76",
+  "MinLineCoverage": 97,
+  "MinBranchCoverage": 90.5,
+  "Passed": true
+}

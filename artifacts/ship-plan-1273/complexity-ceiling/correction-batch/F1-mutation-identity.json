@@ -1,0 +1,8 @@
+{
+  "kind": "test-fixture executable decision child omitted; both sources remain analysis-clean",
+  "productionFilesChanged": false,
+  "beforeSha256": "6824e4041133337c82da6e775ca25e878bf781edd75b05a90fdc1745b4dca48c",
+  "mutantSha256": "a73724e5f7603512d30be20c525c1ce6ff8821233aa64a17128309a53b81bd57",
+  "expected": "nested fixture CC 2 assertion fails with actual 1; linear controls remain valid",
+  "restoredSha256": "6824e4041133337c82da6e775ca25e878bf781edd75b05a90fdc1745b4dca48c"
+}

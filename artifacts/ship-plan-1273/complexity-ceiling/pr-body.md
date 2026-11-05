@@ -28,6 +28,14 @@ Canonical summaries link to the owner and entry-domain contract. The combined so
 
 Validation uses native Windows Release builds with normal analyzers and bounded compilation. See complexity-ceiling/validation.md for commands, counts and evidence.
 
-Local CC review approves two reviewed rounds. The correction allowance remains unused. The integration delta still requires independent review and the final native gate.
+Local CC review approves two reviewed rounds. Independent review approves the integration at 9f1ccc35 without findings. The single correction allowance is consumed by the F1/F3 batch.
 
-The immutable dependency is approved. The parent controls publication and the lower primary PR dependency.
+The native gate remains incomplete. The authorized correction adds configured pass-through controls and keeps build diagnostics outside machine JSON. Audit warnings remain visible.
+
+The correction uses separate F3 and F1 source commits. Fresh independent review remains pending.
+
+The original immutable dependency is approved. The numeric builder combines the benchmark correction and new main in approved immutable 010bc6a4.
+
+The parent cherry-picks the reviewed shared F3 commit into the lower dependency. It then supplies the final immutable head.
+
+The parent checks retained evidence, runs affected checks, and runs the final benchmark. The parent controls publication.

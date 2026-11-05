@@ -1,0 +1,6 @@
+{
+  "archive": "F2-bounded-coverage.xml.gz.hex",
+  "bytes": 23765673,
+  "sha256": "86f900e90e667f8bd25e9e3e960cb9350e2ed74fb0a6a074cd46cd76da255e95",
+  "provenance": "unchanged frozen 9f LSP binary inputs; bounded 23-case investigation only; never a final coverage input"
+}

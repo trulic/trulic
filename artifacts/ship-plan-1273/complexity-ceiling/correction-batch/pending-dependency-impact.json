@@ -1,0 +1,128 @@
+{
+  "recordedUtc": "2026-11-05T03:24:52.885290+00:00",
+  "head": "010bc6a40c0a57b8c1a14fb48e19a265ce3a5b29",
+  "parents": [
+    "f612ea68829be5f0fd5722fb2ddf6796176e5856",
+    "2f30684a103ed812045c95bc9244ac9f43f79f6f"
+  ],
+  "review": "APPROVE, no B1 findings",
+  "f612Review": "APPROVE per parent event",
+  "mergeBaseWith9f": "bddc0aadfd596360be90a7c485265e3684cabcb1",
+  "incomingDeltaFromMergeBase": [
+    "M\tCHANGELOG.md",
+    "A\tartifacts/ship-plan-1273/base-1314/auxiliary-validation.json",
+    "A\tartifacts/ship-plan-1273/base-1314/build-report.md",
+    "A\tartifacts/ship-plan-1273/base-1314/commands.jsonl",
+    "A\tartifacts/ship-plan-1273/base-1314/interaction-audit.md",
+    "A\tartifacts/ship-plan-1273/base-1314/merge-ledger.json",
+    "A\tartifacts/ship-plan-1273/base-1314/native-counts.json",
+    "A\tartifacts/ship-plan-1273/base-1314/pr-body.md",
+    "A\tartifacts/ship-plan-1273/base-1314/preserved-benchmark-inputs.json",
+    "A\tartifacts/ship-plan-1273/base-1314/root-attribution.json",
+    "A\tartifacts/ship-plan-1273/base-1314/root-before-hashes.json",
+    "A\tartifacts/ship-plan-1273/base-1314/root-cold-hashes.json",
+    "A\tartifacts/ship-plan-1273/base-1314/root-warm-hashes.json",
+    "A\tartifacts/ship-plan-1273/base-1314/source.json",
+    "A\tartifacts/ship-plan-1273/base-1314/state.md",
+    "A\tartifacts/ship-plan-1273/base-1314/test-population-deltas.json",
+    "A\tartifacts/ship-plan-1273/base-1314/test-projects.json",
+    "A\tartifacts/ship-plan-1273/base-1314/validation.md",
+    "A\tartifacts/ship-plan-1273/base-1314/warm-drift.json",
+    "M\tartifacts/ship-plan-1273/evidence-integration/f992-state.md",
+    "A\tartifacts/ship-plan-1273/final-native-bddc/benchmark-failure-proposal.md",
+    "A\tartifacts/ship-plan-1273/final-native-bddc/commands.jsonl",
+    "A\tartifacts/ship-plan-1273/final-native-bddc/core-il-before-commit.json",
+    "A\tartifacts/ship-plan-1273/final-native-bddc/correction-ledger-audit.json",
+    "A\tartifacts/ship-plan-1273/final-native-bddc/correction-retention.json",
+    "A\tartifacts/ship-plan-1273/final-native-bddc/correction-smoke-population.json",
+    "A\tartifacts/ship-plan-1273/final-native-bddc/correction-source.json",
+    "A\tartifacts/ship-plan-1273/final-native-bddc/correction-state.md",
+    "A\tartifacts/ship-plan-1273/final-native-bddc/correction-validation.md",
+    "A\tartifacts/ship-plan-1273/final-native-bddc/coverage-result.json",
+    "A\tartifacts/ship-plan-1273/final-native-bddc/generator-package.json",
+    "A\tartifacts/ship-plan-1273/final-native-bddc/native-counts-summary.json",
+    "A\tartifacts/ship-plan-1273/final-native-bddc/population-comparison.json",
+    "A\tartifacts/ship-plan-1273/final-native-bddc/pr-body.md",
+    "A\tartifacts/ship-plan-1273/final-native-bddc/probe-output.json",
+    "A\tartifacts/ship-plan-1273/final-native-bddc/review-correction.md",
+    "A\tartifacts/ship-plan-1273/final-native-bddc/root-cold-drift.json",
+    "A\tartifacts/ship-plan-1273/final-native-bddc/root-measurement-check.json",
+    "A\tartifacts/ship-plan-1273/final-native-bddc/root-warm-drift.json",
+    "A\tartifacts/ship-plan-1273/final-native-bddc/source.json",
+    "M\tdocs/adr/0029-replace-the-time-model-with-instant-and-zone.md",
+    "M\tdocs/language-reference.md",
+    "M\tdocs/spec/doc-artifact.schema.json",
+    "M\tdocs/testing/harness-altitude-audit.md",
+    "M\tsrc/Trulic.Benchmarks/SourceGeneratorBenchmarks.cs",
+    "M\tsrc/Trulic.Benchmarks/native-policy-expectations/cli.json",
+    "M\tsrc/Trulic.Benchmarks/native-policy-expectations/lsp.json",
+    "M\tsrc/Trulic.Benchmarks/native-policy-expectations/worstof.json",
+    "M\tsrc/Trulic.Compiler.Tests.E2E/probes/839-untyped-forall-binding-inherits-its-type/C1.trulic",
+    "M\tsrc/Trulic.Compiler.Tests/Analysis/NumericNarrowingAnalyzerTests.cs",
+    "M\tsrc/Trulic.Compiler/Analysis/Binding/ExpressionRootEnumerator.cs",
+    "A\tsrc/Trulic.Compiler/Analysis/Binding/ForallBindingTypes.cs",
+    "M\tsrc/Trulic.Compiler/Analysis/Binding/Typer.cs",
+    "M\tsrc/Trulic.Compiler/Analysis/TransitionClaims.cs",
+    "M\tsrc/Trulic.Compiler/Analysis/UfcsRewriter.cs",
+    "M\tsrc/Trulic.Lsp.Tests/Refactoring/RefactoringEdgeCaseTests.cs",
+    "M\tsrc/Trulic.Lsp/Refactoring/SymbolGraph.cs",
+    "M\tsrc/Trulic.Verification.Tests/Smt/AliasResolutionProofTests.cs",
+    "M\tsrc/Trulic.Verification.Tests/Smt/ClaimScopeTierAgreementTests.cs",
+    "M\tsrc/Trulic.Verification.Tests/Smt/ForallBindingTypeTests.cs",
+    "M\tsrc/Trulic.Verification.Tests/Smt/OutcomeReachabilityTests.cs",
+    "M\tsrc/Trulic.Verification/Smt/ConjectureSampler.cs",
+    "M\tsrc/Trulic.Verification/Smt/SmtEncoder.Outcomes.cs",
+    "M\tsrc/Trulic.Verification/Smt/SmtEncoder.cs"
+  ],
+  "correctionOwnerInputs": [
+    {
+      "path": ".github/ci/test-compare.sh",
+      "incomingEquals9f": true,
+      "incomingSha256": "e45ffc3a0db58e8b3f4acb33a06c6fe0dcc54c7efa11b70a0741cdb6c9a7a38a"
+    },
+    {
+      "path": ".github/ci/test-abba.sh",
+      "incomingEquals9f": true,
+      "incomingSha256": "eb1e451d55c934301fd15e9920970ea5d8439a6114daf6207050e4c96e87dd91"
+    },
+    {
+      "path": "eng/ci-performance/abba.sh",
+      "incomingEquals9f": true,
+      "incomingSha256": "3b34cff35291d7622baa70f3c0fa99d6dad070b66e6121a0fe28a73d285806c6"
+    },
+    {
+      "path": "eng/ci-performance/compare.cs",
+      "incomingEquals9f": true,
+      "incomingSha256": "7df1d6f13a5e34cbead6e66b8844437fd680db12498961921f37769a6016b7bb"
+    },
+    {
+      "path": "docs/research/ci-performance-telemetry-2026-11-03.md",
+      "incomingEquals9f": true,
+      "incomingSha256": "2b9f0bda394d2990bedeffc14792d97581b12e34ae0e488a271b6c4ff051f6e3"
+    },
+    {
+      "path": "docs/testing/output-validation-inventory.md",
+      "incomingEquals9f": false,
+      "incomingSha256": "40415d5ca627a8cac1d4aae3915ccba207ef5842cfdad5abf1fde8b06e116e74"
+    },
+    {
+      "path": "src/Trulic.Compiler.Tests/Analysis/CoLoweredKindConvergenceTests.PassThrough.cs",
+      "incomingEquals9f": true,
+      "incomingSha256": "ff6ecaecbd6bb417bc4a36fb6cce62dda90f16e73b78ed93b26e910ee26b1dd1"
+    },
+    {
+      "path": "src/Trulic.Compiler.Tests/Analysis/CoLoweredKinds/pass-through-exemptions.txt",
+      "incomingEquals9f": true,
+      "incomingSha256": "bc60f4b6bdd68e134361bc88cb02762ffa6b8c12c9a9e37a0a44e3d1321eade2"
+    }
+  ],
+  "preliminaryImpact": "Binder/SMT/ConjectureSampler/Outcomes changes invalidate broad compiler/verification/E2E and runtime coverage reuse without a final integration audit. No new coverage collected here. Owner inputs are compared read-only; no integration or input-equivalence conclusion for an unbuilt final head.",
+  "source": "immutable git show/diff only; no checkout or merge",
+  "numericEvidence": "Parent reports all seven numeric suites/E2E green and 42 root outputs unchanged on that dependency; not relabelled as CC validation.",
+  "inventoryHunkAudit": "The telemetry owner row is identical. The whole-file difference is the existing CC Cobertura row present only on 9f; preserve both hunks during future integration.",
+  "reviewReport": "C:/Users/ander/.t3/worktrees/trulic/t3-82b4f041/artifacts/ship-plan-1273/base-1314/review-integration.md",
+  "reviewReportSha256": "a71f3878bccc2f7a299a9dd689f01d4698a7fb4057194becd393f039e16367d5",
+  "reviewReadFull": true,
+  "approvalEventRecordedUtc": "2026-11-05T03:33:53.016056+00:00",
+  "sequence": "Finish independent F1/F3 batch and fresh delta review first; parent cherry-picks reviewed F3-only commit into dependency; no upper dependency merge yet."
+}

@@ -1,0 +1,28 @@
+{
+  "Id": "G010",
+  "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+  "Executable": "dotnet",
+  "Arguments": [
+    "test",
+    "src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj",
+    "--no-build",
+    "-c",
+    "Release",
+    "--settings",
+    "artifacts/ship-plan-1273/complexity-ceiling/final-gate-9f/native.runsettings",
+    "--filter",
+    "FullyQualifiedName~Trulic.Compiler.Tests.E2E.Workflow",
+    "--results-directory",
+    "gate-results",
+    "--logger",
+    "trx;LogFileName=gates.trx",
+    "--",
+    "RunConfiguration.TreatNoTestsAsError=true"
+  ],
+  "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c",
+  "StartUtc": "2026-11-05T02:45:51.1074997Z",
+  "EndUtc": "2026-11-05T02:48:37.4345468Z",
+  "ProcessExit": 0,
+  "Log": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\artifacts\\ship-plan-1273\\complexity-ceiling\\final-gate-9f\\G010.log",
+  "Completed": true
+}

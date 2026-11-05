@@ -1,0 +1,31 @@
+{
+  "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+  "Package": "artifacts/pack/Trulic.SourceGenerator.0.2.1-alpha.0.438.nupkg",
+  "Sha256": "7aef51370665fdbd84a84a20a1eb332c29bdabfba351972c035ed597256c995e",
+  "Entries": [
+    "Trulic.SourceGenerator.nuspec",
+    "[Content_Types].xml",
+    "_rels/.rels",
+    "analyzers/dotnet/cs/Microsoft.Bcl.AsyncInterfaces.dll",
+    "analyzers/dotnet/cs/Trulic.Analyzers.dll",
+    "analyzers/dotnet/cs/Trulic.Compiler.dll",
+    "analyzers/dotnet/cs/Trulic.Runtime.dll",
+    "analyzers/dotnet/cs/Trulic.SourceGenerator.dll",
+    "build/Trulic.SourceGenerator.props",
+    "package/services/metadata/core-properties/nuget.psmdcp"
+  ],
+  "ReleaseBinaryMatches": {
+    "analyzers/dotnet/cs/Trulic.Analyzers.dll": {
+      "local": "src/Trulic.Analyzers/bin/Release/netstandard2.0/Trulic.Analyzers.dll",
+      "sha256": "b20bd5fefe7b96856125dfb02f7d4bce247ae8c9bee840e0ce07bad7385ef54e"
+    },
+    "analyzers/dotnet/cs/Trulic.Compiler.dll": {
+      "local": "src/Trulic.Compiler/bin/Release/netstandard2.0/Trulic.Compiler.dll",
+      "sha256": "9bd04d1782fb724a3bfc70ce30fead821909842319c906eca686204d9e9827fe"
+    },
+    "analyzers/dotnet/cs/Trulic.SourceGenerator.dll": {
+      "local": "src/Trulic.SourceGenerator/bin/Release/netstandard2.0/Trulic.SourceGenerator.dll",
+      "sha256": "fab335ad1d3397092d1947f486f2da1e33fdc5ada852a3a90975fcca11de9de7"
+    }
+  }
+}

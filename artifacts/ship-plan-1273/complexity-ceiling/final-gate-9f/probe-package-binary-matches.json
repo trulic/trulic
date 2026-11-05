@@ -1,0 +1,20 @@
+[
+  {
+    "package": "Trulic.Runtime.0.2.1-alpha.0.438.nupkg",
+    "member": "lib/netstandard2.0/Trulic.Runtime.dll",
+    "output": "src/Trulic.Testing.Probe/bin/Release/net10.0/Trulic.Runtime.dll",
+    "sha256": "b901c4e105fb0077e3dd329a2aac35952750379be3e02e767a586c08119373ec"
+  },
+  {
+    "package": "Trulic.Testing.0.2.1-alpha.0.438.nupkg",
+    "member": "lib/net10.0/Trulic.Testing.dll",
+    "output": "src/Trulic.Testing.Probe/bin/Release/net10.0/Trulic.Testing.dll",
+    "sha256": "a8c553c33356a688dba6af19d7b60584adbcfee4d58055f03f6824b8e2e0e062"
+  },
+  {
+    "package": "Trulic.Verification.Execution.0.2.1-alpha.0.438.nupkg",
+    "member": "lib/net10.0/Trulic.Verification.Execution.dll",
+    "output": "src/Trulic.Testing.Probe/bin/Release/net10.0/Trulic.Verification.Execution.dll",
+    "sha256": "03ee7179f27bed96b4f4ecb0b72755cd87fbda75fa774ffb8bb21eefcc6b82e5"
+  }
+]

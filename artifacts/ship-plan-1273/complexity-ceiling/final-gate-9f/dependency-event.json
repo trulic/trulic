@@ -1,0 +1,17 @@
+{
+  "recordedUtc": "2026-11-05T02:48:10.045550+00:00",
+  "frozenValidationHead": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+  "numericBenchmarkHead": "f612ea68829be5f0fd5722fb2ddf6796176e5856",
+  "numericReview": "STARTING, not yet approved",
+  "newMain": "2f30684a103ed812045c95bc9244ac9f43f79f6f",
+  "newMainOverlap": [
+    "binder",
+    "SMT",
+    "ConjectureSampler",
+    "Outcomes"
+  ],
+  "integrationOwner": "numeric builder first; parent supplies reviewed immutable combined head",
+  "instruction": "Finish current test safely; hold additional expensive compiler/verification/E2E runs; no merge of main or f612; all completed evidence retains 9f provenance",
+  "gate": "INCOMPLETE",
+  "budgetReset": false
+}

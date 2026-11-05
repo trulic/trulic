@@ -1,0 +1,26 @@
+{
+  "base": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+  "recordedBeforeSourceEditsUtc": "2026-11-05T02:58:57.530795+00:00",
+  "mode": "DECIDEYOURSELF",
+  "correctionAllowance": "CONSUMED",
+  "resetOnFailure": false,
+  "scope": [
+    "F1 configured-ceiling pass-through fixtures, independent zero-decision controls and red omission sensitivity for exactly three derived crossings; only justified reach-census regeneration after probes",
+    "F3 separate explicit Release build/audit diagnostics from machine JSON execution at the comparer owner; preserve native statuses/warnings and all caller contracts",
+    "F2 bounded investigation only; no semantic repair without a new scope report/authorization"
+  ],
+  "unchanged": [
+    "production analyzer/counter",
+    "class population/floors/existing rows",
+    "SDK/package/audit policy",
+    "reviewed 9f approval and historical evidence provenance"
+  ],
+  "validation": [
+    "demonstrated-red omission mutants and F1 configured controls",
+    "red cold warning-prefix contract then cold/warm whole JSON and negative fixtures",
+    "native Release affected compiler/convergence/workflow checks with four xUnit threads and normal analyzers",
+    "native Git Bash comparer tests and exact archive/counter checks"
+  ],
+  "dependencies": "Read immutable 2f306 source only; numeric builder owns main/f612 integration; final combined head and native gate remain pending",
+  "publication": "fresh independent correction-delta review required; no external action"
+}

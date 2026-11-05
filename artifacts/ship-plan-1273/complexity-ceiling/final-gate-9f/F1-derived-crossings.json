@@ -1,0 +1,46 @@
+[
+  {
+    "Analyzer": "ComplexityCeilingAnalyzer",
+    "Dispatch": "ExpressionEmitter.AlwaysExits",
+    "ClassMembers": [
+      "ExprStatement",
+      "MatchExpr"
+    ],
+    "ReachedMembers": [
+      "MatchExpr"
+    ],
+    "UnhandledMembers": [
+      "ExprStatement"
+    ]
+  },
+  {
+    "Analyzer": "ComplexityCeilingAnalyzer",
+    "Dispatch": "ExpressionEmitter.Emit",
+    "ClassMembers": [
+      "BinaryExpr",
+      "MemberAccessExpr",
+      "QualifiedIdentifierExpr"
+    ],
+    "ReachedMembers": [
+      "BinaryExpr",
+      "QualifiedIdentifierExpr"
+    ],
+    "UnhandledMembers": [
+      "MemberAccessExpr"
+    ]
+  },
+  {
+    "Analyzer": "ComplexityCeilingAnalyzer",
+    "Dispatch": "ExpressionEmitter.Emit",
+    "ClassMembers": [
+      "MemberAccessExpr",
+      "QualifiedIdentifierExpr"
+    ],
+    "ReachedMembers": [
+      "QualifiedIdentifierExpr"
+    ],
+    "UnhandledMembers": [
+      "MemberAccessExpr"
+    ]
+  }
+]

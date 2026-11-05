@@ -1,0 +1,38 @@
+[
+  {
+    "Name": "linear-wrapper",
+    "Source": "module Probe\nprivate pure F(flag: Boolean): Integer { return match flag { _ => 1 }; }",
+    "Maximum": 1,
+    "ExpectedCc": 1,
+    "ActualCc": 1,
+    "WarningCount": 0,
+    "PrimaryErrors": 0
+  },
+  {
+    "Name": "decision-in-wrapper",
+    "Source": "module Probe\nprivate pure F(flag: Boolean): Integer { return match flag { _ => if (flag) { 1 } else { 0 } }; }",
+    "Maximum": 1,
+    "ExpectedCc": 2,
+    "ActualCc": 2,
+    "WarningCount": 1,
+    "PrimaryErrors": 0
+  },
+  {
+    "Name": "linear-member",
+    "Source": "module Probe\nprivate pure F(flag: Boolean): Integer { return \"x\".Length; }",
+    "Maximum": 1,
+    "ExpectedCc": 1,
+    "ActualCc": 1,
+    "WarningCount": 0,
+    "PrimaryErrors": 0
+  },
+  {
+    "Name": "decision-in-member-receiver",
+    "Source": "module Probe\nprivate pure F(flag: Boolean): Integer { return (if (flag) { \"x\" } else { \"y\" }).Length; }",
+    "Maximum": 1,
+    "ExpectedCc": 2,
+    "ActualCc": 2,
+    "WarningCount": 1,
+    "PrimaryErrors": 0
+  }
+]
