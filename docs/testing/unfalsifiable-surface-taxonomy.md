@@ -67,6 +67,12 @@ Line-ending normalization can hide platform-dependent output in a whole-string
 comparison. `MermaidEmitterTests` compares diagrams directly, and
 `LifecycleAcceptanceTests` rejects carriage returns in the composed page.
 
+Normalizing text does not normalize byte counts embedded in metadata.
+`RegistrationReportTests.ProofArtifactOracle_AcceptsNewlinesAndRefusesDrift`
+checks the raw file/metadata relation before canonical display and rejects
+content or metadata drift under both LF and CRLF. Its independent canonical
+reference is held by `RegistrationReportTests.ProofMetadataGolden_UsesCanonicalProofByteCount`.
+
 `WorkflowMutationHonestyTests.AggregateCommand_MatchesAdapterWithSummaryAppendAndRefusal`
 compares unmodified process output and file bytes. Contract fixtures change
 only expected platform line endings; actual output remains untouched.

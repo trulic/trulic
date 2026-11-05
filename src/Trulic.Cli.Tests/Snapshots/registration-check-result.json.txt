@@ -6,5 +6,5 @@
   "proof": "identity",
   "queryFile": "query.smt2",
   "proofLogFile": "proof.smt2",
-  "proofLogBytes": 230
+  "proofLogBytes": 221
 }

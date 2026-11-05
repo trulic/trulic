@@ -1,0 +1,153 @@
+{
+  "publishedHead": "d44ba7a0ee291236d313e8598685b2189bd61514",
+  "runtimeBuildHead": "d44ba7a0ee291236d313e8598685b2189bd61514",
+  "runtimeDirtyProduct": false,
+  "sourceInputCount": 3632,
+  "exactChangedInputs": [
+    "docs/testing/output-validation-inventory.md",
+    "docs/testing/unfalsifiable-surface-taxonomy.md",
+    "src/Trulic.Cli.Tests/RegistrationReportTests.cs",
+    "src/Trulic.Cli.Tests/Snapshots/registration-check-result.json.txt"
+  ],
+  "unchangedProductBuildPackageVendorPolicy": true,
+  "ownedImages": [
+    {
+      "name": "Spectre.Console.Cli.dll",
+      "methods": 2068,
+      "beforeSHA256": "9DE33A53374F76635B6655265A0D7868E590D32A5CDB0A3EE9E4644F0324FB73",
+      "afterSHA256": "9952E530479A6FEF251739C980DF79FF26643FA9A5F9CBE9D5145742049DB332",
+      "beforeMvid": "f9bbe074-ccbf-4921-907e-3c3480e1be02",
+      "afterMvid": "cb67775d-c80a-4c7f-a379-ba6c6022d985",
+      "beforeVersionAttributes": {
+        "AssemblyFileVersionAttribute": "0.0.0.0",
+        "AssemblyInformationalVersionAttribute": "0.55.0-trulic.1+9472cd0748ce18586f7623f7aec85e08a053bbf6"
+      },
+      "afterVersionAttributes": {
+        "AssemblyFileVersionAttribute": "0.0.0.0",
+        "AssemblyInformationalVersionAttribute": "0.55.0-trulic.1+d44ba7a0ee291236d313e8598685b2189bd61514"
+      },
+      "resourcesEqual": true,
+      "referencesEqual": true
+    },
+    {
+      "name": "Trulic.Compiler.dll",
+      "methods": 18420,
+      "beforeSHA256": "2EAEED5C6CA4C72052467729F82C411EEA75B158FC13300FEC0F041CEA590636",
+      "afterSHA256": "3148D1B7ED3C4A231655A13F5B611FC436B05334EC98C11EC672A41F056E8592",
+      "beforeMvid": "90cc90c6-8f3b-40a7-88a2-4751c8ed428b",
+      "afterMvid": "6a72a915-e00e-4fc9-ad28-85da1a706319",
+      "beforeVersionAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.446+9472cd0748ce18586f7623f7aec85e08a053bbf6"
+      },
+      "afterVersionAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.448+d44ba7a0ee291236d313e8598685b2189bd61514"
+      },
+      "resourcesEqual": true,
+      "referencesEqual": true
+    },
+    {
+      "name": "trulic.dll",
+      "methods": 723,
+      "beforeSHA256": "423E66BEC0482595DEE0B21609FE17B9A4FF76D421DE279AC26130C3E9180B54",
+      "afterSHA256": "0368F50B1603BA31BEF60E4B93FC4E766168B22A24E2B36021868C66FA6FB25C",
+      "beforeMvid": "ac5fd6a1-8f15-4d6d-8fd5-a98d4a144700",
+      "afterMvid": "5c6ba651-cc49-4817-8001-e7b3fd09ced0",
+      "beforeVersionAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.446+9472cd0748ce18586f7623f7aec85e08a053bbf6"
+      },
+      "afterVersionAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.448+d44ba7a0ee291236d313e8598685b2189bd61514"
+      },
+      "resourcesEqual": true,
+      "referencesEqual": true
+    },
+    {
+      "name": "Trulic.Lsp.dll",
+      "methods": 2677,
+      "beforeSHA256": "CC47107428ACCEDD3EF9B7B2BAA88B555050D0DD68EC61BEACDFC6B5A7001056",
+      "afterSHA256": "F38C44723A387C9046EC1AFC777B839452520032B7354051EEA0ED1797F21936",
+      "beforeMvid": "9fa710ee-5ba5-43f1-8705-5f0e2dda2997",
+      "afterMvid": "b28d0cc3-f627-4f01-88de-f50291b4db04",
+      "beforeVersionAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.446+9472cd0748ce18586f7623f7aec85e08a053bbf6"
+      },
+      "afterVersionAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.448+d44ba7a0ee291236d313e8598685b2189bd61514"
+      },
+      "resourcesEqual": true,
+      "referencesEqual": true
+    },
+    {
+      "name": "Trulic.Runtime.dll",
+      "methods": 993,
+      "beforeSHA256": "8D16455C7EEE18A560490B552B73984252A2AF80BA737F36E4BA07CC2D7B6ADC",
+      "afterSHA256": "094E4990A877E3CB6392E6558A94C89B93C6B38D920BB398E0C2BE8CB0453D05",
+      "beforeMvid": "b27db3a5-3a32-4a64-8d0e-973b8dab9220",
+      "afterMvid": "343efd77-8459-4b13-bf05-895525eb43c6",
+      "beforeVersionAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.446+9472cd0748ce18586f7623f7aec85e08a053bbf6"
+      },
+      "afterVersionAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.448+d44ba7a0ee291236d313e8598685b2189bd61514"
+      },
+      "resourcesEqual": true,
+      "referencesEqual": true
+    },
+    {
+      "name": "Trulic.Verification.dll",
+      "methods": 7297,
+      "beforeSHA256": "ED8F6A3AEF020C40C6B64822ED090FAA4DABF39A7DFEE23BC72EC94989A99DA5",
+      "afterSHA256": "BE03745D02E169E50487900D68C3D19D84B4366C6CDD38C6164A1DC3DA046815",
+      "beforeMvid": "f2fc1e65-0f8c-4e21-b77c-c4f2e3584f69",
+      "afterMvid": "490df7ed-1153-4c44-9429-59e12155f97e",
+      "beforeVersionAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.446+9472cd0748ce18586f7623f7aec85e08a053bbf6"
+      },
+      "afterVersionAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.448+d44ba7a0ee291236d313e8598685b2189bd61514"
+      },
+      "resourcesEqual": true,
+      "referencesEqual": true
+    },
+    {
+      "name": "Trulic.Verification.Execution.dll",
+      "methods": 1092,
+      "beforeSHA256": "AF57AEE3E2C37403F978186B78A9AFC695F849571288FF896156D5CB7A1B5717",
+      "afterSHA256": "C0B644092F0674961595E49F1B6CC952A478BFCDEA349B568FDB654BD638A157",
+      "beforeMvid": "c1931ce0-14f7-4aad-a1b9-fe67c4a3fefa",
+      "afterMvid": "076458ca-2ace-40e3-8466-309f62749515",
+      "beforeVersionAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.446+9472cd0748ce18586f7623f7aec85e08a053bbf6"
+      },
+      "afterVersionAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.448+d44ba7a0ee291236d313e8598685b2189bd61514"
+      },
+      "resourcesEqual": true,
+      "referencesEqual": true
+    }
+  ],
+  "methodsEqual": 33270,
+  "completeRuntimeDllFiles": 38,
+  "otherRuntimeFilesByteEqual": 31,
+  "oldGateExecutionHead": "9472cd0748ce18586f7623f7aec85e08a053bbf6",
+  "oldCoreCoverageInputsUnchanged": 5,
+  "coveragePercent": [
+    97.7,
+    90.86
+  ],
+  "oldArchiveSHA256": "f869463e0ff3816d5f567e0ff57e6b277403a0e38c917344b5b563216d3d0a3d",
+  "oldWholeGateRelabeled": false,
+  "limitation": "Normal builds refresh metadata to actual D44 source. Whole hashes/MVID/version differences remain explicit;complete method signatures/IL/strings/locals/exceptions/resources/references equal. Old core/coverage/shipping/upstream/extension/bench/root runs retain original execution attribution;only new CLI test assembly/oracle and authored reader inputs need fresh runs."
+}

@@ -1,0 +1,270 @@
+{
+  "publishedBase": "d44ba7a0ee291236d313e8598685b2189bd61514",
+  "archive": "evidence.zip",
+  "bytes": 4510122,
+  "sha256": "7506dd340803f57a2cd808a9e389145dcdee3082c7f6ca0b9758e715c14037af",
+  "sourcePatchSHA256": "bab455ecbc4b087a8c4c2849ca0baedddf19ff032d6f742681421ce16e68bbc6",
+  "entries": [
+    {
+      "path": "after-managed.json",
+      "bytes": 12991409,
+      "sha256": "c6286c888d04227b8ed31fbe29ffa16b8031806c31e4c72a3960ff9f1f71e62f"
+    },
+    {
+      "path": "archive.py",
+      "bytes": 1733,
+      "sha256": "b40f90caf48ae46d14693387c6de22ebb6a49ac27cc74965fa2be01a9e217dbe"
+    },
+    {
+      "path": "before-managed.json",
+      "bytes": 12991409,
+      "sha256": "02cf03b887858e975cb2297b364317c07c39c92916dfa5302b67d7129724ae14"
+    },
+    {
+      "path": "before-runtime-files.json",
+      "bytes": 3974,
+      "sha256": "87b1c9b78bc5e21c1e3bea7601d637b700d7ea203972d36ead9a28cf7997a6bb"
+    },
+    {
+      "path": "before-source-inputs.json",
+      "bytes": 514602,
+      "sha256": "6217b943f75b3076909db62daa25f8b4223b05a9ec092e6c73c8a11f1a50356c"
+    },
+    {
+      "path": "build-green-source.patch",
+      "bytes": 14231,
+      "sha256": "d7d3060d6927e1a4a8675757fdc9d82e34450dea1e2be5f6659803fa4a8d90ca"
+    },
+    {
+      "path": "build-green-status.json",
+      "bytes": 634,
+      "sha256": "5f0a22d3c49e5123d5c8b1f294594363b76fee80afc92a52ce73a68118d1b47c"
+    },
+    {
+      "path": "build-green.log",
+      "bytes": 1474,
+      "sha256": "f305dab6f84d4259e0e6f0701ee4de6c3a9b0b13c83de98b38d89ca7d2ef3546"
+    },
+    {
+      "path": "build-red-source.patch",
+      "bytes": 12623,
+      "sha256": "39787588945249a6d75cb7590e219ebcd3b57be346136722c780057a055d863a"
+    },
+    {
+      "path": "build-red-status.json",
+      "bytes": 634,
+      "sha256": "5dd503ad93b8b6713e3cb2aef1deea4fcaab6b2217154a4dfc4a58cd7f85d19c"
+    },
+    {
+      "path": "build-red.log",
+      "bytes": 1474,
+      "sha256": "d8631f229816c45c3bae906642f5113832c7b388330939de99c1dee78cbd02ab"
+    },
+    {
+      "path": "catalog.exit",
+      "bytes": 3,
+      "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354"
+    },
+    {
+      "path": "catalog.log",
+      "bytes": 184334,
+      "sha256": "342bdba7b09e74c80370d925282f7d472d8fcfdd07c82683951e5cb4bf95a7e5"
+    },
+    {
+      "path": "cause.json",
+      "bytes": 4903,
+      "sha256": "c45907a27c8276ab41f91a602b3adc882680e4f7a49f89f9e817fd6b866c30c5"
+    },
+    {
+      "path": "confirm.log",
+      "bytes": 109,
+      "sha256": "a97886c8a33d4ce515d0336119755613231e60aae30c9b8eab522d84128b43de"
+    },
+    {
+      "path": "confirm.py",
+      "bytes": 3304,
+      "sha256": "3dbebbbbf2ba39a30fc8b7010a99c10fb06f73d1ca18a881360cb6e9400d154d"
+    },
+    {
+      "path": "disposition.md",
+      "bytes": 1618,
+      "sha256": "8316a59a9a96b3a2628faadfdf4911acd7798e666a5f84339f7cc1ea846fba88"
+    },
+    {
+      "path": "format-attempt1.exit",
+      "bytes": 3,
+      "sha256": "f1b2f662800122bed0ff255693df89c4487fbdcf453d3524a42d4ec20c3d9c04"
+    },
+    {
+      "path": "format-attempt1.log",
+      "bytes": 357,
+      "sha256": "35003f36fcd3f96eb7415042dccc38baebae6a292e81e55cab90e9761d235a10"
+    },
+    {
+      "path": "format.exit",
+      "bytes": 3,
+      "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354"
+    },
+    {
+      "path": "format.log",
+      "bytes": 29,
+      "sha256": "66916fec96fe7375f2d50601a33b7c64333235467b4652ef6f4e726b3605e67f"
+    },
+    {
+      "path": "full-cli-source.patch",
+      "bytes": 14231,
+      "sha256": "d7d3060d6927e1a4a8675757fdc9d82e34450dea1e2be5f6659803fa4a8d90ca"
+    },
+    {
+      "path": "full-cli-status.json",
+      "bytes": 29436,
+      "sha256": "d6addbe42fdfb8f799392bc438e48fbc4e5b8e90645dae4a9e54014233efe214"
+    },
+    {
+      "path": "full-cli.log",
+      "bytes": 486,
+      "sha256": "6512377b8a9d883cb50771d75e550b15948c97543afec7ed66cd55a7d93b88f9"
+    },
+    {
+      "path": "green-source.patch",
+      "bytes": 14231,
+      "sha256": "d7d3060d6927e1a4a8675757fdc9d82e34450dea1e2be5f6659803fa4a8d90ca"
+    },
+    {
+      "path": "green-status.json",
+      "bytes": 1793,
+      "sha256": "927530dbdd46a15935eaeb0f67a70cd8611311a4d04bd6262d6ecee6cd06b182"
+    },
+    {
+      "path": "green.log",
+      "bytes": 481,
+      "sha256": "88fafa414587b6f201897e2b03d7db450abb587a5d94fb475c77be8d9013259e"
+    },
+    {
+      "path": "impact-matrix.md",
+      "bytes": 2349,
+      "sha256": "c231bc79022d529ca860034719674c68a4e0369791c5b2cc7bff42ad3cec07eb"
+    },
+    {
+      "path": "original-evidence.zip",
+      "bytes": 29048,
+      "sha256": "c46be9c7944ff8b87812f63664e4e72bd8349c192a2185af911304882dda6784"
+    },
+    {
+      "path": "population-audit.json",
+      "bytes": 61712,
+      "sha256": "50baee6aee9aefaebfbf0ab9ee08e68f763cfaf8d9f44d7460a6eca1ee5d85f8"
+    },
+    {
+      "path": "populations.exit",
+      "bytes": 3,
+      "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354"
+    },
+    {
+      "path": "populations.log",
+      "bytes": 126,
+      "sha256": "c63dd22f333dcfc52c26cef19615d53b3795f066cca02ea205b16dc49be6dd61"
+    },
+    {
+      "path": "populations.py",
+      "bytes": 2687,
+      "sha256": "273167e15e814018d11d2816deb62cf4f86dbf5ad23a7c42a48bf757005b24fe"
+    },
+    {
+      "path": "pr-body-draft.md",
+      "bytes": 2308,
+      "sha256": "171132fce75541e3e750263450d7eccdacf6fd4330160162f699b0b9904da53b"
+    },
+    {
+      "path": "red-source.patch",
+      "bytes": 12623,
+      "sha256": "39787588945249a6d75cb7590e219ebcd3b57be346136722c780057a055d863a"
+    },
+    {
+      "path": "red-status.json",
+      "bytes": 2891,
+      "sha256": "e0ae25d81b65dcdee81c42c0b829031fc79bac80cb03a9a9b40850fc6375a20f"
+    },
+    {
+      "path": "red.log",
+      "bytes": 3096,
+      "sha256": "9fe591e3892f573dcbf336b254c9a57f6400356d6835859af9772411c753243f"
+    },
+    {
+      "path": "retention.exit",
+      "bytes": 3,
+      "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354"
+    },
+    {
+      "path": "retention.json",
+      "bytes": 7328,
+      "sha256": "e71e6829438b4a70f1c8f9c60449a21bb313efadfa74b4376afa26935bb9e0fc"
+    },
+    {
+      "path": "retention.log",
+      "bytes": 158,
+      "sha256": "c89e2202733fa66de970d9bcacd1a0b09ed2ba0f438d82ae58993356455a12d3"
+    },
+    {
+      "path": "retention.py",
+      "bytes": 3500,
+      "sha256": "1f13243cca73c52ce322cfafbfb10de2650f3734e2a223e081e81a67cf2c0b67"
+    },
+    {
+      "path": "review-brief.md",
+      "bytes": 1783,
+      "sha256": "7f4821774ddecb0c8f4545ea56281b9170256e995d83d536a5f5b110e2971765"
+    },
+    {
+      "path": "run-check.py",
+      "bytes": 2808,
+      "sha256": "7582e90cbbc60886a8a1bcd627c5ed98f723e64690beaa2a66b0b9b15a82636d"
+    },
+    {
+      "path": "run-readers.py",
+      "bytes": 2340,
+      "sha256": "ff64224cb671eace232d4c10fa950addae5bb13a50f6b8226069b23b43d513c9"
+    },
+    {
+      "path": "source.patch",
+      "bytes": 13946,
+      "sha256": "bab455ecbc4b087a8c4c2849ca0baedddf19ff032d6f742681421ce16e68bbc6"
+    },
+    {
+      "path": "state.md",
+      "bytes": 2810,
+      "sha256": "443c7db2c36d6d1b3dd7d9264b8d3b016630595a034eb49a55365cfcacb48be8"
+    },
+    {
+      "path": "TestResults/full-cli.trx",
+      "bytes": 1820085,
+      "sha256": "1976a55be69458415ceaa5ebd6b213fe6cd7bdc2c3ac753619029c27c6e922fc"
+    },
+    {
+      "path": "TestResults/green.trx",
+      "bytes": 56973,
+      "sha256": "f1cc1173cdd992a4b437582a5fda3279d304ce4890e53ba6b75b49fe286f087f"
+    },
+    {
+      "path": "TestResults/red.trx",
+      "bytes": 62661,
+      "sha256": "459e6bd38bcbe848c1c8bca79a125316533fe440090c69e9513b489e6b84e2eb"
+    },
+    {
+      "path": "validation.md",
+      "bytes": 4270,
+      "sha256": "ad3585e981d8ddce37feadf0ba7b822479201122d70416cc94a77c17fa44014a"
+    }
+  ],
+  "originalLinuxFailurePreserved": true,
+  "localRed": {
+    "total": 37,
+    "passed": 35,
+    "failed": 2
+  },
+  "localGreen": 37,
+  "fullCli": 1177,
+  "correction": "CONSUMED",
+  "source": "Dirty test/doc patches identify each execution;production build sourceD44/old retained gates9472 remain explicit",
+  "limitations": "Fresh committed corpus output follows separately. No otherOS or remote action;fresh parent delta review required."
+}

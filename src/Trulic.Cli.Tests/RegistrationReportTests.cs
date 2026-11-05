@@ -3,6 +3,9 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Reflection;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Xml.Linq;
 using Spectre.Console;
 using Spectre.Console.Cli;
@@ -113,6 +116,155 @@ public sealed class RegistrationReportTests
             yield return [cell[0], cell[1], cell[2], kind];
     }
 
+    private static readonly string[] ProofMetadataFields =
+    [
+        "schemaVersion",
+        "status",
+        "module",
+        "function",
+        "proof",
+        "queryFile",
+        "proofLogFile",
+    ];
+
+    public static IEnumerable<object[]> ProofArtifactOracleCases()
+    {
+        foreach (var newline in new[] { "\n", "\r\n" })
+        {
+            foreach (
+                var fault in new[]
+                {
+                    "valid",
+                    "bad-count",
+                    "truncated-proof",
+                    "altered-proof",
+                    "altered-query",
+                    "extra-metadata",
+                    "extra-artifact",
+                    "missing/check-result.json",
+                    "missing/proof.smt2",
+                    "missing/query.smt2",
+                }
+            )
+                yield return [newline, fault];
+            foreach (var field in ProofMetadataFields)
+                yield return [newline, "metadata/" + field];
+        }
+        // LF's canonical count equals its raw count, so it cannot express this refusal.
+        yield return ["\r\n", "canonical-count-as-raw"];
+    }
+
+    [Fact]
+    public void ProofArtifactOracle_PopulationIsComplete()
+    {
+        using var json = JsonDocument.Parse(File.ReadAllText(Snapshot("check-result.json")));
+        Assert.Equal(
+            ProofMetadataFields.Append("proofLogBytes").Order(StringComparer.Ordinal),
+            json.RootElement.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal)
+        );
+        Assert.All(
+            ProofMetadataFields,
+            field =>
+                Assert.Equal(JsonValueKind.String, json.RootElement.GetProperty(field).ValueKind)
+        );
+        Assert.Equal(JsonValueKind.Number, json.RootElement.GetProperty("proofLogBytes").ValueKind);
+        var cells = ProofArtifactOracleCases().ToArray();
+        Assert.Equal(35, cells.Length);
+        Assert.Equal(35, cells.Select(c => ((string)c[0], (string)c[1])).Distinct().Count());
+        Assert.Equal(2, cells.Count(c => (string)c[1] == "valid"));
+        Assert.Equal(33, cells.Count(c => (string)c[1] != "valid"));
+        Assert.Equal(
+            new[] { "CRLF=18", "LF=17" },
+            cells
+                .GroupBy(c => (string)c[0])
+                .Select(g => (g.Key == "\n" ? "LF" : "CRLF") + "=" + g.Count())
+                .Order(StringComparer.Ordinal)
+        );
+    }
+
+    [Fact]
+    public void ProofMetadataGolden_UsesCanonicalProofByteCount()
+    {
+        var proof = File.ReadAllText(Snapshot("proof.smt2"))
+            .Replace("\r\n", "\n", StringComparison.Ordinal);
+        using var json = JsonDocument.Parse(File.ReadAllText(Snapshot("check-result.json")));
+        Assert.Equal(
+            Encoding.UTF8.GetByteCount(proof),
+            json.RootElement.GetProperty("proofLogBytes").GetInt64()
+        );
+    }
+
+    [Theory]
+    [MemberData(nameof(ProofArtifactOracleCases))]
+    public void ProofArtifactOracle_AcceptsNewlinesAndRefusesDrift(string newline, string fault)
+    {
+        Assert.True(newline is "\n" or "\r\n");
+        var directory = Path.Combine(
+            Path.GetTempPath(),
+            "trulic-proof-oracle-" + Guid.NewGuid().ToString("N")
+        );
+        Directory.CreateDirectory(directory);
+        try
+        {
+            var proof = File.ReadAllText(Snapshot("proof.smt2"))
+                .Replace("\r\n", "\n", StringComparison.Ordinal)
+                .Replace("\n", newline, StringComparison.Ordinal);
+            var query = File.ReadAllText(Snapshot("query.smt2"))
+                .Replace("\r\n", "\n", StringComparison.Ordinal)
+                .Replace("\n", newline, StringComparison.Ordinal);
+            var json = JsonNode.Parse(File.ReadAllText(Snapshot("check-result.json")))!.AsObject();
+            if (fault == "truncated-proof")
+                proof = proof[..^3];
+            else if (fault == "altered-proof")
+            {
+                var changed = proof.Replace("(infer rup)", "(infer euf)", StringComparison.Ordinal);
+                Assert.NotEqual(proof, changed);
+                proof = changed;
+            }
+            else if (fault == "altered-query")
+            {
+                var changed = query.Replace("(= n n)", "(= n 0)", StringComparison.Ordinal);
+                Assert.NotEqual(query, changed);
+                query = changed;
+            }
+            json["proofLogBytes"] = Encoding.UTF8.GetByteCount(proof);
+            if (fault == "bad-count")
+                json["proofLogBytes"] = Encoding.UTF8.GetByteCount(proof) + 1;
+            else if (fault == "canonical-count-as-raw")
+                json["proofLogBytes"] = Encoding.UTF8.GetByteCount(
+                    proof.Replace("\r\n", "\n", StringComparison.Ordinal)
+                );
+            else if (fault.StartsWith("metadata/", StringComparison.Ordinal))
+            {
+                var field = fault["metadata/".Length..];
+                Assert.Contains(field, ProofMetadataFields);
+                json[field] = "changed";
+            }
+            else if (fault == "extra-metadata")
+                json["unexpected"] = true;
+            File.WriteAllText(Path.Combine(directory, "proof.smt2"), proof);
+            File.WriteAllText(Path.Combine(directory, "query.smt2"), query);
+            File.WriteAllText(
+                Path.Combine(directory, "check-result.json"),
+                json.ToJsonString(ProofJsonOptions)
+            );
+            if (fault == "extra-artifact")
+                File.WriteAllText(Path.Combine(directory, "unexpected.txt"), "extra");
+            else if (fault.StartsWith("missing/", StringComparison.Ordinal))
+                File.Delete(Path.Combine(directory, fault["missing/".Length..]));
+            if (fault == "valid")
+                AssertProofArtifacts(directory);
+            else
+                Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => AssertProofArtifacts(directory));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    private static readonly JsonSerializerOptions ProofJsonOptions = new() { WriteIndented = true };
+
     [Theory]
     [MemberData(nameof(ValidReports))]
     public void ValidReports_RunClaims_AndWriteEveryRequestedArtifact(
@@ -212,27 +364,7 @@ public sealed class RegistrationReportTests
         if (kind == "proofs")
         {
             var obligation = Assert.Single(Directory.GetDirectories(path));
-            Assert.Equal(
-                new[] { "check-result.json", "proof.smt2", "query.smt2" },
-                Directory
-                    .GetFiles(obligation)
-                    .Select(Path.GetFileName)
-                    .Order(StringComparer.Ordinal)
-            );
-            using var json = System.Text.Json.JsonDocument.Parse(
-                File.ReadAllText(Path.Combine(obligation, "check-result.json"))
-            );
-            Assert.Equal("Checked", json.RootElement.GetProperty("status").GetString());
-            Assert.Equal(
-                new FileInfo(Path.Combine(obligation, "proof.smt2")).Length,
-                json.RootElement.GetProperty("proofLogBytes").GetInt64()
-            );
-            foreach (var file in Directory.GetFiles(obligation))
-                GoldenFile.AssertMatches(
-                    Snapshot(Path.GetFileName(file)),
-                    File.ReadAllText(file),
-                    "Whole proof artifact changed."
-                );
+            AssertProofArtifacts(obligation);
             return;
         }
         var document = XDocument.Load(path);
@@ -304,6 +436,39 @@ public sealed class RegistrationReportTests
                 .Replace('\\', '/'),
             "Whole report changed."
         );
+    }
+
+    private static void AssertProofArtifacts(string obligation)
+    {
+        Assert.Equal(
+            new[] { "check-result.json", "proof.smt2", "query.smt2" },
+            Directory.GetFiles(obligation).Select(Path.GetFileName).Order(StringComparer.Ordinal)
+        );
+        using var json = JsonDocument.Parse(
+            File.ReadAllText(Path.Combine(obligation, "check-result.json"))
+        );
+        Assert.Equal("Checked", json.RootElement.GetProperty("status").GetString());
+        Assert.Equal(
+            new FileInfo(Path.Combine(obligation, "proof.smt2")).Length,
+            json.RootElement.GetProperty("proofLogBytes").GetInt64()
+        );
+        var canonicalProof = File.ReadAllText(Path.Combine(obligation, "proof.smt2"))
+            .Replace("\r\n", "\n", StringComparison.Ordinal);
+        foreach (var file in Directory.GetFiles(obligation))
+        {
+            var content = File.ReadAllText(file);
+            if (Path.GetFileName(file) == "check-result.json")
+            {
+                var display = JsonNode.Parse(content)!.AsObject();
+                display["proofLogBytes"] = Encoding.UTF8.GetByteCount(canonicalProof);
+                content = display.ToJsonString(ProofJsonOptions);
+            }
+            GoldenFile.AssertMatches(
+                Snapshot(Path.GetFileName(file)),
+                content,
+                "Whole proof artifact changed."
+            );
+        }
     }
 
     private static string Snapshot(string name) =>
