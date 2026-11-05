@@ -266,6 +266,30 @@ public class MutationVariantGoldenTests
         {
           return values.remove(key);
         }
+
+        pure Trimmed(value: String): String
+          verify "trimmed" { (" a ") == "a" }
+        {
+          return value.Trim;
+        }
+
+        pure Replaced(value: String, old: String): String
+          verify "replaced" { ("a-b", "-") == "a+b" }
+        {
+          return value.replace(old, "+");
+        }
+
+        pure Glued(values: List<String>): String
+          verify "glued" { (["a", "b"]) == "a,b" }
+        {
+          return values.join(",");
+        }
+
+        pure Same(value: String, other: String): Boolean
+          verify "same" { ("a", "A") == true }
+        {
+          return value.equalsIgnoringCase(other);
+        }
         """;
 
     [Theory]

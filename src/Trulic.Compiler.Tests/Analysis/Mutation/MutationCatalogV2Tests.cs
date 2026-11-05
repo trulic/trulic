@@ -127,6 +127,64 @@ public class MutationCatalogV2Tests
                 ((Trulic.Compiler.Ast.ReturnStatement)body.Statements[0]).Value));
     }
 
+    /// <summary>A parameter that heads a member call is a read of it too, so
+    /// the swap renames the receiver as well as the argument.</summary>
+    [Theory]
+    [InlineData("value.startsWith(prefix)", "prefix.startsWith(value)")]
+    [InlineData("value.replace(prefix, \"\") == \"lic\"", "prefix.replace(value, \"\") == \"lic\"")]
+    [InlineData("value.Length > prefix.Length", "prefix.Length > value.Length")]
+    public void AParameterThatHeadsAMemberCall_IsSwappedToo(string body, string swapped)
+    {
+        var variants = Generate($$"""
+            module Probe.TransposeHead
+
+            pure Read(value: String, prefix: String): Boolean
+              verify "read" {
+                ("trulic", "tru") == true
+              }
+            {
+              return {{body}};
+            }
+            """);
+
+        var variant = Assert.Single(variants, v => v.Op == MutationOp.ParameterTransposition);
+        var read = variant.Module.Declarations.OfType<Trulic.Compiler.Ast.FunctionDecl>().Single().Body!;
+        Assert.Equal(
+            swapped,
+            Trulic.Compiler.CodeGen.TrulicExpressionFormatter.Format(
+                ((Trulic.Compiler.Ast.ReturnStatement)read.Statements[0]).Value));
+    }
+
+    /// <summary><c>a.equalsIgnoringCase(b)</c> is symmetric by its definition,
+    /// so its swap is the original and declines, as <c>a == b</c> does; a
+    /// member that is not symmetric still swaps.</summary>
+    [Fact]
+    public void ASymmetricMemberCall_Declines()
+    {
+        var variants = Generate("""
+            module Probe.TransposeSymmetricMember
+
+            pure Same(a: String, b: String): Boolean
+              verify "same" {
+                (a: "a", b: "A") == true
+              }
+            {
+              return a.equalsIgnoringCase(b);
+            }
+
+            pure Prefix(a: String, b: String): Boolean
+              verify "prefix" {
+                (a: "ab", b: "a") == true
+              }
+            {
+              return a.startsWith(b);
+            }
+            """);
+
+        var swapped = Assert.Single(variants, v => v.Op == MutationOp.ParameterTransposition);
+        Assert.Equal("Probe.TransposeSymmetricMember.Prefix", swapped.TargetFqn);
+    }
+
     [Fact]
     public void AParameterTheBodyDoesNotRead_StillSwapsWhenItsPartnerIsRead()
     {
