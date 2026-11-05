@@ -136,13 +136,17 @@ Trulic.Runtime.ValidationError.Message.get -> string?
 override Trulic.Runtime.ValidationError.ToString() -> string!
 Trulic.Runtime.TrulicString
 static Trulic.Runtime.TrulicString.EndsWith(string! value, string! suffix) -> bool
+static Trulic.Runtime.TrulicString.EqualsIgnoringCase(string! value, string! other) -> bool
+static Trulic.Runtime.TrulicString.Join(System.Collections.Generic.IEnumerable<string!>! parts, string! separator) -> string!
 static Trulic.Runtime.TrulicString.Length(string! value) -> long
 static Trulic.Runtime.TrulicString.Length<T>(T[]! array) -> long
 static Trulic.Runtime.TrulicString.Length<T>(Trulic.Runtime.TrulicList<T> list) -> long
 static Trulic.Runtime.TrulicString.Length<TKey, TValue>(Trulic.Runtime.TrulicMap<TKey, TValue> map) -> long
 static Trulic.Runtime.TrulicString.Nfc(string! value) -> string!
+static Trulic.Runtime.TrulicString.Replace(string! value, string! old, string! replacement) -> string!
 static Trulic.Runtime.TrulicString.Slice(string! value, long start, long count) -> string!
 static Trulic.Runtime.TrulicString.StartsWith(string! value, string! prefix) -> bool
+static Trulic.Runtime.TrulicString.Trim(string! value) -> string!
 static Trulic.Runtime.TrulicString.TryNfc(string! value, out string! normalized) -> bool
 Trulic.Runtime.TrulicSort
 static Trulic.Runtime.TrulicSort.TrulicSortBy<TSource, TKey>(this System.Collections.Generic.IEnumerable<TSource>! source, System.Func<TSource, TKey>! keySelector) -> System.Collections.Generic.IEnumerable<TSource>!
