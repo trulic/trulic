@@ -134,6 +134,11 @@ summaries alone do not establish those properties.
 
 Scheduler cancellation tests do not protect history writes by diagnostic readers. `CallerRowGatingTests.OlderDiagnostic_CannotReplaceTheLatestVerifiedCaller` gates an older diagnostic computation while newer reports arrive; `CallerContextTests.SharedWording_DoesNotReplaceAdmittedCallerContext` checks the shared wording reader separately.
 
+`RationalSolverPrototypeTests` exercises proposed arithmetic directly in Z3;
+`RationalGridPrototypeTests` exercises a test-only host implementation. Neither
+establishes that Trulic parses, infers, emits or verifies Rational programs, or
+that its mutation pipeline handles them. The [prototype report](../research/exact-rational-arithmetic-2026-11-05.md)
+keeps those integration claims outside the experiment's evidence.
 
 A lexeme-only grammar invariant cannot distinguish a built-in type from a variant declared with the same spelling. The extension's declaration-role controls cross union/error/enum heads with payload and signature type uses; a role marker alone does not prove that the grammar assigned the right role. See `grammarInvariants.test.ts` and `grammarScopes.test.ts`.
 
