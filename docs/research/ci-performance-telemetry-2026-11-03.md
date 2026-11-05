@@ -152,7 +152,7 @@ and collector versions rather than an unpinned generic SDK image.
 
 ```sh
 bash eng/ci-performance/abba.sh baseline.sh candidate.sh artifacts/ci-performance-telemetry/trial-01
-dotnet run eng/ci-performance/compare.cs -- baseline-trx-directory candidate-trx-directory
+bash eng/ci-performance/compare.sh baseline-trx-directory candidate-trx-directory
 ```
 
 Local reproduction scripts, bootstrap commands and resource launcher are in
