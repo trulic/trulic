@@ -1,0 +1,24 @@
+{
+  "cwd": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-39a17f69",
+  "project": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-39a17f69\\artifacts\\ship-plan-1273\\cli-report-registration\\dependency\\upstream055\\spectreconsole-spectre.console.cli-6f30fca\\src\\Spectre.Console.Cli.Tests\\Spectre.Console.Cli.Tests.csproj",
+  "command": [
+    "dotnet",
+    "test",
+    "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-39a17f69\\artifacts\\ship-plan-1273\\cli-report-registration\\dependency\\upstream055\\spectreconsole-spectre.console.cli-6f30fca\\src\\Spectre.Console.Cli.Tests\\Spectre.Console.Cli.Tests.csproj",
+    "-c",
+    "Release",
+    "-f",
+    "net10.0",
+    "-m:1",
+    "-nr:false",
+    "-p:UseSharedCompilation=false",
+    "-p:TargetFrameworks=net10.0",
+    "--logger",
+    "trx;LogFileName=upstream.trx",
+    "--results-directory",
+    "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-39a17f69\\artifacts\\ship-plan-1273\\cli-report-registration\\mergedmain-ec102\\TestResults",
+    "--",
+    "xUnit.MaxParallelThreads=4"
+  ],
+  "scope": "Pinned official0.55 suite with unchanged474 cases/goldens, invariant-culture adapter and integrated source-project references. No obsolete upstream Source Link build graph."
+}

@@ -1,0 +1,12 @@
+{
+  "head": "cee0a59676276f8be3c6225968fe804e917ca78c",
+  "assetsSha256": "15a1b794ce0604eb1189034e465647566511c3a24dc99fcf5ae86b7ca561d7c1",
+  "selectedLibraries": {
+    "NJsonSchema/11.4.0": "package",
+    "OpenCli.Sources/0.6.0": "package",
+    "Spectre.Console/0.55.2": "package",
+    "Spectre.Console.Cli/0.55.0-trulic.1": "project"
+  },
+  "onePatchedProjectNoOriginalCliPackage": true,
+  "obsoleteSourceLinkBuildGraphAbsent": true
+}

@@ -1,0 +1,72 @@
+{
+  "sourceCallSites": [
+    {
+      "path": "src/Trulic.Compiler.Tests.E2E/IntrinsicReceiverGridTests.cs",
+      "owner": "IntrinsicReceiver.compile"
+    },
+    {
+      "path": "src/Trulic.Compiler.Tests.E2E/IntrinsicReceiverGridTests.cs",
+      "owner": "IntrinsicReceiver.compile"
+    },
+    {
+      "path": "src/Trulic.Compiler.Tests.E2E/IntrinsicReceiverGridTests.cs",
+      "owner": "IntrinsicReceiver.compile"
+    },
+    {
+      "path": "src/Trulic.Compiler.Tests.E2E/IntrinsicReceiverGridTests.cs",
+      "owner": "IntrinsicReceiver.compile"
+    },
+    {
+      "path": "src/Trulic.Compiler.Tests.E2E/IntrinsicReceiverGridTests.cs",
+      "owner": "IntrinsicReceiver.compile"
+    },
+    {
+      "path": "src/Trulic.Compiler.Tests.E2E/IntrinsicReceiverGridTests.cs",
+      "owner": "IntrinsicReceiver.compile"
+    },
+    {
+      "path": "src/Trulic.Compiler.Tests.E2E/PatternPositionGridTests.cs",
+      "owner": "PatternPosition.verify"
+    },
+    {
+      "path": "src/Trulic.Compiler.Tests.E2E/PatternPositionGridTests.cs",
+      "owner": "PatternPosition.verify"
+    },
+    {
+      "path": "src/Trulic.Compiler.Tests.E2E/PatternPositionGridTests.cs",
+      "owner": "PatternPosition.HostRefusals"
+    },
+    {
+      "path": "src/Trulic.Compiler.Tests.E2E/RoslynCompilationAssert.cs",
+      "owner": "RoslynCompilationAssert.NoErrors"
+    },
+    {
+      "path": "src/Trulic.Compiler.Tests.E2E/RoslynCompilationAssert.cs",
+      "owner": "RoslynCompilationAssert.EmitOrFail"
+    }
+  ],
+  "declaredOwnerPopulation": [
+    "IntrinsicReceiver.compile",
+    "PatternPosition.HostRefusals",
+    "PatternPosition.verify",
+    "RoslynCompilationAssert.EmitOrFail",
+    "RoslynCompilationAssert.NoErrors"
+  ],
+  "observed": [
+    {
+      "file": "operations.32776.tsv",
+      "rows": 9592,
+      "owners": {
+        "RoslynCompilationAssert.EmitOrFail": 4868,
+        "IntrinsicReceiver.compile": 3230,
+        "RoslynCompilationAssert.NoErrors": 144,
+        "PatternPosition.HostRefusals": 1053,
+        "PatternPosition.verify": 297
+      },
+      "fields": 7,
+      "cap": 32768
+    }
+  ],
+  "total": 9592,
+  "scope": "Fresh full E2E Windows portable recorder; Linux proc/cgroup collection remains CI-only."
+}

@@ -1,0 +1,59 @@
+{
+  "archiveSha256": "ec8e6db7c9522f073003bf8b0eddfc6e4225a00af3a23762b19bf0053c71b9d6",
+  "source": "dirty62da plus pinnedEC/indexTree and exact source patch; not a clean commit execution",
+  "executed": 792,
+  "passed": 758,
+  "failed": 34,
+  "entries": [
+    {
+      "path": "pre-golden-source.json",
+      "sha256": "3fcda14a3555303c21d82c96902051b02fe56be3997d11ea3a5962c8c2481af2",
+      "bytes": 440
+    },
+    {
+      "path": "pre-golden-source.patch",
+      "sha256": "4ff43e5fe6f7b16a5b799423bde0a1d2100a2bb4b889c171e8cc48adc5e51e21",
+      "bytes": 7153413
+    },
+    {
+      "path": "build-red.log",
+      "sha256": "e59a534ff3307c39120ef0db843eab54964a24f4951c189264a0f9704f384651",
+      "bytes": 1556
+    },
+    {
+      "path": "build-red.exit",
+      "sha256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354",
+      "bytes": 3
+    },
+    {
+      "path": "registration-main-before-expectations.log",
+      "sha256": "74e156939d6b86e615d981233106915b04a62034b7b761c50a463f51778c2aef",
+      "bytes": 88572
+    },
+    {
+      "path": "registration-main-before-expectations.exit",
+      "sha256": "f1b2f662800122bed0ff255693df89c4487fbdcf453d3524a42d4ec20c3d9c04",
+      "bytes": 3
+    },
+    {
+      "path": "registration-red-counters.json",
+      "sha256": "81d295ef75d13ff8f46a0cd0c265d07398bf7f2699db385e43c712c2beff2320",
+      "bytes": 54129
+    },
+    {
+      "path": "red-0.txt",
+      "sha256": "835f736e6ce9acd77780b296f57886f981b6b4dd6b74315a83dc14a6bb8c2856",
+      "bytes": 1456
+    },
+    {
+      "path": "red-1.txt",
+      "sha256": "2f04667b1e6bb6ddfef03747e9d7c433d07fc092e022b7eef302cbe771444385",
+      "bytes": 907
+    },
+    {
+      "path": "TestResults/registration-main-before-expectations.trx",
+      "sha256": "80a8dbcc65e45175b2f6df227ce3b86070a560a941c0d42df4da592aa1feb46b",
+      "bytes": 1465504
+    }
+  ]
+}

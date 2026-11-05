@@ -1,0 +1,4120 @@
+{
+  "head": "cee0a59676276f8be3c6225968fe804e917ca78c",
+  "parents": [
+    "62da34fceadb7b37b6a295c7a7857280be7c2e83",
+    "ec102008948d939ad2716d10542ed599710bd706"
+  ],
+  "pinnedMain": "ec102008948d939ad2716d10542ed599710bd706",
+  "completeMainTreePaths": 4243,
+  "completeCombinedTreePaths": 4577,
+  "exactCanonicalMainPaths": 687,
+  "canonicalMainAuthorities": {
+    "CONTEXT.md": {
+      "mode": "100644",
+      "blob": "a87b6adfc46a2d7ab0493688de81a2ab53ce34b8"
+    },
+    "README.md": {
+      "mode": "100644",
+      "blob": "17ab570d8d6d63602ccbe48b1c0f282950358443"
+    },
+    "docs/generated/Commerce.Orders.md": {
+      "mode": "100644",
+      "blob": "61579305c42628363b96c0431dac6729c758f295"
+    },
+    "docs/generated/Examples.AdvancedPatterns.md": {
+      "mode": "100644",
+      "blob": "3323c3808861ab218c1c3986c333f4164089f10d"
+    },
+    "docs/generated/Examples.AliasVerification.md": {
+      "mode": "100644",
+      "blob": "3c59f8cba23432f8ac5f93ae365fec34a71bd8d7"
+    },
+    "docs/generated/Examples.CodedDispatch.md": {
+      "mode": "100644",
+      "blob": "c7df462037c2b0dc42600aeeaf2558ec300106e4"
+    },
+    "docs/generated/Examples.Collation.md": {
+      "mode": "100644",
+      "blob": "eb8e8a9d70dc6919b6d837c3a72ae3a996cfe6c8"
+    },
+    "docs/generated/Examples.Core.md": {
+      "mode": "100644",
+      "blob": "034ccaf3f0b81e1bd490e148605d90a0736623f6"
+    },
+    "docs/generated/Examples.EventsAndProjections.md": {
+      "mode": "100644",
+      "blob": "f59b71b0bbb9a6e5b2249245fb915c7517f2560d"
+    },
+    "docs/generated/Examples.FunctionImports.md": {
+      "mode": "100644",
+      "blob": "46cdecd2a7bcb01e724460ba5c1f566e838deb72"
+    },
+    "docs/generated/Examples.Governance.md": {
+      "mode": "100644",
+      "blob": "48c02b4a1b12dee8a33434d4194cf834caade835"
+    },
+    "docs/generated/Examples.GroupAndRank.md": {
+      "mode": "100644",
+      "blob": "60240dc8f73461150e3e06e43a9b6891fe289802"
+    },
+    "docs/generated/Examples.MutationStrengthened.md": {
+      "mode": "100644",
+      "blob": "ec3140a6e61dae483081e152add6f4adbdf049dc"
+    },
+    "docs/generated/Examples.PropertyVerification.md": {
+      "mode": "100644",
+      "blob": "1fad2e38acefddc936c0792cab3c60d6a8fc0b81"
+    },
+    "docs/generated/Examples.Shared.md": {
+      "mode": "100644",
+      "blob": "8957a0c6068c9ee5b856e0b87fcdc419fe7d04bb"
+    },
+    "docs/generated/Examples.TrustEntries.md": {
+      "mode": "100644",
+      "blob": "9eaa1674754c1cb44c644021d71bd6d8861f95e4"
+    },
+    "docs/generated/GOVERNANCE.md": {
+      "mode": "100644",
+      "blob": "53683e0610985fb6ea4d6bb1e4ca5f97091c9c84"
+    },
+    "docs/generated/Patterns.Money.md": {
+      "mode": "100644",
+      "blob": "b57dd178a8896e2ae805c59fc9ce66d122cceead"
+    },
+    "docs/generated/README.md": {
+      "mode": "100644",
+      "blob": "01aa5eee634d4ec045bf52c7069259a6905843f9"
+    },
+    "docs/generated/REQUIREMENTS.md": {
+      "mode": "100644",
+      "blob": "64ee52949f0af2d15dc5dc122a35b4ce9c8aa286"
+    },
+    "docs/generated/Standard.Digests.md": {
+      "mode": "100644",
+      "blob": "296f48cf190cee9f318f23376531fd4879d08b7e"
+    },
+    "docs/generated/Standard.Encoding.md": {
+      "mode": "100644",
+      "blob": "60a89835b19617b05d740536488b53ee25f98263"
+    },
+    "docs/generated/Standard.Security.md": {
+      "mode": "100644",
+      "blob": "308df379eea61e843cb52d442a3b9a334077aaf8"
+    },
+    "docs/generated/Trulic.BuildTools.MutationReportPolicy.md": {
+      "mode": "100644",
+      "blob": "9db5c9eb6cbbd7f5311db2e3b7f02e7cbc19eefa"
+    },
+    "docs/generated/Trulic.Cli.CliPolicy.md": {
+      "mode": "100644",
+      "blob": "076b428edcf5dd8c74bdf4340b1bd3aa9885d711"
+    },
+    "docs/generated/Trulic.Compiler.Analysis.CapabilityPolicy.md": {
+      "mode": "100644",
+      "blob": "0b298b3791b41606b393af8205cff9c16b939b01"
+    },
+    "docs/generated/Trulic.Compiler.Analysis.ComplexityPolicy.md": {
+      "mode": "100644",
+      "blob": "7dafc240ef7bd768f6281f9ce872a5730730d927"
+    },
+    "docs/generated/Trulic.Compiler.Analysis.ConversionLatticePolicy.md": {
+      "mode": "100644",
+      "blob": "8aa987b549794f51e7af6ce735432b8c828292dd"
+    },
+    "docs/generated/Trulic.Compiler.Analysis.IntegerRangePolicy.md": {
+      "mode": "100644",
+      "blob": "a3bd57496f09c98bab334ff9e463d06ba8a8df88"
+    },
+    "docs/generated/Trulic.Compiler.Analysis.IntrinsicCallPolicy.md": {
+      "mode": "100644",
+      "blob": "9b03d2a1aeeb54583755ce9a6bc94ac5c8fa8757"
+    },
+    "docs/generated/Trulic.Compiler.Analysis.MatchPatternPolicy.md": {
+      "mode": "100644",
+      "blob": "31c5bab3f9373fb2f10ff335b191007c9a30d1bc"
+    },
+    "docs/generated/Trulic.Compiler.Analysis.ObligationPolicy.md": {
+      "mode": "100644",
+      "blob": "4fd8b31a854cb296ea8f2d08112c29b28edfcd99"
+    },
+    "docs/generated/Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md": {
+      "mode": "100644",
+      "blob": "fc97696ec1f8b960bee3cc8a31b98ba9c0927c5c"
+    },
+    "docs/generated/Trulic.Compiler.Analysis.TypeSpellingPolicy.md": {
+      "mode": "100644",
+      "blob": "cdcc6afe15ffc8c1cce5aac4ee7147ad07b89d28"
+    },
+    "docs/generated/Trulic.Compiler.Analysis.VisibilityPolicy.md": {
+      "mode": "100644",
+      "blob": "8b07d00a62ab319a256cbeccd4b40b30feb23738"
+    },
+    "docs/generated/Trulic.Compiler.CodeGen.TypeMappingPolicy.md": {
+      "mode": "100644",
+      "blob": "2216a9169f695957918a6cb1d12a423301d7aab9"
+    },
+    "docs/generated/Trulic.Compiler.Config.ConfigSeverityPolicy.md": {
+      "mode": "100644",
+      "blob": "38e64baf0679f4b3dd9c4f396f20b34fe7d63a21"
+    },
+    "docs/generated/Trulic.Lsp.LspPolicy.md": {
+      "mode": "100644",
+      "blob": "39eece795634fc7ae19a2b6e5bdeadaa549e2bd8"
+    },
+    "docs/generated/Trulic.Verification.CoveragePolicy.md": {
+      "mode": "100644",
+      "blob": "2c84db8f028eb7762648d60f4a3f391a237c748d"
+    },
+    "docs/generated/Trulic.Verification.MutationPolicy.md": {
+      "mode": "100644",
+      "blob": "1ed712c9d529ad71dfa49aaa694daf337b8b14cd"
+    },
+    "docs/generated/Trulic.Verification.SmtEncodingPolicy.md": {
+      "mode": "100644",
+      "blob": "c36928f5a920f38bfbc00e6a8d79d2e220c668a0"
+    },
+    "docs/generated/Trulic.Verification.VerificationPolicy.md": {
+      "mode": "100644",
+      "blob": "993a695f0a52ae883d559612893e8c403fb40325"
+    },
+    "docs/generated/docs.json": {
+      "mode": "100644",
+      "blob": "0a48183f09beaa87307536815c248f46b563d6e3"
+    },
+    "docs/generated/index.html": {
+      "mode": "100644",
+      "blob": "23db0a4b407db86bdf95b2899f879336f81f4ca8"
+    },
+    "docs/spec/doc-artifact.CHANGELOG.md": {
+      "mode": "100644",
+      "blob": "2ed8681bbbc86cdac405ddfd8e815d8a2a12cf63"
+    },
+    "docs/spec/doc-artifact.schema.json": {
+      "mode": "100644",
+      "blob": "51b2d51e195f7adbc04968655ddb91f670e45356"
+    },
+    "docs/spec/parse-result.CHANGELOG.md": {
+      "mode": "100644",
+      "blob": "5baf91bf648bafd36884381654c98d6706043dd0"
+    },
+    "docs/spec/parse-result.schema.json": {
+      "mode": "100644",
+      "blob": "6b86d17beead4be867c71c42fd1b7f5be1ff6782"
+    },
+    "docs/spec/proof-check-result.CHANGELOG.md": {
+      "mode": "100644",
+      "blob": "c93d3b3c503af58e9c37003084030f1147a2ec40"
+    },
+    "docs/spec/proof-check-result.schema.json": {
+      "mode": "100644",
+      "blob": "f8c969b7f133f64041a4fbe749f83c02c7a50c4b"
+    },
+    "docs/spec/rename-manifest.schema.json": {
+      "mode": "100644",
+      "blob": "c27557f98def5bb3d6d73d41fc51e1d96f2ccc58"
+    },
+    "docs/spec/verification-result.CHANGELOG.md": {
+      "mode": "100644",
+      "blob": "6bb8f2b072c164a5492eb38a83b77c6bd3d3be3c"
+    },
+    "docs/spec/verification-result.schema.json": {
+      "mode": "100644",
+      "blob": "37e95f9b1455b77970ce150544ad609b94bb37ba"
+    },
+    "global.json": {
+      "mode": "100644",
+      "blob": "1e7fdfa95fd6615c9270c5c82a23b734d4cc8c59"
+    },
+    "mutation-baseline.json": {
+      "mode": "100644",
+      "blob": "5092002c5f436647a9576af6b99112736fe698f5"
+    },
+    "src/Trulic.Compiler/Analysis/AliasCycleAnalyzer.cs": {
+      "mode": "100644",
+      "blob": "56eecadc554ef1955552f0e32fa0177a76d763c2"
+    },
+    "src/Trulic.Compiler/Analysis/AliasMixingAnalyzer.cs": {
+      "mode": "100644",
+      "blob": "51fdc28cc3b83249ef08a872ca33d23041242b40"
+    },
+    "src/Trulic.Compiler/Analysis/AstClone.cs": {
+      "mode": "100644",
+      "blob": "a5fbb5c269985f985c4f5bcc05d1085783b9e8d9"
+    },
+    "src/Trulic.Compiler/Analysis/AstWalk.cs": {
+      "mode": "100644",
+      "blob": "d87a8475b90a5f08a782baaf45a00cb583851a0e"
+    },
+    "src/Trulic.Compiler/Analysis/BareConstructions.cs": {
+      "mode": "100644",
+      "blob": "60cfcdd767f6a13dd5dadf442ccadddf138435d6"
+    },
+    "src/Trulic.Compiler/Analysis/BareVariants.cs": {
+      "mode": "100644",
+      "blob": "f4cd58e6085e74acac1bc0cef145cb7a8f194f7e"
+    },
+    "src/Trulic.Compiler/Analysis/Binding/BoundNames.cs": {
+      "mode": "100644",
+      "blob": "db9a6b9f33eb688dad84bbe975ff40a9cdfc135f"
+    },
+    "src/Trulic.Compiler/Analysis/Binding/BoundSites.cs": {
+      "mode": "100644",
+      "blob": "8b2533e6f86ffe591a5d3ba146fc42be88b01abb"
+    },
+    "src/Trulic.Compiler/Analysis/Binding/BuiltInHeadedQualifiedNames.cs": {
+      "mode": "100644",
+      "blob": "f2c396bb91b00ba6aed3fd8256ca64bfbcfb4d2f"
+    },
+    "src/Trulic.Compiler/Analysis/Binding/CapabilityReads.cs": {
+      "mode": "100644",
+      "blob": "29791111389fb79b41674079b257210f0e744dd7"
+    },
+    "src/Trulic.Compiler/Analysis/Binding/ChainGuardTranslation.cs": {
+      "mode": "100644",
+      "blob": "514ff226023df8f9367419558a793f13cf8ba407"
+    },
+    "src/Trulic.Compiler/Analysis/Binding/ClaimRowComparison.cs": {
+      "mode": "100644",
+      "blob": "bc58e92e9a06a2f35f6b6d5db249f80c025d6554"
+    },
+    "src/Trulic.Compiler/Analysis/Binding/CodeRootEnumerator.cs": {
+      "mode": "100644",
+      "blob": "d6d2ee5fa9632b22b88682af0ef11b221059507d"
+    },
+    "src/Trulic.Compiler/Analysis/Binding/ColorColorCalls.cs": {
+      "mode": "100644",
+      "blob": "c63fb05347cf531384bee8879bdf06025217a65f"
+    },
+    "src/Trulic.Compiler/Analysis/Binding/ConstantListJoin.cs": {
+      "mode": "100644",
+      "blob": "8ae1a25f99292d2910a49d679d178c16d011b9e4"
+    },
+    "src/Trulic.Compiler/Analysis/Binding/ConversionLattice.Containers.cs": {
+      "mode": "100644",
+      "blob": "1236c2cca4a57ba8b76630344ae3a408257f2df3"
+    },
+    "src/Trulic.Compiler/Analysis/Binding/ConversionLattice.Declarations.cs": {
+      "mode": "100644",
+      "blob": "03e35e5e87f577a1d47839f3e303cb2d1bcbd411"
+    },
+    "src/Trulic.Compiler/Analysis/Binding/ConversionLattice.cs": {
+      "mode": "100644",
+      "blob": "fee871b62d78002275de7be5cd708c333f1a4664"
+    },
+    "src/Trulic.Compiler/Analysis/Binding/DeclaredTypeSubjects.cs": {
+      "mode": "100644",
+      "blob": "27a2387199d07ef98e19e762df95ff189a25c1c1"
+    },
+    "src/Trulic.Compiler/Analysis/Binding/ExpressionRootEnumerator.cs": {
+      "mode": "100644",
+      "blob": "cc6b2c1b38e0b07118f728929f8684a9bda16d93"
+    },
+    "src/Trulic.Compiler/Analysis/Binding/ExpressionTypes.cs": {
+      "mode": "100644",
+      "blob": "72f3caa07b5fbc412feee496451a53a7951eb922"
+    },
+    "src/Trulic.Compiler/Analysis/Binding/ForallBindingTypes.cs": {
+      "mode": "100644",
+      "blob": "705af6e0a3e3e2acfab8211244a98f157be77dc5"
+    },
+    "src/Trulic.Compiler/Analysis/Binding/FreeIdentifiers.cs": {
+      "mode": "100644",
+      "blob": "0168c95de7c334ab57088ce34e49305dc85aaf8e"
+    },
+    "src/Trulic.Compiler/Analysis/Binding/InferredTypes.cs": {
+      "mode": "100644",
+      "blob": "324bd05db0b5ccd34ef06eaaad348748fdfa4881"
+    },
+    "src/Trulic.Compiler/Analysis/Binding/ListBuilders.cs": {
+      "mode": "100644",
+      "blob": "e0e230d731064c84b5f0122c028384adb2165a13"
+    },
+    "src/Trulic.Compiler/Analysis/Binding/MatchBindingShadowRenamer.cs": {
+      "mode": "100644",
+      "blob": "23dde3a8081d6d0e9602bf232771cef71c47478a"
+    },
+    "src/Trulic.Compiler/Analysis/Binding/MemberTypeScope.cs": {
+      "mode": "100644",
+      "blob": "0c511df0c20297539880edb5ffc7cd5b03fe55c8"
+    },
+    "src/Trulic.Compiler/Analysis/Binding/PathGuard.cs": {
+      "mode": "100644",
+      "blob": "66c83d815df79c4cd5abb20f88c32e2a2828c924"
+    },
+    "src/Trulic.Compiler/Analysis/Binding/PatternPositions.cs": {
+      "mode": "100644",
+      "blob": "5a0a6e8b8840096194f4608bd3688f889c62157d"
+    },
+    "src/Trulic.Compiler/Analysis/Binding/ResultFlow.cs": {
+      "mode": "100644",
+      "blob": "7923302d15548307aa5741862ea222c2907e955c"
+    },
+    "src/Trulic.Compiler/Analysis/Binding/SelfFieldNormalizer.cs": {
+      "mode": "100644",
+      "blob": "e57bfead28bb2f4be707964c4f98810a9655bec2"
+    },
+    "src/Trulic.Compiler/Analysis/Binding/SubjectMemberBindings.cs": {
+      "mode": "100644",
+      "blob": "1f023ed7b05d5ff4b6f2c8be024fec083d73c397"
+    },
+    "src/Trulic.Compiler/Analysis/Binding/TypedModule.cs": {
+      "mode": "100644",
+      "blob": "270d5d5d13416926b8641064e143bd600dd86194"
+    },
+    "src/Trulic.Compiler/Analysis/Binding/TypedScope.cs": {
+      "mode": "100644",
+      "blob": "617a629bad8e37e1e474fb6225f77673a58a1d3f"
+    },
+    "src/Trulic.Compiler/Analysis/Binding/TypedTables.cs": {
+      "mode": "100644",
+      "blob": "b4b542c14f85cfb66bdd1e5d81076e87cd9c4282"
+    },
+    "src/Trulic.Compiler/Analysis/Binding/Typer.Joins.cs": {
+      "mode": "100644",
+      "blob": "6e5b09b0e482554ec58e7e9ebe2ed5306d2b3dc0"
+    },
+    "src/Trulic.Compiler/Analysis/Binding/Typer.Rows.cs": {
+      "mode": "100644",
+      "blob": "3058f18d3723534c9c385a1bad74dd812072026f"
+    },
+    "src/Trulic.Compiler/Analysis/Binding/Typer.cs": {
+      "mode": "100644",
+      "blob": "02b03dc6f9c6f0ffe84bb40f3d64eb09e406a6b9"
+    },
+    "src/Trulic.Compiler/Analysis/Binding/ValueHeadedQualifiedNames.cs": {
+      "mode": "100644",
+      "blob": "8c42b0a960353f9074648bef882570eb3782a8c6"
+    },
+    "src/Trulic.Compiler/Analysis/Binding/WholeNumberConstants.cs": {
+      "mode": "100644",
+      "blob": "b645aed942ac37612c527290d97dc1fcca93db0e"
+    },
+    "src/Trulic.Compiler/Analysis/BoundType.cs": {
+      "mode": "100644",
+      "blob": "9b7d5106ee3009e97c95c84d8a0718cef3c383b3"
+    },
+    "src/Trulic.Compiler/Analysis/BoundaryParserTypeAnalyzer.cs": {
+      "mode": "100644",
+      "blob": "215dbb1132c7a5b8ff46d3c5332af259a8651a0f"
+    },
+    "src/Trulic.Compiler/Analysis/BranchSites.cs": {
+      "mode": "100644",
+      "blob": "98a250670b2abd1988006795ff99ca61fc9d0d46"
+    },
+    "src/Trulic.Compiler/Analysis/BuiltInConstructorAnalyzer.cs": {
+      "mode": "100644",
+      "blob": "a3d1830e87811ea661848afec7f61ffc1ce8a83e"
+    },
+    "src/Trulic.Compiler/Analysis/BuiltInConstructors.cs": {
+      "mode": "100644",
+      "blob": "7c9816af3ba7d37a8bfa00701db25f7b9cf86d76"
+    },
+    "src/Trulic.Compiler/Analysis/BytesConstructorAnalyzer.cs": {
+      "mode": "100644",
+      "blob": "032ba7b23c881962da60aaf7aedfcb041b9f896a"
+    },
+    "src/Trulic.Compiler/Analysis/BytesMembers.cs": {
+      "mode": "100644",
+      "blob": "ab21bbf5c98145e60790e5c413a3791473a74d7e"
+    },
+    "src/Trulic.Compiler/Analysis/BytesReceiverAnalyzer.cs": {
+      "mode": "100644",
+      "blob": "0a4152de3cfea0d9e310a1f0816000258bf461d3"
+    },
+    "src/Trulic.Compiler/Analysis/CallArityAnalyzer.cs": {
+      "mode": "100644",
+      "blob": "56185a2ecd8ff6ab602c225e9ea33cc5b8dbc6ee"
+    },
+    "src/Trulic.Compiler/Analysis/CallCapabilityAnalyzer.cs": {
+      "mode": "100644",
+      "blob": "079457a35e59c22086d91804fef6201d25440d13"
+    },
+    "src/Trulic.Compiler/Analysis/CallGraph.cs": {
+      "mode": "100644",
+      "blob": "c39d7668a42b582719d00e6ad38897dd1e2420dc"
+    },
+    "src/Trulic.Compiler/Analysis/Capabilities.cs": {
+      "mode": "100644",
+      "blob": "8a9004c0a01b4e7464c6543b235ea1af7cc8ed63"
+    },
+    "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic": {
+      "mode": "100644",
+      "blob": "90d934c3d259976698feda72762d4369fef093fa"
+    },
+    "src/Trulic.Compiler/Analysis/CheckLabelAnalyzer.cs": {
+      "mode": "100644",
+      "blob": "a4740da64f8fb997e9d464dbd9ddc37eb2a9f0e5"
+    },
+    "src/Trulic.Compiler/Analysis/CheckOwners.cs": {
+      "mode": "100644",
+      "blob": "d98b571d0908a78832570f3962275cf7d7629d2d"
+    },
+    "src/Trulic.Compiler/Analysis/CheckedType.cs": {
+      "mode": "100644",
+      "blob": "d6b8b234e8dc7604dbfc962883c39d02b30e294c"
+    },
+    "src/Trulic.Compiler/Analysis/ComparisonOperatorAnalyzer.cs": {
+      "mode": "100644",
+      "blob": "51cc05f41428923f9d5dcab7a940b6a046107dea"
+    },
+    "src/Trulic.Compiler/Analysis/ComplexityCeilingAnalyzer.cs": {
+      "mode": "100644",
+      "blob": "31e92f340320b7abc314dce6e0c84a55bb0b8dd8"
+    },
+    "src/Trulic.Compiler/Analysis/ComplexityPolicy.trulic": {
+      "mode": "100644",
+      "blob": "ad7d84004d75482ad8067699f3ea1dc8ffca0bea"
+    },
+    "src/Trulic.Compiler/Analysis/ContractValidator.cs": {
+      "mode": "100644",
+      "blob": "cfd07187ed4a9c54bfc03e792193b40c8a3b342f"
+    },
+    "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic": {
+      "mode": "100644",
+      "blob": "619e5ce292bd4cb4020988335d5833c998c102c0"
+    },
+    "src/Trulic.Compiler/Analysis/CyclomaticComplexity.cs": {
+      "mode": "100644",
+      "blob": "26b8f5ff6c415fb7967a7ea1e9239872a2e2928d"
+    },
+    "src/Trulic.Compiler/Analysis/DivisionGuardAnalyzer.cs": {
+      "mode": "100644",
+      "blob": "687825af8cd27184790eafbfb61adc955fd31ad5"
+    },
+    "src/Trulic.Compiler/Analysis/DocOutcomeOwners.cs": {
+      "mode": "100644",
+      "blob": "60930ce7a1565819297e17701e4ff85a6203f399"
+    },
+    "src/Trulic.Compiler/Analysis/EmitNamespaceCollisionAnalyzer.cs": {
+      "mode": "100644",
+      "blob": "5d7930f3a0b668c37126487df375c9198799f8f1"
+    },
+    "src/Trulic.Compiler/Analysis/EntityIdentityAnalyzer.cs": {
+      "mode": "100644",
+      "blob": "2ff39ece42ca87f70e9e35c792e578603a771276"
+    },
+    "src/Trulic.Compiler/Analysis/ExamplesImportAnalyzer.cs": {
+      "mode": "100644",
+      "blob": "132af277fe0331c3c4b8e4c922d68d30fde1a6c8"
+    },
+    "src/Trulic.Compiler/Analysis/ExpressionPositionMatchAnalyzer.cs": {
+      "mode": "100644",
+      "blob": "04591c6d2a78eb89248dbf0882631b06516ea93b"
+    },
+    "src/Trulic.Compiler/Analysis/ExternContracts.cs": {
+      "mode": "100644",
+      "blob": "f637372f5eed621be383ed3e2762cdc41fe60ce8"
+    },
+    "src/Trulic.Compiler/Analysis/ExternModuleAnalyzer.cs": {
+      "mode": "100644",
+      "blob": "7cb4160d421bcdd1f320e08c112547c37c8b06c5"
+    },
+    "src/Trulic.Compiler/Analysis/ExternTaintAnalyzer.cs": {
+      "mode": "100644",
+      "blob": "7ca238da9085ff935f72446f280ff7c0adcf3df5"
+    },
+    "src/Trulic.Compiler/Analysis/ForallBindingRewriter.cs": {
+      "mode": "100644",
+      "blob": "d578fe22ce64cfd426255c3d093794621a3d9c85"
+    },
+    "src/Trulic.Compiler/Analysis/ForeignSpellingRewriter.cs": {
+      "mode": "100644",
+      "blob": "2ef5f6474b20f572d27ef9bd2548b319781c1bc9"
+    },
+    "src/Trulic.Compiler/Analysis/ForeignTypeSpellings.cs": {
+      "mode": "100644",
+      "blob": "485f15285f6b9ba22130b598b2ae2bafeb343644"
+    },
+    "src/Trulic.Compiler/Analysis/ForeignVariantPatternAnalyzer.cs": {
+      "mode": "100644",
+      "blob": "ab209e7d1459f9614ed2327d511af5d325f1e3cd"
+    },
+    "src/Trulic.Compiler/Analysis/FunctionObligations.cs": {
+      "mode": "100644",
+      "blob": "02f8de2c24c76ea421d0617771f8f258ea7ad28e"
+    },
+    "src/Trulic.Compiler/Analysis/GenericCheckVisibilityAnalyzer.cs": {
+      "mode": "100644",
+      "blob": "68f131cfbdb90154d1ffba8ce68ecc2af26bc3a7"
+    },
+    "src/Trulic.Compiler/Analysis/GenericTypeArgumentSpellingAnalyzer.cs": {
+      "mode": "100644",
+      "blob": "dd32c81bcd52fb2c53d7768cc5705cef70c744c6"
+    },
+    "src/Trulic.Compiler/Analysis/GuardCapabilityAnalyzer.cs": {
+      "mode": "100644",
+      "blob": "5957aacce933a13b6ff4211ac2c80b80f897e41f"
+    },
+    "src/Trulic.Compiler/Analysis/HostInstantFormats.cs": {
+      "mode": "100644",
+      "blob": "603a31c13f0d322c2419c390b6b939888238a81c"
+    },
+    "src/Trulic.Compiler/Analysis/HostMemberNameAnalyzer.cs": {
+      "mode": "100644",
+      "blob": "9e60afe28046faf729e9732f6a7a446601116850"
+    },
+    "src/Trulic.Compiler/Analysis/IfRejectPreconditionAnalyzer.cs": {
+      "mode": "100644",
+      "blob": "c5f13900ea9ff6bd0cfe0f99b743434ca32a9805"
+    },
+    "src/Trulic.Compiler/Analysis/IfRejectRewriter.cs": {
+      "mode": "100644",
+      "blob": "fef1aac8308835603188ef35e0db55925edb4934"
+    },
+    "src/Trulic.Compiler/Analysis/ImplicitRenderingAnalyzer.cs": {
+      "mode": "100644",
+      "blob": "a3d6eba5a1fecc5db5b4f426c5f9ac9cd79f7b62"
+    },
+    "src/Trulic.Compiler/Analysis/ImportGraphAnalyzer.cs": {
+      "mode": "100644",
+      "blob": "f1940b6596906392c08b4ed918f3d7e223ea535b"
+    },
+    "src/Trulic.Compiler/Analysis/InlineRejectionClash.cs": {
+      "mode": "100644",
+      "blob": "ddb260ec9b280f5ed2342de4d14d7d4746dae85f"
+    },
+    "src/Trulic.Compiler/Analysis/IntegerRangeAnalyzer.cs": {
+      "mode": "100644",
+      "blob": "5bbfae621f321294b408d0fd1f1e0905100da49a"
+    },
+    "src/Trulic.Compiler/Analysis/IntegerRangePolicy.trulic": {
+      "mode": "100644",
+      "blob": "a9a81ef6023ff64cbf7278304b9c35aaf4113d6a"
+    },
+    "src/Trulic.Compiler/Analysis/IntentInferrer.cs": {
+      "mode": "100644",
+      "blob": "cf5c9a123d9ae85ee9fba56480512ab7f463796b"
+    },
+    "src/Trulic.Compiler/Analysis/IntrinsicCallAnalyzer.cs": {
+      "mode": "100644",
+      "blob": "475c563811f6447bd21ac40ce92605a1fb1d6a0c"
+    },
+    "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic": {
+      "mode": "100644",
+      "blob": "14863eb0843cbfb437f709e69146f9b4c6289c39"
+    },
+    "src/Trulic.Compiler/Analysis/IntrinsicCallSignatures.cs": {
+      "mode": "100644",
+      "blob": "ac5e51d5bf970b08170fcad3f6f957e45c908715"
+    },
+    "src/Trulic.Compiler/Analysis/IntrinsicMemberCalls.cs": {
+      "mode": "100644",
+      "blob": "59a3a886fac53b77ebeaffdd605027b3cca7e84a"
+    },
+    "src/Trulic.Compiler/Analysis/IntrinsicOperations.cs": {
+      "mode": "100644",
+      "blob": "31e3edef171a103d8812fb136078edd8fe7b5d61"
+    },
+    "src/Trulic.Compiler/Analysis/IntrinsicReceiverAnalyzer.cs": {
+      "mode": "100644",
+      "blob": "1360aac78b3c20ff375fd61225b7df2c12fb24b5"
+    },
+    "src/Trulic.Compiler/Analysis/IntrinsicReceivers.cs": {
+      "mode": "100644",
+      "blob": "9cddc29108baec2b0206fbe76b565fbd8f16a6ed"
+    },
+    "src/Trulic.Compiler/Analysis/LandingConstantJudge.cs": {
+      "mode": "100644",
+      "blob": "428950a29bf337e4c10210349c61c88caac99b3f"
+    },
+    "src/Trulic.Compiler/Analysis/LandingSites.cs": {
+      "mode": "100644",
+      "blob": "2fa17de1148ac4846e8a2c104484dbf48183e093"
+    },
+    "src/Trulic.Compiler/Analysis/LogicHasher.Dependencies.cs": {
+      "mode": "100644",
+      "blob": "d64f9cdd8931c58efa28788f3d0076402f8b456e"
+    },
+    "src/Trulic.Compiler/Analysis/LogicHasher.cs": {
+      "mode": "100644",
+      "blob": "40698b260e64abdbc3891c0fe7b60664c445e4bf"
+    },
+    "src/Trulic.Compiler/Analysis/MapEntry.cs": {
+      "mode": "100644",
+      "blob": "6634c751c23a1cc5afb51d0179887401e4fb1dbf"
+    },
+    "src/Trulic.Compiler/Analysis/MatchArmSubsumption.cs": {
+      "mode": "100644",
+      "blob": "a5b9fdb152370e465ff1d0091b43d96eb3e9d6e7"
+    },
+    "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic": {
+      "mode": "100644",
+      "blob": "aaf2bdbe6b4ef2212b0f4e45beb65f407920285c"
+    },
+    "src/Trulic.Compiler/Analysis/MemberSpellingRewriter.cs": {
+      "mode": "100644",
+      "blob": "4d3fa7bd8f49ece4da449f2b235d28867f74420a"
+    },
+    "src/Trulic.Compiler/Analysis/MemberSpellings.cs": {
+      "mode": "100644",
+      "blob": "a7ab26fba446c94d20d341f0e824f8b4b1f9d8ca"
+    },
+    "src/Trulic.Compiler/Analysis/MemberSurfaceAnalyzer.cs": {
+      "mode": "100644",
+      "blob": "c2d326ffdad25f91fb7bc9aca73d6e68496a328e"
+    },
+    "src/Trulic.Compiler/Analysis/ModuleAnalysis.cs": {
+      "mode": "100644",
+      "blob": "474153246ad573fbe084aeb8722eebf866c1a416"
+    },
+    "src/Trulic.Compiler/Analysis/ModuleAnalysisSet.cs": {
+      "mode": "100644",
+      "blob": "42ea9fc3179111e3a76182279d4e9c15b5674800"
+    },
+    "src/Trulic.Compiler/Analysis/ModuleIdentityResolver.cs": {
+      "mode": "100644",
+      "blob": "f34c253c89cfd837f42df4fb34db849f87bb716f"
+    },
+    "src/Trulic.Compiler/Analysis/Mutation/MutationOp.cs": {
+      "mode": "100644",
+      "blob": "c6a78202084720f65500be3e869f3d9260a3ff5b"
+    },
+    "src/Trulic.Compiler/Analysis/Mutation/MutationOperatorSeam.cs": {
+      "mode": "100644",
+      "blob": "dc2bd7b2643b012096d12810cae4a168bcf61491"
+    },
+    "src/Trulic.Compiler/Analysis/Mutation/MutationRewriter.cs": {
+      "mode": "100644",
+      "blob": "e962c0f014766e1eb2bff2bae197e66e9be6156e"
+    },
+    "src/Trulic.Compiler/Analysis/Mutation/MutationVariant.cs": {
+      "mode": "100644",
+      "blob": "e0e1ff93d9267ca9a6d1e1d00f29d25841310c90"
+    },
+    "src/Trulic.Compiler/Analysis/Mutation/MutationVariantGenerator.cs": {
+      "mode": "100644",
+      "blob": "ca6f0494d9e1f93d5b3356fa30195a444e7807e2"
+    },
+    "src/Trulic.Compiler/Analysis/NumericNarrowingAnalyzer.cs": {
+      "mode": "100644",
+      "blob": "89e0438d29e7980776b9f5cd03a052f9371abcc5"
+    },
+    "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic": {
+      "mode": "100644",
+      "blob": "a7bd3fc3b0f6507dfb342c65f791fb07375ccc0e"
+    },
+    "src/Trulic.Compiler/Analysis/OptionOrdering.cs": {
+      "mode": "100644",
+      "blob": "a4084c5adb1cbe4221515449f0cb61cd3dfa025f"
+    },
+    "src/Trulic.Compiler/Analysis/OrderabilityAnalyzer.cs": {
+      "mode": "100644",
+      "blob": "d919bfdcacb8d4ab1deea083f40c5b6562d6d6fc"
+    },
+    "src/Trulic.Compiler/Analysis/ProjectionMergeRewriter.cs": {
+      "mode": "100644",
+      "blob": "cd878417514f35ba4e894abb99a8cbcf61ed8a29"
+    },
+    "src/Trulic.Compiler/Analysis/PropertyVerificationAnalyzer.cs": {
+      "mode": "100644",
+      "blob": "9c213f06f39046d83bb0509f22a574bf99e98992"
+    },
+    "src/Trulic.Compiler/Analysis/RecursionAnalyzer.cs": {
+      "mode": "100644",
+      "blob": "aa7ec692d3bd9c3749e7f06ae4f76fc6c890b2b2"
+    },
+    "src/Trulic.Compiler/Analysis/RecursiveValueLayoutAnalyzer.cs": {
+      "mode": "100644",
+      "blob": "0c0c8c3dac40fae0ccde52ab8da87c065e9aab75"
+    },
+    "src/Trulic.Compiler/Analysis/RejectionChannels.cs": {
+      "mode": "100644",
+      "blob": "12fc01bda6fd185ed3a6a6587c5b77e76d4ed2f4"
+    },
+    "src/Trulic.Compiler/Analysis/RejectionForms.cs": {
+      "mode": "100644",
+      "blob": "4b5997ea53ad2bdc6e82316e9af2fb4b5bf5b4c8"
+    },
+    "src/Trulic.Compiler/Analysis/RejectionRowAnalyzer.cs": {
+      "mode": "100644",
+      "blob": "b18f12452ff36f023042202b64f23cda17beefab"
+    },
+    "src/Trulic.Compiler/Analysis/RejectionSites.cs": {
+      "mode": "100644",
+      "blob": "77774b44f284f87934af6e047f689dd4af33fad0"
+    },
+    "src/Trulic.Compiler/Analysis/ReservedVariantNameAnalyzer.cs": {
+      "mode": "100644",
+      "blob": "33a69d1b297e520debc71b19a8041785156f5d62"
+    },
+    "src/Trulic.Compiler/Analysis/RestatedGuards.cs": {
+      "mode": "100644",
+      "blob": "5573be9cad7164ff0416147d7ef32d479168f910"
+    },
+    "src/Trulic.Compiler/Analysis/RetiredFactBindings.cs": {
+      "mode": "100644",
+      "blob": "4cc83610bdb4f606ccc9a1e8e0c87582f8244582"
+    },
+    "src/Trulic.Compiler/Analysis/Rounding.cs": {
+      "mode": "100644",
+      "blob": "0297442221ab5ef87cd7156db513559d0d2d8ad5"
+    },
+    "src/Trulic.Compiler/Analysis/ScalarArithmeticAnalyzer.cs": {
+      "mode": "100644",
+      "blob": "5d15daf8cef03809cf0567ddde4ee5c903b30ad2"
+    },
+    "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic": {
+      "mode": "100644",
+      "blob": "267d2f992481f6e1ced156d434eeec240373d297"
+    },
+    "src/Trulic.Compiler/Analysis/ScalarEqualityAnalyzer.cs": {
+      "mode": "100644",
+      "blob": "889bf92c97a066a7b4a7689a767bac39e5b40f12"
+    },
+    "src/Trulic.Compiler/Analysis/ScalarLiteralConstructors.cs": {
+      "mode": "100644",
+      "blob": "721f19a8e015a57da4e02d73320489bc74404435"
+    },
+    "src/Trulic.Compiler/Analysis/ScalarLiteralOperands.cs": {
+      "mode": "100644",
+      "blob": "7243decc51c2fc1088b56a913977d13d3ddfbba3"
+    },
+    "src/Trulic.Compiler/Analysis/ScalarLiteralSpellingAnalyzer.cs": {
+      "mode": "100644",
+      "blob": "98635b08886f8c80e1e3300c9b8f82852ff8d470"
+    },
+    "src/Trulic.Compiler/Analysis/ScalarLiteralTextRules.cs": {
+      "mode": "100644",
+      "blob": "4c58a10f3171bb113891807b8e28ef048ae513fe"
+    },
+    "src/Trulic.Compiler/Analysis/ScalarMemberPatterns.cs": {
+      "mode": "100644",
+      "blob": "92189b5c89103016784e6d58ed2720946ce0f047"
+    },
+    "src/Trulic.Compiler/Analysis/SemanticAnalyzer.cs": {
+      "mode": "100644",
+      "blob": "a897c93b7b690ad10d53e1ba824922a3a9ffc1a7"
+    },
+    "src/Trulic.Compiler/Analysis/StringOrdering.cs": {
+      "mode": "100644",
+      "blob": "d9cd5e8f99bced1fced96f72269a5c0f9ee58b17"
+    },
+    "src/Trulic.Compiler/Analysis/SubjectApplicationLowerer.cs": {
+      "mode": "100644",
+      "blob": "c27f133900cd2b66ea3aca0574e34cff2d2244c0"
+    },
+    "src/Trulic.Compiler/Analysis/SubjectKeywordAnalyzer.cs": {
+      "mode": "100644",
+      "blob": "fb5e859f2e01244bd57a2b805a98361ec4137fed"
+    },
+    "src/Trulic.Compiler/Analysis/SymbolTable.cs": {
+      "mode": "100644",
+      "blob": "cabc7482bf6fc5d20d34addfe29307be8a175d0b"
+    },
+    "src/Trulic.Compiler/Analysis/TaintAnalyzer.cs": {
+      "mode": "100644",
+      "blob": "7005ce47e0d0a8398d3ca9967643112ed7572996"
+    },
+    "src/Trulic.Compiler/Analysis/TemporalArithmeticAnalyzer.cs": {
+      "mode": "100644",
+      "blob": "bc64a844f59e0cbbdbfeb3d1fd17a13e510d2689"
+    },
+    "src/Trulic.Compiler/Analysis/TemporalMemberAnalyzer.cs": {
+      "mode": "100644",
+      "blob": "a3f71f703e54b4184174aaf9cdbdc83b3a039266"
+    },
+    "src/Trulic.Compiler/Analysis/TemporalMembers.cs": {
+      "mode": "100644",
+      "blob": "f942bf7078444ac2eff71404e708d4a725f89b5a"
+    },
+    "src/Trulic.Compiler/Analysis/TemporalRejection.cs": {
+      "mode": "100644",
+      "blob": "c6fc1a301acb2401358bbcbd6f2aaa2e550d5149"
+    },
+    "src/Trulic.Compiler/Analysis/TemporalRejectionSites.cs": {
+      "mode": "100644",
+      "blob": "6e3e63956b6ef32879848a75aac314b8834fa33b"
+    },
+    "src/Trulic.Compiler/Analysis/TemporalScaling.cs": {
+      "mode": "100644",
+      "blob": "1c7ef67128df09bf9f6b7eda6aeec304ccb2ad6d"
+    },
+    "src/Trulic.Compiler/Analysis/TraitConformance.cs": {
+      "mode": "100644",
+      "blob": "34aeec9bfd4805ea19e1b4b023ed24f98cdaf11b"
+    },
+    "src/Trulic.Compiler/Analysis/TraitEqualityAnalyzer.cs": {
+      "mode": "100644",
+      "blob": "d6dad943b7d0b3dc26157ed7478d4808348db4e0"
+    },
+    "src/Trulic.Compiler/Analysis/TransitionAnalyzer.cs": {
+      "mode": "100644",
+      "blob": "4641a987cd1b3297e7e06d8e94882818d2c331a7"
+    },
+    "src/Trulic.Compiler/Analysis/TransitionChains.cs": {
+      "mode": "100644",
+      "blob": "6a5aa1ba90b324ad2862f667a86464fb1301ed88"
+    },
+    "src/Trulic.Compiler/Analysis/TransitionClaims.cs": {
+      "mode": "100644",
+      "blob": "d66aa8dc95c74e75d7e37147ecef0be7efdc4e82"
+    },
+    "src/Trulic.Compiler/Analysis/TransitionDecoration.cs": {
+      "mode": "100644",
+      "blob": "1c2101e9019707a194e94a3716a20639507fdeb2"
+    },
+    "src/Trulic.Compiler/Analysis/TransitionFacts.cs": {
+      "mode": "100644",
+      "blob": "3208172c70e3a0f7cc6d0ba01743c52cb8ec8685"
+    },
+    "src/Trulic.Compiler/Analysis/TransitionGraph.cs": {
+      "mode": "100644",
+      "blob": "cab02600f06b278e2ac44c69fa9e720d9395a8fe"
+    },
+    "src/Trulic.Compiler/Analysis/TransitionGraphAnalyzer.cs": {
+      "mode": "100644",
+      "blob": "f2c3d805d02fe1d0e622f9e704b60f9bd23bc25b"
+    },
+    "src/Trulic.Compiler/Analysis/TransitionOwners.cs": {
+      "mode": "100644",
+      "blob": "fc6852cd03d1f7a8e46363ac782cf1f7ebffb17a"
+    },
+    "src/Trulic.Compiler/Analysis/TransitionOwnership.cs": {
+      "mode": "100644",
+      "blob": "3eac43397ef8cb521befa9e4e9571fb54db0b029"
+    },
+    "src/Trulic.Compiler/Analysis/TransitionPatterns.cs": {
+      "mode": "100644",
+      "blob": "011e95e40bd6bd6095c03e9c2050662adb53f92e"
+    },
+    "src/Trulic.Compiler/Analysis/TransitionRejections.cs": {
+      "mode": "100644",
+      "blob": "148d7398faba51093e6ce4fce9c8a0f4b79d3280"
+    },
+    "src/Trulic.Compiler/Analysis/TransitionTargets.cs": {
+      "mode": "100644",
+      "blob": "f0193810e1f9358681f3aa3bf05f53fe6b39c23a"
+    },
+    "src/Trulic.Compiler/Analysis/TypeChecker.BareVariantValues.cs": {
+      "mode": "100644",
+      "blob": "71cfc1c8c56112cdd1e05fe62d2525215cb47f2b"
+    },
+    "src/Trulic.Compiler/Analysis/TypeChecker.ConditionalEffects.cs": {
+      "mode": "100644",
+      "blob": "79d876d3196bb82d451b0a1ba4fa9e24ec4debc0"
+    },
+    "src/Trulic.Compiler/Analysis/TypeChecker.ForeignVariantValues.cs": {
+      "mode": "100644",
+      "blob": "ec56d42da4dc556b2ec6d6f55b253814f3512c78"
+    },
+    "src/Trulic.Compiler/Analysis/TypeChecker.cs": {
+      "mode": "100644",
+      "blob": "ac55fc45c6b5928e555d4fc529fbe34e6cc43c44"
+    },
+    "src/Trulic.Compiler/Analysis/TypeProse.cs": {
+      "mode": "100644",
+      "blob": "27b6ce39c5a608e1003cb57c656fc88ac4e9e0c4"
+    },
+    "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic": {
+      "mode": "100644",
+      "blob": "be0154e7612d0de7f95a313017addb07d36c1dd4"
+    },
+    "src/Trulic.Compiler/Analysis/TypeUnionAnalyzer.cs": {
+      "mode": "100644",
+      "blob": "66734c1a273b3d26cb469019fb1dbfc2cd921afa"
+    },
+    "src/Trulic.Compiler/Analysis/UfcsRewriter.cs": {
+      "mode": "100644",
+      "blob": "f5c42c158432674957823bccbeb24cbfdc385e28"
+    },
+    "src/Trulic.Compiler/Analysis/UndefinedReferenceAnalyzer.cs": {
+      "mode": "100644",
+      "blob": "8da3c378db36901d44d1da9e5c10decd3665edf3"
+    },
+    "src/Trulic.Compiler/Analysis/UnionCases.cs": {
+      "mode": "100644",
+      "blob": "9a227c273ad47d9377263be1b672e90c0882fefd"
+    },
+    "src/Trulic.Compiler/Analysis/ValueNameCase.cs": {
+      "mode": "100644",
+      "blob": "3ea3adb800246b7981f1e1e71b62bfd0ceb3f11f"
+    },
+    "src/Trulic.Compiler/Analysis/ValueNameCaseAnalyzer.cs": {
+      "mode": "100644",
+      "blob": "ec77de033fbaa94e691e50bf58a1967f64f00ec8"
+    },
+    "src/Trulic.Compiler/Analysis/ValueNameCaseRewriter.cs": {
+      "mode": "100644",
+      "blob": "392c3fa444f3630720d4c9f829bf24d24f209a12"
+    },
+    "src/Trulic.Compiler/Analysis/VariantConstructionAnalyzer.cs": {
+      "mode": "100644",
+      "blob": "8857640559992ca0a5aef002039082241d1ab998"
+    },
+    "src/Trulic.Compiler/Analysis/VariantDomains.cs": {
+      "mode": "100644",
+      "blob": "918700315a050dde1bf8b04e42158976c17dfccd"
+    },
+    "src/Trulic.Compiler/Analysis/VerifyExpectationAnalyzer.cs": {
+      "mode": "100644",
+      "blob": "530fdc8c158a143f9edc1e5ded47016f98dc824c"
+    },
+    "src/Trulic.Compiler/Analysis/VerifyGrammarRewriter.cs": {
+      "mode": "100644",
+      "blob": "ad501444d6c34e24ec207d43c4e71b6c332454c3"
+    },
+    "src/Trulic.Compiler/Analysis/VerifyLabelAnalyzer.cs": {
+      "mode": "100644",
+      "blob": "c8b023a06e937100f5f0d805503c9fa1544ebf60"
+    },
+    "src/Trulic.Compiler/Analysis/VerifyRowLabelAnalyzer.cs": {
+      "mode": "100644",
+      "blob": "f0fa9a572adf1052599015734ea7b6539caf41f1"
+    },
+    "src/Trulic.Compiler/Analysis/VerifyRowLabelFixPlan.cs": {
+      "mode": "100644",
+      "blob": "9701206b75c24dea9715d9f206f70c37393de7ee"
+    },
+    "src/Trulic.Compiler/Analysis/VerifyRowLabelRewriter.cs": {
+      "mode": "100644",
+      "blob": "d3a6fb3aeb70d615746e84607abcbfd97d600cd6"
+    },
+    "src/Trulic.Compiler/Analysis/VisibilityAnalyzer.cs": {
+      "mode": "100644",
+      "blob": "065844320dbef562653e1e46f382f95ace08a4a6"
+    },
+    "src/Trulic.Compiler/Analysis/VisibilityPolicy.trulic": {
+      "mode": "100644",
+      "blob": "74fa8909cc258923bc3fedeb021d4612636236f6"
+    },
+    "src/Trulic.Compiler/Ast/AstNode.cs": {
+      "mode": "100644",
+      "blob": "3d818fad516f46b50b9fd238853e7ff599789111"
+    },
+    "src/Trulic.Compiler/Ast/BlockReturnSemantics.cs": {
+      "mode": "100644",
+      "blob": "6adaa1e995f68dd88ef9ff299b45e70272e6ce1e"
+    },
+    "src/Trulic.Compiler/Ast/ComparisonPatterns.cs": {
+      "mode": "100644",
+      "blob": "4c49249965a832f020e7b1f7ec78e756f6948928"
+    },
+    "src/Trulic.Compiler/Ast/Declarations.cs": {
+      "mode": "100644",
+      "blob": "25dba81202d323732cfb921f8af33ff4184c2b6e"
+    },
+    "src/Trulic.Compiler/Ast/Expressions.cs": {
+      "mode": "100644",
+      "blob": "d490dcade3fa6532315225e7d13ed732b60c0faa"
+    },
+    "src/Trulic.Compiler/Ast/FunctionKind.cs": {
+      "mode": "100644",
+      "blob": "d1b2d63386aca57a1081ddaf0536abf94839838c"
+    },
+    "src/Trulic.Compiler/Ast/Statements.cs": {
+      "mode": "100644",
+      "blob": "a7d0c7edea271ce996c716e78e4d1dd695eaf023"
+    },
+    "src/Trulic.Compiler/Ast/Types.cs": {
+      "mode": "100644",
+      "blob": "e893743f84c1a4ba6f8d752101b94a8cda150ea9"
+    },
+    "src/Trulic.Compiler/Ast/Visibility.cs": {
+      "mode": "100644",
+      "blob": "ce3128892efb9f89f8826b4f14f67b9d1fd4bf99"
+    },
+    "src/Trulic.Compiler/CodeGen/BranchTable.cs": {
+      "mode": "100644",
+      "blob": "0be0de559e343114d782e9de392386e071f36e36"
+    },
+    "src/Trulic.Compiler/CodeGen/CSharpEmitter.cs": {
+      "mode": "100644",
+      "blob": "45d9c0346c1a98c207a0e3938776a40ecaaf2f5f"
+    },
+    "src/Trulic.Compiler/CodeGen/CheckAnchor.cs": {
+      "mode": "100644",
+      "blob": "ab32c1759b8495a7d20ce618000df18096817782"
+    },
+    "src/Trulic.Compiler/CodeGen/CheckFailureDescriptor.cs": {
+      "mode": "100644",
+      "blob": "1b9b124ab38bc0f5502cbefb4b08e783f5ce0e43"
+    },
+    "src/Trulic.Compiler/CodeGen/CheckOwnerEmitter.cs": {
+      "mode": "100644",
+      "blob": "6cb6861e0be10475c95a55bc9ff87c5df5792f28"
+    },
+    "src/Trulic.Compiler/CodeGen/CodeGenPipeline.cs": {
+      "mode": "100644",
+      "blob": "96414f3b776f1147cdb6d203157ce9938776947c"
+    },
+    "src/Trulic.Compiler/CodeGen/CommonEmitter.cs": {
+      "mode": "100644",
+      "blob": "97b708ad31066e06699f8aba4770c5112f5c0241"
+    },
+    "src/Trulic.Compiler/CodeGen/CrossModuleGraph.cs": {
+      "mode": "100644",
+      "blob": "ed78d44f21e209012e4b2126b265ae7612b22d2a"
+    },
+    "src/Trulic.Compiler/CodeGen/DocCallerCredit.cs": {
+      "mode": "100644",
+      "blob": "d04a92da869cb2151e20ec64cbb34aeca9a47175"
+    },
+    "src/Trulic.Compiler/CodeGen/DocCommentNormalizer.cs": {
+      "mode": "100644",
+      "blob": "d659c93351b8ab715d422b7639dc1f7b5794b497"
+    },
+    "src/Trulic.Compiler/CodeGen/DocEvidence.cs": {
+      "mode": "100644",
+      "blob": "7aad565b355ea2ebbc92c971a7f252c64524ec8b"
+    },
+    "src/Trulic.Compiler/CodeGen/DocInferredTypes.cs": {
+      "mode": "100644",
+      "blob": "c0d64926428b061f158a6d900622b4d8f6465dd7"
+    },
+    "src/Trulic.Compiler/CodeGen/DocMutationEvidence.cs": {
+      "mode": "100644",
+      "blob": "68f5cff17c473aed04b12557f1abc35873dc4078"
+    },
+    "src/Trulic.Compiler/CodeGen/DocOwnerFigures.cs": {
+      "mode": "100644",
+      "blob": "2852d4e607808307710ae18e3220967d8eb0b607"
+    },
+    "src/Trulic.Compiler/CodeGen/DocRedaction.cs": {
+      "mode": "100644",
+      "blob": "63cc40ea182d9b7b50cb9ca00b75aac6bab50399"
+    },
+    "src/Trulic.Compiler/CodeGen/DocTaggedFields.cs": {
+      "mode": "100644",
+      "blob": "cd61860a17f5571d2ebed7f13408c3b72f293bca"
+    },
+    "src/Trulic.Compiler/CodeGen/DocVerificationStatus.cs": {
+      "mode": "100644",
+      "blob": "a9c333d99d3010f557b6316374283d4edf3dde94"
+    },
+    "src/Trulic.Compiler/CodeGen/DocumentationHtmlEmitter.cs": {
+      "mode": "100644",
+      "blob": "9ce7141daf73097d07d671e514a2103e354ed69b"
+    },
+    "src/Trulic.Compiler/CodeGen/DocumentationJsonEmitter.cs": {
+      "mode": "100644",
+      "blob": "3b3f1ed467f36a6363b6ea6955e80868b53b6f09"
+    },
+    "src/Trulic.Compiler/CodeGen/DocumentationMarkdownEmitter.cs": {
+      "mode": "100644",
+      "blob": "976ff2c0ee4c4ce9c24169d1344d0196e787452a"
+    },
+    "src/Trulic.Compiler/CodeGen/EmitContext.cs": {
+      "mode": "100644",
+      "blob": "2e3399211eb60dd4f782519e0c9ea309eb44a8d7"
+    },
+    "src/Trulic.Compiler/CodeGen/EmitNamespaceResolver.cs": {
+      "mode": "100644",
+      "blob": "c9c737e2aa05f1b3cd985cf311913f5916dfe611"
+    },
+    "src/Trulic.Compiler/CodeGen/EmittedFrameworkTypeNames.cs": {
+      "mode": "100644",
+      "blob": "b8e0b733540ec3f2e94357b09a8fdb131421ceab"
+    },
+    "src/Trulic.Compiler/CodeGen/EmittedTypeNames.cs": {
+      "mode": "100644",
+      "blob": "031dca17ac512fbf2bd761729fb9c280bb917653"
+    },
+    "src/Trulic.Compiler/CodeGen/EntityEmitter.cs": {
+      "mode": "100644",
+      "blob": "4a5a84c9bdcd5a2ea076d3e51682ae70304eb370"
+    },
+    "src/Trulic.Compiler/CodeGen/EnumEmitter.cs": {
+      "mode": "100644",
+      "blob": "1e56b29864879d771fcd74b9aa1b4127c99eb7a1"
+    },
+    "src/Trulic.Compiler/CodeGen/ExpressionEmitter.EffectHoisting.cs": {
+      "mode": "100644",
+      "blob": "865b9673dfd58ee7c817a47d12404b58ae137dfa"
+    },
+    "src/Trulic.Compiler/CodeGen/ExpressionEmitter.EntryChecks.cs": {
+      "mode": "100644",
+      "blob": "56b814d57a6aa63002f89bb3b4298597e79d6507"
+    },
+    "src/Trulic.Compiler/CodeGen/ExpressionEmitter.Landing.cs": {
+      "mode": "100644",
+      "blob": "77ce169e9a1b0dc4bbc621dc4954cdc9e5359758"
+    },
+    "src/Trulic.Compiler/CodeGen/ExpressionEmitter.cs": {
+      "mode": "100644",
+      "blob": "16d8cd3a1bf3a041e317d2246be12163e8285fef"
+    },
+    "src/Trulic.Compiler/CodeGen/FacadeEmitter.cs": {
+      "mode": "100644",
+      "blob": "7877a82d7f5f570c8ab360d97c9eb7cd1ff20dc2"
+    },
+    "src/Trulic.Compiler/CodeGen/FunctionEmitter.cs": {
+      "mode": "100644",
+      "blob": "4d4e50a39f5c4cfec42159b1a40bbb66d09e97c2"
+    },
+    "src/Trulic.Compiler/CodeGen/GenericParameterEmission.cs": {
+      "mode": "100644",
+      "blob": "e6fcf90476c0ecc5e042346aa05d09cc69a0855d"
+    },
+    "src/Trulic.Compiler/CodeGen/GovernanceViews.cs": {
+      "mode": "100644",
+      "blob": "9658c819594959d07ca7df4837ca62287d1fdac5"
+    },
+    "src/Trulic.Compiler/CodeGen/ManifestEmitter.cs": {
+      "mode": "100644",
+      "blob": "64541115b001813f42ece634b57e6085b11e74ce"
+    },
+    "src/Trulic.Compiler/CodeGen/MarkdownHtml.cs": {
+      "mode": "100644",
+      "blob": "b24e37be292debe70924023729a199fb00c23f45"
+    },
+    "src/Trulic.Compiler/CodeGen/MermaidEmitter.cs": {
+      "mode": "100644",
+      "blob": "be159726587117cfb7cc071b74562ae1ecdad5ea"
+    },
+    "src/Trulic.Compiler/CodeGen/ParserEmitter.cs": {
+      "mode": "100644",
+      "blob": "da424944d3d38fb760cbb7fd782e1e21f1c97c3b"
+    },
+    "src/Trulic.Compiler/CodeGen/RecordGuardEmitter.cs": {
+      "mode": "100644",
+      "blob": "5222a96439f0074a2b809ee3822a87181f17abd6"
+    },
+    "src/Trulic.Compiler/CodeGen/RejectionUnionEmitter.cs": {
+      "mode": "100644",
+      "blob": "83b7b37205904f987b70c722f0eacab566895ae5"
+    },
+    "src/Trulic.Compiler/CodeGen/ShapeEmitter.cs": {
+      "mode": "100644",
+      "blob": "8e37c506e1cba47a0910e20426fa3d1d092356f8"
+    },
+    "src/Trulic.Compiler/CodeGen/SiblingCallQualifier.cs": {
+      "mode": "100644",
+      "blob": "ae207a6cc01530ec3d7dd20418088c273ebd6b1f"
+    },
+    "src/Trulic.Compiler/CodeGen/TagEmitter.cs": {
+      "mode": "100644",
+      "blob": "5e0707920ef6ab884c0a8756b35809f725d74c1f"
+    },
+    "src/Trulic.Compiler/CodeGen/TraitEmitter.cs": {
+      "mode": "100644",
+      "blob": "31acb48b945f2f0711302a5efecb018649258012"
+    },
+    "src/Trulic.Compiler/CodeGen/TransitionCoverage.cs": {
+      "mode": "100644",
+      "blob": "5bb300fb42ef6718726c1a20004bb6f82d2bf72b"
+    },
+    "src/Trulic.Compiler/CodeGen/TransitionEmitter.cs": {
+      "mode": "100644",
+      "blob": "0a97c8311e5ce9b37931d5244b3dd584b7acded3"
+    },
+    "src/Trulic.Compiler/CodeGen/TrulicExpressionFormatter.cs": {
+      "mode": "100644",
+      "blob": "a8bae6679efb30b02fff247284715c0999c5b1ea"
+    },
+    "src/Trulic.Compiler/CodeGen/TrustReport.cs": {
+      "mode": "100644",
+      "blob": "3232839d05508639d9201ba336a356d2690342d4"
+    },
+    "src/Trulic.Compiler/CodeGen/TypeEmitter.cs": {
+      "mode": "100644",
+      "blob": "881cfbdb258741b7e3e91a76d6dd2bcb5c63de18"
+    },
+    "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic": {
+      "mode": "100644",
+      "blob": "5ed2d10f5f8e60f3aec1320bca795bf9fe9eb99a"
+    },
+    "src/Trulic.Compiler/CodeGen/UnionEmitter.cs": {
+      "mode": "100644",
+      "blob": "254cd796f1b73f2b93e7070e9b80fa943e0aa437"
+    },
+    "src/Trulic.Compiler/CodeGen/VerifyEntryNaming.cs": {
+      "mode": "100644",
+      "blob": "90cd146a8ab1e0b80fc64cb8f0b05440cec0012a"
+    },
+    "src/Trulic.Compiler/CodeGen/VerifyExpectationFormatter.cs": {
+      "mode": "100644",
+      "blob": "38220cba8e7f8c130673fd463afec6fc4dacc134"
+    },
+    "src/Trulic.Compiler/CodeGen/WireFormWriter.cs": {
+      "mode": "100644",
+      "blob": "cff850ae3f93e7d7d3902eabb41cdb82e673f67b"
+    },
+    "src/Trulic.Compiler/CodeGen/XmlDocMarkdown.cs": {
+      "mode": "100644",
+      "blob": "8ed320ad9f6ebc04f6041e71a5f478573e600ed7"
+    },
+    "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic": {
+      "mode": "100644",
+      "blob": "76d01aa279d33ffb50dbf515369484ac0ca1d334"
+    },
+    "src/Trulic.Compiler/Config/SourceGlob.cs": {
+      "mode": "100644",
+      "blob": "64c087207601ff559af713003d6bf0f3864d321a"
+    },
+    "src/Trulic.Compiler/Config/TrackerLinkSubstitution.cs": {
+      "mode": "100644",
+      "blob": "157c7920a93782c8e53df396c750a98d56e0954a"
+    },
+    "src/Trulic.Compiler/Config/TrulicProjectConfig.cs": {
+      "mode": "100644",
+      "blob": "c56d73f8d767b70333058ac010456054c2228ad6"
+    },
+    "src/Trulic.Compiler/Config/TrulicProjectConfigLoader.cs": {
+      "mode": "100644",
+      "blob": "12b030d39e4fab44da22d9d3698b2de07eee606c"
+    },
+    "src/Trulic.Compiler/Config/TrulicRoot.cs": {
+      "mode": "100644",
+      "blob": "d06929410540cc31d57ba8d48d8f0e2cd2e5bbda"
+    },
+    "src/Trulic.Compiler/Config/TrulicSources.cs": {
+      "mode": "100644",
+      "blob": "7b313f7d22c92401c65d4ca3fae402cea2c4e972"
+    },
+    "src/Trulic.Compiler/Diagnostics/Diagnostic.cs": {
+      "mode": "100644",
+      "blob": "ca6f6d03246a24e55411345783c3454a9a2272b6"
+    },
+    "src/Trulic.Compiler/Diagnostics/DiagnosticCodes.cs": {
+      "mode": "100644",
+      "blob": "1d022af738a6886911700f735fce1170ab231578"
+    },
+    "src/Trulic.Compiler/Diagnostics/DiagnosticRenderer.cs": {
+      "mode": "100644",
+      "blob": "d5cb1b5fd671ed105f48fb6a0c5dbf0f4d1652e4"
+    },
+    "src/Trulic.Compiler/Formatting/Doc.cs": {
+      "mode": "100644",
+      "blob": "4c4b28adb386fcafa128a6c01cc0c804f6ed16ed"
+    },
+    "src/Trulic.Compiler/Formatting/DocBuilder.Declarations.cs": {
+      "mode": "100644",
+      "blob": "b86463d1f4676f3c27444beb2ceb4a21a26a37fd"
+    },
+    "src/Trulic.Compiler/Formatting/DocBuilder.Expressions.cs": {
+      "mode": "100644",
+      "blob": "343663912e0b7d858e28a66a9e4c12c1480bdfac"
+    },
+    "src/Trulic.Compiler/Formatting/DocBuilder.Functions.cs": {
+      "mode": "100644",
+      "blob": "b1784e756f9c9642e5a07a82078644921e643291"
+    },
+    "src/Trulic.Compiler/Formatting/DocBuilder.cs": {
+      "mode": "100644",
+      "blob": "574882fbec114b55879b5a74908958213b6661cd"
+    },
+    "src/Trulic.Compiler/Formatting/DocPrinter.cs": {
+      "mode": "100644",
+      "blob": "ef6722186abd3d894f3abd52984ba9c8c522bd89"
+    },
+    "src/Trulic.Compiler/Formatting/Formatter.cs": {
+      "mode": "100644",
+      "blob": "00d0499a17687848b0eeb27363f5c579bcf454af"
+    },
+    "src/Trulic.Compiler/Formatting/FormattingOptions.cs": {
+      "mode": "100644",
+      "blob": "1d12886126cfc702cf73f914c3349cbbb5196707"
+    },
+    "src/Trulic.Compiler/Formatting/IndentStyle.cs": {
+      "mode": "100644",
+      "blob": "7a34d53bf5d17f078a31c8353f874a3e10b4d81f"
+    },
+    "src/Trulic.Compiler/Formatting/TriviaCursor.cs": {
+      "mode": "100644",
+      "blob": "915a62f5b8ce5af82bc68f1442a950778b1a2db2"
+    },
+    "src/Trulic.Compiler/Generated/ArgumentContract.g.cs": {
+      "mode": "100644",
+      "blob": "dcf6b5d0ca8061c801fe7a520976302f4311624b"
+    },
+    "src/Trulic.Compiler/Generated/ArgumentLookup.g.cs": {
+      "mode": "100644",
+      "blob": "5eb0a49e8d99d09ef1e0c1face4a3354afe29e25"
+    },
+    "src/Trulic.Compiler/Generated/ArithmeticResult.g.cs": {
+      "mode": "100644",
+      "blob": "03beb605c3bb93f58b1dbd599d31cc122291fa6a"
+    },
+    "src/Trulic.Compiler/Generated/CallbackContract.g.cs": {
+      "mode": "100644",
+      "blob": "7493700217577161830266622e5b310f801ebdd3"
+    },
+    "src/Trulic.Compiler/Generated/CapabilityPolicyFunctions.g.cs": {
+      "mode": "100644",
+      "blob": "948150e8c95f51f8ae7b351820ef414f32e2e442"
+    },
+    "src/Trulic.Compiler/Generated/CaseFit.g.cs": {
+      "mode": "100644",
+      "blob": "4d6bf9f6f8e32c1901e716fdc29e3324044c35a7"
+    },
+    "src/Trulic.Compiler/Generated/CollectionOperationContract.g.cs": {
+      "mode": "100644",
+      "blob": "0b6cef1da2bfd45f6f518b8624af8fda57765d69"
+    },
+    "src/Trulic.Compiler/Generated/CollectionOperationLookup.g.cs": {
+      "mode": "100644",
+      "blob": "269ab747a00df3295501ab173ad9774e5fa45d30"
+    },
+    "src/Trulic.Compiler/Generated/CollectionReceiverContract.g.cs": {
+      "mode": "100644",
+      "blob": "d8be756fbd30efb29f3bdb678eb10a4fb89e94bd"
+    },
+    "src/Trulic.Compiler/Generated/CollectionResultContract.g.cs": {
+      "mode": "100644",
+      "blob": "e2fb1a5d03dff4301f11fd1630da042462e8232e"
+    },
+    "src/Trulic.Compiler/Generated/ComplexityPolicyFunctions.g.cs": {
+      "mode": "100644",
+      "blob": "10c1a48840396f976c8e3bfa166be5d0dab5554b"
+    },
+    "src/Trulic.Compiler/Generated/ConfigSeverity.g.cs": {
+      "mode": "100644",
+      "blob": "592837f675d285560ea6732b12140d59caf447a6"
+    },
+    "src/Trulic.Compiler/Generated/ConfigSeverityPolicyFunctions.g.cs": {
+      "mode": "100644",
+      "blob": "eaa0c1e1d0c6219db0dce3a4cad270c7b232d7ec"
+    },
+    "src/Trulic.Compiler/Generated/ConversionLatticePolicyFunctions.g.cs": {
+      "mode": "100644",
+      "blob": "d3032e3ab343037a070ed4de20338bc61ef7101c"
+    },
+    "src/Trulic.Compiler/Generated/DeclarationVisibility.g.cs": {
+      "mode": "100644",
+      "blob": "75f29db2e4214b0c89514acba181e82283aaadc8"
+    },
+    "src/Trulic.Compiler/Generated/HappyPathObligation.g.cs": {
+      "mode": "100644",
+      "blob": "26a45b17ce44bf3b03cdbdce416c92f9e4b1285f"
+    },
+    "src/Trulic.Compiler/Generated/IntegerRangePolicyFunctions.g.cs": {
+      "mode": "100644",
+      "blob": "f0afaa02c2666ae9db35ec7ef899359486db5a95"
+    },
+    "src/Trulic.Compiler/Generated/IntrinsicCallPolicyFunctions.g.cs": {
+      "mode": "100644",
+      "blob": "f00c4f8089d8893f10a902de91603bd8219ff483"
+    },
+    "src/Trulic.Compiler/Generated/IntrinsicSignature.g.cs": {
+      "mode": "100644",
+      "blob": "054c5804190186d7e3bbc3791f453f776d406474"
+    },
+    "src/Trulic.Compiler/Generated/JoinOutcome.g.cs": {
+      "mode": "100644",
+      "blob": "c22febc454dd45e1021d89303b85ef3a6c74227e"
+    },
+    "src/Trulic.Compiler/Generated/LiteralPatternFit.g.cs": {
+      "mode": "100644",
+      "blob": "969586508709bb72724f830d237c7d69ad4b219c"
+    },
+    "src/Trulic.Compiler/Generated/LiteralRemedy.g.cs": {
+      "mode": "100644",
+      "blob": "d8884df2aeb7c22283e6d9c161417eaa556fd0f7"
+    },
+    "src/Trulic.Compiler/Generated/MatchPatternPolicyFunctions.g.cs": {
+      "mode": "100644",
+      "blob": "aaad34eab939bc1bf3834a267d87f03de931ee81"
+    },
+    "src/Trulic.Compiler/Generated/MutationContract.g.cs": {
+      "mode": "100644",
+      "blob": "5ae142a4ef08f68a64c2fbbbc7f0206b63c20093"
+    },
+    "src/Trulic.Compiler/Generated/NumericKind.g.cs": {
+      "mode": "100644",
+      "blob": "9cda3448f4dc8dbba7024f0000c5c36a1669b167"
+    },
+    "src/Trulic.Compiler/Generated/NumericWidth.g.cs": {
+      "mode": "100644",
+      "blob": "8006b1d64f9fa579b76965e6df58dbd427604b89"
+    },
+    "src/Trulic.Compiler/Generated/ObligationPolicyFunctions.g.cs": {
+      "mode": "100644",
+      "blob": "9fb55c3c1c0c26ad7a03ed494b75c576b9a24805"
+    },
+    "src/Trulic.Compiler/Generated/OverrideEffect.g.cs": {
+      "mode": "100644",
+      "blob": "c54b58cf6566af4fc8b3252075e251d5367625be"
+    },
+    "src/Trulic.Compiler/Generated/RangeJudgment.g.cs": {
+      "mode": "100644",
+      "blob": "ee0cb5185bd128cbc0ef1d112187ce2c2046579c"
+    },
+    "src/Trulic.Compiler/Generated/ReceiverContract.g.cs": {
+      "mode": "100644",
+      "blob": "510e5b28ea6f1a8f18c0bb8136228f32c1ed3795"
+    },
+    "src/Trulic.Compiler/Generated/Relation.g.cs": {
+      "mode": "100644",
+      "blob": "f4dd1f83aa00e5e0de3ad7a46a96eb5494c5cc1e"
+    },
+    "src/Trulic.Compiler/Generated/RenderedSeverity.g.cs": {
+      "mode": "100644",
+      "blob": "0845f533b9b345bcefb87c17889983be4fd8b2a9"
+    },
+    "src/Trulic.Compiler/Generated/ResultContract.g.cs": {
+      "mode": "100644",
+      "blob": "ea8bf107c18cf0a474e70f1a8ad0032ae8d54a8b"
+    },
+    "src/Trulic.Compiler/Generated/ResultLookup.g.cs": {
+      "mode": "100644",
+      "blob": "1650d9004d8a0133010af3df3e5f9361ca774023"
+    },
+    "src/Trulic.Compiler/Generated/ScalarArithmeticPolicyFunctions.g.cs": {
+      "mode": "100644",
+      "blob": "7bfe5255ee7722bb1ccb2e540ca71279d9ed3c96"
+    },
+    "src/Trulic.Compiler/Generated/ScalarClass.g.cs": {
+      "mode": "100644",
+      "blob": "50fdff7574a56b6d33796b4db7fdb6330e561a23"
+    },
+    "src/Trulic.Compiler/Generated/SeverityParse.g.cs": {
+      "mode": "100644",
+      "blob": "bb71c881b6568f26ba69eceb3d1e7483ec33bb34"
+    },
+    "src/Trulic.Compiler/Generated/SignatureLookup.g.cs": {
+      "mode": "100644",
+      "blob": "b93f8ee1b01e9ce078646dde2195c597aefc8af0"
+    },
+    "src/Trulic.Compiler/Generated/Step.g.cs": {
+      "mode": "100644",
+      "blob": "de7296b6b659d7afbea7cad5c9cfb688b06d97ff"
+    },
+    "src/Trulic.Compiler/Generated/Trulic.Compiler.Analysis.CapabilityPolicy.__TrulicVerificationManifest.g.cs": {
+      "mode": "100644",
+      "blob": "fe950fe06444ff001da9b7abd615c2f3f7abbc33"
+    },
+    "src/Trulic.Compiler/Generated/Trulic.Compiler.Analysis.ComplexityPolicy.__TrulicVerificationManifest.g.cs": {
+      "mode": "100644",
+      "blob": "fbf3367bd63f8b02d289dec26ffaab5c68af21a8"
+    },
+    "src/Trulic.Compiler/Generated/Trulic.Compiler.Analysis.ConversionLatticePolicy.__TrulicParseSupport.g.cs": {
+      "mode": "100644",
+      "blob": "a6ccfeff9f5c49e51e24a6498fffe41e14aeb986"
+    },
+    "src/Trulic.Compiler/Generated/Trulic.Compiler.Analysis.ConversionLatticePolicy.__TrulicVerificationManifest.g.cs": {
+      "mode": "100644",
+      "blob": "ca8fd1a6820749bf6d8e4de0833d24562c8d72c1"
+    },
+    "src/Trulic.Compiler/Generated/Trulic.Compiler.Analysis.IntegerRangePolicy.__TrulicParseSupport.g.cs": {
+      "mode": "100644",
+      "blob": "61690bc8433ab65c0da17ae06aaba5a5559b8094"
+    },
+    "src/Trulic.Compiler/Generated/Trulic.Compiler.Analysis.IntegerRangePolicy.__TrulicVerificationManifest.g.cs": {
+      "mode": "100644",
+      "blob": "28c9631e1e791d4587b723cf65fcad0233f14bc7"
+    },
+    "src/Trulic.Compiler/Generated/Trulic.Compiler.Analysis.IntrinsicCallPolicy.__TrulicParseSupport.g.cs": {
+      "mode": "100644",
+      "blob": "0018695311b254ae3a25dcdfb454067dbd991e39"
+    },
+    "src/Trulic.Compiler/Generated/Trulic.Compiler.Analysis.IntrinsicCallPolicy.__TrulicVerificationManifest.g.cs": {
+      "mode": "100644",
+      "blob": "61aee6953fc265b84bb955e9c0b5e2b513f5a0b7"
+    },
+    "src/Trulic.Compiler/Generated/Trulic.Compiler.Analysis.MatchPatternPolicy.__TrulicParseSupport.g.cs": {
+      "mode": "100644",
+      "blob": "3eb4ee3a613230b7de95b49e6c6d8924cad8dfee"
+    },
+    "src/Trulic.Compiler/Generated/Trulic.Compiler.Analysis.MatchPatternPolicy.__TrulicVerificationManifest.g.cs": {
+      "mode": "100644",
+      "blob": "bb6928e6e5bab61de10de170e829e445f621939e"
+    },
+    "src/Trulic.Compiler/Generated/Trulic.Compiler.Analysis.ObligationPolicy.__TrulicParseSupport.g.cs": {
+      "mode": "100644",
+      "blob": "ea675083c7190eea60537f2d4bcf2d1ee7be770b"
+    },
+    "src/Trulic.Compiler/Generated/Trulic.Compiler.Analysis.ObligationPolicy.__TrulicVerificationManifest.g.cs": {
+      "mode": "100644",
+      "blob": "7b43f6db328ceaf0d0e63fd2a0c4212eff340c9c"
+    },
+    "src/Trulic.Compiler/Generated/Trulic.Compiler.Analysis.ScalarArithmeticPolicy.__TrulicParseSupport.g.cs": {
+      "mode": "100644",
+      "blob": "1171120ab36c2da86b0fe54721c48dc936d4a976"
+    },
+    "src/Trulic.Compiler/Generated/Trulic.Compiler.Analysis.ScalarArithmeticPolicy.__TrulicVerificationManifest.g.cs": {
+      "mode": "100644",
+      "blob": "e56f1285bd3d5d08acae4071be4981f7dda8bd50"
+    },
+    "src/Trulic.Compiler/Generated/Trulic.Compiler.Analysis.TypeSpellingPolicy.__TrulicVerificationManifest.g.cs": {
+      "mode": "100644",
+      "blob": "292579f5abaf88a69e20496f52505d21325a9b75"
+    },
+    "src/Trulic.Compiler/Generated/Trulic.Compiler.Analysis.VisibilityPolicy.__TrulicParseSupport.g.cs": {
+      "mode": "100644",
+      "blob": "cf0b72eb8563adc74ccdc52f34ca514c9dfc140c"
+    },
+    "src/Trulic.Compiler/Generated/Trulic.Compiler.Analysis.VisibilityPolicy.__TrulicVerificationManifest.g.cs": {
+      "mode": "100644",
+      "blob": "b3449003dfd0d6f856df8cf48f9373c020276782"
+    },
+    "src/Trulic.Compiler/Generated/Trulic.Compiler.CodeGen.TypeMappingPolicy.__TrulicVerificationManifest.g.cs": {
+      "mode": "100644",
+      "blob": "89cb49a760b885d15756748a9e5f45d96bbe5891"
+    },
+    "src/Trulic.Compiler/Generated/Trulic.Compiler.Config.ConfigSeverityPolicy.__TrulicParseSupport.g.cs": {
+      "mode": "100644",
+      "blob": "321c7a94afd44ec2aea3a78c40b65b084302fc50"
+    },
+    "src/Trulic.Compiler/Generated/Trulic.Compiler.Config.ConfigSeverityPolicy.__TrulicVerificationManifest.g.cs": {
+      "mode": "100644",
+      "blob": "f05496176754e61ca3b036cf300a60257a2d6c0d"
+    },
+    "src/Trulic.Compiler/Generated/TypeMappingPolicyFunctions.g.cs": {
+      "mode": "100644",
+      "blob": "d8f730b59ca7cc8887f4dbf3873126bb601310e6"
+    },
+    "src/Trulic.Compiler/Generated/TypeSpellingPolicyFunctions.g.cs": {
+      "mode": "100644",
+      "blob": "e80358cc08dff72db5c08099cb81f9201ae26941"
+    },
+    "src/Trulic.Compiler/Generated/VisibilityPolicyFunctions.g.cs": {
+      "mode": "100644",
+      "blob": "e4b8a059b77f8cb02b74a42fede17707cf7bafe1"
+    },
+    "src/Trulic.Compiler/Syntax/LexResult.cs": {
+      "mode": "100644",
+      "blob": "96f55b67913c7fe2078a778321e3234dc613983b"
+    },
+    "src/Trulic.Compiler/Syntax/Lexer.cs": {
+      "mode": "100644",
+      "blob": "e7168c90e93ac41b9c94e672f42819bcc2ff811a"
+    },
+    "src/Trulic.Compiler/Syntax/ParseException.cs": {
+      "mode": "100644",
+      "blob": "4600608777e65730211963c3efa776e7075ebbed"
+    },
+    "src/Trulic.Compiler/Syntax/Parsing/Parser.Declarations.cs": {
+      "mode": "100644",
+      "blob": "6ef3bb3b4b8763989525d274a9211be29e91f554"
+    },
+    "src/Trulic.Compiler/Syntax/Parsing/Parser.Expressions.cs": {
+      "mode": "100644",
+      "blob": "b8b1aac235e7037ecbe5cf3f49eee5fcf22dc7c8"
+    },
+    "src/Trulic.Compiler/Syntax/Parsing/Parser.Statements.cs": {
+      "mode": "100644",
+      "blob": "477ac5e0fb5d2cae9ae14edd4b2fc50fb0e7e278"
+    },
+    "src/Trulic.Compiler/Syntax/Parsing/Parser.cs": {
+      "mode": "100644",
+      "blob": "a24bc7b14c28a5fa82f456fba9eacc5b64c5d6e2"
+    },
+    "src/Trulic.Compiler/Syntax/Parsing/Suggestions.cs": {
+      "mode": "100644",
+      "blob": "f7105a0f02956daa260048d2ca478688fcdf2536"
+    },
+    "src/Trulic.Compiler/Syntax/RetiredTransitionSpellings.cs": {
+      "mode": "100644",
+      "blob": "ab194b4396433b81f5037c8a4e88f2f44752fef3"
+    },
+    "src/Trulic.Compiler/Syntax/Token.cs": {
+      "mode": "100644",
+      "blob": "2717e7f7e3a2217d5a38f6942dff80c55ab8da04"
+    },
+    "src/Trulic.Compiler/Syntax/TriviaToken.cs": {
+      "mode": "100644",
+      "blob": "46edb63e4be1091035c74d04fd68cc8cda28ab60"
+    },
+    "src/Trulic.Compiler/Syntax/TrulicIdentifier.cs": {
+      "mode": "100644",
+      "blob": "0f9addb0318a81d950f0a023251fef9e2ad2ac19"
+    },
+    "src/Trulic.Compiler/Syntax/TrulicParser.cs": {
+      "mode": "100644",
+      "blob": "7d01b0d4213b70ca6919c7270d6da91bb91e5597"
+    },
+    "src/Trulic.Compiler/Trulic.Compiler.csproj": {
+      "mode": "100644",
+      "blob": "0954124a3be815b10439d2984a7e890a77682d05"
+    },
+    "src/Trulic.Lsp/CompletionItemKindMapper.cs": {
+      "mode": "100644",
+      "blob": "b23bf48058a6af07206e2416c0a849e870f2d0f0"
+    },
+    "src/Trulic.Lsp/DebouncedPerKeyScheduler.cs": {
+      "mode": "100644",
+      "blob": "e8480b3f3fe02f9886270b81ee5db1c0fc4e435c"
+    },
+    "src/Trulic.Lsp/DeclarationFinder.cs": {
+      "mode": "100644",
+      "blob": "b730af308c5d0caf0ff1155cdbf25338028bb36b"
+    },
+    "src/Trulic.Lsp/GlobalUsings.cs": {
+      "mode": "100644",
+      "blob": "934b52a63314629882f520ed42cd9e64ce0d9acb"
+    },
+    "src/Trulic.Lsp/Handlers/CompletionHandler.cs": {
+      "mode": "100644",
+      "blob": "67ffbe99feded4e2b109671a230fc85d450f17ee"
+    },
+    "src/Trulic.Lsp/Handlers/DefinitionHandler.cs": {
+      "mode": "100644",
+      "blob": "201c1386dafd6c7aebec016c580a298071b4db5e"
+    },
+    "src/Trulic.Lsp/Handlers/DiagnosticsPublisher.cs": {
+      "mode": "100644",
+      "blob": "19b1cadc1f88359a1a58232a7c418fa95aebf0c1"
+    },
+    "src/Trulic.Lsp/Handlers/DocumentSymbolHandler.cs": {
+      "mode": "100644",
+      "blob": "bfc573eee52dc254068fc3c99b2486f68eaa7e0d"
+    },
+    "src/Trulic.Lsp/Handlers/HoverHandler.cs": {
+      "mode": "100644",
+      "blob": "766865567e1918b629f8deddd82b11a48a704c95"
+    },
+    "src/Trulic.Lsp/Handlers/InferredTypeProvider.cs": {
+      "mode": "100644",
+      "blob": "2ee43ef1338b031d65d3a07ca8f8a1cf3378e47c"
+    },
+    "src/Trulic.Lsp/Handlers/ReferencesHandler.cs": {
+      "mode": "100644",
+      "blob": "96429def0b340a322aa6fe22bc28d125fe20ff21"
+    },
+    "src/Trulic.Lsp/Handlers/SemanticTokensHandler.cs": {
+      "mode": "100644",
+      "blob": "4c585ded9e3735a7212a1f5b319aa2f1e9b00180"
+    },
+    "src/Trulic.Lsp/LspPolicy.trulic": {
+      "mode": "100644",
+      "blob": "aacd10115d43b65b9148b296c55d6200364b2b57"
+    },
+    "src/Trulic.Lsp/LspPositionConverter.cs": {
+      "mode": "100644",
+      "blob": "3e7dcfa91aaa8b5afcdc36a2b0de527947e0880e"
+    },
+    "src/Trulic.Lsp/Refactoring/ExtractEngine.cs": {
+      "mode": "100644",
+      "blob": "0a0f12bb420f096af23b6f494a60fc6ef70ebb3c"
+    },
+    "src/Trulic.Lsp/Refactoring/LandingQuickFixes.cs": {
+      "mode": "100644",
+      "blob": "2f42da8ff5dffe0145ec87f502ac1340f4a06e4c"
+    },
+    "src/Trulic.Lsp/Refactoring/MoveEngine.cs": {
+      "mode": "100644",
+      "blob": "41a4a49eb66eb42c399d9bcfe008c658f3fec2e4"
+    },
+    "src/Trulic.Lsp/Refactoring/PathComparison.cs": {
+      "mode": "100644",
+      "blob": "f40cd6d1b3f3719089534ae581a70e4a52e8fa65"
+    },
+    "src/Trulic.Lsp/Refactoring/RenameEngine.cs": {
+      "mode": "100644",
+      "blob": "c82403b8862ce057689c44e5ca713683d361168c"
+    },
+    "src/Trulic.Lsp/Refactoring/RenameManifestWriter.cs": {
+      "mode": "100644",
+      "blob": "d963e497cf6bd08ca39273ab3f75c281edf663a1"
+    },
+    "src/Trulic.Lsp/Refactoring/SymbolGraph.cs": {
+      "mode": "100644",
+      "blob": "f6bc24fb8b6b609de451a34600fe5bdfde511c33"
+    },
+    "src/Trulic.Lsp/Refactoring/SymbolModel.cs": {
+      "mode": "100644",
+      "blob": "b9732768b1adc6fdeb57749171c4beeb4e319ab6"
+    },
+    "src/Trulic.Lsp/Refactoring/TrulicReferencesProtocol.cs": {
+      "mode": "100644",
+      "blob": "7aa60d097aafbf9fa1f7333f40502e7254b3f8e1"
+    },
+    "src/Trulic.Lsp/Refactoring/ValueNameFix.cs": {
+      "mode": "100644",
+      "blob": "013f3ed50a9d1a6afe2aa37c77f1c5f36f57a3a5"
+    },
+    "src/Trulic.Lsp/Refactoring/VerifyRowInsertion.cs": {
+      "mode": "100644",
+      "blob": "722c2d2635fb339f5499aea518344f381d2d2c63"
+    },
+    "src/Trulic.Lsp/SymbolFinder.cs": {
+      "mode": "100644",
+      "blob": "da1e3d3556c3f97bd65942af5c8e5661e7d617f7"
+    },
+    "src/Trulic.Lsp/Trulic.Lsp.csproj": {
+      "mode": "100644",
+      "blob": "0f1ce3481b232d67a44eee20bc824d4e72f62f8a"
+    },
+    "src/Trulic.Lsp/TrulicLanguageServer.cs": {
+      "mode": "100644",
+      "blob": "1f690c261201b392f79fb7ca3b904fcdbc79351e"
+    },
+    "src/Trulic.Lsp/TrulicWorkspace.cs": {
+      "mode": "100644",
+      "blob": "c7c17b6766c8c8ffdeb434696e85f91b528c150e"
+    },
+    "src/Trulic.Lsp/Verification/DriverPool.cs": {
+      "mode": "100644",
+      "blob": "ead6351cbab6daf581a62b6f401a596d2f25006f"
+    },
+    "src/Trulic.Lsp/Verification/ImportGraphPartitioner.cs": {
+      "mode": "100644",
+      "blob": "b6e1569dc8d14388509ba1477cf0c799c0909fe3"
+    },
+    "src/Trulic.Lsp/Verification/LiveDecoration.cs": {
+      "mode": "100644",
+      "blob": "87fb5391750284c068174f77f30c419d101dd5c3"
+    },
+    "src/Trulic.Lsp/Verification/LiveDecorationsNotification.cs": {
+      "mode": "100644",
+      "blob": "df979bea236b6920d1659ea3123f3edc96f522da"
+    },
+    "src/Trulic.Lsp/Verification/LiveVerificationCoordinator.cs": {
+      "mode": "100644",
+      "blob": "39670d79ee7aa0202baa0b6f9d47f473744ab7ff"
+    },
+    "src/Trulic.Lsp/Verification/MutationStatus.cs": {
+      "mode": "100644",
+      "blob": "64b45b64c5d173c26347ce4302d5b63044d24a94"
+    },
+    "src/Trulic.Lsp/Verification/ObligationCodeLensProvider.cs": {
+      "mode": "100644",
+      "blob": "6331b33b29c6c3381abd51e185e23ac4e0ca0de1"
+    },
+    "src/Trulic.Lsp/Verification/VerificationScheduler.cs": {
+      "mode": "100644",
+      "blob": "26c9237d751c60dc0eca45575bff6877b70d320b"
+    },
+    "src/Trulic.Lsp/Verification/VerificationStateStore.cs": {
+      "mode": "100644",
+      "blob": "52157b94a503547b4a0311fdef79ca174bb337f3"
+    },
+    "src/Trulic.Lsp/Verification/VerifyCodeLensProvider.cs": {
+      "mode": "100644",
+      "blob": "eb814d0f2d54b668361c74ce9f4e88b920bad099"
+    },
+    "src/Trulic.Lsp/Verification/VerifyDiagnosticsConverter.cs": {
+      "mode": "100644",
+      "blob": "a25810583ce58ca5cf3632ffffdbc2df2aff602b"
+    },
+    "src/Trulic.Runtime/AliasValidationException.cs": {
+      "mode": "100644",
+      "blob": "c0670fc7b314d8c183925c033cd560c4360f35fa"
+    },
+    "src/Trulic.Runtime/AssemblyInfo.cs": {
+      "mode": "100644",
+      "blob": "f66edd9e8dfa931abd3fe1dd21ef2e472fd009dd"
+    },
+    "src/Trulic.Runtime/CalendarDuration.cs": {
+      "mode": "100644",
+      "blob": "500204e13d0f2e467be4e7f3f8d21c50cabb01ae"
+    },
+    "src/Trulic.Runtime/CalendarShiftFault.cs": {
+      "mode": "100644",
+      "blob": "f6174efc9c55a16b870aeb7da7d4c78b761efae6"
+    },
+    "src/Trulic.Runtime/Collation.cs": {
+      "mode": "100644",
+      "blob": "6cced0530641278bb83791865a1770edc2b95061"
+    },
+    "src/Trulic.Runtime/DayOfWeek.cs": {
+      "mode": "100644",
+      "blob": "8641674633306bfd1cbc271373dcefe0299f648a"
+    },
+    "src/Trulic.Runtime/DaylightSavingFault.cs": {
+      "mode": "100644",
+      "blob": "fa2b0ce246e1d1fe8d323d1592f4a3b3dcda0de8"
+    },
+    "src/Trulic.Runtime/DomainOutcome.cs": {
+      "mode": "100644",
+      "blob": "ddb01f3a7ae4586656369e53b4ce990bb31d17d0"
+    },
+    "src/Trulic.Runtime/EntryVerify.cs": {
+      "mode": "100644",
+      "blob": "6940fe035f8e82614c5e0f4271d7bcf242e24c75"
+    },
+    "src/Trulic.Runtime/ExternFault.cs": {
+      "mode": "100644",
+      "blob": "72ab8b0615ef53f2a0832c63f3d82e909a7349f1"
+    },
+    "src/Trulic.Runtime/HostIcu.cs": {
+      "mode": "100644",
+      "blob": "03f456dd1d58e73d8612d777b86f5103132f3837"
+    },
+    "src/Trulic.Runtime/IBuiltInVariant.cs": {
+      "mode": "100644",
+      "blob": "9cb29dff183a8fe52f452c96e5523095e753c07b"
+    },
+    "src/Trulic.Runtime/IDomainIntent.cs": {
+      "mode": "100644",
+      "blob": "38a13462a96485fe9ebcfbcdbd9a8827237fef69"
+    },
+    "src/Trulic.Runtime/InvariantFormat.cs": {
+      "mode": "100644",
+      "blob": "52dd353928164f71e7b4169f104e724ccb91de43"
+    },
+    "src/Trulic.Runtime/Landing.cs": {
+      "mode": "100644",
+      "blob": "76161019852670ffbb41477546431cc07d161ecc"
+    },
+    "src/Trulic.Runtime/Locale.cs": {
+      "mode": "100644",
+      "blob": "9e73d52312aa98132c73087d772232c0e082faa4"
+    },
+    "src/Trulic.Runtime/Option.cs": {
+      "mode": "100644",
+      "blob": "c79dbc42734dbb7701fa2348ca4d50cf3bee4a6b"
+    },
+    "src/Trulic.Runtime/ParseError.cs": {
+      "mode": "100644",
+      "blob": "9e4eff67a1ef9d3782b88d6f6689824656be56e9"
+    },
+    "src/Trulic.Runtime/ParseResult.cs": {
+      "mode": "100644",
+      "blob": "0149634c613a6e1ea85fe9952d8d4dda58d07dad"
+    },
+    "src/Trulic.Runtime/PublicAPI.Shipped.txt": {
+      "mode": "100644",
+      "blob": "27ac8dc6e0b15228ae0dfbf69980117f9c426d7c"
+    },
+    "src/Trulic.Runtime/PublicAPI.Unshipped.txt": {
+      "mode": "100644",
+      "blob": "a0158a2c948c55feac12fc3eb59476d09f4fe073"
+    },
+    "src/Trulic.Runtime/RecordValidationException.cs": {
+      "mode": "100644",
+      "blob": "05d29e35534a35bcddab4564ee8f6f89ec5bf425"
+    },
+    "src/Trulic.Runtime/Result.cs": {
+      "mode": "100644",
+      "blob": "27aa04e4c6566a18d1d0c79138b0d29ca1c01216"
+    },
+    "src/Trulic.Runtime/TransitionRejection.cs": {
+      "mode": "100644",
+      "blob": "1a8de0974f3df9ba7cfc788e1d346ca6ce4f8a15"
+    },
+    "src/Trulic.Runtime/Trulic.Runtime.csproj": {
+      "mode": "100644",
+      "blob": "07310b98d4021edce8eadf37022ddeabf7dd74e1"
+    },
+    "src/Trulic.Runtime/TrulicAggregate.cs": {
+      "mode": "100644",
+      "blob": "fa5a6d3bdf34be2701579dd9c1adf4aa69ba2974"
+    },
+    "src/Trulic.Runtime/TrulicBytes.cs": {
+      "mode": "100644",
+      "blob": "d78f5ea7f290d99c71303ede858eac92ab25e9e1"
+    },
+    "src/Trulic.Runtime/TrulicCalendar.cs": {
+      "mode": "100644",
+      "blob": "a296ca9cf8139f88eb08ba5d793d7f62e57af43c"
+    },
+    "src/Trulic.Runtime/TrulicCase.cs": {
+      "mode": "100644",
+      "blob": "8b30a19b7093057f146735d2eb99bf476af6d3d7"
+    },
+    "src/Trulic.Runtime/TrulicCivil.cs": {
+      "mode": "100644",
+      "blob": "6b1dd8ad593307627a479aa426ccc2e842d98c46"
+    },
+    "src/Trulic.Runtime/TrulicDuration.cs": {
+      "mode": "100644",
+      "blob": "8ade6dd3001c65adcb794f205e7f8bbc6a511bd2"
+    },
+    "src/Trulic.Runtime/TrulicEnumAliasAttribute.cs": {
+      "mode": "100644",
+      "blob": "d2e95814a8f8641afcf0caa649ce1edd0d9a4097"
+    },
+    "src/Trulic.Runtime/TrulicEquality.cs": {
+      "mode": "100644",
+      "blob": "34d9c5eceed0de431000528d28a46bbc17d4ae3c"
+    },
+    "src/Trulic.Runtime/TrulicList.cs": {
+      "mode": "100644",
+      "blob": "222d9474538e6ffb05f876c2bd5edd82198d3c12"
+    },
+    "src/Trulic.Runtime/TrulicMap.cs": {
+      "mode": "100644",
+      "blob": "914e36e4e9f74898ca5ebba929ca7136e50eb1a3"
+    },
+    "src/Trulic.Runtime/TrulicMapProjections.cs": {
+      "mode": "100644",
+      "blob": "9a1e81bfe15605d31e60acff8b14e724b9612af1"
+    },
+    "src/Trulic.Runtime/TrulicMath.cs": {
+      "mode": "100644",
+      "blob": "2bd379d4af8cb437c008211bb64d1d7fc555aa4e"
+    },
+    "src/Trulic.Runtime/TrulicOrdering.cs": {
+      "mode": "100644",
+      "blob": "9b781abf58f6fb80d18c3403a8b27738e8864383"
+    },
+    "src/Trulic.Runtime/TrulicRender.cs": {
+      "mode": "100644",
+      "blob": "8ad5f95184ae52f7ab71724b1c94fb043021256b"
+    },
+    "src/Trulic.Runtime/TrulicSequence.cs": {
+      "mode": "100644",
+      "blob": "5cf13ecd8107431a50832bc81d9980d84ea7443c"
+    },
+    "src/Trulic.Runtime/TrulicSort.cs": {
+      "mode": "100644",
+      "blob": "1e04fadb5743977e495945c486081a5b2520b0ca"
+    },
+    "src/Trulic.Runtime/TrulicString.cs": {
+      "mode": "100644",
+      "blob": "bc60a6d1e37c23acc8fb83c6931b799358330b41"
+    },
+    "src/Trulic.Runtime/TrulicTagAttribute.cs": {
+      "mode": "100644",
+      "blob": "f9609d93cc80b8605d80a38f6b8584556ffd28c7"
+    },
+    "src/Trulic.Runtime/TrulicTags.cs": {
+      "mode": "100644",
+      "blob": "8ddbc83950edd1028b96a5cbda4bd75b69161acc"
+    },
+    "src/Trulic.Runtime/TrulicText.cs": {
+      "mode": "100644",
+      "blob": "388a378064fac83620a7cd68d5477c720269af52"
+    },
+    "src/Trulic.Runtime/TrulicTruncate.cs": {
+      "mode": "100644",
+      "blob": "266a9fa3156eca193fcb1d8b4356a5a23c154109"
+    },
+    "src/Trulic.Runtime/Tzdb/ZoneDatabase.cs": {
+      "mode": "100644",
+      "blob": "ef3599e608a95cca1482bc9c46fd99ba696882fb"
+    },
+    "src/Trulic.Runtime/Tzdb/ZoneRules.cs": {
+      "mode": "100644",
+      "blob": "23ca974610da4f43feab61ce5cd2c5bb36031dd6"
+    },
+    "src/Trulic.Runtime/Tzdb/pack-tzdb.py": {
+      "mode": "100644",
+      "blob": "c60761fc261b3df0e10e02284e71f595312ec5b7"
+    },
+    "src/Trulic.Runtime/Tzdb/tzdb.bin": {
+      "mode": "100644",
+      "blob": "ee5e2ee23c5d175963394604bb82a190d40cf23c"
+    },
+    "src/Trulic.Runtime/ValidationError.cs": {
+      "mode": "100644",
+      "blob": "76c2cba79e0df67e010106a542573834e5d8cee4"
+    },
+    "src/Trulic.Runtime/Verification/CallExit.cs": {
+      "mode": "100644",
+      "blob": "14d008808363a8df7add5f2c03f35718cb8cae26"
+    },
+    "src/Trulic.Runtime/Verification/CanonicalCapabilityDefaults.cs": {
+      "mode": "100644",
+      "blob": "68522ebfc9634b3fef24a021e6d024365f5f60a0"
+    },
+    "src/Trulic.Runtime/Verification/ClaimDescriptor.cs": {
+      "mode": "100644",
+      "blob": "34118e9ee475a73f1f989d3f7a43b9b64566d924"
+    },
+    "src/Trulic.Runtime/Verification/ClaimKind.cs": {
+      "mode": "100644",
+      "blob": "f2e06055a231330ccecd5edd97f4ddbb1c081a9e"
+    },
+    "src/Trulic.Runtime/Verification/IVerificationCheckRecorder.cs": {
+      "mode": "100644",
+      "blob": "96ac5fd50ea77732c1a48a8936a940af23dc2754"
+    },
+    "src/Trulic.Runtime/Verification/IVerificationRunContext.cs": {
+      "mode": "100644",
+      "blob": "ec38a2de8dc1c4b660ee7c6a93d00d802f6edde1"
+    },
+    "src/Trulic.Runtime/Verification/IVerificationSubjectRecorder.cs": {
+      "mode": "100644",
+      "blob": "0fcdfff84a32c3b3377802bace84cac448283df6"
+    },
+    "src/Trulic.Runtime/Verification/VerificationContext.cs": {
+      "mode": "100644",
+      "blob": "0eaa0e8e55a978b5c85f03a638efcd9f040a4740"
+    },
+    "src/Trulic.Runtime/Verification/VerifyEntry.cs": {
+      "mode": "100644",
+      "blob": "61c90eaf3b12e435d6df9a96be7bf8eef7fc03dc"
+    },
+    "src/Trulic.Runtime/Zone.cs": {
+      "mode": "100644",
+      "blob": "d382e4a41bdb94450df4728826d31ed2bc81ab3b"
+    },
+    "src/Trulic.SourceGenerator/AdditionalFileSnapshot.cs": {
+      "mode": "100644",
+      "blob": "61f8511bbf30b9fa8c2fa4d579366b24d46fc4cf"
+    },
+    "src/Trulic.SourceGenerator/AnalyzerReleases.Shipped.md": {
+      "mode": "100644",
+      "blob": "80a9913c86611ee111d741e13614a9ed2a1b83bc"
+    },
+    "src/Trulic.SourceGenerator/AnalyzerReleases.Unshipped.md": {
+      "mode": "100644",
+      "blob": "4f89a2dd1547b1f5a9045f109135d2c73dcbac51"
+    },
+    "src/Trulic.SourceGenerator/Trulic.SourceGenerator.csproj": {
+      "mode": "100644",
+      "blob": "e86dcbe4f3590d3befa51a42be8ff959bdca9eb6"
+    },
+    "src/Trulic.SourceGenerator/TrulicGenerator.cs": {
+      "mode": "100644",
+      "blob": "acfd0f391aad45a425813ff22b1f6b1ca411a7b8"
+    },
+    "src/Trulic.SourceGenerator/build/Trulic.SourceGenerator.props": {
+      "mode": "100644",
+      "blob": "f29ae20a46d0e32184d992b9377a26f424191072"
+    },
+    "src/Trulic.Testing/Internal/DiscoveryProblem.cs": {
+      "mode": "100644",
+      "blob": "0b5c5656aee7fa92ed551d1d53f4b02200e385ae"
+    },
+    "src/Trulic.Testing/Internal/DomainAssemblyProbe.cs": {
+      "mode": "100644",
+      "blob": "2b760c80190c2bbf4e653bf2a70555dd4f1d96d3"
+    },
+    "src/Trulic.Testing/Internal/ManifestSweep.cs": {
+      "mode": "100644",
+      "blob": "be5ff88df457e8626ea8195f950e87531fdd885a"
+    },
+    "src/Trulic.Testing/Internal/ManifestSweepBuilder.cs": {
+      "mode": "100644",
+      "blob": "b585e71a1d2b66e7877ff15623df520ba606b7c6"
+    },
+    "src/Trulic.Testing/Internal/SourceFileLocator.cs": {
+      "mode": "100644",
+      "blob": "607722e554225e29dbc9ef0011671524ea2a4d16"
+    },
+    "src/Trulic.Testing/Internal/VerificationNodes.cs": {
+      "mode": "100644",
+      "blob": "d6d3cf8659f6c532d6f906341504d3cdc2053693"
+    },
+    "src/Trulic.Testing/Trulic.Testing.csproj": {
+      "mode": "100644",
+      "blob": "7a4a5ac10295142382f9f59bf6ad54b24c364ac0"
+    },
+    "src/Trulic.Testing/TrulicTestFramework.cs": {
+      "mode": "100644",
+      "blob": "f97010d66f7dd8dbd026475c24068d60908e60f6"
+    },
+    "src/Trulic.Testing/TrulicTestingPlatformBuilderHook.cs": {
+      "mode": "100644",
+      "blob": "efa9dab86bd8b229643239bcb624b24c13b0a676"
+    },
+    "src/Trulic.Testing/build/Trulic.Testing.props": {
+      "mode": "100644",
+      "blob": "e39369afb3c5cd37056819aff85ae6a48e9e9643"
+    },
+    "src/Trulic.Testing/build/Trulic.Testing.targets": {
+      "mode": "100644",
+      "blob": "90edb8120c55d90c305620170630547cbfe369cf"
+    },
+    "src/Trulic.Verification/Coverage/CallSiteSecrets.cs": {
+      "mode": "100644",
+      "blob": "6e9d90b24cf73fa21fe2c4ce42b57ad716407565"
+    },
+    "src/Trulic.Verification/Coverage/CallerRows.cs": {
+      "mode": "100644",
+      "blob": "d505aefba401f2c43cbc82a5e66758a883cf0aae"
+    },
+    "src/Trulic.Verification/Coverage/CoberturaExporter.cs": {
+      "mode": "100644",
+      "blob": "d1ec68500394db192ae1487a20406e81f9dadea2"
+    },
+    "src/Trulic.Verification/Coverage/CoverageEvidencePolicy.cs": {
+      "mode": "100644",
+      "blob": "15de3bfedd9f108d6b0d927bca644ef985d978d0"
+    },
+    "src/Trulic.Verification/Coverage/DecisionSites.cs": {
+      "mode": "100644",
+      "blob": "0ba202a3884883365beedeae61264209f55afb39"
+    },
+    "src/Trulic.Verification/Coverage/FallOffOutcomes.cs": {
+      "mode": "100644",
+      "blob": "446212c5d69a5cdd7337db1f3a4e54ca4d593785"
+    },
+    "src/Trulic.Verification/Coverage/OutcomeKey.cs": {
+      "mode": "100644",
+      "blob": "1c56108e7b4af8fc61f056a44dd6404a3da7ab6f"
+    },
+    "src/Trulic.Verification/Coverage/TrulicCoverage.cs": {
+      "mode": "100644",
+      "blob": "341d9dfcf41e72e032684c137d1bcc388d468e9b"
+    },
+    "src/Trulic.Verification/CoveragePolicy.trulic": {
+      "mode": "100644",
+      "blob": "49534180aec066f17dd406f329c8639ed1d6d80a"
+    },
+    "src/Trulic.Verification/DeadOutcomeRemoval.cs": {
+      "mode": "100644",
+      "blob": "7ca9d28c8f8795376e81874288ce2e79ca97ee41"
+    },
+    "src/Trulic.Verification/DeadOutcomeRule.cs": {
+      "mode": "100644",
+      "blob": "60dbf5858b6d75cd1baa75d40db1c30c71094c50"
+    },
+    "src/Trulic.Verification/DocClaimStatusMap.cs": {
+      "mode": "100644",
+      "blob": "688e700239c0921e95b188664533cc52f99c4259"
+    },
+    "src/Trulic.Verification/DocEvidenceEntries.cs": {
+      "mode": "100644",
+      "blob": "aa8b50db2eb73e0e2fb77e75a9e4be6983d69520"
+    },
+    "src/Trulic.Verification/DocTrustEntries.cs": {
+      "mode": "100644",
+      "blob": "d28709acd78bcef10932f9286f5b0c43b62cf064"
+    },
+    "src/Trulic.Verification/EntryDescriptor.cs": {
+      "mode": "100644",
+      "blob": "690bc5d62dc2b1e237430af3e386983e00d3bfc2"
+    },
+    "src/Trulic.Verification/EvidenceLocationFingerprint.cs": {
+      "mode": "100644",
+      "blob": "3b00185d8358b9226513130e6ca6aed87f3dab9b"
+    },
+    "src/Trulic.Verification/ExecutionTraceRenderer.cs": {
+      "mode": "100644",
+      "blob": "2930e28d69ba542a4545d899fe68bc971430a1ef"
+    },
+    "src/Trulic.Verification/Export/JUnitExporter.cs": {
+      "mode": "100644",
+      "blob": "2293b32b2db3a300534f0bfb90ae3313ec5588a9"
+    },
+    "src/Trulic.Verification/Export/TrxExporter.cs": {
+      "mode": "100644",
+      "blob": "f0dbc134c462c4b50d9f082d8ea02e3330b0a0cb"
+    },
+    "src/Trulic.Verification/Export/VerificationRunNotes.cs": {
+      "mode": "100644",
+      "blob": "1d89fc5d54500e2ac2f9d371b111a30f796d5211"
+    },
+    "src/Trulic.Verification/IIncrementalDriver.cs": {
+      "mode": "100644",
+      "blob": "d7782864bbcf0d2d4080a1d311a9d88ee06a9641"
+    },
+    "src/Trulic.Verification/IncrementalDriver.cs": {
+      "mode": "100644",
+      "blob": "567afa524e992125a2e341e373ec2e6601872aa5"
+    },
+    "src/Trulic.Verification/Internal/ExecutionStage.cs": {
+      "mode": "100644",
+      "blob": "a39851b2fd242fcfbff5e1dae81a2915cfd6bd68"
+    },
+    "src/Trulic.Verification/Internal/VerificationPipeline.cs": {
+      "mode": "100644",
+      "blob": "9a0ff9db4daf10d48e4317c78289ed94b5883dba"
+    },
+    "src/Trulic.Verification/Mutation/ControlPrerequisites.cs": {
+      "mode": "100644",
+      "blob": "4055e5ce84f024a77498ec7b7e8d4dcb35be1eeb"
+    },
+    "src/Trulic.Verification/Mutation/EquivalenceChecker.cs": {
+      "mode": "100644",
+      "blob": "36535ab2b345cd9a20f4555d12dc5eb93a0e4cf7"
+    },
+    "src/Trulic.Verification/Mutation/EquivalenceWitness.cs": {
+      "mode": "100644",
+      "blob": "2cf3b1eda446167fb6df97d34453e4e21504cbf2"
+    },
+    "src/Trulic.Verification/Mutation/IMutationRunner.cs": {
+      "mode": "100644",
+      "blob": "406b12d6b704d74cab907b30a489d53c876d4946"
+    },
+    "src/Trulic.Verification/Mutation/IVariantExecutionStage.cs": {
+      "mode": "100644",
+      "blob": "49eeabf548b0a97421ef9fdcc0716e6ec146886d"
+    },
+    "src/Trulic.Verification/Mutation/MutationBaseline.cs": {
+      "mode": "100644",
+      "blob": "226e1517dbd32e5aa5dceb6c5845b2bf0e26292a"
+    },
+    "src/Trulic.Verification/Mutation/MutationEvidence.cs": {
+      "mode": "100644",
+      "blob": "8c7533d65d5dba30bbabf5b83f25951cfd48e248"
+    },
+    "src/Trulic.Verification/Mutation/MutationOracleIndex.cs": {
+      "mode": "100644",
+      "blob": "62f3af8b3ac3120373121f0420147287c2b8ddc4"
+    },
+    "src/Trulic.Verification/Mutation/MutationOutcomeCache.cs": {
+      "mode": "100644",
+      "blob": "e6d0eecd4b3b8a4465177fdc9d55c428c667efa1"
+    },
+    "src/Trulic.Verification/Mutation/MutationOutcomePolicy.cs": {
+      "mode": "100644",
+      "blob": "115c584a9a7cb2b912f1bc170b832f3083dcd5e9"
+    },
+    "src/Trulic.Verification/Mutation/MutationRatchet.cs": {
+      "mode": "100644",
+      "blob": "0df94add96a09149643d8350176df0028298dd67"
+    },
+    "src/Trulic.Verification/Mutation/MutationResults.cs": {
+      "mode": "100644",
+      "blob": "a2ca234cb1d69b2737e3ec5fd52ecdc1b992ca32"
+    },
+    "src/Trulic.Verification/Mutation/MutationRunner.cs": {
+      "mode": "100644",
+      "blob": "4411f97f03e6953a72bf5ab2c88fb61b9652f7b6"
+    },
+    "src/Trulic.Verification/Mutation/MutationSchema.cs": {
+      "mode": "100644",
+      "blob": "bedc95bbbb0b15aa722d66f19d325dad51730ce4"
+    },
+    "src/Trulic.Verification/Mutation/MutationSchemaStage.cs": {
+      "mode": "100644",
+      "blob": "dd685d681c28536b2c7150e095e553added22724"
+    },
+    "src/Trulic.Verification/Mutation/MutationScope.cs": {
+      "mode": "100644",
+      "blob": "ef99ae5ec1c54494da1799b1470339b438d05708"
+    },
+    "src/Trulic.Verification/Mutation/SmtEquivalenceProver.cs": {
+      "mode": "100644",
+      "blob": "1c475837894d10fa0ac25c97ce29c6b9d8558e83"
+    },
+    "src/Trulic.Verification/MutationPolicy.trulic": {
+      "mode": "100644",
+      "blob": "3646ac603c94651f1bdb7a9e8c5c5907d5466329"
+    },
+    "src/Trulic.Verification/OutcomeObligationRule.cs": {
+      "mode": "100644",
+      "blob": "c7448c263f86119b2a8bb963bb22b634d52f5675"
+    },
+    "src/Trulic.Verification/Program.cs": {
+      "mode": "100644",
+      "blob": "cd042b1b6a9fff2b689d96810439ef1fda9d6c84"
+    },
+    "src/Trulic.Verification/ProofCache.cs": {
+      "mode": "100644",
+      "blob": "519e384c5012d880944e934bcca099accf6369c3"
+    },
+    "src/Trulic.Verification/ProofClaimKeys.cs": {
+      "mode": "100644",
+      "blob": "752aae0b93575abf67f6e734d64e92700b395b44"
+    },
+    "src/Trulic.Verification/ProofEvidenceFormatter.cs": {
+      "mode": "100644",
+      "blob": "b71994cf58387bf98f9e807b4ffb3e5c3fa6996c"
+    },
+    "src/Trulic.Verification/Purity/BannedSymbols.txt": {
+      "mode": "100644",
+      "blob": "2bc0108a654631d3699ac086dbb538c2085955ce"
+    },
+    "src/Trulic.Verification/Purity/PurityGate.cs": {
+      "mode": "100644",
+      "blob": "baea7a6f8f0802c50cceb610443bd6be641a6173"
+    },
+    "src/Trulic.Verification/RowSuggestion.cs": {
+      "mode": "100644",
+      "blob": "7c1a0ed0946a4f07c93f285776abc40e55fd479d"
+    },
+    "src/Trulic.Verification/Smt/BoundedSolver.cs": {
+      "mode": "100644",
+      "blob": "bd313db882731eefe542580ee742c8534e98bcb9"
+    },
+    "src/Trulic.Verification/Smt/CheckSatisfiabilityGenerator.cs": {
+      "mode": "100644",
+      "blob": "855d6df35e0bef82d8dc1b12a2d0ed607b9efa2f"
+    },
+    "src/Trulic.Verification/Smt/ConjectureSampler.Conversions.cs": {
+      "mode": "100644",
+      "blob": "816e7e1a0ced710edb04147d771e4177056cf050"
+    },
+    "src/Trulic.Verification/Smt/ConjectureSampler.Equivalence.cs": {
+      "mode": "100644",
+      "blob": "19469554ef00202bf19ee45aa8ecd91a30251317"
+    },
+    "src/Trulic.Verification/Smt/ConjectureSampler.cs": {
+      "mode": "100644",
+      "blob": "f7f9e428a6f58646d9924b4bb7bc23e5ad507fa9"
+    },
+    "src/Trulic.Verification/Smt/DecisionTableGenerator.cs": {
+      "mode": "100644",
+      "blob": "20ceda5a5b05e991422f26492dca3b7dbcae0308"
+    },
+    "src/Trulic.Verification/Smt/DeclaredEqualityModel.cs": {
+      "mode": "100644",
+      "blob": "56d4c5f7c1fbe9aecd164460e9516d33badc4797"
+    },
+    "src/Trulic.Verification/Smt/ExactIntegerDivision.cs": {
+      "mode": "100644",
+      "blob": "51f96f45985ca11833d2da885d52c66eba954545"
+    },
+    "src/Trulic.Verification/Smt/InvariantPreservationGenerator.cs": {
+      "mode": "100644",
+      "blob": "f57d8367619c75a49119b6fe7b1ca5f8b9289cce"
+    },
+    "src/Trulic.Verification/Smt/LandingProofCache.cs": {
+      "mode": "100644",
+      "blob": "11040760c45f7188108c2f794c49f42cbfbe4fc4"
+    },
+    "src/Trulic.Verification/Smt/LandingProofGenerator.Arrows.cs": {
+      "mode": "100644",
+      "blob": "f4ccffbfb67b789e4ef948c34fe771606fbf7457"
+    },
+    "src/Trulic.Verification/Smt/LandingProofGenerator.Seeds.cs": {
+      "mode": "100644",
+      "blob": "b3a540666b14b5087da9e486467b9c3c1f5c6753"
+    },
+    "src/Trulic.Verification/Smt/LandingProofGenerator.cs": {
+      "mode": "100644",
+      "blob": "79221cf84804d21de82dbcfdab4c4dd479b6c85f"
+    },
+    "src/Trulic.Verification/Smt/MatchExhaustivenessGenerator.cs": {
+      "mode": "100644",
+      "blob": "4513fa6defed238eec708ab03a7be35e98bf8b16"
+    },
+    "src/Trulic.Verification/Smt/MatchVariantModel.cs": {
+      "mode": "100644",
+      "blob": "c45d76522899f4a61c09e2e283414fab08bda389"
+    },
+    "src/Trulic.Verification/Smt/ModuleVcGenerator.cs": {
+      "mode": "100644",
+      "blob": "850b9209b5e93963bbdb240ce6da389e9d2b59a5"
+    },
+    "src/Trulic.Verification/Smt/ModuleVcSubject.cs": {
+      "mode": "100644",
+      "blob": "0686023b212f2a572b6f4b2e712c3b333ec4fbc6"
+    },
+    "src/Trulic.Verification/Smt/OutcomeReachability.cs": {
+      "mode": "100644",
+      "blob": "fa783d40fee1b438b5812ff953adb0505c37bfe9"
+    },
+    "src/Trulic.Verification/Smt/PayloadCaseConstruction.cs": {
+      "mode": "100644",
+      "blob": "7e213ee1f4c107ade77c1c2245b0b7f9b719ed16"
+    },
+    "src/Trulic.Verification/Smt/ProofConjectureDispatcher.cs": {
+      "mode": "100644",
+      "blob": "5fb4ad0d426a6b4b75b57b359aa062a470f1d788"
+    },
+    "src/Trulic.Verification/Smt/ProofDischargeEngine.cs": {
+      "mode": "100644",
+      "blob": "cb4503c0c052c85ea25b21d9ea5577124e790667"
+    },
+    "src/Trulic.Verification/Smt/ProofLogInspector.cs": {
+      "mode": "100644",
+      "blob": "e86c7b83cc5e54a28ead5ee1a30c898fc2df9ee9"
+    },
+    "src/Trulic.Verification/Smt/ProofRefusalPredicate.cs": {
+      "mode": "100644",
+      "blob": "105bf4bab912cca789c9140fef6d7f48a9f76190"
+    },
+    "src/Trulic.Verification/Smt/RecursiveEnvelopeDetector.cs": {
+      "mode": "100644",
+      "blob": "0b479b32ab04a0ef71412a221662f4fa4db92465"
+    },
+    "src/Trulic.Verification/Smt/RejectionCompletenessGenerator.cs": {
+      "mode": "100644",
+      "blob": "05faaf0f4f58f517b23a2c4ad9261ee16557beff"
+    },
+    "src/Trulic.Verification/Smt/RejectionProducibility.cs": {
+      "mode": "100644",
+      "blob": "51814dafdc6424f4524d57fa73116083fa04da3a"
+    },
+    "src/Trulic.Verification/Smt/RejectionWitnessIndex.cs": {
+      "mode": "100644",
+      "blob": "d11837b9f8b63bb0b50b9575b92a8319b2af8971"
+    },
+    "src/Trulic.Verification/Smt/RoundingRefinement.cs": {
+      "mode": "100644",
+      "blob": "7e90ad12f74da120312bb672aa13e9d339a5dfb7"
+    },
+    "src/Trulic.Verification/Smt/SlotObligation.cs": {
+      "mode": "100644",
+      "blob": "986c949ce6d0f88b6a0964410b1cc3983aaad0cd"
+    },
+    "src/Trulic.Verification/Smt/SmtEncoder.Outcomes.cs": {
+      "mode": "100644",
+      "blob": "c78febe9a79db69aa26caeb9c14ef5219e08a4fb"
+    },
+    "src/Trulic.Verification/Smt/SmtEncoder.cs": {
+      "mode": "100644",
+      "blob": "fd74e9e6c7e2a7226ffc2f010d531417b6ff7b1d"
+    },
+    "src/Trulic.Verification/Smt/SmtExprEncoder.cs": {
+      "mode": "100644",
+      "blob": "e5546b4271295cd7314110958e828a9d89cba1bb"
+    },
+    "src/Trulic.Verification/Smt/SmtParallelism.cs": {
+      "mode": "100644",
+      "blob": "de413a40e573de9473c3c5fa825309e7dc85849a"
+    },
+    "src/Trulic.Verification/Smt/SmtTimeLiteral.cs": {
+      "mode": "100644",
+      "blob": "9e914025c99d252f112d05f6cce8bb6edfc8cdcd"
+    },
+    "src/Trulic.Verification/Smt/SmtTypeMapping.cs": {
+      "mode": "100644",
+      "blob": "d27b73fc7433f87b4f0c8be4ff49428dca3ae7ee"
+    },
+    "src/Trulic.Verification/Smt/SmtWorkScheduler.cs": {
+      "mode": "100644",
+      "blob": "c210e69bf0d03e17afff73c725895f1f1582368d"
+    },
+    "src/Trulic.Verification/Smt/SmtWorkerPool.cs": {
+      "mode": "100644",
+      "blob": "b68f9a47a4731ee3a6f8150473e0215257573224"
+    },
+    "src/Trulic.Verification/Smt/SmtWorkerProtocol.cs": {
+      "mode": "100644",
+      "blob": "3980113fbe623c488cf67f8a5b7dee57ceb6514b"
+    },
+    "src/Trulic.Verification/Smt/SolverBounds.cs": {
+      "mode": "100644",
+      "blob": "91dcf266b427445eb92b3a8602919f3f0bd1ab33"
+    },
+    "src/Trulic.Verification/Smt/SolverUnknown.cs": {
+      "mode": "100644",
+      "blob": "8ccb27ecff782676490c0346bdaebb5c35259adc"
+    },
+    "src/Trulic.Verification/Smt/TransitionChainGenerator.cs": {
+      "mode": "100644",
+      "blob": "701857154fb95992a7cb6e86aa551b5621374c90"
+    },
+    "src/Trulic.Verification/Smt/TransitionClaimFunctions.cs": {
+      "mode": "100644",
+      "blob": "52b64afa7af8b8f2a3b47b195675c4e66d98b726"
+    },
+    "src/Trulic.Verification/Smt/TransitionOutcomeFunctions.cs": {
+      "mode": "100644",
+      "blob": "7ce6fbcec594830e0b6a74ab3d68ff911d4ca074"
+    },
+    "src/Trulic.Verification/Smt/UnsatCoreAnalyzer.cs": {
+      "mode": "100644",
+      "blob": "8fe965fb672bc6868fec0d35afb099c21cabd01f"
+    },
+    "src/Trulic.Verification/Smt/VerifiedProofQuery.cs": {
+      "mode": "100644",
+      "blob": "1ce1432efedb62081ed2ade66ed4453dd4f5095d"
+    },
+    "src/Trulic.Verification/SmtEncodingPolicy.trulic": {
+      "mode": "100644",
+      "blob": "0b759f05dbb4c5fd19dc64bde6bffb0138019b33"
+    },
+    "src/Trulic.Verification/Trulic.Verification.csproj": {
+      "mode": "100644",
+      "blob": "41380d3cb8f243a6247fdedb8234771f32e6df6a"
+    },
+    "src/Trulic.Verification/TrulicVersion.cs": {
+      "mode": "100644",
+      "blob": "454a36e4da0e72c632401bb60cb3c68e3caec43d"
+    },
+    "src/Trulic.Verification/VerificationDischargePolicy.cs": {
+      "mode": "100644",
+      "blob": "c0edcf0f9826259f883dc7c692a0c1f3cb840d25"
+    },
+    "src/Trulic.Verification/VerifyRun.cs": {
+      "mode": "100644",
+      "blob": "011bc1bc6b421075eba682929242becb0b2fd124"
+    },
+    "src/Trulic.Verification/VerifyRunner.cs": {
+      "mode": "100644",
+      "blob": "b77c8f157162aea866d118fccf17d56cddc2e9f0"
+    },
+    "src/Trulic.Verification/WitnessPrettyPrinter.cs": {
+      "mode": "100644",
+      "blob": "ef45603de31ef118be49ebae666a837733e489c5"
+    },
+    "trulic.json": {
+      "mode": "100644",
+      "blob": "4d4a316a5ed4709086fb649a54dd763e8203b3e4"
+    },
+    "vscode-extension/.gitignore": {
+      "mode": "100644",
+      "blob": "d3e15b1e699c62e7fa62f79eae14fc3a6ed06fa0"
+    },
+    "vscode-extension/.vscode/launch.json": {
+      "mode": "100644",
+      "blob": "21af621c1f6836604427a20cf9cf3b59efa02e38"
+    },
+    "vscode-extension/.vscode/tasks.json": {
+      "mode": "100644",
+      "blob": "be2a5346c06899405652c03c63b6bdcfb456b60f"
+    },
+    "vscode-extension/.vscodeignore": {
+      "mode": "100644",
+      "blob": "f5a93a20d19f37cfad125bec15099e9f16cd4a1e"
+    },
+    "vscode-extension/LICENSE": {
+      "mode": "100644",
+      "blob": "16da08d2522d0fc35744ed9ac24b4eb8b1ba1edd"
+    },
+    "vscode-extension/README.md": {
+      "mode": "100644",
+      "blob": "69e08d71ea5cfced284c8e5b7866d8535f5befc4"
+    },
+    "vscode-extension/language-configuration.json": {
+      "mode": "100644",
+      "blob": "bf0b05159d1c4c8a548e2599304432eb2d35ae9d"
+    },
+    "vscode-extension/media/dot-failed.svg": {
+      "mode": "100644",
+      "blob": "0a97f33e609a1cfefea73ac0cae2048c0d92e1b2"
+    },
+    "vscode-extension/media/dot-refused.svg": {
+      "mode": "100644",
+      "blob": "81fabc1afec90d6817040f65a8c6bf2370db131f"
+    },
+    "vscode-extension/media/dot-running.svg": {
+      "mode": "100644",
+      "blob": "c227c949b2b28faa0bc065a55ee0f86fcde872bd"
+    },
+    "vscode-extension/media/dot-unknown.svg": {
+      "mode": "100644",
+      "blob": "018010b03a683a2ffffc413dc3804554d4f35276"
+    },
+    "vscode-extension/media/dot-unverified.svg": {
+      "mode": "100644",
+      "blob": "ad3abc5ea65a1a27b114e285330ffd601a4c00a2"
+    },
+    "vscode-extension/media/dot-verified.svg": {
+      "mode": "100644",
+      "blob": "3a9d980349ecd33172e72057ffae6aac56ae36fd"
+    },
+    "vscode-extension/package-lock.json": {
+      "mode": "100644",
+      "blob": "9ae4624c2d267e49550f11f4bb8b2c1d71b38b71"
+    },
+    "vscode-extension/package.json": {
+      "mode": "100644",
+      "blob": "55248e4a29827730aefe642a0e8d44299b923431"
+    },
+    "vscode-extension/schemas/trulic.schema.json": {
+      "mode": "100644",
+      "blob": "e91e79cbf075345ba48d26f1830fa0ba37d24de0"
+    },
+    "vscode-extension/scripts/build.mjs": {
+      "mode": "100644",
+      "blob": "25ce96ad3ec30eeb74fef73907fa4399f864434d"
+    },
+    "vscode-extension/scripts/preview.mjs": {
+      "mode": "100644",
+      "blob": "3c265bc6bb2a328577307bdec128303fc130cfba"
+    },
+    "vscode-extension/src/activation.ts": {
+      "mode": "100644",
+      "blob": "5b9dc0f015158098a825e60e72a435cf6e2d0e49"
+    },
+    "vscode-extension/src/extension.ts": {
+      "mode": "100644",
+      "blob": "2abea1871d19b776c1fa8f3e10f61c07573c64eb"
+    },
+    "vscode-extension/src/liveVerification.ts": {
+      "mode": "100644",
+      "blob": "506940566a1f4bbf5287d46002fc7f0eed90391a"
+    },
+    "vscode-extension/src/markdown.ts": {
+      "mode": "100644",
+      "blob": "5c11da4f615dd32c6f2fa3d9e0ef681ed3a8350a"
+    },
+    "vscode-extension/src/refactorCommands.ts": {
+      "mode": "100644",
+      "blob": "62f791384bf692c3b1bbaee9b810eef7325ddb28"
+    },
+    "vscode-extension/src/references.ts": {
+      "mode": "100644",
+      "blob": "7690364f12159293ee7124c332cb86c5fbdaa6a0"
+    },
+    "vscode-extension/syntaxes/markdown-trulic.tmLanguage.json": {
+      "mode": "100644",
+      "blob": "99721ebd5c7d4ce7a360b5cf7a4d26a7fa46c99a"
+    },
+    "vscode-extension/syntaxes/trulic.tmLanguage.json": {
+      "mode": "100644",
+      "blob": "c511068de61400106fee3ea85602cdd6becefc54"
+    },
+    "vscode-extension/test/__snapshots__/corpus/AdvancedPatterns.trulic.txt": {
+      "mode": "100644",
+      "blob": "ab4e0fb7c2e59cceb1693e200bc71edcc78155c7"
+    },
+    "vscode-extension/test/__snapshots__/corpus/AliasVerification.trulic.txt": {
+      "mode": "100644",
+      "blob": "0e1a23302d15e8e82c10f13b471ba4478640e13e"
+    },
+    "vscode-extension/test/__snapshots__/corpus/CodedDispatch.trulic.txt": {
+      "mode": "100644",
+      "blob": "7497262995106b26d196c454adab481c5e28f840"
+    },
+    "vscode-extension/test/__snapshots__/corpus/Collation.trulic.txt": {
+      "mode": "100644",
+      "blob": "1e18ebdf95bcbb67d50753f0736d26318dac13fc"
+    },
+    "vscode-extension/test/__snapshots__/corpus/Core.trulic.txt": {
+      "mode": "100644",
+      "blob": "2cbd85f07d3732f27ef68f8db062b715a65093c8"
+    },
+    "vscode-extension/test/__snapshots__/corpus/EventsAndProjections.trulic.txt": {
+      "mode": "100644",
+      "blob": "b72b4fce16e0f377987b56db2cc96630185d777b"
+    },
+    "vscode-extension/test/__snapshots__/corpus/FunctionImports.trulic.txt": {
+      "mode": "100644",
+      "blob": "13478d7567e930867caa0a8c5a40bfe416276672"
+    },
+    "vscode-extension/test/__snapshots__/corpus/Governance.trulic.txt": {
+      "mode": "100644",
+      "blob": "1bf282050bf1d5a761ee3f08ad0646923bd8e267"
+    },
+    "vscode-extension/test/__snapshots__/corpus/GroupAndRank.trulic.txt": {
+      "mode": "100644",
+      "blob": "fda15bb78a1589f417faf905eb9a4ffc8ab74a4f"
+    },
+    "vscode-extension/test/__snapshots__/corpus/MutationStrengthened.trulic.txt": {
+      "mode": "100644",
+      "blob": "d5ca77ed78b229c1c7a2056fff8eb21912c7f05e"
+    },
+    "vscode-extension/test/__snapshots__/corpus/MutationUnderConstrained.trulic.txt": {
+      "mode": "100644",
+      "blob": "9dee55a859e1ae2b6e4f182359ea57c82391bd6e"
+    },
+    "vscode-extension/test/__snapshots__/corpus/Orders.trulic.txt": {
+      "mode": "100644",
+      "blob": "df07ac2270c9771d5de3d9cd71d1f7010bb48fe9"
+    },
+    "vscode-extension/test/__snapshots__/corpus/PropertyVerification.trulic.txt": {
+      "mode": "100644",
+      "blob": "d5a822f04eb4982fa1b4aaf489e21ab9989110fa"
+    },
+    "vscode-extension/test/__snapshots__/corpus/Shared.trulic.txt": {
+      "mode": "100644",
+      "blob": "039a87d7c20e222e5c16983b2efe72315eb86d4f"
+    },
+    "vscode-extension/test/__snapshots__/corpus/TrustEntries.trulic.txt": {
+      "mode": "100644",
+      "blob": "7b85d47e4d128e43d94c9166a1f96a1f5928ebf7"
+    },
+    "vscode-extension/test/activation.test.ts": {
+      "mode": "100644",
+      "blob": "3e3e2c04351488e7e1954b0bd32f7ce7c4589329"
+    },
+    "vscode-extension/test/compilerFacts.test.ts": {
+      "mode": "100644",
+      "blob": "ebb9816dbf9de920ea62e2c62d51722d5697ea1f"
+    },
+    "vscode-extension/test/compilerFacts.ts": {
+      "mode": "100644",
+      "blob": "46bec83d73c81113e89bd00924c12f7f85c2cd44"
+    },
+    "vscode-extension/test/corpus.test.ts": {
+      "mode": "100644",
+      "blob": "efabf10a9fb78dfd94813fca90fb30e9571a9290"
+    },
+    "vscode-extension/test/corpusFiles.test.ts": {
+      "mode": "100644",
+      "blob": "18ee670b7319093882112be9d186e733284016ff"
+    },
+    "vscode-extension/test/corpusFiles.ts": {
+      "mode": "100644",
+      "blob": "431a2dd2e1c62f472aacc7c1ee424abdd9b79749"
+    },
+    "vscode-extension/test/fixtures/markdown.tmLanguage.json": {
+      "mode": "100644",
+      "blob": "c9dc71a86f7ca7d462e6f99b765b8cb92725f94c"
+    },
+    "vscode-extension/test/grammar.test.ts": {
+      "mode": "100644",
+      "blob": "73b94579d126e9a311ffe800777c08069328b858"
+    },
+    "vscode-extension/test/grammarInvariants.test.ts": {
+      "mode": "100644",
+      "blob": "225a066e8d58bb8f406a920cf6117a6d405a19b2"
+    },
+    "vscode-extension/test/grammarInvariants.ts": {
+      "mode": "100644",
+      "blob": "409364b7f94d642abdb05a04ef61c1b50e3add8d"
+    },
+    "vscode-extension/test/grammarScopes.test.ts": {
+      "mode": "100644",
+      "blob": "93f4f6f228952fb7f84e54a4ff597b5bee123245"
+    },
+    "vscode-extension/test/grammarTruncation.test.ts": {
+      "mode": "100644",
+      "blob": "66d3c2fb834e5709e488f51f1aa25811ea23d1a6"
+    },
+    "vscode-extension/test/liveVerification.test.ts": {
+      "mode": "100644",
+      "blob": "00554b8aa563b86a5156761b4bfd297fba963947"
+    },
+    "vscode-extension/test/markdown.test.ts": {
+      "mode": "100644",
+      "blob": "e29bc42a3b888b7b8198d9eb48bb0f65debf4ca8"
+    },
+    "vscode-extension/test/markdownActivation.test.ts": {
+      "mode": "100644",
+      "blob": "dae8c18aea1c52830f8a1f7665bc06de3d7c9a1f"
+    },
+    "vscode-extension/test/markdownBundle.test.ts": {
+      "mode": "100644",
+      "blob": "2a07b9192a330320fb3d44f5194e2f2b042ff16b"
+    },
+    "vscode-extension/test/markdownGrammar.test.ts": {
+      "mode": "100644",
+      "blob": "d020177a2e143f02a40c7bf91a442bdae80a3f13"
+    },
+    "vscode-extension/test/markdownRegistration.test.ts": {
+      "mode": "100644",
+      "blob": "816ba80187b07f64bfb25327accfa7e5edc89fae"
+    },
+    "vscode-extension/test/references.test.ts": {
+      "mode": "100644",
+      "blob": "53cbeb17be7c3ebe75195acad8bb5e496a5998cb"
+    },
+    "vscode-extension/test/schema.test.ts": {
+      "mode": "100644",
+      "blob": "f3f4e762b32b826c9742228141799c7f16b1238d"
+    },
+    "vscode-extension/test/sweep.test.ts": {
+      "mode": "100644",
+      "blob": "a529fd7f85111215c6d4ab39ba81e47c6927953d"
+    },
+    "vscode-extension/test/tokenizer.ts": {
+      "mode": "100644",
+      "blob": "8ba4de7bb27028fd927b8d10c18b0b028cfb9324"
+    },
+    "vscode-extension/tsconfig.json": {
+      "mode": "100644",
+      "blob": "38cf60fd972f1d55be6543ebdc1320027763d674"
+    }
+  },
+  "vendorUnchangedFromCliParent": 156,
+  "cliDeltaFromMain": {
+    ".github/ci/select-changes.py": {
+      "main": {
+        "mode": "100644",
+        "blob": "25a7e890b2445cfaf3d1a9fd67c35c507a6322b6"
+      },
+      "combined": {
+        "mode": "100644",
+        "blob": "f57f1a0bd8f1815c6f3d311b06512d1485b704ca"
+      }
+    },
+    ".github/ci/test-select-changes.py": {
+      "main": {
+        "mode": "100644",
+        "blob": "d8073ef93f350935cdd5b46ff12aa9f4a5b2b888"
+      },
+      "combined": {
+        "mode": "100644",
+        "blob": "460ec3ea7b67fb36a80a94daf0fe486ef114aa84"
+      }
+    },
+    ".github/workflows/dotnet-tests.yml": {
+      "main": {
+        "mode": "100644",
+        "blob": "2d7d5de799996c19745ae18d1da948ac83e4166f"
+      },
+      "combined": {
+        "mode": "100644",
+        "blob": "82e4550e0dd9b8dc92151f837302a82b95c562d1"
+      }
+    },
+    "THIRD-PARTY-NOTICES.md": {
+      "main": {
+        "mode": "100644",
+        "blob": "e98403cf77c429411f93d4ef3736fd1c1893d673"
+      },
+      "combined": {
+        "mode": "100644",
+        "blob": "0de31eb2133e55820c043b06cad393f3f4f8a901"
+      }
+    },
+    "docs/getting-started.md": {
+      "main": {
+        "mode": "100644",
+        "blob": "9d522162dda53bd5e297b00b804909fed3e72b77"
+      },
+      "combined": {
+        "mode": "100644",
+        "blob": "a5a931016b90974e93054af5c0ff40ed09f16bb0"
+      }
+    },
+    "docs/testing/output-validation-inventory.md": {
+      "main": {
+        "mode": "100644",
+        "blob": "5b18e8f0e33db501e4c86c732762920c7523b9c6"
+      },
+      "combined": {
+        "mode": "100644",
+        "blob": "65de24a216a03fb3bd91b232160ddcf8fcdcdd42"
+      }
+    },
+    "docs/testing/unfalsifiable-surface-taxonomy.md": {
+      "main": {
+        "mode": "100644",
+        "blob": "259e7993a89abdca22003b476eab1b100c2ea64a"
+      },
+      "combined": {
+        "mode": "100644",
+        "blob": "de81ce9fae7ec763ff93db2266609d5fa9887517"
+      }
+    },
+    "eng/verify-cli-package.py": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "7adeb032d80ced59cc8727c73cbe632223a407a1"
+      }
+    },
+    "src/Directory.Packages.props": {
+      "main": {
+        "mode": "100644",
+        "blob": "d89f0ede56675e8b9d37e159622643893bcdb270"
+      },
+      "combined": {
+        "mode": "100644",
+        "blob": "dc7c3d49486dcb4f4fd6270bc10924cee01f0ab5"
+      }
+    },
+    "src/Trulic.Cli.Tests/CompileCommandTests.cs": {
+      "main": {
+        "mode": "100644",
+        "blob": "bd81060d4d686b7e145ebd13a6d1a78914b84cbb"
+      },
+      "combined": {
+        "mode": "100644",
+        "blob": "d905e3aa655ada03c98e7fb3c1232d52b2b9d1ac"
+      }
+    },
+    "src/Trulic.Cli.Tests/MermaidScriptTests.cs": {
+      "main": {
+        "mode": "100644",
+        "blob": "1a212889854c658c46a8bc0e2945237833957930"
+      },
+      "combined": {
+        "mode": "100644",
+        "blob": "e35ac212410f10bbb0c1469ded7cc56b61d03d4d"
+      }
+    },
+    "src/Trulic.Cli.Tests/PublicMissingValueProbeTests.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "adb9fd43425ca441e0181170a3c1514ee7dcd9bc"
+      }
+    },
+    "src/Trulic.Cli.Tests/RegistrationReportTests.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "c885d2bb363c88c5b9a2c2c7ead1f4cc3d76f8a0"
+      }
+    },
+    "src/Trulic.Cli.Tests/Snapshots/registration-build-update-baseline.txt": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "3a363b4a734ed3c60abb96bd7d79dbdd0b0f7a55"
+      }
+    },
+    "src/Trulic.Cli.Tests/Snapshots/registration-build-verbose.txt": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "a2bd9333fac0026f799960c884d2bbfd5ba5ad08"
+      }
+    },
+    "src/Trulic.Cli.Tests/Snapshots/registration-build.txt": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "54bd6c9ac1fb884d4ac758730e58a7734664924f"
+      }
+    },
+    "src/Trulic.Cli.Tests/Snapshots/registration-check-result.json.txt": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "76da5ea94bf00847ae955b4716a6327602be4fce"
+      }
+    },
+    "src/Trulic.Cli.Tests/Snapshots/registration-cobertura.txt": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "d271d82881c32bf899aed4976654c2f3704183de"
+      }
+    },
+    "src/Trulic.Cli.Tests/Snapshots/registration-default-compile.txt": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "7506068fa4d7a2a6f6dc6b75137c7f42de9b8444"
+      }
+    },
+    "src/Trulic.Cli.Tests/Snapshots/registration-fix-check.txt": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "c2ec8ad89e9da25039e81e797faf7428218f155d"
+      }
+    },
+    "src/Trulic.Cli.Tests/Snapshots/registration-fix.txt": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "0cfad86ce9aca08e3b62b3a8f7f55303d72e1b79"
+      }
+    },
+    "src/Trulic.Cli.Tests/Snapshots/registration-junit.txt": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "5066f75e725d250a6d940bf7b004e0d6dc9ac395"
+      }
+    },
+    "src/Trulic.Cli.Tests/Snapshots/registration-parse-errors.txt": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "9a56273a3a13bba692ed09ac19f5178d79216a03"
+      }
+    },
+    "src/Trulic.Cli.Tests/Snapshots/registration-proof.smt2.txt": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "66220495a914b17929efeb53d2a5e9e035bd0065"
+      }
+    },
+    "src/Trulic.Cli.Tests/Snapshots/registration-query.smt2.txt": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "306f93b2de607284c274384cff0ef78337a7c4d0"
+      }
+    },
+    "src/Trulic.Cli.Tests/Snapshots/registration-trx.txt": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "ab5d3f7da8c88d5b0822b11f426af4ecd82ba2ac"
+      }
+    },
+    "src/Trulic.Cli.Tests/VendorBranchArgumentTests.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "1df46ede432d6166285870c3b771b3d25771cb36"
+      }
+    },
+    "src/Trulic.Cli.Tests/VendoredSpectreTests.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "f1f131a38f187f12653ae9b1c6532b10364c4fb0"
+      }
+    },
+    "src/Trulic.Cli/CliApp.cs": {
+      "main": {
+        "mode": "100644",
+        "blob": "303ade175acd74fc8279dd6eb0db1421de26a689"
+      },
+      "combined": {
+        "mode": "100644",
+        "blob": "6a4f50565b37c1bd1f4276aedfda692c64f0e7e7"
+      }
+    },
+    "src/Trulic.Cli/Trulic.Cli.csproj": {
+      "main": {
+        "mode": "100644",
+        "blob": "abcdb897020f68711005263555d7a09f1054b733"
+      },
+      "combined": {
+        "mode": "100644",
+        "blob": "f248b8d5658ef6347a0ff72596940d2868a09adc"
+      }
+    },
+    "src/Trulic.sln": {
+      "main": {
+        "mode": "100644",
+        "blob": "74537b31ce809a4c3523bb5b94042e0ccd6e05f6"
+      },
+      "combined": {
+        "mode": "100644",
+        "blob": "6a0904791f49e0cd7877386a03e9d11782cc252e"
+      }
+    },
+    "third_party/Directory.Packages.props": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "f4be45b579f7f1ce495b00274ce6da9fb5d9108f"
+      }
+    },
+    "third_party/Spectre.Console.Cli/.gitattributes": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "89f0dcf9b3fb477a4a4f2c3c961d4ed51a13e35d"
+      }
+    },
+    "third_party/Spectre.Console.Cli/LICENSE.md": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "a8373c40dfe39d28621ea162b52280bf0592bbfd"
+      }
+    },
+    "third_party/Spectre.Console.Cli/OpenCLI-LICENSE.md": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "89d952be6c1e364203df7aa3d60a80e6fc1a6d5d"
+      }
+    },
+    "third_party/Spectre.Console.Cli/README.md": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "ea4f2f2836e9a3645d95fd026cc73b6ff3c92ffd"
+      }
+    },
+    "third_party/Spectre.Console.Cli/Spectre.Console.Cli.csproj": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "334a29e4141de9a911c27d5b78478b6501e0cc2f"
+      }
+    },
+    "third_party/Spectre.Console.Cli/owner.patch": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "1ecd58bf5ee30d8dd75c6a56a3fd08344c44584c"
+      }
+    },
+    "third_party/Spectre.Console.Cli/spectre.snk": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "16a16ed4478aed1c3fb084181ccec9359ee2f837"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream.json": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "c13f8bbd25edc292afa12704115c31b8b287e69a"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Annotations/CommandArgumentAttribute.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "8bf364535eb80c7974c1573dc41c5b3c0b67df4b"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Annotations/CommandOptionAttribute.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "c43b9270211ec6be3fb5cc75b62407ae58588dda"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Annotations/PairDeconstructorAttribute.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "b212602716d44c04b1f04f9099ef0473ac302574"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Annotations/ParameterValidationAttribute.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "38f3f19ff7ae63f753a50249a874027e862b087c"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Annotations/ParameterValueProviderAttribute.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "69f1f73dcc5e190e5e97702f039726916bdc6a3c"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/AsyncCommand.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "27de355a7a04f2d3712e3f04e4157d5a0a8f9901"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/AsyncCommandOfT.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "ee5feb5a853a80a22bd550b679d249a6f80f0035"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/CaseSensitivity.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "dce1d463d5dabb8d6925e31cdf0ab825324fb8c3"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Command.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "03dad7c4df16d81840418019eba1934a686ea1b6"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/CommandApp.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "43ec1142f376f29b4a1611bbf226bdb609b2c69c"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/CommandAppException.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "cfd5529fa44c5e8a684a794aec4a2a9d0ae970cc"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/CommandAppOfT.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "a06e43bdd2dacaebd7b77446504bfaa368990578"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/CommandConfigurationException.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "f1a1ed5a411ea001e20d92f8616b06f46386ff3a"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/CommandContext.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "0e72ff455d9be4d7ac7d5ca3a951b7d1a85ce942"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/CommandOfT.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "45a58ede92fc90e0a122c56e529fda7913f486c7"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/CommandParameterContext.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "a7d5cfde834258d94fc17c8aa116e29c340b929e"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/CommandParseException.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "19c0518a1bf4e786f34003a654ee7b0020c6a4bb"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/CommandRuntimeException.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "ca94dacf66ad0f186827e49434542471f8e95196"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/CommandSettings.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "a6edea678ba3e2cbf31e87a95d4a71d486e435df"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/CommandTemplateException.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "d6e84488db2129d3be2166c2213809a024812a18"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/ConfiguratorExtensions.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "a2d1c744d9d6ba23cdfaae8ab07c4c482ab5039a"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/DefaultCommandConfigurator.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "a11432bb65c2d97fbf36bbe662d27384aa9688d7"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/EmptyCommandSettings.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "7246c3ff3adf629215e5f8307e985b1bf0e95817"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/FlagValue.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "c80d8e1dcee0b57e25d744eaad68307ffe091044"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Help/HelpProvider.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "8f1de1030215f976e4936f2c7a2428ca9cd6b409"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Help/HelpProviderResources.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "9b2ee565054ca96871842b8e98cf080e7d37c0f6"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Help/HelpProviderStyles.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "8e1bd122ca7d57b681782ad6c57217b9bba82303"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Help/ICommandArgument.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "abf06491390952bf2fe6f0e7fd22c758c4dd82f6"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Help/ICommandContainer.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "3e33911802313d39b9ab6b3a79f47b18932c939b"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Help/ICommandInfo.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "9adb16f66285c43d9230747dadbb49c3652445cf"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Help/ICommandInfoExtensions.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "2746e22748da500af46ae6397dba9d999f92908e"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Help/ICommandModel.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "a4cb753395f920a44e5fd62c39567eb9f77b0d1b"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Help/ICommandOption.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "e6c35173244cfa8b61eb286f755f894dde809791"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Help/ICommandParameter.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "1177f861decc8137c6d908408c1efd015d387f29"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Help/IHelpProvider.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "96837ef70660619ba52495417872a4997f69cb4d"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/IBranchConfigurator.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "2b8a44bdf71c0d1cfe229e92556beeb261d7485c"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/ICommand.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "90ce2caf83db5abf7fb044ebf0e5ff7f8a912955"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/ICommandApp.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "381a2812d51c2e105bb767a8b6f9f6c16e0674d1"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/ICommandAppSettings.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "b62a3eedbcc49e8d5ffb4dd5a00d49d91bafda1d"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/ICommandConfigurator.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "37beb0037c336c6d9a178e6cc05b0ff8522a9879"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/ICommandInterceptor.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "b2b963425a68fa34612e0250148d232438681085"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/ICommandLimiterOfT.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "5291b6f730cd4e23b1594bc178a607747b25d9fe"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/ICommandOfT.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "d039f5662078622787adcf9dfa623269bfe00208"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/ICommandParameterInfo.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "b6483eff40ea039293bbcf35d134e5e3b3f6d17e"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/IConfigurator.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "ec4051c01ea3e85359ad4ea26362df8957b76471"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/IConfiguratorOfT.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "79222306c57943876487145a325ff00a4edfb0a3"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/IFlagValue.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "893b441d0fd4971fc35568b285f65bb16e9481f1"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/IRemainingArguments.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "acd3b605590170b2f3c524fe656b07c8699fc299"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/ITypeRegistrar.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "0feea7e3fee8b954ca6dccc4927854eed7827857"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/ITypeRegistrarFrontend.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "e0d1442ade9fb8439720eecd7ce400f77b393e80"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/ITypeResolver.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "fbfa90453b8c37c057df5a7080e96975c0670c24"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/Binding/CommandConstructorBinder.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "83c877e30ba4b48515d21138f43db46c6f7ab1ed"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/Binding/CommandPropertyBinder.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "16b8736d8227afc35f2cf299036a152477b95442"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/Binding/CommandValueBinder.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "8dfbee45d5000800855ea4b31e95ea753ef110e9"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/Binding/CommandValueLookup.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "2c2cb579bdf3ad80786b174d85fc26fdfeecf75a"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/Binding/CommandValueResolver.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "2cc9af6316a7421004ffaf106fefee75f3713649"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/CommandBinder.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "da765087c7a55c6620330cb9e2907fecfd168686"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/CommandExecutor.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "2f086f27583745894412d5649734e45ad5dcd41f"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/CommandPart.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "3b0054a6e8c707b11a769ea4f75b8cad6bb0f605"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/CommandSuggestor.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "0c6fba3c3bf9de37b5a7a926d8b757ed5e5f81ad"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/CommandValidator.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "0f523b84bb88a1e2b6932b938a2b113478b0ba25"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/Commands/ExplainCommand.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "6fcb66b0eb3cf97ed62c03e0a4650888bc955314"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/Commands/IBuiltInCommand.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "d3b783e7586fe8a1ce38fdfbbf6634ee30b0b06c"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/Commands/OpenCliGeneratorCommand.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "0566907d4ff7026267d65748bd3dbc4f7306ddae"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/Commands/VersionCommand.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "25250d6f1937b8c5d2a89585fec89a9391f4682c"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/Commands/XmlDocCommand.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "94b52d9052fa5ed8aceaa4f0e19d482ad4336ed1"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/Composer.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "d980d0ad9dd70971ada7d5dc97990a2001e89431"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/Composition/Activators.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "9e8d06decccb260aedd154a19c181bac4af70230"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/Composition/ComponentRegistration.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "f5e128285ebd8f643c43e89136c4f61c4882423f"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/Composition/ComponentRegistry.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "23431cc75d455c3d75f662c9cdfd01cfb27a5d5d"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/Composition/DefaultTypeRegistrar.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "e6aba5b9cdf17bfad8bfd4c025feedc36dcc1069"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/Composition/DefaultTypeResolver.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "907e1d6d62d66d8768ca4f0424cf91a748f6eed1"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/Configuration/BranchConfigurator.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "b702e1325869195fba6239ebc33f9b0ac21a8e2e"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/Configuration/CommandAppSettings.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "65b6690722d15e744233053c97b8104e83b4ed64"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/Configuration/CommandConfigurator.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "85ca47f1a362ab6582f67fd9483b2db3402c6ea0"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/Configuration/ConfigurationHelper.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "405a6c8a8b261569576c3901eba3f6fd51373f26"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/Configuration/Configurator.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "de1de70653193d1a575134c4c1404482c3a3570d"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/Configuration/ConfiguratorOfT.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "0b837c33b3730692ac500c2a2042f2f5deacf19b"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/Configuration/ConfiguredCommand.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "75ad9ddba646d1cc602d0eb2860ceed05db2bcbc"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/Configuration/IConfiguration.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "8aca9698523639db24baba255912d7088bc979f7"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/Configuration/TemplateParser.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "0a7bfad5103a1440e43fae78afa8074798cb26da"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/Configuration/TemplateToken.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "a5f7a48785c2f9e2b900a37806ad71dece933118"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/Configuration/TemplateTokenizer.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "932a37ba6ddeabf7bb7161f0ec387f2d98abe5dc"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/Constants.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "96d8c18e6f77f80740df51c3ef5674e65f106604"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/DefaultPairDeconstructor.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "9d461a6e83eaf6b1ecfe0fabb2e0bb604752b52a"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/DelegateCommand.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "30825bcb0fac0a67f249731ee1bd6096c95af038"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/Exceptions/CommandLineParseExceptionFactory.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "93479aad67ad60fa94a36d18545d50788f0552d8"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/Exceptions/CommandLineTemplateExceptionFactory.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "3e8d8a58f2c6c3432fd39af01bf97f399c52d29e"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/Extensions/AnsiConsoleExtensions.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "2e92f32b33a052f81a0a6ee9c7c656a997115064"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/Extensions/CaseSensitivityExtensions.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "3227480138adbfb95113af262a8c381dbf8538f0"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/Extensions/DictionaryExtensions.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "8ffb2153f5fc71c27ef189e345efdc5017bdd4da"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/Extensions/EnumerableExtensions.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "ea775cff5a1d224c0eba9dbc06c806a5935345fe"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/Extensions/ListExtensions.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "50322eb7922c80359b3cdf5abff2799dc0e88970"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/Extensions/OpenCliExtensions.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "7856a106b291bb11e47f3488f1d6af99be6d0e74"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/Extensions/StringExtensions.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "37e4cfc83ca259052096b23f78a0545253a050d9"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/Extensions/TypeExtensions.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "543a370261461a8d237c4294ee0073abd9221ac8"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/Extensions/TypeRegistrarExtensions.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "7889318ebddff003e2e68be05308a4ba534d8281"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/Extensions/XmlElementExtensions.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "a3b662674052044784e2d3d38bc12785e83cb8b3"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/IPairDeconstructor.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "de6fa4543437e3c5cacd97ffd23d459060a17150"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/Modelling/CommandArgument.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "c6b555bafd705c4a2800024603a7119e7ec4b120"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/Modelling/CommandContainerExtensions.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "8cf80e52a46290c307aa0b48501e00951780b51a"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/Modelling/CommandInfo.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "6a41d7696be91329ec3541275f05662cb6ce4bce"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/Modelling/CommandInfoExtensions.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "384975d73f6f5fa878ddd93b478139fd2c152e11"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/Modelling/CommandModel.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "245355dd5a58251a2ed73d5ecd4e58bdb7863936"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/Modelling/CommandModelBuilder.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "4845ab05ec916e8132b86ee5c4df3b2ab1c75e39"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/Modelling/CommandModelValidator.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "68a56544b93a92987ae81560495dbe63bd0acc64"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/Modelling/CommandOption.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "f2d6a9c9c1292c3306c5775f5d4539b01e382abe"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/Modelling/CommandParameter.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "19e034112f2c8fa2e79380144a5abddc9a353a72"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/Modelling/CommandParameterComparer.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "99fc426db3efefa17f1a23fd98fe081a3ae1dbbc"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/Modelling/ICommandContainer.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "8685ecf660b5697b5b2ae354a43312cab1f0131a"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/Modelling/ParameterKind.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "f1fbaa1c8935b6ef110b33d31ea2a4eb3c775a8b"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/MultiMap.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "9dc5fadb7f088d424d334572090600f5e1fc5f44"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/Parsing/CommandTree.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "edee268527c4f0aebca21c4ad33870912f87872f"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/Parsing/CommandTreeExtensions.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "50bda555872669c88d999d6d26706604e85ad515"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/Parsing/CommandTreeParser.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "9cb96073daa4586bddf615a1913219a78f0bfbe8"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/Parsing/CommandTreeParserContext.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "bce771870173d70ef4083fb8c050f5ce408b1dce"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/Parsing/CommandTreeParserResult.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "3e5213fe095cb795c19b706c51cdfd1dd8539449"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/Parsing/CommandTreeToken.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "f6ea26cfe68d0c64e257b931d24e9287cd93602e"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/Parsing/CommandTreeTokenStream.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "fa5b6f1224402eb41acac2e53e8af2325b50ddca"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/Parsing/CommandTreeTokenizer.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "2b72aad18f680ac6d59d32e7529cef43410d3153"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/Parsing/CommandTreeTokenizerContext.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "b8adf131895898bde67c267868f94ecc67c14386"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/Parsing/MappedCommandParameter.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "0cd98fb46f0e612d8a0e524a0d0a524f767d018c"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/ParsingMode.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "ab5ca4e6bb552ec8e6ec4087873ef721fa5188e8"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/RemainingArguments.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "092eaa5a9ce54fd20b41e75a3def76d2418f2bac"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/StringWriterWithEncoding.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "a366f65d9b5f3e97be532443bd60f7a6e24585c7"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/TextBuffer.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "cd704bffec900420927c0684e9c298c870e21979"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/TypeRegistrar.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "1fc0445cca72908c1ba57c0b7fb3144edd468be3"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/TypeResolverAdapter.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "c2cc3603c450bb86ba42130a9ab9d451a12c63ad"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Internal/VersionHelper.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "69266276934a64ccbfb75a8f13970ab9c425623a"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/PairDeconstructor.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "e1e67b7f8cda1c09dc318eaadea459d124d43c59"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Properties/Usings.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "9b98a7e51c5aafd4cbc89b7b215aefd905a7142e"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Resources/HelpProvider.Designer.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "f00dd562361f73750f0d1031241d6e2fdd75dd74"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Resources/HelpProvider.de.resx": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "865313871fe69044f643d123ef310f7ad25a333e"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Resources/HelpProvider.es.resx": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "11515ecdde39fe2bf8792a25954d63391f9aac4e"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Resources/HelpProvider.fr.resx": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "2c1658943607ee842b5ddea4fca8aa4623d9e77a"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Resources/HelpProvider.it.resx": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "bfe82758eba0404f114bc1d75c99cd8ad928fad3"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Resources/HelpProvider.ja.resx": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "bbe54d0370fbeece0e60711107547bcd04580753"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Resources/HelpProvider.ko.resx": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "fab73bcec622ad573e089d00b8ea5cb5a4f6d7e4"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Resources/HelpProvider.pt.resx": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "67d4a0a213824c6906f76922a9dc761009d31ebc"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Resources/HelpProvider.resx": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "5fdb89885f1ad6f8c8eade42eef0b6908c8ec94f"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Resources/HelpProvider.ru.resx": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "3c1f142128380737670b5fa719a99a6c4e8febec"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Resources/HelpProvider.sv.resx": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "4717d689cb2b8715619a0a329722112e45d78da8"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Resources/HelpProvider.zh-Hans.resx": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "737ad9b43c4a75a455901dd4fa04a36c1fc0b94d"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Spectre.Console.Cli.csproj": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "dca18ab05de93a0938f9d2c9975ab878ff5a7244"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Unsafe/IUnsafeBranchConfigurator.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "29c6d413a6b1b18c7f1d6e031c37840e7ee91c36"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Unsafe/IUnsafeConfigurator.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "dd8904372033fbf67f6fb5a089eec616a0dc2407"
+      }
+    },
+    "third_party/Spectre.Console.Cli/upstream/Unsafe/UnsafeConfiguratorExtensions.cs": {
+      "main": null,
+      "combined": {
+        "mode": "100644",
+        "blob": "477f722c1eaf08457b37f80f4b5612747bddf10a"
+      }
+    }
+  },
+  "expectedReportUpdates": {
+    "redCases": 792,
+    "redPass": 758,
+    "redFail": 34,
+    "cobertura": "source CC1 at root/package/class for single-return Identity; exact three-attribute assertion",
+    "mutationConsole": "retired zero-acceptance suffix removed; whole output retained"
+  },
+  "unpublishedCallerInput": false
+}

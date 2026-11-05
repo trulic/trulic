@@ -10,34 +10,30 @@ Strict parsing alone can fabricate a missing value or execute compilation after 
 
 ## Solution
 
-Use strict parsing and build the corrected Spectre0.55 source in this repository.
+Use strict parsing and build the corrected Spectre 0.55 source in this repository.
 
 The parser selects the registered default command from the original tokens. The executor preserves help requests from ancestor commands.
 
-Unknown options now fail before command execution. Callers must correct or remove unsupported options. Existing root help and version shortcuts remain.
+Unknown options fail before command execution. Callers must correct or remove unsupported options. Existing root help and version shortcuts remain.
 
-Keep the command routes, settings and Console/Testing versions unchanged. Preserve the upstream license, source identity and separate two-file patch.
+Keep the command routes, settings, Console and Testing versions unchanged. Preserve the upstream license, source identity and separate two-file patch.
 
-The source adds147 upstream files. This cost avoids source downloads during builds and a new package feed.
+The project adds 147 upstream files. This cost avoids source downloads during builds and a new package feed.
 
 The CLI dependency-maintenance role owns updates. Remove vendoring after a released package passes the regression checks.
 
-The original Release checks cover full CLI registration, upstream behavior, documentation, citations, bootstrap output, native reports and package contents.
+Source Link identifies the actual Trulic build source. Separate assembly metadata identifies the original upstream commit.
 
-Merge official main18e0 before the first review. Retake affected telemetry, harness and CLI checks. Keep older results with their original source attribution.
+The runtime outputs include the corrected assembly and required notices. CI checks source identity, patch reversal, symbols and package contents.
 
-CI checks the complete source population, original source identity, patch reversal, symbols and runtime package closure.
+The tests use full shipped registration and compare whole diagnostics, help pages and report artifacts. The report checks assert exact redundant counters.
 
-The report checks compare whole artifacts and exact counters. The native checks use isolated systems and preserve source files.
+The native checks use external temporary systems. Historical fixtures remain in exact archives and cannot affect repository source discovery.
 
-Earlier failed candidates remain in the evidence. A transient proof-test cleanup failure remains recorded beside its successful recheck.
+The current-main integration preserves its runtime, schema, generated documentation and mutation baseline. Report expectations use its source CC and mutation wording.
 
-Local independent review:0 rounds. Correction allowance:unused. Parent review must cover the complete source, build, test and documentation change.
+The validation record preserves original failures and their source attribution. It distinguishes fresh combined-input runs from retained earlier results.
 
-The full E2E run finds three gate failures. Archive live historical fixtures outside source discovery and qualify two .NET timestamp calls.
+Local independent review:pending first full review. Correction allowance:unused. The review covers the complete source, build, parser, test and documentation change.
 
-Retake the affected gates. Preserve the failed run and attribute unchanged results to their actual source.
-
-Merge pinned main ec102008 before the first review. Preserve its numeric and CC behavior.
-
-Update the report expectations for source CC and current mutation wording. Keep the parser assertions and whole report comparisons.
+The fresh validation passes 1,140 CLI tests, 48,218 E2E tests and 474 upstream tests. Bootstrap and native/package checks also pass.
