@@ -1,0 +1,17 @@
+# CP-PROOFS-1 disposition
+
+Finding:Copilot review5790543393, inline4484826989 on published61f009c5513d1fcf06fc1d0b494b87a0d65df505. Confirmed and fixed in d3983f276ed3a6d44cec85d3c65284b58d547aef. Parent independent delta review remains pending; this report does not resolve a remote thread or request another review.
+
+The shared cause is one root value serving two independent purposes. RunParsed nulled it to avoid a cached proof result, which also disabled the separate advisory history file. Preserve that root and allocate no ProofCache when a query sink exists. The change is two production expressions plus their XML contract. No new parameter, owner, cache format or abstraction is needed.
+
+The first valid CLI red run has two passing report-off controls and two failing proof-report cells. Each failure is the complete expected former-row message versus the generic message. The first runner red has24 passes/two failures; the expanded missing/valid/malformed/stale policy grid has40 passes/four failures. Only the rooted Parsed/query cells fail. All red runs execute unfixed production at61f with recorded test-only working sources. Raw sources, patches, commands, TRX rows and failure messages remain in the archive route.
+
+Two earlier setup records remain visible. The initial CLI build failed CA1869 before test execution; it is not a regression red. The next CLI attempt executed four failures:two genuine proof-report failures and two incorrect test-oracle column expectations. The persisted OutcomeKey uses the `if` keyword column2; the diagnostic uses the condition column13/15. The corrected independent fixture oracle produced the clean two-positive/two-negative CLI red before the production edit. The older source and mixed failures remain archived rather than overwritten.
+
+Focused green on the working fix executes44 runner cases and all five CLI caller-provenance cases. The final committed source adds an explicit four-result mapping assertion to the runner control; the complete affected gate validates that source. No passing old run is assigned to the fix. Matrix scope, omitted API-inexpressible cells and actual artifact assertions are recorded in requirements.md.
+
+The consumer audit covers Run, RunFiles, RunFilesCore, RunParsed, RunParsedCore and RunWithProofQueries; CompileCommand, RowSuggestion, proof benchmarks and existing query tests retain their explicit root/sink routes. Cache read/write/reconciliation/flush and history load/update/save calls remain at their current owners. The query path now receives no ProofCache. The history path receives only the original explicit root. Analysis errors, execute=false, cancellation and sink errors keep their previous early exits and completion guards. No implicit configDirectory write enters any route.
+
+Canonical wording lives in the language reference. ADR-0035 points to it. The harness row describes the actual single module parser entrypoint and analysis gate. The output inventory and taxonomy cite the tests that can fail on this cause. No schema, language construct or public artifact field changes.
+
+Authorization:caller extension1 is CONSUMED before edits; the earlier correction is CONSUMED. Original review counts and every prior consumed budget remain unchanged. No second extension is inferred. CP-I2/F2 and all earlier failed/red histories remain retained and unexplained where previously stated. No CLI parser/vendor change or external action occurs. Usage is unavailable.

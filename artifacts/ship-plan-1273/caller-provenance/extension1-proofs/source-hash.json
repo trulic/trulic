@@ -1,0 +1,73 @@
+{
+  "executionHead": "d3983f276ed3a6d44cec85d3c65284b58d547aef",
+  "base": "61f009c5513d1fcf06fc1d0b494b87a0d65df505",
+  "changed": [
+    {
+      "path": "artifacts/ship-plan-1273/caller-provenance/extension1-proofs/requirements.md",
+      "before": null,
+      "after": "100644 blob 1596fb71b84883b93faaba850019cbfbd954d760"
+    },
+    {
+      "path": "artifacts/ship-plan-1273/caller-provenance/extension1-proofs/state.md",
+      "before": null,
+      "after": "100644 blob f2e92d9f476bc7d9c5e6deed0f60ad4964fa9c87"
+    },
+    {
+      "path": "docs/adr/0035-opt-in-z3-proof-artifacts.md",
+      "before": "100644 blob 2b46512e6f65eb523f4f09f03aa21011364cc57b",
+      "after": "100644 blob 02e60f6b81e2354f0d6885feac698cdb88b57ee9"
+    },
+    {
+      "path": "docs/language-reference.md",
+      "before": "100644 blob 39ef9128493b6e423efb5c893f066354f9133c3b",
+      "after": "100644 blob 140ac90c0d8bb2f8b23340437997099a0736f9fa"
+    },
+    {
+      "path": "docs/testing/harness-altitude-audit.md",
+      "before": "100644 blob c6c3a59d1527c64c90ffe8e00d923728ba87219e",
+      "after": "100644 blob 823b67053ced9c53197c45d7c649ed0b9361d3cc"
+    },
+    {
+      "path": "docs/testing/output-validation-inventory.md",
+      "before": "100644 blob 28afb57f5ac5003b530e800b1990335ac81fd4f6",
+      "after": "100644 blob c48e6670e0522ea95fc348cc0156ef39cff54cd1"
+    },
+    {
+      "path": "docs/testing/unfalsifiable-surface-taxonomy.md",
+      "before": "100644 blob 173d4d77defbc16458c9ad098d20c8c9082fd62c",
+      "after": "100644 blob ecda79ea7b95fa14a589db86bc757cd9c0efd577"
+    },
+    {
+      "path": "src/Trulic.Cli.Tests/CallerProvenanceTests.cs",
+      "before": "100644 blob 83e20871c8594b1867a919558f6c2dfba862ff70",
+      "after": "100644 blob 116b6d667281cacaa5e40015deaccd9a5356a327"
+    },
+    {
+      "path": "src/Trulic.Verification.Tests/RunnerHistoryRootTests.cs",
+      "before": null,
+      "after": "100644 blob 6db0e761875f254dff7fcb4a9e1befb972be91f1"
+    },
+    {
+      "path": "src/Trulic.Verification/VerifyRunner.cs",
+      "before": "100644 blob 0eaa402ff6cbb36c4535232d65b42d05cc4cf20a",
+      "after": "100644 blob 60451010508ffae24257281e5f07141662f25542"
+    }
+  ],
+  "configurationPopulation": 926,
+  "sourcePopulation": 3462,
+  "sourceInputSHA256": "c0537f2619ac8f2c95bf9fca1f62f016ddd977dac79f507194d6ee4c65fcbcf0",
+  "root43RawHashesEqual": true,
+  "rootObjects": {
+    "baselineObjects": 295,
+    "variantObjects": 611,
+    "owners": 191,
+    "cc": 642,
+    "wholeMigrationObjects": 12,
+    "migrationVerdicts": {
+      "EquivalentProved": 2,
+      "EquivalentBySampling": 10
+    },
+    "historicalIdentities": 13
+  },
+  "intrinsicSectionEqual": true
+}
