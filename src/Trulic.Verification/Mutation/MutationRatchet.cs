@@ -220,6 +220,7 @@ internal static class MutationRatchet
                         && (measured.Requested <= 0 || measured.Attempted < 0 || measured.Compared < 0 || measured.Excluded < 0 || measured.Lost < 0
                             || measured.Attempted > measured.Requested || measured.Attempted != measured.Compared + measured.Excluded + measured.Lost
                             || measured.RequiredBoundaryCases < 0 || measured.BoundaryInputs is null || measured.ParameterDomains is null
+                            || measured.BoundariesComplete && (measured.RequiredBoundaryCases <= 0 || measured.Attempted < measured.RequiredBoundaryCases)
                             || measured.BoundaryInputs.Count != Math.Min(measured.RequiredBoundaryCases, measured.Attempted)
                             || measured.InputDigest is not { Length: 64 } || measured.InputDigest.Any(character => !char.IsAsciiHexDigitLower(character))))
                         return (null, ReadProblem.Malformed);
@@ -227,6 +228,7 @@ internal static class MutationRatchet
                         && (variant.Equivalence != DocEquivalenceVerdict.EquivalentBySampling
                             || variant.DiagnosticCode != Trulic.Compiler.Diagnostics.DiagnosticCodes.ProofRefusedNonExactOperation
                             || string.IsNullOrWhiteSpace(variant.Cause) || variant.Sampling is not { Compared: > 0, Lost: 0, BoundariesComplete: true } sample
+                            || string.IsNullOrWhiteSpace(sample.ProverDiagnosticCode) || string.IsNullOrWhiteSpace(sample.ProverCause)
                             || sample.Requested <= 0 || sample.Attempted < 0 || sample.Excluded < 0 || sample.RequiredBoundaryCases < 0
                             || sample.Attempted > sample.Requested || sample.Attempted != sample.Compared + sample.Excluded
                             || sample.BoundaryInputs is null || sample.ParameterDomains is null || sample.BoundaryInputs.Count != sample.RequiredBoundaryCases
