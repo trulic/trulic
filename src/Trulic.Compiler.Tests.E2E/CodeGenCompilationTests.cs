@@ -775,7 +775,7 @@ public class CodeGenCompilationTests
 
             pure Pick(t: Temp): Integer
               verify "both arms" {
-                (1) == 5
+                (-1) == 5
                 (0) == 7
               }
             {
