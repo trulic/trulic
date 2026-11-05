@@ -1,0 +1,19 @@
+{
+  "Id": "X004",
+  "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+  "Executable": "npm.cmd",
+  "Arguments": [
+    "test",
+    "--",
+    "--maxWorkers=4",
+    "--reporter=default",
+    "--reporter=json",
+    "--outputFile=../artifacts/ship-plan-1273/complexity-ceiling/final-gate-9f/extension-results.json"
+  ],
+  "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\vscode-extension",
+  "StartUtc": "2026-11-05T02:16:51.8689659Z",
+  "EndUtc": "2026-11-05T02:17:04.4688952Z",
+  "ProcessExit": 0,
+  "Log": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\artifacts\\ship-plan-1273\\complexity-ceiling\\final-gate-9f\\X004.log",
+  "Completed": true
+}

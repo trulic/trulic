@@ -1,0 +1,20 @@
+{
+  "Id": "G035r",
+  "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+  "Executable": "dotnet",
+  "Arguments": [
+    "restore",
+    "src/Trulic.Testing.Probe/Trulic.Testing.Probe.csproj",
+    "--force-evaluate",
+    "-p:Configuration=Release",
+    "-m:1",
+    "-nr:false",
+    "-p:UseSharedCompilation=false"
+  ],
+  "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c",
+  "StartUtc": "2026-11-05T02:36:27.6236767Z",
+  "EndUtc": "2026-11-05T02:36:31.1220037Z",
+  "ProcessExit": 0,
+  "Log": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\artifacts\\ship-plan-1273\\complexity-ceiling\\final-gate-9f\\G035r.log",
+  "Completed": true
+}

@@ -1,0 +1,164 @@
+{
+  "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+  "Output": "src/Trulic.Testing.Probe/bin/Release/net10.0",
+  "Bytes": 2659649,
+  "Budget": 8388608,
+  "Required": [
+    "Trulic.Testing.dll",
+    "Trulic.Verification.Execution.dll",
+    "Trulic.Runtime.dll",
+    "Trulic.Testing.Probe.dll"
+  ],
+  "Offenders": [],
+  "Files": {
+    "Microsoft.Testing.Extensions.MSBuild.dll": {
+      "bytes": 93496,
+      "sha256": "d364d5954dacfc2cf9239e29d1aeee37212019677447ccd1bd746710476bd703"
+    },
+    "Microsoft.Testing.Platform.dll": {
+      "bytes": 1025848,
+      "sha256": "92db7b51a0e878e84d17a0ffef92abe22b3033ce5655f8bdbda06a3a93651c2e"
+    },
+    "System.IO.Hashing.dll": {
+      "bytes": 56104,
+      "sha256": "fbe8c2fcb4adc01da5c3c8ed0d727903b8fda1e6b84da3c447c9794615f30664"
+    },
+    "Trulic.Runtime.dll": {
+      "bytes": 198656,
+      "sha256": "b901c4e105fb0077e3dd329a2aac35952750379be3e02e767a586c08119373ec"
+    },
+    "Trulic.Testing.dll": {
+      "bytes": 29184,
+      "sha256": "a8c553c33356a688dba6af19d7b60584adbcfee4d58055f03f6824b8e2e0e062"
+    },
+    "Trulic.Testing.Probe.deps.json": {
+      "bytes": 7651,
+      "sha256": "ab7ad6a643f0ac70345a021b761e4bda724b92a9cbc58281ae7f55c751c2b03d"
+    },
+    "Trulic.Testing.Probe.dll": {
+      "bytes": 7680,
+      "sha256": "806ba63415acc3581ca7a88cebc562822bf5179d67414950fc450cd7791a6a3a"
+    },
+    "Trulic.Testing.Probe.exe": {
+      "bytes": 162816,
+      "sha256": "14686bc91e1ed8628bf380cee405336f7834d53b7775d631fd147e1f9bdba6de"
+    },
+    "Trulic.Testing.Probe.pdb": {
+      "bytes": 13264,
+      "sha256": "41784f01769572ae5391578092fe9bb8eef930f86021656c7d4ddce27458590a"
+    },
+    "Trulic.Testing.Probe.runtimeconfig.json": {
+      "bytes": 342,
+      "sha256": "c230a317a54dd960bcbeb5f347f52e18dc665a26f7efda2159fced9a5ac7e097"
+    },
+    "Trulic.Verification.Execution.dll": {
+      "bytes": 154624,
+      "sha256": "03ee7179f27bed96b4f4ecb0b72755cd87fbda75fa774ffb8bb21eefcc6b82e5"
+    },
+    "cs/Microsoft.Testing.Extensions.MSBuild.resources.dll": {
+      "bytes": 15160,
+      "sha256": "9991097b4c50410d3be00cdd978cd4f2657da31bc84afb42acaa6d2891f9adc4"
+    },
+    "cs/Microsoft.Testing.Platform.resources.dll": {
+      "bytes": 53560,
+      "sha256": "1de18ac307d4bc0bff4108757055d3ac2a11aaf9e0a0f9c4f5370b03de4aa471"
+    },
+    "de/Microsoft.Testing.Extensions.MSBuild.resources.dll": {
+      "bytes": 15160,
+      "sha256": "71516f83b7191d86f1fc11e20dbf278626145249a96ff91fd0f474a6d08f2813"
+    },
+    "de/Microsoft.Testing.Platform.resources.dll": {
+      "bytes": 54624,
+      "sha256": "95ea8bd3ae7a142743ce81add63fd2b8991bfc33771d2b530071ed4265d8084a"
+    },
+    "es/Microsoft.Testing.Extensions.MSBuild.resources.dll": {
+      "bytes": 15160,
+      "sha256": "7fd27eb7b02719115360086cf00ce9194673648f6d4675a3e285595bab86fe0c"
+    },
+    "es/Microsoft.Testing.Platform.resources.dll": {
+      "bytes": 54072,
+      "sha256": "f55fe3de2fa2baf105be74263589a59f7609d7db75db86fd081b2fe80cd5b7b7"
+    },
+    "fr/Microsoft.Testing.Extensions.MSBuild.resources.dll": {
+      "bytes": 15160,
+      "sha256": "b18bc0e223a2e24e19939b31cbbf0caf658038d6eaa6eff8a7cdf7d3c37de42c"
+    },
+    "fr/Microsoft.Testing.Platform.resources.dll": {
+      "bytes": 56632,
+      "sha256": "a79c8faee88c0072fd244e205647a6444288499028a0832a71e42efe6413c782"
+    },
+    "it/Microsoft.Testing.Extensions.MSBuild.resources.dll": {
+      "bytes": 15160,
+      "sha256": "11a26421d763cbf2a56aa964a31638a1e70d301a6da2a7fb86051d7f91d85b43"
+    },
+    "it/Microsoft.Testing.Platform.resources.dll": {
+      "bytes": 54112,
+      "sha256": "a6691d5956cff8164e8461f6c243cbec4bec21802181a739a397997f05e5a540"
+    },
+    "ja/Microsoft.Testing.Extensions.MSBuild.resources.dll": {
+      "bytes": 15200,
+      "sha256": "03d34e37c33ad52cd167fdca805b69a49be44bea92fcddc7ff5f9fc3fcf5ba6c"
+    },
+    "ja/Microsoft.Testing.Platform.resources.dll": {
+      "bytes": 58168,
+      "sha256": "6b49a523a5124f142d7ebb71651ff696a60e194e49692ccaaf3bc2e55cdb0628"
+    },
+    "ko/Microsoft.Testing.Extensions.MSBuild.resources.dll": {
+      "bytes": 15160,
+      "sha256": "f4b067eeafd674d6ccfdc0292e9051c135e2f09731ce275ce73056d2170af753"
+    },
+    "ko/Microsoft.Testing.Platform.resources.dll": {
+      "bytes": 55096,
+      "sha256": "85b4037ba81ac98e0bcd98506d99e3c754570bdb1340b1a1970502a5ae8a0e34"
+    },
+    "pl/Microsoft.Testing.Extensions.MSBuild.resources.dll": {
+      "bytes": 15160,
+      "sha256": "8aeffc550a372c61bf9e8fafe8e29ee246cfd7059ddcdf8ffc27ac88b96c7d36"
+    },
+    "pl/Microsoft.Testing.Platform.resources.dll": {
+      "bytes": 55136,
+      "sha256": "1c39b7cf182f47800ebfe438fecbad585c94d710e7f37a2088ff4b220db552b6"
+    },
+    "pt-BR/Microsoft.Testing.Extensions.MSBuild.resources.dll": {
+      "bytes": 15160,
+      "sha256": "977359242e3794ff1f1751c5fbeb9727029042ee78dc47c31a2a4fab208cebee"
+    },
+    "pt-BR/Microsoft.Testing.Platform.resources.dll": {
+      "bytes": 53600,
+      "sha256": "49795864b6e468292ff08afe99fb4bfff4ac29bb0d394182fd1269d726a4c8d5"
+    },
+    "ru/Microsoft.Testing.Extensions.MSBuild.resources.dll": {
+      "bytes": 15160,
+      "sha256": "6aa18bd389208d6141e39a011d6e89b94c4312aee766a55ca38267393f062eca"
+    },
+    "ru/Microsoft.Testing.Platform.resources.dll": {
+      "bytes": 63288,
+      "sha256": "144fcb44a8ca037ccd3a60fab0ed607f4f012353e927a06c84b84ee9e1519bf3"
+    },
+    "tr/Microsoft.Testing.Extensions.MSBuild.resources.dll": {
+      "bytes": 15160,
+      "sha256": "0a3ada624707ea780ce5fc191341b112c40f5b0f11c25c7ed3062591d33432b4"
+    },
+    "tr/Microsoft.Testing.Platform.resources.dll": {
+      "bytes": 53560,
+      "sha256": "628aa0bf044d79e8f6ff9cefc8c506cc94a6de7a3e7b96764acfe53c8f8d2668"
+    },
+    "zh-Hans/Microsoft.Testing.Extensions.MSBuild.resources.dll": {
+      "bytes": 15160,
+      "sha256": "ce576a46cb5f7c3fc5eef626124eb7380be04e1cfbadc6abee6856d7572357c0"
+    },
+    "zh-Hans/Microsoft.Testing.Platform.resources.dll": {
+      "bytes": 50488,
+      "sha256": "01f36336ab7c14a4000804eb87dde39747e9edddd215e2d07c832f3abfd1d616"
+    },
+    "zh-Hant/Microsoft.Testing.Extensions.MSBuild.resources.dll": {
+      "bytes": 15160,
+      "sha256": "29e12bb919b51400fdf8bb259ca5c877b299955e231cd18ace8e152099856801"
+    },
+    "zh-Hant/Microsoft.Testing.Platform.resources.dll": {
+      "bytes": 50528,
+      "sha256": "293a19884900eadcf3a0a7fbc01c0a2757555883ca682a41839dbc432bc3c853"
+    }
+  },
+  "Passed": true
+}

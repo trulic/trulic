@@ -1,0 +1,180 @@
+{
+  "recordedUtc": "2026-11-05T04:10:08.674972+00:00",
+  "auditSourceHead": "eada22434ae57598c6248011d7cd6bc7370c3047",
+  "productionBinaryProvenance": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+  "approvedIncomingDependency": "2be30580d90f5258573d09c99f7a9754a7791d5f",
+  "sourceOwners": [
+    {
+      "path": "src/Trulic.Verification/OutcomeObligationRule.cs",
+      "gitBlobSha256": {
+        "9f1ccc3513e53de5779c737ef23cff9a3c4fa834": "30cc278ad8db8c7bb0e6ba6f4fa50faee6e80f319351546966015f3418f47f09",
+        "eada22434ae57598c6248011d7cd6bc7370c3047": "30cc278ad8db8c7bb0e6ba6f4fa50faee6e80f319351546966015f3418f47f09",
+        "2be30580d90f5258573d09c99f7a9754a7791d5f": "30cc278ad8db8c7bb0e6ba6f4fa50faee6e80f319351546966015f3418f47f09"
+      },
+      "equalAcrossTheseHeads": true
+    },
+    {
+      "path": "src/Trulic.Verification/VerifyRunner.cs",
+      "gitBlobSha256": {
+        "9f1ccc3513e53de5779c737ef23cff9a3c4fa834": "da7db625e5f66dd9efcfcf293e1bee29badb12590cc58de1dccedf7285868790",
+        "eada22434ae57598c6248011d7cd6bc7370c3047": "da7db625e5f66dd9efcfcf293e1bee29badb12590cc58de1dccedf7285868790",
+        "2be30580d90f5258573d09c99f7a9754a7791d5f": "da7db625e5f66dd9efcfcf293e1bee29badb12590cc58de1dccedf7285868790"
+      },
+      "equalAcrossTheseHeads": true
+    },
+    {
+      "path": "src/Trulic.Verification/Coverage/CallerRows.cs",
+      "gitBlobSha256": {
+        "9f1ccc3513e53de5779c737ef23cff9a3c4fa834": "e5ed8661e68ec66f80af520d620295f234d5e2aea0d153d622c78fa2972f14f6",
+        "eada22434ae57598c6248011d7cd6bc7370c3047": "e5ed8661e68ec66f80af520d620295f234d5e2aea0d153d622c78fa2972f14f6",
+        "2be30580d90f5258573d09c99f7a9754a7791d5f": "e5ed8661e68ec66f80af520d620295f234d5e2aea0d153d622c78fa2972f14f6"
+      },
+      "equalAcrossTheseHeads": true
+    },
+    {
+      "path": "src/Trulic.Verification/Coverage/TrulicCoverage.cs",
+      "gitBlobSha256": {
+        "9f1ccc3513e53de5779c737ef23cff9a3c4fa834": "293833dd6abc6384ef1ab6d8710eda3b8d0bb6bfbb46c5365a0efdb387b9c18d",
+        "eada22434ae57598c6248011d7cd6bc7370c3047": "293833dd6abc6384ef1ab6d8710eda3b8d0bb6bfbb46c5365a0efdb387b9c18d",
+        "2be30580d90f5258573d09c99f7a9754a7791d5f": "370c2703c5814baf3cdf054ec7f142ef4a60b69fb7c7c1c906c468c835dff80c"
+      },
+      "equalAcrossTheseHeads": false
+    },
+    {
+      "path": "src/Trulic.Verification/RowSuggestion.cs",
+      "gitBlobSha256": {
+        "9f1ccc3513e53de5779c737ef23cff9a3c4fa834": "391ed4d22ed7094f637d54af016ab640ff9240d63ef4426ddfdacd2253d1cd54",
+        "eada22434ae57598c6248011d7cd6bc7370c3047": "391ed4d22ed7094f637d54af016ab640ff9240d63ef4426ddfdacd2253d1cd54",
+        "2be30580d90f5258573d09c99f7a9754a7791d5f": "391ed4d22ed7094f637d54af016ab640ff9240d63ef4426ddfdacd2253d1cd54"
+      },
+      "equalAcrossTheseHeads": true
+    },
+    {
+      "path": "src/Trulic.Lsp/Verification/LiveVerificationCoordinator.cs",
+      "gitBlobSha256": {
+        "9f1ccc3513e53de5779c737ef23cff9a3c4fa834": "7146659ac66769623d70ac50518e5e48c8d6b503f31b7010453c1b0a5a98d566",
+        "eada22434ae57598c6248011d7cd6bc7370c3047": "7146659ac66769623d70ac50518e5e48c8d6b503f31b7010453c1b0a5a98d566",
+        "2be30580d90f5258573d09c99f7a9754a7791d5f": "7146659ac66769623d70ac50518e5e48c8d6b503f31b7010453c1b0a5a98d566"
+      },
+      "equalAcrossTheseHeads": true
+    },
+    {
+      "path": "src/Trulic.Lsp/Handlers/DiagnosticsPublisher.cs",
+      "gitBlobSha256": {
+        "9f1ccc3513e53de5779c737ef23cff9a3c4fa834": "05d7446f2659632caae4cefdadce676c49870010faf782b9059f29d0ae647cbf",
+        "eada22434ae57598c6248011d7cd6bc7370c3047": "05d7446f2659632caae4cefdadce676c49870010faf782b9059f29d0ae647cbf",
+        "2be30580d90f5258573d09c99f7a9754a7791d5f": "05d7446f2659632caae4cefdadce676c49870010faf782b9059f29d0ae647cbf"
+      },
+      "equalAcrossTheseHeads": true
+    },
+    {
+      "path": "src/Trulic.Lsp/TrulicLanguageServer.cs",
+      "gitBlobSha256": {
+        "9f1ccc3513e53de5779c737ef23cff9a3c4fa834": "d06bf15ab18749a433090462ae71b727d7bba6f2b6b8d6a862c19702d31f1f4c",
+        "eada22434ae57598c6248011d7cd6bc7370c3047": "d06bf15ab18749a433090462ae71b727d7bba6f2b6b8d6a862c19702d31f1f4c",
+        "2be30580d90f5258573d09c99f7a9754a7791d5f": "d06bf15ab18749a433090462ae71b727d7bba6f2b6b8d6a862c19702d31f1f4c"
+      },
+      "equalAcrossTheseHeads": true
+    },
+    {
+      "path": "src/Trulic.Lsp.Tests/Verification/CallerRowGatingTests.cs",
+      "gitBlobSha256": {
+        "9f1ccc3513e53de5779c737ef23cff9a3c4fa834": "b0e8e4ef79fd2272bd3521774d4df9a3c2b57598a59c6adbc8a0ef2e591cca51",
+        "eada22434ae57598c6248011d7cd6bc7370c3047": "b0e8e4ef79fd2272bd3521774d4df9a3c2b57598a59c6adbc8a0ef2e591cca51",
+        "2be30580d90f5258573d09c99f7a9754a7791d5f": "b0e8e4ef79fd2272bd3521774d4df9a3c2b57598a59c6adbc8a0ef2e591cca51"
+      },
+      "equalAcrossTheseHeads": true
+    },
+    {
+      "path": "src/Trulic.Lsp.Tests/Refactoring/SuggestedRowQuickFixTests.cs",
+      "gitBlobSha256": {
+        "9f1ccc3513e53de5779c737ef23cff9a3c4fa834": "47cd23a488ef2ce5a43847e6f2fdbab92bc55fbdaec3a8c69558edfa17113ba4",
+        "eada22434ae57598c6248011d7cd6bc7370c3047": "47cd23a488ef2ce5a43847e6f2fdbab92bc55fbdaec3a8c69558edfa17113ba4",
+        "2be30580d90f5258573d09c99f7a9754a7791d5f": "47cd23a488ef2ce5a43847e6f2fdbab92bc55fbdaec3a8c69558edfa17113ba4"
+      },
+      "equalAcrossTheseHeads": true
+    },
+    {
+      "path": "src/Trulic.Compiler.Tests/Analysis/ContractValidatorTests.cs",
+      "gitBlobSha256": {
+        "9f1ccc3513e53de5779c737ef23cff9a3c4fa834": "c3cd3022a65f32bda8328426c74703f02cb10e3ceef411dca91b95c5a1ff9895",
+        "eada22434ae57598c6248011d7cd6bc7370c3047": "c3cd3022a65f32bda8328426c74703f02cb10e3ceef411dca91b95c5a1ff9895",
+        "2be30580d90f5258573d09c99f7a9754a7791d5f": "c3cd3022a65f32bda8328426c74703f02cb10e3ceef411dca91b95c5a1ff9895"
+      },
+      "equalAcrossTheseHeads": true
+    },
+    {
+      "path": "src/Trulic.Verification.Tests/OutcomeObligationTests.cs",
+      "gitBlobSha256": {
+        "9f1ccc3513e53de5779c737ef23cff9a3c4fa834": "9e091b3d53f54b82a1c12380764b2147e19d53f8d669e88560f5fdddc1eb01c2",
+        "eada22434ae57598c6248011d7cd6bc7370c3047": "9e091b3d53f54b82a1c12380764b2147e19d53f8d669e88560f5fdddc1eb01c2",
+        "2be30580d90f5258573d09c99f7a9754a7791d5f": "9e091b3d53f54b82a1c12380764b2147e19d53f8d669e88560f5fdddc1eb01c2"
+      },
+      "equalAcrossTheseHeads": true
+    },
+    {
+      "path": "src/Trulic.Verification/ProofCache.cs",
+      "gitBlobSha256": {
+        "9f1ccc3513e53de5779c737ef23cff9a3c4fa834": "d17e436d25eac9a5840ea2f2727084cc9c4e2f1eea092b0f55e91b9b98a5ca22",
+        "eada22434ae57598c6248011d7cd6bc7370c3047": "d17e436d25eac9a5840ea2f2727084cc9c4e2f1eea092b0f55e91b9b98a5ca22",
+        "2be30580d90f5258573d09c99f7a9754a7791d5f": "d17e436d25eac9a5840ea2f2727084cc9c4e2f1eea092b0f55e91b9b98a5ca22"
+      },
+      "equalAcrossTheseHeads": true
+    }
+  ],
+  "incomingDifference": "Only four CC metadata additions in TrulicCoverage; ThroughCallers/current evidence unchanged, exact diff archived. Twelve other owner/test/cache files equal across all three heads.",
+  "copiedExistingReleaseInputs": [
+    {
+      "path": "src/Trulic.Lsp.Tests/bin/Release/net10.0/Trulic.Compiler.dll",
+      "probeFile": "Trulic.Compiler.dll",
+      "sha256": "9bd04d1782fb724a3bfc70ce30fead821909842319c906eca686204d9e9827fe",
+      "bytes": 3690496
+    },
+    {
+      "path": "src/Trulic.Lsp.Tests/bin/Release/net10.0/Trulic.Lsp.dll",
+      "probeFile": "Trulic.Lsp.dll",
+      "sha256": "35a30540e2c08a8aed70ae158bc13274e22db3ae08fb2714b2cac59f45b57173",
+      "bytes": 455168
+    },
+    {
+      "path": "src/Trulic.Lsp.Tests/bin/Release/net10.0/Trulic.Lsp.Tests.dll",
+      "probeFile": "Trulic.Lsp.Tests.dll",
+      "sha256": "eee2f4782b4dbcab0bf81b80658466a8ccd4c78601a20f42204fbb05baef93ed",
+      "bytes": 939008
+    },
+    {
+      "path": "src/Trulic.Lsp.Tests/bin/Release/net10.0/Trulic.Runtime.dll",
+      "probeFile": "Trulic.Runtime.dll",
+      "sha256": "b901c4e105fb0077e3dd329a2aac35952750379be3e02e767a586c08119373ec",
+      "bytes": 198656
+    },
+    {
+      "path": "src/Trulic.Lsp.Tests/bin/Release/net10.0/Trulic.Verification.deps.json",
+      "probeFile": "Trulic.Verification.deps.json",
+      "sha256": "4dd8f4a3a41b041ad81d88eae53054173b3b88972de4e92f462542ab016a2322",
+      "bytes": 8504
+    },
+    {
+      "path": "src/Trulic.Lsp.Tests/bin/Release/net10.0/Trulic.Verification.dll",
+      "probeFile": "Trulic.Verification.dll",
+      "sha256": "d09a97e93bc621154f31259809994c161876aef99ea6cba4373c3f5ea275a4ce",
+      "bytes": 1380352
+    },
+    {
+      "path": "src/Trulic.Lsp.Tests/bin/Release/net10.0/Trulic.Verification.Execution.dll",
+      "probeFile": "Trulic.Verification.Execution.dll",
+      "sha256": "03ee7179f27bed96b4f4ecb0b72755cd87fbda75fa774ffb8bb21eefcc6b82e5",
+      "bytes": 154624
+    },
+    {
+      "path": "src/Trulic.Lsp.Tests/bin/Release/net10.0/Trulic.Verification.runtimeconfig.json",
+      "probeFile": "Trulic.Verification.runtimeconfig.json",
+      "sha256": "38bc77885f52861e8324908b4d02ceb9380dcc817e9c29665b564bb1db2ff32c",
+      "bytes": 433
+    }
+  ],
+  "noProductionBuild": true,
+  "noProductionOrTestEdits": true,
+  "noSuiteExecution": true,
+  "headPreservedDuringAudit": true
+}

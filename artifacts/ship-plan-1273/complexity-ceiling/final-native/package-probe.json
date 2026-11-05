@@ -1,0 +1,46 @@
+{
+  "Head": "09d7b84bc4e4e8997e5533db6e37cf8d99450032",
+  "RequiredPackageEntries": [
+    "analyzers/dotnet/cs/Trulic.Analyzers.dll",
+    "build/Trulic.SourceGenerator.props"
+  ],
+  "PackageEntries": [
+    "_rels/.rels",
+    "Trulic.SourceGenerator.nuspec",
+    "analyzers/dotnet/cs/Microsoft.Bcl.AsyncInterfaces.dll",
+    "analyzers/dotnet/cs/Trulic.Analyzers.dll",
+    "analyzers/dotnet/cs/Trulic.Compiler.dll",
+    "analyzers/dotnet/cs/Trulic.Runtime.dll",
+    "analyzers/dotnet/cs/Trulic.SourceGenerator.dll",
+    "build/Trulic.SourceGenerator.props",
+    "[Content_Types].xml",
+    "package/services/metadata/core-properties/nuget.psmdcp"
+  ],
+  "PackageSHA256": "ab2eec998cb6b7b6f84ead0879569ed50bb36f2b9eb6dab1e9edc442f3d98e10",
+  "ProbeFiles": 37,
+  "ProbeFileBytes": 2660677.0,
+  "BudgetBytes": 8388608,
+  "Forbidden": [],
+  "NormalBinMatches": [
+    {
+      "Path": "src/Trulic.Testing/bin/Release/net10.0/Trulic.Testing.dll",
+      "SHA256": "426940aeeebfabbf9130d36b64d915c65413b3bb3396336b094871b625cdd357",
+      "ProbeMatches": true
+    },
+    {
+      "Path": "src/Trulic.Verification.Execution/bin/Release/net10.0/Trulic.Verification.Execution.dll",
+      "SHA256": "e8314099c0c8a327aab37b64d90019b6c6cc0c2fcddce4e87c1b0c329da00689",
+      "ProbeMatches": true
+    },
+    {
+      "Path": "src/Trulic.Runtime/bin/Release/netstandard2.0/Trulic.Runtime.dll",
+      "SHA256": "56af5d08e52d509306e3748c6dc85d41f8029148cea59312649129d10c10076d",
+      "ProbeMatches": true
+    }
+  ],
+  "FreshNuGetCache": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\artifacts\\ship-plan-1273\\complexity-ceiling\\final-native/probe-packages",
+  "ManagedBodyAndSignatureDifferences": 0,
+  "ComparedModules": 5,
+  "Limits": "Windows sums file bytes; Linux directory metadata remains CI-only. Whole normal binary equality plus unchanged source/configuration supports retention; metadata refresh is not another suite execution.",
+  "Result": "pass"
+}

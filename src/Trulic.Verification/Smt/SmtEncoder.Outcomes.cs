@@ -270,7 +270,10 @@ internal sealed partial class SmtEncoder
                 };
                 foreach (var check in Function.Checks)
                 {
-                    var root = CodeRootEnumerator.Enumerate(_analysis.Module, _analysis.BuiltOver, boundaryParser)
+                    var roots = TransitionClaimFunctions.IsHidden(Function)
+                        ? CodeRootEnumerator.Enumerate(_analysis.Module, Function, _analysis.BuiltOver, boundaryParser)
+                        : CodeRootEnumerator.Enumerate(_analysis.Module, _analysis.BuiltOver, boundaryParser);
+                    var root = roots
                         .FirstOrDefault(root => root.Kind == CodeRootKind.CheckCondition
                             && root.TargetFqn == CheckOwners.DeclarationTarget(CheckOwners.Target(_analysis.Module, Function))
                             && root.Node.Location == check.Condition.Location);

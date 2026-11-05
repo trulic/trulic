@@ -108,7 +108,9 @@ public sealed class DocsCallerCreditTests : IDisposable
             """
             ### `pure Clamp(n: Integer): Integer`
 
-            **Obligations:** Rejections 1/1
+            **Evidence:** 4 outcomes · 4 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 3
+
+            **Mutation:** not measured
 
             **Rejects:** `GateError`
 
@@ -151,6 +153,10 @@ public sealed class DocsCallerCreditTests : IDisposable
         Assert.Equal(
             """
             ### `pure Mask(pin: @Secret Integer, n: Integer): Integer`
+
+            **Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
+
+            **Mutation:** not measured
 
             **Verified behaviors:**
 

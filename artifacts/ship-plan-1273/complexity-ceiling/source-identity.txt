@@ -1,0 +1,4 @@
+Base b3441358f76d127e98e079656777780375732621
+Branch t3/complexity-ceiling-config
+Uncompressed staged source.patch.gz SHA256 cdde4e90de3aeabd07a8853453e8299a85cd912d8f7d810bf5412e1cd2664dfa
+Dependency inputs approved separately: f99216ba7ff6ed60c5f8953e53713adf4fafe26d, 3fdb943d; neither integrated here. Await combined immutable approved head.

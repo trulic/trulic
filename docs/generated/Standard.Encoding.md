@@ -122,7 +122,15 @@ Returns error for invalid UTF-8 byte sequences.
   - `Bytes.FromString("abc")` == "abc"
   - `Bytes.FromHex("ff")` rejects EncodingError.InvalidUtf8Sequence
 
+## Module evidence
+
+**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 0
+
+**Mutation:** no variants
+
 ## Trust
+
+**Totals:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 0; mutation: no variants
 
 No trust entries.
 

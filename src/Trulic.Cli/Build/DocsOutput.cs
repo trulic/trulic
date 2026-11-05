@@ -63,18 +63,13 @@ internal static class DocsOutput
     internal static Action<string, string> MoveStaging = Directory.Move;
 
     /// <summary>
-    /// Writes the docs of <paramref name="run"/>. <paramref name="verified"/>
-    /// is false only under the test seam that skips the claims; the pages then
-    /// carry no badges. <paramref name="honoured"/> is the acceptances the
-    /// build's mutation step honoured; when the step did not judge them
-    /// (null), the trust report lists no accepted survivor, since nothing in
-    /// the build checked that the baseline still holds them.
+    /// Render the build's claims and measured evidence under the root docs lock.
     /// </summary>
     public static DocsWritten Write(
         TrulicRoot system,
         VerifyRun run,
         bool verified,
-        IReadOnlyList<(string Target, MutationRatchet.Acceptance Acceptance)>? honoured,
+        IReadOnlyDictionary<string, MutationRatchet.Entry>? evidence,
         CancellationToken cancellationToken)
     {
         var config = system.Config;
@@ -128,10 +123,11 @@ internal static class DocsOutput
                 buildTrust =
                 [
                     .. DocTrustEntries.FromRun(modules, run.Results),
-                    .. honoured is not null ? DocTrustEntries.AcceptedSurvivors(modules, honoured) : [],
+                    .. evidence is not null ? DocTrustEntries.SampledEquivalences(modules, evidence) : [],
                 ];
             }
 
+            var evidenceReport = verified ? DocEvidenceEntries.From(run, evidence) : null;
             var callerCredit = verified ? Trulic.Verification.Coverage.CallerRows.DocCredit(run) : null;
             if (formats.Renders(DocsConfig.Json))
             {
@@ -140,7 +136,10 @@ internal static class DocsOutput
                     run.Analysis ?? throw new InvalidOperationException("a build that renders docs has an analysis"),
                     config: config,
                     verificationStatus: verificationStatus,
-                    buildTrust: buildTrust, callerCredit: callerCredit));
+                    buildTrust: buildTrust, callerCredit: callerCredit,
+                    ownerFigures: verified ? Trulic.Verification.Coverage.TrulicCoverage.Compute(run)
+                        .Where(owner => !owner.IsMetadataOnly)
+                        .ToDictionary(owner => owner.Target, owner => new DocOwnerFigures(owner.Lines.Count, owner.Outcomes.Count()), StringComparer.Ordinal) : null, evidence: evidenceReport));
             }
 
             // The pages are rendered whatever the formats, because their
@@ -159,7 +158,7 @@ internal static class DocsOutput
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var page = DocumentationMarkdownEmitter.Emit(
-                    module, config, externTaint, out var diagnostics, verificationStatus, modules, buildTrust, inferred, callerCredit);
+                    module, config, externTaint, out var diagnostics, verificationStatus, modules, buildTrust, inferred, callerCredit, evidenceReport);
                 foreach (var diagnostic in diagnostics)
                     Report(diagnostic, FileOf(module.Name));
                 if (markdown)
@@ -177,6 +176,7 @@ internal static class DocsOutput
                     hasGovernance: governance is not null,
                     moduleStatus: moduleStatus,
                     config: config);
+                if (evidenceReport is not null) index += "\n## System evidence\n\n**Evidence:** " + evidenceReport.Total().Summary + "\n";
 
                 if (markdown)
                 {
@@ -194,7 +194,7 @@ internal static class DocsOutput
                         pages.Add(new HtmlDocPage("requirements", "Requirements", requirements, null));
                     if (governance is not null)
                         pages.Add(new HtmlDocPage("governance", "Tag governance", governance, null));
-                    WriteArtifact(HtmlFileName, DocumentationHtmlEmitter.Emit(modules, pages, buildTrust, MermaidScript.Text, callerCredit));
+                    WriteArtifact(HtmlFileName, DocumentationHtmlEmitter.Emit(modules, pages, buildTrust, MermaidScript.Text, callerCredit, evidenceReport));
                 }
             }
 

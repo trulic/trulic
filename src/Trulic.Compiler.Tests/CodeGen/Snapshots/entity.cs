@@ -369,11 +369,23 @@ public static class OrderTransitions
     public static global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>> Confirm(Order self)
     {
         global::Trulic.Runtime.Verification.VerificationContext.TransitionBegins();
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.EntitySnapshot.Order.Confirm", 0, new object?[] { self }) : -1;
+        long __line = 0;
+        try
+        {
+            global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>> __result = __Run();
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>>(__call, 0, __line, __result);
+            global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>> __Run()
+            {
         return self.Status switch
         {
-            OrderStatus.Variants.Draft => global::Trulic.Runtime.Result.Ok<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>>(self with { Status = OrderStatus.Confirmed }),
+            OrderStatus.Variants.Draft => (((__line = 27) >= 0 && global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0)) ? global::Trulic.Runtime.Result.Ok<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>>(self with { Status = ((__line = 27) >= 0 ? OrderStatus.Confirmed : throw new global::System.InvalidOperationException()) }) : throw new global::System.InvalidOperationException()),
             _ => global::Trulic.Runtime.Result.Error<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>>(new global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>.NotAllowed(self.Status, "Confirm")),
         };
+            }
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, 0, __line, __thrown))
+        { throw; }
     }
 
     public static bool CanConfirm(Order self) => Confirm(self).IsOk;
@@ -381,11 +393,23 @@ public static class OrderTransitions
     public static global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>> Pay(Order self)
     {
         global::Trulic.Runtime.Verification.VerificationContext.TransitionBegins();
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.EntitySnapshot.Order.Pay", 0, new object?[] { self }) : -1;
+        long __line = 0;
+        try
+        {
+            global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>> __result = __Run();
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>>(__call, 0, __line, __result);
+            global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>> __Run()
+            {
         return self.Status switch
         {
-            OrderStatus.Variants.Confirmed => global::Trulic.Runtime.Result.Ok<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>>(self with { Status = OrderStatus.Paid }),
+            OrderStatus.Variants.Confirmed => (((__line = 30) >= 0 && global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0)) ? global::Trulic.Runtime.Result.Ok<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>>(self with { Status = ((__line = 30) >= 0 ? OrderStatus.Paid : throw new global::System.InvalidOperationException()) }) : throw new global::System.InvalidOperationException()),
             _ => global::Trulic.Runtime.Result.Error<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>>(new global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>.NotAllowed(self.Status, "Pay")),
         };
+            }
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, 0, __line, __thrown))
+        { throw; }
     }
 
     public static bool CanPay(Order self) => Pay(self).IsOk;

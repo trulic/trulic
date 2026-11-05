@@ -19,6 +19,10 @@
 The advice the pointing error gives for a foreign spelling of a
 built-in. Empty for a name that is no known foreign spelling.
 
+**Evidence:** 16 outcomes · 16 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 16
+
+**Mutation:** no variants
+
 **Verified behaviors:**
 
 - **whole-number spellings** _[verified]_
@@ -53,6 +57,10 @@ what it meant. Int64, Int32 and Byte were Trulic names too, but the
 bound a check clause states is the author's. The other spellings never
 compiled, so no source needs them migrated.
 
+**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
+
+**Mutation:** no variants
+
 **Verified behaviors:**
 
 - **the one rename** _[verified]_
@@ -61,7 +69,15 @@ compiled, so no source needs them migrated.
   - `"Guid"` == ""
   - `"LocalDateTime"` == ""
 
+## Module evidence
+
+**Evidence:** 18 outcomes · 18 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 18
+
+**Mutation:** no variants
+
 ## Trust
+
+**Totals:** 18 outcomes · 18 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 18; mutation: no variants
 
 No trust entries.
 

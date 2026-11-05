@@ -1,0 +1,101 @@
+{
+  "Head": "09d7b84bc4e4e8997e5533db6e37cf8d99450032",
+  "Rows": [
+    {
+      "Surface": "ICU loader",
+      "Project": "Trulic.Compiler.Tests",
+      "Cases": 22,
+      "Passed": 22,
+      "ExecutionHead": "09d7b84bc4e4e8997e5533db6e37cf8d99450032",
+      "Source": "Contained in the complete native report at its recorded execution head;not another execution"
+    },
+    {
+      "Surface": "Windows CLI",
+      "Project": "Trulic.Cli.Tests",
+      "Cases": 310,
+      "Passed": 310,
+      "ExecutionHead": "09d7b84bc4e4e8997e5533db6e37cf8d99450032",
+      "Source": "Contained in the complete native report at its recorded execution head;not another execution"
+    },
+    {
+      "Surface": "Windows diagrams",
+      "Project": "Trulic.Compiler.Tests",
+      "Cases": 29,
+      "Passed": 29,
+      "ExecutionHead": "09d7b84bc4e4e8997e5533db6e37cf8d99450032",
+      "Source": "Contained in the complete native report at its recorded execution head;not another execution"
+    },
+    {
+      "Surface": "Windows lifecycle",
+      "Project": "Trulic.Compiler.Tests.E2E",
+      "Cases": 29,
+      "Passed": 29,
+      "ExecutionHead": "09d7b84bc4e4e8997e5533db6e37cf8d99450032",
+      "Source": "Contained in the complete native report at its recorded execution head;not another execution"
+    },
+    {
+      "Surface": "Windows hover",
+      "Project": "Trulic.Lsp.Tests",
+      "Cases": 90,
+      "Passed": 90,
+      "ExecutionHead": "09d7b84bc4e4e8997e5533db6e37cf8d99450032",
+      "Source": "Contained in the complete native report at its recorded execution head;not another execution"
+    },
+    {
+      "Surface": "Invariant counterexample text",
+      "Project": "Trulic.Verification.Tests",
+      "Cases": 3,
+      "Passed": 3,
+      "ExecutionHead": "09d7b84bc4e4e8997e5533db6e37cf8d99450032",
+      "Source": "Contained in the complete native report at its recorded execution head;not another execution"
+    },
+    {
+      "Surface": "Workflow namespace",
+      "Project": "Trulic.Compiler.Tests.E2E",
+      "Cases": 3469,
+      "Passed": 3469,
+      "ExecutionHead": "09d7b84bc4e4e8997e5533db6e37cf8d99450032",
+      "Source": "Contained in the complete native report at its recorded execution head;not another execution"
+    },
+    {
+      "Surface": "Bootstrap snapshots",
+      "Project": "Trulic.Compiler.Tests",
+      "Cases": 1,
+      "Passed": 1,
+      "ExecutionHead": "09d7b84bc4e4e8997e5533db6e37cf8d99450032",
+      "Source": "Contained in the complete native report at its recorded execution head;not another execution"
+    },
+    {
+      "Surface": "Doc schema",
+      "Project": "Trulic.Compiler.Tests",
+      "Cases": 15,
+      "Passed": 15,
+      "ExecutionHead": "09d7b84bc4e4e8997e5533db6e37cf8d99450032",
+      "Source": "Contained in the complete native report at its recorded execution head;not another execution"
+    },
+    {
+      "Surface": "Citation integrity",
+      "Project": "Trulic.Compiler.Tests.E2E",
+      "Cases": 16,
+      "Passed": 16,
+      "ExecutionHead": "09d7b84bc4e4e8997e5533db6e37cf8d99450032",
+      "Source": "Contained in the complete native report at its recorded execution head;not another execution"
+    },
+    {
+      "Surface": "Prose severity",
+      "Project": "Trulic.Compiler.Tests.E2E",
+      "Cases": 10,
+      "Passed": 10,
+      "ExecutionHead": "09d7b84bc4e4e8997e5533db6e37cf8d99450032",
+      "Source": "Contained in the complete native report at its recorded execution head;not another execution"
+    },
+    {
+      "Surface": "Output inventory",
+      "Project": "Trulic.Compiler.Tests.E2E",
+      "Cases": 25,
+      "Passed": 25,
+      "ExecutionHead": "09d7b84bc4e4e8997e5533db6e37cf8d99450032",
+      "Source": "Contained in the complete native report at its recorded execution head;not another execution"
+    }
+  ]
+}

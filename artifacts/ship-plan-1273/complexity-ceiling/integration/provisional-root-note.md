@@ -1,0 +1,1 @@
+The first root run started before the format check completed. It passes but precedes the required main named-input normalization of the new ComplexityPolicy rows. Preserve its measurements; do not label it final. Only this new policy requires twelve argument-label edits. The final rerun must use the canonical source and rebuilt bootstrap.

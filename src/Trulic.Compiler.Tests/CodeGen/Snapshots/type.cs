@@ -82,7 +82,7 @@ public readonly record struct Money : global::System.IComparable<Money>
         long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCheckCall("check:Snapshot.Types.Money", 0) : -1;
         try
         {
-            return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, 0, 9, global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(1, 0, 1, (value >= 0.0m)));
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, 0, 9, global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(5, 0, 1, (value >= 0.0m)));
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, 0, 9, __thrown))
         { throw; }

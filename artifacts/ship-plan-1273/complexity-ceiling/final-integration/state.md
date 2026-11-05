@@ -1,0 +1,17 @@
+# Mechanical integration checkpoint
+
+Current source: `9346eb8dadb6998898626da5012329578050148f`, ordered parents approved upper `eada22434ae57598c6248011d7cd6bc7370c3047` and approved F3 dependency `2be30580d90f5258573d09c99f7a9754a7791d5f`. Zero textual conflicts and zero semantic repairs. merge-audit.json binds all 25 non-artifact paths: 23 exact incoming files, two composed documentation files. All incoming source files exactly match 2be; all nine approved F1/F3 files and upper CC semantic/config owners remain unchanged.
+
+The composed language/harness docs retain both approved changes. The output inventory remains byte-identical to the approved upper, with its CC whole-output/cross-surface row and shared F3 warning/JSON row. The sole Analysis descriptor retains Target, Declaration, Kind, Cc and Location. All 243 diagnostic codes remain unique; TRULIC3023 still names ComplexityCeilingExceeded.
+
+Completed native commands on this exact merge: normal solution Release build, normal compiler-test-project Release build (including its Release collation child), and the running bootstrap/diagnostic regeneration selection. Both builds finish with zero warnings/errors; nine tests execute and pass, zero failed/skipped. Regeneration produces no tracked snapshot or inventory drift. All commands/exits/times/native counters and archives are retained. These are mechanical checkpoint checks, not a full final gate.
+
+The next parent event reports CP1/CP2 identity findings in PR1317 review5779785562. The numeric builder exclusively owns their first bounded extension, persistence/regeneration and fresh review. CP1 joins checked-alias mutation declarations to check: projected owners; CP2 retains the original transition claim host in body-only DocEvidenceReference. The reported sixteen-alias population is the parent's finding, not a new local measurement. Current lower 2be is not final. No CP implementation occurs here.
+
+**HOLD** all further expensive verification/E2E/coverage and cold root regeneration until the parent supplies the reviewed updated immutable lower. No broad suite, coverage collection, extension retake, benchmark or final package/platform/workflow job starts in this phase. Prepared scripts are frozen to 9346 and are not a final-head result. The pre-CP root measurement script expects historical upper/lower objects; a new dependency requires a fresh source-cause audit before any changed expectation. No baseline count is inserted or accepted blindly.
+
+The single CC correction allowance remains **CONSUMED**. F1/F3 reuse approvals and all earlier ledgers remain unchanged. 9f full native reports and F2 failures/retries keep exact provenance. No further semantic repair is authorized without a cause/scope checkpoint. Final gate and integration review remain **INCOMPLETE/PENDING**.
+
+Issue 1278 acceptance audit: **CONFIRMED GAP**, with whole before/after diagnostic messages and actual editor/shared-rewrite destination in ../../acceptance-1278/report.md (canonical path: artifacts/ship-plan-1273/acceptance-1278/report.md). Caller-only edits refresh the untouched callee but the new TRULIC3005 does not name former caller rows. Callee-directed insertion is fulfilled in the bounded two-module scenario. The gap remains its own umbrella work item; no implementation or waiver occurs.
+
+No external publication, PR/push/stack/comment/watch/subagent/other-OS/unrelated-process action occurs. Parent next supplies reviewed immutable CP1/CP2 dependency. Drive READY, never merge; whole umbrella active. Usage telemetry unavailable.

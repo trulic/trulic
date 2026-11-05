@@ -1,0 +1,11 @@
+{
+  "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+  "Smt": 2065,
+  "Rest": 1496,
+  "Total": 3561,
+  "Overlap": 0,
+  "ExactMultisetEqualsEarlierWholeInvocation": true,
+  "EarlierWholeReport": "integration/integration-verification-release.trx.gz.hex",
+  "EarlierReportProvenance": "prior canonical integration source; retained historical native report",
+  "BothPartitionsPassed": true
+}

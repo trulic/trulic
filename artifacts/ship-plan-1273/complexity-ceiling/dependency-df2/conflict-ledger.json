@@ -1,0 +1,152 @@
+[
+  {
+    "path": "docs/coverage.md",
+    "stages": {
+      "1": "fcd052aaf0285c031db48303e7a5f06ce04223f5",
+      "2": "001d1fc63523e7c3169abc5823c0583920759fc1",
+      "3": "e584d526ec3feee45d8ac6075b29a36c9cf7cc0e"
+    },
+    "authority": "approved0f77 CC/CI1 content for overlapping hunks; automatic incoming content outside hunks retained",
+    "resolvedSha256": "7a6b32c9de3fa28ed9c84cb3a86ae1e6dacce691fef6cb3903c403869b541a1c"
+  },
+  {
+    "path": "docs/generated/Commerce.Orders.md",
+    "stages": {
+      "1": "dc2b1b382e0708c4e9e6e986a089fc0d663fc0c6",
+      "2": "61579305c42628363b96c0431dac6729c758f295",
+      "3": "fe75bf95f640ea188da3666cb86c4ddb451eeaf1"
+    },
+    "authority": "approved0f77 CC/CI1 content for overlapping hunks; automatic incoming content outside hunks retained",
+    "resolvedSha256": "83c64caae19706d5402a187994aa99b97bee74cd8c391191d97113a97ca7ffff"
+  },
+  {
+    "path": "docs/generated/Examples.Core.md",
+    "stages": {
+      "1": "7f79b6235c0c81cde0df2f80b57fe6f484430294",
+      "2": "034ccaf3f0b81e1bd490e148605d90a0736623f6",
+      "3": "96881c3163e6e5464eb3e7c0b12a3eef380c8a51"
+    },
+    "authority": "approved0f77 CC/CI1 content for overlapping hunks; automatic incoming content outside hunks retained",
+    "resolvedSha256": "5891e2b9ab8558c27ae9da82372be19dc15dec1c21b3bb45a44280bfafe356c6"
+  },
+  {
+    "path": "docs/generated/Examples.EventsAndProjections.md",
+    "stages": {
+      "1": "8954e1c742448935fc9b3e2d3c3b86a78936c63c",
+      "2": "f59b71b0bbb9a6e5b2249245fb915c7517f2560d",
+      "3": "ce8bdfa1fbef28a19e92689c082974a64e7c365c"
+    },
+    "authority": "approved0f77 CC/CI1 content for overlapping hunks; automatic incoming content outside hunks retained",
+    "resolvedSha256": "f5293d03c31d48c99114ee0788d47a7452371906c59cef4b234025d7879187a6"
+  },
+  {
+    "path": "docs/generated/Examples.FunctionImports.md",
+    "stages": {
+      "1": "1767707e7964ec22034ebf0c246409aff20f7a24",
+      "2": "46cdecd2a7bcb01e724460ba5c1f566e838deb72",
+      "3": "58f816cdc6d51e07d44a21dd82a9f6eb13d25e23"
+    },
+    "authority": "approved0f77 CC/CI1 content for overlapping hunks; automatic incoming content outside hunks retained",
+    "resolvedSha256": "b7c3742473db64932d53524065e76d0b4d1d5df83d5bfaddeccde27bddde67c2"
+  },
+  {
+    "path": "docs/generated/Examples.Shared.md",
+    "stages": {
+      "1": "544c10bfef9ece26127ed96121096c583fc9c961",
+      "2": "8957a0c6068c9ee5b856e0b87fcdc419fe7d04bb",
+      "3": "dbb72e98875a6ce1522d70f18f9791f289ffafef"
+    },
+    "authority": "approved0f77 CC/CI1 content for overlapping hunks; automatic incoming content outside hunks retained",
+    "resolvedSha256": "2de2a31f9ece4d97b3feb0a4a159380840453bef78931285fba97ae1a973c7e2"
+  },
+  {
+    "path": "docs/generated/Patterns.Money.md",
+    "stages": {
+      "1": "111071b65b933d57a965b7b0c296ae6eab63a53d",
+      "2": "b57dd178a8896e2ae805c59fc9ce66d122cceead",
+      "3": "d97102ebe0ec480d7d0f82eba39cd2abd98ce2ff"
+    },
+    "authority": "approved0f77 CC/CI1 content for overlapping hunks; automatic incoming content outside hunks retained",
+    "resolvedSha256": "cacfcfcf07c7c564a604bb4504ec9d0ea8e115bcc79355a7dd2b13cfadc7cfbf"
+  },
+  {
+    "path": "docs/generated/README.md",
+    "stages": {
+      "1": "1b3061d7a5409c724bfd6ee2f3c11241eb4503cf",
+      "2": "01aa5eee634d4ec045bf52c7069259a6905843f9",
+      "3": "83c1bc69d055729310b9214b248a41c8c6377cf4"
+    },
+    "authority": "approved0f77 CC/CI1 content for overlapping hunks; automatic incoming content outside hunks retained",
+    "resolvedSha256": "97e08b89be7bc61cd61783be9a923df07c1c0dace57a16918469a796a25fd97c"
+  },
+  {
+    "path": "docs/generated/docs.json",
+    "stages": {
+      "1": "c7aa4901bdc86b4666bfe6c561042e4481944386",
+      "2": "0a48183f09beaa87307536815c248f46b563d6e3",
+      "3": "823cab24e579f86a3141f7b7318386fac52dc5a7"
+    },
+    "authority": "approved0f77 CC/CI1 content for overlapping hunks; automatic incoming content outside hunks retained",
+    "resolvedSha256": "68f7a8f902801dc0a46bd0d4619febef8b074994393f9cb90f3f5a07e624cc58"
+  },
+  {
+    "path": "docs/generated/index.html",
+    "stages": {
+      "1": "8fdf6ccf53b83780e5f8be1c4c4e85954bf071a0",
+      "2": "23db0a4b407db86bdf95b2899f879336f81f4ca8",
+      "3": "8b8c82f202d30dee1bb407fe810823a154633474"
+    },
+    "authority": "approved0f77 CC/CI1 content for overlapping hunks; automatic incoming content outside hunks retained",
+    "resolvedSha256": "5dcdfb59d05b079a3c393a0e70013560d21210300369d48225c5916e7512881b"
+  },
+  {
+    "path": "mutation-baseline.json",
+    "stages": {
+      "1": "b28959a73660a1784eda3317d547a2fb245c8b04",
+      "2": "5092002c5f436647a9576af6b99112736fe698f5",
+      "3": "5e1a5f05534fc3416a7f02b7ac930e4f4de958e2"
+    },
+    "authority": "approved0f77 CC/CI1 content for overlapping hunks; automatic incoming content outside hunks retained",
+    "resolvedSha256": "2590ec2e678da85f808968b6a70182677773bb719792cfbd1b0d0662d6c922c5"
+  },
+  {
+    "path": "src/Trulic.Cli.Tests/DocsCallerCreditTests.cs",
+    "stages": {
+      "1": "be6518c5c048c12b8dfeaebc13a9853b5c9667c7",
+      "2": "facd936e56c15facbf8f025d9f5078c4e522bab8",
+      "3": "670093d964d4241bcbd7ec2b3ba677e3b1d81e37"
+    },
+    "authority": "approved0f77 CC/CI1 content for overlapping hunks; automatic incoming content outside hunks retained",
+    "resolvedSha256": "f04dfe52b15c3680050e3446815da6fa11bba130aa56dc4894abd8e2ddfa9016"
+  },
+  {
+    "path": "src/Trulic.Cli/Build/DocsOutput.cs",
+    "stages": {
+      "1": "763b851560ebad7d510b353aa58f284411486960",
+      "2": "1ceb58010dd336fd763af979f7a58a3149312c2b",
+      "3": "4afd60e0c80643ac55826b065d63f5aa013061e9"
+    },
+    "authority": "approved0f77 CC/CI1 content for overlapping hunks; automatic incoming content outside hunks retained",
+    "resolvedSha256": "54782f832f84ae259a64a6d05c3de9844bf9ae22f2a411a35a9a254887a90f01"
+  },
+  {
+    "path": "src/Trulic.Compiler.Tests.E2E/ProseSeverityClaimTests.cs",
+    "stages": {
+      "1": "c708a1918d4bb9ce4bf48b62c8646873bfe0308f",
+      "2": "b474179a17bb68fe7a44095ca691cd248d42dcb7",
+      "3": "91a88e9f255d79d344d49d41f713ebe49c65aa12"
+    },
+    "authority": "approved0f77 CC/CI1 content for overlapping hunks; automatic incoming content outside hunks retained",
+    "resolvedSha256": "9a99b4e823e542a44f6f0c8b5a6524199d7eb4b0bc42cd9c74701d09656d7088"
+  },
+  {
+    "path": "src/Trulic.Compiler.Tests/CodeGen/DocOutcomeOwnerPopulationTests.cs",
+    "stages": {
+      "1": null,
+      "2": "88797253808478d05339e0c14deb575fb5ab14e0",
+      "3": "cb420340a128166ab2812c0a0a60aea61ad95714"
+    },
+    "authority": "approved0f77 CC/CI1 content for overlapping hunks; automatic incoming content outside hunks retained",
+    "resolvedSha256": "827eb5f89fb2dafc2ba54bcb5b272604a46092441dff14d2df1585df2b9750fd"
+  }
+]

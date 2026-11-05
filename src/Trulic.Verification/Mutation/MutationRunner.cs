@@ -58,7 +58,7 @@ internal sealed class MutationRunner : IMutationRunner
     {
         _stage = stage ?? new ExecutionStageAdapter();
         _variantSource = variantSource ?? new GeneratorVariantSource();
-        _equivalenceProver = equivalenceProver ?? new SmtEquivalenceProver();
+        _equivalenceProver = equivalenceProver ?? new EquivalenceChecker();
     }
 
     public MutationRunReport Run(
@@ -104,9 +104,7 @@ internal sealed class MutationRunner : IMutationRunner
     /// <summary>
     /// The equivalence verdict, asked again, on each variant
     /// <paramref name="pick"/> chooses among the derived variants of the
-    /// declarations <paramref name="targets"/> admits. No row runs: the build
-    /// asks this of the accepted survivors of unchanged declarations, whose
-    /// rows hash pins their judges, so only the verdict can have moved (#922).
+    /// declarations <paramref name="targets"/> admits. No row runs.
     /// <paramref name="pick"/> sees each declaration's variants together, in
     /// the order a run derives them.
     /// </summary>
@@ -280,7 +278,7 @@ internal sealed class MutationRunner : IMutationRunner
     /// generation order. A variant inside an outcome TRULIC3005 names is left
     /// out (<see cref="MutationBaseline.UntakenOutcomes"/>): no row reaches
     /// it, which that diagnostic already says.</summary>
-    private List<(int ModuleIndex, MutationVariant Variant)> OrderedVariants(
+    internal List<(int ModuleIndex, MutationVariant Variant)> OrderedVariants(
         MutationBaseline baseline, MutationRunOptions options, MutationOracleIndex oracle)
     {
         var all = new List<(int ModuleIndex, MutationVariant Variant)>();

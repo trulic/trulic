@@ -38,4 +38,6 @@ The full E2E run finds three gate failures. Archive live historical fixtures out
 
 Retake the affected gates. Preserve the failed run and attribute unchanged results to their actual source.
 
-The next input is merged main ec102008. The parent must reconcile this input before the first PR.
+Merge pinned main ec102008 before the first review. Preserve its numeric and CC behavior.
+
+Update the report expectations for source CC and current mutation wording. Keep the parser assertions and whole report comparisons.

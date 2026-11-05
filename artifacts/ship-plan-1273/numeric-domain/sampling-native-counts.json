@@ -1,0 +1,328 @@
+{
+  "sampling-red": {
+    "exit": 1,
+    "counters": {
+      "total": 2,
+      "executed": 2,
+      "passed": 0,
+      "failed": 2,
+      "error": 0,
+      "timeout": 0,
+      "aborted": 0,
+      "inconclusive": 0,
+      "passedButRunAborted": 0,
+      "notRunnable": 0,
+      "notExecuted": 0,
+      "disconnected": 0,
+      "warning": 0,
+      "completed": 0,
+      "inProgress": 0,
+      "pending": 0
+    },
+    "perTestOutcomes": {
+      "Failed": 2
+    },
+    "trxSha256": "a6200d5913159c8ea81f6bd5b9696eca06cb89cf5cbae455466abc06fe28fc75"
+  },
+  "sampling-gate-red": {
+    "exit": 1,
+    "counters": {
+      "total": 4,
+      "executed": 4,
+      "passed": 1,
+      "failed": 3,
+      "error": 0,
+      "timeout": 0,
+      "aborted": 0,
+      "inconclusive": 0,
+      "passedButRunAborted": 0,
+      "notRunnable": 0,
+      "notExecuted": 0,
+      "disconnected": 0,
+      "warning": 0,
+      "completed": 0,
+      "inProgress": 0,
+      "pending": 0
+    },
+    "perTestOutcomes": {
+      "Passed": 1,
+      "Failed": 3
+    },
+    "trxSha256": "1f9ac9ec08290df6b8d71debb1bc6c29ed74c4eac52728f2e0ec96c12558a762"
+  },
+  "sampling-scope-red": {
+    "exit": 1,
+    "counters": {
+      "total": 1,
+      "executed": 1,
+      "passed": 0,
+      "failed": 1,
+      "error": 0,
+      "timeout": 0,
+      "aborted": 0,
+      "inconclusive": 0,
+      "passedButRunAborted": 0,
+      "notRunnable": 0,
+      "notExecuted": 0,
+      "disconnected": 0,
+      "warning": 0,
+      "completed": 0,
+      "inProgress": 0,
+      "pending": 0
+    },
+    "perTestOutcomes": {
+      "Failed": 1
+    },
+    "trxSha256": "eabfa6cfad9a2f403dad173eaa2529f8aa94e0da0df859a1d6d2531652a0ea5a"
+  },
+  "sampling-payload-red": {
+    "exit": 1,
+    "counters": {
+      "total": 1,
+      "executed": 1,
+      "passed": 0,
+      "failed": 1,
+      "error": 0,
+      "timeout": 0,
+      "aborted": 0,
+      "inconclusive": 0,
+      "passedButRunAborted": 0,
+      "notRunnable": 0,
+      "notExecuted": 0,
+      "disconnected": 0,
+      "warning": 0,
+      "completed": 0,
+      "inProgress": 0,
+      "pending": 0
+    },
+    "perTestOutcomes": {
+      "Failed": 1
+    },
+    "trxSha256": "3ff03c772359e0ccb4fd91e3237d2aca1e441f64bae4700bbc9ddcc31e75ec0c"
+  },
+  "sampling-mapping-red": {
+    "exit": 1,
+    "counters": {
+      "total": 1,
+      "executed": 1,
+      "passed": 0,
+      "failed": 1,
+      "error": 0,
+      "timeout": 0,
+      "aborted": 0,
+      "inconclusive": 0,
+      "passedButRunAborted": 0,
+      "notRunnable": 0,
+      "notExecuted": 0,
+      "disconnected": 0,
+      "warning": 0,
+      "completed": 0,
+      "inProgress": 0,
+      "pending": 0
+    },
+    "perTestOutcomes": {
+      "Failed": 1
+    },
+    "trxSha256": "30b6bc39f924e0c5a26427866a75241214ce6d58a3c911c82fe80ee24a499288"
+  },
+  "sampling-payload-fault-red": {
+    "exit": 1,
+    "counters": {
+      "total": 1,
+      "executed": 1,
+      "passed": 0,
+      "failed": 1,
+      "error": 0,
+      "timeout": 0,
+      "aborted": 0,
+      "inconclusive": 0,
+      "passedButRunAborted": 0,
+      "notRunnable": 0,
+      "notExecuted": 0,
+      "disconnected": 0,
+      "warning": 0,
+      "completed": 0,
+      "inProgress": 0,
+      "pending": 0
+    },
+    "perTestOutcomes": {
+      "Failed": 1
+    },
+    "trxSha256": "c37a3676d3f06ed57035d4d9048d0bd114fb21011f5a196a8ac5d14098000e7a"
+  },
+  "sampling-migration-population-red": {
+    "exit": 1,
+    "counters": {
+      "total": 1,
+      "executed": 1,
+      "passed": 0,
+      "failed": 1,
+      "error": 0,
+      "timeout": 0,
+      "aborted": 0,
+      "inconclusive": 0,
+      "passedButRunAborted": 0,
+      "notRunnable": 0,
+      "notExecuted": 0,
+      "disconnected": 0,
+      "warning": 0,
+      "completed": 0,
+      "inProgress": 0,
+      "pending": 0
+    },
+    "perTestOutcomes": {
+      "Failed": 1
+    },
+    "trxSha256": "cdf9a620ad53fc3e1538a3e52ad92978c8520d9c44c3b80575baf11c195040ad"
+  },
+  "sampling-affected-final": {
+    "exit": 0,
+    "counters": {
+      "total": 2285,
+      "executed": 2285,
+      "passed": 2285,
+      "failed": 0,
+      "error": 0,
+      "timeout": 0,
+      "aborted": 0,
+      "inconclusive": 0,
+      "passedButRunAborted": 0,
+      "notRunnable": 0,
+      "notExecuted": 0,
+      "disconnected": 0,
+      "warning": 0,
+      "completed": 0,
+      "inProgress": 0,
+      "pending": 0
+    },
+    "perTestOutcomes": {
+      "Passed": 2285
+    },
+    "trxSha256": "a0c985052811b0446428d0b5bd146d3e0b46d74b576a316f4f42c3a0af24bc46"
+  },
+  "sampling-affected-final2": {
+    "exit": 0,
+    "counters": {
+      "total": 2287,
+      "executed": 2287,
+      "passed": 2287,
+      "failed": 0,
+      "error": 0,
+      "timeout": 0,
+      "aborted": 0,
+      "inconclusive": 0,
+      "passedButRunAborted": 0,
+      "notRunnable": 0,
+      "notExecuted": 0,
+      "disconnected": 0,
+      "warning": 0,
+      "completed": 0,
+      "inProgress": 0,
+      "pending": 0
+    },
+    "perTestOutcomes": {
+      "Passed": 2287
+    },
+    "trxSha256": "160536e6f7269a45f84b686cdf77bae5964526abe345ab3214d0b186edccfd19"
+  },
+  "sampling-cli-final2": {
+    "exit": 0,
+    "counters": {
+      "total": 48,
+      "executed": 48,
+      "passed": 48,
+      "failed": 0,
+      "error": 0,
+      "timeout": 0,
+      "aborted": 0,
+      "inconclusive": 0,
+      "passedButRunAborted": 0,
+      "notRunnable": 0,
+      "notExecuted": 0,
+      "disconnected": 0,
+      "warning": 0,
+      "completed": 0,
+      "inProgress": 0,
+      "pending": 0
+    },
+    "perTestOutcomes": {
+      "Passed": 48
+    },
+    "trxSha256": "ab85014939ad62d4001ef9b23aee269124ec94bbb60d9c0f3d569ceb06ef417c"
+  },
+  "sampling-final-focused": {
+    "exit": 0,
+    "counters": {
+      "total": 32,
+      "executed": 32,
+      "passed": 32,
+      "failed": 0,
+      "error": 0,
+      "timeout": 0,
+      "aborted": 0,
+      "inconclusive": 0,
+      "passedButRunAborted": 0,
+      "notRunnable": 0,
+      "notExecuted": 0,
+      "disconnected": 0,
+      "warning": 0,
+      "completed": 0,
+      "inProgress": 0,
+      "pending": 0
+    },
+    "perTestOutcomes": {
+      "Passed": 32
+    },
+    "trxSha256": "c26ba8d38fbfa14523ee871ccbf335506f5e2224ff60f4ee1d06e5455e066f25"
+  },
+  "sampling-final-focused2": {
+    "exit": 0,
+    "counters": {
+      "total": 32,
+      "executed": 32,
+      "passed": 32,
+      "failed": 0,
+      "error": 0,
+      "timeout": 0,
+      "aborted": 0,
+      "inconclusive": 0,
+      "passedButRunAborted": 0,
+      "notRunnable": 0,
+      "notExecuted": 0,
+      "disconnected": 0,
+      "warning": 0,
+      "completed": 0,
+      "inProgress": 0,
+      "pending": 0
+    },
+    "perTestOutcomes": {
+      "Passed": 32
+    },
+    "trxSha256": "ace7d2e889cb8d2f2464a087403b416dbdbabe1a6dfdee734fe3cbcadea17123"
+  },
+  "sampling-citations-final2": {
+    "exit": 0,
+    "counters": {
+      "total": 26,
+      "executed": 26,
+      "passed": 26,
+      "failed": 0,
+      "error": 0,
+      "timeout": 0,
+      "aborted": 0,
+      "inconclusive": 0,
+      "passedButRunAborted": 0,
+      "notRunnable": 0,
+      "notExecuted": 0,
+      "disconnected": 0,
+      "warning": 0,
+      "completed": 0,
+      "inProgress": 0,
+      "pending": 0
+    },
+    "perTestOutcomes": {
+      "Passed": 26
+    },
+    "trxSha256": "bda720d419bfd7387c2d350753e7251d807094058411cedfe397d808fb1d0ae2"
+  }
+}

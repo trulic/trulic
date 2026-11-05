@@ -1,0 +1,114 @@
+[
+  {
+    "path": "CONTEXT.md",
+    "authority": "lower CP/source additions; upper CC page pin/prose warning census/Cobertura CC sentence where applicable"
+  },
+  {
+    "path": "docs/adr/0019-mutation-analysis-native-model.md",
+    "authority": "lower CP/source additions; upper CC page pin/prose warning census/Cobertura CC sentence where applicable"
+  },
+  {
+    "path": "docs/coverage.md",
+    "authority": "lower CP/source additions; upper CC page pin/prose warning census/Cobertura CC sentence where applicable"
+  },
+  {
+    "path": "docs/generated/Commerce.Orders.md",
+    "authority": "lower temporary generated input; regenerate combined source"
+  },
+  {
+    "path": "docs/generated/Examples.AdvancedPatterns.md",
+    "authority": "lower temporary generated input; regenerate combined source"
+  },
+  {
+    "path": "docs/generated/Examples.AliasVerification.md",
+    "authority": "lower temporary generated input; regenerate combined source"
+  },
+  {
+    "path": "docs/generated/Examples.Core.md",
+    "authority": "lower temporary generated input; regenerate combined source"
+  },
+  {
+    "path": "docs/generated/Examples.EventsAndProjections.md",
+    "authority": "lower temporary generated input; regenerate combined source"
+  },
+  {
+    "path": "docs/generated/Examples.FunctionImports.md",
+    "authority": "lower temporary generated input; regenerate combined source"
+  },
+  {
+    "path": "docs/generated/Examples.PropertyVerification.md",
+    "authority": "lower temporary generated input; regenerate combined source"
+  },
+  {
+    "path": "docs/generated/Examples.Shared.md",
+    "authority": "lower temporary generated input; regenerate combined source"
+  },
+  {
+    "path": "docs/generated/Patterns.Money.md",
+    "authority": "lower temporary generated input; regenerate combined source"
+  },
+  {
+    "path": "docs/generated/README.md",
+    "authority": "lower temporary generated input; regenerate combined source"
+  },
+  {
+    "path": "docs/generated/Standard.Digests.md",
+    "authority": "lower temporary generated input; regenerate combined source"
+  },
+  {
+    "path": "docs/generated/Standard.Security.md",
+    "authority": "lower temporary generated input; regenerate combined source"
+  },
+  {
+    "path": "docs/generated/docs.json",
+    "authority": "lower temporary generated input; regenerate combined source"
+  },
+  {
+    "path": "docs/generated/index.html",
+    "authority": "lower temporary generated input; regenerate combined source"
+  },
+  {
+    "path": "docs/language-reference.md",
+    "authority": "lower CP/source additions; upper CC page pin/prose warning census/Cobertura CC sentence where applicable"
+  },
+  {
+    "path": "docs/spec/doc-artifact.CHANGELOG.md",
+    "authority": "lower CP/source additions; upper CC page pin/prose warning census/Cobertura CC sentence where applicable"
+  },
+  {
+    "path": "docs/spec/doc-artifact.schema.json",
+    "authority": "lower CP/source additions; upper CC page pin/prose warning census/Cobertura CC sentence where applicable"
+  },
+  {
+    "path": "mutation-baseline.json",
+    "authority": "lower entire 294-entry model including CP joins; upper full policy entry; no variant remeasurement"
+  },
+  {
+    "path": "src/Trulic.Cli.Tests/DocsCallerCreditTests.cs",
+    "authority": "lower CP/source additions; upper CC page pin/prose warning census/Cobertura CC sentence where applicable"
+  },
+  {
+    "path": "src/Trulic.Cli.Tests/EvidencePersistenceTests.cs",
+    "authority": "lower CP/source additions; upper CC page pin/prose warning census/Cobertura CC sentence where applicable"
+  },
+  {
+    "path": "src/Trulic.Cli/Build/MutationGate.cs",
+    "authority": "lower CP/source additions; upper CC page pin/prose warning census/Cobertura CC sentence where applicable"
+  },
+  {
+    "path": "src/Trulic.Compiler.Tests.E2E/ProseSeverityClaimTests.cs",
+    "authority": "lower CP/source additions; upper CC page pin/prose warning census/Cobertura CC sentence where applicable"
+  },
+  {
+    "path": "src/Trulic.Verification/Coverage/TrulicCoverage.cs",
+    "authority": "lower CP/source additions; upper CC page pin/prose warning census/Cobertura CC sentence where applicable"
+  },
+  {
+    "path": "src/Trulic.Verification/DocEvidenceEntries.cs",
+    "authority": "lower CP/source additions; upper CC page pin/prose warning census/Cobertura CC sentence where applicable"
+  },
+  {
+    "path": "src/Trulic.Verification/Mutation/MutationEvidence.cs",
+    "authority": "lower CP/source additions; upper CC page pin/prose warning census/Cobertura CC sentence where applicable"
+  }
+]

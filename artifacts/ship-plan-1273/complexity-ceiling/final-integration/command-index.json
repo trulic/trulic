@@ -1,0 +1,68 @@
+[
+  {
+    "Id": "B001",
+    "Head": "9346eb8dadb6998898626da5012329578050148f",
+    "Executable": "dotnet",
+    "Arguments": [
+      "build",
+      "src/Trulic.sln",
+      "-c",
+      "Release",
+      "-m:1",
+      "-nr:false",
+      "-p:UseSharedCompilation=false"
+    ],
+    "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c",
+    "StartUtc": "2026-11-05T04:13:50.0767213Z",
+    "EndUtc": "2026-11-05T04:17:49.3076834Z",
+    "ProcessExit": 0,
+    "Log": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\artifacts\\ship-plan-1273\\complexity-ceiling\\final-integration\\B001.log",
+    "Completed": true
+  },
+  {
+    "Id": "B002",
+    "Head": "9346eb8dadb6998898626da5012329578050148f",
+    "Executable": "dotnet",
+    "Arguments": [
+      "build",
+      "src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj",
+      "-c",
+      "Release",
+      "-m:1",
+      "-nr:false",
+      "-p:UseSharedCompilation=false"
+    ],
+    "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c",
+    "StartUtc": "2026-11-05T04:17:49.3652140Z",
+    "EndUtc": "2026-11-05T04:18:03.5363750Z",
+    "ProcessExit": 0,
+    "Log": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\artifacts\\ship-plan-1273\\complexity-ceiling\\final-integration\\B002.log",
+    "Completed": true
+  },
+  {
+    "Id": "B003",
+    "Head": "9346eb8dadb6998898626da5012329578050148f",
+    "Executable": "dotnet",
+    "Arguments": [
+      "test",
+      "src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj",
+      "--no-build",
+      "-c",
+      "Release",
+      "--settings",
+      "artifacts/ship-plan-1273/complexity-ceiling/final-integration/native.runsettings",
+      "--filter",
+      "FullyQualifiedName~BootstrapSnapshotTests|FullyQualifiedName~DiagnosticCodeContractTests",
+      "--results-directory",
+      "artifacts/ship-plan-1273/complexity-ceiling/final-integration",
+      "--logger",
+      "trx;LogFileName=B003.trx"
+    ],
+    "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c",
+    "StartUtc": "2026-11-05T04:18:03.5694076Z",
+    "EndUtc": "2026-11-05T04:18:08.1717232Z",
+    "ProcessExit": 0,
+    "Log": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\artifacts\\ship-plan-1273\\complexity-ceiling\\final-integration\\B003.log",
+    "Completed": true
+  }
+]

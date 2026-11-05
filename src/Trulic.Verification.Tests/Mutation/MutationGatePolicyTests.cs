@@ -103,10 +103,10 @@ public sealed class MutationGatePolicyTests
             [(MutationVariantOutcome.Indistinguishable, Visibility.Public),
              (MutationVariantOutcome.Indistinguishable, Visibility.Private)],
             surfaced);
-        // Exact grid size: 8 outcomes × 3 visibilities were assessed. A new
+        // Exact grid size: 9 outcomes × 3 visibilities were assessed. A new
         // value on either axis fails here until the policy mapping (and these
         // counts) is extended deliberately.
-        Assert.Equal(8, outcomes.Length);
+        Assert.Equal(9, outcomes.Length);
         Assert.Equal(3, visibilities.Length);
     }
 

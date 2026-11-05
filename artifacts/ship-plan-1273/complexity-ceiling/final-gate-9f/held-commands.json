@@ -1,0 +1,51 @@
+[
+  {
+    "Id": "G022",
+    "Status": "HELD_PARENT_DEPENDENCY_EVENT",
+    "HeadNotRun": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+    "Command": [
+      "dotnet",
+      "run",
+      "--project",
+      "src/Trulic.Cli/Trulic.Cli.csproj",
+      "--no-build",
+      "-c",
+      "Release",
+      "--",
+      "compile",
+      "--update-baseline",
+      "--report",
+      "cobertura=coverage/trulic.xml"
+    ],
+    "Reason": "New main overlaps binder, SMT, ConjectureSampler and Outcomes; hold expensive cold root verification until reviewed combined dependency."
+  },
+  {
+    "Id": "G023",
+    "Status": "HELD_WITH_G022",
+    "Command": [
+      "git",
+      "diff",
+      "--exit-code",
+      "--",
+      "docs/generated",
+      "mutation-baseline.json"
+    ],
+    "Reason": "Do not claim current-phase cold root/docs/baseline drift without G022."
+  },
+  {
+    "Id": "B001",
+    "Status": "DEPENDENCY_PENDING",
+    "Command": [
+      "dotnet",
+      "run",
+      "--project",
+      "src/Trulic.Benchmarks/Trulic.Benchmarks.csproj",
+      "--no-build",
+      "-c",
+      "Release",
+      "--",
+      "--smoke"
+    ],
+    "Reason": "Numeric benchmark correction f612 is under review; numeric builder integrates new main first; parent supplies reviewed immutable combined head."
+  }
+]

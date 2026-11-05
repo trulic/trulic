@@ -775,16 +775,28 @@ public static class CrateTransitions
     public static global::Trulic.Runtime.Result<Crate, global::Trulic.Runtime.TransitionRejection<Phase, CrateError>> Seal(Crate self)
     {
         global::Trulic.Runtime.Verification.VerificationContext.TransitionBegins();
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.UfcsEmitTarget.Crate.Seal", 0, new object?[] { self }) : -1;
+        long __line = 0;
+        try
+        {
+            global::Trulic.Runtime.Result<Crate, global::Trulic.Runtime.TransitionRejection<Phase, CrateError>> __result = __Run();
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<Crate, global::Trulic.Runtime.TransitionRejection<Phase, CrateError>>(__call, 0, __line, __result);
+            global::Trulic.Runtime.Result<Crate, global::Trulic.Runtime.TransitionRejection<Phase, CrateError>> __Run()
+            {
         return self.Stage switch
         {
-            Phase.Variants.Closed => global::Trulic.Runtime.Result.Ok<Crate, global::Trulic.Runtime.TransitionRejection<Phase, CrateError>>(self with { Stage = Phase.Closed }),
+            Phase.Variants.Closed => (((__line = 119) >= 0 && global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0)) ? global::Trulic.Runtime.Result.Ok<Crate, global::Trulic.Runtime.TransitionRejection<Phase, CrateError>>(self with { Stage = ((__line = 119) >= 0 ? Phase.Closed : throw new global::System.InvalidOperationException()) }) : throw new global::System.InvalidOperationException()),
             Phase.Variants.Open =>
-                !(UfcsEmitTargetFunctions.BigEnough(self.V))
+                (((__line = 120) >= 0 && global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(1, 0)) ? !(((__line = 121) >= 0 && (global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(2, 0, 1, UfcsEmitTargetFunctions.BigEnough(self.V)))))
                     ? global::Trulic.Runtime.Result.Error<Crate, global::Trulic.Runtime.TransitionRejection<Phase, CrateError>>(new global::Trulic.Runtime.TransitionRejection<Phase, CrateError>.Rejected(CrateError.Invalid("too small")))
                     :
-                global::Trulic.Runtime.Result.Ok<Crate, global::Trulic.Runtime.TransitionRejection<Phase, CrateError>>(self with { Stage = Phase.Closed }),
+                global::Trulic.Runtime.Result.Ok<Crate, global::Trulic.Runtime.TransitionRejection<Phase, CrateError>>(self with { Stage = ((__line = 120) >= 0 ? Phase.Closed : throw new global::System.InvalidOperationException()) }) : throw new global::System.InvalidOperationException()),
             _ => global::Trulic.Runtime.Result.Error<Crate, global::Trulic.Runtime.TransitionRejection<Phase, CrateError>>(new global::Trulic.Runtime.TransitionRejection<Phase, CrateError>.NotAllowed(self.Stage, "Seal")),
         };
+            }
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, 0, __line, __thrown))
+        { throw; }
     }
 
     public static bool CanSeal(Crate self) => Seal(self).IsOk;
@@ -875,6 +887,15 @@ public static class CounterTransitions
     /// <summary>Takes the fact <paramref name="event"/> into <paramref name="self"/>.</summary>
     public static Counter Apply(Counter self, global::Test.UfcsEmitTarget.Ev @event)
     {
+        global::Trulic.Runtime.Verification.VerificationContext.TransitionBegins();
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Test.UfcsEmitTarget.Counter.handles:Ev", 0, new object?[] { self, @event }) : -1;
+        long __line = 0;
+        try
+        {
+            Counter __result = __Run();
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<Counter>(__call, 0, __line, __result);
+            Counter __Run()
+            {
         switch (@event)
         {
             case global::Test.UfcsEmitTarget.Ev.Variants.Tick __fact:
@@ -882,12 +903,16 @@ public static class CounterTransitions
                 global::Test.UfcsEmitTarget.Ev.Variants.Tick evt = __fact;
                 return self switch
                 {
-                    _ => self with { Total = checked(UfcsEmitTargetFunctions.Double(self.Total) + UfcsEmitTargetFunctions.Double(evt.G)) },
+                    _ => (((__line = 149) >= 0 && global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0)) ? self with { Total = ((__line = 149) >= 0 ? checked(UfcsEmitTargetFunctions.Double(self.Total) + UfcsEmitTargetFunctions.Double(evt.G)) : throw new global::System.InvalidOperationException()) } : throw new global::System.InvalidOperationException()),
                 };
             }
             default:
                 throw new global::System.ArgumentException("not a fact of this block", nameof(@event));
         }
+            }
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, 0, __line, __thrown))
+        { throw; }
     }
 
     /// <summary>Takes <paramref name="events"/> in order into <paramref name="state"/>.</summary>

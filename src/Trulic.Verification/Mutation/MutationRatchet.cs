@@ -6,28 +6,17 @@ using System.Text.Json.Serialization;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Mutation;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.CodeGen;
 
 namespace Trulic.Verification.Mutation;
 
 /// <summary>
-/// The stored side of incremental mutation (ADR-0019, #922): the root
-/// <c>mutation-baseline.json</c>. It maps each declaration's module-qualified
-/// name to the two hashes its mutation result depends on — the Logic Hash,
-/// which folds everything the declaration calls, and the rows hash
-/// (<see cref="LogicHasher.ComputeRowHashes"/>), which covers every row that
-/// can judge it — plus the survivors accepted for it. A build mutates only the
-/// declarations whose hashes differ from the stored ones, or that the file
-/// does not name; every other declaration keeps its stored result.
-/// <para>
-/// An acceptance names one surviving variant by its operator, its edit and
-/// which occurrence of that edit in the declaration it is, and carries the
-/// author's reason. It holds only while both stored hashes match, so any
-/// change to the declaration or to its judges voids it.
-/// </para>
+/// Typed mutation evidence pinned to the declaration logic, judging rows and
+/// edit catalog. Unchanged declarations retain verdicts and sample provenance.
 /// </summary>
 internal static class MutationRatchet
 {
-    public const string SchemaVersion = "0.3";
+    public const string SchemaVersion = "0.4";
 
     /// <summary>
     /// The version of the edit catalog the baseline was measured with. Bump it
@@ -46,25 +35,12 @@ internal static class MutationRatchet
     public static string FormatLogicHash(ulong hash) =>
         hash.ToString("x16", System.Globalization.CultureInfo.InvariantCulture);
 
-    /// <summary>One accepted survivor: the variant's operator, its edit as
-    /// <c>original -&gt; replacement</c>, which occurrence of that edit in the
-    /// declaration it is (from 1, in source order), and why it may stand.</summary>
-    internal sealed record Acceptance(string Op, string Edit, int Occurrence, string Reason)
-    {
-        /// <summary>The variant this acceptance names, without its reason.</summary>
-        [JsonIgnore]
-        public (string Op, string Edit, int Occurrence) Identity => (Op, Edit, Occurrence);
-    }
-
-    /// <summary>One declaration's stored hashes and its accepted survivors.</summary>
     internal sealed record Entry(
-        string Logic,
-        string Rows,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        IReadOnlyList<Acceptance>? Accepted = null);
+        string Logic, string Rows,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DocMutationCounts? Verdicts = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<DocMutationVariant>? Variants = null);
 
-    /// <summary>Serializable shape of the baseline file. A schema-0.2 file
-    /// names no catalog, and was measured with catalog 1.</summary>
+    /// <summary>The versioned typed evidence file.</summary>
     internal sealed record BaselineFile(
         string SchemaVersion,
         int? Catalog,
@@ -83,11 +59,14 @@ internal static class MutationRatchet
         /// <summary>A schema-0.1 file, which stored only Logic Hashes and
         /// accepted every survivor of an unchanged declaration silently.</summary>
         OlderSchema,
+        RetiredAcceptance,
     }
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = true,
+        Converters = { new JsonStringEnumConverter() },
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
         // The indent break is pinned. Left at its default the writer takes
         // Environment.NewLine, so the same modules produce different bytes on
         // Windows and on Linux, and a regeneration on the other platform
@@ -114,8 +93,8 @@ internal static class MutationRatchet
         }
     }
 
-    /// <summary>The current entry of every declaration the Logic Hasher
-    /// covers, with no acceptances.
+    /// <summary>The current hashes of every declaration the Logic Hasher
+    /// covers, before mutation measures its variants.
     /// <para>A declaration with outcomes in <paramref name="untakenOutcomes"/>
     /// (those TRULIC3005 names, <see cref="MutationBaseline.UntakenOutcomes"/>)
     /// is measured without the variants inside them, so its rows hash folds
@@ -195,19 +174,11 @@ internal static class MutationRatchet
         ArgumentNullException.ThrowIfNull(declarations);
         var sorted = new SortedDictionary<string, Entry>(StringComparer.Ordinal);
         foreach (var (target, entry) in declarations)
-            sorted[target] = entry.Accepted is { Count: 0 } ? entry with { Accepted = null } : entry;
+            sorted[target] = entry;
         return JsonSerializer.Serialize(new BaselineFile(SchemaVersion, CatalogVersion, sorted), JsonOptions) + "\n";
     }
 
-    /// <summary>Parse a stored baseline file, or say why it cannot be read: it
-    /// is not valid JSON, has no declarations map, declares a schema version
-    /// this reader does not understand, stores a hash that is not exactly 16
-    /// lowercase hex digits, or an acceptance that does not name a variant
-    /// (an unknown operator, an empty edit, an occurrence below 1, a missing
-    /// reason, or the same variant twice). Without the hash check a malformed
-    /// hash would read as a CHANGED declaration — a gate failure — instead of
-    /// the malformed-baseline rejection the contract promises. An EMPTY reason
-    /// reads: the build reports it, because it is the author's to fill in.</summary>
+    /// <summary>Read complete typed evidence, or refuse malformed and retired data.</summary>
     public static (Stored? Stored, ReadProblem? Problem) Read(string json)
     {
         ArgumentNullException.ThrowIfNull(json);
@@ -215,46 +186,72 @@ internal static class MutationRatchet
         {
             using (var document = JsonDocument.Parse(json))
             {
-                if (document.RootElement.ValueKind == JsonValueKind.Object
-                    && document.RootElement.TryGetProperty("SchemaVersion", out var version)
-                    && version.ValueKind == JsonValueKind.String
-                    && version.GetString() == "0.1")
-                {
-                    return (null, ReadProblem.OlderSchema);
-                }
+                if (document.RootElement.ValueKind != JsonValueKind.Object) return (null, ReadProblem.Malformed);
+                if (RetiredKey(document.RootElement)) return (null, ReadProblem.RetiredAcceptance);
+                if (!document.RootElement.TryGetProperty("SchemaVersion", out var version) || version.ValueKind != JsonValueKind.String)
+                    return (null, ReadProblem.Malformed);
+                if (version.GetString() is "0.1" or "0.2" or "0.3") return (null, ReadProblem.OlderSchema);
+                if (version.GetString() != SchemaVersion) return (null, ReadProblem.Malformed);
             }
-
-            var file = JsonSerializer.Deserialize<BaselineFile>(json);
-            var catalog = file?.SchemaVersion switch
+            var file = JsonSerializer.Deserialize<BaselineFile>(json, JsonOptions);
+            if (file is null) return (null, ReadProblem.Malformed);
+            if (file.Declarations is null || file.Catalog is not >= 1) return (null, ReadProblem.Malformed);
+            var catalog = file.Catalog.Value;
+            foreach (var (target, entry) in file.Declarations)
             {
-                "0.2" when file.Catalog is null => 1,
-                SchemaVersion when file.Catalog is >= 1 => file.Catalog.Value,
-                _ => (int?)null,
-            };
-            if (file?.Declarations is null || catalog is null)
-                return (null, ReadProblem.Malformed);
-            foreach (var entry in file.Declarations.Values)
-            {
-                if (entry is null || !IsHash(entry.Logic) || !IsHash(entry.Rows)) return (null, ReadProblem.Malformed);
-                if (entry.Accepted is null) continue;
-                var seen = new HashSet<(string, string, int)>();
-                foreach (var acceptance in entry.Accepted)
+                if (string.IsNullOrWhiteSpace(target) || entry is null || !IsHash(entry.Logic) || !IsHash(entry.Rows)
+                    || entry.Verdicts is null || entry.Variants is null || entry.Variants.Any(variant => variant is null)
+                    || entry.Verdicts != DocMutationCounts.Of(entry.Variants)) return (null, ReadProblem.Malformed);
+                var seen = new HashSet<(string, string, string, int)>();
+                foreach (var variant in entry.Variants)
                 {
-                    if (acceptance is null
-                        || !Enum.TryParse<MutationOp>(acceptance.Op, ignoreCase: false, out _)
-                        || string.IsNullOrWhiteSpace(acceptance.Edit)
-                        || acceptance.Occurrence < 1
-                        || acceptance.Reason is null
-                        || !seen.Add(acceptance.Identity))
+                    if (variant is null || !Enum.IsDefined(variant.Verdict)
+                        || !Enum.GetNames<MutationOp>().Contains(variant.Op, StringComparer.Ordinal) || string.IsNullOrWhiteSpace(variant.Edit)
+                        || variant.Subject != target || variant.OracleRows < 0 || variant.DisqualifiedRows < 0 || variant.ExecutedRows < 0
+                        || (variant.Equivalence is { } equivalence && !Enum.IsDefined(equivalence)) || variant.Owners is not { Count: > 0 } || variant.Owners.Any(string.IsNullOrWhiteSpace)
+                        || variant.Occurrence < 1 || !seen.Add((variant.Subject, variant.Op, variant.Edit, variant.Occurrence))) return (null, ReadProblem.Malformed);
+                    if (variant.Owners.Distinct(StringComparer.Ordinal).Count() != variant.Owners.Count
+                        || variant.Verdict == DocMutationVerdict.EquivalentProved
+                            && (variant.Equivalence != DocEquivalenceVerdict.Proved || variant.Sampling is not null)
+                        || variant.Verdict is not (DocMutationVerdict.EquivalentProved or DocMutationVerdict.EquivalentBySampling)
+                            && variant.Equivalence is DocEquivalenceVerdict.Proved or DocEquivalenceVerdict.EquivalentBySampling)
                         return (null, ReadProblem.Malformed);
+                    if (variant.Sampling is { } measured
+                        && (measured.Requested <= 0 || measured.Attempted < 0 || measured.Compared < 0 || measured.Excluded < 0 || measured.Lost < 0
+                            || measured.Attempted > measured.Requested || measured.Attempted != measured.Compared + measured.Excluded + measured.Lost
+                            || measured.RequiredBoundaryCases < 0 || measured.BoundaryInputs is null || measured.ParameterDomains is null
+                            || measured.BoundariesComplete && (measured.RequiredBoundaryCases <= 0 || measured.Attempted < measured.RequiredBoundaryCases)
+                            || measured.BoundaryInputs.Count != Math.Min(measured.RequiredBoundaryCases, measured.Attempted)
+                            || measured.InputDigest is not { Length: 64 } || measured.InputDigest.Any(character => !char.IsAsciiHexDigitLower(character))))
+                        return (null, ReadProblem.Malformed);
+                    if (variant.Verdict == DocMutationVerdict.EquivalentBySampling
+                        && (variant.Equivalence != DocEquivalenceVerdict.EquivalentBySampling
+                            || variant.DiagnosticCode != Trulic.Compiler.Diagnostics.DiagnosticCodes.ProofRefusedNonExactOperation
+                            || string.IsNullOrWhiteSpace(variant.Cause) || variant.Sampling is not { Compared: > 0, Lost: 0, BoundariesComplete: true } sample
+                            || string.IsNullOrWhiteSpace(sample.ProverDiagnosticCode) || string.IsNullOrWhiteSpace(sample.ProverCause)
+                            || sample.Requested <= 0 || sample.Attempted < 0 || sample.Excluded < 0 || sample.RequiredBoundaryCases < 0
+                            || sample.Attempted > sample.Requested || sample.Attempted != sample.Compared + sample.Excluded
+                            || sample.BoundaryInputs is null || sample.ParameterDomains is null || sample.BoundaryInputs.Count != sample.RequiredBoundaryCases
+                            || sample.InputDigest is not { Length: 64 } || sample.InputDigest.Any(character => !char.IsAsciiHexDigitLower(character)))) return (null, ReadProblem.Malformed);
                 }
             }
-            return (new Stored(file.Declarations, catalog.Value), null);
+            return (new Stored(file.Declarations, catalog), null);
         }
         catch (JsonException)
         {
             return (null, ReadProblem.Malformed);
         }
+    }
+
+    private static bool RetiredKey(JsonElement value)
+    {
+        if (value.ValueKind == JsonValueKind.Object)
+            foreach (var property in value.EnumerateObject())
+                if (property.Name.Equals("Accepted", StringComparison.OrdinalIgnoreCase)
+                    || property.Name.Equals("Reason", StringComparison.OrdinalIgnoreCase) || RetiredKey(property.Value)) return true;
+        if (value.ValueKind == JsonValueKind.Array)
+            foreach (var element in value.EnumerateArray()) if (RetiredKey(element)) return true;
+        return false;
     }
 
     /// <summary>Exactly 16 lowercase hex digits — the shape
@@ -289,7 +286,7 @@ internal static class MutationRatchet
             || !string.Equals(then.Rows, now.Rows, StringComparison.Ordinal);
     }
 
-    /// <summary>The edit as an acceptance and a message spell it.</summary>
+    /// <summary>The edit identity shared by storage and diagnostics.</summary>
     public static string EditOf(MutationVariant variant) => $"{variant.Original} -> {variant.Replacement}";
 
     /// <summary>

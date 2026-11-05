@@ -1,0 +1,1262 @@
+{
+  "SchemaVersion": "0.3",
+  "Catalog": 2,
+  "Declarations": {
+    "Commerce.Orders.AmountDue": {
+      "Logic": "36729d40a65dbaad",
+      "Rows": "f7b750f2b2a6f1e3"
+    },
+    "Commerce.Orders.IsOverdue": {
+      "Logic": "093ea0bc9fd59bf7",
+      "Rows": "4fdeda760ecdc41f"
+    },
+    "Commerce.Orders.Money": {
+      "Logic": "d97ab71e6bb7e790",
+      "Rows": "0fafc0e91cbdd386"
+    },
+    "Commerce.Orders.Order": {
+      "Logic": "21d8709bbff9fcf8",
+      "Rows": "bfe78618726bf25d"
+    },
+    "Commerce.Orders.OrderError": {
+      "Logic": "d97ab71e6bb7e790",
+      "Rows": "0fafc0e91cbdd386"
+    },
+    "Commerce.Orders.OrderStatus": {
+      "Logic": "f3ccc5d39f60e3c8",
+      "Rows": "bfe78618726bf25d"
+    },
+    "Commerce.Orders.Rate": {
+      "Logic": "0f44511061ad1df5",
+      "Rows": "b9fe80ccb08e2eb1"
+    },
+    "Examples.AdvancedPatterns.ApiResult": {
+      "Logic": "3d1652db2afbb6d2",
+      "Rows": "0000000000000000"
+    },
+    "Examples.AdvancedPatterns.Attachment": {
+      "Logic": "594a5564b35bafac",
+      "Rows": "edfa1035a82e4556"
+    },
+    "Examples.AdvancedPatterns.AttachmentSize": {
+      "Logic": "9ccaf6a6c2adcbd8",
+      "Rows": "0b2a237c3163d3e6"
+    },
+    "Examples.AdvancedPatterns.CreateAuditStamp": {
+      "Logic": "815945a87cb3c0a6",
+      "Rows": "956dd6417817c02c"
+    },
+    "Examples.AdvancedPatterns.Customer": {
+      "Logic": "6936fd31e62c5880",
+      "Rows": "0000000000000000"
+    },
+    "Examples.AdvancedPatterns.DiscountTier": {
+      "Logic": "18a604cc2a2ee8fd",
+      "Rows": "f4e8065895f90819"
+    },
+    "Examples.AdvancedPatterns.Enrollment": {
+      "Logic": "88eb47f3f4221e57",
+      "Rows": "0000000000000000"
+    },
+    "Examples.AdvancedPatterns.FirstPage": {
+      "Logic": "5e87a541cfbbec05",
+      "Rows": "fa376fb5dde09fc1"
+    },
+    "Examples.AdvancedPatterns.Page": {
+      "Logic": "0313a13f27a5481f",
+      "Rows": "fa376fb5dde09fc1"
+    },
+    "Examples.AdvancedPatterns.Product": {
+      "Logic": "fd305981bd2a975f",
+      "Rows": "36db71217a6e2d47"
+    },
+    "Examples.AdvancedPatterns.UserId": {
+      "Logic": "25df108f48cd76c8",
+      "Rows": "96423df1bd627a33"
+    },
+    "Examples.AliasVerification.RadiusError": {
+      "Logic": "7911f5928e1acd92",
+      "Rows": "b9b92fb7bcdd06fa"
+    },
+    "Examples.AliasVerification.RadiusKm": {
+      "Logic": "0e7e218c73a22890",
+      "Rows": "b9b92fb7bcdd06fa"
+    },
+    "Examples.CodedDispatch.AllTags": {
+      "Logic": "bf0e76544f2dca37",
+      "Rows": "c17548a0fba8cb9c"
+    },
+    "Examples.CodedDispatch.CountryField": {
+      "Logic": "41483af3b99a757a",
+      "Rows": "745e1ff1541d524f"
+    },
+    "Examples.CodedDispatch.FinalTag": {
+      "Logic": "048967c589766702",
+      "Rows": "690b5b6aad333b1e"
+    },
+    "Examples.CodedDispatch.IsInternalSwedish": {
+      "Logic": "5d71a34dd7e9f563",
+      "Rows": "53c93849cebc0d1b"
+    },
+    "Examples.CodedDispatch.UniqueTags": {
+      "Logic": "1e2ca025384c9713",
+      "Rows": "43ea780ce98aabcd"
+    },
+    "Examples.CodedDispatch.WithoutDestination": {
+      "Logic": "aa3ff0927caa0bd9",
+      "Rows": "30960c9a174e71d0"
+    },
+    "Examples.Collation.SortNames": {
+      "Logic": "5b18d5b8907253c8",
+      "Rows": "60b42830c67315d7"
+    },
+    "Examples.Core.AddItem": {
+      "Logic": "2487e294b0d7c3c7",
+      "Rows": "f0d760ab8dfbb3d9"
+    },
+    "Examples.Core.ApplyDiscount": {
+      "Logic": "7b307ebf4c5fc6d5",
+      "Rows": "91aee145ef245f2a"
+    },
+    "Examples.Core.Audit": {
+      "Logic": "d430b39a3321b440",
+      "Rows": "84cded703258c63b"
+    },
+    "Examples.Core.Billable": {
+      "Logic": "2222d0ae8f26d35a",
+      "Rows": "5383bc270ed78877"
+    },
+    "Examples.Core.Channel": {
+      "Logic": "21ea76234d381f21",
+      "Rows": "a625748847c5122f"
+    },
+    "Examples.Core.ChannelLabel": {
+      "Logic": "edb84d7cb256f120",
+      "Rows": "a625748847c5122f"
+    },
+    "Examples.Core.CompletionRatio": {
+      "Logic": "c87108262601e0e5",
+      "Rows": "21f1cb9dbd686d11"
+    },
+    "Examples.Core.DeletionError": {
+      "Logic": "5d5a664b4ddc3eb1",
+      "Rows": "e8e2b2398f1a5df5"
+    },
+    "Examples.Core.DeletionStatus": {
+      "Logic": "06dd7f33301dfbcd",
+      "Rows": "e8e2b2398f1a5df5"
+    },
+    "Examples.Core.FailureReason": {
+      "Logic": "b4a8598556f2dcdf",
+      "Rows": "e8e2b2398f1a5df5"
+    },
+    "Examples.Core.Flags": {
+      "Logic": "038371861c3e6122",
+      "Rows": "3174853fab7d8579"
+    },
+    "Examples.Core.ItemLimitError": {
+      "Logic": "d8c5c3b35dbd71a3",
+      "Rows": "f0d760ab8dfbb3d9"
+    },
+    "Examples.Core.LineItem": {
+      "Logic": "7d9185e1f26d0945",
+      "Rows": "c343948c1adf6bab"
+    },
+    "Examples.Core.MarkPriority": {
+      "Logic": "4c3a136bdb9840c4",
+      "Rows": "3e692125863d41fb"
+    },
+    "Examples.Core.MathError": {
+      "Logic": "5c4d806db47190bd",
+      "Rows": "b08456954d37e38f"
+    },
+    "Examples.Core.Order": {
+      "Logic": "21d8709bbff9fcf8",
+      "Rows": "bfe78618726bf25d"
+    },
+    "Examples.Core.OrderError": {
+      "Logic": "d97ab71e6bb7e790",
+      "Rows": "0fafc0e91cbdd386"
+    },
+    "Examples.Core.OrderStatus": {
+      "Logic": "f3ccc5d39f60e3c8",
+      "Rows": "bfe78618726bf25d"
+    },
+    "Examples.Core.PageCount": {
+      "Logic": "1ac87f80ab720004",
+      "Rows": "b3443c6e77d5dbc7"
+    },
+    "Examples.Core.ShippingFee": {
+      "Logic": "a3584bcd4997e701",
+      "Rows": "c4ec49992ecde679"
+    },
+    "Examples.Core.SplitBill": {
+      "Logic": "0825d00dfa20d0c7",
+      "Rows": "e748bd7f9bcba6db"
+    },
+    "Examples.Core.SplitEvenly": {
+      "Logic": "fd0bc706166a80f7",
+      "Rows": "f7930c9e38b89f8f"
+    },
+    "Examples.EventsAndProjections.CustomerDashboard": {
+      "Logic": "b4096e646dee133b",
+      "Rows": "4a22ead2771d339c"
+    },
+    "Examples.EventsAndProjections.DiscountedTotal": {
+      "Logic": "3dead10e4f0c73fb",
+      "Rows": "ddd0161cf9a1b623"
+    },
+    "Examples.EventsAndProjections.LedgerError": {
+      "Logic": "c3fa96309730b2d6",
+      "Rows": "eb4e400b0e3c2030"
+    },
+    "Examples.EventsAndProjections.Order": {
+      "Logic": "21d8709bbff9fcf8",
+      "Rows": "bfe78618726bf25d"
+    },
+    "Examples.EventsAndProjections.OrderError": {
+      "Logic": "d97ab71e6bb7e790",
+      "Rows": "0fafc0e91cbdd386"
+    },
+    "Examples.EventsAndProjections.OrderEvent": {
+      "Logic": "5906b126c8f3cf0f",
+      "Rows": "f29dbc86bdb1b28a"
+    },
+    "Examples.EventsAndProjections.OrderStatus": {
+      "Logic": "f3ccc5d39f60e3c8",
+      "Rows": "bfe78618726bf25d"
+    },
+    "Examples.EventsAndProjections.PaymentLedger": {
+      "Logic": "8ee10e43a2b65f8e",
+      "Rows": "eb4e400b0e3c2030"
+    },
+    "Examples.EventsAndProjections.SubmitOrder": {
+      "Logic": "31be3265af3cc544",
+      "Rows": "bd808c88929c0b9c"
+    },
+    "Examples.FunctionImports.BoundedValue": {
+      "Logic": "4f6b8cf905778de8",
+      "Rows": "00003d2d173249f8"
+    },
+    "Examples.FunctionImports.BoundedValueQualified": {
+      "Logic": "4c68227832a3fd99",
+      "Rows": "327ee336635bc9a8"
+    },
+    "Examples.Governance.ExtractEmailDomain": {
+      "Logic": "67078bad5e774abf",
+      "Rows": "dd017e5f2139a2d9"
+    },
+    "Examples.Governance.PublicProfile": {
+      "Logic": "c90a3cc4d9cd6d44",
+      "Rows": "da4f2cc4fa76cd28"
+    },
+    "Examples.Governance.RedactEmail": {
+      "Logic": "9c0bb7fe53f7ac41",
+      "Rows": "5f2100b11bbd2667"
+    },
+    "Examples.Governance.RedactName": {
+      "Logic": "081374425768a3df",
+      "Rows": "a5f295ae39a92825"
+    },
+    "Examples.Governance.SanitizeForPublic": {
+      "Logic": "a323d5d621b9b5bc",
+      "Rows": "da4f2cc4fa76cd28"
+    },
+    "Examples.Governance.SecurityError": {
+      "Logic": "32d1d400d3711d80",
+      "Rows": "59188c8991803940"
+    },
+    "Examples.Governance.User": {
+      "Logic": "77da0026a64188f3",
+      "Rows": "c3ec7e614d2721f0"
+    },
+    "Examples.GroupAndRank.Accumulate": {
+      "Logic": "0f26a04d1da2b6fd",
+      "Rows": "2187c8864c1610a7"
+    },
+    "Examples.GroupAndRank.Counts": {
+      "Logic": "36a2b254b6336c66",
+      "Rows": "4a7efd4906ac565e"
+    },
+    "Examples.GroupAndRank.GroupingKey": {
+      "Logic": "a9e67a5ef31d2f1c",
+      "Rows": "d099383b7228ec0e"
+    },
+    "Examples.GroupAndRank.MediaImpression": {
+      "Logic": "71a0dd5f2e11a8e8",
+      "Rows": "b538a6f1abdd9778"
+    },
+    "Examples.GroupAndRank.Placeholder": {
+      "Logic": "2c545b9684a2ee62",
+      "Rows": "7a8cc04af8bb95c4"
+    },
+    "Examples.GroupAndRank.Row": {
+      "Logic": "968f953ca08b3c95",
+      "Rows": "904031514bfaca07"
+    },
+    "Examples.GroupAndRank.TopMedia": {
+      "Logic": "6b41f2ee9578bd0e",
+      "Rows": "c497227319426b22"
+    },
+    "Examples.GroupAndRank.TotalFor": {
+      "Logic": "0bdadda165406993",
+      "Rows": "feb48d09ba1e0b81"
+    },
+    "Examples.GroupAndRank.Totals": {
+      "Logic": "a353917091c64e4e",
+      "Rows": "11dbe7f502ec8354"
+    },
+    "Examples.MutationStrengthened.ParcelFee": {
+      "Logic": "1ffe730ce36fea5c",
+      "Rows": "ee312d92920b2c4b"
+    },
+    "Examples.PropertyVerification.Abs": {
+      "Logic": "48bca0c14530fe54",
+      "Rows": "66be4bf010c7c8d6",
+      "Accepted": [
+        {
+          "Op": "RelationalSwap",
+          "Edit": "< -> <=",
+          "Occurrence": 1,
+          "Reason": "Equivalent: the edit differs only at n = 0, where both branches return 0. The equivalence check refuses (TRULIC3016) because `0 - n` can overflow at the Integer minimum, which both versions share."
+        }
+      ]
+    },
+    "Examples.PropertyVerification.Amount": {
+      "Logic": "0677a97ec5665c54",
+      "Rows": "76ec6003960ec97a"
+    },
+    "Examples.PropertyVerification.AmountError": {
+      "Logic": "c1652d986b2265f6",
+      "Rows": "76ec6003960ec97a"
+    },
+    "Examples.PropertyVerification.ApplyDiscount": {
+      "Logic": "7b307ebf4c5fc6d5",
+      "Rows": "91aee145ef245f2a"
+    },
+    "Examples.PropertyVerification.Double": {
+      "Logic": "7e8b1b1d0b457163",
+      "Rows": "33876cd7d9add680"
+    },
+    "Examples.PropertyVerification.Sum": {
+      "Logic": "bf24942b290d9cfc",
+      "Rows": "ac3b0bbb7aa08ff3"
+    },
+    "Examples.Shared.Clamp": {
+      "Logic": "6e6a88669d3ceb53",
+      "Rows": "3fae59db310d15c3"
+    },
+    "Examples.Shared.ClampError": {
+      "Logic": "41ebb6fc04fe02f6",
+      "Rows": "3fae59db310d15c3"
+    },
+    "Examples.Shared.Email": {
+      "Logic": "1acddcf89160ba69",
+      "Rows": "49fba1a26c5b50f1"
+    },
+    "Examples.Shared.Money": {
+      "Logic": "d97ab71e6bb7e790",
+      "Rows": "0fafc0e91cbdd386"
+    },
+    "Examples.Shared.Quantity": {
+      "Logic": "efc6632a2f3be944",
+      "Rows": "ad39d5d4b9cfd0d4"
+    },
+    "Examples.Shared.Rate": {
+      "Logic": "0f44511061ad1df5",
+      "Rows": "b9fe80ccb08e2eb1"
+    },
+    "Examples.Shared.Sku": {
+      "Logic": "f358395d880f383b",
+      "Rows": "52d76042c985db40"
+    },
+    "Examples.Shared.ZipCode": {
+      "Logic": "626c37824e6ee759",
+      "Rows": "7bed8d1ec34e14cc"
+    },
+    "Examples.TrustEntries.IsPastDeadline": {
+      "Logic": "b5bdae01391a1349",
+      "Rows": "264948df770a8459"
+    },
+    "Patterns.Money.Add": {
+      "Logic": "73f3828ecb431b97",
+      "Rows": "a085e948cbf3abea",
+      "Accepted": [
+        {
+          "Op": "ParameterTransposition",
+          "Edit": "(a: MoneyValue, b: MoneyValue) -> (b: MoneyValue, a: MoneyValue)",
+          "Occurrence": 1,
+          "Reason": "Addition is symmetric and the check makes both currencies equal, so the swapped body returns the same money."
+        }
+      ]
+    },
+    "Patterns.Money.Allocate": {
+      "Logic": "40018f67258dc3e7",
+      "Rows": "4096b087fdced518"
+    },
+    "Patterns.Money.AllocateEvenly": {
+      "Logic": "4c7e44605d44891d",
+      "Rows": "51e39ed041098151"
+    },
+    "Patterns.Money.AllocationDrift": {
+      "Logic": "8a1b4d77d3161a61",
+      "Rows": "3264d8b9091de988"
+    },
+    "Patterns.Money.AllocationError": {
+      "Logic": "1dd3074f60fd9896",
+      "Rows": "4096b087fdced518"
+    },
+    "Patterns.Money.AllocationShare": {
+      "Logic": "22da203a48e92e2b",
+      "Rows": "4096b087fdced518"
+    },
+    "Patterns.Money.GreaterThan": {
+      "Logic": "5d223569e43ffc80",
+      "Rows": "2d2360ec9e384cbc"
+    },
+    "Patterns.Money.LessThan": {
+      "Logic": "996abe44cfb8e424",
+      "Rows": "e007918ffc5a25f8"
+    },
+    "Patterns.Money.MoneyError": {
+      "Logic": "a91ee17b3c9ae09b",
+      "Rows": "36c4f45bdb3bc063"
+    },
+    "Patterns.Money.MoneyValue": {
+      "Logic": "faf8e2140ba92a9e",
+      "Rows": "55eeabf43f1bb18b"
+    },
+    "Patterns.Money.Multiply": {
+      "Logic": "a98e80040207056a",
+      "Rows": "e243744b6dbc34d5"
+    },
+    "Patterns.Money.Subtract": {
+      "Logic": "7f9583f90c985a2d",
+      "Rows": "19c062edbd87cdd8"
+    },
+    "Standard.Digests.HmacSha256Tag": {
+      "Logic": "25037c9e2de56657",
+      "Rows": "06eef4a051db8c52"
+    },
+    "Standard.Digests.HmacSha512Tag": {
+      "Logic": "6ad0a28183623dff",
+      "Rows": "a1b2006c30b69a1c"
+    },
+    "Standard.Digests.Md5Digest": {
+      "Logic": "977e39545229cd9f",
+      "Rows": "056a0bbbaec63daa"
+    },
+    "Standard.Digests.Sha1Digest": {
+      "Logic": "8a70cbf1d1cda208",
+      "Rows": "e5270a2a73175927"
+    },
+    "Standard.Digests.Sha256Digest": {
+      "Logic": "e589dc3992ae4c1b",
+      "Rows": "a67749a10b50616c"
+    },
+    "Standard.Digests.Sha512Digest": {
+      "Logic": "88836ed04091401b",
+      "Rows": "50a5eeb572a4103e"
+    },
+    "Standard.Encoding.EncodingError": {
+      "Logic": "7ab031192ed98e90",
+      "Rows": "967f0ba278262c60"
+    },
+    "Standard.Encoding.FromBase64": {
+      "Logic": "9f8fd4b37fad9402",
+      "Rows": "26b024f7397e9586"
+    },
+    "Standard.Encoding.FromHex": {
+      "Logic": "2bd7b89145017f67",
+      "Rows": "dd933322cd298775"
+    },
+    "Standard.Encoding.FromUtf8": {
+      "Logic": "73e2b250286a8946",
+      "Rows": "aa3f076a0564b349"
+    },
+    "Standard.Encoding.ToBase64": {
+      "Logic": "0e2b030b472af175",
+      "Rows": "e362c5880baee1ef"
+    },
+    "Standard.Encoding.ToHex": {
+      "Logic": "9785fd352b824367",
+      "Rows": "721b688359bd42a0"
+    },
+    "Standard.Encoding.ToUtf8": {
+      "Logic": "b5343e5891c18503",
+      "Rows": "acb4c43630ae89b5"
+    },
+    "Standard.Security.Crc32": {
+      "Logic": "d8abd922301557e2",
+      "Rows": "7b280640d55e9986"
+    },
+    "Standard.Security.HashAlgorithm": {
+      "Logic": "483b621b8c78a97b",
+      "Rows": "ce7d129f98c39cee"
+    },
+    "Standard.Security.HmacSha256": {
+      "Logic": "4d75c381578b1718",
+      "Rows": "4811322358e3f178"
+    },
+    "Standard.Security.HmacSha512": {
+      "Logic": "585dcd2f9a4d10e0",
+      "Rows": "bb5f471399042de6"
+    },
+    "Standard.Security.Md5": {
+      "Logic": "326d39f0bcb2429f",
+      "Rows": "d39e01763ee03532"
+    },
+    "Standard.Security.Pbkdf2": {
+      "Logic": "6c304701ca06b55f",
+      "Rows": "37c3743b0c6f2219"
+    },
+    "Standard.Security.Pbkdf2Bytes": {
+      "Logic": "ba7a6324027ea77b",
+      "Rows": "1120cf8fac898455"
+    },
+    "Standard.Security.SecurityError": {
+      "Logic": "32d1d400d3711d80",
+      "Rows": "59188c8991803940"
+    },
+    "Standard.Security.Sha1": {
+      "Logic": "70d0f468dfe0f44d",
+      "Rows": "f78c6ee74a1550f4"
+    },
+    "Standard.Security.Sha256": {
+      "Logic": "b4c5ded5bcafc0bc",
+      "Rows": "423b6df499de86e9"
+    },
+    "Standard.Security.Sha512": {
+      "Logic": "4b4a24552f622f59",
+      "Rows": "e0e10a0bebf9a586"
+    },
+    "Standard.Security.VerifyPbkdf2Bytes": {
+      "Logic": "19e96e6f6b9950ca",
+      "Rows": "f20b1d09b67c8f47"
+    },
+    "Trulic.BuildTools.MutationReportPolicy.Badge": {
+      "Logic": "aa8216f371e89756",
+      "Rows": "97e5336d1ee9e289"
+    },
+    "Trulic.BuildTools.MutationReportPolicy.Complete": {
+      "Logic": "74f08df45dac84d9",
+      "Rows": "e3debe96cbb25cf8"
+    },
+    "Trulic.BuildTools.MutationReportPolicy.Detected": {
+      "Logic": "1d27b4e671f055c0",
+      "Rows": "4edfbf69a89b450a"
+    },
+    "Trulic.BuildTools.MutationReportPolicy.FloorFault": {
+      "Logic": "6ec112bce603dba4",
+      "Rows": "6c60c2a126759a1a"
+    },
+    "Trulic.BuildTools.MutationReportPolicy.HasScore": {
+      "Logic": "8da202a2a95bd2e5",
+      "Rows": "95a8328abd6e42a0"
+    },
+    "Trulic.BuildTools.MutationReportPolicy.MarkerValid": {
+      "Logic": "07f1d35e06018822",
+      "Rows": "8eab31998c3c3736"
+    },
+    "Trulic.BuildTools.MutationReportPolicy.MarkersComplete": {
+      "Logic": "b1f893f4d5281761",
+      "Rows": "77ca2bac08c00e81"
+    },
+    "Trulic.BuildTools.MutationReportPolicy.MatrixComplete": {
+      "Logic": "c8d170a83da0c9f9",
+      "Rows": "254497ea998695fd"
+    },
+    "Trulic.BuildTools.MutationReportPolicy.MayWrite": {
+      "Logic": "d10418be1772e31e",
+      "Rows": "6706f5f04edb027f"
+    },
+    "Trulic.BuildTools.MutationReportPolicy.Overlaps": {
+      "Logic": "dfe4a0ef220e999f",
+      "Rows": "a3f4a8520406a407"
+    },
+    "Trulic.BuildTools.MutationReportPolicy.ReportComplete": {
+      "Logic": "fbc1a1a4ee5a068b",
+      "Rows": "5c32e0a8b35b257e"
+    },
+    "Trulic.BuildTools.MutationReportPolicy.ReportFault": {
+      "Logic": "3842a5ecb20c948e",
+      "Rows": "cb204ec970d46154"
+    },
+    "Trulic.BuildTools.MutationReportPolicy.Scored": {
+      "Logic": "d9a0f041dc090ccf",
+      "Rows": "8818211cba1f8f56"
+    },
+    "Trulic.BuildTools.MutationReportPolicy.ShardsComplete": {
+      "Logic": "210d866f1b3dd131",
+      "Rows": "8056422c3e39cada"
+    },
+    "Trulic.BuildTools.MutationReportPolicy.TargetMet": {
+      "Logic": "b39cc15c841e974e",
+      "Rows": "7825aa90782c4cde"
+    },
+    "Trulic.Cli.CliPolicy.ProofArtifactIsChecked": {
+      "Logic": "a33ac7ad9f5284fd",
+      "Rows": "36c1add4eb80d77a"
+    },
+    "Trulic.Cli.CliPolicy.ProofArtifactStatus": {
+      "Logic": "02bec7212c88ffbc",
+      "Rows": "36c1add4eb80d77a"
+    },
+    "Trulic.Cli.CliPolicy.ReportKind": {
+      "Logic": "7b1e3b7f3f1c0527",
+      "Rows": "f782705bffc53f12"
+    },
+    "Trulic.Cli.CliPolicy.ReportKindOf": {
+      "Logic": "a6e24244f5abafbf",
+      "Rows": "f782705bffc53f12"
+    },
+    "Trulic.Compiler.Analysis.CapabilityPolicy.DeclaredCapabilities": {
+      "Logic": "a0db2403e0fd6c4e",
+      "Rows": "ce04c65537383c1f"
+    },
+    "Trulic.Compiler.Analysis.CapabilityPolicy.DeclaredCapability": {
+      "Logic": "e774e6dc360055a5",
+      "Rows": "c0febf1be9cf18e1"
+    },
+    "Trulic.Compiler.Analysis.CapabilityPolicy.IsCapabilityOnlyType": {
+      "Logic": "801c511ab876cf10",
+      "Rows": "6b24af1aa85ef25d"
+    },
+    "Trulic.Compiler.Analysis.CapabilityPolicy.SlotType": {
+      "Logic": "0b032dbd501d0741",
+      "Rows": "4c920206bc4998cb"
+    },
+    "Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit": {
+      "Logic": "4f21d5759224d2b9",
+      "Rows": "9f848f3ccad3aff2"
+    },
+    "Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFitOf": {
+      "Logic": "f8ff000038fcd05f",
+      "Rows": "9f848f3ccad3aff2"
+    },
+    "Trulic.Compiler.Analysis.ConversionLatticePolicy.Fills": {
+      "Logic": "41cccc6395ab31d2",
+      "Rows": "32db0a4a708cf1c5"
+    },
+    "Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOf": {
+      "Logic": "b561ff7eae7d2888",
+      "Rows": "c4297bef2c88ba62"
+    },
+    "Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome": {
+      "Logic": "6d16153fae6dcc64",
+      "Rows": "c4297bef2c88ba62"
+    },
+    "Trulic.Compiler.Analysis.ConversionLatticePolicy.NumericJoin": {
+      "Logic": "a88d87dce83a3e81",
+      "Rows": "789341d77d9d3246",
+      "Accepted": [
+        {
+          "Op": "ParameterTransposition",
+          "Edit": "(left: String, right: String) -> (right: String, left: String)",
+          "Occurrence": 1,
+          "Reason": "A join is symmetric: equal names give that name, a rank-0 side gives no join, and otherwise the higher rank wins on either side. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged."
+        },
+        {
+          "Op": "RelationalSwap",
+          "Edit": "< -> <=",
+          "Occurrence": 1,
+          "Reason": "Two distinct numbers never share a rank now that Integer is the only whole number (#1246), and equal names return before the comparison, so `<=` differs from `<` only at equal ranks of distinct names, which no input reaches. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged."
+        }
+      ]
+    },
+    "Trulic.Compiler.Analysis.ConversionLatticePolicy.RankOf": {
+      "Logic": "a50b26b01edd471d",
+      "Rows": "30fe63c9b27e24f3"
+    },
+    "Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation": {
+      "Logic": "6688aa829e3fed37",
+      "Rows": "1eb2b1d9fbf5b0f2"
+    },
+    "Trulic.Compiler.Analysis.ConversionLatticePolicy.ScalarStep": {
+      "Logic": "a85df53ef8e44331",
+      "Rows": "26ea1fde3bc35a6b",
+      "Accepted": [
+        {
+          "Op": "RelationalSwap",
+          "Edit": "> -> >=",
+          "Occurrence": 1,
+          "Reason": "The declaration's text is unchanged; its Logic Hash moved when main's union transitions (#744) merged into the pattern grammar's syntax tree (#1241). Equal names return Identity before the comparison and no two distinct numbers share a rank (#1246), so `>=` differs from `>` only at an unreachable equal rank. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged."
+        }
+      ]
+    },
+    "Trulic.Compiler.Analysis.ConversionLatticePolicy.Step": {
+      "Logic": "2646b65f4505423d",
+      "Rows": "e00e2c96648c1bb1"
+    },
+    "Trulic.Compiler.Analysis.ConversionLatticePolicy.StepOf": {
+      "Logic": "59c18f7805d4ae82",
+      "Rows": "1eb2b1d9fbf5b0f2"
+    },
+    "Trulic.Compiler.Analysis.IntegerRangePolicy.Judge": {
+      "Logic": "110ffa04d9feb041",
+      "Rows": "4bc4d5d300ae8394"
+    },
+    "Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment": {
+      "Logic": "5d28c023c6d966df",
+      "Rows": "4bc4d5d300ae8394"
+    },
+    "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract": {
+      "Logic": "5d301dbd05da9df3",
+      "Rows": "f47c6f1cee12a66a"
+    },
+    "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup": {
+      "Logic": "d6a43a8512c16491",
+      "Rows": "a6369136e998517d"
+    },
+    "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf": {
+      "Logic": "b2bd1d4fa2f9931f",
+      "Rows": "a6369136e998517d"
+    },
+    "Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract": {
+      "Logic": "afeb02db23bdc916",
+      "Rows": "80a3bcf3aa6affad"
+    },
+    "Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract": {
+      "Logic": "c03921eb2b0c661f",
+      "Rows": "80a3bcf3aa6affad"
+    },
+    "Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup": {
+      "Logic": "7687a01940231b77",
+      "Rows": "80a3bcf3aa6affad"
+    },
+    "Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationOf": {
+      "Logic": "49bdbefe0e0bde19",
+      "Rows": "80a3bcf3aa6affad"
+    },
+    "Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract": {
+      "Logic": "b8d5126398d3200b",
+      "Rows": "80a3bcf3aa6affad"
+    },
+    "Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract": {
+      "Logic": "7892f6a8ff51b51d",
+      "Rows": "80a3bcf3aa6affad"
+    },
+    "Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicSignature": {
+      "Logic": "871d6a553b824410",
+      "Rows": "b4fab1873bd15277"
+    },
+    "Trulic.Compiler.Analysis.IntrinsicCallPolicy.IsCollatedSort": {
+      "Logic": "0d07f1aa10dafdf2",
+      "Rows": "6aa47c1f42df84f9"
+    },
+    "Trulic.Compiler.Analysis.IntrinsicCallPolicy.Lookup": {
+      "Logic": "5b77ead6720e840d",
+      "Rows": "b4fab1873bd15277"
+    },
+    "Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract": {
+      "Logic": "21d98744042e4b52",
+      "Rows": "b4fab1873bd15277"
+    },
+    "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract": {
+      "Logic": "0426ca9484b3d1af",
+      "Rows": "b4fab1873bd15277"
+    },
+    "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract": {
+      "Logic": "d72c7c81ec0b0adc",
+      "Rows": "1478cafcad60a877"
+    },
+    "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup": {
+      "Logic": "cb4bcddef436f443",
+      "Rows": "8feca7628ee9721d"
+    },
+    "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultOf": {
+      "Logic": "887cca8d278e690f",
+      "Rows": "8feca7628ee9721d"
+    },
+    "Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup": {
+      "Logic": "07e54cfe7252f564",
+      "Rows": "b4fab1873bd15277"
+    },
+    "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfLiteral": {
+      "Logic": "79d3bfa0baf8e062",
+      "Rows": "a0f64e38d4e86a00"
+    },
+    "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType": {
+      "Logic": "a6be83a3b0f6b33c",
+      "Rows": "1d9f30347bfc635d"
+    },
+    "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern": {
+      "Logic": "5276b8bcd5146c24",
+      "Rows": "ed7e9cc90ad7665d"
+    },
+    "Trulic.Compiler.Analysis.MatchPatternPolicy.ClosableByWildcard": {
+      "Logic": "14c1bfcf2f46cf35",
+      "Rows": "ffeb4de9690013b2"
+    },
+    "Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit": {
+      "Logic": "9144bcb7ebe4541e",
+      "Rows": "ed7e9cc90ad7665d"
+    },
+    "Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralRemedy": {
+      "Logic": "ccebacaca23a1963",
+      "Rows": "d094e56b903cc3e4"
+    },
+    "Trulic.Compiler.Analysis.MatchPatternPolicy.RemediesFor": {
+      "Logic": "8e3a193274f5807e",
+      "Rows": "d094e56b903cc3e4"
+    },
+    "Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass": {
+      "Logic": "e348c01821e03eb6",
+      "Rows": "90d3920f708aa9f0"
+    },
+    "Trulic.Compiler.Analysis.ObligationPolicy.HappyPathObligation": {
+      "Logic": "3523baaeb7921b0b",
+      "Rows": "13cbb488ac42dcc4"
+    },
+    "Trulic.Compiler.Analysis.ObligationPolicy.JudgeOwnRows": {
+      "Logic": "446c5d84c50eefb9",
+      "Rows": "6ac07baadc994d2b"
+    },
+    "Trulic.Compiler.Analysis.ObligationPolicy.JudgeRun": {
+      "Logic": "3f67ca53937075d6",
+      "Rows": "e48438a7670a6adb"
+    },
+    "Trulic.Compiler.Analysis.ObligationPolicy.OwnRowsOwed": {
+      "Logic": "b38a7afad6322992",
+      "Rows": "6ae25fd516d1ce0f"
+    },
+    "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult": {
+      "Logic": "2f1ba94d5bafafee",
+      "Rows": "098431b35a25e7b5"
+    },
+    "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.IsNumeric": {
+      "Logic": "e661ba33ddeae4f0",
+      "Rows": "0882e7d05004cb00"
+    },
+    "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.IsOrderingOperator": {
+      "Logic": "64065741356c750f",
+      "Rows": "70776ef4e1d5b5d1"
+    },
+    "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult": {
+      "Logic": "9f12f647a8863f24",
+      "Rows": "93deee81fb0bd32b",
+      "Accepted": [
+        {
+          "Op": "ParameterTransposition",
+          "Edit": "(left: String, right: String) -> (right: String, left: String)",
+          "Occurrence": 1,
+          "Reason": "SumResult only ever sees Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged."
+        },
+        {
+          "Op": "ArgumentTransposition",
+          "Edit": "SumResult(left, right) -> SumResult(right, left)",
+          "Occurrence": 1,
+          "Reason": "SumResult only ever sees Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged."
+        },
+        {
+          "Op": "ArgumentTransposition",
+          "Edit": "SumResult(left, right) -> SumResult(right, left)",
+          "Occurrence": 2,
+          "Reason": "SumResult only ever sees Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged."
+        },
+        {
+          "Op": "ArgumentTransposition",
+          "Edit": "SumResult(left, right) -> SumResult(right, left)",
+          "Occurrence": 3,
+          "Reason": "SumResult only ever sees Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged."
+        }
+      ]
+    },
+    "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth": {
+      "Logic": "4f963f9c4507c814",
+      "Rows": "4dcd9132310afc01"
+    },
+    "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.OrderingResult": {
+      "Logic": "b6b004e1c2a6e160",
+      "Rows": "369e500ec70935ea"
+    },
+    "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.OrdersOnTimeline": {
+      "Logic": "1a2da3706c81ef67",
+      "Rows": "da90d6ab2862d35f"
+    },
+    "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScaledDuration": {
+      "Logic": "40e84c121c3824b2",
+      "Rows": "19ed67ab8e796e88"
+    },
+    "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.SumResult": {
+      "Logic": "12ad1d023f8ea10b",
+      "Rows": "f81e69a6db257063",
+      "Accepted": [
+        {
+          "Op": "ParameterTransposition",
+          "Edit": "(left: String, right: String) -> (right: String, left: String)",
+          "Occurrence": 1,
+          "Reason": "Callers pass only Integer and Decimal: with a Decimal on either side the result is Decimal, otherwise both sides are Integer, so the order cannot show."
+        }
+      ]
+    },
+    "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult": {
+      "Logic": "f51217347ae4a9b0",
+      "Rows": "0df7c805a3d20a2d",
+      "Accepted": [
+        {
+          "Op": "ArgumentTransposition",
+          "Edit": "TimelineOrderResult(op, left, right) -> TimelineOrderResult(op, right, left)",
+          "Occurrence": 1,
+          "Reason": "TimelineOrderResult denotes Boolean only when both sides are the same name, so swapping them cannot change its result. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged."
+        }
+      ]
+    },
+    "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TextResult": {
+      "Logic": "b3f8e8db9714ab57",
+      "Rows": "f5d20df07e266c84"
+    },
+    "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TimelineOrderResult": {
+      "Logic": "7393c2a55aef901e",
+      "Rows": "e4f1c66df9b824c2",
+      "Accepted": [
+        {
+          "Op": "ParameterTransposition",
+          "Edit": "(left: String, right: String) -> (right: String, left: String)",
+          "Occurrence": 1,
+          "Reason": "The two sides meet only in left == right, and past that test they are equal, so the swap cannot change the result. Its Logic Hash moved when a match expression gained its scalar-subject fact (#1249); the text is unchanged."
+        }
+      ]
+    },
+    "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.WidthOf": {
+      "Logic": "2421f2b9658c7e4c",
+      "Rows": "4dcd9132310afc01"
+    },
+    "Trulic.Compiler.Analysis.TypeSpellingPolicy.FixedSpelling": {
+      "Logic": "51fe299699523879",
+      "Rows": "6c35f63d65b1f273"
+    },
+    "Trulic.Compiler.Analysis.TypeSpellingPolicy.ForeignSpellingAdvice": {
+      "Logic": "79547280a06c1684",
+      "Rows": "c31a3799ce8bea10"
+    },
+    "Trulic.Compiler.Analysis.VisibilityPolicy.CSharpAccessibility": {
+      "Logic": "c5b7616a37a79db2",
+      "Rows": "fa2b8b0358a08833"
+    },
+    "Trulic.Compiler.Analysis.VisibilityPolicy.DeclarationVisibility": {
+      "Logic": "175b8a57d5811bca",
+      "Rows": "2bb6a03333e98f0c"
+    },
+    "Trulic.Compiler.Analysis.VisibilityPolicy.DocName": {
+      "Logic": "b631ac04da5db2f6",
+      "Rows": "c12c35fc23b6fad7"
+    },
+    "Trulic.Compiler.Analysis.VisibilityPolicy.EmitsPublic": {
+      "Logic": "0868326bfdfa1020",
+      "Rows": "d625f403d6f948f8"
+    },
+    "Trulic.Compiler.Analysis.VisibilityPolicy.IsImportable": {
+      "Logic": "96ecd1f4018a04c2",
+      "Rows": "3c905e5a07594a32"
+    },
+    "Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType": {
+      "Logic": "74655d73a9738347",
+      "Rows": "3d05fe0ba101838f"
+    },
+    "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable": {
+      "Logic": "7db13eafdf3c2c9d",
+      "Rows": "be80195767e440ac"
+    },
+    "Trulic.Compiler.Config.ConfigSeverityPolicy.ApplyOverride": {
+      "Logic": "74afb334150e5519",
+      "Rows": "f5af3df22aff7fcf"
+    },
+    "Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity": {
+      "Logic": "e50d4381f00a31f4",
+      "Rows": "d64e05227c74fb29"
+    },
+    "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable": {
+      "Logic": "3bd2479dcfab9ca7",
+      "Rows": "a6262b51ee69a986"
+    },
+    "Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect": {
+      "Logic": "ff4ca644b425f8e6",
+      "Rows": "f5af3df22aff7fcf"
+    },
+    "Trulic.Compiler.Config.ConfigSeverityPolicy.ParseSeverityToken": {
+      "Logic": "ddcd3d3ac9e15c74",
+      "Rows": "7bea244e882a0c12"
+    },
+    "Trulic.Compiler.Config.ConfigSeverityPolicy.RenderSeverity": {
+      "Logic": "2bd9adb7236bf1ca",
+      "Rows": "22c83d336387843d"
+    },
+    "Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity": {
+      "Logic": "acf1341b5504fb21",
+      "Rows": "22c83d336387843d"
+    },
+    "Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse": {
+      "Logic": "45e2f23a05e4c2be",
+      "Rows": "7bea244e882a0c12"
+    },
+    "Trulic.Lsp.LspPolicy.CompletionKind": {
+      "Logic": "44748bc074f4bf8a",
+      "Rows": "783adbe0b99b8656"
+    },
+    "Trulic.Lsp.LspPolicy.CompletionRendering": {
+      "Logic": "4b2af7a0d6dc00f2",
+      "Rows": "783adbe0b99b8656"
+    },
+    "Trulic.Lsp.LspPolicy.LspCompletionKind": {
+      "Logic": "2c252ed47c4c1b0d",
+      "Rows": "783adbe0b99b8656"
+    },
+    "Trulic.Lsp.LspPolicy.LspSymbolKind": {
+      "Logic": "874375ae68260205",
+      "Rows": "579fdc71438cc72e"
+    },
+    "Trulic.Lsp.LspPolicy.OutlineDecl": {
+      "Logic": "5f5df63812a032ab",
+      "Rows": "579fdc71438cc72e"
+    },
+    "Trulic.Lsp.LspPolicy.SymbolRendering": {
+      "Logic": "3184c35945dc320f",
+      "Rows": "579fdc71438cc72e"
+    },
+    "Trulic.Verification.CoveragePolicy.CountsInReport": {
+      "Logic": "16e43cada73cd624",
+      "Rows": "46daf150a6e6452b"
+    },
+    "Trulic.Verification.CoveragePolicy.EvidenceOf": {
+      "Logic": "bfc57a608a61fb96",
+      "Rows": "349e8f4704f3d2c7"
+    },
+    "Trulic.Verification.CoveragePolicy.MeetsObligation": {
+      "Logic": "068c29891283840b",
+      "Rows": "093c2e01ad83b35a"
+    },
+    "Trulic.Verification.CoveragePolicy.OutcomeEvidence": {
+      "Logic": "2fda5f84b78e89ac",
+      "Rows": "7865b7ce1a760798"
+    },
+    "Trulic.Verification.MutationPolicy.ApplyEquivalence": {
+      "Logic": "62f26549bc1c3aca",
+      "Rows": "37fcc4547946126a"
+    },
+    "Trulic.Verification.MutationPolicy.ApplyProofTier": {
+      "Logic": "3b46b88345433cc9",
+      "Rows": "c842dab12199d8cb"
+    },
+    "Trulic.Verification.MutationPolicy.ChannelCountsInDenominator": {
+      "Logic": "19d930c882655582",
+      "Rows": "dafefebf1710ced2"
+    },
+    "Trulic.Verification.MutationPolicy.Classify": {
+      "Logic": "7010f908f219d396",
+      "Rows": "dccab9a50115567a"
+    },
+    "Trulic.Verification.MutationPolicy.CombineSignals": {
+      "Logic": "dcfea8d6a8a5a095",
+      "Rows": "f4ccb10690500f78"
+    },
+    "Trulic.Verification.MutationPolicy.CountsInDenominator": {
+      "Logic": "908a7a4e1389bab3",
+      "Rows": "f213399102fee2e3"
+    },
+    "Trulic.Verification.MutationPolicy.DistinguishedBy": {
+      "Logic": "7b470cbf38c6bbba",
+      "Rows": "f42c82cb2bfc1d5c"
+    },
+    "Trulic.Verification.MutationPolicy.EquivalenceEvidence": {
+      "Logic": "93f2784082835f07",
+      "Rows": "af00d6bdedce121e"
+    },
+    "Trulic.Verification.MutationPolicy.EquivalenceVerdict": {
+      "Logic": "dd9a2e7e22e87b12",
+      "Rows": "37fcc4547946126a"
+    },
+    "Trulic.Verification.MutationPolicy.MutateMeasurementLoss": {
+      "Logic": "5fb369befc868997",
+      "Rows": "6e11c5744ad099a4"
+    },
+    "Trulic.Verification.MutationPolicy.MutationLoss": {
+      "Logic": "902d334e5a68d12c",
+      "Rows": "6e11c5744ad099a4"
+    },
+    "Trulic.Verification.MutationPolicy.MutationOutcome": {
+      "Logic": "7bf3c95b15cf72d6",
+      "Rows": "af00d6bdedce121e"
+    },
+    "Trulic.Verification.MutationPolicy.ProofFlipDistinguishes": {
+      "Logic": "1c49ddb9c73e2eb7",
+      "Rows": "20c70a024c5ba3e5"
+    },
+    "Trulic.Verification.MutationPolicy.RowReason": {
+      "Logic": "6fae2accad44048d",
+      "Rows": "eca353c583f7d0ce"
+    },
+    "Trulic.Verification.MutationPolicy.RowSignal": {
+      "Logic": "d6ebb100a12b0c3b",
+      "Rows": "a36f859ec13f1ca6"
+    },
+    "Trulic.Verification.MutationPolicy.RowState": {
+      "Logic": "c3e57916d01d41b6",
+      "Rows": "19ca3ca31cfaeb29"
+    },
+    "Trulic.Verification.MutationPolicy.SignalOf": {
+      "Logic": "5f8f0cf48d5fe49d",
+      "Rows": "eca353c583f7d0ce"
+    },
+    "Trulic.Verification.MutationPolicy.SurfacesContractDiagnostic": {
+      "Logic": "7fb511eb8cb97cb3",
+      "Rows": "da05a1f3b6dbb53e"
+    },
+    "Trulic.Verification.SmtEncodingPolicy.CanCarrySlotObligation": {
+      "Logic": "8d5d8df38c10e01d",
+      "Rows": "5af215d97185874d"
+    },
+    "Trulic.Verification.SmtEncodingPolicy.EqualityEncoding": {
+      "Logic": "5f2ba0255aaae856",
+      "Rows": "5aa8d0db4a11e2e2"
+    },
+    "Trulic.Verification.SmtEncodingPolicy.EqualityEncodingFor": {
+      "Logic": "e045a1fd67542030",
+      "Rows": "7003dea96babad58"
+    },
+    "Trulic.Verification.SmtEncodingPolicy.PrimitiveEquality": {
+      "Logic": "d0fa474ec76cb95e",
+      "Rows": "5aa8d0db4a11e2e2"
+    },
+    "Trulic.Verification.SmtEncodingPolicy.RefusalCause": {
+      "Logic": "2631b3a2ad5e80c9",
+      "Rows": "8c74bc5550aca5ee"
+    },
+    "Trulic.Verification.SmtEncodingPolicy.RefusalOwnership": {
+      "Logic": "da845a4fe309a611",
+      "Rows": "8c74bc5550aca5ee"
+    },
+    "Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf": {
+      "Logic": "ee9d86ca955777bc",
+      "Rows": "8c74bc5550aca5ee"
+    },
+    "Trulic.Verification.SmtEncodingPolicy.SmtSort": {
+      "Logic": "920bbbdad1d4cb35",
+      "Rows": "b45e022e29c1e328"
+    },
+    "Trulic.Verification.SmtEncodingPolicy.SortFamily": {
+      "Logic": "ffa3664236a9315d",
+      "Rows": "e892941d55ec3e4c"
+    },
+    "Trulic.Verification.SmtEncodingPolicy.TypeDeclKind": {
+      "Logic": "26839c58ff41b112",
+      "Rows": "7003dea96babad58"
+    },
+    "Trulic.Verification.SmtEncodingPolicy.UndeclaredEquality": {
+      "Logic": "f922aff2b3741b54",
+      "Rows": "0f905323fc2b69ba"
+    },
+    "Trulic.Verification.VerificationPolicy.ClaimKind": {
+      "Logic": "87dc3363b3b27645",
+      "Rows": "42084319301e51cd"
+    },
+    "Trulic.Verification.VerificationPolicy.CountsAsFailure": {
+      "Logic": "7c500c1a0c6a89d8",
+      "Rows": "355e96ad07152867"
+    },
+    "Trulic.Verification.VerificationPolicy.CountsAsSkipped": {
+      "Logic": "47d0e0a471b4ebdf",
+      "Rows": "cc317ad7de9fb3f5"
+    },
+    "Trulic.Verification.VerificationPolicy.DefectKind": {
+      "Logic": "d0f9e13c0043dd4d",
+      "Rows": "607b34356ab2a84d"
+    },
+    "Trulic.Verification.VerificationPolicy.DefectLabel": {
+      "Logic": "aa41cd333ecc8145",
+      "Rows": "607b34356ab2a84d"
+    },
+    "Trulic.Verification.VerificationPolicy.DiagnosticChoice": {
+      "Logic": "2ad0339f7b6255af",
+      "Rows": "42084319301e51cd"
+    },
+    "Trulic.Verification.VerificationPolicy.DiagnosticFor": {
+      "Logic": "cd2a2985938b8f31",
+      "Rows": "42084319301e51cd"
+    },
+    "Trulic.Verification.VerificationPolicy.DiagnosticSeverity": {
+      "Logic": "c06a0188e7e4a80a",
+      "Rows": "42084319301e51cd"
+    },
+    "Trulic.Verification.VerificationPolicy.DocBadge": {
+      "Logic": "b6fd4c455333d53f",
+      "Rows": "53c62df87aef0b6d"
+    },
+    "Trulic.Verification.VerificationPolicy.FailingCount": {
+      "Logic": "9b4587b7606c75ae",
+      "Rows": "408b7bb4fb2e7dd2"
+    },
+    "Trulic.Verification.VerificationPolicy.ForallDocBadge": {
+      "Logic": "8d9d470ba445002f",
+      "Rows": "aba466ef49bf7963"
+    },
+    "Trulic.Verification.VerificationPolicy.IsCacheable": {
+      "Logic": "90eed2ef45a4d00b",
+      "Rows": "112505968598136f"
+    },
+    "Trulic.Verification.VerificationPolicy.JUnitOutcome": {
+      "Logic": "ff533b192a8e9c2f",
+      "Rows": "2d66b454abacc264"
+    },
+    "Trulic.Verification.VerificationPolicy.Producibility": {
+      "Logic": "c5421abe2ee8beb1",
+      "Rows": "66010ab3ba7cd7a9"
+    },
+    "Trulic.Verification.VerificationPolicy.ProofEngineOutcome": {
+      "Logic": "59aa0bd7869e83fa",
+      "Rows": "c95d4f738b790a1a"
+    },
+    "Trulic.Verification.VerificationPolicy.ProofOutcomeState": {
+      "Logic": "0c3bc7060f7a1c9e",
+      "Rows": "07aac5c1a30464ed"
+    },
+    "Trulic.Verification.VerificationPolicy.RefusalKind": {
+      "Logic": "2c245dff5279c944",
+      "Rows": "0709cf7b223d31ac"
+    },
+    "Trulic.Verification.VerificationPolicy.RefusalOutcome": {
+      "Logic": "d53d5beea427e9bb",
+      "Rows": "0709cf7b223d31ac"
+    },
+    "Trulic.Verification.VerificationPolicy.RejectionDischarge": {
+      "Logic": "5fe04ed67e2f8e1b",
+      "Rows": "0500de7d9bd657bd"
+    },
+    "Trulic.Verification.VerificationPolicy.RejectionState": {
+      "Logic": "3c006b6da6c13b9e",
+      "Rows": "13b891c7dc59e851"
+    },
+    "Trulic.Verification.VerificationPolicy.RejectionVerdict": {
+      "Logic": "036d16c6dd3ab28a",
+      "Rows": "66010ab3ba7cd7a9"
+    },
+    "Trulic.Verification.VerificationPolicy.SampledForallState": {
+      "Logic": "c4212040a79efee6",
+      "Rows": "6d789056d4b19201"
+    },
+    "Trulic.Verification.VerificationPolicy.SeverityRank": {
+      "Logic": "91a5be9d1fb182f8",
+      "Rows": "c293dcf2de1386a0"
+    },
+    "Trulic.Verification.VerificationPolicy.TestNodeOutcome": {
+      "Logic": "c2c83d84f1d0c8bc",
+      "Rows": "090906fbf2c8bcaf"
+    },
+    "Trulic.Verification.VerificationPolicy.TrxOutcome": {
+      "Logic": "13ac4cc36a1e0be7",
+      "Rows": "fe9a432a7fe96f86"
+    },
+    "Trulic.Verification.VerificationPolicy.VerificationState": {
+      "Logic": "5d9cf5ab9b62b64b",
+      "Rows": "36f881ef3f2abff8"
+    },
+    "Trulic.Verification.VerificationPolicy.VerifyExitCode": {
+      "Logic": "ed49d9d694a5c122",
+      "Rows": "7531402216282909"
+    },
+    "Trulic.Verification.VerificationPolicy.WorstOf": {
+      "Logic": "8a6e887a5495aa22",
+      "Rows": "fc34e347dff1aea3"
+    }
+  }
+}

@@ -1,0 +1,534 @@
+{
+  "OwnParent": "3fdb943de149f40d085c659f85aa4a0c8a3c2ea9",
+  "Dependency": "f99216ba7ff6ed60c5f8953e53713adf4fafe26d",
+  "Note": "Native reports are separate runs, not an additive test population. Earlier/final applicability and normal build versus no-build commands are indexed in f992-validation.md. Raw logs/TRX remain local; this report retains exact counters and content identity.",
+  "DotNet": [
+    {
+      "ID": "f992-bootstrap-goldens",
+      "Exit": 0,
+      "Configuration": "Release",
+      "Counters": {
+        "total": 15,
+        "executed": 15,
+        "passed": 15,
+        "failed": 0,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "PerTestOutcomes": {
+        "Passed": 15
+      },
+      "CountersMatch": true,
+      "Failures": [],
+      "ReportSHA256": "e212f40e8e4220160f1af850a53a60913159157b9734c955d5f91e220a8a7e76"
+    },
+    {
+      "ID": "f992-bootstrap",
+      "Exit": 1,
+      "Configuration": "Release",
+      "Counters": {
+        "total": 7,
+        "executed": 7,
+        "passed": 6,
+        "failed": 1,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "PerTestOutcomes": {
+        "Passed": 6,
+        "Failed": 1
+      },
+      "CountersMatch": true,
+      "Failures": [
+        "Trulic.Compiler.Tests.CodeGen.BootstrapSnapshotTests.CheckedInSnapshot_MatchesEmissionOfCompilerModules"
+      ],
+      "ReportSHA256": "41968b646a74e8ed216753bf0642d70922dc983d2b016dfdd14a1fc19eb96a41"
+    },
+    {
+      "ID": "f992-cli-final",
+      "Exit": 0,
+      "Configuration": "Release",
+      "Counters": {
+        "total": 294,
+        "executed": 294,
+        "passed": 294,
+        "failed": 0,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "PerTestOutcomes": {
+        "Passed": 294
+      },
+      "CountersMatch": true,
+      "Failures": [],
+      "ReportSHA256": "737ad49523e1de95eb629122be8b6bc816a16ff355135dd1645ca6123fb8acaf"
+    },
+    {
+      "ID": "f992-cli-release",
+      "Exit": 0,
+      "Configuration": "Release",
+      "Counters": {
+        "total": 294,
+        "executed": 294,
+        "passed": 294,
+        "failed": 0,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "PerTestOutcomes": {
+        "Passed": 294
+      },
+      "CountersMatch": true,
+      "Failures": [],
+      "ReportSHA256": "9f3094974c452f826d9ca97bd9f492ceb368147c7fc3e4eb0e7fe0e4445fcd5a"
+    },
+    {
+      "ID": "f992-compiler-final",
+      "Exit": 0,
+      "Configuration": "Release",
+      "Counters": {
+        "total": 703,
+        "executed": 703,
+        "passed": 703,
+        "failed": 0,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "PerTestOutcomes": {
+        "Passed": 703
+      },
+      "CountersMatch": true,
+      "Failures": [],
+      "ReportSHA256": "9dad485c6d3347d9b711f05b308ce6c66e726c6283676b3053419f6e1207a0cf"
+    },
+    {
+      "ID": "f992-compiler-release",
+      "Exit": 0,
+      "Configuration": "Release",
+      "Counters": {
+        "total": 12360,
+        "executed": 12360,
+        "passed": 12360,
+        "failed": 0,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "PerTestOutcomes": {
+        "Passed": 12360
+      },
+      "CountersMatch": true,
+      "Failures": [],
+      "ReportSHA256": "c00b521fb2ba0278f39dcf417dc5c556a238819c15fdd4e1541afa04c10b75b6"
+    },
+    {
+      "ID": "f992-e2e-final",
+      "Exit": 0,
+      "Configuration": "Release",
+      "Counters": {
+        "total": 48203,
+        "executed": 48203,
+        "passed": 48203,
+        "failed": 0,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "PerTestOutcomes": {
+        "Passed": 48203
+      },
+      "CountersMatch": true,
+      "Failures": [],
+      "ReportSHA256": "e80a7fec2bb88797f96367cc963a65bb5bffd3d0d9cb5b61ad08d197c02950f5"
+    },
+    {
+      "ID": "f992-e2e-release",
+      "Exit": 1,
+      "Configuration": "Release",
+      "Counters": {
+        "total": 48203,
+        "executed": 48203,
+        "passed": 48201,
+        "failed": 2,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "PerTestOutcomes": {
+        "Passed": 48201,
+        "Failed": 2
+      },
+      "CountersMatch": true,
+      "Failures": [
+        "Trulic.Compiler.Tests.E2E.VariantOwnershipRatchetTests.RawErrorVariantReaders_AreExactlyTheAllowListedSites",
+        "Trulic.Compiler.Tests.E2E.HarnessAltitudeAuditTests.EveryClassThatParsesSource_HasARow"
+      ],
+      "ReportSHA256": "6e31c1c9766337d48f561d29411d089e4bc8baf89f60c304e9d14582138bd9e1"
+    },
+    {
+      "ID": "f992-lsp-release",
+      "Exit": 0,
+      "Configuration": "Release",
+      "Counters": {
+        "total": 1238,
+        "executed": 1238,
+        "passed": 1238,
+        "failed": 0,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "PerTestOutcomes": {
+        "Passed": 1238
+      },
+      "CountersMatch": true,
+      "Failures": [],
+      "ReportSHA256": "e915fa21c50493f7406f6f5dc40d2a8cf4a19fde32e9b2a9de79969f10f293f1"
+    },
+    {
+      "ID": "f992-placement-repair",
+      "Exit": 0,
+      "Configuration": "Release",
+      "Counters": {
+        "total": 160,
+        "executed": 160,
+        "passed": 160,
+        "failed": 0,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "PerTestOutcomes": {
+        "Passed": 160
+      },
+      "CountersMatch": true,
+      "Failures": [],
+      "ReportSHA256": "51fab15c429b5903e20cdc747fd924ee0c040118a603c242e3a748dbb67942e3"
+    },
+    {
+      "ID": "f992-trust-cleanup",
+      "Exit": 0,
+      "Configuration": "Release",
+      "Counters": {
+        "total": 54,
+        "executed": 54,
+        "passed": 54,
+        "failed": 0,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "PerTestOutcomes": {
+        "Passed": 54
+      },
+      "CountersMatch": true,
+      "Failures": [],
+      "ReportSHA256": "813bd51ffea6692d8e8a97d7c8d148731f25b2978da9a325ac0a70cbb4921555"
+    },
+    {
+      "ID": "f992-verification-final",
+      "Exit": 0,
+      "Configuration": "Release",
+      "Counters": {
+        "total": 3552,
+        "executed": 3552,
+        "passed": 3552,
+        "failed": 0,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "PerTestOutcomes": {
+        "Passed": 3552
+      },
+      "CountersMatch": true,
+      "Failures": [],
+      "ReportSHA256": "dda2caed448e79156890b6841b2a372751749733bba41d7641370b3362a3a955"
+    },
+    {
+      "ID": "f992-verification-release",
+      "Exit": 1,
+      "Configuration": "Release",
+      "Counters": {
+        "total": 3552,
+        "executed": 3552,
+        "passed": 3551,
+        "failed": 1,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "PerTestOutcomes": {
+        "Passed": 3551,
+        "Failed": 1
+      },
+      "CountersMatch": true,
+      "Failures": [
+        "Trulic.Verification.Tests.ProjectWideWorkPlacementTests.NoCallSiteDeclinesTheLookupWhilePassingTheModuleSet"
+      ],
+      "ReportSHA256": "0454d0d2b6a34908713bd9fa6c346db7fdb0fce98a4513fdf340905b112520ab"
+    },
+    {
+      "ID": "f992-staged-corpus-final",
+      "Exit": 0,
+      "Configuration": "Release",
+      "Counters": {
+        "total": 33,
+        "executed": 33,
+        "passed": 33,
+        "failed": 0,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "PerTestOutcomes": {
+        "Passed": 33
+      },
+      "CountersMatch": true,
+      "Failures": [],
+      "ReportSHA256": "3a3f080079fdd77436d10fa80e7a2a57092ab3fb0fcee7e74e7f602198c263c1"
+    },
+    {
+      "ID": "f992-staged-corpus",
+      "Exit": 1,
+      "Configuration": "Release",
+      "Counters": {
+        "total": 33,
+        "executed": 33,
+        "passed": 31,
+        "failed": 2,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "PerTestOutcomes": {
+        "Passed": 31,
+        "Failed": 2
+      },
+      "CountersMatch": true,
+      "Failures": [
+        "Trulic.Compiler.Tests.E2E.CitationIntegrityTests.EveryCitedTestTypeExists",
+        "Trulic.Compiler.Tests.E2E.CitationIntegrityTests.AnUntrackedDocumentInTheCheckout_ReddensNeitherCitationGate"
+      ],
+      "ReportSHA256": "e784230544c6f5989477da3fb5ae6b9cfd331ad67f0ee62488dbcb490ce2191a"
+    },
+    {
+      "ID": "f992-final-population",
+      "Exit": 0,
+      "Configuration": "Release",
+      "Counters": {
+        "total": 4,
+        "executed": 4,
+        "passed": 4,
+        "failed": 0,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "PerTestOutcomes": {
+        "Passed": 4
+      },
+      "CountersMatch": true,
+      "Failures": [],
+      "ReportSHA256": "06d57f08a9e29f827f6f70e9aad122c3bf6370eb932f23e51e99fd0fc42dc4e1"
+    }
+  ],
+  "Extension": [
+    {
+      "ID": "f992-extension-tests",
+      "Exit": 1,
+      "Reported": 457,
+      "Passed": 456,
+      "Failed": 1,
+      "FilteredOrPending": 0,
+      "Executed": 457,
+      "PerTestOutcomes": {
+        "passed": 456,
+        "failed": 1
+      },
+      "CounterMapping": "native assertion skipped/pending both map to numPendingTests; no filtered assertion counts as executed",
+      "CountersMatch": true,
+      "ReportSHA256": "95f6593472f80153fbb06c0ea39678219a8a56035b3dfe678953f9491ef6b198"
+    },
+    {
+      "ID": "f992-variant-context-red",
+      "Exit": 1,
+      "Reported": 203,
+      "Passed": 0,
+      "Failed": 6,
+      "FilteredOrPending": 197,
+      "Executed": 6,
+      "PerTestOutcomes": {
+        "skipped": 197,
+        "failed": 6
+      },
+      "CounterMapping": "native assertion skipped/pending both map to numPendingTests; no filtered assertion counts as executed",
+      "CountersMatch": true,
+      "ReportSHA256": "7fef652853e8df93799f27685938645b2cddbf10b3b005a612d68c73fe9145fc"
+    },
+    {
+      "ID": "f992-extension-final",
+      "Exit": 0,
+      "Reported": 463,
+      "Passed": 463,
+      "Failed": 0,
+      "FilteredOrPending": 0,
+      "Executed": 463,
+      "PerTestOutcomes": {
+        "passed": 463
+      },
+      "CounterMapping": "native assertion skipped/pending both map to numPendingTests; no filtered assertion counts as executed",
+      "CountersMatch": true,
+      "ReportSHA256": "6dbb3be22a8c4e5d898c7ee232dd5336c06fc058a1dc571601044408ebb09e08"
+    }
+  ]
+}

@@ -80,25 +80,15 @@ public class DocTrustEntriesTests
     }
 
     [Fact]
-    public void AcceptedSurvivors_NamesEachAcceptance_OfADeclarationInTheModules()
+    public void SampledEquivalences_RetainsTypedProvenanceAndOnlySampledVariants()
     {
-        (string, MutationRatchet.Acceptance)[] honoured =
-        [
-            ("Test.Claims.Half", new("RelationalSwap", ">= -> >", 1, "the boundary is unobservable")),
-            ("Test.Claims.Half", new("ArithmeticSwap", "/ -> *", 2, "x")),
-            ("Test.Claims.Money", new("NegationRemoval", "not x -> x", 1, "alias check")),
-            ("Test.Gone.Old", new("RelationalSwap", "< -> <=", 1, "gone")),
-        ];
-
-        Assert.Equal(
-            [
-                new ModuleTrustEntry("Test.Claims", new TrustEntry(
-                    TrustKind.AcceptedSurvivor, "Half", "RelationalSwap >= -> > #1", "the boundary is unobservable")),
-                new ModuleTrustEntry("Test.Claims", new TrustEntry(
-                    TrustKind.AcceptedSurvivor, "Half", "ArithmeticSwap / -> * #2", "x")),
-                new ModuleTrustEntry("Test.Claims", new TrustEntry(
-                    TrustKind.AcceptedSurvivor, "Money", "NegationRemoval not x -> x #1", "alias check")),
-            ],
-            DocTrustEntries.AcceptedSurvivors(Modules, honoured));
+        var variants = new[] { DocMutationVerdict.EquivalentProved, DocMutationVerdict.EquivalentBySampling, DocMutationVerdict.Indistinguishable }
+            .Select((verdict, index) => new DocMutationVariant("Test.Claims.Half", ["Test.Claims.Half"], "ArithmeticSwap", "/ -> *", index + 1,
+                verdict, null, null, "comparison evidence", null, null, null)).ToArray();
+        var evidence = new Dictionary<string, MutationRatchet.Entry>
+        { ["Test.Claims.Half"] = new("0000000000000000", "0000000000000000", DocMutationCounts.Of(variants), variants) };
+        var entries = DocTrustEntries.SampledEquivalences(Modules, evidence);
+        Assert.Equal(new ModuleTrustEntry("Test.Claims", new TrustEntry(TrustKind.SampledEquivalence, "Half", "ArithmeticSwap / -> * #2", "comparison evidence")
+            { Mutation = variants[1] }), Assert.Single(entries));
     }
 }

@@ -35,7 +35,7 @@ internal static class MutationStatus
     {
         var path = Path.Combine(root, MutationResults.RelativePath);
         var before = new FileInfo(path);
-        if (!before.Exists) return new Dictionary<string, MutationResults.Declaration>();
+        if (!before.Exists) return MutationResults.Read(root);
         var last = _lastRead;
         if (last is not null && last.Path == path && last.Written == before.LastWriteTimeUtc && last.Length == before.Length)
             return last.Results;
@@ -76,8 +76,8 @@ internal static class MutationStatus
     /// <summary>
     /// The TRULIC3017 the last build reported for each survivor in the
     /// document at <paramref name="uri"/>, at the severity the build gave it,
-    /// while its declaration has the hashes it was measured at. An accepted
-    /// survivor, or one the build reported nothing for, has none. The hashes
+    /// while its declaration has the hashes it was measured at. A survivor
+    /// the build reported nothing for has none. The hashes
     /// do not cover positions or comments, so each is placed where the
     /// variant with its identity starts in the text as it is now.
     /// </summary>
@@ -102,7 +102,7 @@ internal static class MutationStatus
                 continue;
             foreach (var survivor in result.Survivors)
             {
-                if (survivor.Accepted || survivor.Message is null
+                if (survivor.Message is null
                     || !Enum.TryParse<DiagnosticSeverity>(survivor.Severity, out var severity)
                     || !SitesOf(modules, module.Name).TryGetValue(
                         (target, survivor.Op, survivor.Edit, survivor.Occurrence), out var site))
@@ -143,26 +143,13 @@ internal static class MutationStatus
         Hashes.GetValue(modules, m => MutationRatchet.Current(m));
 
     /// <summary>
-    /// The hover's mutation part: <c>mutation 7/9 killed (1 equivalent, 1 survived)</c>,
-    /// <c>mutation pending</c> when the declaration changed since it was
-    /// measured, or null when no variant of it was measured. A variant no row
-    /// could judge (no independent oracle, or unassessed) is "not judged".
+    /// The same exact verdict mix the docs show, or pending after a source edit.
     /// </summary>
     public static string? Describe(Measured? measured)
     {
         if (measured is null) return null;
         if (!measured.Current) return "mutation pending";
         var result = measured.Result;
-        if (result.Variants == 0) return null;
-        var accepted = result.Survivors.Count(s => s.Accepted);
-        var others = new (string Label, int Count)[]
-        {
-            ("equivalent", result.Equivalent),
-            ("survived", result.Survivors.Count - accepted),
-            ("accepted", accepted),
-            ("not judged", result.Variants - result.Killed - result.Equivalent - result.Survivors.Count),
-        }.Where(o => o.Count > 0).Select(o => $"{o.Count} {o.Label}").ToList();
-        var head = $"mutation {result.Killed}/{result.Variants} killed";
-        return others.Count == 0 ? head : $"{head} ({string.Join(", ", others)})";
+        return "mutation " + (result.Verdicts?.Summary ?? "pending");
     }
 }

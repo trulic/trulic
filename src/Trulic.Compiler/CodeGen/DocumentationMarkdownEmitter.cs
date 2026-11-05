@@ -339,17 +339,17 @@ public static class DocumentationMarkdownEmitter
         IReadOnlyList<ModuleDecl>? allModules = null,
         IReadOnlyList<ModuleTrustEntry>? buildTrust = null,
         DocInferredTypes? inferred = null,
-        IReadOnlyDictionary<string, DocCallerCredit>? callerCredit = null)
+        IReadOnlyDictionary<string, DocCallerCredit>? callerCredit = null, DocEvidenceReport? evidence = null)
     {
         var collected = new List<Diagnostic>();
         var types = inferred ?? DocInferredTypes.None;
         var result = EmitCore(module, config ?? TrulicProjectConfig.Empty, externTaint, collected, verificationStatus, allModules, buildTrust,
-            value => types.InferredOf(module.Name, value), callerCredit);
+            value => types.InferredOf(module.Name, value), callerCredit, evidence);
         diagnostics = collected;
         return result;
     }
 
-    private static string EmitCore(ModuleDecl module, TrulicProjectConfig config, ExternTaintAnalyzer? externTaint, List<Diagnostic> diagnostics, IReadOnlyDictionary<string, string>? verificationStatus, IReadOnlyList<ModuleDecl>? allModules, IReadOnlyList<ModuleTrustEntry>? buildTrust, Func<AstNode, string?> inferredOf, IReadOnlyDictionary<string, DocCallerCredit>? callerCredit = null)
+    private static string EmitCore(ModuleDecl module, TrulicProjectConfig config, ExternTaintAnalyzer? externTaint, List<Diagnostic> diagnostics, IReadOnlyDictionary<string, string>? verificationStatus, IReadOnlyList<ModuleDecl>? allModules, IReadOnlyList<ModuleTrustEntry>? buildTrust, Func<AstNode, string?> inferredOf, IReadOnlyDictionary<string, DocCallerCredit>? callerCredit = null, DocEvidenceReport? evidence = null)
     {
         // An injected error variant (Unexpected) can originate in another
         // module — an extern returning Result<_, ThisError>. Resolve those over the full module set so the
@@ -415,7 +415,7 @@ public static class DocumentationMarkdownEmitter
 
             var unions = declarations.OfType<UnionDecl>().ToList();
             if (unions.Count > 0)
-                WriteUnionsSection(sb, headings, unions, diagnostics, config, module.Name, verificationStatus, inferredOf);
+                WriteUnionsSection(sb, headings, unions, diagnostics, config, module.Name, verificationStatus, inferredOf, evidence);
 
             var enums = declarations.OfType<EnumDecl>().ToList();
             if (enums.Count > 0)
@@ -427,15 +427,15 @@ public static class DocumentationMarkdownEmitter
 
             var shapes = declarations.OfType<ShapeDecl>().ToList();
             if (shapes.Count > 0)
-                WriteShapesSection(sb, headings, shapes, module, moduleLookup, diagnostics, config, redactingTagNames, module.Name, verificationStatus, inferredOf);
+                WriteShapesSection(sb, headings, shapes, module, moduleLookup, diagnostics, config, redactingTagNames, module.Name, verificationStatus, inferredOf, evidence);
 
             var entities = declarations.OfType<EntityDecl>().ToList();
             if (entities.Count > 0)
-                WriteEntitiesSection(sb, headings, entities, module, moduleLookup, diagnostics, config, redactingTagNames, module.Name, verificationStatus, inferredOf);
+                WriteEntitiesSection(sb, headings, entities, module, moduleLookup, diagnostics, config, redactingTagNames, module.Name, verificationStatus, inferredOf, evidence);
 
             var functions = declarations.OfType<FunctionDecl>().ToList();
             if (functions.Count > 0)
-                WriteFunctionsSection(sb, headings, functions, module.Name, externTaint, config, diagnostics, redactingTagNames, verificationStatus, obligations, inferredOf, typed.RowSlotOf, callerCredit);
+                WriteFunctionsSection(sb, headings, functions, module.Name, externTaint, config, diagnostics, redactingTagNames, verificationStatus, obligations, inferredOf, typed.RowSlotOf, callerCredit, evidence);
         }
 
         WriteDeclarations(DeclarationHeadings.Public);
@@ -446,7 +446,21 @@ public static class DocumentationMarkdownEmitter
             WriteDeclarations(DeclarationHeadings.PrivateOnes);
         }
 
-        WriteTrustSection(sb, TrustReport.For(module, visibleModules, externTaint ?? ExternTaintAnalyzer.Analyze(visibleModules), buildTrust));
+        if (evidence is not null)
+        {
+            var nonFunctions = DocOutcomeOwners.Of(module).Where(owner => owner.Kind != "function")
+                .Where(owner => evidence.Owners.ContainsKey(owner.Target)).Select(owner =>
+                    new KeyValuePair<string, DocOwnerEvidence>(owner.Target, evidence.Owners[owner.Target])).ToArray();
+            if (nonFunctions.Length > 0)
+            {
+                sb.Append("## Outcome owner evidence\n\n");
+                foreach (var owner in nonFunctions)
+                    sb.Append("### `").Append(owner.Key).Append("`\n\n**Evidence:** ").Append(owner.Value.CoverageSummary).Append("\n\n**Mutation:** ").Append(owner.Value.Mutation?.Summary ?? "not measured").Append("\n\n");
+            }
+            if (evidence.Modules.TryGetValue(module.Name, out var total))
+                sb.Append("## Module evidence\n\n**Evidence:** ").Append(total.CoverageSummary).Append("\n\n**Mutation:** ").Append(total.Mutation?.Summary ?? "not measured").Append("\n\n");
+        }
+        WriteTrustSection(sb, TrustReport.For(module, visibleModules, externTaint ?? ExternTaintAnalyzer.Analyze(visibleModules), buildTrust), evidence?.Modules.TryGetValue(module.Name, out var trustTotal) == true ? trustTotal : null);
 
         return sb.ToString();
     }
@@ -579,7 +593,7 @@ public static class DocumentationMarkdownEmitter
 
     private static void WriteUnionsSection(
         StringBuilder sb, DeclarationHeadings headings, List<UnionDecl> unions, List<Diagnostic> diagnostics, TrulicProjectConfig config,
-        string moduleName, IReadOnlyDictionary<string, string>? verificationStatus, Func<AstNode, string?> inferredOf)
+        string moduleName, IReadOnlyDictionary<string, string>? verificationStatus, Func<AstNode, string?> inferredOf, DocEvidenceReport? evidence)
     {
         headings.Section(sb, "Unions");
         foreach (var u in unions)
@@ -593,7 +607,7 @@ public static class DocumentationMarkdownEmitter
                   .Append(typeCase.Format()).Append("`)_\n");
             WriteVariantList(sb, u.Variants);
             if (u.Transitions is not null)
-                WriteTransitionDiagram(sb, u.Transitions, u, config, diagnostics, TargetOf(moduleName, u.Name), verificationStatus, inferredOf);
+                WriteTransitionDiagram(sb, u.Transitions, u, config, diagnostics, TargetOf(moduleName, u.Name), verificationStatus, inferredOf, evidence: evidence);
         }
     }
 
@@ -654,7 +668,7 @@ public static class DocumentationMarkdownEmitter
         }
     }
 
-    private static void WriteShapesSection(StringBuilder sb, DeclarationHeadings headings, List<ShapeDecl> shapes, ModuleDecl module, IReadOnlyDictionary<string, ModuleDecl> moduleLookup, List<Diagnostic> diagnostics, TrulicProjectConfig config, IReadOnlyCollection<string> redactingTagNames, string moduleName, IReadOnlyDictionary<string, string>? verificationStatus, Func<AstNode, string?> inferredOf)
+    private static void WriteShapesSection(StringBuilder sb, DeclarationHeadings headings, List<ShapeDecl> shapes, ModuleDecl module, IReadOnlyDictionary<string, ModuleDecl> moduleLookup, List<Diagnostic> diagnostics, TrulicProjectConfig config, IReadOnlyCollection<string> redactingTagNames, string moduleName, IReadOnlyDictionary<string, string>? verificationStatus, Func<AstNode, string?> inferredOf, DocEvidenceReport? evidence)
     {
         headings.Section(sb, "Shapes");
         foreach (var s in shapes)
@@ -675,12 +689,12 @@ public static class DocumentationMarkdownEmitter
             {
                 var statusUnion = MermaidEmitter.ResolveStatusUnion(s.Transitions, s.Fields, module, moduleLookup);
                 WriteTransitionDiagram(sb, s.Transitions, statusUnion, config, diagnostics, TargetOf(moduleName, s.Name), verificationStatus, inferredOf,
-                    TransitionCoverage.UnionOwner(statusUnion, module, moduleLookup));
+                    TransitionCoverage.UnionOwner(statusUnion, module, moduleLookup), evidence);
             }
         }
     }
 
-    private static void WriteEntitiesSection(StringBuilder sb, DeclarationHeadings headings, List<EntityDecl> entities, ModuleDecl module, IReadOnlyDictionary<string, ModuleDecl> moduleLookup, List<Diagnostic> diagnostics, TrulicProjectConfig config, IReadOnlyCollection<string> redactingTagNames, string moduleName, IReadOnlyDictionary<string, string>? verificationStatus, Func<AstNode, string?> inferredOf)
+    private static void WriteEntitiesSection(StringBuilder sb, DeclarationHeadings headings, List<EntityDecl> entities, ModuleDecl module, IReadOnlyDictionary<string, ModuleDecl> moduleLookup, List<Diagnostic> diagnostics, TrulicProjectConfig config, IReadOnlyCollection<string> redactingTagNames, string moduleName, IReadOnlyDictionary<string, string>? verificationStatus, Func<AstNode, string?> inferredOf, DocEvidenceReport? evidence)
     {
         headings.Section(sb, "Entities");
         foreach (var e in entities)
@@ -706,7 +720,7 @@ public static class DocumentationMarkdownEmitter
             {
                 var statusUnion = MermaidEmitter.ResolveStatusUnion(e.Transitions, e.Fields, module, moduleLookup);
                 WriteTransitionDiagram(sb, e.Transitions, statusUnion, config, diagnostics, TargetOf(moduleName, e.Name), verificationStatus, inferredOf,
-                    TransitionCoverage.UnionOwner(statusUnion, module, moduleLookup));
+                    TransitionCoverage.UnionOwner(statusUnion, module, moduleLookup), evidence);
             }
         }
     }
@@ -771,9 +785,11 @@ public static class DocumentationMarkdownEmitter
     /// row per entry, or "No trust entries." when nothing does. It is never
     /// left out, so an empty report reads as a statement.
     /// </summary>
-    private static void WriteTrustSection(StringBuilder sb, IReadOnlyList<TrustEntry> entries)
+    private static void WriteTrustSection(StringBuilder sb, IReadOnlyList<TrustEntry> entries, DocOwnerEvidence? totals = null)
     {
         sb.Append("## Trust\n\n");
+        if (totals is not null)
+            sb.Append("**Totals:** ").Append(totals.Summary).Append("\n\n");
         if (entries.Count == 0)
         {
             sb.Append("No trust entries.\n\n");
@@ -795,7 +811,7 @@ public static class DocumentationMarkdownEmitter
     private static string TableCell(string text) =>
         EscapePipe(text.Replace("\r", "").Replace("\n", " "));
 
-    private static void WriteFunctionsSection(StringBuilder sb, DeclarationHeadings headings, List<FunctionDecl> functions, string moduleName, ExternTaintAnalyzer? externTaint, TrulicProjectConfig config, List<Diagnostic> diagnostics, IReadOnlyCollection<string> redactingTagNames, IReadOnlyDictionary<string, string>? verificationStatus, Dictionary<string, FunctionObligations> obligations, Func<AstNode, string?> inferredOf, Func<AstNode, RowSlot?> rowSlotOf, IReadOnlyDictionary<string, DocCallerCredit>? callerCredit)
+    private static void WriteFunctionsSection(StringBuilder sb, DeclarationHeadings headings, List<FunctionDecl> functions, string moduleName, ExternTaintAnalyzer? externTaint, TrulicProjectConfig config, List<Diagnostic> diagnostics, IReadOnlyCollection<string> redactingTagNames, IReadOnlyDictionary<string, string>? verificationStatus, Dictionary<string, FunctionObligations> obligations, Func<AstNode, string?> inferredOf, Func<AstNode, RowSlot?> rowSlotOf, IReadOnlyDictionary<string, DocCallerCredit>? callerCredit, DocEvidenceReport? evidence)
     {
         headings.Section(sb, "Functions");
         foreach (var f in functions)
@@ -833,9 +849,8 @@ public static class DocumentationMarkdownEmitter
             if (f.Because is { } because && !string.IsNullOrWhiteSpace(because))
                 sb.Append("**Trusted because:** ").Append(because.Replace("\r", "").Replace("\n", " ")).Append("\n\n");
 
-            // #204: omit an empty documentation summary.
-            if (obligations.TryGetValue(f.Name, out var obligation) && obligation.DocumentationSummary.Length > 0)
-                sb.Append("**Obligations:** ").Append(obligation.DocumentationSummary).Append("\n\n");
+            if (evidence?.Owners.TryGetValue(moduleName + "." + f.Name, out var measured) == true)
+                sb.Append("**Evidence:** ").Append(measured.CoverageSummary).Append("\n\n**Mutation:** ").Append(measured.Mutation?.Summary ?? "not measured").Append("\n\n");
 
             var effectiveRejects = ExternContracts.GetEffectiveRejects(f);
             if (effectiveRejects is not null)
@@ -1143,7 +1158,7 @@ public static class DocumentationMarkdownEmitter
         string targetDeclaration,
         IReadOnlyDictionary<string, string>? verificationStatus,
         Func<AstNode, string?> inferredOf,
-        (UnionDecl Decl, string Target)? union = null)
+        (UnionDecl Decl, string Target)? union = null, DocEvidenceReport? evidence = null)
     {
         // Only the DIAGRAM depends on there being edges to draw. A block that
         // declares nothing but a `verify` still owns a claim the rollup folds
@@ -1162,7 +1177,7 @@ public static class DocumentationMarkdownEmitter
         var shown = TransitionDecoration.Displayed(transitions, statusUnion);
         if (!transitions.WholeRecord)
         {
-            WriteCoverageMatrix(sb, shown, statusUnion, targetDeclaration, verificationStatus, union);
+            WriteCoverageMatrix(sb, shown, statusUnion, targetDeclaration, verificationStatus, union, evidence);
             // A decorating block draws its union's graph, which a union whose
             // every transition creates still has.
             if (transitions.Entries.Count > 0 || transitions.Never.Count > 0 || transitions.Handles.Count > 0
@@ -1338,7 +1353,7 @@ public static class DocumentationMarkdownEmitter
         UnionDecl statusUnion,
         string targetDeclaration,
         IReadOnlyDictionary<string, string>? verificationStatus,
-        (UnionDecl Decl, string Target)? union)
+        (UnionDecl Decl, string Target)? union, DocEvidenceReport? evidence = null)
     {
         var commands = TransitionCoverage.Commands(transitions);
         var states = TransitionGraph.Of(transitions, statusUnion).States;
@@ -1355,7 +1370,7 @@ public static class DocumentationMarkdownEmitter
             foreach (var command in commands)
             {
                 sb.Append(' ');
-                if (TransitionCoverage.CellOf(transitions, state, command, targetDeclaration, verificationStatus, union) is not { } cell)
+                if (TransitionCoverage.CellOf(transitions, state, command, targetDeclaration, verificationStatus, union, evidence) is not { } cell)
                     sb.Append('—');
                 else if (!cell.Allowed)
                     sb.Append("not allowed");
@@ -1366,7 +1381,9 @@ public static class DocumentationMarkdownEmitter
                     var parts = cell.Steps.Select(step =>
                         (step.Pattern is { } pattern ? $"`{EscapePipe(pattern)}` " : "")
                         + (step.Unchanged ? $"keeps `{step.Target}`" : $"→ `{step.Target}`")
-                        + (step.When is { } when ? $" when `{EscapePipe(when)}`" : ""));
+                        + (step.When is { } when ? $" when `{EscapePipe(when)}`" : "")
+                        + (step.Plain ? " (plain arrow; no row owed)" : "")
+                        + (step.References.Count == 0 ? "" : " [" + string.Join(", ", step.References.Select(reference => $"{reference.Kind} `{reference.Target}.{reference.Entry}`")) + "]"));
                     if (cell.Otherwise is { } rejects)
                         parts = parts.Append($"otherwise rejects `{EscapePipe(rejects)}`");
                     sb.Append(string.Join("; ", parts));

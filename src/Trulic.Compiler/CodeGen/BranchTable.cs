@@ -47,6 +47,12 @@ public enum BranchSiteKind
 
     /// <summary>A check: a false/true pair per evaluated leaf.</summary>
     Check,
+
+    /// <summary>A selected command or fact arrow.</summary>
+    Arrow,
+
+    /// <summary>A command's otherwise rejection.</summary>
+    Otherwise,
 }
 
 /// <summary>

@@ -286,6 +286,10 @@ public sealed class RegistrationReportTests
         else
         {
             Assert.Equal("cobertura", kind);
+            Assert.Equal(
+                new[] { "1", "1", "1" },
+                root.DescendantsAndSelf().Attributes("complexity").Select(a => a.Value)
+            );
             Assert.Equal("1", (string?)root.Attribute("lines-covered"));
             Assert.Equal("1", (string?)root.Attribute("lines-valid"));
             Assert.Equal("0", (string?)root.Attribute("branches-valid"));

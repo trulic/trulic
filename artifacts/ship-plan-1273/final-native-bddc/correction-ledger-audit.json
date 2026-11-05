@@ -1,0 +1,104 @@
+[
+  {
+    "Scope": "cli",
+    "BeforeSHA256": "1319d6ea87f9681b38c3c6e2ce0dd3f94789eb13a5e57fd61d985c151fb6dae6",
+    "CaptureSHA256": "d77982dbaef11bc5c314d3307bf11788f39fa47ffaeb2e70cd180d5f1fd84cd8",
+    "Variants": 5,
+    "BeforeCounts": [
+      5,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "MeasuredCounts": [
+      5,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "Differences": [
+      {
+        "Path": "$.OutcomeCounts[8]",
+        "Added": 0
+      }
+    ],
+    "OnlyNinthZero": true
+  },
+  {
+    "Scope": "lsp",
+    "BeforeSHA256": "11e61a079de21b4cda3aa380818fde6e7445e4a106f6cac99e00224062c6b154",
+    "CaptureSHA256": "54c0c85ade0adccb3b6d3853ead30149426673b17f0dd799fc1fe5078fa724ad",
+    "Variants": 18,
+    "BeforeCounts": [
+      18,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "MeasuredCounts": [
+      18,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "Differences": [
+      {
+        "Path": "$.OutcomeCounts[8]",
+        "Added": 0
+      }
+    ],
+    "OnlyNinthZero": true
+  },
+  {
+    "Scope": "worstof",
+    "BeforeSHA256": "4446040fade3193039250702a441df8cc0f5e33a804f8a6c245469760791cfd3",
+    "CaptureSHA256": "84a162cc8e5237fc3bd72f6a3eb5621a227bc58cc6025349af7ab88086e69768",
+    "Variants": 2,
+    "BeforeCounts": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      2
+    ],
+    "MeasuredCounts": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      2,
+      0
+    ],
+    "Differences": [
+      {
+        "Path": "$.OutcomeCounts[8]",
+        "Added": 0
+      }
+    ],
+    "OnlyNinthZero": true
+  }
+]

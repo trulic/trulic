@@ -154,8 +154,8 @@ Items: [LineItem.Standard]
 
 | State | `Confirm` | `Pay` |
 | --- | --- | --- |
-| `Draft` | → `Confirmed` | not allowed |
-| `Confirmed` | not allowed | → `Paid` |
+| `Draft` | → `Confirmed` (plain arrow; no row owed) | not allowed |
+| `Confirmed` | not allowed | → `Paid` (plain arrow; no row owed) |
 | `Paid` | not allowed | not allowed |
 | `Cancelled` | not allowed | not allowed |
 
@@ -206,8 +206,6 @@ Records the submission of a draft order by emitting a tracking event.
 The Status change itself goes through the Confirm transition — a direct
 `with { Status: … }` write is rejected (TRULIC2092) because Status is
 governed by the transitions block.
-
-**Obligations:** Happy paths 0/1 · Rejections 0/1 (missing: InvalidStateTransition)
 
 **Rejects:** `OrderError`
 

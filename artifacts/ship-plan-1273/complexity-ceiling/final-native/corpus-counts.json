@@ -1,0 +1,29 @@
+{
+  "ExecutionHead": "09d7b84bc4e4e8997e5533db6e37cf8d99450032",
+  "Exit": 0,
+  "Rows": 28,
+  "Counters": {
+    "total": 28,
+    "executed": 28,
+    "passed": 28,
+    "failed": 0,
+    "error": 0,
+    "timeout": 0,
+    "aborted": 0,
+    "inconclusive": 0,
+    "passedButRunAborted": 0,
+    "notRunnable": 0,
+    "notExecuted": 0,
+    "disconnected": 0,
+    "warning": 0,
+    "completed": 0,
+    "inProgress": 0,
+    "pending": 0
+  },
+  "ExactSamePopulationAsFullE2ESubset": true,
+  "Outcomes": {
+    "Passed": 28
+  },
+  "ExtraUniqueSuiteCases": 0,
+  "TRXSHA256": "d7e4ce648857137a9474028f5cd1500c2c5b5bb7900ef76a992b111807d6a7c6"
+}

@@ -1,0 +1,1807 @@
+<?xml version="1.0" encoding="utf-8"?>
+<coverage line-rate="0.9972" branch-rate="0.9969" lines-covered="712" lines-valid="714" branches-covered="649" branches-valid="651" complexity="640" version="trulic" timestamp="0">
+  <sources>
+    <source>C:\Users\ander\.t3\worktrees\trulic\t3-fa9c469c</source>
+  </sources>
+  <packages>
+    <package name="Commerce.Orders" line-rate="1" branch-rate="1" complexity="11">
+      <classes>
+        <class name="Commerce.Orders.AmountDue" filename="examples/Orders.trulic" line-rate="1" branch-rate="1" complexity="1">
+          <methods />
+          <lines>
+            <line number="74" hits="3" branch="false" />
+          </lines>
+        </class>
+        <class name="Commerce.Orders.IsOverdue" filename="examples/Orders.trulic" line-rate="1" branch-rate="1" complexity="1">
+          <methods />
+          <lines>
+            <line number="86" hits="4" branch="false" />
+          </lines>
+        </class>
+        <class name="Commerce.Orders.Order.Cancel" filename="examples/Orders.trulic" line-rate="1" branch-rate="1" complexity="1">
+          <methods />
+          <lines>
+            <line number="42" hits="1" branch="true" condition-coverage="100% (1/1)" />
+          </lines>
+        </class>
+        <class name="Commerce.Orders.Order.Pay" filename="examples/Orders.trulic" line-rate="1" branch-rate="1" complexity="2">
+          <methods />
+          <lines>
+            <line number="38" hits="2" branch="true" condition-coverage="100% (1/1)" />
+            <line number="39" hits="1" branch="true" condition-coverage="100% (2/2)" />
+          </lines>
+        </class>
+        <class name="Commerce.Orders.Order.Ship" filename="examples/Orders.trulic" line-rate="1" branch-rate="1" complexity="1">
+          <methods />
+          <lines>
+            <line number="41" hits="1" branch="true" condition-coverage="100% (1/1)" />
+          </lines>
+        </class>
+        <class name="check:Commerce.Orders.Money" filename="examples/Orders.trulic" line-rate="1" branch-rate="1" complexity="2">
+          <methods />
+          <lines>
+            <line number="4" hits="4" branch="true" condition-coverage="100% (2/2)" />
+          </lines>
+        </class>
+        <class name="check:Commerce.Orders.Rate" filename="examples/Orders.trulic" line-rate="1" branch-rate="1" complexity="3">
+          <methods />
+          <lines>
+            <line number="11" hits="3" branch="true" condition-coverage="100% (4/4)" />
+          </lines>
+        </class>
+      </classes>
+    </package>
+    <package name="Examples.AdvancedPatterns" line-rate="1" branch-rate="1" complexity="8">
+      <classes>
+        <class name="Examples.AdvancedPatterns.AttachmentSize" filename="examples/AdvancedPatterns.trulic" line-rate="1" branch-rate="1" complexity="1">
+          <methods />
+          <lines>
+            <line number="73" hits="1" branch="false" />
+          </lines>
+        </class>
+        <class name="Examples.AdvancedPatterns.CreateAuditStamp" filename="examples/AdvancedPatterns.trulic" line-rate="1" branch-rate="1" complexity="1">
+          <methods />
+          <lines>
+            <line number="117" hits="1" branch="false" />
+          </lines>
+        </class>
+        <class name="Examples.AdvancedPatterns.DiscountTier" filename="examples/AdvancedPatterns.trulic" line-rate="1" branch-rate="1" complexity="3">
+          <methods />
+          <lines>
+            <line number="93" hits="3" branch="true" condition-coverage="100% (3/3)" />
+            <line number="94" hits="1" branch="false" />
+            <line number="95" hits="1" branch="false" />
+            <line number="96" hits="1" branch="false" />
+          </lines>
+        </class>
+        <class name="Examples.AdvancedPatterns.FirstPage" filename="examples/AdvancedPatterns.trulic" line-rate="1" branch-rate="1" complexity="1">
+          <methods />
+          <lines>
+            <line number="129" hits="1" branch="false" />
+          </lines>
+        </class>
+        <class name="check:Examples.AdvancedPatterns.UserId" filename="examples/AdvancedPatterns.trulic" line-rate="1" branch-rate="1" complexity="2">
+          <methods />
+          <lines>
+            <line number="105" hits="2" branch="true" condition-coverage="100% (2/2)" />
+          </lines>
+        </class>
+      </classes>
+    </package>
+    <package name="Examples.AliasVerification" line-rate="1" branch-rate="1" complexity="2">
+      <classes>
+        <class name="check:Examples.AliasVerification.RadiusKm" filename="examples/AliasVerification.trulic" line-rate="1" branch-rate="1" complexity="2">
+          <methods />
+          <lines>
+            <line number="8" hits="2" branch="true" condition-coverage="100% (2/2)" />
+          </lines>
+        </class>
+      </classes>
+    </package>
+    <package name="Examples.CodedDispatch" line-rate="1" branch-rate="1" complexity="6">
+      <classes>
+        <class name="Examples.CodedDispatch.AllTags" filename="examples/CodedDispatch.trulic" line-rate="1" branch-rate="1" complexity="1">
+          <methods />
+          <lines>
+            <line number="57" hits="1" branch="false" />
+          </lines>
+        </class>
+        <class name="Examples.CodedDispatch.CountryField" filename="examples/CodedDispatch.trulic" line-rate="1" branch-rate="1" complexity="1">
+          <methods />
+          <lines>
+            <line number="27" hits="1" branch="false" />
+          </lines>
+        </class>
+        <class name="Examples.CodedDispatch.FinalTag" filename="examples/CodedDispatch.trulic" line-rate="1" branch-rate="1" complexity="1">
+          <methods />
+          <lines>
+            <line number="39" hits="2" branch="false" />
+          </lines>
+        </class>
+        <class name="Examples.CodedDispatch.IsInternalSwedish" filename="examples/CodedDispatch.trulic" line-rate="1" branch-rate="1" complexity="1">
+          <methods />
+          <lines>
+            <line number="18" hits="2" branch="false" />
+          </lines>
+        </class>
+        <class name="Examples.CodedDispatch.UniqueTags" filename="examples/CodedDispatch.trulic" line-rate="1" branch-rate="1" complexity="1">
+          <methods />
+          <lines>
+            <line number="48" hits="1" branch="false" />
+          </lines>
+        </class>
+        <class name="Examples.CodedDispatch.WithoutDestination" filename="examples/CodedDispatch.trulic" line-rate="1" branch-rate="1" complexity="1">
+          <methods />
+          <lines>
+            <line number="69" hits="2" branch="false" />
+          </lines>
+        </class>
+      </classes>
+    </package>
+    <package name="Examples.Collation" line-rate="1" branch-rate="1" complexity="1">
+      <classes>
+        <class name="Examples.Collation.SortNames" filename="examples/Collation.trulic" line-rate="1" branch-rate="1" complexity="1">
+          <methods />
+          <lines>
+            <line number="22" hits="3" branch="false" />
+          </lines>
+        </class>
+      </classes>
+    </package>
+    <package name="Examples.Core" line-rate="1" branch-rate="1" complexity="30">
+      <classes>
+        <class name="Examples.Core.AddItem" filename="examples/Core.trulic" line-rate="1" branch-rate="1" complexity="2">
+          <methods />
+          <lines>
+            <line number="268" hits="2" branch="true" condition-coverage="100% (2/2)" />
+            <line number="283" hits="1" branch="false" />
+            <line number="284" hits="1" branch="false" />
+          </lines>
+        </class>
+        <class name="Examples.Core.ApplyDiscount" filename="examples/Core.trulic" line-rate="1" branch-rate="1" complexity="1">
+          <methods />
+          <lines>
+            <line number="309" hits="2" branch="false" />
+          </lines>
+        </class>
+        <class name="Examples.Core.ChannelLabel" filename="examples/Core.trulic" line-rate="1" branch-rate="1" complexity="3">
+          <methods />
+          <lines>
+            <line number="72" hits="3" branch="true" condition-coverage="100% (3/3)" />
+            <line number="73" hits="1" branch="false" />
+            <line number="74" hits="1" branch="false" />
+            <line number="75" hits="1" branch="false" />
+          </lines>
+        </class>
+        <class name="Examples.Core.CompletionRatio" filename="examples/Core.trulic" line-rate="1" branch-rate="1" complexity="2">
+          <methods />
+          <lines>
+            <line number="334" hits="2" branch="true" condition-coverage="100% (2/2)" />
+            <line number="340" hits="1" branch="false" />
+          </lines>
+        </class>
+        <class name="Examples.Core.DeletionStatus.Fail" filename="examples/Core.trulic" line-rate="1" branch-rate="1" complexity="4">
+          <methods />
+          <lines>
+            <line number="227" hits="3" branch="true" condition-coverage="100% (5/5)" />
+            <line number="228" hits="1" branch="true" condition-coverage="100% (1/1)" />
+          </lines>
+        </class>
+        <class name="Examples.Core.DeletionStatus.MarkForReview" filename="examples/Core.trulic" line-rate="1" branch-rate="1" complexity="1">
+          <methods />
+          <lines>
+            <line number="224" hits="1" branch="true" condition-coverage="100% (1/1)" />
+          </lines>
+        </class>
+        <class name="Examples.Core.DeletionStatus.Retry" filename="examples/Core.trulic" line-rate="1" branch-rate="1" complexity="2">
+          <methods />
+          <lines>
+            <line number="231" hits="2" branch="true" condition-coverage="100% (3/3)" />
+            <line number="232" hits="1" branch="true" condition-coverage="100% (1/1)" />
+          </lines>
+        </class>
+        <class name="Examples.Core.DeletionStatus.Succeed" filename="examples/Core.trulic" line-rate="1" branch-rate="1" complexity="1">
+          <methods />
+          <lines>
+            <line number="225" hits="1" branch="true" condition-coverage="100% (1/1)" />
+          </lines>
+        </class>
+        <class name="Examples.Core.MarkPriority" filename="examples/Core.trulic" line-rate="1" branch-rate="1" complexity="1">
+          <methods />
+          <lines>
+            <line number="298" hits="1" branch="false" />
+          </lines>
+        </class>
+        <class name="Examples.Core.Order.Cancel" filename="examples/Core.trulic" line-rate="1" branch-rate="1" complexity="1">
+          <methods />
+          <lines>
+            <line number="145" hits="1" branch="true" condition-coverage="100% (1/1)" />
+            <line number="146" hits="1" branch="false" />
+          </lines>
+        </class>
+        <class name="Examples.Core.Order.Confirm" filename="examples/Core.trulic" line-rate="1" branch-rate="1" complexity="1">
+          <methods />
+          <lines>
+            <line number="135" hits="1" branch="true" condition-coverage="100% (1/1)" />
+          </lines>
+        </class>
+        <class name="Examples.Core.Order.Pay" filename="examples/Core.trulic" line-rate="1" branch-rate="1" complexity="2">
+          <methods />
+          <lines>
+            <line number="137" hits="2" branch="true" condition-coverage="100% (1/1)" />
+            <line number="138" hits="1" branch="true" condition-coverage="100% (2/2)" />
+            <line number="140" hits="1" branch="false" />
+          </lines>
+        </class>
+        <class name="Examples.Core.Order.Ship" filename="examples/Core.trulic" line-rate="1" branch-rate="1" complexity="1">
+          <methods />
+          <lines>
+            <line number="142" hits="1" branch="true" condition-coverage="100% (1/1)" />
+            <line number="143" hits="1" branch="false" />
+          </lines>
+        </class>
+        <class name="Examples.Core.PageCount" filename="examples/Core.trulic" line-rate="1" branch-rate="1" complexity="2">
+          <methods />
+          <lines>
+            <line number="345" hits="3" branch="true" condition-coverage="100% (2/2)" />
+            <line number="352" hits="2" branch="false" />
+          </lines>
+        </class>
+        <class name="Examples.Core.ShippingFee" filename="examples/Core.trulic" line-rate="1" branch-rate="1" complexity="4">
+          <methods />
+          <lines>
+            <line number="377" hits="5" branch="true" condition-coverage="100% (4/4)" />
+            <line number="378" hits="1" branch="false" />
+            <line number="379" hits="2" branch="false" />
+            <line number="380" hits="1" branch="false" />
+            <line number="381" hits="1" branch="false" />
+          </lines>
+        </class>
+        <class name="Examples.Core.SplitBill" filename="examples/Core.trulic" line-rate="1" branch-rate="1" complexity="1">
+          <methods />
+          <lines>
+            <line number="361" hits="2" branch="false" />
+          </lines>
+        </class>
+        <class name="Examples.Core.SplitEvenly" filename="examples/Core.trulic" line-rate="1" branch-rate="1" complexity="1">
+          <methods />
+          <lines>
+            <line number="325" hits="2" branch="false" />
+          </lines>
+        </class>
+      </classes>
+    </package>
+    <package name="Examples.EventsAndProjections" line-rate="0.8889" branch-rate="0.8" complexity="6">
+      <classes>
+        <class name="Examples.EventsAndProjections.CustomerDashboard.handles:OrderEvent" filename="examples/EventsAndProjections.trulic" line-rate="0.875" branch-rate="0.6667" complexity="1">
+          <methods />
+          <lines>
+            <line number="118" hits="1" branch="true" condition-coverage="100% (1/1)" />
+            <line number="119" hits="1" branch="false" />
+            <line number="120" hits="1" branch="false" />
+            <line number="121" hits="1" branch="false" />
+            <line number="123" hits="1" branch="true" condition-coverage="100% (1/1)" />
+            <line number="124" hits="1" branch="false" />
+            <line number="125" hits="1" branch="false" />
+            <line number="127" hits="0" branch="true" condition-coverage="0% (0/1)" />
+          </lines>
+        </class>
+        <class name="Examples.EventsAndProjections.DiscountedTotal" filename="examples/EventsAndProjections.trulic" line-rate="1" branch-rate="1" complexity="1">
+          <methods />
+          <lines>
+            <line number="50" hits="1" branch="false" />
+          </lines>
+        </class>
+        <class name="Examples.EventsAndProjections.PaymentLedger.handles:OrderEvent" filename="examples/EventsAndProjections.trulic" line-rate="0.75" branch-rate="0.8" complexity="2">
+          <methods />
+          <lines>
+            <line number="174" hits="1" branch="true" condition-coverage="100% (1/1)" />
+            <line number="175" hits="2" branch="true" condition-coverage="100% (1/1)" />
+            <line number="176" hits="1" branch="true" condition-coverage="100% (2/2)" />
+            <line number="177" hits="0" branch="true" condition-coverage="0% (0/1)" />
+          </lines>
+        </class>
+        <class name="Examples.EventsAndProjections.SubmitOrder" filename="examples/EventsAndProjections.trulic" line-rate="1" branch-rate="1" complexity="2">
+          <methods />
+          <lines>
+            <line number="89" hits="2" branch="true" condition-coverage="100% (2/2)" />
+            <line number="90" hits="1" branch="false" />
+            <line number="91" hits="1" branch="false" />
+            <line number="96" hits="1" branch="false" />
+            <line number="98" hits="1" branch="false" />
+          </lines>
+        </class>
+      </classes>
+    </package>
+    <package name="Examples.FunctionImports" line-rate="1" branch-rate="1" complexity="4">
+      <classes>
+        <class name="Examples.FunctionImports.BoundedValue" filename="examples/FunctionImports.trulic" line-rate="1" branch-rate="1" complexity="2">
+          <methods />
+          <lines>
+            <line number="15" hits="5" branch="true" condition-coverage="100% (2/2)" />
+            <line number="32" hits="4" branch="false" />
+          </lines>
+        </class>
+        <class name="Examples.FunctionImports.BoundedValueQualified" filename="examples/FunctionImports.trulic" line-rate="1" branch-rate="1" complexity="2">
+          <methods />
+          <lines>
+            <line number="38" hits="4" branch="true" condition-coverage="100% (2/2)" />
+            <line number="48" hits="3" branch="false" />
+          </lines>
+        </class>
+      </classes>
+    </package>
+    <package name="Examples.Governance" line-rate="1" branch-rate="1" complexity="4">
+      <classes>
+        <class name="Examples.Governance.ExtractEmailDomain" filename="examples/Governance.trulic" line-rate="1" branch-rate="1" complexity="1">
+          <methods />
+          <lines>
+            <line number="73" hits="1" branch="false" />
+          </lines>
+        </class>
+        <class name="Examples.Governance.RedactEmail" filename="examples/Governance.trulic" line-rate="1" branch-rate="1" complexity="1">
+          <methods />
+          <lines>
+            <line number="91" hits="2" branch="false" />
+          </lines>
+        </class>
+        <class name="Examples.Governance.RedactName" filename="examples/Governance.trulic" line-rate="1" branch-rate="1" complexity="1">
+          <methods />
+          <lines>
+            <line number="99" hits="2" branch="false" />
+          </lines>
+        </class>
+        <class name="Examples.Governance.SanitizeForPublic" filename="examples/Governance.trulic" line-rate="1" branch-rate="1" complexity="1">
+          <methods />
+          <lines>
+            <line number="111" hits="1" branch="false" />
+          </lines>
+        </class>
+      </classes>
+    </package>
+    <package name="Examples.GroupAndRank" line-rate="1" branch-rate="1" complexity="9">
+      <classes>
+        <class name="Examples.GroupAndRank.Accumulate" filename="examples/GroupAndRank.trulic" line-rate="1" branch-rate="1" complexity="1">
+          <methods />
+          <lines>
+            <line number="98" hits="5" branch="false" />
+          </lines>
+        </class>
+        <class name="Examples.GroupAndRank.Counts" filename="examples/GroupAndRank.trulic" line-rate="1" branch-rate="1" complexity="1">
+          <methods />
+          <lines>
+            <line number="72" hits="8" branch="false" />
+          </lines>
+        </class>
+        <class name="Examples.GroupAndRank.GroupingKey" filename="examples/GroupAndRank.trulic" line-rate="1" branch-rate="1" complexity="1">
+          <methods />
+          <lines>
+            <line number="56" hits="10" branch="false" />
+          </lines>
+        </class>
+        <class name="Examples.GroupAndRank.Placeholder" filename="examples/GroupAndRank.trulic" line-rate="1" branch-rate="1" complexity="1">
+          <methods />
+          <lines>
+            <line number="32" hits="8" branch="false" />
+          </lines>
+        </class>
+        <class name="Examples.GroupAndRank.Row" filename="examples/GroupAndRank.trulic" line-rate="1" branch-rate="1" complexity="1">
+          <methods />
+          <lines>
+            <line number="42" hits="1" branch="false" />
+          </lines>
+        </class>
+        <class name="Examples.GroupAndRank.TopMedia" filename="examples/GroupAndRank.trulic" line-rate="1" branch-rate="1" complexity="1">
+          <methods />
+          <lines>
+            <line number="140" hits="3" branch="false" />
+            <line number="141" hits="3" branch="false" />
+          </lines>
+        </class>
+        <class name="Examples.GroupAndRank.TotalFor" filename="examples/GroupAndRank.trulic" line-rate="1" branch-rate="1" complexity="2">
+          <methods />
+          <lines>
+            <line number="86" hits="7" branch="true" condition-coverage="100% (2/2)" />
+            <line number="87" hits="4" branch="false" />
+            <line number="88" hits="5" branch="false" />
+          </lines>
+        </class>
+        <class name="Examples.GroupAndRank.Totals" filename="examples/GroupAndRank.trulic" line-rate="1" branch-rate="1" complexity="1">
+          <methods />
+          <lines>
+            <line number="117" hits="5" branch="false" />
+            <line number="118" hits="5" branch="false" />
+          </lines>
+        </class>
+      </classes>
+    </package>
+    <package name="Examples.MutationStrengthened" line-rate="1" branch-rate="1" complexity="2">
+      <classes>
+        <class name="Examples.MutationStrengthened.ParcelFee" filename="examples/MutationStrengthened.trulic" line-rate="1" branch-rate="1" complexity="2">
+          <methods />
+          <lines>
+            <line number="20" hits="3" branch="true" condition-coverage="100% (2/2)" />
+          </lines>
+        </class>
+      </classes>
+    </package>
+    <package name="Examples.PropertyVerification" line-rate="1" branch-rate="1" complexity="8">
+      <classes>
+        <class name="Examples.PropertyVerification.Abs" filename="examples/PropertyVerification.trulic" line-rate="1" branch-rate="1" complexity="2">
+          <methods />
+          <lines>
+            <line number="110" hits="2" branch="true" condition-coverage="100% (2/2)" />
+            <line number="111" hits="1" branch="false" />
+            <line number="113" hits="1" branch="false" proven="true" />
+          </lines>
+        </class>
+        <class name="Examples.PropertyVerification.ApplyDiscount" filename="examples/PropertyVerification.trulic" line-rate="1" branch-rate="1" complexity="1">
+          <methods />
+          <lines>
+            <line number="133" hits="3" branch="false" />
+          </lines>
+        </class>
+        <class name="Examples.PropertyVerification.Double" filename="examples/PropertyVerification.trulic" line-rate="1" branch-rate="1" complexity="1">
+          <methods />
+          <lines>
+            <line number="38" hits="2" branch="false" />
+          </lines>
+        </class>
+        <class name="Examples.PropertyVerification.Sum" filename="examples/PropertyVerification.trulic" line-rate="1" branch-rate="1" complexity="1">
+          <methods />
+          <lines>
+            <line number="95" hits="3" branch="false" />
+          </lines>
+        </class>
+        <class name="check:Examples.PropertyVerification.Amount" filename="examples/PropertyVerification.trulic" line-rate="1" branch-rate="1" complexity="3">
+          <methods />
+          <lines>
+            <line number="59" hits="4" branch="true" condition-coverage="100% (4/4)" />
+          </lines>
+        </class>
+      </classes>
+    </package>
+    <package name="Examples.Shared" line-rate="1" branch-rate="1" complexity="17">
+      <classes>
+        <class name="Examples.Shared.Clamp" filename="examples/Shared.trulic" line-rate="1" branch-rate="1" complexity="4">
+          <methods />
+          <lines>
+            <line number="58" hits="12" branch="true" condition-coverage="100% (2/2)" />
+            <line number="75" hits="11" branch="true" condition-coverage="100% (2/2)" />
+            <line number="76" hits="3" branch="false" />
+            <line number="78" hits="8" branch="true" condition-coverage="100% (2/2)" />
+            <line number="79" hits="3" branch="false" />
+            <line number="81" hits="5" branch="false" />
+          </lines>
+        </class>
+        <class name="check:Examples.Shared.Email" filename="examples/Shared.trulic" line-rate="1" branch-rate="1" complexity="2">
+          <methods />
+          <lines>
+            <line number="30" hits="2" branch="true" condition-coverage="100% (2/2)" />
+          </lines>
+        </class>
+        <class name="check:Examples.Shared.Money" filename="examples/Shared.trulic" line-rate="1" branch-rate="1" complexity="2">
+          <methods />
+          <lines>
+            <line number="9" hits="16" branch="true" condition-coverage="100% (2/2)" />
+          </lines>
+        </class>
+        <class name="check:Examples.Shared.Quantity" filename="examples/Shared.trulic" line-rate="1" branch-rate="1" complexity="2">
+          <methods />
+          <lines>
+            <line number="16" hits="2" branch="true" condition-coverage="100% (2/2)" />
+          </lines>
+        </class>
+        <class name="check:Examples.Shared.Rate" filename="examples/Shared.trulic" line-rate="1" branch-rate="1" complexity="3">
+          <methods />
+          <lines>
+            <line number="44" hits="4" branch="true" condition-coverage="100% (4/4)" />
+          </lines>
+        </class>
+        <class name="check:Examples.Shared.Sku" filename="examples/Shared.trulic" line-rate="1" branch-rate="1" complexity="2">
+          <methods />
+          <lines>
+            <line number="23" hits="2" branch="true" condition-coverage="100% (2/2)" />
+          </lines>
+        </class>
+        <class name="check:Examples.Shared.ZipCode" filename="examples/Shared.trulic" line-rate="1" branch-rate="1" complexity="2">
+          <methods />
+          <lines>
+            <line number="37" hits="2" branch="true" condition-coverage="100% (2/2)" />
+          </lines>
+        </class>
+      </classes>
+    </package>
+    <package name="Examples.TrustEntries" line-rate="1" branch-rate="1" complexity="1">
+      <classes>
+        <class name="Examples.TrustEntries.IsPastDeadline" filename="examples/TrustEntries.trulic" line-rate="1" branch-rate="1" complexity="1">
+          <methods />
+          <lines>
+            <line number="23" hits="2" branch="false" />
+          </lines>
+        </class>
+      </classes>
+    </package>
+    <package name="Patterns.Money" line-rate="1" branch-rate="1" complexity="20">
+      <classes>
+        <class name="Patterns.Money.Add" filename="patterns/money.trulic" line-rate="1" branch-rate="1" complexity="2">
+          <methods />
+          <lines>
+            <line number="58" hits="2" branch="true" condition-coverage="100% (2/2)" />
+            <line number="70" hits="1" branch="false" />
+          </lines>
+        </class>
+        <class name="Patterns.Money.Allocate" filename="patterns/money.trulic" line-rate="1" branch-rate="1" complexity="7">
+          <methods />
+          <lines>
+            <line number="164" hits="13" branch="true" condition-coverage="100% (2/2)" />
+            <line number="194" hits="12" branch="false" />
+            <line number="195" hits="12" branch="true" condition-coverage="100% (2/2)" />
+            <line number="196" hits="1" branch="false" />
+            <line number="199" hits="11" branch="false" />
+            <line number="200" hits="11" branch="false" />
+            <line number="201" hits="11" branch="false" />
+            <line number="205" hits="11" branch="false" />
+            <line number="221" hits="11" branch="false" />
+            <line number="222" hits="11" branch="false" />
+            <line number="223" hits="11" branch="false" />
+            <line number="224" hits="11" branch="true" condition-coverage="100% (10/10)" />
+          </lines>
+        </class>
+        <class name="Patterns.Money.AllocateEvenly" filename="patterns/money.trulic" line-rate="1" branch-rate="1" complexity="2">
+          <methods />
+          <lines>
+            <line number="232" hits="2" branch="true" condition-coverage="100% (2/2)" />
+            <line number="243" hits="1" branch="false" />
+          </lines>
+        </class>
+        <class name="Patterns.Money.AllocationDrift" filename="patterns/money.trulic" line-rate="1" branch-rate="1" complexity="2">
+          <methods />
+          <lines>
+            <line number="251" hits="7" branch="true" condition-coverage="100% (2/2)" />
+            <line number="264" hits="6" branch="false" />
+            <line number="265" hits="6" branch="false" />
+            <line number="266" hits="6" branch="false" />
+          </lines>
+        </class>
+        <class name="Patterns.Money.GreaterThan" filename="patterns/money.trulic" line-rate="1" branch-rate="1" complexity="2">
+          <methods />
+          <lines>
+            <line number="132" hits="3" branch="true" condition-coverage="100% (2/2)" />
+            <line number="148" hits="2" branch="false" />
+          </lines>
+        </class>
+        <class name="Patterns.Money.LessThan" filename="patterns/money.trulic" line-rate="1" branch-rate="1" complexity="2">
+          <methods />
+          <lines>
+            <line number="111" hits="3" branch="true" condition-coverage="100% (2/2)" />
+            <line number="127" hits="2" branch="false" />
+          </lines>
+        </class>
+        <class name="Patterns.Money.Multiply" filename="patterns/money.trulic" line-rate="1" branch-rate="1" complexity="1">
+          <methods />
+          <lines>
+            <line number="101" hits="1" branch="false" />
+          </lines>
+        </class>
+        <class name="Patterns.Money.Subtract" filename="patterns/money.trulic" line-rate="1" branch-rate="1" complexity="2">
+          <methods />
+          <lines>
+            <line number="78" hits="2" branch="true" condition-coverage="100% (2/2)" />
+            <line number="90" hits="1" branch="false" />
+          </lines>
+        </class>
+      </classes>
+    </package>
+    <package name="Standard.Digests" line-rate="1" branch-rate="1" complexity="12">
+      <classes>
+        <class name="check:Standard.Digests.HmacSha256Tag" filename="stdlib/Digests.trulic" line-rate="1" branch-rate="1" complexity="2">
+          <methods />
+          <lines>
+            <line number="34" hits="2" branch="true" condition-coverage="100% (2/2)" />
+          </lines>
+        </class>
+        <class name="check:Standard.Digests.HmacSha512Tag" filename="stdlib/Digests.trulic" line-rate="1" branch-rate="1" complexity="2">
+          <methods />
+          <lines>
+            <line number="42" hits="2" branch="true" condition-coverage="100% (2/2)" />
+          </lines>
+        </class>
+        <class name="check:Standard.Digests.Md5Digest" filename="stdlib/Digests.trulic" line-rate="1" branch-rate="1" complexity="2">
+          <methods />
+          <lines>
+            <line number="51" hits="2" branch="true" condition-coverage="100% (2/2)" />
+          </lines>
+        </class>
+        <class name="check:Standard.Digests.Sha1Digest" filename="stdlib/Digests.trulic" line-rate="1" branch-rate="1" complexity="2">
+          <methods />
+          <lines>
+            <line number="60" hits="2" branch="true" condition-coverage="100% (2/2)" />
+          </lines>
+        </class>
+        <class name="check:Standard.Digests.Sha256Digest" filename="stdlib/Digests.trulic" line-rate="1" branch-rate="1" complexity="2">
+          <methods />
+          <lines>
+            <line number="18" hits="2" branch="true" condition-coverage="100% (2/2)" />
+          </lines>
+        </class>
+        <class name="check:Standard.Digests.Sha512Digest" filename="stdlib/Digests.trulic" line-rate="1" branch-rate="1" complexity="2">
+          <methods />
+          <lines>
+            <line number="26" hits="2" branch="true" condition-coverage="100% (2/2)" />
+          </lines>
+        </class>
+      </classes>
+    </package>
+    <package name="Trulic.BuildTools.MutationReportPolicy" line-rate="1" branch-rate="1" complexity="22">
+      <classes>
+        <class name="Trulic.BuildTools.MutationReportPolicy.Badge" filename="src/Trulic.BuildTools/MutationReportPolicy.trulic" line-rate="1" branch-rate="1" complexity="5">
+          <methods />
+          <lines>
+            <line number="162" hits="5" branch="true" condition-coverage="100% (8/8)" />
+          </lines>
+        </class>
+        <class name="Trulic.BuildTools.MutationReportPolicy.Complete" filename="src/Trulic.BuildTools/MutationReportPolicy.trulic" line-rate="1" branch-rate="1" complexity="1">
+          <methods />
+          <lines>
+            <line number="81" hits="8" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.BuildTools.MutationReportPolicy.Detected" filename="src/Trulic.BuildTools/MutationReportPolicy.trulic" line-rate="1" branch-rate="1" complexity="1">
+          <methods />
+          <lines>
+            <line number="15" hits="22" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.BuildTools.MutationReportPolicy.FloorFault" filename="src/Trulic.BuildTools/MutationReportPolicy.trulic" line-rate="1" branch-rate="1" complexity="1">
+          <methods />
+          <lines>
+            <line number="55" hits="4" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.BuildTools.MutationReportPolicy.HasScore" filename="src/Trulic.BuildTools/MutationReportPolicy.trulic" line-rate="1" branch-rate="1" complexity="1">
+          <methods />
+          <lines>
+            <line number="141" hits="6" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.BuildTools.MutationReportPolicy.MarkerValid" filename="src/Trulic.BuildTools/MutationReportPolicy.trulic" line-rate="1" branch-rate="1" complexity="1">
+          <methods />
+          <lines>
+            <line number="114" hits="4" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.BuildTools.MutationReportPolicy.MarkersComplete" filename="src/Trulic.BuildTools/MutationReportPolicy.trulic" line-rate="1" branch-rate="1" complexity="1">
+          <methods />
+          <lines>
+            <line number="150" hits="2" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.BuildTools.MutationReportPolicy.MatrixComplete" filename="src/Trulic.BuildTools/MutationReportPolicy.trulic" line-rate="1" branch-rate="1" complexity="1">
+          <methods />
+          <lines>
+            <line number="43" hits="5" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.BuildTools.MutationReportPolicy.MayWrite" filename="src/Trulic.BuildTools/MutationReportPolicy.trulic" line-rate="1" branch-rate="1" complexity="1">
+          <methods />
+          <lines>
+            <line number="66" hits="3" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.BuildTools.MutationReportPolicy.Overlaps" filename="src/Trulic.BuildTools/MutationReportPolicy.trulic" line-rate="1" branch-rate="1" complexity="1">
+          <methods />
+          <lines>
+            <line number="174" hits="5" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.BuildTools.MutationReportPolicy.ReportComplete" filename="src/Trulic.BuildTools/MutationReportPolicy.trulic" line-rate="1" branch-rate="1" complexity="1">
+          <methods />
+          <lines>
+            <line number="103" hits="5" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.BuildTools.MutationReportPolicy.ReportFault" filename="src/Trulic.BuildTools/MutationReportPolicy.trulic" line-rate="1" branch-rate="1" complexity="4">
+          <methods />
+          <lines>
+            <line number="93" hits="5" branch="true" condition-coverage="100% (6/6)" />
+          </lines>
+        </class>
+        <class name="Trulic.BuildTools.MutationReportPolicy.Scored" filename="src/Trulic.BuildTools/MutationReportPolicy.trulic" line-rate="1" branch-rate="1" complexity="1">
+          <methods />
+          <lines>
+            <line number="30" hits="15" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.BuildTools.MutationReportPolicy.ShardsComplete" filename="src/Trulic.BuildTools/MutationReportPolicy.trulic" line-rate="1" branch-rate="1" complexity="1">
+          <methods />
+          <lines>
+            <line number="132" hits="6" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.BuildTools.MutationReportPolicy.TargetMet" filename="src/Trulic.BuildTools/MutationReportPolicy.trulic" line-rate="1" branch-rate="1" complexity="1">
+          <methods />
+          <lines>
+            <line number="184" hits="3" branch="false" />
+          </lines>
+        </class>
+      </classes>
+    </package>
+    <package name="Trulic.Cli.CliPolicy" line-rate="1" branch-rate="1" complexity="7">
+      <classes>
+        <class name="Trulic.Cli.CliPolicy.ProofArtifactIsChecked" filename="src/Trulic.Cli/CliPolicy.trulic" line-rate="1" branch-rate="1" complexity="2">
+          <methods />
+          <lines>
+            <line number="68" hits="6" branch="true" condition-coverage="100% (2/2)" />
+            <line number="69" hits="1" branch="false" />
+            <line number="70" hits="5" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.Cli.CliPolicy.ReportKindOf" filename="src/Trulic.Cli/CliPolicy.trulic" line-rate="1" branch-rate="1" complexity="5">
+          <methods />
+          <lines>
+            <line number="37" hits="6" branch="true" condition-coverage="100% (5/5)" />
+            <line number="38" hits="1" branch="false" />
+            <line number="39" hits="1" branch="false" />
+            <line number="40" hits="1" branch="false" />
+            <line number="41" hits="1" branch="false" />
+            <line number="42" hits="2" branch="false" />
+          </lines>
+        </class>
+      </classes>
+    </package>
+    <package name="Trulic.Compiler.Analysis.CapabilityPolicy" line-rate="1" branch-rate="1" complexity="10">
+      <classes>
+        <class name="Trulic.Compiler.Analysis.CapabilityPolicy.DeclaredCapabilities" filename="src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic" line-rate="1" branch-rate="1" complexity="1">
+          <methods />
+          <lines>
+            <line number="23" hits="1" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.Compiler.Analysis.CapabilityPolicy.DeclaredCapability" filename="src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic" line-rate="1" branch-rate="1" complexity="4">
+          <methods />
+          <lines>
+            <line number="40" hits="14" branch="true" condition-coverage="100% (4/4)" />
+            <line number="41" hits="2" branch="false" />
+            <line number="42" hits="2" branch="false" />
+            <line number="43" hits="2" branch="false" />
+            <line number="44" hits="8" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.Compiler.Analysis.CapabilityPolicy.IsCapabilityOnlyType" filename="src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic" line-rate="1" branch-rate="1" complexity="1">
+          <methods />
+          <lines>
+            <line number="77" hits="4" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.Compiler.Analysis.CapabilityPolicy.SlotType" filename="src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic" line-rate="1" branch-rate="1" complexity="4">
+          <methods />
+          <lines>
+            <line number="60" hits="5" branch="true" condition-coverage="100% (4/4)" />
+            <line number="61" hits="1" branch="false" />
+            <line number="62" hits="1" branch="false" />
+            <line number="63" hits="1" branch="false" />
+            <line number="64" hits="2" branch="false" />
+          </lines>
+        </class>
+      </classes>
+    </package>
+    <package name="Trulic.Compiler.Analysis.ComplexityPolicy" line-rate="1" branch-rate="1" complexity="1">
+      <classes>
+        <class name="Trulic.Compiler.Analysis.ComplexityPolicy.Exceeds" filename="src/Trulic.Compiler/Analysis/ComplexityPolicy.trulic" line-rate="1" branch-rate="1" complexity="1">
+          <methods />
+          <lines>
+            <line number="18" hits="6" branch="false" />
+          </lines>
+        </class>
+      </classes>
+    </package>
+    <package name="Trulic.Compiler.Analysis.ConversionLatticePolicy" line-rate="1" branch-rate="1" complexity="29">
+      <classes>
+        <class name="Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFitOf" filename="src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic" line-rate="1" branch-rate="1" complexity="4">
+          <methods />
+          <lines>
+            <line number="214" hits="5" branch="true" condition-coverage="100% (2/2)" />
+            <line number="215" hits="2" branch="false" />
+            <line number="217" hits="3" branch="true" condition-coverage="100% (2/2)" />
+            <line number="218" hits="1" branch="false" />
+            <line number="220" hits="2" branch="true" condition-coverage="100% (2/2)" />
+            <line number="221" hits="1" branch="false" />
+            <line number="223" hits="1" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.Compiler.Analysis.ConversionLatticePolicy.Fills" filename="src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic" line-rate="1" branch-rate="1" complexity="2">
+          <methods />
+          <lines>
+            <line number="134" hits="7" branch="true" condition-coverage="100% (2/2)" />
+            <line number="135" hits="1" branch="false" />
+            <line number="136" hits="6" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOf" filename="src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic" line-rate="1" branch-rate="1" complexity="3">
+          <methods />
+          <lines>
+            <line number="177" hits="4" branch="true" condition-coverage="100% (2/2)" />
+            <line number="178" hits="1" branch="false" />
+            <line number="180" hits="3" branch="true" condition-coverage="100% (2/2)" />
+            <line number="181" hits="1" branch="false" />
+            <line number="183" hits="2" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.Compiler.Analysis.ConversionLatticePolicy.NumericJoin" filename="src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic" line-rate="1" branch-rate="1" complexity="5">
+          <methods />
+          <lines>
+            <line number="152" hits="6" branch="true" condition-coverage="100% (2/2)" />
+            <line number="153" hits="2" branch="false" />
+            <line number="155" hits="4" branch="false" />
+            <line number="156" hits="4" branch="false" />
+            <line number="157" hits="4" branch="true" condition-coverage="100% (6/6)" />
+            <line number="158" hits="2" branch="false" />
+            <line number="160" hits="2" branch="true" condition-coverage="100% (2/2)" />
+            <line number="161" hits="1" branch="false" />
+            <line number="163" hits="1" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.Compiler.Analysis.ConversionLatticePolicy.RankOf" filename="src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic" line-rate="1" branch-rate="1" complexity="3">
+          <methods />
+          <lines>
+            <line number="63" hits="15" branch="true" condition-coverage="100% (3/3)" />
+            <line number="64" hits="11" branch="false" />
+            <line number="65" hits="7" branch="false" />
+            <line number="66" hits="7" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.Compiler.Analysis.ConversionLatticePolicy.ScalarStep" filename="src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic" line-rate="1" branch-rate="1" complexity="5">
+          <methods />
+          <lines>
+            <line number="84" hits="10" branch="true" condition-coverage="100% (2/2)" />
+            <line number="85" hits="2" branch="false" />
+            <line number="87" hits="8" branch="false" />
+            <line number="88" hits="8" branch="false" />
+            <line number="89" hits="8" branch="true" condition-coverage="100% (6/6)" />
+            <line number="90" hits="4" branch="false" />
+            <line number="92" hits="4" branch="true" condition-coverage="100% (2/2)" />
+            <line number="93" hits="2" branch="false" />
+            <line number="95" hits="2" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.Compiler.Analysis.ConversionLatticePolicy.StepOf" filename="src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic" line-rate="1" branch-rate="1" complexity="7">
+          <methods />
+          <lines>
+            <line number="111" hits="8" branch="true" condition-coverage="100% (7/7)" />
+            <line number="112" hits="1" branch="false" />
+            <line number="113" hits="2" branch="false" />
+            <line number="114" hits="1" branch="false" />
+            <line number="115" hits="1" branch="false" />
+            <line number="116" hits="1" branch="false" />
+            <line number="117" hits="1" branch="false" />
+            <line number="118" hits="1" branch="false" />
+          </lines>
+        </class>
+      </classes>
+    </package>
+    <package name="Trulic.Compiler.Analysis.IntegerRangePolicy" line-rate="1" branch-rate="1" complexity="3">
+      <classes>
+        <class name="Trulic.Compiler.Analysis.IntegerRangePolicy.Judge" filename="src/Trulic.Compiler/Analysis/IntegerRangePolicy.trulic" line-rate="1" branch-rate="1" complexity="3">
+          <methods />
+          <lines>
+            <line number="26" hits="4" branch="true" condition-coverage="100% (3/3)" />
+            <line number="27" hits="2" branch="false" />
+            <line number="28" hits="1" branch="false" />
+            <line number="29" hits="1" branch="false" />
+          </lines>
+        </class>
+      </classes>
+    </package>
+    <package name="Trulic.Compiler.Analysis.IntrinsicCallPolicy" line-rate="1" branch-rate="1" complexity="74">
+      <classes>
+        <class name="Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf" filename="src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic" line-rate="1" branch-rate="1" complexity="26">
+          <methods />
+          <lines>
+            <line number="654" hits="28" branch="true" condition-coverage="100% (26/26)" />
+            <line number="655" hits="1" branch="false" />
+            <line number="656" hits="1" branch="false" />
+            <line number="657" hits="1" branch="false" />
+            <line number="658" hits="1" branch="false" />
+            <line number="659" hits="1" branch="false" />
+            <line number="660" hits="1" branch="false" />
+            <line number="661" hits="1" branch="false" />
+            <line number="662" hits="1" branch="false" />
+            <line number="663" hits="1" branch="false" />
+            <line number="664" hits="1" branch="false" />
+            <line number="665" hits="1" branch="false" />
+            <line number="666" hits="1" branch="false" />
+            <line number="667" hits="1" branch="false" />
+            <line number="668" hits="1" branch="false" />
+            <line number="669" hits="1" branch="false" />
+            <line number="670" hits="1" branch="false" />
+            <line number="671" hits="1" branch="false" />
+            <line number="672" hits="1" branch="false" />
+            <line number="673" hits="1" branch="false" />
+            <line number="674" hits="1" branch="false" />
+            <line number="675" hits="1" branch="false" />
+            <line number="676" hits="1" branch="false" />
+            <line number="677" hits="1" branch="false" />
+            <line number="678" hits="1" branch="false" />
+            <line number="679" hits="1" branch="false" />
+            <line number="680" hits="3" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationOf" filename="src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic" line-rate="1" branch-rate="1" complexity="25">
+          <methods />
+          <lines>
+            <line number="430" hits="25" branch="true" condition-coverage="100% (25/25)" />
+            <line number="431" hits="1" branch="false" />
+            <line number="438" hits="1" branch="false" />
+            <line number="445" hits="1" branch="false" />
+            <line number="452" hits="1" branch="false" />
+            <line number="459" hits="1" branch="false" />
+            <line number="466" hits="1" branch="false" />
+            <line number="473" hits="1" branch="false" />
+            <line number="480" hits="1" branch="false" />
+            <line number="487" hits="1" branch="false" />
+            <line number="494" hits="1" branch="false" />
+            <line number="501" hits="1" branch="false" />
+            <line number="508" hits="1" branch="false" />
+            <line number="515" hits="1" branch="false" />
+            <line number="522" hits="1" branch="false" />
+            <line number="529" hits="1" branch="false" />
+            <line number="536" hits="1" branch="false" />
+            <line number="543" hits="1" branch="false" />
+            <line number="550" hits="1" branch="false" />
+            <line number="557" hits="1" branch="false" />
+            <line number="564" hits="1" branch="false" />
+            <line number="571" hits="1" branch="false" />
+            <line number="578" hits="1" branch="false" />
+            <line number="585" hits="1" branch="false" />
+            <line number="592" hits="1" branch="false" />
+            <line number="599" hits="1" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.Compiler.Analysis.IntrinsicCallPolicy.IsCollatedSort" filename="src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic" line-rate="1" branch-rate="1" complexity="1">
+          <methods />
+          <lines>
+            <line number="611" hits="3" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.Compiler.Analysis.IntrinsicCallPolicy.Lookup" filename="src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic" line-rate="1" branch-rate="1" complexity="10">
+          <methods />
+          <lines>
+            <line number="130" hits="10" branch="true" condition-coverage="100% (10/10)" />
+            <line number="131" hits="1" branch="false" />
+            <line number="139" hits="1" branch="false" />
+            <line number="147" hits="1" branch="false" />
+            <line number="155" hits="1" branch="false" />
+            <line number="163" hits="1" branch="false" />
+            <line number="171" hits="1" branch="false" />
+            <line number="179" hits="1" branch="false" />
+            <line number="187" hits="1" branch="false" />
+            <line number="195" hits="1" branch="false" />
+            <line number="203" hits="1" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultOf" filename="src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic" line-rate="1" branch-rate="1" complexity="12">
+          <methods />
+          <lines>
+            <line number="709" hits="13" branch="true" condition-coverage="100% (12/12)" />
+            <line number="710" hits="1" branch="false" />
+            <line number="711" hits="1" branch="false" />
+            <line number="712" hits="1" branch="false" />
+            <line number="713" hits="1" branch="false" />
+            <line number="714" hits="1" branch="false" />
+            <line number="715" hits="1" branch="false" />
+            <line number="716" hits="1" branch="false" />
+            <line number="717" hits="1" branch="false" />
+            <line number="718" hits="1" branch="false" />
+            <line number="719" hits="1" branch="false" />
+            <line number="720" hits="1" branch="false" />
+            <line number="721" hits="2" branch="false" />
+          </lines>
+        </class>
+      </classes>
+    </package>
+    <package name="Trulic.Compiler.Analysis.MatchPatternPolicy" line-rate="1" branch-rate="1" complexity="34">
+      <classes>
+        <class name="Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfLiteral" filename="src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic" line-rate="1" branch-rate="1" complexity="6">
+          <methods />
+          <lines>
+            <line number="133" hits="6" branch="true" condition-coverage="100% (6/6)" />
+            <line number="134" hits="1" branch="false" />
+            <line number="135" hits="1" branch="false" />
+            <line number="136" hits="1" branch="false" />
+            <line number="137" hits="1" branch="false" />
+            <line number="138" hits="1" branch="false" />
+            <line number="139" hits="1" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType" filename="src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic" line-rate="1" branch-rate="1" complexity="13">
+          <methods />
+          <lines>
+            <line number="102" hits="20" branch="true" condition-coverage="100% (13/13)" />
+            <line number="103" hits="1" branch="false" />
+            <line number="104" hits="1" branch="false" />
+            <line number="105" hits="1" branch="false" />
+            <line number="106" hits="1" branch="false" />
+            <line number="107" hits="1" branch="false" />
+            <line number="108" hits="1" branch="false" />
+            <line number="109" hits="1" branch="false" />
+            <line number="110" hits="1" branch="false" />
+            <line number="111" hits="1" branch="false" />
+            <line number="112" hits="1" branch="false" />
+            <line number="113" hits="1" branch="false" />
+            <line number="114" hits="1" branch="false" />
+            <line number="115" hits="8" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern" filename="src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic" line-rate="1" branch-rate="1" complexity="8">
+          <methods />
+          <lines>
+            <line number="201" hits="36" branch="true" condition-coverage="100% (8/8)" />
+            <line number="202" hits="6" branch="false" />
+            <line number="203" hits="5" branch="false" />
+            <line number="204" hits="1" branch="false" />
+            <line number="205" hits="1" branch="false" />
+            <line number="206" hits="1" branch="false" />
+            <line number="207" hits="1" branch="false" />
+            <line number="208" hits="1" branch="false" />
+            <line number="209" hits="20" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.Compiler.Analysis.MatchPatternPolicy.ClosableByWildcard" filename="src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic" line-rate="1" branch-rate="1" complexity="2">
+          <methods />
+          <lines>
+            <line number="237" hits="6" branch="true" condition-coverage="100% (2/2)" />
+            <line number="238" hits="1" branch="false" />
+            <line number="239" hits="5" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.Compiler.Analysis.MatchPatternPolicy.RemediesFor" filename="src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic" line-rate="1" branch-rate="1" complexity="5">
+          <methods />
+          <lines>
+            <line number="275" hits="6" branch="true" condition-coverage="100% (5/5)" />
+            <line number="276" hits="1" branch="false" />
+            <line number="277" hits="1" branch="false" />
+            <line number="278" hits="1" branch="false" />
+            <line number="279" hits="1" branch="false" />
+            <line number="280" hits="2" branch="false" />
+          </lines>
+        </class>
+      </classes>
+    </package>
+    <package name="Trulic.Compiler.Analysis.ObligationPolicy" line-rate="1" branch-rate="1" complexity="6">
+      <classes>
+        <class name="Trulic.Compiler.Analysis.ObligationPolicy.JudgeOwnRows" filename="src/Trulic.Compiler/Analysis/ObligationPolicy.trulic" line-rate="1" branch-rate="1" complexity="2">
+          <methods />
+          <lines>
+            <line number="48" hits="5" branch="true" condition-coverage="100% (2/2)" />
+            <line number="49" hits="1" branch="false" />
+            <line number="51" hits="4" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.Compiler.Analysis.ObligationPolicy.JudgeRun" filename="src/Trulic.Compiler/Analysis/ObligationPolicy.trulic" line-rate="1" branch-rate="1" complexity="2">
+          <methods />
+          <lines>
+            <line number="63" hits="3" branch="true" condition-coverage="100% (2/2)" />
+            <line number="64" hits="2" branch="false" />
+            <line number="66" hits="1" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.Compiler.Analysis.ObligationPolicy.OwnRowsOwed" filename="src/Trulic.Compiler/Analysis/ObligationPolicy.trulic" line-rate="1" branch-rate="1" complexity="2">
+          <methods />
+          <lines>
+            <line number="34" hits="7" branch="true" condition-coverage="100% (2/2)" />
+          </lines>
+        </class>
+      </classes>
+    </package>
+    <package name="Trulic.Compiler.Analysis.ScalarArithmeticPolicy" line-rate="1" branch-rate="1" complexity="42">
+      <classes>
+        <class name="Trulic.Compiler.Analysis.ScalarArithmeticPolicy.IsNumeric" filename="src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic" line-rate="1" branch-rate="1" complexity="2">
+          <methods />
+          <lines>
+            <line number="61" hits="3" branch="true" condition-coverage="100% (2/2)" />
+            <line number="62" hits="1" branch="false" />
+            <line number="63" hits="2" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.Compiler.Analysis.ScalarArithmeticPolicy.IsOrderingOperator" filename="src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic" line-rate="1" branch-rate="1" complexity="5">
+          <methods />
+          <lines>
+            <line number="79" hits="28" branch="true" condition-coverage="100% (5/5)" />
+            <line number="80" hits="10" branch="false" />
+            <line number="81" hits="1" branch="false" />
+            <line number="82" hits="1" branch="false" />
+            <line number="83" hits="4" branch="false" />
+            <line number="84" hits="12" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult" filename="src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic" line-rate="1" branch-rate="1" complexity="5">
+          <methods />
+          <lines>
+            <line number="107" hits="10" branch="true" condition-coverage="100% (5/5)" />
+            <line number="108" hits="1" branch="false" />
+            <line number="109" hits="2" branch="false" />
+            <line number="110" hits="2" branch="false" />
+            <line number="111" hits="2" branch="false" />
+            <line number="112" hits="3" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.Compiler.Analysis.ScalarArithmeticPolicy.OrderingResult" filename="src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic" line-rate="1" branch-rate="1" complexity="2">
+          <methods />
+          <lines>
+            <line number="137" hits="9" branch="true" condition-coverage="100% (2/2)" />
+            <line number="138" hits="5" branch="false" />
+            <line number="140" hits="4" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.Compiler.Analysis.ScalarArithmeticPolicy.OrdersOnTimeline" filename="src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic" line-rate="1" branch-rate="1" complexity="6">
+          <methods />
+          <lines>
+            <line number="175" hits="12" branch="true" condition-coverage="100% (6/6)" />
+            <line number="176" hits="3" branch="false" />
+            <line number="177" hits="1" branch="false" />
+            <line number="178" hits="2" branch="false" />
+            <line number="179" hits="1" branch="false" />
+            <line number="180" hits="1" branch="false" />
+            <line number="181" hits="4" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScaledDuration" filename="src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic" line-rate="1" branch-rate="1" complexity="2">
+          <methods />
+          <lines>
+            <line number="258" hits="8" branch="true" condition-coverage="100% (2/2)" />
+            <line number="259" hits="3" branch="false" />
+            <line number="260" hits="5" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.Compiler.Analysis.ScalarArithmeticPolicy.SumResult" filename="src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic" line-rate="1" branch-rate="1" complexity="3">
+          <methods />
+          <lines>
+            <line number="124" hits="9" branch="true" condition-coverage="100% (6/6)" />
+            <line number="125" hits="5" branch="false" />
+            <line number="127" hits="4" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult" filename="src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic" line-rate="1" branch-rate="1" complexity="8">
+          <methods />
+          <lines>
+            <line number="214" hits="19" branch="true" condition-coverage="100% (8/8)" />
+            <line number="215" hits="1" branch="false" />
+            <line number="216" hits="1" branch="false" />
+            <line number="217" hits="1" branch="false" />
+            <line number="218" hits="1" branch="false" />
+            <line number="219" hits="1" branch="false" />
+            <line number="220" hits="3" branch="false" />
+            <line number="221" hits="2" branch="false" />
+            <line number="222" hits="9" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TextResult" filename="src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic" line-rate="1" branch-rate="1" complexity="2">
+          <methods />
+          <lines>
+            <line number="154" hits="5" branch="true" condition-coverage="100% (2/2)" />
+            <line number="155" hits="1" branch="false" />
+            <line number="157" hits="4" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TimelineOrderResult" filename="src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic" line-rate="1" branch-rate="1" complexity="4">
+          <methods />
+          <lines>
+            <line number="239" hits="13" branch="true" condition-coverage="100% (2/2)" />
+            <line number="240" hits="7" branch="true" condition-coverage="100% (2/2)" />
+            <line number="241" hits="5" branch="true" condition-coverage="100% (2/2)" />
+            <line number="242" hits="3" branch="false" />
+            <line number="246" hits="10" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.Compiler.Analysis.ScalarArithmeticPolicy.WidthOf" filename="src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic" line-rate="1" branch-rate="1" complexity="3">
+          <methods />
+          <lines>
+            <line number="46" hits="15" branch="true" condition-coverage="100% (3/3)" />
+            <line number="47" hits="5" branch="false" />
+            <line number="48" hits="5" branch="false" />
+            <line number="49" hits="5" branch="false" />
+          </lines>
+        </class>
+      </classes>
+    </package>
+    <package name="Trulic.Compiler.Analysis.TypeSpellingPolicy" line-rate="1" branch-rate="1" complexity="18">
+      <classes>
+        <class name="Trulic.Compiler.Analysis.TypeSpellingPolicy.FixedSpelling" filename="src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic" line-rate="1" branch-rate="1" complexity="2">
+          <methods />
+          <lines>
+            <line number="78" hits="4" branch="true" condition-coverage="100% (2/2)" />
+            <line number="79" hits="1" branch="false" />
+            <line number="80" hits="3" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.Compiler.Analysis.TypeSpellingPolicy.ForeignSpellingAdvice" filename="src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic" line-rate="1" branch-rate="1" complexity="16">
+          <methods />
+          <lines>
+            <line number="45" hits="20" branch="true" condition-coverage="100% (16/16)" />
+            <line number="46" hits="1" branch="false" />
+            <line number="47" hits="1" branch="false" />
+            <line number="48" hits="1" branch="false" />
+            <line number="49" hits="1" branch="false" />
+            <line number="50" hits="1" branch="false" />
+            <line number="51" hits="1" branch="false" />
+            <line number="52" hits="1" branch="false" />
+            <line number="53" hits="1" branch="false" />
+            <line number="54" hits="1" branch="false" />
+            <line number="55" hits="1" branch="false" />
+            <line number="56" hits="1" branch="false" />
+            <line number="57" hits="1" branch="false" />
+            <line number="58" hits="1" branch="false" />
+            <line number="59" hits="1" branch="false" />
+            <line number="60" hits="1" branch="false" />
+            <line number="61" hits="5" branch="false" />
+          </lines>
+        </class>
+      </classes>
+    </package>
+    <package name="Trulic.Compiler.Analysis.VisibilityPolicy" line-rate="1" branch-rate="1" complexity="7">
+      <classes>
+        <class name="Trulic.Compiler.Analysis.VisibilityPolicy.CSharpAccessibility" filename="src/Trulic.Compiler/Analysis/VisibilityPolicy.trulic" line-rate="1" branch-rate="1" complexity="2">
+          <methods />
+          <lines>
+            <line number="40" hits="3" branch="true" condition-coverage="100% (2/2)" />
+          </lines>
+        </class>
+        <class name="Trulic.Compiler.Analysis.VisibilityPolicy.DocName" filename="src/Trulic.Compiler/Analysis/VisibilityPolicy.trulic" line-rate="1" branch-rate="1" complexity="3">
+          <methods />
+          <lines>
+            <line number="51" hits="3" branch="true" condition-coverage="100% (3/3)" />
+            <line number="52" hits="1" branch="false" />
+            <line number="53" hits="1" branch="false" />
+            <line number="54" hits="1" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.Compiler.Analysis.VisibilityPolicy.EmitsPublic" filename="src/Trulic.Compiler/Analysis/VisibilityPolicy.trulic" line-rate="1" branch-rate="1" complexity="1">
+          <methods />
+          <lines>
+            <line number="29" hits="6" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.Compiler.Analysis.VisibilityPolicy.IsImportable" filename="src/Trulic.Compiler/Analysis/VisibilityPolicy.trulic" line-rate="1" branch-rate="1" complexity="1">
+          <methods />
+          <lines>
+            <line number="18" hits="3" branch="false" />
+          </lines>
+        </class>
+      </classes>
+    </package>
+    <package name="Trulic.Compiler.CodeGen.TypeMappingPolicy" line-rate="1" branch-rate="1" complexity="28">
+      <classes>
+        <class name="Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType" filename="src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic" line-rate="1" branch-rate="1" complexity="17">
+          <methods />
+          <lines>
+            <line number="42" hits="17" branch="true" condition-coverage="100% (17/17)" />
+            <line number="43" hits="1" branch="false" />
+            <line number="44" hits="1" branch="false" />
+            <line number="45" hits="1" branch="false" />
+            <line number="46" hits="1" branch="false" />
+            <line number="47" hits="1" branch="false" />
+            <line number="48" hits="1" branch="false" />
+            <line number="49" hits="1" branch="false" />
+            <line number="50" hits="1" branch="false" />
+            <line number="51" hits="1" branch="false" />
+            <line number="52" hits="1" branch="false" />
+            <line number="53" hits="1" branch="false" />
+            <line number="54" hits="1" branch="false" />
+            <line number="55" hits="1" branch="false" />
+            <line number="56" hits="1" branch="false" />
+            <line number="57" hits="1" branch="false" />
+            <line number="58" hits="1" branch="false" />
+            <line number="59" hits="1" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable" filename="src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic" line-rate="1" branch-rate="1" complexity="11">
+          <methods />
+          <lines>
+            <line number="86" hits="17" branch="true" condition-coverage="100% (11/11)" />
+            <line number="87" hits="1" branch="false" />
+            <line number="88" hits="1" branch="false" />
+            <line number="89" hits="1" branch="false" />
+            <line number="90" hits="1" branch="false" />
+            <line number="91" hits="1" branch="false" />
+            <line number="92" hits="1" branch="false" />
+            <line number="93" hits="1" branch="false" />
+            <line number="94" hits="1" branch="false" />
+            <line number="95" hits="1" branch="false" />
+            <line number="96" hits="1" branch="false" />
+            <line number="97" hits="7" branch="false" />
+          </lines>
+        </class>
+      </classes>
+    </package>
+    <package name="Trulic.Compiler.Config.ConfigSeverityPolicy" line-rate="1" branch-rate="1" complexity="24">
+      <classes>
+        <class name="Trulic.Compiler.Config.ConfigSeverityPolicy.ApplyOverride" filename="src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic" line-rate="1" branch-rate="1" complexity="2">
+          <methods />
+          <lines>
+            <line number="89" hits="4" branch="true" condition-coverage="100% (2/2)" />
+            <line number="90" hits="1" branch="false" />
+            <line number="91" hits="3" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable" filename="src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic" line-rate="1" branch-rate="1" complexity="14">
+          <methods />
+          <lines>
+            <line number="155" hits="31" branch="true" condition-coverage="100% (14/14)" />
+            <line number="156" hits="1" branch="false" />
+            <line number="157" hits="1" branch="false" />
+            <line number="158" hits="1" branch="false" />
+            <line number="159" hits="1" branch="false" />
+            <line number="160" hits="1" branch="false" />
+            <line number="161" hits="13" branch="false" />
+            <line number="162" hits="1" branch="false" />
+            <line number="163" hits="1" branch="false" />
+            <line number="164" hits="1" branch="false" />
+            <line number="165" hits="1" branch="false" />
+            <line number="166" hits="1" branch="false" />
+            <line number="167" hits="1" branch="false" />
+            <line number="168" hits="1" branch="false" />
+            <line number="169" hits="6" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.Compiler.Config.ConfigSeverityPolicy.ParseSeverityToken" filename="src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic" line-rate="1" branch-rate="1" complexity="5">
+          <methods />
+          <lines>
+            <line number="53" hits="5" branch="true" condition-coverage="100% (5/5)" />
+            <line number="54" hits="1" branch="false" />
+            <line number="55" hits="1" branch="false" />
+            <line number="56" hits="1" branch="false" />
+            <line number="57" hits="1" branch="false" />
+            <line number="58" hits="1" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.Compiler.Config.ConfigSeverityPolicy.RenderSeverity" filename="src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic" line-rate="1" branch-rate="1" complexity="3">
+          <methods />
+          <lines>
+            <line number="73" hits="7" branch="true" condition-coverage="100% (3/3)" />
+            <line number="74" hits="2" branch="false" />
+            <line number="75" hits="2" branch="false" />
+            <line number="76" hits="3" branch="false" />
+          </lines>
+        </class>
+      </classes>
+    </package>
+    <package name="Trulic.Lsp.LspPolicy" line-rate="1" branch-rate="1" complexity="18">
+      <classes>
+        <class name="Trulic.Lsp.LspPolicy.CompletionRendering" filename="src/Trulic.Lsp/LspPolicy.trulic" line-rate="1" branch-rate="1" complexity="6">
+          <methods />
+          <lines>
+            <line number="73" hits="6" branch="true" condition-coverage="100% (6/6)" />
+            <line number="74" hits="1" branch="false" />
+            <line number="75" hits="1" branch="false" />
+            <line number="76" hits="1" branch="false" />
+            <line number="77" hits="1" branch="false" />
+            <line number="78" hits="1" branch="false" />
+            <line number="79" hits="1" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.Lsp.LspPolicy.SymbolRendering" filename="src/Trulic.Lsp/LspPolicy.trulic" line-rate="1" branch-rate="1" complexity="12">
+          <methods />
+          <lines>
+            <line number="103" hits="12" branch="true" condition-coverage="100% (12/12)" />
+            <line number="104" hits="1" branch="false" />
+            <line number="105" hits="1" branch="false" />
+            <line number="106" hits="1" branch="false" />
+            <line number="107" hits="1" branch="false" />
+            <line number="108" hits="1" branch="false" />
+            <line number="109" hits="1" branch="false" />
+            <line number="110" hits="1" branch="false" />
+            <line number="111" hits="1" branch="false" />
+            <line number="112" hits="1" branch="false" />
+            <line number="113" hits="1" branch="false" />
+            <line number="114" hits="1" branch="false" />
+            <line number="115" hits="1" branch="false" />
+          </lines>
+        </class>
+      </classes>
+    </package>
+    <package name="Trulic.Verification.CoveragePolicy" line-rate="1" branch-rate="1" complexity="13">
+      <classes>
+        <class name="Trulic.Verification.CoveragePolicy.CountsInReport" filename="src/Trulic.Verification/CoveragePolicy.trulic" line-rate="1" branch-rate="1" complexity="3">
+          <methods />
+          <lines>
+            <line number="96" hits="6" branch="true" condition-coverage="100% (3/3)" />
+            <line number="97" hits="1" branch="false" />
+            <line number="98" hits="1" branch="false" />
+            <line number="99" hits="4" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.Verification.CoveragePolicy.EvidenceOf" filename="src/Trulic.Verification/CoveragePolicy.trulic" line-rate="1" branch-rate="1" complexity="6">
+          <methods />
+          <lines>
+            <line number="81" hits="32" branch="true" condition-coverage="100% (10/10)" />
+          </lines>
+        </class>
+        <class name="Trulic.Verification.CoveragePolicy.MeetsObligation" filename="src/Trulic.Verification/CoveragePolicy.trulic" line-rate="1" branch-rate="1" complexity="4">
+          <methods />
+          <lines>
+            <line number="115" hits="6" branch="true" condition-coverage="100% (4/4)" />
+            <line number="116" hits="1" branch="false" />
+            <line number="117" hits="1" branch="false" />
+            <line number="118" hits="1" branch="false" />
+            <line number="119" hits="3" branch="false" />
+          </lines>
+        </class>
+      </classes>
+    </package>
+    <package name="Trulic.Verification.MutationPolicy" line-rate="1" branch-rate="1" complexity="36">
+      <classes>
+        <class name="Trulic.Verification.MutationPolicy.ApplyEquivalence" filename="src/Trulic.Verification/MutationPolicy.trulic" line-rate="1" branch-rate="1" complexity="4">
+          <methods />
+          <lines>
+            <line number="232" hits="6" branch="true" condition-coverage="100% (2/2)" />
+            <line number="233" hits="4" branch="true" condition-coverage="100% (3/3)" />
+            <line number="234" hits="1" branch="false" />
+            <line number="235" hits="1" branch="false" />
+            <line number="236" hits="2" branch="false" />
+            <line number="238" hits="2" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.Verification.MutationPolicy.ApplyProofTier" filename="src/Trulic.Verification/MutationPolicy.trulic" line-rate="1" branch-rate="1" complexity="3">
+          <methods />
+          <lines>
+            <line number="199" hits="5" branch="true" condition-coverage="100% (2/2)" />
+            <line number="200" hits="2" branch="true" condition-coverage="100% (2/2)" />
+            <line number="201" hits="3" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.Verification.MutationPolicy.ChannelCountsInDenominator" filename="src/Trulic.Verification/MutationPolicy.trulic" line-rate="1" branch-rate="1" complexity="2">
+          <methods />
+          <lines>
+            <line number="253" hits="8" branch="true" condition-coverage="100% (2/2)" />
+            <line number="254" hits="2" branch="false" />
+            <line number="255" hits="6" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.Verification.MutationPolicy.Classify" filename="src/Trulic.Verification/MutationPolicy.trulic" line-rate="1" branch-rate="1" complexity="5">
+          <methods />
+          <lines>
+            <line number="159" hits="7" branch="true" condition-coverage="100% (7/7)" />
+            <line number="160" hits="2" branch="false" />
+            <line number="161" hits="1" branch="false" />
+            <line number="162" hits="1" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.Verification.MutationPolicy.CombineSignals" filename="src/Trulic.Verification/MutationPolicy.trulic" line-rate="1" branch-rate="1" complexity="4">
+          <methods />
+          <lines>
+            <line number="132" hits="9" branch="true" condition-coverage="100% (3/3)" />
+            <line number="133" hits="3" branch="false" />
+            <line number="134" hits="3" branch="true" condition-coverage="100% (2/2)" />
+            <line number="135" hits="1" branch="false" />
+            <line number="136" hits="2" branch="false" />
+            <line number="138" hits="3" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.Verification.MutationPolicy.CountsInDenominator" filename="src/Trulic.Verification/MutationPolicy.trulic" line-rate="1" branch-rate="1" complexity="3">
+          <methods />
+          <lines>
+            <line number="350" hits="8" branch="true" condition-coverage="100% (3/3)" />
+            <line number="351" hits="4" branch="false" />
+            <line number="352" hits="1" branch="false" />
+            <line number="353" hits="3" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.Verification.MutationPolicy.MutateMeasurementLoss" filename="src/Trulic.Verification/MutationPolicy.trulic" line-rate="1" branch-rate="1" complexity="5">
+          <methods />
+          <lines>
+            <line number="306" hits="7" branch="true" condition-coverage="100% (10/10)" />
+          </lines>
+        </class>
+        <class name="Trulic.Verification.MutationPolicy.ProofFlipDistinguishes" filename="src/Trulic.Verification/MutationPolicy.trulic" line-rate="1" branch-rate="1" complexity="3">
+          <methods />
+          <lines>
+            <line number="179" hits="4" branch="true" condition-coverage="100% (3/3)" />
+            <line number="180" hits="1" branch="false" />
+            <line number="181" hits="1" branch="false" />
+            <line number="182" hits="2" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.Verification.MutationPolicy.SignalOf" filename="src/Trulic.Verification/MutationPolicy.trulic" line-rate="1" branch-rate="1" complexity="5">
+          <methods />
+          <lines>
+            <line number="106" hits="12" branch="true" condition-coverage="100% (5/5)" />
+            <line number="107" hits="3" branch="false" />
+            <line number="108" hits="1" branch="false" />
+            <line number="109" hits="2" branch="false" />
+            <line number="110" hits="3" branch="false" />
+            <line number="111" hits="3" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.Verification.MutationPolicy.SurfacesContractDiagnostic" filename="src/Trulic.Verification/MutationPolicy.trulic" line-rate="1" branch-rate="1" complexity="2">
+          <methods />
+          <lines>
+            <line number="327" hits="7" branch="true" condition-coverage="100% (2/2)" />
+            <line number="328" hits="2" branch="false" />
+            <line number="329" hits="5" branch="false" />
+          </lines>
+        </class>
+      </classes>
+    </package>
+    <package name="Trulic.Verification.SmtEncodingPolicy" line-rate="1" branch-rate="1" complexity="51">
+      <classes>
+        <class name="Trulic.Verification.SmtEncodingPolicy.CanCarrySlotObligation" filename="src/Trulic.Verification/SmtEncodingPolicy.trulic" line-rate="1" branch-rate="1" complexity="5">
+          <methods />
+          <lines>
+            <line number="257" hits="10" branch="true" condition-coverage="100% (5/5)" />
+            <line number="258" hits="2" branch="false" />
+            <line number="259" hits="2" branch="false" />
+            <line number="260" hits="2" branch="false" />
+            <line number="261" hits="2" branch="false" />
+            <line number="262" hits="2" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.Verification.SmtEncodingPolicy.EqualityEncodingFor" filename="src/Trulic.Verification/SmtEncodingPolicy.trulic" line-rate="1" branch-rate="1" complexity="6">
+          <methods />
+          <lines>
+            <line number="146" hits="7" branch="true" condition-coverage="100% (6/6)" />
+            <line number="147" hits="1" branch="false" />
+            <line number="148" hits="1" branch="false" />
+            <line number="149" hits="1" branch="false" />
+            <line number="150" hits="1" branch="false" />
+            <line number="151" hits="1" branch="false" />
+            <line number="152" hits="2" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.Verification.SmtEncodingPolicy.PrimitiveEquality" filename="src/Trulic.Verification/SmtEncodingPolicy.trulic" line-rate="1" branch-rate="1" complexity="5">
+          <methods />
+          <lines>
+            <line number="222" hits="17" branch="true" condition-coverage="100% (5/5)" />
+            <line number="223" hits="2" branch="false" />
+            <line number="224" hits="2" branch="false" />
+            <line number="225" hits="2" branch="false" />
+            <line number="226" hits="3" branch="false" />
+            <line number="227" hits="8" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf" filename="src/Trulic.Verification/SmtEncodingPolicy.trulic" line-rate="1" branch-rate="1" complexity="15">
+          <methods />
+          <lines>
+            <line number="403" hits="15" branch="true" condition-coverage="100% (15/15)" />
+            <line number="404" hits="1" branch="false" />
+            <line number="405" hits="1" branch="false" />
+            <line number="406" hits="1" branch="false" />
+            <line number="407" hits="1" branch="false" />
+            <line number="408" hits="1" branch="false" />
+            <line number="409" hits="1" branch="false" />
+            <line number="410" hits="1" branch="false" />
+            <line number="411" hits="1" branch="false" />
+            <line number="412" hits="1" branch="false" />
+            <line number="413" hits="1" branch="false" />
+            <line number="414" hits="1" branch="false" />
+            <line number="415" hits="1" branch="false" />
+            <line number="416" hits="1" branch="false" />
+            <line number="417" hits="1" branch="false" />
+            <line number="418" hits="1" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.Verification.SmtEncodingPolicy.SortFamily" filename="src/Trulic.Verification/SmtEncodingPolicy.trulic" line-rate="1" branch-rate="1" complexity="9">
+          <methods />
+          <lines>
+            <line number="80" hits="28" branch="true" condition-coverage="100% (9/9)" />
+            <line number="81" hits="2" branch="false" />
+            <line number="82" hits="2" branch="false" />
+            <line number="83" hits="2" branch="false" />
+            <line number="84" hits="3" branch="false" />
+            <line number="85" hits="1" branch="false" />
+            <line number="86" hits="1" branch="false" />
+            <line number="87" hits="1" branch="false" />
+            <line number="88" hits="1" branch="false" />
+            <line number="89" hits="15" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.Verification.SmtEncodingPolicy.UndeclaredEquality" filename="src/Trulic.Verification/SmtEncodingPolicy.trulic" line-rate="1" branch-rate="1" complexity="11">
+          <methods />
+          <lines>
+            <line number="188" hits="23" branch="true" condition-coverage="100% (11/11)" />
+            <line number="189" hits="2" branch="false" />
+            <line number="190" hits="1" branch="false" />
+            <line number="191" hits="1" branch="false" />
+            <line number="192" hits="1" branch="false" />
+            <line number="193" hits="1" branch="false" />
+            <line number="194" hits="1" branch="false" />
+            <line number="195" hits="1" branch="false" />
+            <line number="196" hits="1" branch="false" />
+            <line number="197" hits="1" branch="false" />
+            <line number="198" hits="1" branch="false" />
+            <line number="199" hits="12" branch="false" />
+          </lines>
+        </class>
+      </classes>
+    </package>
+    <package name="Trulic.Verification.VerificationPolicy" line-rate="1" branch-rate="1" complexity="76">
+      <classes>
+        <class name="Trulic.Verification.VerificationPolicy.CountsAsFailure" filename="src/Trulic.Verification.Execution/VerificationPolicy.trulic" line-rate="1" branch-rate="1" complexity="3">
+          <methods />
+          <lines>
+            <line number="180" hits="4" branch="true" condition-coverage="100% (3/3)" />
+            <line number="181" hits="1" branch="false" />
+            <line number="182" hits="1" branch="false" />
+            <line number="183" hits="2" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.Verification.VerificationPolicy.CountsAsSkipped" filename="src/Trulic.Verification.Execution/VerificationPolicy.trulic" line-rate="1" branch-rate="1" complexity="2">
+          <methods />
+          <lines>
+            <line number="197" hits="4" branch="true" condition-coverage="100% (2/2)" />
+            <line number="198" hits="1" branch="false" />
+            <line number="199" hits="3" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.Verification.VerificationPolicy.DefectLabel" filename="src/Trulic.Verification.Execution/VerificationPolicy.trulic" line-rate="1" branch-rate="1" complexity="3">
+          <methods />
+          <lines>
+            <line number="101" hits="3" branch="true" condition-coverage="100% (3/3)" />
+            <line number="102" hits="1" branch="false" />
+            <line number="103" hits="1" branch="false" />
+            <line number="104" hits="1" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.Verification.VerificationPolicy.DiagnosticFor" filename="src/Trulic.Verification.Execution/VerificationPolicy.trulic" line-rate="1" branch-rate="1" complexity="13">
+          <methods />
+          <lines>
+            <line number="399" hits="14" branch="true" condition-coverage="100% (13/13)" />
+            <line number="400" hits="1" branch="false" />
+            <line number="404" hits="1" branch="false" />
+            <line number="408" hits="1" branch="false" />
+            <line number="412" hits="1" branch="false" />
+            <line number="413" hits="1" branch="false" />
+            <line number="414" hits="1" branch="false" />
+            <line number="418" hits="1" branch="false" />
+            <line number="422" hits="1" branch="false" />
+            <line number="426" hits="1" branch="false" />
+            <line number="430" hits="1" branch="false" />
+            <line number="434" hits="1" branch="false" />
+            <line number="438" hits="1" branch="false" />
+            <line number="442" hits="2" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.Verification.VerificationPolicy.DocBadge" filename="src/Trulic.Verification.Execution/VerificationPolicy.trulic" line-rate="1" branch-rate="1" complexity="4">
+          <methods />
+          <lines>
+            <line number="212" hits="10" branch="true" condition-coverage="100% (4/4)" />
+            <line number="213" hits="1" branch="false" />
+            <line number="214" hits="3" branch="false" />
+            <line number="215" hits="3" branch="false" />
+            <line number="216" hits="3" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.Verification.VerificationPolicy.FailingCount" filename="src/Trulic.Verification.Execution/VerificationPolicy.trulic" line-rate="1" branch-rate="1" complexity="5">
+          <methods />
+          <lines>
+            <line number="540" hits="16" branch="true" condition-coverage="100% (2/2)" />
+            <line number="541" hits="16" branch="true" condition-coverage="100% (2/2)" />
+            <line number="542" hits="16" branch="true" condition-coverage="100% (2/2)" />
+            <line number="543" hits="16" branch="true" condition-coverage="100% (2/2)" />
+            <line number="544" hits="16" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.Verification.VerificationPolicy.ForallDocBadge" filename="src/Trulic.Verification.Execution/VerificationPolicy.trulic" line-rate="1" branch-rate="1" complexity="3">
+          <methods />
+          <lines>
+            <line number="235" hits="8" branch="true" condition-coverage="100% (3/3)" />
+            <line number="236" hits="1" branch="false" />
+            <line number="237" hits="1" branch="false" />
+            <line number="238" hits="6" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.Verification.VerificationPolicy.IsCacheable" filename="src/Trulic.Verification.Execution/VerificationPolicy.trulic" line-rate="1" branch-rate="1" complexity="2">
+          <methods />
+          <lines>
+            <line number="326" hits="4" branch="true" condition-coverage="100% (2/2)" />
+            <line number="327" hits="1" branch="false" />
+            <line number="328" hits="3" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.Verification.VerificationPolicy.JUnitOutcome" filename="src/Trulic.Verification.Execution/VerificationPolicy.trulic" line-rate="1" branch-rate="1" complexity="4">
+          <methods />
+          <lines>
+            <line number="140" hits="4" branch="true" condition-coverage="100% (4/4)" />
+            <line number="141" hits="1" branch="false" />
+            <line number="142" hits="1" branch="false" />
+            <line number="143" hits="1" branch="false" />
+            <line number="144" hits="1" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.Verification.VerificationPolicy.ProofOutcomeState" filename="src/Trulic.Verification.Execution/VerificationPolicy.trulic" line-rate="1" branch-rate="1" complexity="5">
+          <methods />
+          <lines>
+            <line number="284" hits="5" branch="true" condition-coverage="100% (5/5)" />
+            <line number="285" hits="1" branch="false" />
+            <line number="286" hits="1" branch="false" />
+            <line number="287" hits="1" branch="false" />
+            <line number="288" hits="1" branch="false" />
+            <line number="289" hits="1" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.Verification.VerificationPolicy.RefusalOutcome" filename="src/Trulic.Verification.Execution/VerificationPolicy.trulic" line-rate="1" branch-rate="1" complexity="2">
+          <methods />
+          <lines>
+            <line number="84" hits="3" branch="true" condition-coverage="100% (2/2)" />
+            <line number="85" hits="1" branch="false" />
+            <line number="86" hits="2" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.Verification.VerificationPolicy.RejectionState" filename="src/Trulic.Verification.Execution/VerificationPolicy.trulic" line-rate="1" branch-rate="1" complexity="5">
+          <methods />
+          <lines>
+            <line number="506" hits="5" branch="true" condition-coverage="100% (5/5)" />
+            <line number="507" hits="1" branch="false" />
+            <line number="508" hits="1" branch="false" />
+            <line number="509" hits="1" branch="false" />
+            <line number="510" hits="1" branch="false" />
+            <line number="511" hits="1" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.Verification.VerificationPolicy.RejectionVerdict" filename="src/Trulic.Verification.Execution/VerificationPolicy.trulic" line-rate="1" branch-rate="1" complexity="5">
+          <methods />
+          <lines>
+            <line number="487" hits="6" branch="true" condition-coverage="100% (5/5)" />
+            <line number="488" hits="2" branch="false" />
+            <line number="489" hits="1" branch="false" />
+            <line number="490" hits="1" branch="false" />
+            <line number="491" hits="1" branch="false" />
+            <line number="492" hits="1" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.Verification.VerificationPolicy.SampledForallState" filename="src/Trulic.Verification.Execution/VerificationPolicy.trulic" line-rate="1" branch-rate="1" complexity="4">
+          <methods />
+          <lines>
+            <line number="306" hits="4" branch="true" condition-coverage="100% (4/4)" />
+            <line number="307" hits="1" branch="false" />
+            <line number="308" hits="1" branch="false" />
+            <line number="309" hits="1" branch="false" />
+            <line number="310" hits="1" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.Verification.VerificationPolicy.SeverityRank" filename="src/Trulic.Verification.Execution/VerificationPolicy.trulic" line-rate="1" branch-rate="1" complexity="4">
+          <methods />
+          <lines>
+            <line number="252" hits="8" branch="true" condition-coverage="100% (4/4)" />
+            <line number="253" hits="2" branch="false" />
+            <line number="254" hits="2" branch="false" />
+            <line number="255" hits="3" branch="false" />
+            <line number="256" hits="4" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.Verification.VerificationPolicy.TestNodeOutcome" filename="src/Trulic.Verification.Execution/VerificationPolicy.trulic" line-rate="1" branch-rate="1" complexity="4">
+          <methods />
+          <lines>
+            <line number="162" hits="4" branch="true" condition-coverage="100% (4/4)" />
+            <line number="163" hits="1" branch="false" />
+            <line number="164" hits="1" branch="false" />
+            <line number="165" hits="1" branch="false" />
+            <line number="166" hits="1" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.Verification.VerificationPolicy.TrxOutcome" filename="src/Trulic.Verification.Execution/VerificationPolicy.trulic" line-rate="1" branch-rate="1" complexity="4">
+          <methods />
+          <lines>
+            <line number="121" hits="4" branch="true" condition-coverage="100% (4/4)" />
+            <line number="122" hits="1" branch="false" />
+            <line number="123" hits="1" branch="false" />
+            <line number="124" hits="1" branch="false" />
+            <line number="125" hits="1" branch="false" />
+          </lines>
+        </class>
+        <class name="Trulic.Verification.VerificationPolicy.VerifyExitCode" filename="src/Trulic.Verification.Execution/VerificationPolicy.trulic" line-rate="1" branch-rate="1" complexity="2">
+          <methods />
+          <lines>
+            <line number="570" hits="8" branch="true" condition-coverage="100% (2/2)" />
+          </lines>
+        </class>
+        <class name="Trulic.Verification.VerificationPolicy.WorstOf" filename="src/Trulic.Verification.Execution/VerificationPolicy.trulic" line-rate="1" branch-rate="1" complexity="2">
+          <methods />
+          <lines>
+            <line number="269" hits="4" branch="true" condition-coverage="100% (2/2)" />
+          </lines>
+        </class>
+      </classes>
+    </package>
+  </packages>
+</coverage>

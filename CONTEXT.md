@@ -149,7 +149,7 @@ Every live outcome of a reported owner owes a verified row, a proven claim or a 
 _Avoid_: trace distinctness, distinct traces (the retired count).
 
 **Cyclomatic complexity** (CC):
-Strict McCabe over the Trulic source of a function: 1, plus one per `if`, `else if`, `when` guard and `&&` / `||`, plus `arms − 1` per `match` and `rows − 1` per `table` ([§6.6.2](docs/language-reference.md#662-cyclomatic-complexity-cc)). It measures paths and sets no number of rows.
+A source measure of paths that sets no number of rows, with an optional project ceiling. [§6.6.2](docs/language-reference.md#662-cyclomatic-complexity-cc) defines the function measure; [outcome owners](docs/language-reference.md#outcome-owners-and-entry-domains) defines the other owners.
 _Avoid_: TCC (the retired name).
 
 **Forall claim**:
@@ -206,7 +206,7 @@ The verify rows entitled to judge a variant — those whose expression closure e
 _Avoid_: test suite, killing tests.
 
 **Equivalent variant**:
-A variant proved — over the declared input domain, including defect-freedom side-conditions — to compute the same function as the original, and excluded from distinguishing-power measurement with a certificate. A refused equivalence check leaves the variant **indistinguishable** and records its diagnostic code and cause.
+A variant judged equivalent by proof or deterministic sampling, excluded from distinguishing-power measurement. The evidence kind remains explicit. [ADR-0019](docs/adr/0019-mutation-analysis-native-model.md) defines shared-fault comparison, sampled evidence and refusal. A final refusal stays **indistinguishable** with its diagnostic code and cause.
 _Avoid_: equivalent mutant.
 
 **Logic Hash**:
@@ -222,7 +222,7 @@ A clause linking a supported verification block, function, or transition to exte
 _Avoid_: traces, references, satisfies.
 
 **Affected-verify targeting**:
-The discipline of re-running only those verifies whose target declaration's transitive Logic Hash changed in the current edit (#276) — the target being the function, alias, shape, entity, or union the verify groups under. Underpins the LSP live-feedback latency budget — most edits leave most of the workspace's Logic Hashes untouched, so unaffected entries hit the proof-discharge cache. Distinct from the trace fingerprint (#42), which serves the coverage-distinctness analyzer (TRULIC3005), not the targeting decision. See [ADR-0004](docs/adr/0004-live-verification-lsp-integration.md).
+The discipline of re-running only those verifies whose target declaration's transitive Logic Hash changed in the current edit (#276) — the target being the function, alias, shape, entity, or union the verify groups under. Underpins the LSP live-feedback latency budget — most edits leave most of the workspace's Logic Hashes untouched, so unaffected entries hit the proof-discharge cache. Distinct from the recorded call/outcome evidence that source coverage reads for the [outcome obligation](docs/language-reference.md#outcome-owners-and-entry-domains). See [ADR-0004](docs/adr/0004-live-verification-lsp-integration.md).
 _Avoid_: incremental verification, dirty-set tracking.
 
 ### Events, read models, and governance
@@ -298,16 +298,17 @@ The executed rows of each mutation variant, stored in `.trulic/mutation-cache/` 
 _Avoid_: mutation cache (ambiguous with `mutation-baseline.json`).
 
 **Mutation baseline**:
-The root `mutation-baseline.json` (#922). For each declaration it stores the Logic Hash, the rows hash and the accepted survivors, and the file names the edit catalog that measured it; a build mutates only the declarations whose two hashes differ from the stored ones or that it does not name, and every declaration while the file names another catalog, until `--update-baseline` records the new one (#755). `trulic compile --update-baseline` writes it. See [ADR-0019](docs/adr/0019-mutation-analysis-native-model.md).
+The root `mutation-baseline.json` (#922). For each declaration it stores the Logic Hash, the rows hash, exact verdict counts and typed per-variant evidence, and the file names the edit catalog that measured it; a build mutates only the declarations whose two hashes differ from the stored ones or that it does not name, and every declaration while the file names another catalog, until `--update-baseline` records the new one (#755). `trulic compile --update-baseline` writes it. See [ADR-0019](docs/adr/0019-mutation-analysis-native-model.md).
+Executable owner identities remain separate from declaration hash keys and recorded claim hosts; see [the generated evidence rule](docs/coverage.md#generated-evidence-blocks).
 _Avoid_: mutation cache, ratchet file.
 
 **Rows hash**:
-A hash over every `verify` block, with or without `forall`, and every example block that can judge a declaration's variants — its own, and those of every declaration whose logic reaches it — folded with the Logic Hash of the names those blocks reference. The mutation baseline stores it beside the Logic Hash, so a new row re-measures the declarations it judges even though their logic is unchanged.
+A source-bound hash over every `verify` block, with or without `forall`, and every example block that can judge a declaration's variants — its own, and those of every declaration whose logic reaches it — folded with the Logic Hash of the names those blocks reference. The mutation baseline stores it beside the Logic Hash, so a new row re-measures the declarations it judges even though their logic is unchanged.
 _Avoid_: spec hash, test hash.
 
-**Accepted survivor**:
-An indistinguishable variant the mutation baseline lets stand, named by its operator, its edit and its occurrence in the declaration, with the author's reason. Only a survivor whose equivalence check **refused** may be accepted; a **disproved** one never may, because Z3 named the input and the row that kills it. An acceptance holds while both stored hashes match. One whose survivor is gone (a row now kills it, or Z3 now proves it equivalent) is a **stale acceptance**, which fails the build.
-_Avoid_: ignored mutant, suppressed survivor.
+**Mutation equivalence evidence**:
+A comparison of a variant with the original over the declared input domain. Z3 compares their modeled fault domains and successful observations. Deterministic sampling compares shared inputs and retains counts, loss, seed, boundary inputs and input digest. Sampling carries TRULIC3006; a refusal remains a real survivor. See [ADR-0019](docs/adr/0019-mutation-analysis-native-model.md).
+_Avoid_: human acceptance, forgiven survivor.
 
 **Mutation results**:
 The last measured mutation result of each declaration, which every build that runs the mutation step writes to `.trulic/mutation-results.json` under the root (gitignored) for the language server: the hover's mutation counts and the quick fix that inserts the row Z3 found. An entry counts only while the editor's hashes of its declaration match the measured ones.
@@ -317,7 +318,7 @@ _Avoid_: mutation cache (that is the variant outcome cache).
 The documentation of the whole system, which every `trulic compile` writes into `docs/generated` under the root in the formats `docs.formats` names (Markdown by default; JSON and the single HTML page, `index.html`, on request). The JSON shape is pinned to `docs/spec/doc-artifact.schema.json` for stable downstream consumption.
 
 **Trust report**:
-What a module's claims rest on, which every docs render lists per module and the HTML page lists for the whole system (#1047). Five kinds: an **extern reached** with its extern justification, a `forall` claim **refused**, a claim only **sampled**, a verify block that observes a **contextual default** capability, and an **accepted survivor**. A module with none says "No trust entries".
+What a module's claims rest on, which every docs render lists per module and the HTML page lists for the whole system (#1047). Five kinds: an **extern reached** with its extern justification, a `forall` claim **refused**, a claim only **sampled**, a verify block that observes a **contextual default** capability, and a **sampled mutation equivalence**. The report also gives exact coverage and mutation totals, without percentages. A module with none says "No trust entries".
 _Avoid_: risk list, assumptions (a proof's assumptions, `TRULIC3018`, are a different thing).
 
 **System**:

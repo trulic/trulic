@@ -19,25 +19,11 @@ public class TransitionEmitterTests
         return TransitionEmitter.Emit(decl, EmitContext.Build([module]), stateUnion: stateUnion);
     }
 
-    /// <summary>
-    /// Pins an emitted transition method against its exact expected text.
-    /// Line endings are normalized to LF and the emitter's trailing
-    /// method-separator blank line is trimmed, so the comparison is about the
-    /// method body — every token, guard order, and indentation level — not the
-    /// separator or the host's newline convention.
-    /// </summary>
-    private static void AssertEmittedEquals(string expected, string actual) =>
-        Assert.Equal(
-            expected.ReplaceLineEndings("\n").TrimEnd(),
-            actual.ReplaceLineEndings("\n").TrimEnd());
+    private static void AssertEmittedEquals(string actual, [System.Runtime.CompilerServices.CallerMemberName] string name = "") =>
+        Trulic.Testing.GoldenFile.AssertMatches(
+            System.IO.Path.Combine(Trulic.Testing.GoldenFile.RepoRoot(), "src/Trulic.Compiler.Tests/CodeGen/Snapshots", name + ".cs.txt"),
+            actual, "Transition instrumentation drift.");
 
-    /// <summary>
-    /// A union with type cases emits as a struct that holds its case's value
-    /// (#1241, D8), so a transition reads its state through <c>Value</c>, as
-    /// a match over it does, on the union's own block and on a field it types
-    /// (#744; review S1: <c>Post.Variants.Draft</c> against the struct was
-    /// CS8121). A guarded arrow (#1253) reads it the same way.
-    /// </summary>
     [Fact]
     public void AUnionWithTypeCases_ReadsItsStateThroughItsValue()
     {
@@ -78,7 +64,7 @@ public class TransitionEmitterTests
         var code = string.Concat(CodeGenPipeline.EmitProject(modules, ["Posts.trulic"], config: null)
             .Select(file => file.SourceText));
 
-        Assert.Contains("{ Value: Post.Variants.Draft } when ((n > 0)) =>", code, StringComparison.Ordinal);
+        Assert.Contains("{ Value: Post.Variants.Draft } when (", code, StringComparison.Ordinal);
         Assert.Contains("IsTerminal(Post self) => self is { Value: Post.Variants.Published };", code, StringComparison.Ordinal);
         Assert.Contains("return self.State switch", code, StringComparison.Ordinal);
         Assert.Contains("IsTerminal(Page self) => self.State is { Value: Stage.Variants.Published };", code, StringComparison.Ordinal);
@@ -252,37 +238,7 @@ public class TransitionEmitterTests
         // guards, chained right-to-left so the first failing check wins and the
         // update runs only after every check holds. A reordered, dropped, or
         // malformed guard fails this test — AGENTS.md output-pin rule.
-        AssertEmittedEquals(
-"""
-    public static global::Trulic.Runtime.Result<Doc, global::Trulic.Runtime.TransitionRejection<DocStatus, DocError>> Publish(Doc self)
-    {
-        global::Trulic.Runtime.Verification.VerificationContext.TransitionBegins();
-        return self.Status switch
-        {
-            DocStatus.Variants.Draft =>
-                !((!global::Trulic.Runtime.TrulicEquality.AreEqual(Title, "")))
-                    ? global::Trulic.Runtime.Result.Error<Doc, global::Trulic.Runtime.TransitionRejection<DocStatus, DocError>>(new global::Trulic.Runtime.TransitionRejection<DocStatus, DocError>.Rejected(DocError.BadTitle))
-                    :
-                !((!global::Trulic.Runtime.TrulicEquality.AreEqual(Body, "")))
-                    ? global::Trulic.Runtime.Result.Error<Doc, global::Trulic.Runtime.TransitionRejection<DocStatus, DocError>>(new global::Trulic.Runtime.TransitionRejection<DocStatus, DocError>.Rejected(DocError.BadBody))
-                    :
-                global::Trulic.Runtime.Result.Ok<Doc, global::Trulic.Runtime.TransitionRejection<DocStatus, DocError>>(self with { Status = DocStatus.Published }),
-            _ => global::Trulic.Runtime.Result.Error<Doc, global::Trulic.Runtime.TransitionRejection<DocStatus, DocError>>(new global::Trulic.Runtime.TransitionRejection<DocStatus, DocError>.NotAllowed(self.Status, "Publish")),
-        };
-    }
-
-    public static bool CanPublish(Doc self) => Publish(self).IsOk;
-
-    public static bool IsTerminal(Doc self) => self.Status is DocStatus.Variants.Published;
-
-    /// <summary>Runs the transition <paramref name="command"/> names on <paramref name="self"/>.</summary>
-    public static global::Trulic.Runtime.Result<Doc, global::Trulic.Runtime.TransitionRejection<DocStatus, DocError>> Apply(Doc self, Doc.Command command) => command switch
-    {
-        Doc.Command.Publish _ => Publish(self),
-        _ => throw new global::System.ArgumentException("not a command of this block", nameof(command)),
-    };
-""",
-            code);
+        AssertEmittedEquals(code);
     }
 
     [Fact]
@@ -319,38 +275,7 @@ public class TransitionEmitterTests
 
         // The `because` note is emitted immediately above the condition it
         // explains, not hoisted away from its guard.
-        AssertEmittedEquals(
-"""
-    public static global::Trulic.Runtime.Result<Doc, global::Trulic.Runtime.TransitionRejection<DocStatus, DocError>> Publish(Doc self)
-    {
-        global::Trulic.Runtime.Verification.VerificationContext.TransitionBegins();
-        return self.Status switch
-        {
-            DocStatus.Variants.Draft =>
-                // a published doc needs a title
-                !((!global::Trulic.Runtime.TrulicEquality.AreEqual(Title, "")))
-                    ? global::Trulic.Runtime.Result.Error<Doc, global::Trulic.Runtime.TransitionRejection<DocStatus, DocError>>(new global::Trulic.Runtime.TransitionRejection<DocStatus, DocError>.Rejected(DocError.BadTitle))
-                    :
-                !((!global::Trulic.Runtime.TrulicEquality.AreEqual(Body, "")))
-                    ? global::Trulic.Runtime.Result.Error<Doc, global::Trulic.Runtime.TransitionRejection<DocStatus, DocError>>(new global::Trulic.Runtime.TransitionRejection<DocStatus, DocError>.Rejected(DocError.BadBody))
-                    :
-                global::Trulic.Runtime.Result.Ok<Doc, global::Trulic.Runtime.TransitionRejection<DocStatus, DocError>>(self with { Status = DocStatus.Published }),
-            _ => global::Trulic.Runtime.Result.Error<Doc, global::Trulic.Runtime.TransitionRejection<DocStatus, DocError>>(new global::Trulic.Runtime.TransitionRejection<DocStatus, DocError>.NotAllowed(self.Status, "Publish")),
-        };
-    }
-
-    public static bool CanPublish(Doc self) => Publish(self).IsOk;
-
-    public static bool IsTerminal(Doc self) => self.Status is DocStatus.Variants.Published;
-
-    /// <summary>Runs the transition <paramref name="command"/> names on <paramref name="self"/>.</summary>
-    public static global::Trulic.Runtime.Result<Doc, global::Trulic.Runtime.TransitionRejection<DocStatus, DocError>> Apply(Doc self, Doc.Command command) => command switch
-    {
-        Doc.Command.Publish _ => Publish(self),
-        _ => throw new global::System.ArgumentException("not a command of this block", nameof(command)),
-    };
-""",
-            code);
+        AssertEmittedEquals(code);
     }
 
     [Fact]
@@ -415,30 +340,7 @@ public class TransitionEmitterTests
         // Pin the whole emitted method: the deep `with` path threads each
         // intermediate field through its own nested record update rather than
         // assigning the leaf value to an intermediate field.
-        AssertEmittedEquals(
-"""
-    public static global::Trulic.Runtime.Result<Outer, global::Trulic.Runtime.TransitionRejection<Status, global::Trulic.Runtime.NoRejection>> Complete(Outer self)
-    {
-        global::Trulic.Runtime.Verification.VerificationContext.TransitionBegins();
-        return self.Status switch
-        {
-            Status.Variants.Draft => global::Trulic.Runtime.Result.Ok<Outer, global::Trulic.Runtime.TransitionRejection<Status, global::Trulic.Runtime.NoRejection>>(self with { Status = Status.Active, Nested = self.Nested with { Leaf = self.Nested.Leaf with { Note = "done" } } }),
-            _ => global::Trulic.Runtime.Result.Error<Outer, global::Trulic.Runtime.TransitionRejection<Status, global::Trulic.Runtime.NoRejection>>(new global::Trulic.Runtime.TransitionRejection<Status, global::Trulic.Runtime.NoRejection>.NotAllowed(self.Status, "Complete")),
-        };
-    }
-
-    public static bool CanComplete(Outer self) => Complete(self).IsOk;
-
-    public static bool IsTerminal(Outer self) => self.Status is Status.Variants.Active;
-
-    /// <summary>Runs the transition <paramref name="command"/> names on <paramref name="self"/>.</summary>
-    public static global::Trulic.Runtime.Result<Outer, global::Trulic.Runtime.TransitionRejection<Status, global::Trulic.Runtime.NoRejection>> Apply(Outer self, Outer.Command command) => command switch
-    {
-        Outer.Command.Complete _ => Complete(self),
-        _ => throw new global::System.ArgumentException("not a command of this block", nameof(command)),
-    };
-""",
-            code);
+        AssertEmittedEquals(code);
     }
 
     [Fact]

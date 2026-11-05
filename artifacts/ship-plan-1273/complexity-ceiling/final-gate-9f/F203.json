@@ -1,0 +1,19 @@
+{
+  "Id": "F203",
+  "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+  "Executable": "dotnet-coverage",
+  "Arguments": [
+    "collect",
+    "-f",
+    "cobertura",
+    "-o",
+    "coverage/lsp.xml",
+    "dotnet test src/Trulic.Lsp.Tests/Trulic.Lsp.Tests.csproj --no-build -c Release --settings artifacts/ship-plan-1273/complexity-ceiling/final-gate-9f/native.runsettings --results-directory artifacts/ship-plan-1273/complexity-ceiling/final-gate-9f --logger \"trx;LogFileName=F203.trx\""
+  ],
+  "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c",
+  "StartUtc": "2026-11-05T02:45:10.6405636Z",
+  "EndUtc": "2026-11-05T02:45:51.0282756Z",
+  "ProcessExit": 0,
+  "Log": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\artifacts\\ship-plan-1273\\complexity-ceiling\\final-gate-9f\\F203.log",
+  "Completed": true
+}

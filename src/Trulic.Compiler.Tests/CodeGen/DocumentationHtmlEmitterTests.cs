@@ -76,7 +76,7 @@ public class DocumentationHtmlEmitterTests
 
     private static readonly IReadOnlyList<ModuleTrustEntry> BuildEntries =
     [
-        new("Test.Domain", new TrustEntry(TrustKind.AcceptedSurvivor, "Check", "Relational < → <= #1", "the boundary is not observable")),
+        new("Test.Domain", new TrustEntry(TrustKind.SampledEquivalence, "Check", "Relational < → <= #1", "the boundary is not observable")),
     ];
 
     private static string Emit(string script = "/* mermaid */")
@@ -111,7 +111,7 @@ public class DocumentationHtmlEmitterTests
                 "<div class=\"decl\" id=\"d-Test.Domain.SizeError\" data-name=\"sizeerror\">",
                 "<div class=\"decl\" id=\"d-Test.Domain.Account\" data-name=\"account\" data-tags=\"secret\">",
                 "<div class=\"decl\" id=\"d-Test.Domain.Signed\" data-name=\"signed\" data-reqs=\"req-1\" data-trust=\"externreached\">",
-                "<div class=\"decl\" id=\"d-Test.Domain.Check\" data-name=\"check\" data-trust=\"acceptedsurvivor\" data-missing=\"obligations toosmall\">",
+                "<div class=\"decl\" id=\"d-Test.Domain.Check\" data-name=\"check\" data-trust=\"sampledequivalence\" data-missing=\"obligations toosmall\">",
             ],
             html.Split('\n').Where(l => l.StartsWith("<div class=\"decl\"", StringComparison.Ordinal)));
     }
@@ -125,20 +125,20 @@ public class DocumentationHtmlEmitterTests
             """
             <section id="trust-report" class="page">
             <h1>Trust report</h1>
-            <p>What the system's claims rest on, module by module: the externs reached, the claims refused or only sampled, the rows that observe a canonical capability default, and the accepted mutation survivors.</p>
+            <p>What the system's claims rest on, module by module: the externs reached, the claims refused or only sampled, the rows that observe a canonical capability default, and the sampled mutation equivalences.</p>
             <table>
             <thead>
             <tr><th>Module</th><th>Kind</th><th>Declaration</th><th>Rests on</th><th>Reason</th></tr>
             </thead>
             <tbody>
             <tr><td>Test.Domain</td><td>extern reached</td><td><a href="#d-Test.Domain.Signed"><code>Signed</code></a></td><td><code>Test.Host.Stamp</code></td><td>the host &lt;appends&gt; a suffix</td></tr>
-            <tr><td>Test.Domain</td><td>accepted survivor</td><td><a href="#d-Test.Domain.Check"><code>Check</code></a></td><td><code>Relational &lt; → &lt;= #1</code></td><td>the boundary is not observable</td></tr>
+            <tr><td>Test.Domain</td><td>sampled equivalence</td><td><a href="#d-Test.Domain.Check"><code>Check</code></a></td><td><code>Relational &lt; → &lt;= #1</code></td><td>the boundary is not observable</td></tr>
             </tbody>
             </table>
             </section>
-            <section id="accepted-debt" class="page">
-            <h1>Accepted mutation debt</h1>
-            <p>The mutation survivors <code>mutation-baseline.json</code> accepts, each with the reason it may stand. A change to the declaration or to the rows that judge it voids the acceptance.</p>
+            <section id="sampled-equivalences" class="page">
+            <h1>Sampled mutation equivalences</h1>
+            <p>Deterministic comparisons retained in <code>mutation-baseline.json</code>. Sampling is evidence, not proof.</p>
             <table>
             <thead>
             <tr><th>Module</th><th>Declaration</th><th>Edit</th><th>Reason</th></tr>
@@ -187,7 +187,7 @@ public class DocumentationHtmlEmitterTests
 
         Assert.Contains(
             "<section id=\"trust-report\" class=\"page\">\n<h1>Trust report</h1>\n"
-                + "<p>What the system's claims rest on, module by module: the externs reached, the claims refused or only sampled, the rows that observe a canonical capability default, and the accepted mutation survivors.</p>\n"
+                + "<p>What the system's claims rest on, module by module: the externs reached, the claims refused or only sampled, the rows that observe a canonical capability default, and the sampled mutation equivalences.</p>\n"
                 + "<p>No trust entries.</p>\n</section>\n",
             html,
             StringComparison.Ordinal);

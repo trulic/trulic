@@ -1,0 +1,321 @@
+{
+  "OwnParent": "f612ea68829be5f0fd5722fb2ddf6796176e5856",
+  "Incoming": "2f30684a103ed812045c95bc9244ac9f43f79f6f",
+  "Source": "Pinned uncommitted merge, not relabelled clean-head execution",
+  "Configuration": "Release",
+  "Threads": 4,
+  "Grids": "sampled",
+  "Usage": "unavailable",
+  "Runs": [
+    {
+      "ID": "bootstrap",
+      "Exit": 0,
+      "Counters": {
+        "total": 15,
+        "executed": 15,
+        "passed": 15,
+        "failed": 0,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "PerResultOutcomes": {
+        "Passed": 15
+      },
+      "CountersMatch": true,
+      "Failures": [],
+      "IndependentPopulation": null,
+      "ReportSHA256": "b600532e51f9d693f60517c65ae3c117397baf56330cba4afd57e97e5b9f4b6a"
+    },
+    {
+      "ID": "staged-affected",
+      "Exit": 0,
+      "Counters": {
+        "total": 35,
+        "executed": 35,
+        "passed": 35,
+        "failed": 0,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "PerResultOutcomes": {
+        "Passed": 35
+      },
+      "CountersMatch": true,
+      "Failures": [],
+      "IndependentPopulation": null,
+      "ReportSHA256": "51918d85a304d0214ba45a705c59f589183ea441908c94159cd496ac000a3920"
+    },
+    {
+      "ID": "Trulic.Analyzers.Tests",
+      "Exit": 0,
+      "Counters": {
+        "total": 69,
+        "executed": 69,
+        "passed": 69,
+        "failed": 0,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "PerResultOutcomes": {
+        "Passed": 69
+      },
+      "CountersMatch": true,
+      "Failures": [],
+      "IndependentPopulation": {
+        "DiscoveredDisplays": 69,
+        "ExecutedCases": 69,
+        "ExactMethodPopulation": true,
+        "Methods": 33,
+        "ExactDisplayPopulation": true,
+        "Limits": "Deferred theories, surrogate escapes and long console displays can differ; actual case counts come from complete native results, never from discovery text alone."
+      },
+      "ReportSHA256": "67c46a127240733a617961d63c7a5667c5a63eb83389af682fb80662f351d5a2"
+    },
+    {
+      "ID": "Trulic.Cli.Tests",
+      "Exit": 0,
+      "Counters": {
+        "total": 294,
+        "executed": 294,
+        "passed": 294,
+        "failed": 0,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "PerResultOutcomes": {
+        "Passed": 294
+      },
+      "CountersMatch": true,
+      "Failures": [],
+      "IndependentPopulation": {
+        "DiscoveredDisplays": 294,
+        "ExecutedCases": 294,
+        "ExactMethodPopulation": true,
+        "Methods": 256,
+        "ExactDisplayPopulation": true,
+        "Limits": "Deferred theories, surrogate escapes and long console displays can differ; actual case counts come from complete native results, never from discovery text alone."
+      },
+      "ReportSHA256": "fd98964352cc1f2552946aca1ae58a397d83bdfc716d3dbba97bcf0c6aa233d5"
+    },
+    {
+      "ID": "Trulic.Compiler.Tests.E2E",
+      "Exit": 0,
+      "Counters": {
+        "total": 48203,
+        "executed": 48203,
+        "passed": 48203,
+        "failed": 0,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "PerResultOutcomes": {
+        "Passed": 48203
+      },
+      "CountersMatch": true,
+      "Failures": [],
+      "IndependentPopulation": {
+        "DiscoveredDisplays": 48197,
+        "ExecutedCases": 48203,
+        "ExactMethodPopulation": true,
+        "Methods": 2455,
+        "ExactDisplayPopulation": false,
+        "Limits": "Deferred theories, surrogate escapes and long console displays can differ; actual case counts come from complete native results, never from discovery text alone."
+      },
+      "ReportSHA256": "47da1d1aa4e199ecde26719cba2517313d5b25e61df3deef548b1ece770722ec"
+    },
+    {
+      "ID": "Trulic.Compiler.Tests",
+      "Exit": 0,
+      "Counters": {
+        "total": 12360,
+        "executed": 12360,
+        "passed": 12360,
+        "failed": 0,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "PerResultOutcomes": {
+        "Passed": 12360
+      },
+      "CountersMatch": true,
+      "Failures": [],
+      "IndependentPopulation": {
+        "DiscoveredDisplays": 12223,
+        "ExecutedCases": 12360,
+        "ExactMethodPopulation": true,
+        "Methods": 5286,
+        "ExactDisplayPopulation": false,
+        "Limits": "Deferred theories, surrogate escapes and long console displays can differ; actual case counts come from complete native results, never from discovery text alone."
+      },
+      "ReportSHA256": "2fd3d8d44970ef192428578a123b5a99f5b8374d151f82f5677ea6d0963491eb"
+    },
+    {
+      "ID": "Trulic.Lsp.Tests",
+      "Exit": 0,
+      "Counters": {
+        "total": 1239,
+        "executed": 1239,
+        "passed": 1239,
+        "failed": 0,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "PerResultOutcomes": {
+        "Passed": 1239
+      },
+      "CountersMatch": true,
+      "Failures": [],
+      "IndependentPopulation": {
+        "DiscoveredDisplays": 1239,
+        "ExecutedCases": 1239,
+        "ExactMethodPopulation": true,
+        "Methods": 787,
+        "ExactDisplayPopulation": true,
+        "Limits": "Deferred theories, surrogate escapes and long console displays can differ; actual case counts come from complete native results, never from discovery text alone."
+      },
+      "ReportSHA256": "cf92f0fa564cabd32fed0cde1909cf69ed7777ab924a3bd09c530ebcf4b6031d"
+    },
+    {
+      "ID": "Trulic.Testing.Tests",
+      "Exit": 0,
+      "Counters": {
+        "total": 184,
+        "executed": 184,
+        "passed": 184,
+        "failed": 0,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "PerResultOutcomes": {
+        "Passed": 184
+      },
+      "CountersMatch": true,
+      "Failures": [],
+      "IndependentPopulation": {
+        "DiscoveredDisplays": 184,
+        "ExecutedCases": 184,
+        "ExactMethodPopulation": true,
+        "Methods": 90,
+        "ExactDisplayPopulation": true,
+        "Limits": "Deferred theories, surrogate escapes and long console displays can differ; actual case counts come from complete native results, never from discovery text alone."
+      },
+      "ReportSHA256": "8cdb066f125b8ff8c10f3052e1e3efa5a9dcee409596b8cb72a0c74ef65707af"
+    },
+    {
+      "ID": "Trulic.Verification.Tests",
+      "Exit": 0,
+      "Counters": {
+        "total": 3578,
+        "executed": 3578,
+        "passed": 3578,
+        "failed": 0,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "PerResultOutcomes": {
+        "Passed": 3578
+      },
+      "CountersMatch": true,
+      "Failures": [],
+      "IndependentPopulation": {
+        "DiscoveredDisplays": 3531,
+        "ExecutedCases": 3578,
+        "ExactMethodPopulation": true,
+        "Methods": 2240,
+        "ExactDisplayPopulation": false,
+        "Limits": "Deferred theories, surrogate escapes and long console displays can differ; actual case counts come from complete native results, never from discovery text alone."
+      },
+      "ReportSHA256": "905f240cea555cb60adf8157491f2fcb1ef4e772efc357c2b63e4a4b39f4c578"
+    }
+  ]
+}

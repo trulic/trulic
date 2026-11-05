@@ -1,0 +1,12 @@
+{
+  "checkedAtUtc": "2026-11-05T03:47:58.699422+00:00",
+  "sourceHead": "0935d74dc0c60c36771a2db7548436970e74ef4e",
+  "archivesVerifiedInFourManifests": 108,
+  "TRXCounterPopulationAgreements": 28,
+  "originalSummaryArchiveVerified": true,
+  "sourceNativeHashesVerified": 9,
+  "sourcePatchBinding": "PASS",
+  "F3PatchBinding": "PASS",
+  "scope": "Decode all archives in both native manifests, frozen supporting manifest and correction log manifest; verify SHA256/bytes. Match complete TRX counter maps and per-result outcomes, plus executed/passed/failed totals. Match nine native source hashes and exact combined/F3 git binary patches. Verify archived original failure-detail summary.",
+  "provenance": "Frozen native reports remain 9f. Correction source binding is explicit. Full final combined-head gate remains incomplete."
+}

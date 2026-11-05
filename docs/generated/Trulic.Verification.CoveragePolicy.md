@@ -38,6 +38,10 @@ before a proof, a proof before a sample, a sample before an Unverified
 row, any of them before a dead path, and a dead path before nothing
 (Unestablished).
 
+**Evidence:** 10 outcomes · 10 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 6
+
+**Mutation:** 10 variants · 10 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
 **Verified behaviors:**
 
 - **Evidence precedence over every combination** _[verified]_
@@ -79,6 +83,10 @@ row, any of them before a dead path, and a dead path before nothing
 Whether a coverage report counts an outcome or a line with this
 evidence as covered: what ran, ran.
 
+**Evidence:** 3 outcomes · 3 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 3
+
+**Mutation:** no variants
+
 **Verified behaviors:**
 
 - **Report credit per evidence kind** _[verified]_
@@ -94,6 +102,10 @@ evidence as covered: what ran, ran.
 Whether evidence of this kind meets a coverage obligation. An Unverified
 row meets none: a crash is no evidence of the outcome's result.
 
+**Evidence:** 4 outcomes · 4 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 4
+
+**Mutation:** no variants
+
 **Verified behaviors:**
 
 - **Obligation credit per evidence kind** _[verified]_
@@ -104,7 +116,15 @@ row meets none: a crash is no evidence of the outcome's result.
   - `OutcomeEvidence.Dead` == false
   - `OutcomeEvidence.Unestablished` == false
 
+## Module evidence
+
+**Evidence:** 17 outcomes · 17 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 13
+
+**Mutation:** 10 variants · 10 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
 ## Trust
+
+**Totals:** 17 outcomes · 17 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 13; mutation: 10 variants · 10 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 

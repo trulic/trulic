@@ -40,6 +40,9 @@ public sealed record TrulicProjectConfig(
     /// </summary>
     public IReadOnlyList<SourceGlob> Exclude { get; init; } = [];
 
+    /// <summary>The optional source complexity ceiling.</summary>
+    public ComplexityConfig? Complexity { get; init; }
+
     /// <summary>The <c>docs</c> section (#922): what a build renders.</summary>
     public DocsConfig Docs { get; init; } = DocsConfig.Default;
 
@@ -145,3 +148,6 @@ public enum ConfigSeverityOverride
     Info,
     None,
 }
+
+/// <summary>The optional source complexity ceiling.</summary>
+public sealed record ComplexityConfig(int? Max = null);

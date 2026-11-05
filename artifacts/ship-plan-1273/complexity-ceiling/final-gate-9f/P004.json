@@ -1,0 +1,21 @@
+{
+  "Id": "P004",
+  "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+  "Executable": "dotnet",
+  "Arguments": [
+    "run",
+    "-c",
+    "Release",
+    "--property:UseSharedCompilation=false",
+    "eng/ci-performance/compare.cs",
+    "--",
+    "artifacts/ship-plan-1273/complexity-ceiling/final-gate-9f/compare-repro/a",
+    "artifacts/ship-plan-1273/complexity-ceiling/final-gate-9f/compare-repro/b"
+  ],
+  "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c",
+  "StartUtc": "2026-11-05T02:40:25.8343801Z",
+  "EndUtc": "2026-11-05T02:40:26.3715164Z",
+  "ProcessExit": 0,
+  "Log": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\artifacts\\ship-plan-1273\\complexity-ceiling\\final-gate-9f\\P004.log",
+  "Completed": true
+}

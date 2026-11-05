@@ -1,0 +1,10 @@
+{
+  "immutableSource": "14138301a15cc6d421a42b5d644acf87d8724f7b",
+  "followthrough": "c075d3aced156b6d41fb31e1991b9df841d37450",
+  "path": "artifacts/ship-plan-1273/extern-descriptors/preflight-native-counts.json",
+  "beforeSha256": "6b1c698330446cb2d700f6a55dcae3a78431993a29549ec3bc774c1780673c43",
+  "afterSha256": "bb66a704c594a285b85d99e11363b2a566a19ea6bb52684d51d6c5c5424d09bf",
+  "change": "Exactly the preflight count key renamed to ExecutedCount, value0 retained",
+  "lowerGate": "PASS per parent event; source unchanged; CC checkpoint review still pending",
+  "noAdditionalBranchMerge": true
+}

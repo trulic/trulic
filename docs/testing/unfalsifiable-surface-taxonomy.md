@@ -28,6 +28,13 @@ Matching hashes of tracked files does not pin files discovered on disk.
 `MutationBlindSpotMapTests` reads the actual repository system and exposes live
 diagnostic systems hidden from Git. `TrulicSources.Scan` defines source ownership.
 
+Declaration totals do not pin executable-owner identity or a claim reference's
+recorded host. `DocEvidenceIdentityTests` crosses checked declarations with
+same-named functions, transition owners and original claim records.
+`EvidencePersistenceTests.PersistedCheckedAliasAndSameNamedFunction_RetainDistinctWholeEvidence`
+checks exact owner counts, complete lists and rendered evidence after unchanged
+builds. Equal edits on colliding names prevent spelling-based attribution.
+
 Private caller examples need a zero-outcome fixture: outcome-credit tests cannot
 observe their absence. `CallerRowsTests` pins exact quotes and crosses subject,
 identity, exit, verification state and own rows.
@@ -122,6 +129,12 @@ selection. `RegistrationReportTests` exercises that registration across report
 values, strict refusals and help boundaries. The option policy lives in
 [Standalone CLI](../getting-started.md#standalone-cli).
 
+A lexeme-only grammar invariant cannot distinguish a built-in type from a variant declared with the same spelling. The extension's declaration-role controls cross union/error/enum heads with payload and signature type uses; a role marker alone does not prove that the grammar assigned the right role. See `grammarInvariants.test.ts` and `grammarScopes.test.ts`.
+
+An absence assertion over a retired diagnostic producer cannot establish fact identity. `TransitionOutcomeReachabilityTests.FactIdentity_UsesTheExecutedVariant` executes shadowed, resolved and qualified fact heads and checks both taken and missing outcomes.
+
+A static per-target transition tally cannot establish per-arrow execution. `TrulicCoverageTests.TransitionArrows_WithSameTarget_RemainDistinctOutcomes` observes emitted sites and executed outcomes instead.
+
 A worker-start deadline measures scheduling before cancellation occurs.
 `DeadOutcomeRuleTests.ACancelledRun_StopsTheQueryItHasInFlight` cancels at worker
 acquisition and measures completion from that boundary. A missing execution
@@ -150,6 +163,17 @@ finding justifies. The audit's § "What holds this file" carries that reasoning;
 this row describes the derived half only.
 
 ### Cannot generate the input
+
+An owner-derived CC fixture population cannot detect a missing owner or root.
+`ComplexityOwnerGridTests` bounds declarations and boundary properties independently,
+pins source-derived locations and counts, and detects owner/root omission mutants.
+A numeric parity grid after decimal rounding cannot distinguish a fractional token
+from the integer it rounds to. `ComplexityConfigTests.MaximumUsesExactDecimalToken`
+asserts the original tokens against explicit bounded integral results.
+
+Real filesystem probes of malformed UNC paths can stall before an assertion runs. `SourceFileLocatorTests.InvalidPathCharacters_DoNotReachTheFilesystemProbe` crosses path prefixes, invalid characters and live controls with an injected probe; the real-file cases retain filename fallback.
+
+An unconditional delegated entry cannot expose a missing success-domain dependency. `TransitionOutcomeReachabilityTests.InheritedEntryDomain_UsesDelegatedSuccessBeforeOwnChecks` crosses source, guard and rejection gates with live controls, nested checks, local/imported unions and record kinds.
 
 A declaration population derived only from switch labels misses modifiers
 consumed before dispatch. `vscode-extension/test/compilerFacts.test.ts` checks

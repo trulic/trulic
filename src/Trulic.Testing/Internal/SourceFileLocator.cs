@@ -1,6 +1,7 @@
 using System;
 using System.Buffers;
 using System.IO;
+using System.Linq;
 
 namespace Trulic.Testing.Internal;
 
@@ -14,6 +15,10 @@ namespace Trulic.Testing.Internal;
 internal static class SourceFileLocator
 {
     private static readonly SearchValues<char> Separators = SearchValues.Create("/\\");
+    private static readonly char[] InvalidCharacters = Path.GetInvalidFileNameChars()
+        .Where(character => character != Path.DirectorySeparatorChar
+            && character != Path.AltDirectorySeparatorChar && character != Path.VolumeSeparatorChar)
+        .ToArray();
 
     public static string Resolve(string sourceFile, string baseDirectory)
         => Resolve(sourceFile, baseDirectory, File.Exists);
@@ -42,19 +47,25 @@ internal static class SourceFileLocator
     }
 
     /// <summary>
-    /// The catch is unreachable on net10.0: <c>File.Exists</c> answers false
-    /// for a path this platform cannot express and catches the argument
-    /// exception itself, and neither <c>Path.IsPathRooted</c> nor
-    /// <c>Path.Combine</c> has validated characters since .NET Core 2.1. It
-    /// stays because the recorded path is arbitrary text from another build
-    /// machine, and because one throw here ends discovery for the whole
-    /// session. <c>SourceFileLocatorTests</c> re-takes that measurement, and
-    /// pins the one call this method must not make: <c>Path.GetFullPath</c>
-    /// still throws on an embedded NUL.
+    /// Reject remote paths and invalid local paths before any filesystem probe.
+    /// A manifest can carry paths from another platform.
     /// </summary>
     private static bool Exists(string path, Func<string, bool> fileExists)
     {
         if (IsRemote(path)) return false;
+        var namespaceLength = OperatingSystem.IsWindows() ? DevicePrefixLength(path) : 0;
+        if (path.AsSpan(namespaceLength).IndexOfAny(InvalidCharacters) >= 0) return false;
+        if (OperatingSystem.IsWindows())
+        {
+            var lastSeparator = path.AsSpan().LastIndexOfAny(Separators);
+            for (var index = namespaceLength; index < path.Length; index++)
+            {
+                if (path[index] != ':') continue;
+                var drive = index == namespaceLength + 1 && char.IsAsciiLetter(path[namespaceLength]);
+                var stream = index > lastSeparator + 1;
+                if (!drive && !stream) return false;
+            }
+        }
         try
         {
             return fileExists(path);
@@ -64,7 +75,6 @@ internal static class SourceFileLocator
             return false;
         }
     }
-
     /// <summary>
     /// A UNC path names another machine, and <c>File.Exists</c> on it waits on
     /// the network. A device path is local only when it names a drive or a
@@ -75,13 +85,11 @@ internal static class SourceFileLocator
     /// </summary>
     private static bool IsRemote(string path)
     {
-        var device = path.StartsWith(@"\??\", StringComparison.Ordinal)
-            || (path.Length >= 4 && IsSeparator(path[0]) && IsSeparator(path[1])
-                && path[2] is '.' or '?' && IsSeparator(path[3]));
-        if (!device)
+        var prefixLength = DevicePrefixLength(path);
+        if (prefixLength == 0)
             return path.Length >= 2 && IsSeparator(path[0]) && IsSeparator(path[1]);
 
-        var volume = path.AsSpan(4);
+        var volume = path.AsSpan(prefixLength);
         foreach (var segment in volume.SplitAny(Separators))
         {
             if (volume[segment] is "." or "..") return true;
@@ -89,6 +97,11 @@ internal static class SourceFileLocator
         var drive = volume.Length >= 2 && char.IsAsciiLetter(volume[0]) && volume[1] == ':';
         return !drive && !volume.StartsWith("Volume{", StringComparison.OrdinalIgnoreCase);
     }
+
+    private static int DevicePrefixLength(string path) =>
+        path.StartsWith(@"\??\", StringComparison.Ordinal)
+        || (path.Length >= 4 && IsSeparator(path[0]) && IsSeparator(path[1])
+            && path[2] is '.' or '?' && IsSeparator(path[3])) ? 4 : 0;
 
     private static bool IsSeparator(char c) => c is '/' or '\\';
 }

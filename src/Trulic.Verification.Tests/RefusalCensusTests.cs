@@ -851,6 +851,50 @@ public class RefusalCensusTests
         }
     }
 
+    [Fact]
+    public void TransitionOutcomeFixtures_AddNineVerifiedModuleObligations()
+    {
+        var count = 0;
+        {
+            var run = VerifyRunner.RunFiles([Path.Combine(RecordedProjectMetadata.RepositoryRoot, "src/Trulic.Compiler.Tests.E2E/probes/1277-decorator-delegated-entry-domain/Module.trulic")]);
+            Assert.Equal(new[]
+            {
+                ("vc.arrow.Status.Go.Open.0", ModuleVcClaim.TransitionArrowReachability, VerificationState.Verified),
+                ("vc.fallthrough.Status.Go.Open", ModuleVcClaim.TransitionFallthrough, VerificationState.Verified),
+            }, run.Results.Where(r => r.Claim != ModuleVcClaim.None).Select(r => (r.EntryName, r.Claim, r.State)).ToArray());
+            count += run.Results.Count(r => r.Claim != ModuleVcClaim.None);
+        }
+        {
+            var run = VerifyRunner.RunFiles([Path.Combine(RecordedProjectMetadata.RepositoryRoot, "src/Trulic.Compiler.Tests/Formatting/Snapshots/transitions-handles/facts.expected.trulic")]);
+            Assert.Equal(new[]
+            {
+                ("vc.arrow.Order.OrderEvent.Settled.Draft.0", ModuleVcClaim.TransitionArrowReachability, VerificationState.Verified),
+                ("vc.arrow.Order.OrderEvent.Settled.Draft.1", ModuleVcClaim.TransitionArrowReachability, VerificationState.Verified),
+            }, run.Results.Where(r => r.Claim != ModuleVcClaim.None).Select(r => (r.EntryName, r.Claim, r.State)).ToArray());
+            count += run.Results.Count(r => r.Claim != ModuleVcClaim.None);
+        }
+        {
+            var run = VerifyRunner.RunFiles([Path.Combine(RecordedProjectMetadata.RepositoryRoot, "src/Trulic.Compiler.Tests/Formatting/Snapshots/transitions-handles/facts.input.trulic")]);
+            Assert.Equal(new[]
+            {
+                ("vc.arrow.Order.OrderEvent.Settled.Draft.0", ModuleVcClaim.TransitionArrowReachability, VerificationState.Verified),
+                ("vc.arrow.Order.OrderEvent.Settled.Draft.1", ModuleVcClaim.TransitionArrowReachability, VerificationState.Verified),
+            }, run.Results.Where(r => r.Claim != ModuleVcClaim.None).Select(r => (r.EntryName, r.Claim, r.State)).ToArray());
+            count += run.Results.Count(r => r.Claim != ModuleVcClaim.None);
+        }
+        {
+            var run = VerifyRunner.RunFiles([Path.Combine(RecordedProjectMetadata.RepositoryRoot, "src/Trulic.Compiler.Tests/Syntax/Snapshots/union-transitions.trulic")]);
+            Assert.Equal(new[]
+            {
+                ("vc.arrow.PostStatus.Recheck.Review.0", ModuleVcClaim.TransitionArrowReachability, VerificationState.Verified),
+                ("vc.arrow.PostStatus.Recheck.Review.1", ModuleVcClaim.TransitionArrowReachability, VerificationState.Verified),
+                ("vc.fallthrough.PostStatus.Recheck.Review", ModuleVcClaim.TransitionFallthrough, VerificationState.Verified),
+            }, run.Results.Where(r => r.Claim != ModuleVcClaim.None).Select(r => (r.EntryName, r.Claim, r.State)).ToArray());
+            count += run.Results.Count(r => r.Claim != ModuleVcClaim.None);
+        }
+        Assert.Equal(9, count);
+    }
+
     /// <summary>
     /// Every whole-module VC the corpus produces, by state.
     /// </summary>
@@ -877,7 +921,7 @@ public class RefusalCensusTests
         Assert.Equal(
             new (string State, int Count)[]
             {
-                ("Verified", 209),
+                ("Verified", 218),
                 ("Refused", 5),
                 ("Failed", 3),
                 ("Unverified", 0),

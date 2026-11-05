@@ -1,0 +1,6 @@
+{
+  "Head": "eada22434ae57598c6248011d7cd6bc7370c3047",
+  "Command": "dotnet build artifacts/ship-plan-1273/acceptance-1278/Probe.csproj -c Release -m:1 -nr:false -p:UseSharedCompilation=false",
+  "Exit": 0,
+  "Scope": "Artifact-only probe using existing frozen Release DLL references; internal editor handler invoked through reflection without access or source changes."
+}

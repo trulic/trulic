@@ -1,0 +1,27 @@
+{
+  "Merge": "a70619aca41ebd1767b8c2290c03b2f65e9ebc6b",
+  "Branch": "t3/complexity-ceiling-config",
+  "UnderlyingBase": "b3441358f76d127e98e079656777780375732621",
+  "PatchRecords": [
+    {
+      "base": "a70619aca41ebd1767b8c2290c03b2f65e9ebc6b",
+      "archive": "integration-followup-source.patch.gz.hex",
+      "sha256": "ed142c79c570fde999cfa935b7e7e4a7b199af8b350a64f6e434113a76733a69",
+      "bytes": 104881
+    },
+    {
+      "base": "bddc0aadfd596360be90a7c485265e3684cabcb1",
+      "archive": "combined-cc-source.patch.gz.hex",
+      "sha256": "99fc528a092b4b7ea5c1699dd2c28e0de06f91bed93f6ade536dfc8a097b5187",
+      "bytes": 209622
+    }
+  ],
+  "InputFileCount": 3422,
+  "InputHashIndexSha256": "c49555297917a71920b8c9ef2d814197d5f8f94ad8a04857a95db819a57ae954",
+  "Applicability": "Final canonical production, generated output and integration metadata patch. The first whole E2E report precedes the inventory repairs; final staged doc gates use this patch. Native reports retain their individual outcomes and are not relabelled as clean-head full-suite passes.",
+  "OneOffCommands": {
+    "complexity-integration-measure.py": "4efc29ff2245b1bb75795e7ea3698c1fadb56a7866e9cb397c3a603cfa8f0353",
+    "complexity-integration-prose-audit.ps1": "df327e83562bdd791dc96b6e340ac755c82354c4bfb2feda6ed4b4c587a278e6",
+    "complexity-integration-source-audit.ps1": "ad7e3150474d3d94421d8c7bb8c8f759f6967e4ee54cb5cc47bc9f472c7a2a13"
+  }
+}

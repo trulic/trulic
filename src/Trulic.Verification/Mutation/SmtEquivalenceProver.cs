@@ -27,20 +27,23 @@ internal interface IEquivalenceProver
         CancellationToken cancellationToken);
 }
 
-/// <param name="Witness">On a disproof, the input Z3 found, as the message
+/// <param name="Witness">On a disproof, the distinguishing input, as the message
 /// names it (<c>n = 10</c>); null when it could not be read.</param>
 /// <param name="Row">On a disproof, the verify row that kills the variant:
-/// the witness input and what the original does there. Null when the input or
-/// the original's answer has no literal form.</param>
+/// the witness input and what the original does there, or a blank expected
+/// side for sampling. Null when no suitable literal row can be written.</param>
 /// <param name="RowNote">What <paramref name="Row"/> leaves out, when it
 /// states a rejection's member without the payload; null otherwise.</param>
+/// <param name="Sampling">Measured inputs and prover provenance when the
+/// comparison used sampling; null for an SMT-only assessment.</param>
 internal sealed record EquivalenceAssessment(
     EquivalenceVerdict Verdict,
     string? DiagnosticCode = null,
     string? Cause = null,
     string? Witness = null,
     string? Row = null,
-    string? RowNote = null)
+    string? RowNote = null,
+    EquivalenceSamplingEvidence? Sampling = null)
 {
     public static EquivalenceAssessment Proved() => new(EquivalenceVerdict.Proved);
     public static EquivalenceAssessment Disproved(string? witness = null, string? row = null, string? rowNote = null) =>
@@ -51,17 +54,15 @@ internal sealed record EquivalenceAssessment(
 }
 
 /// <summary>
-/// V1 equivalence check over the existing SMT fragment: express
+/// Equivalence check over the existing SMT fragment: express
 /// <c>∀ params. Original(params) == Candidate(params)</c> as a synthetic
 /// <c>verify … forall</c> block on the original function, with the variant's mutated
 /// declaration added to the module under a reserved candidate name, and
 /// discharge it through <see cref="ProofDischargeEngine"/> — the same
-/// refusal predicate, encoder, and ADR-0009 defect-freedom machinery every
-/// real proof runs through. Defect-freedom is therefore established for the
-/// whole equivalence assertion (both sides), which SUBSUMES the ADR-0019
-/// side-condition delta: a variant that introduces a reachable defect the
-/// original lacks can never discharge Verified — the engine either fails or
-/// refuses. The conservative direction is always refusal.
+/// refusal predicate and encoder every real proof runs through. The
+/// comparison mode requires equal fault domains and equal observations
+/// wherever neither side faults; ordinary claims still require defect-freedom.
+/// See <see cref="SmtEncoder.CompareCalleeRejections"/>.
 /// <para>
 /// The checks of the functions either side calls are not assumed, as a proof
 /// row assumes them, because whether a call rejects is part of what the two
@@ -86,7 +87,7 @@ internal sealed record EquivalenceAssessment(
 /// parameter whose body rejects nothing itself is attempted (a zero-parameter
 /// function quantifies over nothing, and a rejecting body is a partiality the
 /// encoder does not model); everything else — unencodable parameter types,
-/// out-of-module calls, non-exact operators, unprovable defect-freedom — is
+/// out-of-module calls, non-exact operators, unmodelled defects — is
 /// refused by the engine itself.
 /// </para>
 /// <para>

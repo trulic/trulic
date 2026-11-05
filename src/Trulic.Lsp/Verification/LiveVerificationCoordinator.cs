@@ -585,23 +585,19 @@ public sealed class LiveVerificationCoordinator : IDisposable
                 .Select(f => CheckOwners.Target(m, f)))
             .ToHashSet(StringComparer.Ordinal);
         var edges = CallGraph.Build(closure).Edges;
-        // A transitions block's rows run the functions its guards and
-        // updates call (Codex r4441000755). The call graph has no node for
-        // it, so it starts from every function its block names, as the
-        // Logic Hash reads names: over-approximate, so a helper waits for
-        // a row that may not run it, and never goes unjudged by one that does.
+        // Transition rows also reach functions referenced by guards and updates.
         var starts = bodied.ToDictionary(caller => caller, caller => (IEnumerable<string>)[caller], StringComparer.Ordinal);
-        var bySimpleName = bodied.ToLookup(f => f[(f.LastIndexOf('.') + 1)..], StringComparer.Ordinal);
-        foreach (var module in closure)
+        var analyses = LogicHasher.ReferenceAnalyses(closure);
+        foreach (var module in analyses.Modules)
         {
+            var analysis = analyses.For(module);
             foreach (var (name, block, _) in IncrementalDriver.TransitionRowOwners(module))
             {
-                var tokens = new HashSet<string>(StringComparer.Ordinal);
-                Trulic.Compiler.Analysis.LogicHasher.CollectNameTokens(block, tokens);
+                var references = LogicHasher.BoundReferences(block, analysis);
                 // A function of the same name is one entry with the block
                 // (review B8): its rows' target is theirs too.
                 var key = $"{module.Name}.{name}";
-                IEnumerable<string> names = [.. tokens.SelectMany(t => bySimpleName[t])];
+                IEnumerable<string> names = [.. references.Where(bodied.Contains)];
                 starts[key] = starts.TryGetValue(key, out var function) ? [.. function, .. names] : names;
             }
         }
@@ -673,7 +669,8 @@ public sealed class LiveVerificationCoordinator : IDisposable
                 current[report.TargetFunction] = report;
         RunClosedAgain(closure, [.. reports.Where(r => !current.ContainsKey(r.TargetFunction))], deadHashes);
 
-        var module = closure[0];
+        var semanticClosure = TransitionDecoration.Expand(closure).ToList();
+        var module = semanticClosure[0];
         var judged = new HashSet<string>(StringComparer.Ordinal);
         var claims = new List<ClaimCredit>();
         foreach (var fn in CheckOwners.Functions(module))
@@ -693,11 +690,30 @@ public sealed class LiveVerificationCoordinator : IDisposable
                 if (result.State != VerificationState.Verified) continue;
                 var reached = claimOutcomes.GetValueOrDefault(VerifyRun.ClaimKey(target, entry.Name));
                 credits.Add(new ClaimCredit(target, reached?.ToHashSet(),
-                    Sampled: !VerificationStatePolicy.IsProven(result)));
+                    Sampled: !VerificationStatePolicy.IsProven(result)) { Name = result.EntryName, ClaimTarget = result.TargetFunction });
             }
             if (!answered) continue;
             judged.Add(target);
             claims.AddRange(credits);
+        }
+        foreach (var (name, _, _) in IncrementalDriver.TransitionRowOwners(module))
+        {
+            var host = module.Name + "." + name;
+            if (!current.ContainsKey(host)) continue;
+            var answered = true;
+            var results = new List<VerificationResult>();
+            foreach (var entry in entries.Where(entry => entry.Kind == EntryKind.Forall && entry.TargetFunction == host))
+            {
+                var result = _store.TryGet(entry.SourceFile, entry.Name);
+                if (result is null) { answered = false; break; }
+                results.Add(result);
+            }
+            if (!answered) continue;
+            judged.Add(host);
+            claims.AddRange(TrulicCoverage.ClaimCredits(new VerifyRun([], results)
+            {
+                Modules = semanticClosure, ClaimOutcomes = claimOutcomes, BranchTables = current[host].Sites,
+            }));
         }
         if (judged.Count == 0) return null;
 
@@ -713,15 +729,20 @@ public sealed class LiveVerificationCoordinator : IDisposable
         // A row credits a judged function only when the build it ran against
         // put that function's decisions where they are now; otherwise its
         // keys name other text, and the function waits for the row to run again.
+        var hosts = semanticClosure.SelectMany(TransitionOwners.Of).GroupBy(owner => owner.Target, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.First().Host, StringComparer.Ordinal);
         var rows = new List<RowOutcomes>();
         foreach (var report in current.Values)
         {
             foreach (var row in report.Rows)
             {
                 foreach (var target in row.Taken.Keys)
-                    if (judged.Contains(target)
-                        && !SameDecisions(report.Sites.GetValueOrDefault(target), current[target].Sites.GetValueOrDefault(target)))
-                        judged.Remove(target);
+                {
+                    var host = hosts.GetValueOrDefault(target, target);
+                    if (judged.Contains(host)
+                        && !SameDecisions(report.Sites.GetValueOrDefault(target), current[host].Sites.GetValueOrDefault(target)))
+                        judged.Remove(host);
+                }
                 rows.Add(row);
             }
         }
@@ -729,16 +750,23 @@ public sealed class LiveVerificationCoordinator : IDisposable
 
         var sites = new Dictionary<string, IReadOnlyList<EmittedBranchSite>>(StringComparer.Ordinal);
         var dead = new Dictionary<string, IReadOnlySet<OutcomeKey>>(StringComparer.Ordinal);
+        var hashes = judged.ToDictionary(target => target, target => current[target].LogicHash, StringComparer.Ordinal);
         foreach (var target in judged)
         {
             sites[target] = current[target].Sites.GetValueOrDefault(target) ?? [];
             dead[target] = current[target].Dead;
+            foreach (var owner in TransitionOwners.Of(module).Where(owner => owner.Host == target))
+            {
+                sites[owner.Target] = current[target].Sites.GetValueOrDefault(owner.Target) ?? [];
+                dead[owner.Target] = current[target].OwnerDead.GetValueOrDefault(owner.Target) ?? new HashSet<OutcomeKey>();
+                hashes[owner.Target] = current[target].LogicHash;
+            }
         }
         var paths = closure.Select((_, i) => i == 0 ? filePath : string.Empty).ToList();
-        var coverage = TrulicCoverage.Compute(closure, paths, rows, sites, claims, dead)
-            .Where(f => judged.Contains(f.Target))
+        var coverage = TrulicCoverage.Compute(semanticClosure, paths, rows, sites, claims, dead)
+            .Where(f => hashes.ContainsKey(f.Target))
             .ToList();
-        return (coverage, judged.ToDictionary(t => t, t => current[t].LogicHash, StringComparer.Ordinal));
+        return (coverage, hashes);
     }
 
     private List<CompilerDiagnostic> OutcomeObligation(List<ModuleDecl> closure, string filePath)

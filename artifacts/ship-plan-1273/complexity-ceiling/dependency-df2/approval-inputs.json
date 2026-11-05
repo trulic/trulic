@@ -1,0 +1,51 @@
+[
+  {
+    "sourcePath": "artifacts/ship-plan-1273/complexity-ceiling/extension1/review.md",
+    "archive": "CC-review.md.gz.hex",
+    "nativeBytes": 6876,
+    "sha256": "d4ec397c0787274a4ebf9f718472ba0edb96b83726bbc6a1649e59dc770108f1",
+    "readFull": true
+  },
+  {
+    "sourcePath": "C:/Users/ander/.t3/worktrees/trulic/t3-82b4f041/artifacts/ship-plan-1273/dependency-775/review.md",
+    "archive": "df2-review.md.gz.hex",
+    "nativeBytes": 7387,
+    "sha256": "f8991a459636e3ab854ed52f27dc8ae62ff0884aeca9b25eb12ad1fe77995421",
+    "readFull": true
+  },
+  {
+    "sourcePath": "C:/Users/ander/.t3/worktrees/trulic/t3-82b4f041/artifacts/ship-plan-1273/dependency-775/audit.md",
+    "archive": "df2-audit.md.gz.hex",
+    "nativeBytes": 5894,
+    "sha256": "a3070bcdf2fab94419cf4b3b942a19f8428da334a6c1f23a95585fe20f441afa",
+    "readFull": true
+  },
+  {
+    "sourcePath": "C:/Users/ander/.t3/worktrees/trulic/t3-82b4f041/artifacts/ship-plan-1273/dependency-775/validation.md",
+    "archive": "df2-validation.md.gz.hex",
+    "nativeBytes": 4052,
+    "sha256": "53c8b064840932a416b741efb9214edb9368bab6c1f0504d6a061f211078d3c2",
+    "readFull": true
+  },
+  {
+    "sourcePath": "C:/Users/ander/.t3/worktrees/trulic/t3-e9f9fc43/artifacts/ship-plan-1273/transition-followup/main1320-integration/review.md",
+    "archive": "lower-review.md.gz.hex",
+    "nativeBytes": 8554,
+    "sha256": "5862d5f98d876e95aa48fb7d162b4b731aa4c369d51de85d66aa88520920cd38",
+    "readFull": true
+  },
+  {
+    "sourcePath": "C:/Users/ander/.t3/worktrees/trulic/t3-e9f9fc43/artifacts/ship-plan-1273/transition-followup/main1320-integration/audit.md",
+    "archive": "lower-audit.md.gz.hex",
+    "nativeBytes": 2041,
+    "sha256": "0ed6dd521a3c00e0b2d4f4f77acaf1b0fdc477568a5e6d6e521e81091dfc108a",
+    "readFull": true
+  },
+  {
+    "sourcePath": "C:/Dev/trulic/artifacts/ship-plan-1273/publication/state.md",
+    "archive": "parent-state.md.gz.hex",
+    "nativeBytes": 32049,
+    "sha256": "f2b804959d6ab93c2c9aca5cc9e81e1c5d026640f17ae29b249d523cfa5c8a5a",
+    "readFull": true
+  }
+]

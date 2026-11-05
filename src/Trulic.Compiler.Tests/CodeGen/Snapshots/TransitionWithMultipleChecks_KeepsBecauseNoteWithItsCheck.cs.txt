@@ -1,0 +1,40 @@
+    public static global::Trulic.Runtime.Result<Doc, global::Trulic.Runtime.TransitionRejection<DocStatus, DocError>> Publish(Doc self)
+    {
+        global::Trulic.Runtime.Verification.VerificationContext.TransitionBegins();
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall(".Doc.Publish", 0, new object?[] { self }) : -1;
+        long __line = 0;
+        try
+        {
+            global::Trulic.Runtime.Result<Doc, global::Trulic.Runtime.TransitionRejection<DocStatus, DocError>> __result = __Run();
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<Doc, global::Trulic.Runtime.TransitionRejection<DocStatus, DocError>>(__call, 0, __line, __result);
+            global::Trulic.Runtime.Result<Doc, global::Trulic.Runtime.TransitionRejection<DocStatus, DocError>> __Run()
+            {
+        return self.Status switch
+        {
+            DocStatus.Variants.Draft =>
+                (((__line = 20) >= 0 && global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0)) ? // a published doc needs a title
+                !(((__line = 21) >= 0 && (global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(1, 0, 1, (!global::Trulic.Runtime.TrulicEquality.AreEqual(Title, ""))))))
+                    ? global::Trulic.Runtime.Result.Error<Doc, global::Trulic.Runtime.TransitionRejection<DocStatus, DocError>>(new global::Trulic.Runtime.TransitionRejection<DocStatus, DocError>.Rejected(DocError.BadTitle))
+                    :
+                !(((__line = 23) >= 0 && (global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(2, 0, 1, (!global::Trulic.Runtime.TrulicEquality.AreEqual(Body, ""))))))
+                    ? global::Trulic.Runtime.Result.Error<Doc, global::Trulic.Runtime.TransitionRejection<DocStatus, DocError>>(new global::Trulic.Runtime.TransitionRejection<DocStatus, DocError>.Rejected(DocError.BadBody))
+                    :
+                global::Trulic.Runtime.Result.Ok<Doc, global::Trulic.Runtime.TransitionRejection<DocStatus, DocError>>(self with { Status = ((__line = 20) >= 0 ? DocStatus.Published : throw new global::System.InvalidOperationException()) }) : throw new global::System.InvalidOperationException()),
+            _ => global::Trulic.Runtime.Result.Error<Doc, global::Trulic.Runtime.TransitionRejection<DocStatus, DocError>>(new global::Trulic.Runtime.TransitionRejection<DocStatus, DocError>.NotAllowed(self.Status, "Publish")),
+        };
+            }
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, 0, __line, __thrown))
+        { throw; }
+    }
+
+    public static bool CanPublish(Doc self) => Publish(self).IsOk;
+
+    public static bool IsTerminal(Doc self) => self.Status is DocStatus.Variants.Published;
+
+    /// <summary>Runs the transition <paramref name="command"/> names on <paramref name="self"/>.</summary>
+    public static global::Trulic.Runtime.Result<Doc, global::Trulic.Runtime.TransitionRejection<DocStatus, DocError>> Apply(Doc self, Doc.Command command) => command switch
+    {
+        Doc.Command.Publish _ => Publish(self),
+        _ => throw new global::System.ArgumentException("not a command of this block", nameof(command)),
+    };

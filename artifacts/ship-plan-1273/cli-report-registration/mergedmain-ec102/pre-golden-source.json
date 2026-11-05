@@ -1,0 +1,7 @@
+{
+  "head": "62da34fceadb7b37b6a295c7a7857280be7c2e83",
+  "indexTree": "12b5095304416e000a49b2dec9b9e3caf63665fa",
+  "pendingMerge": "ec102008948d939ad2716d10542ed599710bd706",
+  "dirtySourcePatchSha256": "4ff43e5fe6f7b16a5b799423bde0a1d2100a2bb4b889c171e8cc48adc5e51e21",
+  "phase": "Merged pinned EC source, preserved vendor/strict configuration, before settled-main expected-output updates. This is not a clean-head execution."
+}

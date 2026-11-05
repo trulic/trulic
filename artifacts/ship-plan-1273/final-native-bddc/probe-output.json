@@ -1,0 +1,72 @@
+{
+  "Head": "bddc0aadfd596360be90a7c485265e3684cabcb1",
+  "Required": [
+    "Trulic.Testing.dll",
+    "Trulic.Verification.Execution.dll",
+    "Trulic.Runtime.dll",
+    "Trulic.Testing.Probe.dll"
+  ],
+  "Files": [
+    "Microsoft.Testing.Extensions.MSBuild.dll",
+    "Microsoft.Testing.Platform.dll",
+    "System.IO.Hashing.dll",
+    "Trulic.Runtime.dll",
+    "Trulic.Testing.dll",
+    "Trulic.Testing.Probe.deps.json",
+    "Trulic.Testing.Probe.dll",
+    "Trulic.Testing.Probe.exe",
+    "Trulic.Testing.Probe.pdb",
+    "Trulic.Testing.Probe.runtimeconfig.json",
+    "Trulic.Verification.Execution.dll",
+    "cs\\Microsoft.Testing.Extensions.MSBuild.resources.dll",
+    "cs\\Microsoft.Testing.Platform.resources.dll",
+    "de\\Microsoft.Testing.Extensions.MSBuild.resources.dll",
+    "de\\Microsoft.Testing.Platform.resources.dll",
+    "es\\Microsoft.Testing.Extensions.MSBuild.resources.dll",
+    "es\\Microsoft.Testing.Platform.resources.dll",
+    "fr\\Microsoft.Testing.Extensions.MSBuild.resources.dll",
+    "fr\\Microsoft.Testing.Platform.resources.dll",
+    "it\\Microsoft.Testing.Extensions.MSBuild.resources.dll",
+    "it\\Microsoft.Testing.Platform.resources.dll",
+    "ja\\Microsoft.Testing.Extensions.MSBuild.resources.dll",
+    "ja\\Microsoft.Testing.Platform.resources.dll",
+    "ko\\Microsoft.Testing.Extensions.MSBuild.resources.dll",
+    "ko\\Microsoft.Testing.Platform.resources.dll",
+    "pl\\Microsoft.Testing.Extensions.MSBuild.resources.dll",
+    "pl\\Microsoft.Testing.Platform.resources.dll",
+    "pt-BR\\Microsoft.Testing.Extensions.MSBuild.resources.dll",
+    "pt-BR\\Microsoft.Testing.Platform.resources.dll",
+    "ru\\Microsoft.Testing.Extensions.MSBuild.resources.dll",
+    "ru\\Microsoft.Testing.Platform.resources.dll",
+    "tr\\Microsoft.Testing.Extensions.MSBuild.resources.dll",
+    "tr\\Microsoft.Testing.Platform.resources.dll",
+    "zh-Hans\\Microsoft.Testing.Extensions.MSBuild.resources.dll",
+    "zh-Hans\\Microsoft.Testing.Platform.resources.dll",
+    "zh-Hant\\Microsoft.Testing.Extensions.MSBuild.resources.dll",
+    "zh-Hant\\Microsoft.Testing.Platform.resources.dll"
+  ],
+  "Forbidden": [],
+  "FileBytes": 2659649.0,
+  "BudgetBytes": 8388608,
+  "Measurement": "native Windows sum of every file; Linux du directory metadata is CI-only",
+  "NormalBinMatches": [
+    {
+      "Source": "src/Trulic.Testing/bin/Release/net10.0/Trulic.Testing.dll",
+      "SHA256": "5c435e104d22eaf608271e1a90513368861367f1b366ad54d17183346dce0783",
+      "ProbeMatches": true
+    },
+    {
+      "Source": "src/Trulic.Verification.Execution/bin/Release/net10.0/Trulic.Verification.Execution.dll",
+      "SHA256": "e3cca1905aa5297adfc74d720ffbe56f82b07b8f65b479c211154387e19e56c5",
+      "ProbeMatches": true
+    },
+    {
+      "Source": "src/Trulic.Runtime/bin/Release/netstandard2.0/Trulic.Runtime.dll",
+      "SHA256": "9acfdd5983f14bfeb6e385fa25cca213c08eaf917e935ec88c5cd935ddc1d4d8",
+      "ProbeMatches": true
+    }
+  ],
+  "NuGetCache": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-82b4f041\\artifacts\\ship-plan-1273\\final-native-bddc\\probe-packages",
+  "CacheReason": "isolated restore avoids cross-branch same-version package reuse; normal output paths are unchanged",
+  "Result": "pass"
+}

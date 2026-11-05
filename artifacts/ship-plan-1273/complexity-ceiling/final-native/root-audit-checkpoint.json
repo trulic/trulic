@@ -1,0 +1,8 @@
+{
+  "FirstAuditExit": 1,
+  "Cause": "Diagnostic oracle looked for module names in entry-name TRX fields",
+  "InitialScriptAndLogPreserved": true,
+  "Correction": "Exact independent lower1130 row multiset plus six named source policy rows, across every row and outcome",
+  "RootNativeRetake": false,
+  "SourceOrTestEdit": false
+}

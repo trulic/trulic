@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using Trulic.Verification.Coverage;
 using Xunit;
+using CallExit = Trulic.Runtime.Verification.CallExit;
 
 namespace Trulic.Verification.Tests.Coverage;
 
@@ -16,6 +17,411 @@ namespace Trulic.Verification.Tests.Coverage;
 /// </summary>
 public class TrulicCoverageTests : IDisposable
 {
+    [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(false, false, true)]
+    [InlineData(false, true, false)]
+    [InlineData(false, true, true)]
+    [InlineData(true, false, false)]
+    [InlineData(true, false, true)]
+    [InlineData(true, true, false)]
+    [InlineData(true, true, true)]
+    public void FallbackPayloadComplexity_IsCountedOnceAndReported(bool facts, bool nested, bool secondArrow)
+    {
+        var value = nested ? "if (other) { 1 } else { 0 }" : "0";
+        var header = facts ? "Event { Set e {" : "Go(flag: Boolean, other: Boolean) {";
+        var guard = facts ? "e.Flag" : "flag";
+        value = facts ? value.Replace("other", "true", StringComparison.Ordinal) : value;
+        var source = $$"""
+            module Test.FallbackMetrics
+            error E { Bad(Amount: Integer) }
+            union Event { Set(Flag: Boolean, Other: Boolean) }
+            union State {
+              Idle
+              Ready
+              transitions {
+                init Idle
+                {{header}}
+                  {{(facts ? "_" : "Idle")}} => Ready when {{guard}}
+                  {{(secondArrow ? (facts ? "_ => Ready when e.Other" : "Idle => Ready when other") : "")}}
+                  {{(facts ? "_ => Idle" : "otherwise rejects E.Bad(" + value + ")")}}
+                {{(facts ? "} }" : "}")}}
+              }
+            }
+            """;
+        var (config, errors) = Compiler.Config.TrulicProjectConfigLoader.Parse("{\"complexity\":{\"max\":2}}", "trulic.json");
+        Assert.Empty(errors);
+        var module = Compiler.Syntax.TrulicParser.Parse(source);
+        if (facts)
+        {
+            // Fact fallback syntax is refused; exercise the shared AST field without inventing language syntax.
+            var state = module.Declarations.OfType<Compiler.Ast.UnionDecl>().Single(u => u.Name == "State");
+            var block = state.Transitions!;
+            var group = block.Handles.Single();
+            var fact = group.Facts.Single() with { OtherwiseRejects = Compiler.Syntax.TrulicParser.ParseExpression("E.Bad(" + value + ")") };
+            module = module with { Declarations = module.Declarations.Select(d => ReferenceEquals(d, state)
+                ? state with { Transitions = block with { Handles = [group with { Facts = [fact] }] } } : d).ToArray() };
+        }
+        var baseline = facts ? secondArrow ? 5 : 3 : secondArrow ? 4 : 2;
+        config = config with { Complexity = new Compiler.Config.ComplexityConfig(baseline) };
+        var analysis = Compiler.Analysis.SemanticAnalyzer.Analyze([module], config);
+        Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
+        var expected = baseline + (nested ? 1 : 0);
+        var target = "Test.FallbackMetrics.State." + (facts ? "handles:Event" : "Go");
+        Assert.Equal(new[] { (target, expected) }, analysis.Modules.SelectMany(Compiler.Analysis.DocOutcomeOwners.Of).Select(o => (o.Target, o.Cc)));
+        var findings = analysis.Diagnostics.Where(d => d.Code == "TRULIC3023").ToArray();
+        Assert.Equal(nested ? 1 : 0, findings.Length);
+        if (nested)
+            Assert.Equal($"{(facts ? "Fact group" : "Transition")} '{target}' has cyclomatic complexity {expected}, above the configured maximum of {baseline}.", findings[0].Message);
+        var coverage = TrulicCoverage.Compute(analysis.Modules, [Path.Combine(_dir, "Fallback.trulic")],
+            Array.Empty<VerificationResult>(), new Dictionary<string, IReadOnlyList<Compiler.CodeGen.EmittedBranchSite>>());
+        Assert.Equal(new int?[] { expected }, coverage.Select(o => o.CyclomaticComplexity));
+        var rendered = CoberturaExporter.ToCoberturaXml(coverage, _dir);
+        var expectedLines = (facts ? new[] { 10, 12 } : new[] { 10 }).Concat(secondArrow ? new[] { 11 } : []).Order().ToArray();
+        var expectedXml = $$"""
+            <?xml version="1.0" encoding="utf-8"?>
+            <coverage line-rate="0" branch-rate="1" lines-covered="0" lines-valid="{{expectedLines.Length}}" branches-covered="0" branches-valid="0" complexity="{{expected}}" version="trulic" timestamp="0">
+              <sources>
+                <source>{{new System.Xml.Linq.XText(_dir)}}</source>
+              </sources>
+              <packages>
+                <package name="Test.FallbackMetrics" line-rate="0" branch-rate="1" complexity="{{expected}}">
+                  <classes>
+                    <class name="{{target}}" filename="Fallback.trulic" line-rate="0" branch-rate="1" complexity="{{expected}}">
+                      <methods />
+                      <lines>
+            {{string.Join("\n", expectedLines.Select(line => $"            <line number=\"{line}\" hits=\"0\" branch=\"false\" />"))}}
+                      </lines>
+                    </class>
+                  </classes>
+                </package>
+              </packages>
+            </coverage>
+            """;
+        Assert.Equal(expectedXml.ReplaceLineEndings("\n"), rendered.ReplaceLineEndings("\n"));
+        var xml = System.Xml.Linq.XDocument.Parse(rendered);
+        Assert.Equal(new[] { expected, expected, expected }, xml.Root!.DescendantsAndSelf().Where(e => e.Attribute("complexity") is not null).Select(e => (int)e.Attribute("complexity")!));
+        using var json = System.Text.Json.JsonDocument.Parse(Compiler.CodeGen.DocumentationJsonEmitter.Emit(analysis.Modules, analysis));
+        Assert.Equal(new[] { expected }, json.RootElement.GetProperty("modules")[0].GetProperty("outcomeOwners").EnumerateArray().Select(o => o.GetProperty("cc").GetInt32()));
+    }
+
+    [Fact]
+    public void CoberturaDeclinesUnavailableSourceComplexity()
+    {
+        var owner = new FunctionCoverage("Test.Unknown", "Test", "unknown.trulic", []);
+        var error = Assert.Throws<InvalidOperationException>(() => CoberturaExporter.ToCoberturaXml([owner], _dir));
+        Assert.Equal("Source complexity is unavailable for 'Test.Unknown'.", error.Message);
+        var empty = System.Xml.Linq.XDocument.Parse(CoberturaExporter.ToCoberturaXml([], _dir));
+        Assert.Equal("0", empty.Root!.Attribute("complexity")!.Value);
+        Assert.Empty(empty.Descendants("class"));
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void DecoratedArrow_UsesItsLocalOwnerLocation(bool imported, bool ownClauses)
+    {
+        const string state = "union Status { Open\n Closed\n transitions { Go: Open => Closed } }\n";
+        var clauses = ownClauses ? "Go(n: Integer)\n check n > 0 rejects Fault.Bad" : "";
+        var rows = ownClauses
+            ? "Go(Item { State: Status.Open }, 1) is { State: Status.Closed }\nGo(Item { State: Status.Open }, 0) rejects Fault.Bad"
+            : "Go(Item { State: Status.Open }) is { State: Status.Closed }";
+        var ownerSource = "module Test.DecoratedOwner\n" + (imported ? "import Test.DecoratedState { Status }\n" : state) + $$"""
+            error Fault { Bad }
+            shape Item {
+              State: Status
+              transitions on State {
+                {{clauses}}
+                verify "rows" { {{rows}} }
+              }
+            }
+            """;
+        var ownerPath = Path.Combine(_dir, "DecoratedOwner.trulic");
+        File.WriteAllText(ownerPath, ownerSource);
+        var paths = new List<string> { ownerPath };
+        if (imported)
+        {
+            var statePath = Path.Combine(_dir, "DecoratedState.trulic");
+            File.WriteAllText(statePath, "module Test.DecoratedState\n" + state);
+            paths.Add(statePath);
+        }
+        var run = VerifyRunner.RunFiles(paths);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
+        var owner = Assert.Single(TrulicCoverage.Compute(run), owner => owner.Target == "Test.DecoratedOwner.Item.Go");
+        var declaration = run.Modules.Single(module => module.Name == "Test.DecoratedOwner").Declarations.OfType<Compiler.Ast.ShapeDecl>().Single();
+        var entry = declaration.Transitions!.Entries.Single(entry => entry.Name == "Go");
+        var site = Assert.Single(run.BranchTables[owner.Target], site => site.Kind == Compiler.CodeGen.BranchSiteKind.Arrow);
+        Assert.Equal(ownClauses ? entry.Location : declaration.Transitions.Location, site.Location);
+        Assert.All(site.Outcomes, outcome => Assert.True(outcome.End is not { } end || end.Line > outcome.Location.Line
+            || end.Line == outcome.Location.Line && end.Column >= outcome.Location.Column));
+        Assert.Equal(ownerPath, owner.SourceFile);
+        Assert.All(owner.Lines, line => Assert.True(line.Line >= declaration.Transitions.Location.Line));
+        Assert.Equal(ownClauses ? 3 : 1, owner.Outcomes.Count());
+        Assert.Equal(ownClauses ? 3 : 1, owner.Outcomes.Count(outcome => outcome.MeetsObligation));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TransitionProof_KeepsNestedDecisionAndLeafTruthSeparate(bool check)
+    {
+        const string condition = "if (n > 0) { false } else { true }";
+        var arrow = check ? "Open => Paid\n check " + condition + " rejects Fault.Bad"
+            : "Open => Paid when " + condition + "\n Open => Open";
+        var run = RunSource("NestedTransition.trulic", $$"""
+            module Test.NestedTransition
+            error Fault { Bad }
+            union Status {
+              Open
+              Paid
+              transitions {
+                Pay(n: Integer) { {{arrow}} }
+                verify "nonpositive" forall (state, n) where n <= 0 {
+                  Pay(state, n) == Paid
+                }
+              }
+            }
+            """);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error && d.Code != "TRULIC3005");
+        var owner = Assert.Single(TrulicCoverage.Compute(run));
+        Assert.Equal(check ? 5 : 6, owner.Outcomes.Count());
+        Assert.All(owner.Outcomes, outcome => Assert.True(outcome.Key.Column > 0));
+        Assert.Equal(new[] { "Arrow/0", check ? "Check/1" : "Guard/1", "If/0" },
+            owner.Outcomes.Where(o => o.Evidence == CoverageEvidence.ByProofOnly)
+                .Select(o => o.Key.Kind + "/" + o.Key.OutcomeId).OrderBy(key => key, StringComparer.Ordinal));
+        Assert.Equal(2, owner.UnmetObligations().Count());
+    }
+
+    [Fact]
+    public void AValueEnteringATypeCase_OwesItsArrow()
+    {
+        var run = RunSource("PayloadOwner.trulic", """
+            module Test.PayloadOwner
+            shape Card { Amount: Integer }
+            union State(Card) {
+              Empty
+              transitions {
+                Put(c: Card): Empty => c
+              }
+            }
+            pure Seed(): Integer verify "row" { () == 0 } { return 0; }
+            """);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error && d.Code != "TRULIC3005");
+        var owner = Assert.Single(TrulicCoverage.Compute(run), owner => owner.Target == "Test.PayloadOwner.State.Put");
+        Assert.True(Assert.Single(owner.Outcomes).RequiresEvidence);
+        Assert.Single(OutcomeObligationRule.Check(run.Modules, [owner]));
+    }
+
+    [Theory]
+    [InlineData(VerificationState.Verified, 1, "Paid", CoverageEvidence.ByExample, 2, CallExit.Returned)]
+    [InlineData(VerificationState.Failed, 1, "Open", CoverageEvidence.ByExample, 0, CallExit.Returned)]
+    [InlineData(VerificationState.Unverified, long.MaxValue, "Paid", CoverageEvidence.None, 0, CallExit.Threw)]
+    [InlineData(VerificationState.Verified, 0, "Fault.Bad", CoverageEvidence.ByExample, 2, CallExit.Rejected)]
+    public void TransitionEvidence_MapsEveryExecutedState(VerificationState state, long input, string expected,
+        CoverageEvidence evidence, int obliged, CallExit exit)
+    {
+        var run = RunSource("TransitionEvidence.trulic", $$"""
+            module Test.TransitionEvidence
+            error Fault { Bad }
+            union Status {
+              Open
+              Paid
+              transitions {
+                Pay(n: Integer) {
+                  Open => Paid when n * n > 0
+                  otherwise rejects Fault.Bad
+                }
+                verify "row" { Pay(Open, {{input}}) {{(input == 0 ? "rejects " : "== ")}}{{expected}} }
+              }
+            }
+            """);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error && d.Code != "TRULIC3005");
+        Assert.Equal(state, Assert.Single(run.Results, RowOutcomes.Ran).State);
+        var call = Assert.Single(Assert.Single(run.Results, RowOutcomes.Ran).Calls!, call => call.Function == "Test.TransitionEvidence.Status.Pay");
+        Assert.Equal(exit, call.Exit);
+        Assert.Equal(2, call.Arguments.Count);
+        Assert.True(call.BodyEntered);
+        Assert.True(call.LastLine > 0);
+        var owner = Assert.Single(TrulicCoverage.Compute(run));
+        Assert.Equal(4, owner.Outcomes.Count());
+        Assert.Equal(state == VerificationState.Unverified ? 4 : 2, owner.Outcomes.Count(o => o.Evidence == evidence));
+        Assert.Equal(obliged, owner.Outcomes.Count(o => o.MeetsObligation));
+        Assert.Equal(1, owner.RowsThatRanBody);
+        if (state == VerificationState.Unverified)
+            Assert.Equal(1, Assert.Single(owner.Lines, l => l.UnverifiedHits > 0).UnverifiedHits);
+    }
+
+    public static IEnumerable<object[]> TransitionOwnerCases =>
+        from kind in new[] { "union", "shape", "entity", "whole", "creation" }
+        from op in new[] { "&&", "||" }
+        from full in new[] { false, true }
+        select new object[] { kind, op, full };
+
+    [Theory]
+    [MemberData(nameof(TransitionOwnerCases))]
+    public void TransitionOwnerGrid_ObligesEachEvaluatedOutcome(string kind, string op, bool full)
+    {
+        var record = kind is "shape" or "entity" or "whole";
+        var state = record ? "Item { State: Status.Open }" : "Open";
+        var arrow = kind == "creation" ? "init" : kind == "whole" ? "_" : "Open";
+        var target = kind == "whole" ? "with { State: Status.Paid }" : "Paid";
+        var call = kind == "creation" ? "" : state + ", ";
+        var expected = record ? "is { State: Status.Paid }" : "== Paid";
+        var rows = $"Pay({call}false, false) rejects Fault.Bad\nPay({call}true, true) {expected}\n"
+            + (full ? $"Pay({call}true, false) {(op == "&&" ? "rejects Fault.Bad" : expected)}\nPay({call}false, true) {(op == "&&" ? "rejects Fault.Bad" : expected)}\n" : "");
+        var transition = $$"""
+            transitions {{(record && kind != "whole" ? "on State" : "")}} {
+              Pay(a: Boolean, b: Boolean) {
+                {{arrow}} => {{target}} when a {{op}} b
+                otherwise rejects Fault.Bad
+              }
+              verify "rows" { {{rows}} }
+            }
+            """;
+        var declaration = record
+            ? "union Status { Open\n Paid }\n" + (kind == "entity" ? "entity" : "shape") + " Item { "
+                + (kind == "entity" ? "Id: Integer\n" : "") + "State: Status\n" + transition + "}"
+            : "union Status { Open\n Paid\n" + transition + "}";
+        if (kind == "entity") declaration = declaration.Replace("Item { State:", "Item { Id: 1, State:", StringComparison.Ordinal);
+        var source = "module Test.OwnerGrid\nerror Fault { Bad }\n" + declaration;
+        var run = RunSource("OwnerGrid.trulic", source);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error && d.Code != "TRULIC3005");
+        Assert.Equal(full ? 4 : 2, run.Results.Count(r => RowOutcomes.Ran(r) && r.State == VerificationState.Verified));
+        var owner = Assert.Single(TrulicCoverage.Compute(run));
+        Assert.Equal(6, owner.Outcomes.Count());
+        Assert.Equal(full ? 6 : 5, owner.Outcomes.Count(o => o.MeetsObligation));
+        var missing = OutcomeObligationRule.Check(run.Modules, [owner]);
+        Assert.Equal(full ? 0 : 1, missing.Count);
+        Assert.All(missing, finding => Assert.Equal(Compiler.CodeGen.BranchSiteKind.Guard, finding.Key!.Value.Kind));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TransitionProof_CreditsOnlyItsWhereDomain(bool warm)
+    {
+        const string source = """
+            module Test.TransitionProof
+            union Status {
+              Open
+              Paid
+              transitions {
+                Pay(amount: Integer) {
+                  Open => Paid when amount >= 10
+                  Open => Paid when amount > 0
+                  Open => Open
+                }
+                verify "high" forall (state, amount) where amount >= 10 {
+                  Pay(state, amount) == Paid
+                }
+              }
+            }
+            """;
+        var path = Path.Combine(_dir, "TransitionProof.trulic");
+        File.WriteAllText(path, source);
+        if (warm) VerifyRunner.RunFiles([path], cacheRoot: _dir);
+        var run = VerifyRunner.RunFiles([path], cacheRoot: _dir);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error && d.Code != "TRULIC3005");
+        var owner = Assert.Single(TrulicCoverage.Compute(run));
+        Assert.Equal(7, owner.Outcomes.Count());
+        Assert.Equal(2, owner.Outcomes.Count(o => o.Evidence == CoverageEvidence.ByProofOnly));
+        Assert.Equal(5, owner.Outcomes.Count(o => o.Evidence == CoverageEvidence.None));
+        Assert.Equal(1, owner.Outcomes.Count(o => !o.RequiresEvidence));
+        Assert.Equal(4, owner.UnmetObligations().Count());
+    }
+
+    [Fact]
+    public void FactGroup_ReportsEveryArm_AndProjectIdsStayUnique()
+    {
+        var run = RunSource("FactOwners.trulic", """
+            module Test.FactOwners
+            error Fault { Bad }
+            union Event { Set(Value: Integer) }
+            union Status {
+              Open
+              Paid
+              transitions {
+                init Open
+                Toggle: Open => Paid
+                Event {
+                  Set e {
+                    _ => Paid when e.Value > 0 && e.Value < 10
+                    _ => Open
+                  }
+                }
+                verify "facts" {
+                  [Event.Set(1)] == Paid
+                  [Event.Set(0)] == Open
+                  [Event.Set(10)] == Open
+                }
+              }
+            }
+            pure Pick(b: Boolean): Integer
+              verify "both" { (true) == 1
+                (false) == 0 }
+            { return if (b) { 1 } else { 0 }; }
+            type Positive: Integer
+              check value > 0 rejects Fault.Bad
+              verify "alias" { (1) == 1
+                (0) rejects Fault.Bad }
+            """);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
+        var owners = TrulicCoverage.Compute(run);
+        Assert.Equal(new[] { "Test.FactOwners.Pick", "check:Test.FactOwners.Positive", "Test.FactOwners.Status.Toggle", "Test.FactOwners.Status.handles:Event" }, owners.Select(o => o.Target));
+        Assert.Equal(new[] { 2, 2, 1, 6 }, owners.Select(o => o.Outcomes.Count()));
+        Assert.Equal(new[] { 2, 2, 0, 6 }, owners.Select(o => o.Outcomes.Count(x => x.MeetsObligation)));
+        var ids = run.BranchTables.Values.SelectMany(s => s).Select(s => s.BranchId).ToList();
+        Assert.Equal(6, ids.Count);
+        Assert.Equal(ids.Count, ids.Distinct().Count());
+        using var json = System.Text.Json.JsonDocument.Parse(Compiler.CodeGen.DocumentationJsonEmitter.Emit(run.Modules, run.Analysis!,
+            ownerFigures: owners.ToDictionary(owner => owner.Target,
+                owner => new Compiler.CodeGen.DocOwnerFigures(owner.Lines.Count, owner.Outcomes.Count()))));
+        var figures = json.RootElement.GetProperty("modules")[0].GetProperty("outcomeOwners");
+        Assert.Equal(new[] { 2, 2, 1, 4 }, figures.EnumerateArray().Select(o => o.GetProperty("cc").GetInt32()));
+        Assert.Equal(new int?[] { 2, 2, 1, 4 }, owners.Select(owner => owner.CyclomaticComplexity));
+        var xml = System.Xml.Linq.XDocument.Parse(CoberturaExporter.ToCoberturaXml(owners, _dir));
+        Assert.Equal(9, (int)xml.Root!.Attribute("complexity")!);
+        Assert.Equal(new[] { 9 }, xml.Descendants("package").Select(package => (int)package.Attribute("complexity")!));
+        Assert.Equal(new[] { 2, 1, 4, 2 }, xml.Descendants("class").Select(owner => (int)owner.Attribute("complexity")!));
+        var evidence = DocEvidenceEntries.From(run, null);
+        Assert.Equal(9, evidence.Modules["Test.FactOwners"].Cc);
+        Assert.Equal(9, evidence.Total().Cc);
+        Assert.Equal(owners.Select(owner => owner.CyclomaticComplexity), owners.Select(owner => (int?)evidence.Owners[owner.Target].Cc));
+
+        Assert.Equal(new[] { 2, 2, 1, 6 }, figures.EnumerateArray().Select(o => o.GetProperty("outcomes").GetInt32()));
+        Assert.Equal(new[] { 1, 1, 1, 2 }, figures.EnumerateArray().Select(o => o.GetProperty("lines").GetInt32()));
+    }
+
+    [Fact]
+    public void TransitionArrows_WithSameTarget_RemainDistinctOutcomes()
+    {
+        var run = RunSource("TransitionOwners.trulic", """
+            module Test.TransitionOwners
+            error Fault { Bad }
+            union Status {
+              Open
+              Paid
+              transitions {
+                Pay(amount: Integer) {
+                  Open => Paid when amount >= 10
+                  Open => Paid when amount > 0
+                  otherwise rejects Fault.Bad
+                }
+                verify "one path" { Pay(Open, 10) == Paid
+                  Pay(Open, -1) rejects Fault.Bad }
+              }
+            }
+            """);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error && d.Code != "TRULIC3005");
+        var owner = Assert.Single(TrulicCoverage.Compute(run));
+        Assert.Equal("Test.TransitionOwners.Status.Pay", owner.Target);
+        Assert.Equal(7, owner.Outcomes.Count());
+        Assert.Equal(5, owner.Outcomes.Count(o => o.MeetsObligation));
+        Assert.Equal(2, OutcomeObligationRule.Check(run.Modules, [owner]).Count);
+    }
+
     public static IEnumerable<object[]> SameNameOwnerCases =>
         from kind in new[] { "alias", "shape", "entity" }
         from collision in new[] { false, true }
@@ -711,14 +1117,14 @@ public class TrulicCoverageTests : IDisposable
         // rows is an intentional, reviewed diff — not a silent mutation.
         var expected = """
             <?xml version="1.0" encoding="utf-8"?>
-            <coverage line-rate="0.5" branch-rate="0.3333" lines-covered="2" lines-valid="4" branches-covered="1" branches-valid="3" complexity="0" version="trulic" timestamp="0">
+            <coverage line-rate="0.5" branch-rate="0.3333" lines-covered="2" lines-valid="4" branches-covered="1" branches-valid="3" complexity="3" version="trulic" timestamp="0">
               <sources>
                 <source>SOURCES_ROOT</source>
               </sources>
               <packages>
-                <package name="Test.CoveragePartial" line-rate="0.5" branch-rate="0.3333" complexity="0">
+                <package name="Test.CoveragePartial" line-rate="0.5" branch-rate="0.3333" complexity="3">
                   <classes>
-                    <class name="Test.CoveragePartial.Classify" filename="Partial.trulic" line-rate="0.5" branch-rate="0.3333" complexity="0">
+                    <class name="Test.CoveragePartial.Classify" filename="Partial.trulic" line-rate="0.5" branch-rate="0.3333" complexity="3">
                       <methods />
                       <lines>
                         <line number="8" hits="1" branch="true" condition-coverage="33% (1/3)" />
@@ -883,14 +1289,14 @@ public class TrulicCoverageTests : IDisposable
         // in its denominator and only the else side is credited.
         var expected = """
             <?xml version="1.0" encoding="utf-8"?>
-            <coverage line-rate="0.6667" branch-rate="0.5" lines-covered="2" lines-valid="3" branches-covered="1" branches-valid="2" complexity="0" version="trulic" timestamp="0">
+            <coverage line-rate="0.6667" branch-rate="0.5" lines-covered="2" lines-valid="3" branches-covered="1" branches-valid="2" complexity="2" version="trulic" timestamp="0">
               <sources>
                 <source>SOURCES_ROOT</source>
               </sources>
               <packages>
-                <package name="Test.CoverageClaimOnly" line-rate="0.6667" branch-rate="0.5" complexity="0">
+                <package name="Test.CoverageClaimOnly" line-rate="0.6667" branch-rate="0.5" complexity="2">
                   <classes>
-                    <class name="Test.CoverageClaimOnly.Abs" filename="ClaimOnly.trulic" line-rate="0.6667" branch-rate="0.5" complexity="0">
+                    <class name="Test.CoverageClaimOnly.Abs" filename="ClaimOnly.trulic" line-rate="0.6667" branch-rate="0.5" complexity="2">
                       <methods />
                       <lines>
                         <line number="8" hits="1" branch="true" condition-coverage="50% (1/2)" proven="true" />
@@ -1254,14 +1660,14 @@ public class TrulicCoverageTests : IDisposable
 
         var expected = """
             <?xml version="1.0" encoding="utf-8"?>
-            <coverage line-rate="1" branch-rate="1" lines-covered="3" lines-valid="3" branches-covered="2" branches-valid="2" complexity="0" version="trulic" timestamp="0">
+            <coverage line-rate="1" branch-rate="1" lines-covered="3" lines-valid="3" branches-covered="2" branches-valid="2" complexity="2" version="trulic" timestamp="0">
               <sources>
                 <source>SOURCES_ROOT</source>
               </sources>
               <packages>
-                <package name="Test.CoverageSampled" line-rate="1" branch-rate="1" complexity="0">
+                <package name="Test.CoverageSampled" line-rate="1" branch-rate="1" complexity="2">
                   <classes>
-                    <class name="Test.CoverageSampled.Halve" filename="Halve.trulic" line-rate="1" branch-rate="1" complexity="0">
+                    <class name="Test.CoverageSampled.Halve" filename="Halve.trulic" line-rate="1" branch-rate="1" complexity="2">
                       <methods />
                       <lines>
                         <line number="11" hits="2" branch="true" condition-coverage="100% (2/2)" />
@@ -1329,14 +1735,14 @@ public class TrulicCoverageTests : IDisposable
 
         var expected = """
             <?xml version="1.0" encoding="utf-8"?>
-            <coverage line-rate="1" branch-rate="1" lines-covered="3" lines-valid="3" branches-covered="2" branches-valid="2" complexity="0" version="trulic" timestamp="0">
+            <coverage line-rate="1" branch-rate="1" lines-covered="3" lines-valid="3" branches-covered="2" branches-valid="2" complexity="2" version="trulic" timestamp="0">
               <sources>
                 <source>SOURCES_ROOT</source>
               </sources>
               <packages>
-                <package name="Test.CoverageProofAndSample" line-rate="1" branch-rate="1" complexity="0">
+                <package name="Test.CoverageProofAndSample" line-rate="1" branch-rate="1" complexity="2">
                   <classes>
-                    <class name="Test.CoverageProofAndSample.Shrink" filename="ProofAndSample.trulic" line-rate="1" branch-rate="1" complexity="0">
+                    <class name="Test.CoverageProofAndSample.Shrink" filename="ProofAndSample.trulic" line-rate="1" branch-rate="1" complexity="2">
                       <methods />
                       <lines>
                         <line number="14" hits="3" branch="true" condition-coverage="100% (2/2)" />
@@ -1394,14 +1800,14 @@ public class TrulicCoverageTests : IDisposable
 
         var expected = """
             <?xml version="1.0" encoding="utf-8"?>
-            <coverage line-rate="1" branch-rate="1" lines-covered="3" lines-valid="3" branches-covered="2" branches-valid="2" complexity="0" version="trulic" timestamp="0">
+            <coverage line-rate="1" branch-rate="1" lines-covered="3" lines-valid="3" branches-covered="2" branches-valid="2" complexity="2" version="trulic" timestamp="0">
               <sources>
                 <source>SOURCES_ROOT</source>
               </sources>
               <packages>
-                <package name="Test.CoverageForall" line-rate="1" branch-rate="1" complexity="0">
+                <package name="Test.CoverageForall" line-rate="1" branch-rate="1" complexity="2">
                   <classes>
-                    <class name="Test.CoverageForall.Abs" filename="Abs.trulic" line-rate="1" branch-rate="1" complexity="0">
+                    <class name="Test.CoverageForall.Abs" filename="Abs.trulic" line-rate="1" branch-rate="1" complexity="2">
                       <methods />
                       <lines>
                         <line number="11" hits="2" branch="true" condition-coverage="100% (2/2)" />
@@ -1471,14 +1877,14 @@ public class TrulicCoverageTests : IDisposable
 
         var expected = """
             <?xml version="1.0" encoding="utf-8"?>
-            <coverage line-rate="1" branch-rate="1" lines-covered="4" lines-valid="4" branches-covered="3" branches-valid="3" complexity="0" version="trulic" timestamp="0">
+            <coverage line-rate="1" branch-rate="1" lines-covered="4" lines-valid="4" branches-covered="3" branches-valid="3" complexity="3" version="trulic" timestamp="0">
               <sources>
                 <source>SOURCES_ROOT</source>
               </sources>
               <packages>
-                <package name="Test.CoverageDead" line-rate="1" branch-rate="1" complexity="0">
+                <package name="Test.CoverageDead" line-rate="1" branch-rate="1" complexity="3">
                   <classes>
-                    <class name="Test.CoverageDead.Sign" filename="Dead.trulic" line-rate="1" branch-rate="1" complexity="0">
+                    <class name="Test.CoverageDead.Sign" filename="Dead.trulic" line-rate="1" branch-rate="1" complexity="3">
                       <methods />
                       <lines>
                         <line number="9" hits="2" branch="true" condition-coverage="100% (2/2)" />
@@ -1530,14 +1936,14 @@ public class TrulicCoverageTests : IDisposable
 
         var expected = """
             <?xml version="1.0" encoding="utf-8"?>
-            <coverage line-rate="1" branch-rate="1" lines-covered="3" lines-valid="3" branches-covered="5" branches-valid="5" complexity="0" version="trulic" timestamp="0">
+            <coverage line-rate="1" branch-rate="1" lines-covered="3" lines-valid="3" branches-covered="5" branches-valid="5" complexity="4" version="trulic" timestamp="0">
               <sources>
                 <source>SOURCES_ROOT</source>
               </sources>
               <packages>
-                <package name="Test.FallOff" line-rate="1" branch-rate="1" complexity="0">
+                <package name="Test.FallOff" line-rate="1" branch-rate="1" complexity="4">
                   <classes>
-                    <class name="Test.FallOff.Keep" filename="FallOff.trulic" line-rate="1" branch-rate="1" complexity="0">
+                    <class name="Test.FallOff.Keep" filename="FallOff.trulic" line-rate="1" branch-rate="1" complexity="4">
                       <methods />
                       <lines>
                         <line number="9" hits="2" branch="true" condition-coverage="100% (2/2)" />
@@ -2367,14 +2773,14 @@ public class TrulicCoverageTests : IDisposable
 
         var expected = """
             <?xml version="1.0" encoding="utf-8"?>
-            <coverage line-rate="0.75" branch-rate="1" lines-covered="3" lines-valid="4" branches-covered="2" branches-valid="2" complexity="0" version="trulic" timestamp="0">
+            <coverage line-rate="0.75" branch-rate="1" lines-covered="3" lines-valid="4" branches-covered="2" branches-valid="2" complexity="2" version="trulic" timestamp="0">
               <sources>
                 <source>SOURCES_ROOT</source>
               </sources>
               <packages>
-                <package name="Test.CoverageUnverified" line-rate="0.75" branch-rate="1" complexity="0">
+                <package name="Test.CoverageUnverified" line-rate="0.75" branch-rate="1" complexity="2">
                   <classes>
-                    <class name="Test.CoverageUnverified.Square" filename="Unverified.trulic" line-rate="0.75" branch-rate="1" complexity="0">
+                    <class name="Test.CoverageUnverified.Square" filename="Unverified.trulic" line-rate="0.75" branch-rate="1" complexity="2">
                       <methods />
                       <lines>
                         <line number="9" hits="2" branch="true" condition-coverage="100% (2/2)" />

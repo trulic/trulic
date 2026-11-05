@@ -58,7 +58,7 @@ public static class CoberturaExporter
                 new XAttribute("lines-valid", linesValid),
                 new XAttribute("branches-covered", branchesCovered),
                 new XAttribute("branches-valid", branchesValid),
-                new XAttribute("complexity", 0),
+                new XAttribute("complexity", functions.Sum(Complexity)),
                 new XAttribute("version", "trulic"),
                 new XAttribute("timestamp", 0),
                 new XElement("sources", new XElement("source", sourcesRoot)),
@@ -67,6 +67,9 @@ public static class CoberturaExporter
         return doc.Declaration + Environment.NewLine + doc.ToString(SaveOptions.None);
     }
 
+    private static int Complexity(FunctionCoverage owner) => owner.CyclomaticComplexity
+        ?? throw new InvalidOperationException($"Source complexity is unavailable for '{owner.Target}'.");
+
     private static XElement BuildPackage(string moduleName, IReadOnlyList<FunctionCoverage> functions, string sourcesRoot)
     {
         var (lineRate, branchRate, _, _, _, _) = Tally(functions.SelectMany(Reported));
@@ -74,7 +77,7 @@ public static class CoberturaExporter
             new XAttribute("name", moduleName),
             new XAttribute("line-rate", Rate(lineRate)),
             new XAttribute("branch-rate", Rate(branchRate)),
-            new XAttribute("complexity", 0),
+            new XAttribute("complexity", functions.Sum(Complexity)),
             new XElement("classes",
                 functions
                     .OrderBy(f => f.Target, StringComparer.Ordinal)
@@ -89,7 +92,7 @@ public static class CoberturaExporter
             new XAttribute("filename", Relativize(fn.SourceFile, sourcesRoot)),
             new XAttribute("line-rate", Rate(lineRate)),
             new XAttribute("branch-rate", Rate(branchRate)),
-            new XAttribute("complexity", 0),
+            new XAttribute("complexity", Complexity(fn)),
             new XElement("methods"),
             new XElement("lines", Reported(fn).Select(BuildLine)));
     }

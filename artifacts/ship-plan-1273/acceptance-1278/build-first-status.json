@@ -1,0 +1,6 @@
+{
+  "Head": "eada22434ae57598c6248011d7cd6bc7370c3047",
+  "Command": "dotnet build artifacts/ship-plan-1273/acceptance-1278/Probe.csproj -c Release -m:1 -nr:false -p:UseSharedCompilation=false",
+  "Exit": 1,
+  "Scope": "Artifact-only probe, direct references to frozen existing Release outputs; no production project build."
+}

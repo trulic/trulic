@@ -78,6 +78,8 @@
 1247-private-check-channel
 1247-private-landing-channel
 1247-private-transition-surface
+1277-decorator-delegated-entry-domain
+1285-sampled-call-conversion
 1304-private-foreign-alias-channel
 1304-private-foreign-entity-channel
 1304-private-foreign-error-channel
