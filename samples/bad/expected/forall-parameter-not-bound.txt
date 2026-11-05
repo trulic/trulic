@@ -1,7 +1,7 @@
 error[TRULIC2184]: Parameter 'omitted' is not bound by forall claim 'scope'
-  --> forall-parameter-not-bound.trulic:8:17
+  --> forall-parameter-not-bound.trulic:8:37
   |
-8 |     (listed) == omitted
-  |                 ^ the claim does not bind this parameter
+8 |     (omitted: 0, listed: listed) == omitted
+  |                                     ^ the claim does not bind this parameter
   |
 help: add 'omitted' to the `forall` list, or run `trulic compile fix`

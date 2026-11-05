@@ -290,7 +290,8 @@ public class UndefinedReferenceAnalyzerTests
             { return h; }
             """);
 
-        Assert.DoesNotContain(diagnostics, d => d.Code is "TRULIC2178" or DiagnosticCodes.UndefinedSymbol);
+        Assert.DoesNotContain(diagnostics,
+            d => d.Code is DiagnosticCodes.ForallParameterNotBound or DiagnosticCodes.UndefinedSymbol);
     }
 
     [Theory]
@@ -307,7 +308,7 @@ public class UndefinedReferenceAnalyzerTests
             { return h; }
             """);
 
-        Assert.Equal(expected, diagnostics.Count(d => d.Code == "TRULIC2178"));
+        Assert.Equal(expected, diagnostics.Count(d => d.Code == DiagnosticCodes.ForallParameterNotBound));
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.UndefinedSymbol);
     }
 
@@ -323,7 +324,7 @@ public class UndefinedReferenceAnalyzerTests
             """;
         var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics;
 
-        Assert.Single(diagnostics, d => d.Code == "TRULIC2178");
+        Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.ForallParameterNotBound);
         Assert.DoesNotContain(diagnostics, d => d.Code == "TRULIC2123");
     }
 
@@ -349,7 +350,7 @@ public class UndefinedReferenceAnalyzerTests
         Assert.Equal(["Omitted", "V"], qualified.Parts);
 
         var diagnostics = SemanticAnalyzer.Analyze([module]).Diagnostics;
-        var diagnostic = Assert.Single(diagnostics, d => d.Code == "TRULIC2178");
+        var diagnostic = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.ForallParameterNotBound);
         var offset = source.IndexOf("Omitted.V", source.IndexOf("forall", StringComparison.Ordinal), StringComparison.Ordinal);
         var before = source[..offset];
         Assert.Equal((before.Count(c => c == '\n') + 1, offset - before.LastIndexOf('\n')),
@@ -393,7 +394,7 @@ public class UndefinedReferenceAnalyzerTests
             { return listed; }
             """;
 
-        var diagnostic = Assert.Single(Analyze(source), d => d.Code == "TRULIC2178");
+        var diagnostic = Assert.Single(Analyze(source), d => d.Code == DiagnosticCodes.ForallParameterNotBound);
         var offset = source.IndexOf(read, source.IndexOf("forall", StringComparison.Ordinal), StringComparison.Ordinal);
         var before = source[..offset];
         Assert.Equal((before.Count(c => c == '\n') + 1, offset - before.LastIndexOf('\n')),

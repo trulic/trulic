@@ -2,9 +2,9 @@ module Test.ForallScope
 
 pure Same(omitted: Integer, listed: Integer): Integer
   verify "base" {
-    (0, 0) == 0
+    (omitted: 0, listed: 0) == 0
   }
   verify "scope" forall (listed) {
-    (listed) == omitted
+    (omitted: 0, listed: listed) == omitted
   }
 { return listed; }

@@ -1202,7 +1202,7 @@ internal sealed partial class SmtEncoder : IDisposable
     }
 
     /// <summary>
-    /// The field projections of every shape or entity parameter, nested
+    /// The field projections of every shape or entity binding, nested
     /// shapes included, when <see cref="ResolveRecordWitnesses"/> is set. Each
     /// is registered with the check so the model gives its value. A field the
     /// encoder cannot read is left out, and the witness then lacks it.
