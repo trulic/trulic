@@ -509,10 +509,10 @@ public class AliasExpectationRefusalE2ETests
             """).ToDictionary(row => row.Block, StringComparer.Ordinal);
 
         AssertFailed(rows, "positional variant refuses",
-            "VariantBox { Value = Value { N = 1 } }",
+            "VariantBox { Value = Value(1) }",
             "VariantBox { Value: Amount.Value(0) }");
         AssertFailed(rows, "named variant refuses",
-            "VariantBox { Value = Value { N = 1 } }",
+            "VariantBox { Value = Value(1) }",
             "VariantBox { Value: Amount.Value { N: 0 } }");
         AssertFailed(rows, "map refuses",
             "MapBox { Values = {1: 1} }",

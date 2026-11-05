@@ -766,6 +766,20 @@ public static class CommonEmitter
         sb.AppendLine();
     }
 
+    /// <summary>
+    /// The payload a declared union's variant record hands the runtime's
+    /// rendering through <c>IDeclaredVariant</c> (#825, §3.1.2): each field by
+    /// name, in declaration order.
+    /// </summary>
+    internal static void EmitDeclaredVariantPayload(StringBuilder sb, IReadOnlyList<string> fields, string indent)
+    {
+        var pair = $"{EmittedFrameworkTypeNames.KeyValuePair}<string, object?>";
+        var payload = fields.Count == 0
+            ? $"{EmittedFrameworkTypeNames.Array}.Empty<{pair}>()"
+            : $"new {pair}[] {{ {string.Join(", ", fields.Select(f => $"new {pair}(\"{f}\", this.{f})"))} }}";
+        sb.AppendLine($"{indent}{EmittedFrameworkTypeNames.IReadOnlyList}<{pair}> {EmittedTypeNames.IDeclaredVariant}.Payload => {payload};");
+    }
+
     // -----------------------------------------------------------------------
     // Instant normalization at a generated ingress
     // -----------------------------------------------------------------------

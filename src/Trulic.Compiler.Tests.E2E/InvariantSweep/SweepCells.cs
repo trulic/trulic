@@ -173,6 +173,9 @@ internal static class SweepCells
               }
             }
             """,
+        "IDeclaredVariant" => """
+            union RuntimeDeclared { Plain }
+            """,
         "ClaimKind" => """
             pure Identity(n: Integer): Integer
               verify "identity" { (1) == 1 }

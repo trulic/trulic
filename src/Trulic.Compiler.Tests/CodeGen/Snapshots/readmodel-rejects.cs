@@ -20,7 +20,7 @@ public abstract record LedgerEvent : global::System.IComparable<LedgerEvent>
     /// </summary>
     public static class Variants
     {
-        public sealed record Deposited(long Amount) : LedgerEvent
+        public sealed record Deposited(long Amount) : LedgerEvent, global::Trulic.Runtime.IDeclaredVariant
         {
             public bool Equals(Deposited? other)
             {
@@ -43,8 +43,9 @@ public abstract record LedgerEvent : global::System.IComparable<LedgerEvent>
                 return true;
             }
 
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Amount", this.Amount) };
         }
-        public sealed record Withdrawn(long Amount) : LedgerEvent
+        public sealed record Withdrawn(long Amount) : LedgerEvent, global::Trulic.Runtime.IDeclaredVariant
         {
             public bool Equals(Withdrawn? other)
             {
@@ -67,6 +68,7 @@ public abstract record LedgerEvent : global::System.IComparable<LedgerEvent>
                 return true;
             }
 
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Amount", this.Amount) };
         }
     }
 

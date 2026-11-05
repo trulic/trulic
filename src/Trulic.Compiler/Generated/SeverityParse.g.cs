@@ -21,7 +21,7 @@ public abstract record SeverityParse : global::System.IComparable<SeverityParse>
     /// </summary>
     public static class Variants
     {
-        public sealed record Recognized(ConfigSeverity Value) : SeverityParse
+        public sealed record Recognized(ConfigSeverity Value) : SeverityParse, global::Trulic.Runtime.IDeclaredVariant
         {
             public bool Equals(Recognized? other)
             {
@@ -44,8 +44,12 @@ public abstract record SeverityParse : global::System.IComparable<SeverityParse>
                 return true;
             }
 
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Value", this.Value) };
         }
-        public sealed record Unrecognized() : SeverityParse;
+        public sealed record Unrecognized() : SeverityParse, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
     }
 
 

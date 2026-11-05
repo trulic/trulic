@@ -76,9 +76,9 @@ public class BuiltInVariantRenderingTests
     }
 
     /// <summary>
-    /// The rendering STOPS at the built-in unions, and §3.1.2 says so. A record
-    /// without the marker keeps the host default, which is what makes changing
-    /// it a separate decision rather than a detail.
+    /// A record that carries neither this marker nor <c>IDeclaredVariant</c>
+    /// keeps the host default. A declared union's rendering is pinned by
+    /// executing one (<c>UnionTextRenderingE2ETests</c>).
     /// </summary>
     [Fact]
     public void ARecordWithoutTheMarker_KeepsTheHostDefault()

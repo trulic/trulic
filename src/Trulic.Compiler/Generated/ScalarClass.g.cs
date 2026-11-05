@@ -28,12 +28,30 @@ public abstract record ScalarClass : global::System.IComparable<ScalarClass>
     /// </summary>
     public static class Variants
     {
-        public sealed record Bool() : ScalarClass;
-        public sealed record Integral() : ScalarClass;
-        public sealed record Fractional() : ScalarClass;
-        public sealed record Text() : ScalarClass;
-        public sealed record Opaque() : ScalarClass;
-        public sealed record Unclassified() : ScalarClass;
+        public sealed record Bool() : ScalarClass, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
+        public sealed record Integral() : ScalarClass, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
+        public sealed record Fractional() : ScalarClass, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
+        public sealed record Text() : ScalarClass, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
+        public sealed record Opaque() : ScalarClass, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
+        public sealed record Unclassified() : ScalarClass, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
     }
 
 

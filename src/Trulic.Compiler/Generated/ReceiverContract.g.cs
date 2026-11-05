@@ -21,7 +21,7 @@ public abstract record ReceiverContract : global::System.IComparable<ReceiverCon
     /// </summary>
     public static class Variants
     {
-        public sealed record Exact(string TypeName) : ReceiverContract
+        public sealed record Exact(string TypeName) : ReceiverContract, global::Trulic.Runtime.IDeclaredVariant
         {
             public bool Equals(Exact? other)
             {
@@ -44,11 +44,24 @@ public abstract record ReceiverContract : global::System.IComparable<ReceiverCon
                 return true;
             }
 
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("TypeName", this.TypeName) };
         }
-        public sealed record ListReceiver() : ReceiverContract;
-        public sealed record StringListReceiver() : ReceiverContract;
-        public sealed record NestedListReceiver() : ReceiverContract;
-        public sealed record MapReceiver() : ReceiverContract;
+        public sealed record ListReceiver() : ReceiverContract, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
+        public sealed record StringListReceiver() : ReceiverContract, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
+        public sealed record NestedListReceiver() : ReceiverContract, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
+        public sealed record MapReceiver() : ReceiverContract, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
     }
 
 

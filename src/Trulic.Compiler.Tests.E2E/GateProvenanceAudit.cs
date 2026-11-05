@@ -1642,6 +1642,12 @@ internal static class GateProvenanceAudit
             ["UnionPayloadDestructuringE2ETests"] = new(
                 NoClaim, "",
                 "round-trip pins over one snapshot fixture"),
+            ["UnionTextRenderingE2ETests"] = new(
+                StatedUnowned, "AVariantsText_IsItsNameAndPayloadInConstructorSpelling",
+                "the empty built-in payload cell is derived from the runtime's marker, but the "
+                + "user-declared forms (emitted shape, generic, container) are hand-kept. The "
+                + "class states that a form missing from the grid is an emitted record no cell "
+                + "renders"),
             ["ValueMatchExhaustivenessE2ETests"] = new(
                 NoClaim, "",
                 "the pipeline tier for two diagnostics, one program per claim"),

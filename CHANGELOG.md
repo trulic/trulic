@@ -97,6 +97,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Breaking: a variant of a declared `union` renders as Trulic constructs it (#825).** `Status.Active.Text` is `Active`, not `Active { }`; `Status.Ready("a").Text` is `Ready("a")`, not `Ready { Label = a }`; and a variant with two or more fields renders by name, `Sized { Count: -2, Label: "b" }`. A `String` field prints as a quoted string literal, and a nested variant recurses. The rendering is one way: nothing parses it back. One owner renders it, so the text changes on all seven surfaces that route through it: `.Text` (`TrulicText.Of`), a failing verify row's actual and expected (`TrulicRender`), and the `ToString` of `Option`, `Result`, `ParseResult`, `TrulicList` and `TrulicMap`. A built-in union is unchanged, and an `error` declaration keeps the host rendering. The generated variant records implement the new `Trulic.Runtime.IDeclaredVariant`. Captured verify traces and goldens that hold a union value change text for a program that did not change. §3.1.2.
 - **A `forall` claim reads only its bindings (#1310, #1311).** A row or `where` clause that reads an enclosing parameter omitted from the list is `TRULIC2184`. Z3, the sampler and typing use exactly the listed bindings. **Breaking:** run `trulic compile fix` to migrate claims that relied on implicit parameters.
 
 ### Removed

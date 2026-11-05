@@ -130,7 +130,7 @@ public abstract record Slot : global::System.IComparable<Slot>, global::Trulic.R
     /// </summary>
     public static class Variants
     {
-        public sealed record Held(Account Item) : Slot
+        public sealed record Held(Account Item) : Slot, global::Trulic.Runtime.IDeclaredVariant
         {
             public bool Equals(Held? other)
             {
@@ -153,8 +153,12 @@ public abstract record Slot : global::System.IComparable<Slot>, global::Trulic.R
                 return true;
             }
 
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Item", this.Item) };
         }
-        public sealed record Vacant() : Slot;
+        public sealed record Vacant() : Slot, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
     }
 
 

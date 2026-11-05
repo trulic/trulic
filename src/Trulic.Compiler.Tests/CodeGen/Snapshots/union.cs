@@ -20,8 +20,11 @@ public abstract record PaymentMethod : global::System.IComparable<PaymentMethod>
     /// </summary>
     public static class Variants
     {
-        public sealed record Cash() : PaymentMethod;
-        public sealed record Card(string Last4) : PaymentMethod
+        public sealed record Cash() : PaymentMethod, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
+        public sealed record Card(string Last4) : PaymentMethod, global::Trulic.Runtime.IDeclaredVariant
         {
             public bool Equals(Card? other)
             {
@@ -44,8 +47,9 @@ public abstract record PaymentMethod : global::System.IComparable<PaymentMethod>
                 return true;
             }
 
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Last4", this.Last4) };
         }
-        public sealed record BankTransfer(string Iban, string Reference) : PaymentMethod
+        public sealed record BankTransfer(string Iban, string Reference) : PaymentMethod, global::Trulic.Runtime.IDeclaredVariant
         {
             public bool Equals(BankTransfer? other)
             {
@@ -71,6 +75,7 @@ public abstract record PaymentMethod : global::System.IComparable<PaymentMethod>
                 return true;
             }
 
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Iban", this.Iban), new global::System.Collections.Generic.KeyValuePair<string, object?>("Reference", this.Reference) };
         }
     }
 

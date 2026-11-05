@@ -41,7 +41,7 @@ public static class UnionEmitter
             return EmitTypeUnion(decl, isDomainEvent, parsers, write, docCrefs, isTrait ?? (_ => false));
         }
         return EmitAbstractUnion(decl.Name, decl.TypeParams, variants, decl.Doc, isDomainEvent, parsers, docCrefs,
-            rechecked: ExpressionEmitter.DeclarationVerifies(decl), visibility: decl.Visibility);
+            rechecked: ExpressionEmitter.DeclarationVerifies(decl), visibility: decl.Visibility, declaredVariants: true);
     }
 
     /// <summary>
@@ -193,16 +193,20 @@ public static class UnionEmitter
                 var fields = string.Join(", ", variant.Fields.Select(f => $"{CommonEmitter.ResolveType(f.Type)} {f.Name}"));
                 if (variant.Fields.Count == 0)
                 {
-                    sb.AppendLine($"        public sealed record {variant.Name}();");
+                    sb.AppendLine($"        public sealed record {variant.Name}() : {EmittedTypeNames.IDeclaredVariant}");
+                    sb.AppendLine("        {");
+                    CommonEmitter.EmitDeclaredVariantPayload(sb, [], "            ");
+                    sb.AppendLine("        }");
                     continue;
                 }
-                sb.AppendLine($"        public sealed record {variant.Name}({fields})");
+                sb.AppendLine($"        public sealed record {variant.Name}({fields}) : {EmittedTypeNames.IDeclaredVariant}");
                 sb.AppendLine("        {");
                 CommonEmitter.EmitInstantNormalization(sb, variant.Fields, indent: "            ");
                 CommonEmitter.EmitValueEquality(
                     sb, variant.Name, variant.Fields.Select(f => (f.Name, CommonEmitter.ResolveType(f.Type))).ToList(),
                     derived: false, indent: "            ");
                 CommonEmitter.EmitValueRendering(sb, variant.Fields.Select(f => f.Name).ToList(), derived: false, indent: "            ");
+                CommonEmitter.EmitDeclaredVariantPayload(sb, variant.Fields.Select(f => f.Name).ToList(), "            ");
                 sb.AppendLine("        }");
             }
             sb.AppendLine("    }");
@@ -383,7 +387,8 @@ public static class UnionEmitter
         string? extraMembers,
         IReadOnlyDictionary<string, string>? docCrefs,
         bool rechecked = false,
-        Visibility visibility = Visibility.Public)
+        Visibility visibility = Visibility.Public,
+        bool declaredVariants = false)
     {
         var sb = new StringBuilder();
         var typeParamStr = typeParams.Count > 0
@@ -425,11 +430,12 @@ public static class UnionEmitter
         foreach (var variant in variants)
         {
             sb.Append(CommonEmitter.EmitDocComment(variant.Doc, "        ", docCrefs));
+            var marker = declaredVariants ? $", {EmittedTypeNames.IDeclaredVariant}" : "";
             if (variant.Fields.Count > 0)
             {
                 var fields = string.Join(", ", variant.Fields.Select(f =>
                     $"{CommonEmitter.ResolveType(f.Type)} {f.Name}"));
-                sb.AppendLine($"        public sealed record {variant.Name}({fields}) : {name}{typeParamStr}");
+                sb.AppendLine($"        public sealed record {variant.Name}({fields}) : {name}{typeParamStr}{marker}");
                 sb.AppendLine("        {");
                 CommonEmitter.EmitInstantNormalization(sb, variant.Fields, indent: "            ");
                 var variantFields = variant.Fields.Select(f => f.Name).ToList();
@@ -438,6 +444,15 @@ public static class UnionEmitter
                     sb, variant.Name, members, derived: true, indent: "            ");
                 CommonEmitter.EmitValueRendering(
                     sb, variantFields, derived: true, indent: "            ");
+                if (declaredVariants)
+                    CommonEmitter.EmitDeclaredVariantPayload(sb, variantFields, "            ");
+                sb.AppendLine("        }");
+            }
+            else if (declaredVariants)
+            {
+                sb.AppendLine($"        public sealed record {variant.Name}() : {name}{typeParamStr}{marker}");
+                sb.AppendLine("        {");
+                CommonEmitter.EmitDeclaredVariantPayload(sb, [], "            ");
                 sb.AppendLine("        }");
             }
             else

@@ -142,8 +142,11 @@ public abstract record Method : global::System.IComparable<Method>
     /// </summary>
     public static class Variants
     {
-        public sealed record Cash() : Method;
-        public sealed record Card(string Last4) : Method
+        public sealed record Cash() : Method, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
+        public sealed record Card(string Last4) : Method, global::Trulic.Runtime.IDeclaredVariant
         {
             public bool Equals(Card? other)
             {
@@ -166,6 +169,7 @@ public abstract record Method : global::System.IComparable<Method>
                 return true;
             }
 
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Last4", this.Last4) };
         }
     }
 

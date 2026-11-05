@@ -23,11 +23,14 @@ public abstract record Relation : global::System.IComparable<Relation>
         /// <summary>
         /// The two are one type.
         /// </summary>
-        public sealed record SameType() : Relation;
+        public sealed record SameType() : Relation, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
         /// <summary>
         /// Two built-in scalars, by name.
         /// </summary>
-        public sealed record Scalars(string Value, string Slot) : Relation
+        public sealed record Scalars(string Value, string Slot) : Relation, global::Trulic.Runtime.IDeclaredVariant
         {
             public bool Equals(Scalars? other)
             {
@@ -53,28 +56,44 @@ public abstract record Relation : global::System.IComparable<Relation>
                 return true;
             }
 
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Value", this.Value), new global::System.Collections.Generic.KeyValuePair<string, object?>("Slot", this.Slot) };
         }
         /// <summary>
         /// The slot is a type along the value&apos;s alias chain.
         /// </summary>
-        public sealed record AlongAliasChain() : Relation;
+        public sealed record AlongAliasChain() : Relation, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
         /// <summary>
         /// The value is a type along the slot&apos;s alias chain: the alias checks it.
         /// </summary>
-        public sealed record IntoAliasChain() : Relation;
+        public sealed record IntoAliasChain() : Relation, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
         /// <summary>
         /// The slot is a trait the value&apos;s shape or entity declares.
         /// </summary>
-        public sealed record DeclaredTrait() : Relation;
+        public sealed record DeclaredTrait() : Relation, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
         /// <summary>
         /// The slot is a union that lists the value&apos;s type as a case, or whose
         /// case a pattern narrowed the value to: one step (#1241, D8).
         /// </summary>
-        public sealed record CaseOfUnion() : Relation;
+        public sealed record CaseOfUnion() : Relation, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
         /// <summary>
         /// Nothing above.
         /// </summary>
-        public sealed record Unrelated() : Relation;
+        public sealed record Unrelated() : Relation, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
     }
 
 
