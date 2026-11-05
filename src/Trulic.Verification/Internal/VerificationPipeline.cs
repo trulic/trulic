@@ -266,6 +266,7 @@ internal static class VerificationPipeline
             {
                 typeof(object).Assembly.Location,
                 Path.Combine(runtimeDir, "System.Runtime.dll"),
+            typeof(System.Numerics.BigInteger).Assembly.Location,
                 Path.Combine(runtimeDir, "netstandard.dll"),
                 Path.Combine(runtimeDir, "System.Linq.dll"),
                 Path.Combine(runtimeDir, "System.Collections.dll"),

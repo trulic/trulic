@@ -39,6 +39,7 @@ pure WidthOf(name: String): NumericWidth
   verify "numeric widths" {
     ("Integer") == NumericWidth.Whole
     ("Decimal") == NumericWidth.Real
+    ("Rational") == NumericWidth.Real
     ("String") == NumericWidth.NotNumeric
     ("Duration") == NumericWidth.NotNumeric
   }
@@ -46,6 +47,7 @@ pure WidthOf(name: String): NumericWidth
   return match name {
     "Integer" => NumericWidth.Whole
     "Decimal" => NumericWidth.Real
+    "Rational" => NumericWidth.Real
     _ => NumericWidth.NotNumeric
   };
 }
@@ -92,20 +94,20 @@ pure IsOrderingOperator(op: String): Boolean
 /// or product over a Decimal is a Decimal, and otherwise an Integer.
 pure NumericResult(op: String, left: NumericKind, right: NumericKind): ArithmeticResult
   verify "numeric arithmetic" {
-    (op: "/", left: NumericKind.Integer, right: NumericKind.Integer) == ArithmeticResult.Denotes("Decimal")
+    (op: "/", left: NumericKind.Integer, right: NumericKind.Integer) == ArithmeticResult.Denotes("Rational")
     (op: "+", left: NumericKind.Integer, right: NumericKind.Integer) == ArithmeticResult.Denotes("Integer")
     (op: "-", left: NumericKind.Integer, right: NumericKind.Integer) == ArithmeticResult.Denotes("Integer")
     (op: "*", left: NumericKind.Integer, right: NumericKind.Integer) == ArithmeticResult.Denotes("Integer")
-    (op: "+", left: NumericKind.Decimal, right: NumericKind.Integer) == ArithmeticResult.Denotes("Decimal")
-    (op: "-", left: NumericKind.Integer, right: NumericKind.Decimal) == ArithmeticResult.Denotes("Decimal")
-    (op: "*", left: NumericKind.Integer, right: NumericKind.Decimal) == ArithmeticResult.Denotes("Decimal")
+    (op: "+", left: NumericKind.Decimal, right: NumericKind.Integer) == ArithmeticResult.Denotes("Rational")
+    (op: "-", left: NumericKind.Integer, right: NumericKind.Decimal) == ArithmeticResult.Denotes("Rational")
+    (op: "*", left: NumericKind.Integer, right: NumericKind.Decimal) == ArithmeticResult.Denotes("Rational")
     (op: "<", left: NumericKind.Integer, right: NumericKind.Decimal) == ArithmeticResult.Denotes("Boolean")
     (op: ">=", left: NumericKind.Integer, right: NumericKind.Integer) == ArithmeticResult.Denotes("Boolean")
     (op: "%", left: NumericKind.Integer, right: NumericKind.Integer) == ArithmeticResult.Refused
   }
 {
   return match op {
-    "/" => ArithmeticResult.Denotes("Decimal")
+    "/" => ArithmeticResult.Denotes("Rational")
     "+" => SumResult(left, right)
     "-" => SumResult(left, right)
     "*" => SumResult(left, right)
@@ -116,13 +118,13 @@ pure NumericResult(op: String, left: NumericKind, right: NumericKind): Arithmeti
 /// The type a sum, difference or product over two numbers denotes.
 pure SumResult(left: NumericKind, right: NumericKind): ArithmeticResult
   verify "sum result" {
-    (left: NumericKind.Decimal, right: NumericKind.Integer) == ArithmeticResult.Denotes("Decimal")
-    (left: NumericKind.Integer, right: NumericKind.Decimal) == ArithmeticResult.Denotes("Decimal")
+    (left: NumericKind.Decimal, right: NumericKind.Integer) == ArithmeticResult.Denotes("Rational")
+    (left: NumericKind.Integer, right: NumericKind.Decimal) == ArithmeticResult.Denotes("Rational")
     (left: NumericKind.Integer, right: NumericKind.Integer) == ArithmeticResult.Denotes("Integer")
   }
 {
   if (left == NumericKind.Decimal || right == NumericKind.Decimal) {
-    return ArithmeticResult.Denotes("Decimal");
+    return ArithmeticResult.Denotes("Rational");
   }
   return ArithmeticResult.Denotes("Integer");
 }
@@ -258,5 +260,22 @@ pure ScaledDuration(factor: String): ArithmeticResult
   return match WidthOf(factor) {
     Whole => ArithmeticResult.Denotes("Duration")
     _ => ArithmeticResult.Refused
+  };
+}
+
+/// The checked runtime operation for Integer arithmetic.
+pure IntegerMethod(op: String): String
+  verify "integer operations" {
+    ("+") == "AddInteger"
+    ("-") == "SubtractInteger"
+    ("*") == "MultiplyInteger"
+    ("/") == ""
+  }
+{
+  return match op {
+    "+" => "AddInteger"
+    "-" => "SubtractInteger"
+    "*" => "MultiplyInteger"
+    _ => ""
   };
 }

@@ -69,7 +69,7 @@ internal static class WireFormWriter
             return (attributes, "");
         foreach (var field in fields)
         {
-            if (!HoldsMap(field.Type) || registry.Bind(field.Type) is not { } type)
+            if (registry.Bind(field.Type) is not { } type || !NeedsFieldConverter(type, registry.Analysis))
                 continue;
             // The converter is generic over the parameters its field's type
             // uses, in declaration order, and over none when it uses none:
@@ -204,10 +204,10 @@ internal static class WireFormWriter
     private static bool Uses(TypeRef type, string parameter) =>
         string.Equals(type.Name, parameter, StringComparison.Ordinal) || type.TypeArgs.Any(t => Uses(t, parameter));
 
-    /// <summary>Whether <paramref name="type"/> is a map or holds one in a
-    /// type argument.</summary>
-    private static bool HoldsMap(TypeRef type) =>
-        type.Name == "Map" || type.TypeArgs.Any(HoldsMap);
+    private static bool NeedsFieldConverter(BoundType type, ModuleAnalysis analysis) =>
+        analysis.ResolveBaseType(type)?.Base is { } resolved
+        && (TypeMappingPolicy.TypeMappingPolicyFunctions.NeedsFieldConverter(resolved.Type.Name)
+            || resolved.TypeArguments.Any(argument => NeedsFieldConverter(argument, analysis)));
 
     private sealed class Writers(ParserEmitter.Registry registry, Func<string, string?>? substitute = null)
     {
@@ -492,6 +492,7 @@ internal static class WireFormWriter
         private static readonly Dictionary<string, Func<string, string>> ScalarTexts = new(StringComparer.Ordinal)
         {
             ["String"] = expr => expr,
+            ["Rational"] = expr => $"{expr}.ToString()",
             ["Uuid"] = expr => $"{expr}.ToString()",
             ["Instant"] = expr => $"{expr}.ToUniversalTime().ToString(\"yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'\", {EmittedFrameworkTypeNames.InvariantCulture})",
             ["LocalDateTime"] = expr => $"{expr}.ToString(\"yyyy-MM-dd'T'HH:mm:ss.FFFFFFF\", {EmittedFrameworkTypeNames.InvariantCulture})",

@@ -326,7 +326,7 @@ Trulic.Runtime.TrulicBytes.ToString(string? format, System.IFormatProvider? form
 static Trulic.Runtime.TrulicString.Length(Trulic.Runtime.TrulicBytes bytes) -> long
 Trulic.Runtime.TrulicAggregate
 static Trulic.Runtime.TrulicAggregate.TrulicSum<TSource>(this System.Collections.Generic.IEnumerable<TSource>! source, System.Func<TSource, long>! selector) -> long
-static Trulic.Runtime.TrulicAggregate.TrulicSum<TSource>(this System.Collections.Generic.IEnumerable<TSource>! source, System.Func<TSource, decimal>! selector) -> decimal
+static Trulic.Runtime.TrulicAggregate.TrulicSum<TSource>(this System.Collections.Generic.IEnumerable<TSource>! source, System.Func<TSource, decimal>! selector) -> Trulic.Runtime.Rational
 static Trulic.Runtime.TrulicAggregate.TrulicCount<TSource>(this System.Collections.Generic.IEnumerable<TSource>! source, System.Func<TSource, bool>! predicate) -> long
 static Trulic.Runtime.TrulicAggregate.TrulicMinBy<TSource, TKey>(this System.Collections.Generic.IEnumerable<TSource>! source, System.Func<TSource, TKey>! keySelector) -> Trulic.Runtime.Option<TSource>
 static Trulic.Runtime.TrulicAggregate.TrulicMaxBy<TSource, TKey>(this System.Collections.Generic.IEnumerable<TSource>! source, System.Func<TSource, TKey>! keySelector) -> Trulic.Runtime.Option<TSource>
@@ -431,3 +431,16 @@ static Trulic.Runtime.Rational.operator <(Trulic.Runtime.Rational a, Trulic.Runt
 static Trulic.Runtime.Rational.operator >(Trulic.Runtime.Rational a, Trulic.Runtime.Rational b) -> bool
 static Trulic.Runtime.Rational.operator <=(Trulic.Runtime.Rational a, Trulic.Runtime.Rational b) -> bool
 static Trulic.Runtime.Rational.operator >=(Trulic.Runtime.Rational a, Trulic.Runtime.Rational b) -> bool
+
+static Trulic.Runtime.Rational.implicit operator Trulic.Runtime.Rational(long value) -> Trulic.Runtime.Rational
+static Trulic.Runtime.Rational.implicit operator Trulic.Runtime.Rational(decimal value) -> Trulic.Runtime.Rational
+Trulic.Runtime.Rational.Round(Trulic.Runtime.Rational grid, Trulic.Runtime.TrulicRounding mode) -> Trulic.Runtime.Rational
+Trulic.Runtime.Rational.IsOnGrid(Trulic.Runtime.Rational grid) -> bool
+
+override Trulic.Runtime.Rational.ToString() -> string!
+
+static Trulic.Runtime.TrulicAggregate.TrulicSum<TSource>(this System.Collections.Generic.IEnumerable<TSource>! source, System.Func<TSource, Trulic.Runtime.Rational>! selector) -> Trulic.Runtime.Rational
+
+static Trulic.Runtime.TrulicMath.AddInteger(long left, long right) -> long
+static Trulic.Runtime.TrulicMath.SubtractInteger(long left, long right) -> long
+static Trulic.Runtime.TrulicMath.MultiplyInteger(long left, long right) -> long

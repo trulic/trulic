@@ -149,6 +149,7 @@ public static class IntrinsicReceivers
         ("LocalDateTime", ["add"]),
         ("Time", ["add"]),
         ("Duration", ["add"]),
+        ("Rational", ["toDecimalExact", "toIntegerExact"]),
     ];
 
     private static readonly Dictionary<string, HashSet<string>> OwnedByReceiver =
@@ -193,6 +194,8 @@ public static class IntrinsicReceivers
     private static readonly Dictionary<string, Completion[]> Completions =
         new(StringComparer.Ordinal)
         {
+            ["toDecimalExact"] = [new(0, "()")],
+            ["toIntegerExact"] = [new(0, "()")],
             ["add"] = [new(1, "(1)"), new(1, "(dur)")],
             ["contains"] = [new(1, "(1)"), new(1, "(\"a\")")],
             ["containsKey"] = [new(1, "(\"a\")")],

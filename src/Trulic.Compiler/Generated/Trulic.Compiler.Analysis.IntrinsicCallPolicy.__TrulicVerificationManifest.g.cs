@@ -18,10 +18,70 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "Lookup_all_intrinsic_contracts_Case1",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 60,
+            Line: 55,
             Column: 5,
             Block: "all intrinsic contracts",
-            LogicHash: 10034407272072068777UL,
+            LogicHash: 4263426499746770847UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.Lookup"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.Lookup("toIntegerExact"));
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup __actual = __result;
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicSignature(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract.Exact("Rational"), Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(), Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract.Exact("Integer"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.ReplaceWithReceiver));
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.Lookup"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "Lookup_all_intrinsic_contracts_Case2",
+            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
+            Line: 63,
+            Column: 5,
+            Block: "all intrinsic contracts",
+            LogicHash: 4263426499746770847UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.Lookup"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.Lookup("toDecimalExact"));
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup __actual = __result;
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicSignature(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract.Exact("Rational"), Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(), Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract.Exact("Decimal"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.ReplaceWithReceiver));
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.Lookup"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "Lookup_all_intrinsic_contracts_Case3",
+            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
+            Line: 71,
+            Column: 5,
+            Block: "all intrinsic contracts",
+            LogicHash: 4263426499746770847UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -46,12 +106,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.Lookup"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "Lookup_all_intrinsic_contracts_Case2",
+            Name: "Lookup_all_intrinsic_contracts_Case4",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 68,
+            Line: 79,
             Column: 5,
             Block: "all intrinsic contracts",
-            LogicHash: 10034407272072068777UL,
+            LogicHash: 4263426499746770847UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -76,42 +136,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.Lookup"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "Lookup_all_intrinsic_contracts_Case3",
+            Name: "Lookup_all_intrinsic_contracts_Case5",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 76,
+            Line: 87,
             Column: 5,
             Block: "all intrinsic contracts",
-            LogicHash: 10034407272072068777UL,
-            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
-            {
-                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.Lookup"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.Lookup("equalsIgnoringCase"));
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup __actual = __result;
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicSignature(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract.Exact("String"), Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Exact("String")), Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract.Exact("Boolean"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.ReplaceWithEquality));
-                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
-                }
-                catch (global::System.Exception __ex)
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.Lookup"),
-        new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "Lookup_all_intrinsic_contracts_Case4",
-            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 84,
-            Column: 5,
-            Block: "all intrinsic contracts",
-            LogicHash: 10034407272072068777UL,
+            LogicHash: 4263426499746770847UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -136,102 +166,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.Lookup"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "Lookup_all_intrinsic_contracts_Case5",
-            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 92,
-            Column: 5,
-            Block: "all intrinsic contracts",
-            LogicHash: 10034407272072068777UL,
-            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
-            {
-                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.Lookup"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.Lookup("Trim"));
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup __actual = __result;
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicSignature(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract.Exact("String"), Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(), Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract.Exact("String"), AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.ReplaceWithReceiver));
-                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
-                }
-                catch (global::System.Exception __ex)
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.Lookup"),
-        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "Lookup_all_intrinsic_contracts_Case6",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 100,
+            Line: 95,
             Column: 5,
             Block: "all intrinsic contracts",
-            LogicHash: 10034407272072068777UL,
-            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
-            {
-                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.Lookup"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.Lookup("replace"));
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup __actual = __result;
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicSignature(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract.Exact("String"), Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Exact("String"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Exact("String")), Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract.Exact("String"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.ReplaceWithReceiver));
-                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
-                }
-                catch (global::System.Exception __ex)
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.Lookup"),
-        new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "Lookup_all_intrinsic_contracts_Case7",
-            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 108,
-            Column: 5,
-            Block: "all intrinsic contracts",
-            LogicHash: 10034407272072068777UL,
-            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
-            {
-                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.Lookup"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.Lookup("join"));
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup __actual = __result;
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicSignature(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract.StringListReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Exact("String")), Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract.Exact("String"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.ReverseReceiver));
-                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
-                }
-                catch (global::System.Exception __ex)
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.Lookup"),
-        new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "Lookup_all_intrinsic_contracts_Case8",
-            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 116,
-            Column: 5,
-            Block: "all intrinsic contracts",
-            LogicHash: 10034407272072068777UL,
+            LogicHash: 4263426499746770847UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -256,12 +196,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.Lookup"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "Lookup_all_intrinsic_contracts_Case9",
+            Name: "Lookup_all_intrinsic_contracts_Case7",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 124,
+            Line: 103,
             Column: 5,
             Block: "all intrinsic contracts",
-            LogicHash: 10034407272072068777UL,
+            LogicHash: 4263426499746770847UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -286,12 +226,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.Lookup"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "Lookup_all_intrinsic_contracts_Case10",
+            Name: "Lookup_all_intrinsic_contracts_Case8",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 132,
+            Line: 111,
             Column: 5,
             Block: "all intrinsic contracts",
-            LogicHash: 10034407272072068777UL,
+            LogicHash: 4263426499746770847UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -316,12 +256,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.Lookup"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "Lookup_all_intrinsic_contracts_Case11",
+            Name: "Lookup_all_intrinsic_contracts_Case9",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 140,
+            Line: 119,
             Column: 5,
             Block: "all intrinsic contracts",
-            LogicHash: 10034407272072068777UL,
+            LogicHash: 4263426499746770847UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -346,12 +286,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.Lookup"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "Lookup_all_intrinsic_contracts_Case12",
+            Name: "Lookup_all_intrinsic_contracts_Case10",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 148,
+            Line: 127,
             Column: 5,
             Block: "all intrinsic contracts",
-            LogicHash: 10034407272072068777UL,
+            LogicHash: 4263426499746770847UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -376,12 +316,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.Lookup"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "Lookup_all_intrinsic_contracts_Case13",
+            Name: "Lookup_all_intrinsic_contracts_Case11",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 156,
+            Line: 135,
             Column: 5,
             Block: "all intrinsic contracts",
-            LogicHash: 10034407272072068777UL,
+            LogicHash: 4263426499746770847UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -406,12 +346,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.Lookup"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "Lookup_all_intrinsic_contracts_Case14",
+            Name: "Lookup_all_intrinsic_contracts_Case12",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 164,
+            Line: 143,
             Column: 5,
             Block: "all intrinsic contracts",
-            LogicHash: 10034407272072068777UL,
+            LogicHash: 4263426499746770847UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -438,7 +378,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case1",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 328,
+            Line: 291,
             Column: 5,
             Block: "all emitted collection contracts",
             LogicHash: 5313613133733682713UL,
@@ -468,7 +408,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case2",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 335,
+            Line: 298,
             Column: 5,
             Block: "all emitted collection contracts",
             LogicHash: 5313613133733682713UL,
@@ -498,7 +438,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case3",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 342,
+            Line: 305,
             Column: 5,
             Block: "all emitted collection contracts",
             LogicHash: 5313613133733682713UL,
@@ -528,7 +468,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case4",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 349,
+            Line: 312,
             Column: 5,
             Block: "all emitted collection contracts",
             LogicHash: 5313613133733682713UL,
@@ -558,7 +498,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case5",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 356,
+            Line: 319,
             Column: 5,
             Block: "all emitted collection contracts",
             LogicHash: 5313613133733682713UL,
@@ -588,7 +528,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case6",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 363,
+            Line: 326,
             Column: 5,
             Block: "all emitted collection contracts",
             LogicHash: 5313613133733682713UL,
@@ -618,7 +558,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case7",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 370,
+            Line: 333,
             Column: 5,
             Block: "all emitted collection contracts",
             LogicHash: 5313613133733682713UL,
@@ -648,7 +588,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case8",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 377,
+            Line: 340,
             Column: 5,
             Block: "all emitted collection contracts",
             LogicHash: 5313613133733682713UL,
@@ -678,7 +618,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case9",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 384,
+            Line: 347,
             Column: 5,
             Block: "all emitted collection contracts",
             LogicHash: 5313613133733682713UL,
@@ -708,7 +648,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case10",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 391,
+            Line: 354,
             Column: 5,
             Block: "all emitted collection contracts",
             LogicHash: 5313613133733682713UL,
@@ -738,7 +678,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case11",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 398,
+            Line: 361,
             Column: 5,
             Block: "all emitted collection contracts",
             LogicHash: 5313613133733682713UL,
@@ -768,7 +708,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case12",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 405,
+            Line: 368,
             Column: 5,
             Block: "all emitted collection contracts",
             LogicHash: 5313613133733682713UL,
@@ -798,7 +738,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case13",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 412,
+            Line: 375,
             Column: 5,
             Block: "all emitted collection contracts",
             LogicHash: 5313613133733682713UL,
@@ -828,7 +768,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case14",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 419,
+            Line: 382,
             Column: 5,
             Block: "all emitted collection contracts",
             LogicHash: 5313613133733682713UL,
@@ -858,7 +798,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case15",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 426,
+            Line: 389,
             Column: 5,
             Block: "all emitted collection contracts",
             LogicHash: 5313613133733682713UL,
@@ -888,7 +828,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case16",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 433,
+            Line: 396,
             Column: 5,
             Block: "all emitted collection contracts",
             LogicHash: 5313613133733682713UL,
@@ -918,7 +858,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case17",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 440,
+            Line: 403,
             Column: 5,
             Block: "all emitted collection contracts",
             LogicHash: 5313613133733682713UL,
@@ -948,7 +888,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case18",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 447,
+            Line: 410,
             Column: 5,
             Block: "all emitted collection contracts",
             LogicHash: 5313613133733682713UL,
@@ -978,7 +918,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case19",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 454,
+            Line: 417,
             Column: 5,
             Block: "all emitted collection contracts",
             LogicHash: 5313613133733682713UL,
@@ -1008,7 +948,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case20",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 461,
+            Line: 424,
             Column: 5,
             Block: "all emitted collection contracts",
             LogicHash: 5313613133733682713UL,
@@ -1038,7 +978,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case21",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 468,
+            Line: 431,
             Column: 5,
             Block: "all emitted collection contracts",
             LogicHash: 5313613133733682713UL,
@@ -1068,7 +1008,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case22",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 475,
+            Line: 438,
             Column: 5,
             Block: "all emitted collection contracts",
             LogicHash: 5313613133733682713UL,
@@ -1098,7 +1038,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case23",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 482,
+            Line: 445,
             Column: 5,
             Block: "all emitted collection contracts",
             LogicHash: 5313613133733682713UL,
@@ -1128,7 +1068,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case24",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 489,
+            Line: 452,
             Column: 5,
             Block: "all emitted collection contracts",
             LogicHash: 5313613133733682713UL,
@@ -1158,7 +1098,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case25",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 496,
+            Line: 459,
             Column: 5,
             Block: "all emitted collection contracts",
             LogicHash: 5313613133733682713UL,
@@ -1188,7 +1128,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "IsCollatedSort_only_the_collated_sort_form_Case1",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 675,
+            Line: 638,
             Column: 5,
             Block: "only the collated sort form",
             LogicHash: 938984760059559410UL,
@@ -1218,7 +1158,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "IsCollatedSort_only_the_collated_sort_form_Case2",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 676,
+            Line: 639,
             Column: 5,
             Block: "only the collated sort form",
             LogicHash: 938984760059559410UL,
@@ -1248,7 +1188,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "IsCollatedSort_only_the_collated_sort_form_Case3",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 677,
+            Line: 640,
             Column: 5,
             Block: "only the collated sort form",
             LogicHash: 938984760059559410UL,
@@ -1278,10 +1218,70 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case1",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 693,
+            Line: 656,
             Column: 5,
             Block: "every argument-taking member of every kind",
-            LogicHash: 17612783753287550134UL,
+            LogicHash: 6106621799929072805UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("Rational", "toIntegerExact"));
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __actual = __result;
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>());
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case2",
+            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
+            Line: 657,
+            Column: 5,
+            Block: "every argument-taking member of every kind",
+            LogicHash: 6106621799929072805UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("Rational", "toDecimalExact"));
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __actual = __result;
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>());
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case3",
+            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
+            Line: 658,
+            Column: 5,
+            Block: "every argument-taking member of every kind",
+            LogicHash: 6106621799929072805UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1306,12 +1306,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case2",
+            Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case4",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 694,
+            Line: 659,
             Column: 5,
             Block: "every argument-taking member of every kind",
-            LogicHash: 17612783753287550134UL,
+            LogicHash: 6106621799929072805UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1336,12 +1336,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case3",
+            Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case5",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 695,
+            Line: 660,
             Column: 5,
             Block: "every argument-taking member of every kind",
-            LogicHash: 17612783753287550134UL,
+            LogicHash: 6106621799929072805UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1366,12 +1366,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case4",
+            Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case6",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 696,
+            Line: 661,
             Column: 5,
             Block: "every argument-taking member of every kind",
-            LogicHash: 17612783753287550134UL,
+            LogicHash: 6106621799929072805UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1396,72 +1396,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case5",
-            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 697,
-            Column: 5,
-            Block: "every argument-taking member of every kind",
-            LogicHash: 17612783753287550134UL,
-            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
-            {
-                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("String", "replace"));
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __actual = __result;
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Exact("String"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Exact("String")));
-                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
-                }
-                catch (global::System.Exception __ex)
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"),
-        new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case6",
-            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 698,
-            Column: 5,
-            Block: "every argument-taking member of every kind",
-            LogicHash: 17612783753287550134UL,
-            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
-            {
-                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("String", "equalsIgnoringCase"));
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __actual = __result;
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Exact("String")));
-                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
-                }
-                catch (global::System.Exception __ex)
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"),
-        new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case7",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 699,
+            Line: 662,
             Column: 5,
             Block: "every argument-taking member of every kind",
-            LogicHash: 17612783753287550134UL,
+            LogicHash: 6106621799929072805UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1488,10 +1428,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case8",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 700,
+            Line: 663,
             Column: 5,
             Block: "every argument-taking member of every kind",
-            LogicHash: 17612783753287550134UL,
+            LogicHash: 6106621799929072805UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1518,10 +1458,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case9",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 701,
+            Line: 664,
             Column: 5,
             Block: "every argument-taking member of every kind",
-            LogicHash: 17612783753287550134UL,
+            LogicHash: 6106621799929072805UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1548,10 +1488,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case10",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 702,
+            Line: 665,
             Column: 5,
             Block: "every argument-taking member of every kind",
-            LogicHash: 17612783753287550134UL,
+            LogicHash: 6106621799929072805UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1578,10 +1518,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case11",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 703,
+            Line: 666,
             Column: 5,
             Block: "every argument-taking member of every kind",
-            LogicHash: 17612783753287550134UL,
+            LogicHash: 6106621799929072805UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1608,10 +1548,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case12",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 704,
+            Line: 667,
             Column: 5,
             Block: "every argument-taking member of every kind",
-            LogicHash: 17612783753287550134UL,
+            LogicHash: 6106621799929072805UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1638,10 +1578,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case13",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 705,
+            Line: 668,
             Column: 5,
             Block: "every argument-taking member of every kind",
-            LogicHash: 17612783753287550134UL,
+            LogicHash: 6106621799929072805UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1668,10 +1608,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case14",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 706,
+            Line: 669,
             Column: 5,
             Block: "every argument-taking member of every kind",
-            LogicHash: 17612783753287550134UL,
+            LogicHash: 6106621799929072805UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1698,10 +1638,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case15",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 707,
+            Line: 670,
             Column: 5,
             Block: "every argument-taking member of every kind",
-            LogicHash: 17612783753287550134UL,
+            LogicHash: 6106621799929072805UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1728,10 +1668,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case16",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 708,
+            Line: 671,
             Column: 5,
             Block: "every argument-taking member of every kind",
-            LogicHash: 17612783753287550134UL,
+            LogicHash: 6106621799929072805UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1758,10 +1698,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case17",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 709,
+            Line: 672,
             Column: 5,
             Block: "every argument-taking member of every kind",
-            LogicHash: 17612783753287550134UL,
+            LogicHash: 6106621799929072805UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1788,40 +1728,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case18",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 710,
+            Line: 673,
             Column: 5,
             Block: "every argument-taking member of every kind",
-            LogicHash: 17612783753287550134UL,
-            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
-            {
-                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("List", "join"));
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __actual = __result;
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Exact("String")));
-                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
-                }
-                catch (global::System.Exception __ex)
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"),
-        new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case19",
-            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 711,
-            Column: 5,
-            Block: "every argument-taking member of every kind",
-            LogicHash: 17612783753287550134UL,
+            LogicHash: 6106621799929072805UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1846,12 +1756,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case20",
+            Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case19",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 712,
+            Line: 674,
             Column: 5,
             Block: "every argument-taking member of every kind",
-            LogicHash: 17612783753287550134UL,
+            LogicHash: 6106621799929072805UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1876,12 +1786,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case21",
+            Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case20",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 713,
+            Line: 675,
             Column: 5,
             Block: "every argument-taking member of every kind",
-            LogicHash: 17612783753287550134UL,
+            LogicHash: 6106621799929072805UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1906,12 +1816,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case22",
+            Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case21",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 714,
+            Line: 676,
             Column: 5,
             Block: "every argument-taking member of every kind",
-            LogicHash: 17612783753287550134UL,
+            LogicHash: 6106621799929072805UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1936,12 +1846,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case23",
+            Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case22",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 715,
+            Line: 677,
             Column: 5,
             Block: "every argument-taking member of every kind",
-            LogicHash: 17612783753287550134UL,
+            LogicHash: 6106621799929072805UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1966,12 +1876,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case24",
+            Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case23",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 716,
+            Line: 678,
             Column: 5,
             Block: "every argument-taking member of every kind",
-            LogicHash: 17612783753287550134UL,
+            LogicHash: 6106621799929072805UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1996,12 +1906,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case25",
+            Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case24",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 717,
+            Line: 679,
             Column: 5,
             Block: "every argument-taking member of every kind",
-            LogicHash: 17612783753287550134UL,
+            LogicHash: 6106621799929072805UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -2026,12 +1936,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case26",
+            Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case25",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 718,
+            Line: 680,
             Column: 5,
             Block: "every argument-taking member of every kind",
-            LogicHash: 17612783753287550134UL,
+            LogicHash: 6106621799929072805UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -2056,12 +1966,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case27",
+            Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case26",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 719,
+            Line: 681,
             Column: 5,
             Block: "every argument-taking member of every kind",
-            LogicHash: 17612783753287550134UL,
+            LogicHash: 6106621799929072805UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -2086,12 +1996,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case28",
+            Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case27",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 720,
+            Line: 682,
             Column: 5,
             Block: "every argument-taking member of every kind",
-            LogicHash: 17612783753287550134UL,
+            LogicHash: 6106621799929072805UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -2116,12 +2026,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case29",
+            Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case28",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 721,
+            Line: 683,
             Column: 5,
             Block: "every argument-taking member of every kind",
-            LogicHash: 17612783753287550134UL,
+            LogicHash: 6106621799929072805UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -2146,12 +2056,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case30",
+            Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case29",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 722,
+            Line: 684,
             Column: 5,
             Block: "every argument-taking member of every kind",
-            LogicHash: 17612783753287550134UL,
+            LogicHash: 6106621799929072805UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -2176,12 +2086,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case31",
+            Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case30",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 723,
+            Line: 685,
             Column: 5,
             Block: "every argument-taking member of every kind",
-            LogicHash: 17612783753287550134UL,
+            LogicHash: 6106621799929072805UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -2208,10 +2118,70 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ResultOf_every_result_the_keyed_rows_state_Case1",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 769,
+            Line: 730,
             Column: 5,
             Block: "every result the keyed rows state",
-            LogicHash: 9834958393873164559UL,
+            LogicHash: 8039510633591827271UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ResultOf("Rational", "toIntegerExact"));
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup __actual = __result;
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup.Found(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract.Exact("Integer"));
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultOf"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "ResultOf_every_result_the_keyed_rows_state_Case2",
+            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
+            Line: 731,
+            Column: 5,
+            Block: "every result the keyed rows state",
+            LogicHash: 8039510633591827271UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultOf"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ResultOf("Rational", "toDecimalExact"));
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup __actual = __result;
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup.Found(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract.Exact("Decimal"));
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultOf"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "ResultOf_every_result_the_keyed_rows_state_Case3",
+            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
+            Line: 732,
+            Column: 5,
+            Block: "every result the keyed rows state",
+            LogicHash: 8039510633591827271UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -2236,12 +2206,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultOf"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "ResultOf_every_result_the_keyed_rows_state_Case2",
+            Name: "ResultOf_every_result_the_keyed_rows_state_Case4",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 770,
+            Line: 733,
             Column: 5,
             Block: "every result the keyed rows state",
-            LogicHash: 9834958393873164559UL,
+            LogicHash: 8039510633591827271UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -2266,12 +2236,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultOf"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "ResultOf_every_result_the_keyed_rows_state_Case3",
+            Name: "ResultOf_every_result_the_keyed_rows_state_Case5",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 771,
+            Line: 734,
             Column: 5,
             Block: "every result the keyed rows state",
-            LogicHash: 9834958393873164559UL,
+            LogicHash: 8039510633591827271UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -2296,12 +2266,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultOf"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "ResultOf_every_result_the_keyed_rows_state_Case4",
+            Name: "ResultOf_every_result_the_keyed_rows_state_Case6",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 772,
+            Line: 735,
             Column: 5,
             Block: "every result the keyed rows state",
-            LogicHash: 9834958393873164559UL,
+            LogicHash: 8039510633591827271UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -2326,12 +2296,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultOf"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "ResultOf_every_result_the_keyed_rows_state_Case5",
+            Name: "ResultOf_every_result_the_keyed_rows_state_Case7",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 773,
+            Line: 736,
             Column: 5,
             Block: "every result the keyed rows state",
-            LogicHash: 9834958393873164559UL,
+            LogicHash: 8039510633591827271UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -2356,12 +2326,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultOf"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "ResultOf_every_result_the_keyed_rows_state_Case6",
+            Name: "ResultOf_every_result_the_keyed_rows_state_Case8",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 774,
+            Line: 737,
             Column: 5,
             Block: "every result the keyed rows state",
-            LogicHash: 9834958393873164559UL,
+            LogicHash: 8039510633591827271UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -2386,12 +2356,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultOf"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "ResultOf_every_result_the_keyed_rows_state_Case7",
+            Name: "ResultOf_every_result_the_keyed_rows_state_Case9",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 775,
+            Line: 738,
             Column: 5,
             Block: "every result the keyed rows state",
-            LogicHash: 9834958393873164559UL,
+            LogicHash: 8039510633591827271UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -2416,12 +2386,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultOf"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "ResultOf_every_result_the_keyed_rows_state_Case8",
+            Name: "ResultOf_every_result_the_keyed_rows_state_Case10",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 776,
+            Line: 739,
             Column: 5,
             Block: "every result the keyed rows state",
-            LogicHash: 9834958393873164559UL,
+            LogicHash: 8039510633591827271UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -2446,12 +2416,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultOf"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "ResultOf_every_result_the_keyed_rows_state_Case9",
+            Name: "ResultOf_every_result_the_keyed_rows_state_Case11",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 777,
+            Line: 740,
             Column: 5,
             Block: "every result the keyed rows state",
-            LogicHash: 9834958393873164559UL,
+            LogicHash: 8039510633591827271UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -2476,12 +2446,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultOf"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "ResultOf_every_result_the_keyed_rows_state_Case10",
+            Name: "ResultOf_every_result_the_keyed_rows_state_Case12",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 778,
+            Line: 741,
             Column: 5,
             Block: "every result the keyed rows state",
-            LogicHash: 9834958393873164559UL,
+            LogicHash: 8039510633591827271UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -2506,12 +2476,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultOf"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "ResultOf_every_result_the_keyed_rows_state_Case11",
+            Name: "ResultOf_every_result_the_keyed_rows_state_Case13",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 779,
+            Line: 742,
             Column: 5,
             Block: "every result the keyed rows state",
-            LogicHash: 9834958393873164559UL,
+            LogicHash: 8039510633591827271UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -2536,12 +2506,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultOf"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "ResultOf_every_result_the_keyed_rows_state_Case12",
+            Name: "ResultOf_every_result_the_keyed_rows_state_Case14",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 780,
+            Line: 743,
             Column: 5,
             Block: "every result the keyed rows state",
-            LogicHash: 9834958393873164559UL,
+            LogicHash: 8039510633591827271UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -2566,12 +2536,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultOf"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "ResultOf_every_result_the_keyed_rows_state_Case13",
+            Name: "ResultOf_every_result_the_keyed_rows_state_Case15",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 781,
+            Line: 744,
             Column: 5,
             Block: "every result the keyed rows state",
-            LogicHash: 9834958393873164559UL,
+            LogicHash: 8039510633591827271UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -2595,786 +2565,6 @@ internal static class __TrulicVerificationManifest
                 }
             },
             TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultOf"),
-        new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "HostSpelling_every_host_spelling_Case1",
-            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 823,
-            Column: 5,
-            Block: "every host spelling",
-            LogicHash: 13103495931278482304UL,
-            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
-            {
-                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("Select", "", 1, false));
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __actual = __result;
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Found("map");
-                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
-                }
-                catch (global::System.Exception __ex)
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"),
-        new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "HostSpelling_every_host_spelling_Case2",
-            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 824,
-            Column: 5,
-            Block: "every host spelling",
-            LogicHash: 13103495931278482304UL,
-            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
-            {
-                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("Where", "", 1, false));
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __actual = __result;
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Found("filter");
-                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
-                }
-                catch (global::System.Exception __ex)
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"),
-        new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "HostSpelling_every_host_spelling_Case3",
-            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 825,
-            Column: 5,
-            Block: "every host spelling",
-            LogicHash: 13103495931278482304UL,
-            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
-            {
-                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("Aggregate", "", 2, false));
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __actual = __result;
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Found("fold");
-                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
-                }
-                catch (global::System.Exception __ex)
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"),
-        new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "HostSpelling_every_host_spelling_Case4",
-            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 826,
-            Column: 5,
-            Block: "every host spelling",
-            LogicHash: 13103495931278482304UL,
-            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
-            {
-                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("First", "", 0, false));
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __actual = __result;
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Found("Head");
-                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
-                }
-                catch (global::System.Exception __ex)
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"),
-        new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "HostSpelling_every_host_spelling_Case5",
-            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 827,
-            Column: 5,
-            Block: "every host spelling",
-            LogicHash: 13103495931278482304UL,
-            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
-            {
-                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("FirstOrDefault", "", 0, false));
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __actual = __result;
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Found("FirstOrNone");
-                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
-                }
-                catch (global::System.Exception __ex)
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"),
-        new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "HostSpelling_every_host_spelling_Case6",
-            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 828,
-            Column: 5,
-            Block: "every host spelling",
-            LogicHash: 13103495931278482304UL,
-            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
-            {
-                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("OrderBy", "", 1, false));
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __actual = __result;
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Found("sort");
-                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
-                }
-                catch (global::System.Exception __ex)
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"),
-        new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "HostSpelling_every_host_spelling_Case7",
-            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 829,
-            Column: 5,
-            Block: "every host spelling",
-            LogicHash: 13103495931278482304UL,
-            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
-            {
-                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("Count", "", 0, false));
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __actual = __result;
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Found("Length");
-                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
-                }
-                catch (global::System.Exception __ex)
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"),
-        new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "HostSpelling_every_host_spelling_Case8",
-            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 830,
-            Column: 5,
-            Block: "every host spelling",
-            LogicHash: 13103495931278482304UL,
-            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
-            {
-                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("Append", "", 1, false));
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __actual = __result;
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Found("add");
-                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
-                }
-                catch (global::System.Exception __ex)
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"),
-        new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "HostSpelling_every_host_spelling_Case9",
-            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 831,
-            Column: 5,
-            Block: "every host spelling",
-            LogicHash: 13103495931278482304UL,
-            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
-            {
-                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("Sum", "", 1, false));
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __actual = __result;
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Found("sum");
-                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
-                }
-                catch (global::System.Exception __ex)
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"),
-        new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "HostSpelling_every_host_spelling_Case10",
-            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 832,
-            Column: 5,
-            Block: "every host spelling",
-            LogicHash: 13103495931278482304UL,
-            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
-            {
-                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("Min", "", 1, false));
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __actual = __result;
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Found("min");
-                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
-                }
-                catch (global::System.Exception __ex)
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"),
-        new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "HostSpelling_every_host_spelling_Case11",
-            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 833,
-            Column: 5,
-            Block: "every host spelling",
-            LogicHash: 13103495931278482304UL,
-            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
-            {
-                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("MinBy", "", 1, false));
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __actual = __result;
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Found("min");
-                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
-                }
-                catch (global::System.Exception __ex)
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"),
-        new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "HostSpelling_every_host_spelling_Case12",
-            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 834,
-            Column: 5,
-            Block: "every host spelling",
-            LogicHash: 13103495931278482304UL,
-            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
-            {
-                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("Max", "", 1, false));
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __actual = __result;
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Found("max");
-                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
-                }
-                catch (global::System.Exception __ex)
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"),
-        new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "HostSpelling_every_host_spelling_Case13",
-            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 835,
-            Column: 5,
-            Block: "every host spelling",
-            LogicHash: 13103495931278482304UL,
-            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
-            {
-                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("MaxBy", "", 1, false));
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __actual = __result;
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Found("max");
-                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
-                }
-                catch (global::System.Exception __ex)
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"),
-        new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "HostSpelling_every_host_spelling_Case14",
-            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 836,
-            Column: 5,
-            Block: "every host spelling",
-            LogicHash: 13103495931278482304UL,
-            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
-            {
-                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("Replace", "", 2, false));
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __actual = __result;
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Found("replace");
-                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
-                }
-                catch (global::System.Exception __ex)
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"),
-        new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "HostSpelling_every_host_spelling_Case15",
-            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 837,
-            Column: 5,
-            Block: "every host spelling",
-            LogicHash: 13103495931278482304UL,
-            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
-            {
-                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("Replace", "Ordinal", 3, false));
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __actual = __result;
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Found("replace");
-                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
-                }
-                catch (global::System.Exception __ex)
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"),
-        new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "HostSpelling_every_host_spelling_Case16",
-            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 838,
-            Column: 5,
-            Block: "every host spelling",
-            LogicHash: 13103495931278482304UL,
-            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
-            {
-                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("Replace", "OrdinalIgnoreCase", 3, false));
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __actual = __result;
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.NoTrulicMember;
-                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
-                }
-                catch (global::System.Exception __ex)
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"),
-        new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "HostSpelling_every_host_spelling_Case17",
-            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 839,
-            Column: 5,
-            Block: "every host spelling",
-            LogicHash: 13103495931278482304UL,
-            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
-            {
-                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("Replace", "CurrentCulture", 3, false));
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __actual = __result;
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.NoTrulicMember;
-                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
-                }
-                catch (global::System.Exception __ex)
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"),
-        new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "HostSpelling_every_host_spelling_Case18",
-            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 840,
-            Column: 5,
-            Block: "every host spelling",
-            LogicHash: 13103495931278482304UL,
-            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
-            {
-                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("Replace", "", 4, false));
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __actual = __result;
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.NoTrulicMember;
-                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
-                }
-                catch (global::System.Exception __ex)
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"),
-        new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "HostSpelling_every_host_spelling_Case19",
-            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 841,
-            Column: 5,
-            Block: "every host spelling",
-            LogicHash: 13103495931278482304UL,
-            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
-            {
-                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("Join", "", 2, true));
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __actual = __result;
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Found("join");
-                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
-                }
-                catch (global::System.Exception __ex)
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"),
-        new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "HostSpelling_every_host_spelling_Case20",
-            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 842,
-            Column: 5,
-            Block: "every host spelling",
-            LogicHash: 13103495931278482304UL,
-            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
-            {
-                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("Join", "", 1, false));
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __actual = __result;
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Found("join");
-                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
-                }
-                catch (global::System.Exception __ex)
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"),
-        new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "HostSpelling_every_host_spelling_Case21",
-            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 843,
-            Column: 5,
-            Block: "every host spelling",
-            LogicHash: 13103495931278482304UL,
-            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
-            {
-                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("Join", "", 4, false));
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __actual = __result;
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.NoTrulicMember;
-                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
-                }
-                catch (global::System.Exception __ex)
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"),
-        new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "HostSpelling_every_host_spelling_Case22",
-            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 844,
-            Column: 5,
-            Block: "every host spelling",
-            LogicHash: 13103495931278482304UL,
-            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
-            {
-                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("EqualsIgnoreCase", "", 1, false));
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __actual = __result;
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Found("equalsIgnoringCase");
-                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
-                }
-                catch (global::System.Exception __ex)
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"),
-        new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "HostSpelling_every_host_spelling_Case23",
-            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 845,
-            Column: 5,
-            Block: "every host spelling",
-            LogicHash: 13103495931278482304UL,
-            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
-            {
-                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("Equals", "OrdinalIgnoreCase", 2, false));
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __actual = __result;
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Found("equalsIgnoringCase");
-                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
-                }
-                catch (global::System.Exception __ex)
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"),
-        new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "HostSpelling_every_host_spelling_Case24",
-            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 846,
-            Column: 5,
-            Block: "every host spelling",
-            LogicHash: 13103495931278482304UL,
-            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
-            {
-                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("Equals", "Ordinal", 2, false));
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __actual = __result;
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Unknown;
-                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
-                }
-                catch (global::System.Exception __ex)
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"),
-        new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "HostSpelling_every_host_spelling_Case25",
-            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 847,
-            Column: 5,
-            Block: "every host spelling",
-            LogicHash: 13103495931278482304UL,
-            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
-            {
-                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("Equals", "", 1, false));
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __actual = __result;
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Unknown;
-                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
-                }
-                catch (global::System.Exception __ex)
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"),
-        new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "HostSpelling_every_host_spelling_Case26",
-            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 848,
-            Column: 5,
-            Block: "every host spelling",
-            LogicHash: 13103495931278482304UL,
-            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
-            {
-                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("Distinct", "", 0, false));
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __actual = __result;
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Unknown;
-                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
-                }
-                catch (global::System.Exception __ex)
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"),
     };
 
     public static readonly global::System.Collections.Generic.IReadOnlyList<global::Trulic.Runtime.Verification.ClaimDescriptor> ClaimDescriptors = new global::Trulic.Runtime.Verification.ClaimDescriptor[]

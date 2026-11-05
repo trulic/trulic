@@ -2304,7 +2304,7 @@ public static class NumericNarrowingAnalyzer
             // target-typing.
             LiteralExpr { Kind: LiteralKind.Integer } => ConversionLattice.IsNumeric(slotBase),
             LiteralExpr { Kind: LiteralKind.Decimal } =>
-                string.Equals(slotBase, "Decimal", System.StringComparison.Ordinal),
+                slotBase is "Decimal" or "Rational",
             LiteralExpr { Kind: LiteralKind.Boolean } =>
                 string.Equals(slotBase, "Boolean", System.StringComparison.Ordinal),
             UnaryExpr { Operator: "-" } neg => TargetTypesToItsSlot(neg.Operand, slotBase, bare: false),
@@ -2418,32 +2418,11 @@ public static class NumericNarrowingAnalyzer
         }
         if (Unwrap(value) is RoundedExpr rounded)
         {
-            // The rounding says what the value is (#749), read as the emitter
-            // reads it (`Rounding.ResultIsWhole`), so an accepted value is the
-            // C# type the emitter writes. A whole result fits an Integer slot
-            // through the emitter's checked cast. A value rounded to places or
-            // to a fractional grid is a Decimal, and so is a whole grid over
-            // an operand nothing types.
-            // An operand that is no number is TRULIC2117's or TRULIC2107's.
-            if (TableBase(rounded, Scopes.At(value, ctx), ctx) is null)
-                return;
-            var whole = Rounding.ResultIsWhole(rounded, baseOf);
-            var suffix = Rounding.Suffix(rounded);
-            if (whole == true)
-                return;
-            if (ConversionLattice.Governs("Decimal", slotName) && !ConversionLattice.Accepts("Decimal", slotName))
-            {
-                var remedy = whole is null
-                    ? $"`{suffix}` over a value this module cannot type gives a `Decimal`. "
-                        + "Give the operand a declared type"
-                    : rounded.Increment is null
-                        ? $"`{suffix}` gives a `Decimal`. Round with `to 0` for a whole number"
-                        : Rounding.YieldsWholeNumber(rounded, wholeOperand: true)
-                            ? $"`{suffix}` over a `Decimal` gives a `Decimal`. Round to a whole number "
-                                + $"first: `(… rounded {rounded.RoundingMode} to 0) {suffix}`"
-                            : $"`{suffix}` gives a `Decimal`. Round with `to 0` for a whole number";
-                ReportSlotMismatch(value, "Decimal", slotName, source, ctx, remedy);
-            }
+            if (TableBase(rounded, Scopes.At(value, ctx), ctx) is { } roundedType
+                && ConversionLattice.Governs(roundedType, slotName)
+                && !ConversionLattice.Accepts(roundedType, slotName))
+                ReportSlotMismatch(value, roundedType, slotName, source, ctx,
+                    "Use an explicit exact representation conversion after rounding");
             return;
         }
         string? declared;

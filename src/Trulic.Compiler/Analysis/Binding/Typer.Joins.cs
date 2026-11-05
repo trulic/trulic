@@ -278,7 +278,7 @@ internal sealed partial class Typer
     private static string? LiteralTypeName(LiteralKind kind) => kind switch
     {
         LiteralKind.Integer => "Integer",
-        LiteralKind.Decimal => "Decimal",
+        LiteralKind.Decimal => "Rational",
         LiteralKind.String => "String",
         LiteralKind.Boolean => "Boolean",
         _ => null,
@@ -342,7 +342,7 @@ internal sealed partial class Typer
         if (WholeNumberConstants.Fold(node) is not null && NumberName(join) is not null)
             return true;
         if (node is LiteralExpr { Kind: LiteralKind.Decimal } && NumberName(join) is { } fractional)
-            return fractional == "Decimal";
+            return fractional is "Decimal" or "Rational";
         return typeOf(node) is not { } type || ConversionLattice.StoredLands(type, join, analysis);
     }
 

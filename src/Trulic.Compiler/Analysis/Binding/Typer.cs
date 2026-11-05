@@ -1197,7 +1197,8 @@ internal sealed partial class Typer
             // A seed the slot builds (a literal, a list literal, a List.Repeat)
             // is lowered at the slot; an alias slot takes the fold's result
             // through its conversion, so the fold accumulates at its base.
-            if (expected is not null && SlotBuiltSeed(seed))
+            if (expected is not null && SlotBuiltSeed(seed)
+                && _analysis.ResolveBaseType(expected)?.Base.Type.Name is not ("Integer" or "Decimal" or "Rational"))
                 return _analysis.ResolveBaseType(expected) is { AliasHops: > 0, Base: var unaliased } ? unaliased : expected;
             if (!ExpressionTypes.IsIntegerLiteralSeed(seed)) return _typed.TypeOf(seed);
             var integer = _analysis.BuiltInType("Integer", seed.Location);
@@ -1207,7 +1208,7 @@ internal sealed partial class Typer
                    && IntrinsicCallSignatures.ResolveCollectionReceiver(contract, receiver, _analysis)?.Element is { } element
                    && ExpressionTypes.FoldCallbackResult(
                        fold.Arguments, contract, integer, element, site.Scope, site.Types, site.BoundTypes, _analysis, site.Binders)
-                       is { Identity: BoundTypeIdentity.BuiltIn { Name: "Decimal" } } wider
+                       is { Identity: BoundTypeIdentity.BuiltIn { Name: "Decimal" or "Rational" } } wider
                 ? wider
                 : integer;
         }
@@ -3481,7 +3482,7 @@ internal sealed partial class Typer
         }
 
         private static bool IsScalar(string name) =>
-            name is "Integer" or "Decimal" or "String" or "Boolean";
+            name is "Integer" or "Decimal" or "Rational" or "String" or "Boolean";
 
         /// <summary>A literal of one built-in scalar at a position of another
         /// that it neither spells nor widens to (#680): a pattern that can

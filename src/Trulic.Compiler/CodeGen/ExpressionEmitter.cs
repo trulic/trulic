@@ -2081,10 +2081,10 @@ public static partial class ExpressionEmitter
         // resolution this method does not have.
         if (typeUntypedNone && targetType is not null && IsUntypedNone(value))
             return TypedNone(value, CommonEmitter.ResolveType(targetType));
+        if (value is LiteralExpr { Kind: LiteralKind.Decimal } exactLiteral && targetType?.Name == "Decimal")
+           return $"global::Trulic.Runtime.Rational.ParseExact(\"{exactLiteral.RawValue}\").ToDecimalExact()";
         if (WideDecimalConstant(value, targetType?.Name) is { } wideDecimal)
             return wideDecimal;
-        if (ConstantArithmeticAt(value, targetType) is { } arithmetic)
-            return arithmetic;
         // `Some(x)` infers its element type from the emitted argument, which
         // for an integer literal is `int` — not the `long`/`decimal` the
         // declared target carries. A boxed Option<int> never equals an
@@ -2340,7 +2340,6 @@ public static partial class ExpressionEmitter
         { } hoisted when HoistedTextOf(hoisted) is { } hoistedText => hoistedText,
         // Constant arithmetic, a negation of it among them, is folded whole, so
         // no intermediate is one the host overflows on.
-        { } constant when UntargetedConstantArithmetic(constant) is { } folded => folded,
         LiteralExpr { Kind: LiteralKind.String } lit
             when _literalOperandTypes is { } typed
                  && typed.TryGetValue(lit.Location, out var scalarType)
@@ -3005,7 +3004,7 @@ public static partial class ExpressionEmitter
     {
         LiteralKind.String => $"\"{CommonEmitter.EscapeStringLiteral(lit.RawValue)}\"",
         LiteralKind.Integer => EmitIntegerLiteral(lit.RawValue),
-        LiteralKind.Decimal => lit.RawValue + "m",
+        LiteralKind.Decimal => $"global::Trulic.Runtime.Rational.ParseExact(\"{lit.RawValue}\")",
         LiteralKind.Boolean => lit.RawValue.ToLowerInvariant(),
         LiteralKind.None => "default",
         // RawValue already carries the `0x` prefix from the lexer.
@@ -3320,10 +3319,14 @@ public static partial class ExpressionEmitter
         var left = ScalarOperand(bin, bin.Left, bin.Right, EmitOperandBeside(bin.Left, bin.Right));
         var right = ScalarOperand(bin, bin.Right, bin.Left, EmitOperandBeside(bin.Right, bin.Left));
         var op = CommonEmitter.MapOperator(bin.Operator);
-        // Trulic `/` is real division (Integer / Integer yields a Decimal);
-        // cast the left operand so C# does not perform integer division.
-        if (bin.Operator == "/")
-            return $"((decimal)({left}) / ({right}))";
+        if (bin.Operator == "/" || bin.Operator is "+" or "-" or "*"
+            && EmittedBaseName(bin) == "Rational")
+            return $"(((global::Trulic.Runtime.Rational)({left})) {op} ((global::Trulic.Runtime.Rational)({right})))";
+        if (bin.Operator is "+" or "-" or "*" && EmittedBaseName(bin) == "Integer")
+        {
+            var method = Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.IntegerMethod(bin.Operator);
+            return $"{EmittedTypeNames.TrulicMath}.{method}({left}, {right})";
+        }
         // A window times a whole count multiplies TICKS. C# would otherwise
         // convert the count to a `double` and drop ticks (#796). The shape
         // comes from the analysis tier, which is the one that types the
@@ -3518,17 +3521,7 @@ public static partial class ExpressionEmitter
     /// type for it and refuses its own folding (CS0220). An alias operand the
     /// rewriter reached through <c>.Value</c> is read at its base.
     /// </summary>
-    private static string EmitOperandBeside(AstNode operand, AstNode other) =>
-        Analysis.Binding.WholeNumberConstants.IsArithmetic(operand)
-        && Analysis.Binding.WholeNumberConstants.Fold(operand) is { } folded
-        && (folded < long.MinValue || folded > long.MaxValue)
-        && _typeAnalysis is { } analysis
-        && (SourceTypeOf(other) ?? UnwrappedAliasType(other, analysis)) is { } otherType
-        && analysis.ResolveBaseType(otherType)?.Base is
-            { Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: "Decimal" } }
-        && FoldedConstantAt(folded, "decimal") is { } wide
-            ? wide
-            : EmitOperand(operand);
+    private static string EmitOperandBeside(AstNode operand, AstNode other) => EmitOperand(operand);
 
     private static Analysis.BoundType? ComparisonContainerType(AstNode side, AstNode other)
     {
@@ -3944,7 +3937,7 @@ public static partial class ExpressionEmitter
     /// </summary>
     private static string? WideDecimalConstant(AstNode value, string? width)
     {
-        if (width is not "Decimal")
+        if (width is not "Decimal" || Analysis.Binding.WholeNumberConstants.IsArithmetic(value))
             return null;
         var (negated, operand) = value is UnaryExpr { Operator: "-", Operand: var inner }
             ? (true, inner)
@@ -3956,60 +3949,6 @@ public static partial class ExpressionEmitter
         var constant = EmitNumericLiteralForTarget(width, wide);
         return negated ? $"checked(-({constant}))" : constant;
     }
-
-    /// <summary>
-    /// Constant arithmetic at a built-in whole-number or <c>Decimal</c> slot,
-    /// emitted as its exactly folded value at the slot's width, because the
-    /// host folds operation by operation at the literals' own type (#1035).
-    /// Null for a bare or negated literal, another slot, or a value the width
-    /// does not hold.
-    /// </summary>
-    private static string? ConstantArithmeticAt(AstNode value, TypeRef? target) =>
-        target is { TypeArgs.Count: 0, Name: "Integer" or "Decimal" }
-        && value is not UnaryExpr { Operand: LiteralExpr }
-        && Analysis.Binding.WholeNumberConstants.IsArithmetic(value)
-        && Analysis.Binding.WholeNumberConstants.Fold(value) is { } folded
-            ? FoldedConstantAt(folded, CommonEmitter.MapType(target.Name))
-            : null;
-
-    /// <summary>A folded whole number spelled as a constant of the host type
-    /// <paramref name="hostType"/>; null where that type does not hold it.</summary>
-    private static string? FoldedConstantAt(System.Numerics.BigInteger folded, string hostType) => hostType switch
-    {
-        "decimal" when folded >= new System.Numerics.BigInteger(decimal.MinValue)
-                       && folded <= new System.Numerics.BigInteger(decimal.MaxValue)
-            => folded.ToString(System.Globalization.CultureInfo.InvariantCulture) + "m",
-        "long" when folded == long.MinValue => "long.MinValue",
-        "long" when folded >= long.MinValue && folded <= long.MaxValue
-            => folded.ToString(System.Globalization.CultureInfo.InvariantCulture) + "L",
-        "int" when folded > int.MinValue && folded <= int.MaxValue
-            => folded.ToString(System.Globalization.CultureInfo.InvariantCulture),
-        _ => null,
-    };
-
-    /// <summary>
-    /// Constant arithmetic nothing types, spelled as its folded value at the
-    /// binder's width (#1035). The binder types an untargeted whole number
-    /// <c>Integer</c>; the host folds <c>2147483647 + 1</c> at <c>int</c> and
-    /// overflows at compile time (CS0220), and folds
-    /// <c>(2147483647 + 1) - 1</c> the same way although its value fits
-    /// <c>int</c>. A value within <c>int</c> is spelled bare and stays the
-    /// host's <c>int</c>, as a single literal within <c>int</c> is; a value
-    /// past <c>int</c> takes the <c>L</c> suffix, as a single literal past
-    /// <c>int</c> does (<see cref="EmitIntegerLiteral"/>), and so does the
-    /// <c>int</c> minimum, as the untargeted literal <c>-2147483648</c> does
-    /// (<see cref="EmitUnary"/>). The slot owner
-    /// draws the same line for an unannotated <c>let</c> over such a value
-    /// (<c>NumericNarrowingAnalyzer.BoundToAWholeNumberConstant</c>). Null for
-    /// a value past <c>long</c>: the slot owner refuses it, or it is the
-    /// operand of <c>Decimal</c> arithmetic (<see cref="EmitOperandBeside"/>).
-    /// </summary>
-    private static string? UntargetedConstantArithmetic(AstNode value) =>
-        Analysis.Binding.WholeNumberConstants.IsArithmetic(value)
-        && Analysis.Binding.WholeNumberConstants.Fold(value) is { } folded
-        && folded >= long.MinValue && folded <= long.MaxValue
-            ? FoldedConstantAt(folded, folded > int.MinValue && folded <= int.MaxValue ? "int" : "long")
-            : null;
 
     /// <summary>An integer literal whose negation is past <c>long</c>: a
     /// magnitude above 9223372036854775808; null for any other node.</summary>
@@ -4035,7 +3974,7 @@ public static partial class ExpressionEmitter
     /// </summary>
     private static string EmitNumericLiteralForTarget(string trulicType, LiteralExpr lit) =>
         string.Equals(trulicType, "Decimal", System.StringComparison.Ordinal)
-            ? lit.RawValue + "m"
+            ? $"global::Trulic.Runtime.Rational.ParseExact(\"{lit.RawValue}\").ToDecimalExact()"
             : EmitLiteral(lit);
 
     private static string EmitUnary(UnaryExpr un)
@@ -4177,6 +4116,8 @@ public static partial class ExpressionEmitter
         new(".Head", ".First", MemberLoweringRoute.Option, MemberContractOwner.IntrinsicSignature),
         new(".FirstOrNone", ".First", MemberLoweringRoute.Option, MemberContractOwner.IntrinsicSignature),
         new(".Last", ".Last", MemberLoweringRoute.Option, MemberContractOwner.IntrinsicSignature),
+        new(".toDecimalExact", ".ToDecimalExact", MemberLoweringRoute.Native, MemberContractOwner.IntrinsicSignature),
+        new(".toIntegerExact", ".ToIntegerExact", MemberLoweringRoute.Native, MemberContractOwner.IntrinsicSignature),
         new(".toLower", "ToLower", MemberLoweringRoute.Case, MemberContractOwner.Other),
         new(".toUpper", "ToUpper", MemberLoweringRoute.Case, MemberContractOwner.Other),
         new(".split", null, MemberLoweringRoute.Split, MemberContractOwner.CollectionOperation),
@@ -4663,6 +4604,8 @@ public static partial class ExpressionEmitter
             EmitIntrinsicArgument(argument, operation.Conversions[index]!)).ToList();
         return operation.Name switch
         {
+            "toDecimalExact" => $"({value}).ToDecimalExact()",
+            "toIntegerExact" => $"({value}).ToIntegerExact()",
             "startsWith" => $"{EmittedTypeNames.TrulicString}.StartsWith({value}, {args[0]})",
             "endsWith" => $"{EmittedTypeNames.TrulicString}.EndsWith({value}, {args[0]})",
             "slice" => $"{EmittedTypeNames.TrulicString}.Slice({value}, {args[0]}, {args[1]})",
@@ -6737,25 +6680,11 @@ public static partial class ExpressionEmitter
     {
         var mode = MapRoundingMode(rounded.RoundingMode);
 
-        // Round in decimal through the single runtime implementation, so every
-        // mode behaves identically to its documented semantics. A `/` operand
-        // already divides in decimal (EmitBinary).
-        var value = rounded.Operand is BinaryExpr { Operator: "/" }
-            ? Emit(rounded.Operand)
-            : $"(decimal)({Emit(rounded.Operand)})";
-        var result = rounded.Increment is not null
-            ? $"{EmittedTypeNames.TrulicMath}.RoundToIncrement({value}, {Emit(rounded.Increment)}, {mode})"
-            : $"{EmittedTypeNames.TrulicMath}.Round({value}, {rounded.DecimalPlaces}, {mode})";
-
-        // A whole-number result (`to 0`, or a whole increment over a whole
-        // number) is an `Integer`, usable where one is expected, such as a page
-        // count. The decimal -> long cast is checked by the runtime, so an
-        // out-of-range result throws rather than wrapping.
-        // An operand nothing types emits as a decimal, and the checker refuses
-        // it at an integer slot for that reason (TRULIC2115).
-        return Analysis.Rounding.ResultIsWhole(rounded, EmittedBaseName) == true
-            ? $"({CommonEmitter.MapType("Integer")}){result}"
-            : result;
+        var value = $"((global::Trulic.Runtime.Rational)({Emit(rounded.Operand)}))";
+       var grid = rounded.Increment is not null
+           ? $"((global::Trulic.Runtime.Rational)({Emit(rounded.Increment)}))"
+           : $"new global::Trulic.Runtime.Rational(global::System.Numerics.BigInteger.One, global::System.Numerics.BigInteger.Pow(10, {rounded.DecimalPlaces}))";
+       return $"{value}.Round({grid}, {mode})";
     }
 
     /// <summary>

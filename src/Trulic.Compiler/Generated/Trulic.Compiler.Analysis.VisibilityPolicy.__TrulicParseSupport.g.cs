@@ -81,9 +81,7 @@ internal static class __TrulicParseSupport
             case global::System.Text.Json.JsonValueKind.Null:
             case global::System.Text.Json.JsonValueKind.Undefined: return null;
             case global::System.Text.Json.JsonValueKind.Number:
-                if (je.TryGetInt64(out long __l)) return __l;
-                if (je.TryGetDecimal(out decimal __m)) return __m;
-                return je.GetDouble();
+                return je;
             default: return je;
         }
     }
@@ -134,45 +132,54 @@ internal static class __TrulicParseSupport
             case ushort us: value = us; return true;
             case uint ui: value = ui; return true;
             case ulong ul when ul <= long.MaxValue: value = (long)ul; return true;
-            // Numeric values boxed as decimal/double by JSON and dynamic
-            // hosts: accept only when integral and within the long range —
-            // a non-integral value (e.g. 5.5) is InvalidFormat, never truncated.
             case decimal d when d >= long.MinValue && d <= long.MaxValue && decimal.Truncate(d) == d: value = (long)d; return true;
-            // A double carries integers losslessly only within the
-            // safe-integer range |n| <= 2^53 - 1 (9007199254740991). 2^53
-            // is representable, but 2^53 + 1 rounds to 2^53.0 under
-            // round-to-nearest-even, so accepting 2^53.0 could not tell the
-            // two apart — a source integer of 9007199254740993 arrives as
-            // 9007199254740992.0 and would coerce to the wrong long. Bound
-            // the magnitude at 2^53 - 1: genuine large integers arrive as
-            // long/decimal (handled above) and bind exactly, while a double
-            // past the safe range is unfaithful input and falls through to
-            // InvalidFormat rather than truncating.
-            case double db when !double.IsNaN(db) && !double.IsInfinity(db) && global::System.Math.Abs(db) <= 9007199254740991.0 && global::System.Math.Floor(db) == db: value = (long)db; return true;
+            case global::System.Text.Json.JsonElement number when number.ValueKind == global::System.Text.Json.JsonValueKind.Number:
+                if (TryRational(number, out var rational))
+                {
+                    try { value = rational.ToIntegerExact(); return true; }
+                    catch (global::System.InvalidOperationException) { }
+                    catch (global::System.OverflowException) { }
+                }
+                break;
         }
         if (raw is string s && long.TryParse(s, global::System.Globalization.NumberStyles.Integer, global::System.Globalization.CultureInfo.InvariantCulture, out long p)) { value = p; return true; }
         value = 0; return false;
     }
 
-    internal static bool TryDecimal(object? raw, out decimal value)
+    internal static bool TryRational(object? raw, out global::Trulic.Runtime.Rational value)
     {
         raw = Unwrap(raw);
         switch (raw)
         {
-            case decimal d: value = d; return true;
-            case int i: value = i; return true;
-            case long l: value = l; return true;
-            // Guard the decimal conversion: NaN/Infinity and out-of-range
-            // magnitudes throw OverflowException rather than coerce, which
-            // would crash the parser instead of yielding InvalidFormat.
-            // Bounds are strict: (double)decimal.MaxValue rounds up to 2^96
-            // (> decimal.MaxValue), so `<=` would let exactly 2^96 through
-            // and the cast would still throw.
-            case double db when !double.IsNaN(db) && !double.IsInfinity(db) && db > (double)decimal.MinValue && db < (double)decimal.MaxValue: value = (decimal)db; return true;
-            case float f when !float.IsNaN(f) && !float.IsInfinity(f) && f > (float)decimal.MinValue && f < (float)decimal.MaxValue: value = (decimal)f; return true;
+            case global::System.Text.Json.JsonElement number when number.ValueKind == global::System.Text.Json.JsonValueKind.Number:
+                return TryRational(number.GetRawText(), out value);
+            case byte b: value = new global::Trulic.Runtime.Rational(b); return true;
+            case sbyte b: value = new global::Trulic.Runtime.Rational(b); return true;
+            case short sh: value = new global::Trulic.Runtime.Rational(sh); return true;
+            case ushort sh: value = new global::Trulic.Runtime.Rational(sh); return true;
+            case uint u: value = new global::Trulic.Runtime.Rational(u); return true;
+            case ulong u: value = new global::Trulic.Runtime.Rational(u); return true;
+            case global::Trulic.Runtime.Rational r: value = r; return true;
+            case decimal d: value = global::Trulic.Runtime.Rational.FromDecimal(d); return true;
+            case int i: value = new global::Trulic.Runtime.Rational(i); return true;
+            case long l: value = new global::Trulic.Runtime.Rational(l); return true;
+            case string s:
+                try { value = global::Trulic.Runtime.Rational.ParseExact(s); return true; }
+                catch (global::System.FormatException) { break; }
+                catch (global::System.DivideByZeroException) { break; }
         }
-        if (raw is string s && decimal.TryParse(s, global::System.Globalization.NumberStyles.Number, global::System.Globalization.CultureInfo.InvariantCulture, out decimal p)) { value = p; return true; }
-        value = 0m; return false;
+        value = default; return false;
+    }
+
+    internal static bool TryDecimal(object? raw, out decimal value)
+    {
+        if (TryRational(raw, out var rational))
+        {
+            try { value = rational.ToDecimalExact(); return true; }
+            catch (global::System.InvalidOperationException) { }
+            catch (global::System.OverflowException) { }
+        }
+        value = default; return false;
     }
 
     internal static bool TryBool(object? raw, out bool value)

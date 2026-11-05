@@ -28,13 +28,22 @@ public static class TrulicAggregate
     }
 
     /// <summary>The total of a decimal selector; zero over an empty sequence.</summary>
-    public static decimal TrulicSum<TSource>(this IEnumerable<TSource> source, Func<TSource, decimal> selector)
+    public static Rational TrulicSum<TSource>(this IEnumerable<TSource> source, Func<TSource, decimal> selector)
     {
         if (source is null) throw new ArgumentNullException(nameof(source));
         if (selector is null) throw new ArgumentNullException(nameof(selector));
-        decimal total = 0;
+        Rational total = default;
         foreach (var item in source)
             total += selector(item);
+        return total;
+    }
+
+    public static Rational TrulicSum<TSource>(this IEnumerable<TSource> source, Func<TSource, Rational> selector)
+    {
+        if (source is null) throw new ArgumentNullException(nameof(source));
+        if (selector is null) throw new ArgumentNullException(nameof(selector));
+        Rational total = default;
+        foreach (var item in source) total += selector(item);
         return total;
     }
 

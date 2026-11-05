@@ -33,6 +33,12 @@ public readonly struct Rational : IComparable<Rational>, IEquatable<Rational>
     public static Rational ParseExact(string text)
     {
         if (text is null) throw new ArgumentNullException(nameof(text));
+        var slash = text.IndexOf('/');
+        if (slash >= 0)
+        {
+            if (text.LastIndexOf('/') != slash) throw new FormatException("Expected one fraction separator.");
+            return ParseExact(text.Substring(0, slash)) / ParseExact(text.Substring(slash + 1));
+        }
         var digits = text.StartsWith("-", StringComparison.Ordinal) ? text.Substring(1) : text;
         var point = digits.IndexOf('.');
         var coefficient = point < 0 ? digits : digits.Remove(point, 1);
@@ -64,6 +70,42 @@ public readonly struct Rational : IComparable<Rational>, IEquatable<Rational>
             unchecked((int)(uint)((coefficient >> 64) & uint.MaxValue)),
             Numerator.Sign < 0, (byte)scale);
     }
+
+    public static implicit operator Rational(long value) => new(value);
+    public static implicit operator Rational(decimal value) => FromDecimal(value);
+
+    public Rational Round(Rational grid, TrulicRounding mode)
+    {
+        if (grid.Numerator.Sign <= 0) throw new ArgumentOutOfRangeException(nameof(grid));
+        if (mode < TrulicRounding.HalfUp || mode > TrulicRounding.Away)
+            throw new ArgumentOutOfRangeException(nameof(mode));
+        var units = this / grid;
+        var quotient = BigInteger.DivRem(BigInteger.Abs(units.Numerator), units.Denominator, out var remainder);
+        var midpoint = (remainder * 2).CompareTo(units.Denominator);
+        var increment = !remainder.IsZero && mode switch
+        {
+            TrulicRounding.Floor => units.Numerator.Sign < 0,
+            TrulicRounding.Ceiling => units.Numerator.Sign > 0,
+            TrulicRounding.Truncate => false,
+            TrulicRounding.Away => true,
+            TrulicRounding.HalfUp => midpoint >= 0,
+            TrulicRounding.HalfDown => midpoint > 0,
+            TrulicRounding.HalfEven => midpoint > 0 || (midpoint == 0 && !quotient.IsEven),
+            _ => throw new ArgumentOutOfRangeException(nameof(mode)),
+        };
+        if (increment) quotient++;
+        return new Rational(quotient * units.Numerator.Sign) * grid;
+    }
+
+    public bool IsOnGrid(Rational grid)
+    {
+        if (grid.Numerator.Sign <= 0) throw new ArgumentOutOfRangeException(nameof(grid));
+        return (this / grid).Denominator.IsOne;
+    }
+
+    public override string ToString() => Denominator.IsOne
+        ? Numerator.ToString(CultureInfo.InvariantCulture)
+        : Numerator.ToString(CultureInfo.InvariantCulture) + "/" + Denominator.ToString(CultureInfo.InvariantCulture);
 
     public long ToIntegerExact()
     {

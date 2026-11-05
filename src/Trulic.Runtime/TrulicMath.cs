@@ -54,6 +54,10 @@ public enum TrulicRounding
 /// </remarks>
 public static class TrulicMath
 {
+    public static long AddInteger(long left, long right) => checked(left + right);
+    public static long SubtractInteger(long left, long right) => checked(left - right);
+    public static long MultiplyInteger(long left, long right) => checked(left * right);
+
     /// <summary>
     /// Rounds <paramref name="value"/> to <paramref name="decimals"/> fractional
     /// digits using the given <paramref name="mode"/>.

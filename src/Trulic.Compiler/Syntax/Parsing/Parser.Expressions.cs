@@ -190,9 +190,7 @@ public sealed partial class Parser
 
     private static bool IsLiteralOne(LiteralExpr literal) =>
         literal.Kind is LiteralKind.Integer or LiteralKind.Decimal
-        && decimal.TryParse(literal.RawValue, System.Globalization.NumberStyles.Number,
-            System.Globalization.CultureInfo.InvariantCulture, out var value)
-        && value == 1m;
+        && Trulic.Runtime.Rational.ParseExact(literal.RawValue) == new Trulic.Runtime.Rational(1);
 
     private string ParseRoundingMode()
     {
@@ -225,8 +223,7 @@ public sealed partial class Parser
             // meaningless and the runtime helper rejects it. The literal is
             // known at parse time (the lexer strips any sign), so fail here
             // rather than deferring to a runtime throw.
-            if (!decimal.TryParse(tok.Value, System.Globalization.NumberStyles.Number,
-                    System.Globalization.CultureInfo.InvariantCulture, out var increment) || increment <= 0m)
+            if (Trulic.Runtime.Rational.ParseExact(tok.Value).Numerator.Sign <= 0)
             {
                 throw Error(
                     $"the rounding increment must be positive, found `{tok.Value}`",

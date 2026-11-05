@@ -17,6 +17,115 @@ namespace Trulic.Compiler.Tests.E2E;
 public class EmittedCodeExecutionTests
 {
     [Fact]
+    public void RationalJsonIngress_DoesNotTurnNumbersIntoStrings()
+    {
+        var assembly = LoadAssembly("module Test.JsonKind\nshape Label { Text: String }");
+        using var json = System.Text.Json.JsonDocument.Parse("0.123");
+        var result = assembly.GetType("Test.JsonKind.Label")!.GetMethod("Parse")!
+            .Invoke(null, [new Dictionary<string, object?> { ["Text"] = json.RootElement }])!;
+        Assert.False((bool)result.GetType().GetProperty("IsSuccess")!.GetValue(result)!);
+        var errors = Assert.IsAssignableFrom<IEnumerable<ParseError>>(result.GetType().GetProperty("Errors")!.GetValue(result));
+        Assert.Equal("InvalidFormat", Assert.Single(errors).Code);
+    }
+    [Fact]
+    public void RationalHostBoundary_PreservesInputsAndRejectsApproximation()
+    {
+        var assembly = LoadAssembly("""
+            module Test.RationalIngress
+            shape Input { Amount: Rational }
+            shape DecimalInput { Amount: Decimal }
+            """);
+        object Parse(string name, object input) => assembly.GetType("Test.RationalIngress." + name)!
+            .GetMethod("Parse")!.Invoke(null, [new Dictionary<string, object?> { ["Amount"] = input }])!;
+        object Value(object result)
+        {
+            Assert.True((bool)result.GetType().GetProperty("IsSuccess")!.GetValue(result)!);
+            return result.GetType().GetProperty("Value")!.GetValue(result)!;
+        }
+        Rational Amount(object input)
+        {
+            var value = Value(Parse("Input", input));
+            return (Rational)value.GetType().GetProperty("Amount")!.GetValue(value)!;
+        }
+        Assert.Equal(new Rational(1, 3), Amount(new Rational(1, 3)));
+        Assert.Equal(new Rational(1, 10), Amount(0.1m));
+        Assert.Equal(new Rational(1, 3), Amount("1/3"));
+        var instance = Value(Parse("Input", "1/3"));
+        Assert.Equal("{\"Amount\":\"1/3\"}", System.Text.Json.JsonSerializer.Serialize(instance, instance.GetType()));
+        using var json = System.Text.Json.JsonDocument.Parse("0.1234567890123456789012345678901");
+        Assert.Equal(Rational.ParseExact("0.1234567890123456789012345678901"), Amount(json.RootElement));
+        foreach (var input in new object[] { 0.1d, 0.1f, "1e-3", "1/0" })
+        {
+            var result = Parse("Input", input);
+            Assert.False((bool)result.GetType().GetProperty("IsSuccess")!.GetValue(result)!);
+            var errors = Assert.IsAssignableFrom<IEnumerable<ParseError>>(result.GetType().GetProperty("Errors")!.GetValue(result));
+            var error = Assert.Single(errors);
+            Assert.Equal("Amount", error.Path);
+            Assert.Equal("InvalidFormat", error.Code);
+        }
+        var decimalResult = Parse("DecimalInput", json.RootElement);
+        Assert.False((bool)decimalResult.GetType().GetProperty("IsSuccess")!.GetValue(decimalResult)!);
+    }
+
+    [Fact]
+    public void RationalPipeline_PreservesExactValuesAndExplicitConversions()
+    {
+        var assembly = LoadAssembly("""
+            module Test.RationalPath
+            type Part: Rational
+            pure Alias(x: Part): Rational
+              verify "alias" { (0.5) == 0.25 }
+            { return x * 0.5; }
+            pure TinyGrid(): Rational
+              verify "tiny" { () == 0.3333333333333333333333333333333333333333 }
+            { return 1 / 3 rounded Floor by 0.0000000000000000000000000000000000000001; }
+            pure ThroughList(): List<Rational>
+              verify "mapped" { () == [1 / 3, 2 / 3] }
+            { return [1, 2].map(x => x / 3); }
+            pure Joined(flag: Boolean): Rational
+              verify "branches" {
+                (true) == 1 / 3
+                (false) == 1
+              }
+            { return if (flag) { 1 / 3 } else { 1 }; }
+            pure Third(): Rational
+              verify "third" { () == 1 / 3 }
+            { let share = 1 / 3; return share; }
+            pure Product(a: Decimal, b: Decimal): Rational
+              verify "product" { (0.1, 0.2) == 0.02 }
+            { return a * b; }
+            pure Settle(): Decimal
+              verify "settled" { () == 0.33 }
+            { let share = 1 / 3; return (share rounded HalfEven by 0.01).toDecimalExact(); }
+            pure Whole(): Integer
+              verify "whole" { () == 1 }
+            { return (1 / 3 rounded Ceiling to 0).toIntegerExact(); }
+            pure Overflow(a: Integer): Rational
+              verify "one" { (1) == 2 }
+            { return a + 1; }
+            pure Narrow(x: Rational): Decimal
+              verify "exact" { (0.25) == 0.25 }
+            { return x.toDecimalExact(); }
+            """);
+        var type = assembly.GetType("Test.RationalPath.RationalPathFunctions")!;
+        var part = Activator.CreateInstance(assembly.GetType("Test.RationalPath.Part")!, new Rational(1, 2));
+        Assert.Equal(new Rational(1, 4), type.GetMethod("Alias")!.Invoke(null, [part]));
+        Assert.Equal(Rational.ParseExact("0.3333333333333333333333333333333333333333"), type.GetMethod("TinyGrid")!.Invoke(null, null));
+        Assert.Equal(TrulicList.Of(new Rational(1, 3), new Rational(2, 3)), type.GetMethod("ThroughList")!.Invoke(null, null));
+        Assert.Equal(new Rational(1, 3), type.GetMethod("Joined")!.Invoke(null, [true]));
+        Assert.Equal(new Rational(1), type.GetMethod("Joined")!.Invoke(null, [false]));
+        Assert.Equal(new Rational(1, 3), type.GetMethod("Third")!.Invoke(null, null));
+        Assert.Equal(new Rational(1, System.Numerics.BigInteger.Pow(10, 40)),
+            type.GetMethod("Product")!.Invoke(null, [0.00000000000000000001m, 0.00000000000000000001m]));
+        Assert.Equal(0.33m, type.GetMethod("Settle")!.Invoke(null, null));
+        Assert.Equal(1L, type.GetMethod("Whole")!.Invoke(null, null));
+        Assert.IsType<OverflowException>(Assert.Throws<TargetInvocationException>(() =>
+            type.GetMethod("Overflow")!.Invoke(null, [long.MaxValue])).InnerException);
+        Assert.IsType<InvalidOperationException>(Assert.Throws<TargetInvocationException>(() =>
+            type.GetMethod("Narrow")!.Invoke(null, [new Rational(1, 3)])).InnerException);
+    }
+
+    [Fact]
     public void EmittedFunction_ExecutesAndReturnsExpectedResult()
     {
         var module = TrulicParser.Parse("""
@@ -1386,3 +1495,4 @@ public class EmittedCodeExecutionTests
         return Assembly.Load(peStream.ToArray());
     }
 }
+

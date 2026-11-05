@@ -201,7 +201,7 @@ internal static class ExpressionTypes
             {
                 LiteralKind.String => analysis.BuiltInType("String", literal.Location),
                 LiteralKind.Integer => analysis.BuiltInType("Integer", literal.Location),
-                LiteralKind.Decimal => analysis.BuiltInType("Decimal", literal.Location),
+                LiteralKind.Decimal => analysis.BuiltInType("Rational", literal.Location),
                 LiteralKind.Boolean => analysis.BuiltInType("Boolean", literal.Location),
                 LiteralKind.HexByte => analysis.BuiltInType("Integer", literal.Location),
                 _ => null,
@@ -776,9 +776,9 @@ internal static class ExpressionTypes
                 elements);
         }
 
-        if (elements.All(type => type.Identity is BoundTypeIdentity.BuiltIn { Name: "Integer" or "Decimal" }))
+        if (elements.All(type => type.Identity is BoundTypeIdentity.BuiltIn { Name: "Integer" or "Decimal" or "Rational" }))
         {
-            var result = elements.Any(type =>
+            var result = elements.Any(type => type.Identity is BoundTypeIdentity.BuiltIn { Name: "Rational" }) ? "Rational" : elements.Any(type =>
                 type.Identity is BoundTypeIdentity.BuiltIn { Name: "Decimal" })
                 ? "Decimal"
                 : "Integer";
@@ -983,7 +983,7 @@ internal static class ExpressionTypes
     internal static string? SumWidth(BoundType selected, ModuleAnalysis analysis) =>
         analysis.ResolveBaseType(selected)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: var name }
         && ConversionLattice.IsNumeric(name)
-            ? IsRealBase(name) ? "Decimal" : "Integer"
+            ? IsRealBase(name) ? "Rational" : "Integer"
             : null;
 
     private static BoundType? LambdaBoundResult(
@@ -1041,7 +1041,7 @@ internal static class ExpressionTypes
             return target;
         var integer = analysis.BuiltInType("Integer", seed.Location);
         return FoldCallbackResult(arguments, contract, integer, element, scope, types, boundTypes, analysis, binders)
-            is { Identity: BoundTypeIdentity.BuiltIn { Name: "Decimal" } } wider
+            is { Identity: BoundTypeIdentity.BuiltIn { Name: "Decimal" or "Rational" } } wider
             ? wider
             : integer;
     }
@@ -1539,7 +1539,7 @@ internal static class ExpressionTypes
                     lit.Kind switch
                     {
                         LiteralKind.Integer => "Integer",
-                        LiteralKind.Decimal => "Decimal",
+                        LiteralKind.Decimal => "Rational",
                         LiteralKind.Boolean => "Boolean",
                         LiteralKind.String => "String",
                         _ => null,
@@ -1837,7 +1837,7 @@ internal static class ExpressionTypes
     }
 
     private static bool IsRealBase(string? baseType) =>
-        baseType == "Decimal";
+        baseType is "Decimal" or "Rational";
 
     /// <summary>
     /// The bases <see cref="ClassifyTemporalArithmetic"/> ANSWERS for — not the
@@ -2113,7 +2113,7 @@ internal static class ExpressionTypes
     private static string OwnBase(LiteralExpr literal) => literal.Kind switch
     {
         LiteralKind.String => "String",
-        LiteralKind.Decimal => "Decimal",
+        LiteralKind.Decimal => "Rational",
         _ => "Integer",
     };
 
@@ -2130,7 +2130,7 @@ internal static class ExpressionTypes
             LiteralKind.String => ScalarLiteralConstructors.Names.Contains(slotBase),
             LiteralKind.Integer or LiteralKind.HexByte => ConversionLattice.IsNumeric(slotBase),
             LiteralKind.Decimal =>
-                string.Equals(slotBase, "Decimal", System.StringComparison.Ordinal),
+                slotBase is "Decimal" or "Rational",
             _ => false,
         };
 
@@ -2684,11 +2684,11 @@ internal static class ExpressionTypes
             case RoundedExpr rounded:
                 return ArithmeticResult(rounded.Operand, baseOf) is { } operand && !IsNumber(operand)
                     ? null
-                    : Rounding.ResultIsWhole(rounded, baseOf) == true ? "Integer" : "Decimal";
+                    : "Rational";
             case BinaryExpr { Operator: "/" } division:
                 return IsNumber(ArithmeticResult(division.Left, baseOf))
                        && IsNumber(ArithmeticResult(division.Right, baseOf))
-                    ? "Decimal"
+                    ? "Rational"
                     : null;
             case BinaryExpr { Operator: "+" or "-" or "*" } binary:
             {

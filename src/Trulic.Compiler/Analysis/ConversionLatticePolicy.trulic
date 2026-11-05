@@ -57,12 +57,14 @@ pure RankOf(name: String): Integer
   verify "numeric ranks" {
     ("Integer") == 1
     ("Decimal") == 2
+    ("Rational") == 3
     ("String") == 0
   }
 {
   return match name {
     "Integer" => 1
     "Decimal" => 2
+    "Rational" => 3
     _ => 0
   };
 }
