@@ -260,7 +260,7 @@ public abstract record ShadowError : global::System.IComparable<ShadowError>
     /// </summary>
     public static class Variants
     {
-        public sealed record TooSmall(string Reason) : ShadowError
+        public sealed record TooSmall(string Reason) : ShadowError, global::Trulic.Runtime.IDeclaredVariant
         {
             public bool Equals(TooSmall? other)
             {
@@ -283,6 +283,7 @@ public abstract record ShadowError : global::System.IComparable<ShadowError>
                 return true;
             }
 
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Reason", this.Reason) };
         }
     }
 

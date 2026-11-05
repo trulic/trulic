@@ -13,8 +13,9 @@ namespace Trulic.Compiler.Tests.E2E;
 /// How a union variant renders, by EXECUTION of compiled Trulic (#825,
 /// §3.1.2): the variant name, and a payload in Trulic's constructor spelling.
 /// <para>
-/// The grid crosses payload-free × payload-carrying with built-in ×
-/// user-declared. The built-in payload-carrying cell has no population: no
+/// The grid crosses payload-free × payload-carrying with three origins: built
+/// in, a declared <c>union</c>, and a declared <c>error</c>. The built-in
+/// payload-carrying cell has no population: no
 /// built-in union carries a payload, which
 /// <see cref="NoBuiltInVariant_CarriesAPayload"/> derives from the runtime so
 /// the cell fails the day one does. The user-declared side is also crossed
@@ -48,6 +49,12 @@ public class UnionTextRenderingE2ETests
 
         shape Card { Number: String }
 
+        error Fault {
+          Denied
+          Blocked(Reason: String)
+          Limited(Max: Integer, Reason: String)
+        }
+
         union Tender(Card) {
           Cash(Amount: Decimal)
           Voucher
@@ -60,6 +67,22 @@ public class UnionTextRenderingE2ETests
         pure Emptied(): Box<Integer>
           verify "emptied" { () == Box.Empty }
         { return Box.Empty; }
+
+        pure Pick(reason: String): Fault
+          verify "two kinds that differ only in payload" {
+            ("a") == Fault.Blocked("b")
+          }
+        { return Fault.Blocked(reason); }
+
+        pure Gate(reason: String): Integer
+          rejects Fault
+          verify "an empty reason passes" { ("") == 0 }
+          verify "a reason rejects" { ("b") rejects Fault.Blocked("b") }
+          verify "a rejection where a value was expected" { ("a") == 1 }
+        {
+          if (reason == "") { return 0; }
+          reject Fault.Blocked(reason);
+        }
 
         pure Ready(label: String): Status
           verify "two variants that differ only in payload" {
@@ -90,6 +113,9 @@ public class UnionTextRenderingE2ETests
         ("user", "payload", "FieldNamedLikeTheMember", "return Outer.Carry(\"p\").Text;", "Carry(\"p\")"),
         ("user", "payload", "InSome", "return Some(Status.Ready(\"a\")).Text;", "Some(Ready(\"a\"))"),
         ("user", "payload", "InList", "return [Status.Active, Status.Ready(\"a\")].Text;", "[Active, Ready(\"a\")]"),
+        ("error", "free", "ErrorFree", "return Fault.Denied.Text;", "Denied"),
+        ("error", "payload", "ErrorPayload", "return Fault.Blocked(\"x\").Text;", "Blocked(\"x\")"),
+        ("error", "payload", "ErrorTwoFields", "return Fault.Limited { Max: 3, Reason: \"y\" }.Text;", "Limited { Max: 3, Reason: \"y\" }"),
     ];
 
     private static readonly Assembly Compiled = Compile(out _);
@@ -123,7 +149,7 @@ public class UnionTextRenderingE2ETests
             .GroupBy(cell => cell)
             .ToDictionary(g => $"{g.Key.Item1}×{g.Key.Item2}", g => g.Count());
         Assert.Equal(
-            new Dictionary<string, int> { ["built-in×free"] = 3, ["user×free"] = 4, ["user×payload"] = 10 },
+            new Dictionary<string, int> { ["built-in×free"] = 3, ["user×free"] = 4, ["user×payload"] = 10, ["error×free"] = 1, ["error×payload"] = 2 },
             cells);
     }
 
@@ -144,20 +170,24 @@ public class UnionTextRenderingE2ETests
     }
 
     /// <summary>
-    /// A failing verify row's actual and expected, for two variants that
-    /// differ only in payload: a rendering of the name alone would print
-    /// <c>Ready</c> on both sides of a failure.
+    /// A failing verify row's actual and expected, for two values that differ
+    /// only in payload: a <c>union</c> variant and an <c>error</c> kind, each
+    /// compared by <c>==</c>. A rendering of the name alone would print the
+    /// same text on both sides of a failure.
     /// </summary>
-    [Fact]
-    public void AFailingRow_RendersBothVariantsWithTheirPayloads()
+    [Theory]
+    [InlineData("two variants that differ only in payload", "Ready(\"a\")", "Ready(\"b\")")]
+    [InlineData("two kinds that differ only in payload", "Blocked(\"a\")", "Blocked(\"b\")")]
+    [InlineData("a rejection where a value was expected", "Blocked(\"a\")", "<value>")]
+    public void AFailingRow_RendersBothValuesWithTheirPayloads(string block, string actual, string expected)
     {
         Compile(out var entries);
         var ctx = new RecordingRunContext();
-        entries.Single(entry => entry.Block == "two variants that differ only in payload").Run(ctx);
+        entries.Single(entry => entry.Block == block).Run(ctx);
 
         Assert.Equal(VerifyOutcome.Fail, ctx.Outcome);
-        Assert.Equal("Ready(\"a\")", ctx.Actual);
-        Assert.Equal("Ready(\"b\")", ctx.Expected);
+        Assert.Equal(actual, ctx.Actual);
+        Assert.Equal(expected, ctx.Expected);
     }
 
     private static Assembly Compile(out IReadOnlyList<VerifyEntry> entries)

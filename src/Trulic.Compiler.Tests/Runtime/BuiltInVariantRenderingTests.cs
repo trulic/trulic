@@ -88,6 +88,20 @@ public class BuiltInVariantRenderingTests
 
     private sealed record Active;
 
+    /// <summary>
+    /// <c>ExternFault</c> is a built-in error union whose one kind carries a
+    /// payload, so it renders as a declared variant does (§3.1.2) rather than
+    /// by its name alone: two faults of different externs must not read the
+    /// same.
+    /// </summary>
+    [Fact]
+    public void ExternFault_RendersAsItIsConstructed()
+    {
+        Assert.Equal(
+            "Unexpected { Extern: \"Lookup\", ExceptionType: \"System.IO.IOException\", Detail: \"disk \\\"full\\\"\" }",
+            TrulicText.Of(ExternFault.Unexpected("Lookup", "System.IO.IOException", "disk \"full\"")));
+    }
+
     private static IEnumerable<Type> BuiltInUnions() =>
         Runtime.GetTypes()
             .Where(t => t.IsAbstract

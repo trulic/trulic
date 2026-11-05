@@ -243,7 +243,7 @@ public abstract record GradeError : global::System.IComparable<GradeError>
     /// </summary>
     public static class Variants
     {
-        public sealed record NotAccepted(string Reason) : GradeError
+        public sealed record NotAccepted(string Reason) : GradeError, global::Trulic.Runtime.IDeclaredVariant
         {
             public bool Equals(NotAccepted? other)
             {
@@ -266,6 +266,7 @@ public abstract record GradeError : global::System.IComparable<GradeError>
                 return true;
             }
 
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Reason", this.Reason) };
         }
     }
 

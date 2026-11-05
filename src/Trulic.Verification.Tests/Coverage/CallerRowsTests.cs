@@ -198,7 +198,7 @@ public sealed class CallerRowsTests : IDisposable
         Assert.Equal(new[]
         {
             "Helper(3) → 3 (via Caller \"caller\": (3) == 3)",
-            "Helper(0) → rejects Fault.Bad { N = 0 } (via Caller \"caller\": (0) rejects Fault.Bad { N: 0 })",
+            "Helper(0) → rejects Fault.Bad(0) (via Caller \"caller\": (0) rejects Fault.Bad { N: 0 })",
         }, CallerRows.Quotes(helper, run.Modules));
     }
 

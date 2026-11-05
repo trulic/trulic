@@ -375,7 +375,7 @@ public static class UnionEmitter
         // never carried in DomainOutcome.Intents.
         return EmitAbstractUnion(
             decl.Name, [], decl.Variants, decl.Doc, isDomainEvent: false, extraMembers: null, docCrefs,
-            visibility: decl.Visibility);
+            visibility: decl.Visibility, declaredVariants: true);
     }
 
     private static string EmitAbstractUnion(

@@ -315,7 +315,10 @@ public abstract record OrderError : global::System.IComparable<OrderError>
     /// </summary>
     public static class Variants
     {
-        public sealed record NotDraft() : OrderError;
+        public sealed record NotDraft() : OrderError, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
     }
 
 

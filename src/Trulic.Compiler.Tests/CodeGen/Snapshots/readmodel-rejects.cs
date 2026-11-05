@@ -180,7 +180,7 @@ public abstract record LedgerError : global::System.IComparable<LedgerError>
     /// </summary>
     public static class Variants
     {
-        public sealed record Overdrawn(long Attempted) : LedgerError
+        public sealed record Overdrawn(long Attempted) : LedgerError, global::Trulic.Runtime.IDeclaredVariant
         {
             public bool Equals(Overdrawn? other)
             {
@@ -203,6 +203,7 @@ public abstract record LedgerError : global::System.IComparable<LedgerError>
                 return true;
             }
 
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Attempted", this.Attempted) };
         }
     }
 

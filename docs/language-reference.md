@@ -1695,21 +1695,23 @@ literal spelling. A `Zone` is built by a constructor. A weekday and a locale are
 named by a variant reference. Each rendering is still a decision, because the
 language declares all three types and states what they print.
 
-**A user-declared union renders in Trulic's construction spelling.** A variant
-prints as §3.5.1 constructs it. A payload-free variant prints its name,
-`Active`. A variant with one field prints the field in parentheses,
-`Ready("a")`. A variant with two or more fields prints each field by name, in
-declaration order and separated by commas: `Sized { Count: -2, Label: "b" }`. A
-`String` field prints as a string literal, quoted and escaped as §3.1 writes one.
-Every other field prints as the same value prints inside `Some(…)` or a list, so
-a variant in a payload recurses: `Wraps(Ready("a"))`. The same text appears in
-`.Text`, inside a container, and where a failing verify row renders a value. A module's OWN union that takes a built-in union's name renders the
-same way. An `error` declaration is not a `union`, and its kinds keep the host
-rendering, `Negative { }`.
+**A user-declared union or error renders in Trulic's construction spelling.**
+A variant of a `union`, and a kind of an `error`, prints as §3.5.1 constructs
+it. A payload-free variant prints its name, `Active`. A variant with one field
+prints the field in parentheses, `Ready("a")`. A variant with two or more fields
+prints each field by name, in declaration order and separated by commas:
+`Sized { Count: -2, Label: "b" }`. A `String` field prints as a string literal,
+quoted and escaped as §3.1 writes one. Every other field prints as the same
+value prints inside `Some(…)` or a list, so a variant in a payload recurses:
+`Wraps(Ready("a"))`. The same text appears in `.Text`, inside a container, and
+where a failing verify row renders a value. A module's OWN union that takes a
+built-in union's name renders the same way, and so does `ExternFault`'s
+`Unexpected`, whose payload tells two faults apart.
 
 **That rendering is one way.** `Ready("a")` looks like a construction, and
-nothing parses it back. A union has no literal spelling, so the round trip above
-does not apply to it. Do not read a union value back from its `.Text`.
+nothing parses it back. A union or an error has no literal spelling, so the
+round trip above does not apply to it. Do not read such a value back from its
+`.Text`.
 
 **Case mapping is explicit about its locale: `.toLower` / `.toUpper`.** The comparison
 operators stay by code point and never fold, but a domain that must treat

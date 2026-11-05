@@ -4,8 +4,10 @@ using System.ComponentModel;
 namespace Trulic.Runtime;
 
 /// <summary>
-/// A variant of a <c>union</c> a module declares (#825). Generated code
-/// implements it; a host does not.
+/// A variant whose payload its rendering shows (#825): a variant of a
+/// <c>union</c> or a kind of an <c>error</c> a module declares, and
+/// <see cref="ExternFault"/>'s one kind. Generated code implements it; a host
+/// does not.
 /// <para>
 /// A declared variant is a record, and its shape does not tell it from any
 /// other record, so <see cref="InvariantFormat"/> reads this marker to render it
