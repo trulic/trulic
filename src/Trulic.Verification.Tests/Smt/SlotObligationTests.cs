@@ -614,12 +614,10 @@ pure F(p: {slot}): {slot}
     }
 
     /// <summary>
-    /// The two const-minting sites — forall binding and function parameter —
-    /// build their term at the slot's own sort, so the refusal is unreachable
-    /// there. This is a SILENCE cell: it says those sites discharge cleanly at
-    /// every slot type. It does NOT gate the routing, and an outcome never
-    /// could — seeding directly and seeding through the seam discharge
-    /// identically.
+    /// The forall const-minting site builds its term at the slot's own sort, so
+    /// the refusal is unreachable there. This is a SILENCE cell at every slot
+    /// type. It does not gate the routing, and an outcome cannot distinguish
+    /// direct seeding from seeding through the seam.
     /// <see cref="EveryBindingSite_ReachesTheSeam_AndOnlyTheSeamSeeds"/> is what
     /// gates that.
     /// </summary>
@@ -629,15 +627,13 @@ pure F(p: {slot}): {slot}
     [InlineData("Money")]
     public void ConstMintedSites_DischargeCleanly_AtEverySlotType(string slot)
     {
-        // `q` exercises the forall-binding site; `extra`, named by no binding,
-        // exercises the function-parameter site.
         var r = Discharge($@"
 module T
 
-pure F(q: {slot}, extra: {slot}): {slot}
-  verify ""concrete"" {{ ({Lit(slot)}, {Lit(slot)}) == {Lit(slot)} }}
+pure F(q: {slot}): {slot}
+  verify ""concrete"" {{ ({Lit(slot)}) == {Lit(slot)} }}
   verify ""identity"" forall (q: {slot}) {{
-    (q, q) == q
+    (q) == q
   }}
 {{
   return q;
@@ -665,8 +661,8 @@ pure F(q: {slot}, extra: {slot}): {slot}
 
         // Direction 2 — every binding site reaches the seam, counted so a site
         // that stops calling it is caught rather than absorbed by its siblings.
-        // Two forall/parameter const sites in DischargeInternal, the row-input
-        // tuple in EncodeAssertion, the callee argument in EncodeCall, and the
+        // The forall const site in DischargeInternal, the row-input tuple in
+        // EncodeAssertion, the callee argument in EncodeCall, and the
         // outcome questions' input const and row-input tuple in EncodeOutcomes
         // (#1276).
         var bind = typeof(SmtEncoder).GetMethod("BindIntoSlot",
@@ -676,7 +672,7 @@ pure F(q: {slot}, extra: {slot}): {slot}
         Assert.Equal(
             new Dictionary<string, int>(StringComparer.Ordinal)
             {
-                ["DischargeInternal"] = 2,
+                ["DischargeInternal"] = 1,
                 ["EncodeAssertion"] = 1,
                 ["EncodeCall"] = 1,
                 ["EncodeOutcomes"] = 2,

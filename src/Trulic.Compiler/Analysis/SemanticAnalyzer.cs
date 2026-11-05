@@ -664,8 +664,14 @@ public sealed class SemanticAnalyzer
         // The binder supplies every root, scope and receiver type. The intrinsic
         // analyzers above retain their more specific diagnostics.
         foreach (var module in rewrittenModules)
+        {
+            var refusedHeads = new HashSet<SourceLocation>(moduleDiagnostics
+                .Where(d => d.ModuleName == module.Name
+                    && d.Diagnostic.Code == DiagnosticCodes.ForallParameterNotBound)
+                .Select(d => d.Diagnostic.Location));
             AddModuleDiagnostics(module.Name, MemberSurfaceAnalyzer.Analyze(
-                module, tables[module.Name], rewrittenModules, analyses.For(module)));
+                module, tables[module.Name], rewrittenModules, analyses.For(module), refusedHeads));
+        }
 
         // Phase 18: refuse a Decimal division result flowing into an integer
         // position (#531). `/` always yields Decimal and never truncates, so

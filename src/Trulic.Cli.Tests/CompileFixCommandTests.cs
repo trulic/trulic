@@ -412,6 +412,87 @@ public sealed class CompileFixCommandTests : IDisposable
 
         """;
 
+    private const string OmittedClaimBindings = """
+        module N
+
+        pure Same(z: Integer, b: Integer, a: Integer): Integer
+            verify "scope" fulfills("REQ-1310") forall (b) where a >= 0 {
+                (z, b, a) == b
+            }
+        {
+            return b;
+        }
+
+        """;
+
+    [Fact]
+    public void Default_AppendsMissingClaimBindingsInParameterOrder()
+    {
+        var path = Write("a.trulic", OmittedClaimBindings);
+
+        var (exit, output) = RunFix();
+
+        Assert.Equal(0, exit);
+        Assert.Contains("fixed a.trulic (1 fix(es))", output, StringComparison.Ordinal);
+        Assert.Contains("forall (b, z, a) where", File.ReadAllText(path), StringComparison.Ordinal);
+        Assert.Equal(0, RunFix("--check").ExitCode);
+    }
+
+    [Fact]
+    public void Check_ReportsMissingClaimBindingsWithoutWriting()
+    {
+        var path = Write("a.trulic", OmittedClaimBindings);
+
+        var (exit, output) = RunFix("--check");
+
+        Assert.Equal(1, exit);
+        Assert.Contains("would fix a.trulic (1 fix(es))", output, StringComparison.Ordinal);
+        Assert.Equal(OmittedClaimBindings, File.ReadAllText(path));
+    }
+
+    [Fact]
+    public void Default_UsesImportedPredicateFieldsWhenPlanningClaimBindings()
+    {
+        Write("lib.trulic", """
+            module Lib
+            shape Holder { V: Integer }
+            """);
+        var path = Write("app.trulic", """
+            module App
+            import Lib { Holder }
+            pure Keep(V: Integer, omitted: Integer, h: Holder): Holder
+              verify "scope" forall (h) {
+                (V: 0, omitted: 0, h: h) is { V >= omitted }
+              }
+            { return h; }
+            """);
+
+        var (exit, _) = RunFix();
+
+        Assert.Equal(0, exit);
+        var output = File.ReadAllText(path);
+        Assert.Contains("forall (h, omitted)", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("forall (h, V", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Default_AppendsAParameterReadAsAMapKey()
+    {
+        var path = Write("a.trulic", """
+            module N
+            pure Use(omitted: Integer, listed: Integer): Boolean
+              verify "scope" forall (listed) {
+                (omitted: 0, listed: listed) == Map<Integer, Integer> { omitted: listed }
+              }
+            { return true; }
+            """);
+
+        var (exit, _) = RunFix();
+
+        Assert.Equal(0, exit);
+        Assert.Contains("forall (listed, omitted)", File.ReadAllText(path), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Check_OnADeadOutcome_BesideAnErrorTheProjectLowered_ExitsOne()
     {
@@ -943,6 +1024,62 @@ public sealed class CompileFixCommandTests : IDisposable
             + "1 of 1 file(s) skipped: move the comment the formatter would drop, then run trulic compile fix.\n",
             output);
         Assert.Equal(FormatterMustSkip, File.ReadAllText(path)); // untouched
+    }
+
+    [Fact]
+    public void Default_ARewriteSafetySkip_DoesNotShiftLaterSystemSources()
+    {
+        const string skipped = """
+            module A
+
+            type Age: Integer
+                check value >= 0 /* Keep this condition note. */ rejects E.Bad
+
+            pure KeepNonnegative(value: Integer): Integer
+                rejects E
+            {
+                if (value < 0) {
+                    // Keep this explanation with the guard.
+                    reject E.Bad;
+                }
+                return value;
+            }
+
+            error E { Bad }
+            """;
+        var skippedPath = Write("a.trulic", skipped);
+        var keepPath = Write("b.trulic", """
+            module B
+
+            shape Keep { Value: Integer }
+            """);
+        var lastPath = Write("c.trulic", """
+            module C
+
+            shape Last { Value: Integer }
+            """);
+
+        var (exit, output) = RunFix();
+
+        Assert.Equal(0, exit);
+        Assert.Contains("skipped a.trulic (rewrite would drop a comment)", output, StringComparison.Ordinal);
+        Assert.Equal(skipped, File.ReadAllText(skippedPath));
+        Assert.Equal("""
+            module B
+
+            shape Keep {
+                Value: Integer
+            }
+
+            """.ReplaceLineEndings("\n"), File.ReadAllText(keepPath).ReplaceLineEndings("\n"));
+        Assert.Equal("""
+            module C
+
+            shape Last {
+                Value: Integer
+            }
+
+            """.ReplaceLineEndings("\n"), File.ReadAllText(lastPath).ReplaceLineEndings("\n"));
     }
 
     // #744: a comment after a `never` claim stays on its line, so the file

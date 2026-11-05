@@ -333,14 +333,11 @@ public class ComparisonOperatorAnalyzerTests
     }
 
     /// <summary>
-    /// A `verify … forall` claim sees its function's parameters whether or not the `forall`
-    /// quantifies them, so a row whose comparand is an unquantified parameter
-    /// states the same claim its `where` twin does. The rule kept its own copy
-    /// of that scope and seeded only the bindings, so the row went silent
-    /// (probe 839's failure mode, #908).
+    /// A listed parameter has the same comparison semantics in a row and in
+    /// the claim's <c>where</c> clause.
     /// </summary>
     [Fact]
-    public void ARowWhoseComparandIsAnUnquantifiedParameter_ReadsLikeItsTwin()
+    public void ARowWhoseComparandIsAListedParameter_ReadsLikeItsTwin()
     {
         const string module = """
             module T
@@ -349,7 +346,7 @@ public class ComparisonOperatorAnalyzerTests
               verify "keeps its input" {
                 ("a", 1) == "a"
               }
-              verify "ordering" forall (v: String) {
+              verify "ordering" forall (v: String, n) {
                 (v, n) >= n
               }
             {
@@ -359,8 +356,8 @@ public class ComparisonOperatorAnalyzerTests
 
         var row = Diagnose(module);
         var where = Diagnose(module.Replace(
-            "verify \"ordering\" forall (v: String) {\n    (v, n) >= n\n  }",
-            "verify \"ordering\" forall (v: String) where (Keep(v, n) >= n) {\n    (v, n) == v\n  }",
+            "verify \"ordering\" forall (v: String, n) {\n    (v, n) >= n\n  }",
+            "verify \"ordering\" forall (v: String, n) where (Keep(v, n) >= n) {\n    (v, n) == v\n  }",
             System.StringComparison.Ordinal));
 
         Assert.Contains(row, d => d.Code == "TRULIC2117" && d.Severity == DiagnosticSeverity.Error);

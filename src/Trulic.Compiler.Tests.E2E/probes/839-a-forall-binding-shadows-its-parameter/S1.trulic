@@ -1,8 +1,8 @@
 module Probe.S1
 
-// A `forall` binding that names a parameter SHADOWS it — the discharge engine
-// binds the quantifier first and skips that parameter afterwards
-// (`SmtEncoder.EncodeProof`). Only the shadowing binding's type answers here:
+// A `forall` binding that names a parameter excludes that parameter from scope.
+// The binding uses its declared type.
+// Only that binding's type answers here:
 // `s` is declared `Loose`, whose `Ready` payload is a Decimal and would accept
 // the division, and the claim quantifies it as `Signal`, whose payload is an
 // Integer and does not. The refusal below is therefore produced by the binding

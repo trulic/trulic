@@ -1,35 +1,16 @@
 module Probe.C2
+import Probe.C2Ctl { Marker }
 
-// A claim may reference an enclosing parameter it never quantified: Z3
-// introduces every parameter the `forall` list did not claim
-// (`SmtEncoder.DischargeInternal`), and the sampler draws it
-// (`ConjectureSampler.DrawnBindings`, #922), so `s` is in scope here and the
-// claim is about it.
-// A typing consumer that seeds the claim's scope from the BINDINGS alone cannot
-// resolve `s`, so the pattern's union goes unread and the narrowing inside it is
-// never refused — on the surface #839 is about, where nothing is lowered and
-// Roslyn never gets a second look.
-//
-// The control beside this file quantifies `s`. Both must classify the same.
+// `s` is not in the binding list, so this claim is TRULIC2184. The imported
+// control quantifies `s` and must not produce that diagnostic.
 
-union Signal {
-  Idle
-  Ready(Amount: Integer)
-}
-
-pure Rate(s: Signal, n: Integer): Integer
+pure Rate(s: Integer, n: Integer): Integer
   verify "idle" {
-    (Signal.Idle, 1) == 0
+    (s: 0, n: 1) == 1
   }
-  verify "rate is at or above zero" forall (n) {
-    (Signal.Idle, n) >= match s {
-      Ready(4 / 2) => n
-      _ => 0
-    }
+  verify "rate is at or above zero" forall (n) where n >= 0 {
+    (s: s, n: n) >= 0
   }
 {
-  return match s {
-    Ready(2) => n
-    _ => 0
-  };
+  return n;
 }

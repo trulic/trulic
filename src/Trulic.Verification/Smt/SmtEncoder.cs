@@ -527,22 +527,6 @@ internal sealed partial class SmtEncoder : IDisposable
             env.Bind(binding.Name, z3Const);
         }
 
-        // For every parameter of the enclosing function not already bound by
-        // forall, introduce a fresh universally-quantified Z3 constant. The
-        // body and assertion tuples then refer to a uniform name → Z3
-        // constant table.
-        foreach (var param in Function.Params)
-        {
-            if (env.Has(param.Name) || TransitionClaimFunctions.IsHidden(Function)) continue;
-            var sort = SortForType(param.Type);
-            var z3Const = _ctx.MkConst(_ctx.MkSymbol(param.Name), sort);
-            var paramWidth = BindIntoSlot(z3Const, param.Type, param.Name);
-            SeedInputBaseType(z3Const, param.Type);
-            AddInputWidthBound(z3Const, paramWidth);
-            AddRepresentableInputBound(z3Const, param.Type);
-            env.Bind(param.Name, z3Const);
-        }
-
         var unionInputs = UnionInputs(proof, env);
 
         // Antecedents restrict the quantified domain to inputs the claim is
@@ -580,7 +564,7 @@ internal sealed partial class SmtEncoder : IDisposable
             }
 
             // #458(b) — assume the refined-alias `check` constraints carried by
-            // each forall binding / parameter type. `type Quantity: Integer
+            // each forall binding's type. `type Quantity: Integer
             // check value > 0` restricts `q: Quantity` to positive integers;
             // the encoder must assert `q > 0` or Z3 returns impossible
             // counter-examples like `q = -1` the type excludes.
@@ -613,7 +597,7 @@ internal sealed partial class SmtEncoder : IDisposable
             rows.Add(EncodeAssertion(assertion, env));
         }
         var goals = rows.Select(r => r.Goal).ToList();
-        var recordFields = EncodeRecordFields(env);
+        var recordFields = EncodeRecordFields(proof, env);
         var recordInputs = RecordInputs(proof, env, unionInputs, fieldReadMark);
 
         BoolExpr conjunction = goals.Count switch
@@ -1171,13 +1155,12 @@ internal sealed partial class SmtEncoder : IDisposable
     /// claim reads off it; a counter-example shows it by them (#1241).</summary>
     private sealed record RecordInput(string Name, string Type, IReadOnlyList<SmtExprEncoder.FieldRead> Fields);
 
-    /// <summary>Each binding and parameter, other than a union input, that
-    /// the encoding read a field off.</summary>
+    /// <summary>Each binding, other than a union input, that the encoding read
+    /// a field off.</summary>
     private List<RecordInput> RecordInputs(ForallBlock proof, Environment env, IReadOnlyList<UnionInput> unionInputs, int since)
     {
         var inputs = new List<RecordInput>();
         var names = proof.Bindings.Select(b => b.Name)
-            .Concat(Function.Params.Select(p => p.Name))
             .Distinct(StringComparer.Ordinal)
             .Where(n => !unionInputs.Any(u => string.Equals(u.Name, n, StringComparison.Ordinal)));
         foreach (var name in names)
@@ -1190,7 +1173,7 @@ internal sealed partial class SmtEncoder : IDisposable
     }
 
     /// <summary>
-    /// Each binding and parameter whose type is a union this tier has the
+    /// Each binding whose type is a union this tier has the
     /// effective variants of. Such an input is one of its variants and not two
     /// of them, the facts a matched subject carries, so they are asserted for
     /// every union input rather than only for a matched one.
@@ -1198,9 +1181,8 @@ internal sealed partial class SmtEncoder : IDisposable
     private List<UnionInput> UnionInputs(ForallBlock proof, Environment env)
     {
         var inputs = new List<UnionInput>();
-        var names = proof.Bindings.Select(b => (b.Name, Type: ForallBindingTypes.Resolved(b, _analysis.Typed)))
-            .Concat(Function.Params.Select(p => (p.Name, Type: (TypeRef?)p.Type)))
-            .DistinctBy(n => n.Name, StringComparer.Ordinal);
+        var names = proof.Bindings.Select(
+            binding => (binding.Name, Type: ForallBindingTypes.Resolved(binding, _analysis.Typed)));
         foreach (var (name, type) in names)
         {
             if (type is null || !env.TryGet(name, out var term)) continue;
@@ -1220,20 +1202,30 @@ internal sealed partial class SmtEncoder : IDisposable
     }
 
     /// <summary>
-    /// The field projections of every shape or entity parameter, nested
+    /// The field projections of every shape or entity binding, nested
     /// shapes included, when <see cref="ResolveRecordWitnesses"/> is set. Each
     /// is registered with the check so the model gives its value. A field the
     /// encoder cannot read is left out, and the witness then lacks it.
     /// </summary>
-    private List<(string Param, IReadOnlyList<string> Path, Expr Value)> EncodeRecordFields(Environment env)
+    private List<(string Param, IReadOnlyList<string> Path, Expr Value)> EncodeRecordFields(
+        ForallBlock proof, Environment env)
     {
         var fields = new List<(string Param, IReadOnlyList<string> Path, Expr Value)>();
         if (!ResolveRecordWitnesses) return fields;
         // The projections are read, not claimed: whatever obligations their
         // encoding records belong to no row.
         var mark = _exprEncoder.OverflowObligations.Count;
-        foreach (var param in Function.Params)
-            CollectRecordFields(param.Name, new IdentifierExpr(param.Name, param.Location), param.Type.Name, [], env, fields);
+        foreach (var binding in proof.Bindings)
+        {
+            if (ForallBindingTypes.Resolved(binding, _analysis.Typed) is not { } type) continue;
+            CollectRecordFields(
+                binding.Name,
+                new IdentifierExpr(binding.Name, binding.Location),
+                type.Name,
+                [],
+                env,
+                fields);
+        }
         _exprEncoder.DropObligationsSince(mark);
         return fields;
     }
@@ -1361,7 +1353,7 @@ internal sealed partial class SmtEncoder : IDisposable
         }
     }
 
-    // For every forall binding / parameter whose declared type is a refined
+    // For every forall binding whose declared type is a refined
     // alias, assert the alias chain's inherited `check` clauses (each expressed
     // against a `value` binding) against that binding's Z3 const. #458(b).
     // The chain is the BOUND one (ModuleAnalysis.AliasChecksOf, #1276): an
@@ -1390,13 +1382,6 @@ internal sealed partial class SmtEncoder : IDisposable
         {
             var type = ForallBindingTypes.Resolved(binding, _analysis.Typed);
             AssumeFor(binding.Name, type is null ? null : _analysis.BindType(type));
-        }
-        // Parameters not shadowed by a forall binding contribute their alias
-        // checks too — a proof may reference a bare parameter directly.
-        foreach (var param in Function.Params)
-        {
-            if (proof.Bindings.Any(b => b.Name == param.Name)) continue;
-            AssumeFor(param.Name, _analysis.BindType(param.Type));
         }
     }
 

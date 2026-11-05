@@ -306,26 +306,18 @@ public class ForeignVariantPatternTests
     }
 
     /// <summary>
-    /// A claim row is written in the enclosing function's scope, so a subject
-    /// the <c>forall</c> never quantified still types — and a dead arm inside a
-    /// <c>verify … forall</c> row is refused exactly as one in a body is. Z3
-    /// introduces the unquantified parameter and the sampler draws it (#922),
-    /// so both tiers read the same scope. This rule reads the subject through
-    /// <c>ExpressionRootEnumerator</c>'s scope like the narrowing rule does, so
-    /// the claim scope is not one consumer's concern: a scope holding only the
-    /// quantified names leaves this program clean at analysis with
-    /// an arm no execution can reach.
+    /// A dead arm inside a claim row is refused when the row lists its subject.
     /// </summary>
     [Theory]
     [InlineData("Started", 1)]
     [InlineData("Idle", 0)]
-    public void ADeadArmInAClaimRow_OverAnUnquantifiedParameter_IsDiagnosed(
+    public void ADeadArmInAClaimRow_OverAListedParameter_IsDiagnosed(
         string arm, int expected)
     {
-        Assert.Equal(expected, Foreign(ClaimOverAnUnquantifiedParameter(arm)).Count);
+        Assert.Equal(expected, Foreign(ClaimOverAListedParameter(arm)).Count);
     }
 
-    private static string ClaimOverAnUnquantifiedParameter(string arm) =>
+    private static string ClaimOverAListedParameter(string arm) =>
         $$"""
             module Test.Foreign
             union Other {
@@ -336,7 +328,7 @@ public class ForeignVariantPatternTests
               Ready(Amount: Integer)
             }
             pure Rate(s: Signal, n: Integer): Integer
-              verify "rate is at or above zero" forall (n) {
+              verify "rate is at or above zero" forall (s, n) {
                 (Signal.Idle, n) >= match s {
                   {{arm}} => 0
                   _ => 0

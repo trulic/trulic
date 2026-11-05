@@ -138,17 +138,11 @@ public class BoundNamesTests
     }
 
     /// <summary>
-    /// The claim scope's reach into this consumer, measured rather than
-    /// assumed. An <c>extern</c> declaration lowers no body, so its parameters
-    /// reach the module's bound-name set through a claim scope or not at all.
-    /// A forall claim's scope is every parameter, then its bindings: Z3
-    /// introduces every unquantified parameter (<c>SmtEncoder.DischargeInternal</c>)
-    /// and the sampler draws each one the claim reads (#922), so the claim
-    /// binds <c>payload</c> here. (The claim is still an error on an extern,
-    /// TRULIC2043; the parse is what this consumer reads.)
+    /// An <c>extern</c> declaration lowers no body. Its unlisted parameter does
+    /// not enter the bound-name set through a claim; the listed binding does.
     /// </summary>
     [Fact]
-    public void AnExternsParameter_IsBound_ThroughItsClaimScope()
+    public void AnExternClaim_BindsOnlyItsForallBindings()
     {
         var module = TrulicParser.Parse("""
             extern module Probe.Ext impl "Ext.impl.cs"
@@ -162,8 +156,7 @@ public class BoundNamesTests
               }
             """);
 
-        Assert.Contains("payload", BoundNames.OfModule(module));
-        Assert.Contains("k", BoundNames.OfModule(module));
+        Assert.Equal(["k"], BoundNames.OfModule(module).OrderBy(n => n, StringComparer.Ordinal));
     }
 
     private const string WrapLibrary = """
