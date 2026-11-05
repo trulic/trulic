@@ -122,7 +122,7 @@ internal static class MatchArmSubsumption
     /// writes (#605). An allow-list, so a form added to the language is
     /// declined until the encoder states it:
     /// <list type="bullet">
-    /// <item>a pattern is <c>_</c>, an integer literal in decimal digits or a decimal literal
+    /// <item>a pattern is <c>_</c>, a signed integer literal in decimal digits or a signed decimal literal
     /// of at most 28 plain digits over a numeric subject,
     /// or a variant of a union subject, unqualified or qualified by any
     /// spelling that names the subject's union declaration (<c>Ev.Payload</c>,
@@ -200,10 +200,16 @@ internal static class MatchArmSubsumption
     /// <summary>Whether a decimal literal is the value the run time holds: plain
     /// digits around one point, at most 28 of them. The run time rounds a
     /// longer literal, which the proof reads exactly.</summary>
-    private static bool ExactDecimal(string raw) =>
-        raw.Count(c => c == '.') <= 1
-        && raw.All(c => c == '.' || c is >= '0' and <= '9')
-        && raw.Count(c => c is >= '0' and <= '9') <= 28;
+    private static bool ExactDecimal(string raw)
+    {
+        var magnitude = raw.StartsWith("-", System.StringComparison.Ordinal)
+            || raw.StartsWith("+", System.StringComparison.Ordinal)
+                ? raw[1..]
+                : raw;
+        return magnitude.Count(c => c == '.') <= 1
+               && magnitude.All(c => c == '.' || c is >= '0' and <= '9')
+               && magnitude.Count(c => c is >= '0' and <= '9') <= 28;
+    }
 
     private static bool StatedPattern(
         AstNode pattern,

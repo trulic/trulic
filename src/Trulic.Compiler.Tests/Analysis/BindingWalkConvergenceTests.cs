@@ -355,7 +355,7 @@ public class BindingWalkConvergenceTests
             // The corpus driver is arithmetic — `Ready(4 / 2)`, the shape the
             // zero rule reaches through reflection and the binder walk does not.
             ["BinaryExpr"] = "arithmetic or relational pattern (`4 / 2`, `> 100`) — computes, never binds",
-            ["UnaryExpr"] = "negative literal pattern (`-1`) — constrains, never binds",
+            ["UnaryExpr"] = "negated comparison operand (`> (-1)`) — constrains, never binds",
             ["FieldAssignment"] = "named-destructuring carrier; ConstructExpr's case reads its Value",
             ["MemberAccessExpr"] = "member read in pattern position (`limits.Heavy`) — computes, never binds",
             // The corpus driver is probes/880-a-list-literal-sub-pattern.

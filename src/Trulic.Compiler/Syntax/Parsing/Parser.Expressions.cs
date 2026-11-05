@@ -266,6 +266,12 @@ public sealed partial class Parser
             var loc = Loc;
             var op = Advance();
             var operand = ParsePostfixExpr();
+            if (_armPatternDepth > 0
+                && op.Kind == TokenKind.Minus
+                && operand is LiteralExpr { Kind: LiteralKind.Integer or LiteralKind.Decimal or LiteralKind.HexByte } literal)
+            {
+                return Spanned(new LiteralExpr(literal.Kind, "-" + literal.RawValue, loc));
+            }
             return Spanned(new UnaryExpr(op.Value, operand, loc));
         }
 

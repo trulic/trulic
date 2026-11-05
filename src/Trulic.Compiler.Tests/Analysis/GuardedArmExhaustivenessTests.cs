@@ -286,6 +286,22 @@ public class GuardedArmExhaustivenessTests
     }
 
     [Fact]
+    public void GuardedFinalArm_AfterANegativeLiteralPattern_ProducesTRULIC2097()
+    {
+        var diag = Assert.Single(GuardedArmErrors("""
+            module Test.Guarded
+            pure Name(n: Integer, p: String): String {
+              return match n {
+                -1 => "negative one"
+                _ when p == "y" => "other"
+              };
+            }
+            """));
+
+        Assert.Equal(DiagnosticCodes.GuardedArmCannotCloseMatch, diag.Code);
+    }
+
+    [Fact]
     public void GuardedArm_StatementPositionMatch_ProducesTRULIC2097()
     {
         // Statement-shaped `match` lowers to a C# switch *statement*. It does

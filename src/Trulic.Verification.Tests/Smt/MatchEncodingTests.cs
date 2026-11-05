@@ -49,6 +49,33 @@ public class MatchEncodingTests
         Assert.Equal(VerificationState.Verified, result.State);
     }
 
+    [Theory]
+    [InlineData("(n) == if (n == -1) { 5 } else { 7 }", VerificationState.Verified)]
+    [InlineData("(n) == 7", VerificationState.Failed)]
+    public void ANegativeLiteralPattern_IsEncodedAsTheValueItNames(
+        string claim, VerificationState expected)
+    {
+        var run = Verify($$"""
+            module Match.NegativeLiteral
+
+            pure Pick(n: Integer): Integer
+              verify "the negative arm" { (-1) == 5 }
+              verify "the literal pattern" forall (n) {
+                {{claim}}
+              }
+            {
+              return match n {
+                -1 => 5
+                _ => 7
+              };
+            }
+            """);
+
+        var result = Assert.Single(run.Results, r =>
+            r.EntryName.StartsWith("forall_", StringComparison.Ordinal));
+        Assert.Equal(expected, result.State);
+    }
+
     /// <summary>
     /// A match over a union whose arm reads its payload discharges, and the
     /// payload's value is what the arm's body reasons about.

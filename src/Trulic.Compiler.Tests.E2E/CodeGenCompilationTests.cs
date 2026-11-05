@@ -720,7 +720,7 @@ public class CodeGenCompilationTests
     [Fact]
     public void MatchWithNegativeLiteralOverAlias_Compiles()
     {
-        // #289: a negative-literal arm (`-10.00`, a UnaryExpr) over a
+        // #289: a negative-literal arm over a
         // constrained-alias subject must unwrap to `.Value` and emit a valid
         // C# constant pattern. Regression for the alias-unwrap gating.
         AssertEmittedCodeCompiles("""
@@ -737,6 +737,30 @@ public class CodeGenCompilationTests
               return match amount {
                 -10.00 => "overdrawn"
                 _      => "ok"
+              };
+            }
+            """);
+    }
+
+    [Fact]
+    public void SignedIntegerLiteralPatterns_CompileAtTheHostBoundaries()
+    {
+        AssertEmittedCodeCompiles("""
+            module Test.SignedPatterns
+
+            pure Pick(n: Integer): Integer
+              verify "signed patterns" {
+                (-9223372036854775808) == 1
+                (-255) == 2
+                (-1) == 3
+                (0) == 0
+              }
+            {
+              return match n {
+                -9223372036854775808 => 1
+                -0xFF => 2
+                -1 => 3
+                _ => 0
               };
             }
             """);

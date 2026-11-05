@@ -723,7 +723,7 @@ public class CSharpEmitterTests
         // #289: like a table input, a match subject typed by a constrained
         // alias must dispatch on its `.Value` so the comparison patterns
         // (which C# permits only over primitives) compile. The negative-literal
-        // arm (`-10.00`, parsed as a UnaryExpr) exercises the same unwrap path.
+        // arm exercises the same unwrap path.
         var output = EmitCombined("""
             module Test.Match
             type Money: Decimal
@@ -736,6 +736,33 @@ public class CSharpEmitterTests
             }
             """);
         Assert.Contains("amount.Value switch", output);
+    }
+
+    [Fact]
+    public void SignedLiteralPatterns_EmitTypedConstants()
+    {
+        var output = EmitCombined("""
+            module Test.SignedPatterns
+            pure Whole(n: Integer): Integer {
+              return match n {
+                -1 => 1
+                -9223372036854775808 => 2
+                -0xFF => 3
+                _ => 0
+              };
+            }
+            pure Fraction(d: Decimal): Integer {
+              return match d {
+                -1.5 => 1
+                _ => 0
+              };
+            }
+            """);
+
+        Assert.Contains("-1L =>", output, StringComparison.Ordinal);
+        Assert.Contains("long.MinValue =>", output, StringComparison.Ordinal);
+        Assert.Contains("-0xFF =>", output, StringComparison.Ordinal);
+        Assert.Contains("-1.5m =>", output, StringComparison.Ordinal);
     }
 
     [Fact]

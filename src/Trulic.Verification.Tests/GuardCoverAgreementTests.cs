@@ -74,6 +74,16 @@ public class GuardCoverAgreementTests : IDisposable
               };
             }
             """ },
+        { "negative-decimal-literal-and-guard", true, """
+            pure F(d: Decimal): Integer
+              verify "negative" { (-1.5) == 1 }
+            {
+              return match d {
+                -1.5 => 1
+                _ when d != -1.5 => 0
+              };
+            }
+            """ },
         { "lambda", true, """
             pure F(ns: List<Integer>, n: Integer): List<Integer>
               verify "keeps" { ([1, 2], 3) == [1, 2] }

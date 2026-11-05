@@ -2949,7 +2949,6 @@ public class TransitionAnalyzerTests
     [Fact]
     public void Match_ValueEqualNegativeDecimalLiterals_ProducesTRULIC2087()
     {
-        // Negative decimal literal patterns parse as `UnaryExpr("-", LiteralExpr)`.
         // `-1.0` and `-1.00` are the same value under #373's scale-insignificant
         // equality — the duplicate-arm guard must fold the sign and catch them.
         var (func, symbols) = ParseFunctionWithSymbols("""
@@ -3025,7 +3024,7 @@ public class TransitionAnalyzerTests
     }
 
     [Fact]
-    public void Match_DuplicateIntegerLiterals_NoTRULIC2087()
+    public void Match_DistinctIntegerLiterals_NoTRULIC2087()
     {
         // Integer equality is decided (not gated on #373/#375); integer-literal
         // subsumption is wave-2 territory, so TRULIC2087 stays out of it.
@@ -3041,6 +3040,31 @@ public class TransitionAnalyzerTests
             """);
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.LiteralPatternHostCollision);
+    }
+
+    [Theory]
+    [InlineData("Integer", "-1", "-1")]
+    [InlineData("Integer", "-0", "0")]
+    [InlineData("Decimal", "-1.0", "-1.00")]
+    [InlineData("Decimal", "-0.0", "0.00")]
+    public void Match_ValueEqualSignedNumericLiterals_ProduceTRULIC2087(
+        string type, string first, string second)
+    {
+        var (func, symbols) = ParseFunctionWithSymbols($$"""
+            module Test.Match
+            pure Classify(n: {{type}}): String {
+              return match n {
+                {{first}} => "a"
+                {{second}} => "b"
+                _ => "c"
+              };
+            }
+            """);
+
+        var diagnostic = Assert.Single(
+            TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols),
+            d => d.Code == DiagnosticCodes.LiteralPatternHostCollision);
+        Assert.Contains($"({first} and {second})", diagnostic.Message, StringComparison.Ordinal);
     }
 
     // =========================================================================

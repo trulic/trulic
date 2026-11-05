@@ -1,5 +1,6 @@
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Formatting;
 using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Tests.Syntax;
@@ -14,6 +15,57 @@ public class PatternGrammarParserTests
 {
     private static AstNode Arm(string pattern) =>
         ((MatchExpr)TrulicParser.ParseExpression($"match s {{ {pattern} => 1 }}")).Arms[0].Pattern;
+
+    [Fact]
+    public void ASignedNumericLiteral_IsOneLiteralPattern()
+    {
+        var literal = Assert.IsType<LiteralExpr>(Arm("-1"));
+        Assert.Equal(LiteralKind.Integer, literal.Kind);
+        Assert.Equal("-1", literal.RawValue);
+
+        var expression = Assert.IsType<UnaryExpr>(TrulicParser.ParseExpression("-1"));
+        Assert.Equal("1", Assert.IsType<LiteralExpr>(expression.Operand).RawValue);
+
+        var comparison = Assert.IsType<BinaryExpr>(Arm("> (-1)"));
+        var comparisonOperand = Assert.IsType<UnaryExpr>(comparison.Right);
+        Assert.Equal("1", Assert.IsType<LiteralExpr>(comparisonOperand.Operand).RawValue);
+    }
+
+    [Fact]
+    public void ASignedNumericLiteral_IsOneLiteralInEveryNestedPatternPosition()
+    {
+        var positional = Assert.IsType<CallExpr>(Arm("Gone(-1)"));
+        Assert.Equal("-1", Assert.IsType<LiteralExpr>(positional.Arguments[0]).RawValue);
+
+        var option = Assert.IsType<SomeExpr>(Arm("Some(-1.5)"));
+        Assert.Equal("-1.5", Assert.IsType<LiteralExpr>(option.Value).RawValue);
+
+        var field = Assert.IsType<ConstructExpr>(Arm("Card { Number: -0xFF }"));
+        Assert.Equal("-0xFF", Assert.IsType<LiteralExpr>(field.Assignments[0].Value).RawValue);
+
+        var table = Assert.IsType<TableExpr>(
+            TrulicParser.ParseExpression("table (n) { (-1) => 1 }"));
+        Assert.Equal("-1", Assert.IsType<LiteralExpr>(table.Rows[0].Patterns[0]).RawValue);
+    }
+
+    [Fact]
+    public void ASignedLiteralPattern_SurvivesCompileFixFormatting()
+    {
+        const string source = """
+            module Test.SignedFormat
+            pure Pick(n: Integer): Integer {
+              return match n { -1 => 5, _ => 7 };
+            }
+            """;
+
+        var formatted = Formatter.FormatOrThrow(source.ReplaceLineEndings("\n"));
+        var match = Assert.IsType<MatchExpr>(Assert.IsType<ReturnStatement>(Assert.Single(
+            Assert.IsType<FunctionDecl>(Assert.Single(TrulicParser.Parse(formatted).Declarations))
+                .Body!.Statements)).Value);
+
+        Assert.Equal("-1", Assert.IsType<LiteralExpr>(match.Arms[0].Pattern).RawValue);
+        Assert.Equal(formatted, Formatter.FormatOrThrow(formatted), StringComparer.Ordinal);
+    }
 
     [Fact]
     public void ACaseFollowedByALowercaseName_BindsTheValueTheCaseMatches()
@@ -130,6 +182,8 @@ public class PatternGrammarParserTests
     [InlineData("List<Money> xs", "List<Money> xs")]
     [InlineData("{ X: 5 }", "{ X: 5 }")]
     [InlineData("m", "m")]
+    [InlineData("-1", "-1")]
+    [InlineData("Some(-1.5)", "Some(-1.5)")]
     public void EveryForm_FormatsAsWritten(string pattern, string formatted) =>
         Assert.Equal(formatted, TrulicExpressionFormatter.Format(Arm(pattern)));
 

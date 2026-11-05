@@ -384,25 +384,15 @@ public class ConjectureSamplerMatchTests : IDisposable
     }
 
     [Fact]
-    public void APatternFormThisTierDoesNotRead_NamesTheForm()
+    public void ANegativeLiteralPattern_Discharges()
     {
-        // A NEGATIVE literal pattern parses as a `UnaryExpr`, not a
-        // `LiteralExpr`, so neither tier reads it: the symbolic tier's
-        // `SmtExprEncoder.PatternPredicate` accepts a `LiteralExpr` and this
-        // one does the same. The row is Unverified with the form named, never a
-        // counter-example, and never a silent match.
-        //
-        // This is the reachable stand-in for a nested pattern. A nested pattern
-        // needs a union payload, and no union value can exist in this
-        // interpreter (see AUnionBinding_IsRefusedBeforeTheInterpreterRuns), so
-        // the sampler cannot be driven to one.
         var r = Sample("""
             module Test.UnreadPatternConjecture
 
-            pure Bucket(n: Integer): Integer
-              verify "the wildcard arm" { (0) == 7 }
-              verify "a negative literal pattern" forall (n) where n > -10 && n < 10 {
-                (n) == if (n == 0) { 5 } else { 7 }
+            pure Pick(n: Integer): Integer
+              verify "the negative arm" { (-1) == 5 }
+              verify "a negative literal pattern" forall (n) {
+                (n) == if (n == -1) { 5 } else { 7 }
               }
             {
               return match n {
@@ -412,8 +402,8 @@ public class ConjectureSamplerMatchTests : IDisposable
             }
             """);
 
-        Assert.Equal(ConjectureSampler.Outcome.Unverified, r.Outcome);
-        Assert.Contains("match arm pattern `UnaryExpr`", r.Detail, StringComparison.Ordinal);
+        Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
+        Assert.Equal(50, r.CasesRun);
         Assert.Null(r.Declined);
     }
 

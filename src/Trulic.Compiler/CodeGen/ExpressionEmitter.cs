@@ -3025,7 +3025,11 @@ public static partial class ExpressionEmitter
     /// still fits the <c>byte</c> element of a <c>Bytes</c> literal.
     /// </summary>
     private static string EmitIntegerLiteral(string raw) =>
-        long.TryParse(raw, out var v) && (v > int.MaxValue || v < int.MinValue)
+        long.TryParse(raw, out var v) && v == long.MinValue
+            ? "long.MinValue"
+            : long.TryParse(raw, out v)
+              && (raw.StartsWith("-", System.StringComparison.Ordinal)
+                  || v > int.MaxValue || v < int.MinValue)
             ? raw + "L"
             // Past `long` the spelling is the host's: a `ulong` literal, or
             // past `ulong` no integral literal at all (CS1021). The binder
@@ -6486,8 +6490,7 @@ public static partial class ExpressionEmitter
 
     private static bool PatternNeedsPrimitive(AstNode pattern) =>
         ComparisonPatterns.IsLeadingOperatorPattern(pattern)
-        || pattern is LiteralExpr
-        || pattern is UnaryExpr { Operand: LiteralExpr };
+        || pattern is LiteralExpr;
 
     /// <summary>A <c>table</c> whose every row result takes <paramref name="slot"/>.</summary>
     private static string EmitTableAtSlot(TableExpr table, Analysis.BoundType slot)
