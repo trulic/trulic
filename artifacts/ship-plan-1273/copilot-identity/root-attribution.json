@@ -1,0 +1,157 @@
+{
+  "Source": "base2be plus saved CP1/CP2 repair, no extern descriptor expansion",
+  "RootFiles": 42,
+  "ChangedFiles": [
+    "docs/generated/Commerce.Orders.md",
+    "docs/generated/Examples.AdvancedPatterns.md",
+    "docs/generated/Examples.AliasVerification.md",
+    "docs/generated/Examples.Core.md",
+    "docs/generated/Examples.EventsAndProjections.md",
+    "docs/generated/Examples.PropertyVerification.md",
+    "docs/generated/Examples.Shared.md",
+    "docs/generated/Standard.Digests.md",
+    "docs/generated/docs.json",
+    "docs/generated/index.html",
+    "mutation-baseline.json"
+  ],
+  "WarmStable": true,
+  "LogicHashDeltas": 0,
+  "RowsHashDeltas": 0,
+  "VerdictDeltas": 0,
+  "ProvenanceDeltas": 0,
+  "Declarations": 294,
+  "Variants": 609,
+  "Counts": {
+    "variants": 609,
+    "byRow": 557,
+    "byDefect": 5,
+    "byAnalysis": 28,
+    "byProof": 0,
+    "equivalentZ3": 9,
+    "equivalentSampled": 10,
+    "survivors": 0,
+    "noIndependentOracle": 0,
+    "unassessed": 0
+  },
+  "OwnerListsChanged": 44,
+  "ChangedSubjects": 21,
+  "OwnerDeltaByKind": {
+    "check": 24,
+    "transition": 17,
+    "facts": 3
+  },
+  "OwnerDescriptors": 188,
+  "Cc": 623,
+  "ProjectedVariantMemberships": 605,
+  "ModuleOnlyExternCheckVariants": [
+    {
+      "Subject": "Standard.Security.Pbkdf2",
+      "Owners": [
+        "Standard.Security.Pbkdf2"
+      ],
+      "Op": "RelationalSwap",
+      "Edit": ">= -> >",
+      "Occurrence": 1,
+      "Verdict": "DistinguishedByRowFailure",
+      "Equivalence": null,
+      "DiagnosticCode": null,
+      "Cause": null,
+      "Witness": null,
+      "Row": null,
+      "Sampling": null,
+      "OracleRows": 4,
+      "DisqualifiedRows": 0,
+      "ExecutedRows": 4,
+      "SiteReached": true,
+      "InDenominator": true,
+      "RowNote": null
+    },
+    {
+      "Subject": "Standard.Security.Pbkdf2",
+      "Owners": [
+        "Standard.Security.Pbkdf2"
+      ],
+      "Op": "RelationalSwap",
+      "Edit": ">= -> >",
+      "Occurrence": 2,
+      "Verdict": "DistinguishedByRowFailure",
+      "Equivalence": null,
+      "DiagnosticCode": null,
+      "Cause": null,
+      "Witness": null,
+      "Row": null,
+      "Sampling": null,
+      "OracleRows": 4,
+      "DisqualifiedRows": 0,
+      "ExecutedRows": 4,
+      "SiteReached": true,
+      "InDenominator": true,
+      "RowNote": null
+    },
+    {
+      "Subject": "Standard.Security.Pbkdf2Bytes",
+      "Owners": [
+        "Standard.Security.Pbkdf2Bytes"
+      ],
+      "Op": "RelationalSwap",
+      "Edit": ">= -> >",
+      "Occurrence": 1,
+      "Verdict": "DistinguishedByRowFailure",
+      "Equivalence": null,
+      "DiagnosticCode": null,
+      "Cause": null,
+      "Witness": null,
+      "Row": null,
+      "Sampling": null,
+      "OracleRows": 4,
+      "DisqualifiedRows": 0,
+      "ExecutedRows": 4,
+      "SiteReached": true,
+      "InDenominator": true,
+      "RowNote": null
+    },
+    {
+      "Subject": "Standard.Security.Pbkdf2Bytes",
+      "Owners": [
+        "Standard.Security.Pbkdf2Bytes"
+      ],
+      "Op": "RelationalSwap",
+      "Edit": ">= -> >",
+      "Occurrence": 2,
+      "Verdict": "DistinguishedByRowFailure",
+      "Equivalence": null,
+      "DiagnosticCode": null,
+      "Cause": null,
+      "Witness": null,
+      "Row": null,
+      "Sampling": null,
+      "OracleRows": 4,
+      "DisqualifiedRows": 0,
+      "ExecutedRows": 4,
+      "SiteReached": true,
+      "InDenominator": true,
+      "RowNote": null
+    }
+  ],
+  "Conservation": "BLOCKED: four existing extern-check variants have no descriptor; preserve all four at module scope, no accepted omission or completed conservation",
+  "MigrationWholeObjectsEqual": 12,
+  "HistoricalThirteenPreserved": true,
+  "ProofReferenceSetChanges": 4,
+  "UniqueChangedClaims": [
+    "forall_DeletionStatus_a_permanent_failure_needs_a_person",
+    "forall_DeletionStatus_a_retry_returns_to_review"
+  ],
+  "NativeRootCounters": {
+    "total": 1130,
+    "passed": 1129,
+    "failed": 0,
+    "notExecuted": 1
+  },
+  "NativeRootOutcomes": {
+    "Passed": 1129,
+    "NotExecuted": 1
+  },
+  "ReferenceEvidenceLimit": "Native TRX preserves entry/source/outcome, not TargetFunction. Complete original-host+entry+kind identity is asserted against real VerifyRun results in the committed32-case grid; this TRX corroborates the affected root entries and source.",
+  "NoNewMutationRuns": true,
+  "RootBaselineSHA256": "75ec5f46d0687704162ef9a6b4ee6209e55d7661689268fc56155a6ea5b67494"
+}

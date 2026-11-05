@@ -962,7 +962,8 @@
                ],
                "properties": {
                  "target": {
-                   "type": "string"
+                   "type": "string",
+                   "description": "The original recorded row or claim host, paired with entry and kind; a transition claim names its host declaration, not the command that receives coverage credit."
                  },
                  "entry": {
                    "type": "string"
@@ -1249,6 +1250,7 @@
                  },
                  "owners": {
                    "type": "array",
+                   "description": "Canonical executable owner identities. Checked declarations use check: targets; legal same-named functions remain separate. Commands and fact groups use their own targets.",
                    "items": {
                      "type": "string"
                    }

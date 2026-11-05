@@ -278,7 +278,7 @@ internal sealed class MutationRunner : IMutationRunner
     /// generation order. A variant inside an outcome TRULIC3005 names is left
     /// out (<see cref="MutationBaseline.UntakenOutcomes"/>): no row reaches
     /// it, which that diagnostic already says.</summary>
-    private List<(int ModuleIndex, MutationVariant Variant)> OrderedVariants(
+    internal List<(int ModuleIndex, MutationVariant Variant)> OrderedVariants(
         MutationBaseline baseline, MutationRunOptions options, MutationOracleIndex oracle)
     {
         var all = new List<(int ModuleIndex, MutationVariant Variant)>();

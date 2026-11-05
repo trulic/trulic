@@ -1,0 +1,530 @@
+[
+  {
+    "Subject": "Commerce.Orders.Money",
+    "Op": "RelationalSwap",
+    "Edit": ">= -> >",
+    "Occurrence": 1,
+    "Before": [
+      "Commerce.Orders.Money"
+    ],
+    "After": [
+      "check:Commerce.Orders.Money"
+    ]
+  },
+  {
+    "Subject": "Commerce.Orders.Money",
+    "Op": "RejectionKindSwap",
+    "Edit": "OrderError.InvalidMoney -> OrderError.InvalidRate",
+    "Occurrence": 1,
+    "Before": [
+      "Commerce.Orders.Money"
+    ],
+    "After": [
+      "check:Commerce.Orders.Money"
+    ]
+  },
+  {
+    "Subject": "Commerce.Orders.Order",
+    "Op": "ArrowTargetSwap",
+    "Edit": "Draft => Paid -> Draft => Shipped",
+    "Occurrence": 1,
+    "Before": [
+      "Commerce.Orders.Order"
+    ],
+    "After": [
+      "Commerce.Orders.Order.Pay"
+    ]
+  },
+  {
+    "Subject": "Commerce.Orders.Order",
+    "Op": "RelationalSwap",
+    "Edit": "== -> !=",
+    "Occurrence": 1,
+    "Before": [
+      "Commerce.Orders.Order"
+    ],
+    "After": [
+      "Commerce.Orders.Order.Pay"
+    ]
+  },
+  {
+    "Subject": "Commerce.Orders.Rate",
+    "Op": "BooleanConnectiveSwap",
+    "Edit": "&& -> ||",
+    "Occurrence": 1,
+    "Before": [
+      "Commerce.Orders.Rate"
+    ],
+    "After": [
+      "check:Commerce.Orders.Rate"
+    ]
+  },
+  {
+    "Subject": "Commerce.Orders.Rate",
+    "Op": "RelationalSwap",
+    "Edit": ">= -> >",
+    "Occurrence": 1,
+    "Before": [
+      "Commerce.Orders.Rate"
+    ],
+    "After": [
+      "check:Commerce.Orders.Rate"
+    ]
+  },
+  {
+    "Subject": "Commerce.Orders.Rate",
+    "Op": "RelationalSwap",
+    "Edit": "<= -> <",
+    "Occurrence": 1,
+    "Before": [
+      "Commerce.Orders.Rate"
+    ],
+    "After": [
+      "check:Commerce.Orders.Rate"
+    ]
+  },
+  {
+    "Subject": "Commerce.Orders.Rate",
+    "Op": "RejectionKindSwap",
+    "Edit": "OrderError.InvalidRate -> OrderError.InvalidMoney",
+    "Occurrence": 1,
+    "Before": [
+      "Commerce.Orders.Rate"
+    ],
+    "After": [
+      "check:Commerce.Orders.Rate"
+    ]
+  },
+  {
+    "Subject": "Examples.AdvancedPatterns.UserId",
+    "Op": "RelationalSwap",
+    "Edit": "> -> >=",
+    "Occurrence": 1,
+    "Before": [
+      "Examples.AdvancedPatterns.UserId"
+    ],
+    "After": [
+      "check:Examples.AdvancedPatterns.UserId"
+    ]
+  },
+  {
+    "Subject": "Examples.AliasVerification.RadiusKm",
+    "Op": "RelationalSwap",
+    "Edit": "> -> >=",
+    "Occurrence": 1,
+    "Before": [
+      "Examples.AliasVerification.RadiusKm"
+    ],
+    "After": [
+      "check:Examples.AliasVerification.RadiusKm"
+    ]
+  },
+  {
+    "Subject": "Examples.Core.DeletionStatus",
+    "Op": "ArrowTargetSwap",
+    "Edit": "DeletionCandidate => NeedsManualDeletion when reason == Permanent || attempts >= 3 -> DeletionCandidate => NotAttempted when reason == Permanent || attempts >= 3",
+    "Occurrence": 1,
+    "Before": [
+      "Examples.Core.DeletionStatus"
+    ],
+    "After": [
+      "Examples.Core.DeletionStatus.Fail"
+    ]
+  },
+  {
+    "Subject": "Examples.Core.DeletionStatus",
+    "Op": "BooleanConnectiveSwap",
+    "Edit": "|| -> &&",
+    "Occurrence": 1,
+    "Before": [
+      "Examples.Core.DeletionStatus"
+    ],
+    "After": [
+      "Examples.Core.DeletionStatus.Fail"
+    ]
+  },
+  {
+    "Subject": "Examples.Core.DeletionStatus",
+    "Op": "RelationalSwap",
+    "Edit": "== -> !=",
+    "Occurrence": 1,
+    "Before": [
+      "Examples.Core.DeletionStatus"
+    ],
+    "After": [
+      "Examples.Core.DeletionStatus.Fail"
+    ]
+  },
+  {
+    "Subject": "Examples.Core.DeletionStatus",
+    "Op": "ArrowGuardEdit",
+    "Edit": "DeletionCandidate => NeedsManualDeletion when reason == Permanent || attempts >= 3 -> DeletionCandidate => NeedsManualDeletion",
+    "Occurrence": 1,
+    "Before": [
+      "Examples.Core.DeletionStatus"
+    ],
+    "After": [
+      "Examples.Core.DeletionStatus.Fail"
+    ]
+  },
+  {
+    "Subject": "Examples.Core.DeletionStatus",
+    "Op": "ArrowGuardEdit",
+    "Edit": "when reason == Permanent || attempts >= 3 -> when !(reason == Permanent || attempts >= 3)",
+    "Occurrence": 1,
+    "Before": [
+      "Examples.Core.DeletionStatus"
+    ],
+    "After": [
+      "Examples.Core.DeletionStatus.Fail"
+    ]
+  },
+  {
+    "Subject": "Examples.Core.DeletionStatus",
+    "Op": "VariantValueStep",
+    "Edit": "Permanent -> Transient",
+    "Occurrence": 1,
+    "Before": [
+      "Examples.Core.DeletionStatus"
+    ],
+    "After": [
+      "Examples.Core.DeletionStatus.Fail"
+    ]
+  },
+  {
+    "Subject": "Examples.Core.DeletionStatus",
+    "Op": "RelationalSwap",
+    "Edit": ">= -> >",
+    "Occurrence": 1,
+    "Before": [
+      "Examples.Core.DeletionStatus"
+    ],
+    "After": [
+      "Examples.Core.DeletionStatus.Fail"
+    ]
+  },
+  {
+    "Subject": "Examples.Core.DeletionStatus",
+    "Op": "ArrowTargetSwap",
+    "Edit": "DeletionCandidate => Failed -> DeletionCandidate => NeedsManualDeletion",
+    "Occurrence": 1,
+    "Before": [
+      "Examples.Core.DeletionStatus"
+    ],
+    "After": [
+      "Examples.Core.DeletionStatus.Fail"
+    ]
+  },
+  {
+    "Subject": "Examples.Core.DeletionStatus",
+    "Op": "ArrowTargetSwap",
+    "Edit": "Failed => DeletionCandidate when attempts < 3 -> Failed => Deleted when attempts < 3",
+    "Occurrence": 1,
+    "Before": [
+      "Examples.Core.DeletionStatus"
+    ],
+    "After": [
+      "Examples.Core.DeletionStatus.Retry"
+    ]
+  },
+  {
+    "Subject": "Examples.Core.DeletionStatus",
+    "Op": "RelationalSwap",
+    "Edit": "< -> <=",
+    "Occurrence": 1,
+    "Before": [
+      "Examples.Core.DeletionStatus"
+    ],
+    "After": [
+      "Examples.Core.DeletionStatus.Retry"
+    ]
+  },
+  {
+    "Subject": "Examples.Core.DeletionStatus",
+    "Op": "ArrowGuardEdit",
+    "Edit": "Failed => DeletionCandidate when attempts < 3 -> Failed => DeletionCandidate",
+    "Occurrence": 1,
+    "Before": [
+      "Examples.Core.DeletionStatus"
+    ],
+    "After": [
+      "Examples.Core.DeletionStatus.Retry"
+    ]
+  },
+  {
+    "Subject": "Examples.Core.DeletionStatus",
+    "Op": "ArrowGuardEdit",
+    "Edit": "when attempts < 3 -> when !(attempts < 3)",
+    "Occurrence": 1,
+    "Before": [
+      "Examples.Core.DeletionStatus"
+    ],
+    "After": [
+      "Examples.Core.DeletionStatus.Retry"
+    ]
+  },
+  {
+    "Subject": "Examples.Core.Order",
+    "Op": "ArrowTargetSwap",
+    "Edit": "Confirmed => Paid -> Confirmed => Shipped",
+    "Occurrence": 1,
+    "Before": [
+      "Examples.Core.Order"
+    ],
+    "After": [
+      "Examples.Core.Order.Pay"
+    ]
+  },
+  {
+    "Subject": "Examples.Core.Order",
+    "Op": "RelationalSwap",
+    "Edit": "== -> !=",
+    "Occurrence": 1,
+    "Before": [
+      "Examples.Core.Order"
+    ],
+    "After": [
+      "Examples.Core.Order.Pay"
+    ]
+  },
+  {
+    "Subject": "Examples.Core.Order",
+    "Op": "ArrowTargetSwap",
+    "Edit": "Paid => Shipped -> Paid => Draft",
+    "Occurrence": 1,
+    "Before": [
+      "Examples.Core.Order"
+    ],
+    "After": [
+      "Examples.Core.Order.Ship"
+    ]
+  },
+  {
+    "Subject": "Examples.EventsAndProjections.CustomerDashboard",
+    "Op": "ArithmeticSwap",
+    "Edit": "+ -> -",
+    "Occurrence": 1,
+    "Before": [
+      "Examples.EventsAndProjections.CustomerDashboard"
+    ],
+    "After": [
+      "Examples.EventsAndProjections.CustomerDashboard.handles:OrderEvent"
+    ]
+  },
+  {
+    "Subject": "Examples.EventsAndProjections.CustomerDashboard",
+    "Op": "ArithmeticSwap",
+    "Edit": "+ -> -",
+    "Occurrence": 2,
+    "Before": [
+      "Examples.EventsAndProjections.CustomerDashboard"
+    ],
+    "After": [
+      "Examples.EventsAndProjections.CustomerDashboard.handles:OrderEvent"
+    ]
+  },
+  {
+    "Subject": "Examples.EventsAndProjections.PaymentLedger",
+    "Op": "ArithmeticSwap",
+    "Edit": "+ -> -",
+    "Occurrence": 1,
+    "Before": [
+      "Examples.EventsAndProjections.PaymentLedger"
+    ],
+    "After": [
+      "Examples.EventsAndProjections.PaymentLedger.handles:OrderEvent"
+    ]
+  },
+  {
+    "Subject": "Examples.PropertyVerification.Amount",
+    "Op": "BooleanConnectiveSwap",
+    "Edit": "&& -> ||",
+    "Occurrence": 1,
+    "Before": [
+      "Examples.PropertyVerification.Amount"
+    ],
+    "After": [
+      "check:Examples.PropertyVerification.Amount"
+    ]
+  },
+  {
+    "Subject": "Examples.PropertyVerification.Amount",
+    "Op": "RelationalSwap",
+    "Edit": ">= -> >",
+    "Occurrence": 1,
+    "Before": [
+      "Examples.PropertyVerification.Amount"
+    ],
+    "After": [
+      "check:Examples.PropertyVerification.Amount"
+    ]
+  },
+  {
+    "Subject": "Examples.PropertyVerification.Amount",
+    "Op": "RelationalSwap",
+    "Edit": "<= -> <",
+    "Occurrence": 1,
+    "Before": [
+      "Examples.PropertyVerification.Amount"
+    ],
+    "After": [
+      "check:Examples.PropertyVerification.Amount"
+    ]
+  },
+  {
+    "Subject": "Examples.Shared.Money",
+    "Op": "RelationalSwap",
+    "Edit": ">= -> >",
+    "Occurrence": 1,
+    "Before": [
+      "Examples.Shared.Money"
+    ],
+    "After": [
+      "check:Examples.Shared.Money"
+    ]
+  },
+  {
+    "Subject": "Examples.Shared.Quantity",
+    "Op": "RelationalSwap",
+    "Edit": "> -> >=",
+    "Occurrence": 1,
+    "Before": [
+      "Examples.Shared.Quantity"
+    ],
+    "After": [
+      "check:Examples.Shared.Quantity"
+    ]
+  },
+  {
+    "Subject": "Examples.Shared.Rate",
+    "Op": "BooleanConnectiveSwap",
+    "Edit": "&& -> ||",
+    "Occurrence": 1,
+    "Before": [
+      "Examples.Shared.Rate"
+    ],
+    "After": [
+      "check:Examples.Shared.Rate"
+    ]
+  },
+  {
+    "Subject": "Examples.Shared.Rate",
+    "Op": "RelationalSwap",
+    "Edit": ">= -> >",
+    "Occurrence": 1,
+    "Before": [
+      "Examples.Shared.Rate"
+    ],
+    "After": [
+      "check:Examples.Shared.Rate"
+    ]
+  },
+  {
+    "Subject": "Examples.Shared.Rate",
+    "Op": "RelationalSwap",
+    "Edit": "<= -> <",
+    "Occurrence": 1,
+    "Before": [
+      "Examples.Shared.Rate"
+    ],
+    "After": [
+      "check:Examples.Shared.Rate"
+    ]
+  },
+  {
+    "Subject": "Examples.Shared.Sku",
+    "Op": "RelationalSwap",
+    "Edit": "> -> >=",
+    "Occurrence": 1,
+    "Before": [
+      "Examples.Shared.Sku"
+    ],
+    "After": [
+      "check:Examples.Shared.Sku"
+    ]
+  },
+  {
+    "Subject": "Examples.Shared.ZipCode",
+    "Op": "RelationalSwap",
+    "Edit": "== -> !=",
+    "Occurrence": 1,
+    "Before": [
+      "Examples.Shared.ZipCode"
+    ],
+    "After": [
+      "check:Examples.Shared.ZipCode"
+    ]
+  },
+  {
+    "Subject": "Standard.Digests.HmacSha256Tag",
+    "Op": "RelationalSwap",
+    "Edit": "== -> !=",
+    "Occurrence": 1,
+    "Before": [
+      "Standard.Digests.HmacSha256Tag"
+    ],
+    "After": [
+      "check:Standard.Digests.HmacSha256Tag"
+    ]
+  },
+  {
+    "Subject": "Standard.Digests.HmacSha512Tag",
+    "Op": "RelationalSwap",
+    "Edit": "== -> !=",
+    "Occurrence": 1,
+    "Before": [
+      "Standard.Digests.HmacSha512Tag"
+    ],
+    "After": [
+      "check:Standard.Digests.HmacSha512Tag"
+    ]
+  },
+  {
+    "Subject": "Standard.Digests.Md5Digest",
+    "Op": "RelationalSwap",
+    "Edit": "== -> !=",
+    "Occurrence": 1,
+    "Before": [
+      "Standard.Digests.Md5Digest"
+    ],
+    "After": [
+      "check:Standard.Digests.Md5Digest"
+    ]
+  },
+  {
+    "Subject": "Standard.Digests.Sha1Digest",
+    "Op": "RelationalSwap",
+    "Edit": "== -> !=",
+    "Occurrence": 1,
+    "Before": [
+      "Standard.Digests.Sha1Digest"
+    ],
+    "After": [
+      "check:Standard.Digests.Sha1Digest"
+    ]
+  },
+  {
+    "Subject": "Standard.Digests.Sha256Digest",
+    "Op": "RelationalSwap",
+    "Edit": "== -> !=",
+    "Occurrence": 1,
+    "Before": [
+      "Standard.Digests.Sha256Digest"
+    ],
+    "After": [
+      "check:Standard.Digests.Sha256Digest"
+    ]
+  },
+  {
+    "Subject": "Standard.Digests.Sha512Digest",
+    "Op": "RelationalSwap",
+    "Edit": "== -> !=",
+    "Occurrence": 1,
+    "Before": [
+      "Standard.Digests.Sha512Digest"
+    ],
+    "After": [
+      "check:Standard.Digests.Sha512Digest"
+    ]
+  }
+]
