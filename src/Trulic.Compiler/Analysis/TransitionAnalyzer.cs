@@ -1685,8 +1685,8 @@ public static class TransitionAnalyzer
     private static bool LeftToGuardCoverProof(
         MatchExpr match, Binding.BoundSite site, ModuleAnalysis analysis, Binding.CodeRoot root)
         => root.InitialGuards.Count == 0
-           && match.Arms.Any(arm => arm.Guard is not null)
            && MatchArmSubsumption.GuardCoverSubjectOf(match, site, analysis) is { } subject
+           && MatchArmSubsumption.GuardCoverOwns(match, subject, analysis)
            && MatchArmSubsumption.GuardCoverContextDecline(match, subject, site, root.ContextName) is null
            && MatchArmSubsumption.GuardCoverFormDecline(match, subject, site, analysis) is null;
 
@@ -1844,7 +1844,7 @@ public static class TransitionAnalyzer
         {
             Arms = match.Arms.Where(arm => !RejectionSites.IsValueArm(handling, arm.Pattern)).ToList(),
         };
-        var payloadOf = PayloadDomains(() => union);
+        var payloadOf = PayloadDomains(() => union, () => null);
         // Two owners that share a member name make two kinds of it (#751):
         // an arm covers the one its qualifier names.
         var kindKeys = RejectionSites.KindKeys(handling);
@@ -1936,15 +1936,6 @@ public static class TransitionAnalyzer
         // the compiler cannot prove total, so an unguarded wildcard catch-all
         // arm is required — the same rule `table` already enforces, so authors
         // don't learn two.
-        if (!hasUnguardedWildcard && HasComparisonPattern(match))
-        {
-            diagnostics.Add(new Diagnostic(
-                DiagnosticCodes.NonExhaustiveMatch,
-                "Match with comparison patterns should include an unguarded wildcard (_) catch-all arm",
-                DiagnosticSeverity.Warning,
-                match.Location));
-        }
-
         // Resolve the subject only when something below actually needs it.
         // ResolveMatchSubject's third strategy scans `symbols.AllTypes`, and
         // moving the totality check above the wildcard return (below) would
@@ -1975,6 +1966,21 @@ public static class TransitionAnalyzer
             return domain;
         }
 
+        if (!hasUnguardedWildcard && HasComparisonPattern(match))
+        {
+            var comparisonDomain = Domain();
+            if (comparisonDomain is null || !MatchArmSubsumption.ClosedByUnguardedArms(
+                    match, comparisonDomain.VariantNames, comparisonDomain.IsBoolean,
+                    subjectDomain: comparisonDomain.Coverage))
+            {
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.NonExhaustiveMatch,
+                    "Match with comparison patterns should include an unguarded wildcard (_) catch-all arm",
+                    DiagnosticSeverity.Warning,
+                    match.Location));
+            }
+        }
+
         // #587: a guarded arm cannot close a match. Runs whether or not the
         // subject resolves to a union, because the defect is the guard, not the
         // subject: `match n { true => 1  _ when p => 0 }` over a Boolean has no
@@ -1997,7 +2003,7 @@ public static class TransitionAnalyzer
                              && analysis is not null
                              && ModeledSubjectOf(match.Subject, ownedSite, analysis);
         var matchedUnion = MatchedUnion(subject, Domain, symbols, !modeledSubject);
-        var payloadOf = PayloadDomains(matchedUnion);
+        var payloadOf = PayloadDomains(matchedUnion, Domain);
 
         if (!leftToProof)
             CheckGuardedArmTotality(match, Domain, payloadOf, diagnostics);
@@ -2015,7 +2021,7 @@ public static class TransitionAnalyzer
         // one, so reading it credits `Rect { Width: 1, Height: 1 }` with every
         // `Rect` — coverage the emitted `switch` does not have. Coverage is
         // MatchArmSubsumption.CoveredVariants' question, over the arm SET:
-        // arms that between them close one payload field cover the variant none
+        // arms whose payload matrix covers every field cover the variant none
         // of them covers alone.
         // A generic union's case spelled at its instantiation covers the
         // case it names (`List<Integer>` covers `List<T>`, #1241, D8).
@@ -2097,27 +2103,32 @@ public static class TransitionAnalyzer
     }
 
     /// <summary>
-    /// The payload fields of each variant, with the closure form each field's
-    /// declared type admits — the input
+    /// The payload fields of each variant, with each recursively derived
+    /// declared domain - the input
     /// <see cref="MatchArmSubsumption.CoveredVariants"/> needs to decide whether
     /// a set of arms closes a field between them.
     /// <para>
     /// POSITIVELY determined, never guessed: a field whose declared type is
-    /// neither <c>Boolean</c> nor <c>Option</c> is
-    /// <see cref="MatchArmSubsumption.PayloadFieldDomain.Undetermined"/>, and
-    /// nothing but a binding closes it.
+    /// open or cannot resolve is open, and nothing but a binding closes it.
     /// </para>
     /// </summary>
     private static MatchArmSubsumption.PayloadResolver PayloadDomains(
-        Func<VariantDomain?> matchedUnion) =>
+        Func<VariantDomain?> matchedUnion,
+        Func<SubjectDomain?> subjectDomain) =>
         variant =>
         {
-            var fields = matchedUnion()?.PayloadOf(variant);
+            var union = matchedUnion();
+            var fields = union?.PayloadOf(variant);
             if (fields is not { Count: > 0 }) return null;
 
-            var domains = new (string, MatchArmSubsumption.PayloadFieldDomain)[fields.Count];
+            var derived = subjectDomain()?.Coverage?.Cases?
+                .FirstOrDefault(c => string.Equals(c.Name, union!.CaseName(variant), StringComparison.Ordinal));
+            if (derived is not null) return derived.Fields;
+
+            var domains = new MatchArmSubsumption.CoverageField[fields.Count];
             for (var i = 0; i < fields.Count; i++)
-                domains[i] = (fields[i].Name, DomainOfFieldType(fields[i].Type));
+                domains[i] = new MatchArmSubsumption.CoverageField(
+                    fields[i].Name, DomainOfFieldType(fields[i].Type));
             return domains;
         };
 
@@ -2190,8 +2201,7 @@ public static class TransitionAnalyzer
             .FirstOrDefault(d => string.Equals(d.Name, name, StringComparison.Ordinal));
 
     /// <summary>
-    /// The closure form a payload field's DECLARED type admits, by name and
-    /// with no alias hop.
+    /// A fallback domain for callers that have no bound type identity.
     /// <para>
     /// The credit follows what CODEGEN LOWERS, which is narrower than what the
     /// language means. A subject unwraps its alias before the match; a
@@ -2210,12 +2220,16 @@ public static class TransitionAnalyzer
     /// probes/620-selective-alias-hidden-base rules out.
     /// </para>
     /// </summary>
-    private static MatchArmSubsumption.PayloadFieldDomain DomainOfFieldType(TypeRef type) =>
+    private static MatchArmSubsumption.CoverageDomain DomainOfFieldType(TypeRef type) =>
         type.Name switch
         {
-            "Option" => MatchArmSubsumption.PayloadFieldDomain.Option,
-            "Boolean" => MatchArmSubsumption.PayloadFieldDomain.Boolean,
-            _ => MatchArmSubsumption.PayloadFieldDomain.Undetermined,
+            "Option" => new MatchArmSubsumption.CoverageDomain(
+                MatchArmSubsumption.CoverageKind.Option,
+                MatchArmSubsumption.CoverageDomain.Open),
+            "Boolean" => MatchArmSubsumption.CoverageDomain.Boolean,
+            "Integer" => MatchArmSubsumption.CoverageDomain.Integer,
+            "Decimal" => MatchArmSubsumption.CoverageDomain.Decimal,
+            _ => MatchArmSubsumption.CoverageDomain.Open,
         };
 
     /// <summary>
@@ -2365,7 +2379,8 @@ public static class TransitionAnalyzer
             return;
 
         if (MatchArmSubsumption.ClosedByUnguardedArms(
-                match, domain.VariantNames, domain.IsBoolean, payloadOf, domain.CaseName))
+                match, domain.VariantNames, domain.IsBoolean, payloadOf, domain.CaseName,
+                subjectDomain: domain.Coverage))
             return;
 
         var subjectText = DescribeSubject(match.Subject);
@@ -2840,7 +2855,7 @@ public static class TransitionAnalyzer
             return;
 
         if (MatchArmSubsumption.ClosedByUnguardedArms(
-                match, domain.VariantNames, domain.IsBoolean))
+                match, domain.VariantNames, domain.IsBoolean, subjectDomain: domain.Coverage))
             return;
 
         diagnostics.Add(new Diagnostic(
@@ -2878,6 +2893,7 @@ public static class TransitionAnalyzer
         string? UnionName = null,
         string? UnionDeclaringModule = null)
     {
+        public MatchArmSubsumption.CoverageDomain? Coverage { get; init; }
         /// <summary>The domain of an <c>Option</c> subject's type argument,
         /// which a <c>Some(…)</c> pattern's payload matches. Null for every
         /// other subject, and for an Option whose argument does not type.</summary>
@@ -3078,6 +3094,7 @@ public static class TransitionAnalyzer
                         domain.EffectiveVariants.Select(v => v.Name).ToList(),
                         VariantDomains.BuiltInModule,
                         domain.CaseName);
+                subject = subject with { Coverage = CoverageDomainOf(resolved.Base, analysis) };
                 return string.Equals(builtIn.Name, "Option", StringComparison.Ordinal)
                        && resolved.Base.TypeArguments.Count == 1
                     ? subject with
@@ -3100,18 +3117,56 @@ public static class TransitionAnalyzer
                             domain.Name,
                             domain.EffectiveVariants.Select(v => v.Name).ToList(),
                             declared.ModuleName,
-                            domain.CaseName);
+                            domain.CaseName) with { Coverage = CoverageDomainOf(resolved.Base, analysis) };
                 }
 
                 return declaration is null
                     ? null
                     : SubjectDomain.OwnedTerminal(
-                        declared.Name, terminalIsBuiltIn: false, isBoolean: false);
+                        declared.Name, terminalIsBuiltIn: false, isBoolean: false)
+                        with { Coverage = CoverageDomainOf(resolved.Base, analysis) };
             }
 
             default:
                 return null;
         }
+    }
+
+    internal static MatchArmSubsumption.CoverageDomain CoverageDomainOf(
+        BoundType type, ModuleAnalysis analysis, int depth = 0)
+    {
+        if (depth > 16 || analysis.ResolveBaseType(type)?.Base is not { } resolved)
+            return MatchArmSubsumption.CoverageDomain.Open;
+        if (resolved.Identity is BoundTypeIdentity.BuiltIn { Name: var builtIn })
+        {
+            if (builtIn == "Boolean") return MatchArmSubsumption.CoverageDomain.Boolean;
+            if (builtIn == "Integer") return MatchArmSubsumption.CoverageDomain.Integer;
+            if (builtIn == "Decimal") return MatchArmSubsumption.CoverageDomain.Decimal;
+            if (builtIn == "Option" && resolved.TypeArguments.Count == 1)
+                return new MatchArmSubsumption.CoverageDomain(
+                    MatchArmSubsumption.CoverageKind.Option,
+                    CoverageDomainOf(resolved.TypeArguments[0], analysis, depth + 1));
+            return MatchArmSubsumption.CoverageDomain.Open;
+        }
+        if (resolved.Identity is not BoundTypeIdentity.Declared declared
+            || analysis.VariantDomainOf(resolved, analysis.VariantInjectionScope()) is not { } variants)
+            return MatchArmSubsumption.CoverageDomain.Open;
+        var cases = new List<MatchArmSubsumption.CoverageCase>();
+        foreach (var variant in variants.EffectiveVariants)
+        {
+            var fields = new List<MatchArmSubsumption.CoverageField>();
+            foreach (var field in variants.PayloadOf(variant.Name) ?? [])
+            {
+                var fieldType = analysis.BindTypeIn(field.Type, declared.ModuleName);
+                fields.Add(new MatchArmSubsumption.CoverageField(
+                    field.Name,
+                    fieldType is null
+                        ? MatchArmSubsumption.CoverageDomain.Open
+                        : CoverageDomainOf(fieldType, analysis, depth + 1)));
+            }
+            cases.Add(new MatchArmSubsumption.CoverageCase(variant.Name, fields));
+        }
+        return new MatchArmSubsumption.CoverageDomain(MatchArmSubsumption.CoverageKind.Union, Cases: cases);
     }
 
     /// <summary>

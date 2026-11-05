@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
@@ -67,6 +68,13 @@ internal static class MatchArmSubsumption
             FreeIdentifiers.CollectHeads(arm.Guard, heads);
         return heads.Where(name => name != subject.Name && site.Scope.ContainsKey(name)).ToList();
     }
+
+    public static bool GuardCoverOwns(
+        MatchExpr match, GuardCoverSubject subject, ModuleAnalysis analysis) =>
+        match.Arms.Any(arm => arm.Guard is not null)
+        || analysis.CollectInheritedChecks(subject.DeclaredTypeName).Count > 0
+           && match.Arms.All(arm => arm.Guard is null
+               && UnwrapPattern(arm.Pattern) is LiteralExpr { Kind: LiteralKind.Integer or LiteralKind.Decimal });
 
     /// <summary>
     /// Why the guard-cover claim declines a match whose subject it models, or
@@ -338,7 +346,8 @@ internal static class MatchArmSubsumption
     private static List<(MatchArm Arm, int Index)> LiveArmsUnder(MatchExpr match, bool subjectIsBoolean)
     {
         var live = new List<(MatchArm Arm, int Index)>();
-        var closingIndex = ClosingArmIndex(match, subjectIsBoolean);
+        var closingIndex = ClosingArmIndex(
+            match, subjectIsBoolean, match.CoverageDomain as CoverageDomain);
         var handling = RejectionSites.HandlingOf(match);
         var valueClosingIndex = ValueClosingArmIndex(match);
         var coveredVariants = new HashSet<string>(System.StringComparer.Ordinal);
@@ -406,7 +415,7 @@ internal static class MatchArmSubsumption
     /// </para>
     /// </summary>
     public static int ClosingArmIndex(MatchExpr match) =>
-        ClosingArmIndex(match, match.SubjectIsBoolean);
+        ClosingArmIndex(match, match.SubjectIsBoolean, match.CoverageDomain as CoverageDomain);
 
     /// <summary>
     /// Over the handling form (<see cref="MatchExpr.Handling"/>), the index of
@@ -458,7 +467,8 @@ internal static class MatchArmSubsumption
     /// the conservative direction — a wider emission closer drops arms the
     /// analyzer has not flagged.
     /// </remarks>
-    private static int ClosingArmIndex(MatchExpr match, bool subjectIsBoolean)
+    private static int ClosingArmIndex(
+        MatchExpr match, bool subjectIsBoolean, CoverageDomain? subjectDomain)
     {
         // Over the handling form a `true`/`false` pair closes the success
         // value only (ValueClosingArmIndex); the kinds stay open, so only `_`
@@ -469,6 +479,7 @@ internal static class MatchArmSubsumption
         var sawTrue = false;
         var sawFalse = false;
         List<AstNode>? optionPatterns = null;
+        List<AstNode>? domainPatterns = subjectDomain is null ? null : [];
         for (var i = 0; i < match.Arms.Count; i++)
         {
             var arm = match.Arms[i];
@@ -479,6 +490,13 @@ internal static class MatchArmSubsumption
 
             if (ExpressionTypes.IsWildcard(arm.Pattern) || !handled && ExpressionTypes.TopBinder(arm.Pattern) is not null)
                 return i;
+
+            if (!handled && domainPatterns is not null)
+            {
+                domainPatterns.Add(arm.Pattern);
+                if (Covers(subjectDomain!, domainPatterns))
+                    return i;
+            }
 
             // A field pattern over a built-in scalar whose every field binds
             // matches every value of it (#1249).
@@ -522,39 +540,43 @@ internal static class MatchArmSubsumption
     /// </para>
     /// </summary>
     public static bool ExhaustsEmittedSwitch(MatchExpr match) =>
-        ClosedByUnguardedArms(match, subjectVariants: null, subjectIsBoolean: false, emitted: true);
+        ClosedByUnguardedArms(
+            match, subjectVariants: null, subjectIsBoolean: false, emitted: true,
+            subjectDomain: EmittedDomain(match));
+
+    private static CoverageDomain? EmittedDomain(MatchExpr match) =>
+        match.CoverageDomain is CoverageDomain { Kind: CoverageKind.Boolean or CoverageKind.Integer or CoverageKind.Decimal } domain
+            ? domain
+            : InferredNumericDomain(match);
+
+    private static CoverageDomain? InferredNumericDomain(MatchExpr match)
+    {
+        var numeric = match.Arms.Where(a => a.Guard is null).Select(a => UnwrapPattern(a.Pattern)).ToList();
+        if (!numeric.Any(p => ComparisonPatterns.IsLeadingOperatorPattern(p)
+            || p is LiteralExpr { Kind: LiteralKind.Integer or LiteralKind.Decimal }))
+            return null;
+        return numeric.Any(p => p is LiteralExpr { Kind: LiteralKind.Decimal }
+            || ComparisonPatterns.AsLeadingOperatorPattern(p)?.Operand is LiteralExpr { Kind: LiteralKind.Decimal })
+            ? CoverageDomain.Decimal
+            : CoverageDomain.Integer;
+    }
 
     /// <summary>
-    /// The reachable prefix of a match: every arm up to and <b>including</b> an
-    /// unguarded WILDCARD. Arms after a catch-all are statically dead — already
+    /// The reachable prefix of a match: every arm up to and <b>including</b> the
+    /// arm that closes the subject's derived domain. Later arms are statically dead — already
     /// reported by TRULIC2049 and dropped by <see cref="LiveArms"/> — so
     /// redundancy (TRULIC2086) and literal-collision (TRULIC2087) diagnostics
     /// scan only this prefix and never double-diagnose an already-unreachable
     /// arm, nor escalate a warning-only dead arm into a fail-closed error.
     /// Indices are the arms' positions in the full match.
-    /// <para>
-    /// THE BOUNDARY IS THE WILDCARD, NOT <see cref="ClosingArmIndex"/>. The two
-    /// answer different questions: `ClosingArmIndex` governs EMISSION — which
-    /// arms the C# switch can still reach — and `match flag { true => 1
-    /// false => 2  true => 3 }` is closed at arm 2 there. Reading that as a
-    /// DIAGNOSTIC boundary would silently stop TRULIC2087's literal-collision
-    /// scan before the duplicate `true`, degrading a fail-closed error to a
-    /// TRULIC2049 warning on the very shape the error exists for. A widening
-    /// made for the emitter must not move a diagnostic's scope; the two
-    /// boundaries are separate by construction.
-    /// </para>
     /// </summary>
     public static IEnumerable<(MatchArm Arm, int Index)> ReachablePrefix(MatchExpr match)
     {
+        var closingIndex = ClosingArmIndex(match);
         for (int i = 0; i < match.Arms.Count; i++)
         {
             yield return (match.Arms[i], i);
-            if (match.Arms[i].Guard is null
-                && (ExpressionTypes.IsWildcard(match.Arms[i].Pattern)
-                    || RejectionSites.HandlingOf(match) is null
-                       && (ExpressionTypes.TopBinder(match.Arms[i].Pattern) is not null
-                           || match.SubjectIsScalar
-                              && ScalarMemberPatterns.MatchesEveryValue(ExpressionTypes.CaseOf(match.Arms[i].Pattern)))))
+            if (i == closingIndex)
                 yield break;
         }
     }
@@ -678,23 +700,35 @@ internal static class MatchArmSubsumption
     /// CALLER positively determined it. The caller owns type resolution; this
     /// carries only what a closure form needs.
     /// <para>
-    /// Every value but <see cref="Undetermined"/> names one
-    /// <see cref="ClosureEvidence"/> predicate, and
+    /// Each kind names the declared domain that supplies its constructors.
     /// <c>MatchCoverageAgreementGridTests.EveryClosureFormThisTypeNames_HasAPredicateAndCells</c>
     /// crosses the three sets, so a domain added here without a predicate or a
     /// grid cell fails rather than reading as covered.
     /// </para>
     /// </summary>
-    internal enum PayloadFieldDomain
+    internal enum CoverageKind
     {
-        /// <summary>Nothing closes this field but a binding or a discard.</summary>
-        Undetermined,
-
-        /// <summary>A <c>Boolean</c> field: an unguarded <c>true</c> and <c>false</c> close it.</summary>
+        Open,
         Boolean,
-
-        /// <summary>An <c>Option</c> field: an unguarded total <c>Some</c> beside a <c>None</c> closes it.</summary>
+        Integer,
+        Decimal,
         Option,
+        Union,
+    }
+
+    internal sealed record CoverageField(string Name, CoverageDomain Domain);
+
+    internal sealed record CoverageCase(string Name, IReadOnlyList<CoverageField> Fields);
+
+    internal sealed record CoverageDomain(
+        CoverageKind Kind,
+        CoverageDomain? Payload = null,
+        IReadOnlyList<CoverageCase>? Cases = null)
+    {
+        public static CoverageDomain Open { get; } = new(CoverageKind.Open);
+        public static CoverageDomain Boolean { get; } = new(CoverageKind.Boolean);
+        public static CoverageDomain Integer { get; } = new(CoverageKind.Integer);
+        public static CoverageDomain Decimal { get; } = new(CoverageKind.Decimal);
     }
 
     /// <summary>
@@ -758,31 +792,19 @@ internal static class MatchArmSubsumption
         /// <summary>Both cases of an <c>Option</c> domain are written.</summary>
         public readonly bool ClosesOption => _totalSome && _none;
 
-        /// <summary>Whether this evidence closes one payload field's domain.</summary>
-        public readonly bool Closes(PayloadFieldDomain domain) => domain switch
-        {
-            PayloadFieldDomain.Boolean => ClosesBoolean,
-            PayloadFieldDomain.Option => ClosesOption,
-            _ => false,
-        };
     }
 
     /// <summary>The payload fields of one variant, in declared order, each with
     /// its closure form. Null when the caller could not type that variant.</summary>
-    internal delegate IReadOnlyList<(string Field, PayloadFieldDomain Domain)>? PayloadResolver(string variant);
+    internal delegate IReadOnlyList<CoverageField>? PayloadResolver(string variant);
 
     /// <summary>
-    /// The variants the arm SET covers: one unguarded total arm, or unguarded
-    /// arms that close ONE payload field between them while binding every other
-    /// — never a product of two, which this owner does not compute.
-    /// <see cref="ClosureEvidence"/> decides what closes a domain, for a subject
-    /// and for a field alike.
+    /// The variants the arm set covers: one unguarded total arm, or a matrix of
+    /// unguarded payload patterns that covers the fields' declared domains.
     /// </summary>
     /// <remarks>
-    /// The credit follows what CODEGEN LOWERS, so a caller reads a field's
-    /// domain from its DECLARED type with no alias hop. Reference §4.7.6 states
-    /// the rule per form, and each declined form is a cell of
-    /// <c>MatchCoverageAgreementGridTests</c> with the issue that explains it.
+    /// Reference §4.7.6 states the derived rule. The agreement grid crosses
+    /// every domain form with direct and alias routes and a missing-value twin.
     /// </remarks>
     public static HashSet<string> CoveredVariants(MatchExpr match, PayloadResolver? payloadOf = null)
     {
@@ -818,50 +840,15 @@ internal static class MatchArmSubsumption
     }
 
     /// <summary>
-    /// Whether these arms close the variant by leaving exactly one field
-    /// constrained and closing that field's domain between them.
+    /// Whether these arms cover the cross product of every payload field.
     /// </summary>
-    private static bool ClosesEveryValue(
-        List<MatchArm> arms, IReadOnlyList<(string Field, PayloadFieldDomain Domain)> fields)
-    {
-        for (var i = 0; i < fields.Count; i++)
-        {
-            if (fields[i].Domain == PayloadFieldDomain.Undetermined) continue;
-
-            var evidence = default(ClosureEvidence);
-            foreach (var arm in arms)
-            {
-                if (!BindsEveryFieldBut(arm.Pattern, fields, i)) continue;
-                if (SubPatternAt(arm.Pattern, fields, i) is { } sub)
-                    evidence.Add(sub);
-            }
-
-            if (evidence.Closes(fields[i].Domain))
-                return true;
-        }
-
-        return false;
-    }
-
-    /// <summary>Whether every field of the pattern except <paramref name="except"/>
-    /// binds rather than constrains — the condition that makes one field the only
-    /// one varying across the candidate arms.</summary>
-    private static bool BindsEveryFieldBut(
-        AstNode pattern, IReadOnlyList<(string Field, PayloadFieldDomain Domain)> fields, int except)
-    {
-        for (var i = 0; i < fields.Count; i++)
-        {
-            if (i == except) continue;
-            var sub = SubPatternAt(pattern, fields, i);
-            if (sub is null || !IsBindingSubPattern(sub)) return false;
-        }
-        return true;
-    }
+    private static bool ClosesEveryValue(List<MatchArm> arms, IReadOnlyList<CoverageField> fields) =>
+        CoversProduct(fields, arms.Select(a => a.Pattern).ToList());
 
     /// <summary>The sub-pattern this pattern writes at one declared field, in
     /// either destructuring form, or null when it writes none.</summary>
     private static AstNode? SubPatternAt(
-        AstNode pattern, IReadOnlyList<(string Field, PayloadFieldDomain Domain)> fields, int index)
+        AstNode pattern, IReadOnlyList<CoverageField> fields, int index)
     {
         switch (ExpressionTypes.CaseOf(pattern))
         {
@@ -871,13 +858,168 @@ internal static class MatchArmSubsumption
                 foreach (var assignment in ctor.Assignments)
                 {
                     if (assignment is FieldAssignment { Path.Count: 1 } fa
-                        && string.Equals(fa.Path[0], fields[index].Field, System.StringComparison.Ordinal))
+                        && string.Equals(fa.Path[0], fields[index].Name, System.StringComparison.Ordinal))
                         return fa.Value;
                 }
                 return null;
             default:
                 return null;
         }
+    }
+
+    private abstract record CoverageValue;
+    private sealed record AtomValue(string Text) : CoverageValue;
+    private sealed record NumberValue(decimal Value) : CoverageValue;
+    private sealed record CaseValue(
+        string Name,
+        IReadOnlyList<CoverageValue> Fields,
+        IReadOnlyList<string>? FieldNames = null) : CoverageValue;
+
+    private static bool CoversProduct(IReadOnlyList<CoverageField> fields, IReadOnlyList<AstNode> patterns)
+    {
+        var rows = patterns.Select(pattern => fields.Select((_, i) => SubPatternAt(pattern, fields, i)).ToList()).ToList();
+        return CoversColumns(fields.Select(f => f.Domain).ToList(), rows);
+    }
+
+    private static bool CoversColumns(
+        List<CoverageDomain> domains,
+        List<List<AstNode?>> rows)
+    {
+        if (domains.Count == 0) return rows.Count > 0;
+        var heads = rows.Select(r => r[0]).Where(p => p is not null).Cast<AstNode>().ToList();
+        foreach (var value in Witnesses(domains[0], heads))
+        {
+            var tails = rows.Where(r => r[0] is { } head && PatternMatches(head, value))
+                .Select(r => r.Skip(1).ToList()).ToList();
+            if (!CoversColumns(domains.Skip(1).ToList(), tails)) return false;
+        }
+        return true;
+    }
+
+    private static bool Covers(CoverageDomain domain, IReadOnlyList<AstNode> patterns) =>
+        Witnesses(domain, patterns).All(value => patterns.Any(pattern => PatternMatches(pattern, value)));
+
+    private static List<CoverageValue> Witnesses(CoverageDomain domain, IReadOnlyList<AstNode> patterns)
+    {
+        switch (domain.Kind)
+        {
+            case CoverageKind.Boolean:
+                return [new AtomValue("true"), new AtomValue("false")];
+            case CoverageKind.Integer:
+            case CoverageKind.Decimal:
+                return NumericWitnesses(domain.Kind, patterns);
+            case CoverageKind.Option:
+            {
+                var payloadPatterns = patterns.Select(UnwrapPattern).OfType<SomeExpr>().Select(s => s.Value).ToList();
+                var payloads = Witnesses(domain.Payload ?? CoverageDomain.Open, payloadPatterns);
+                return [new CaseValue("None", []), .. payloads.Select(v => new CaseValue("Some", [v]))];
+            }
+            case CoverageKind.Union:
+            {
+                var values = new List<CoverageValue>();
+                foreach (var @case in domain.Cases ?? [])
+                {
+                    var casePatterns = patterns.Where(p => string.Equals(VariantName(p), @case.Name, System.StringComparison.Ordinal)).ToList();
+                    var columns = new List<IReadOnlyList<CoverageValue>>();
+                    for (var i = 0; i < @case.Fields.Count; i++)
+                    {
+                        var fieldPatterns = casePatterns.Select(p => SubPatternAt(p, @case.Fields, i)).Where(p => p is not null).Cast<AstNode>().ToList();
+                        columns.Add(Witnesses(@case.Fields[i].Domain, fieldPatterns));
+                    }
+                    foreach (var product in Cross(columns, 0, []))
+                        values.Add(new CaseValue(@case.Name, product, @case.Fields.Select(f => f.Name).ToList()));
+                }
+                return values;
+            }
+            default:
+                return [new AtomValue("<open>")];
+        }
+    }
+
+    private static IEnumerable<IReadOnlyList<CoverageValue>> Cross(
+        IReadOnlyList<IReadOnlyList<CoverageValue>> columns, int index, IReadOnlyList<CoverageValue> prefix)
+    {
+        if (index == columns.Count) { yield return prefix; yield break; }
+        foreach (var value in columns[index])
+            foreach (var row in Cross(columns, index + 1, [.. prefix, value]))
+                yield return row;
+    }
+
+    private static List<CoverageValue> NumericWitnesses(CoverageKind kind, IReadOnlyList<AstNode> patterns)
+    {
+        var points = new SortedSet<decimal>();
+        foreach (var pattern in patterns)
+            if (NumericConstant(pattern) is { } point) points.Add(point);
+        points.Add(kind == CoverageKind.Integer ? long.MinValue : decimal.MinValue);
+        points.Add(kind == CoverageKind.Integer ? long.MaxValue : decimal.MaxValue);
+        var ordered = points.ToList();
+        var samples = new SortedSet<decimal>(ordered);
+        for (var i = 0; i + 1 < ordered.Count; i++)
+        {
+            var left = ordered[i];
+            var right = ordered[i + 1];
+            if (kind == CoverageKind.Integer)
+            {
+                if (left < right - 1) samples.Add(left + 1);
+            }
+            else if (left < right)
+            {
+                var midpoint = left / 2m + right / 2m;
+                if (midpoint > left && midpoint < right) samples.Add(midpoint);
+            }
+        }
+        return samples.Select(v => (CoverageValue)new NumberValue(v)).ToList();
+    }
+
+    private static decimal? NumericConstant(AstNode pattern)
+    {
+        pattern = UnwrapPattern(pattern);
+        if (pattern is LiteralExpr { Kind: LiteralKind.Integer or LiteralKind.Decimal } literal
+            && decimal.TryParse(literal.RawValue.Replace("_", ""), NumberStyles.Number, CultureInfo.InvariantCulture, out var value))
+            return value;
+        return ComparisonPatterns.AsLeadingOperatorPattern(pattern) is { Operand: var operand }
+            ? NumericConstant(operand)
+            : null;
+    }
+
+    private static AstNode UnwrapPattern(AstNode pattern) =>
+        pattern is BindingPattern binding ? UnwrapPattern(binding.Case) : ExpressionTypes.CaseOf(pattern);
+
+    private static bool PatternMatches(AstNode written, CoverageValue value)
+    {
+        var pattern = UnwrapPattern(written);
+        if (ExpressionTypes.IsWildcard(pattern) || IsBindingSubPattern(pattern)) return true;
+        if (value is AtomValue atom && pattern is LiteralExpr literal)
+            return string.Equals(literal.RawValue, atom.Text, System.StringComparison.OrdinalIgnoreCase);
+        if (value is NumberValue number)
+        {
+            if (NumericConstant(pattern) is { } literalValue && pattern is LiteralExpr)
+                return number.Value == literalValue;
+            if (ComparisonPatterns.AsLeadingOperatorPattern(pattern) is { } comparison
+                && NumericConstant(comparison.Operand) is { } boundary)
+                return comparison.Operator switch
+                {
+                    "<" => number.Value < boundary,
+                    "<=" => number.Value <= boundary,
+                    ">" => number.Value > boundary,
+                    ">=" => number.Value >= boundary,
+                    _ => false,
+                };
+            return false;
+        }
+        if (value is not CaseValue @case) return false;
+        if (@case.Name == "None") return pattern is NoneExpr;
+        if (@case.Name == "Some")
+            return pattern is SomeExpr some && @case.Fields.Count == 1 && PatternMatches(some.Value, @case.Fields[0]);
+        if (!string.Equals(VariantName(pattern), @case.Name, System.StringComparison.Ordinal)) return false;
+        var fields = Enumerable.Range(0, @case.Fields.Count)
+            .Select(i => new CoverageField(@case.FieldNames?[i] ?? i.ToString(CultureInfo.InvariantCulture), CoverageDomain.Open)).ToList();
+        for (var i = 0; i < @case.Fields.Count; i++)
+        {
+            var sub = SubPatternAt(pattern, fields, i);
+            if (sub is null || !PatternMatches(sub, @case.Fields[i])) return false;
+        }
+        return true;
     }
 
     // -----------------------------------------------------------------------
@@ -891,7 +1033,7 @@ internal static class MatchArmSubsumption
     /// counted towards the cover; when nothing else closes the match, every guard
     /// being false leaves no arm to run and the emitted <c>switch</c> throws.
     /// <para>
-    /// Six closers, all decidable: an unguarded wildcard <c>_</c>; a field
+    /// The decidable closers include an unguarded wildcard <c>_</c>; a field
     /// pattern over a built-in scalar whose every field binds
     /// (<see cref="ScalarMemberPatterns.MatchesEveryValue"/>), which closes the
     /// <paramref name="emitted"/> switch only where it reads no member, since
@@ -901,8 +1043,7 @@ internal static class MatchArmSubsumption
     /// union); both Boolean literals when the subject is Boolean
     /// (<paramref name="subjectIsBoolean"/>); a total <c>Some</c> beside a
     /// <c>None</c> over an Option subject (#729); and a variant whose payload
-    /// field the arms close between them (<see cref="CoveredVariants"/>, asked
-    /// only when the caller supplied <paramref name="payloadOf"/>).
+    /// payload matrix the arms close between them (<see cref="CoveredVariants"/>).
     /// </para>
     /// <para>
     /// PRECONDITION: the caller must have <b>positively typed</b> the subject.
@@ -926,14 +1067,9 @@ internal static class MatchArmSubsumption
     /// program in either half of the question.
     /// </para>
     /// <para>
-    /// WHAT DOES NOT ASK IT, and the disagreement that follows.
-    /// <see cref="LiveArms(MatchExpr)"/> — the emitter's own arm set — and
-    /// TRULIC2086 read <see cref="FullyCoveredVariant"/>, one arm at a time,
-    /// because the emitter holds no declared types and cannot ask what closes a
-    /// payload field. So a total arm written after arms that already exhaust
-    /// the field's HOST type is kept and emitted, and Roslyn refuses it as
-    /// unreachable: probes/990-total-arm-after-an-exhaustive-pair. Closing that
-    /// needs the closure answer to reach emission.
+    /// The rewrite stores the derived domain on the typed match tree, so
+    /// <see cref="ReachablePrefix"/>, <see cref="LiveArms(MatchExpr)"/>, and the
+    /// emitter consume this answer without resolving types again.
     /// </para>
     /// </summary>
     public static bool ClosedByUnguardedArms(
@@ -942,7 +1078,8 @@ internal static class MatchArmSubsumption
         bool subjectIsBoolean,
         PayloadResolver? payloadOf = null,
         System.Func<string, string>? caseName = null,
-        bool emitted = false)
+        bool emitted = false,
+        CoverageDomain? subjectDomain = null)
     {
         // ONE pass, and deliberately allocation-free on the path that matters.
         // TransitionAnalyzer asks this for EVERY match in the codebase — the
@@ -1008,6 +1145,10 @@ internal static class MatchArmSubsumption
             // The SAME owner each payload field asks, one level up.
             evidence.Add(ExpressionTypes.CaseOf(arm.Pattern));
         }
+
+        if (subjectDomain is not null
+            && Covers(subjectDomain, match.Arms.Where(a => a.Guard is null).Select(a => a.Pattern).ToList()))
+            return true;
 
         // `covered` stays null when nothing was credited, which cannot cover a
         // non-empty variant set — the same answer the old empty-set scan gave.

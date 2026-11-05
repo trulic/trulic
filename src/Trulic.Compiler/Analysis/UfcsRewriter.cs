@@ -1872,6 +1872,10 @@ internal static class UfcsRewriter
                     SubjectIsScalar = handling is null && subjectResolution?.Base is { } subjectBase
                         && _moduleAnalysis is { } scalarAnalysis
                         && ScalarMemberPatterns.ScalarOf(subjectBase, scalarAnalysis) is not null,
+                    CoverageDomain = handling is null && subjectResolution?.Base is { } coverageBase
+                        && _moduleAnalysis is { } coverageAnalysis
+                            ? TransitionAnalyzer.CoverageDomainOf(coverageBase, coverageAnalysis)
+                            : null,
                     Handling = handling,
                     Subject = handling is not null || bindsAlias ? subject : MaybeUnwrapMatchSubject(
                         match, subject, subjectType, subjectAlias.Entry,

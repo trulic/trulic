@@ -124,24 +124,20 @@ public class MatchCoverageAgreementGridTests
             // now lowers to the variant's type pattern, so the closed set is
             // total at run time while TRULIC2077 still asks for a fallback.
             // The missing-value twin agrees.
-            ["closure/NestedUnionQualified/Direct/Closed"] = (Verdict.WarnsButTotal, 696),
 
             // The BARE spelling names the variant (#1134), so it reads as the
             // qualified one: the closed set is total at run time while
             // TRULIC2077 still asks for a fallback, and the missing-value twin
             // agrees.
-            ["closure/NestedUnionBare/Direct/Closed"] = (Verdict.WarnsButTotal, 696),
 
             // A relational pair partitions the field, but deciding that needs an
             // interval solver rather than a closure form, so the owner declines
             // and TRULIC2077 over-fires. The near-miss twin agrees, which shows
             // the decline is the whole of the gap.
-            ["closure/Relational/Direct/Closed"] = (Verdict.WarnsButTotal, 696),
 
             // The CROSS of two closed fields. The owner credits ONE varying
             // field, because two need the product of their domains, and it
             // computes no product. Same cost as the relational decline.
-            ["closure/Cross/Direct/Closed"] = (Verdict.WarnsButTotal, 696),
 
             // Primitive alias sub-patterns now emit through their base value.
             // The closed relational and cross forms retain the coverage
@@ -149,14 +145,8 @@ public class MatchCoverageAgreementGridTests
             // The Option closure now reads through the alias wrapper at emission
             // (#1146), so its closed form is total at run time while TRULIC2077
             // still asks for a fallback, as the Boolean one is.
-            ["closure/Boolean/ViaAlias/Closed"] = (Verdict.WarnsButTotal, 696),
-            ["closure/Option/ViaAlias/Closed"] = (Verdict.WarnsButTotal, 696),
             // The missing-None form has no entry: it compiles through the alias
             // wrapper and both tiers reject the omitted value.
-            ["closure/NestedUnionQualified/ViaAlias/Closed"] = (Verdict.WarnsButTotal, 696),
-            ["closure/NestedUnionBare/ViaAlias/Closed"] = (Verdict.WarnsButTotal, 696),
-            ["closure/Relational/ViaAlias/Closed"] = (Verdict.WarnsButTotal, 696),
-            ["closure/Cross/ViaAlias/Closed"] = (Verdict.WarnsButTotal, 696),
         };
 
     /// <summary>
@@ -164,7 +154,7 @@ public class MatchCoverageAgreementGridTests
     /// because no accessor in this tree lists open issues; what the gate can
     /// take is that a cell never cites a number nobody chose.
     /// </summary>
-    private static readonly int[] CitableIssues = [688, 696];
+    private static readonly int[] CitableIssues = [688];
 
     // -----------------------------------------------------------------------
     // The population, and what bounds it
@@ -192,13 +182,13 @@ public class MatchCoverageAgreementGridTests
         Assert.Equal((3 * 1 + 1 * 3) * 3, byArity[2]);
         Assert.Equal(54, MatchCoverageGrid.Cells.Count);
 
-        // Six closure forms, two declared-type routes, both directions.
-        Assert.Equal(6 * 2 * 2, MatchCoverageGrid.ClosureCells.Count);
+        // Eight closure forms, two declared-type routes, both directions.
+        Assert.Equal(8 * 2 * 2, MatchCoverageGrid.ClosureCells.Count);
 
-        // Four hand-listed controls retain their constrained-pattern meaning.
+        // Seven hand-listed controls retain their constrained-pattern meaning.
         // The total-pattern axis derives two forms from every scalar member
         // pattern owner.
-        Assert.Equal(4, ScalarSources.Count);
+        Assert.Equal(7, ScalarSources.Count);
         Assert.Equal(2 * ScalarMemberPatterns.Scalars.Count, DerivedScalarSources.Length);
 
         // The type-case family is hand-listed for the same reason.
@@ -399,6 +389,35 @@ public class MatchCoverageAgreementGridTests
                   };
                 }
                 """, ["", "ab"]),
+
+            ["Integer/closed-intervals"] = ("""
+                module Test.ScalarCoverage
+                pure Kind(n: Integer): Integer {
+                  return match n {
+                    > 0 => 1
+                    <= 0 => 2
+                  };
+                }
+                """, [long.MinValue, -1L, 0L, 1L, long.MaxValue]),
+
+            ["Integer/zero-gap"] = ("""
+                module Test.ScalarCoverage
+                pure Kind(n: Integer): Integer {
+                  return match n {
+                    > 0 => 1
+                    < 0 => 2
+                  };
+                }
+                """, [-1L, 0L, 1L]),
+
+            ["Integer/upper-bound"] = ("""
+                module Test.ScalarCoverage
+                pure Kind(n: Integer): Integer {
+                  return match n {
+                    <= 9223372036854775807 => 1
+                  };
+                }
+                """, [long.MinValue, 0L, long.MaxValue]),
         };
 
     private sealed record DerivedScalarSource(string Id, string Source);
@@ -605,7 +624,7 @@ public class MatchCoverageAgreementGridTests
             .OrderBy(k => k, StringComparer.Ordinal));
         Assert.All(KnownDisagreements,
             entry => Assert.Contains(entry.Value.Issue, CitableIssues));
-        Assert.Equal(10, KnownDisagreements.Count);
+        Assert.Empty(KnownDisagreements);
     }
 
     /// <summary>
@@ -645,32 +664,16 @@ public class MatchCoverageAgreementGridTests
     [Fact]
     public void EveryClosureFormThisTypeNames_HasAPredicateAndCells()
     {
-        var domains = Enum.GetNames<MatchArmSubsumption.PayloadFieldDomain>()
-            .Where(n => n != nameof(MatchArmSubsumption.PayloadFieldDomain.Undetermined))
-            .ToHashSet(StringComparer.Ordinal);
-
-        // One `ClosureEvidence.Closes*` predicate per domain, so the owner
-        // cannot name a domain it has no way to decide.
-        var predicates = typeof(MatchArmSubsumption)
-            .GetNestedType("ClosureEvidence", BindingFlags.NonPublic)!
-            .GetProperties(BindingFlags.Public | BindingFlags.Instance)
-            .Select(x => x.Name)
-            .Where(n => n.StartsWith("Closes", StringComparison.Ordinal))
-            .Select(n => n["Closes".Length..])
+        var domains = Enum.GetNames<MatchArmSubsumption.CoverageKind>()
+            .Where(n => n != nameof(MatchArmSubsumption.CoverageKind.Open))
             .ToHashSet(StringComparer.Ordinal);
         Assert.Equal(
-            domains.OrderBy(n => n, StringComparer.Ordinal),
-            predicates.OrderBy(n => n, StringComparer.Ordinal));
-
-        // And one closure form per domain, crossed against both routes and both
-        // directions.
-        var forms = MatchCoverageGrid.ClosureCells
-            .Select(c => c.Form.ToString()).ToHashSet(StringComparer.Ordinal);
-        Assert.Empty(domains.Except(forms));
-        Assert.All(domains, d => Assert.Equal(
+            new[] { "Boolean", "Decimal", "Integer", "Option", "Union" },
+            domains.OrderBy(n => n, StringComparer.Ordinal));
+        Assert.All(Enum.GetValues<MatchCoverageGrid.ClosureForm>(), form => Assert.Equal(
             Enum.GetValues<MatchCoverageGrid.FieldRoute>().Length
                 * Enum.GetValues<MatchCoverageGrid.Completeness>().Length,
-            MatchCoverageGrid.ClosureCells.Count(c => c.Form.ToString() == d)));
+            MatchCoverageGrid.ClosureCells.Count(c => c.Form == form)));
     }
 
     // -----------------------------------------------------------------------
@@ -853,19 +856,47 @@ public class MatchCoverageAgreementGridTests
     /// </summary>
     private static object Fit(Assembly assembly, string spelling, Type declared)
     {
+        if (spelling.StartsWith("some", StringComparison.Ordinal) || spelling == "none")
+            return OptionValue(declared, spelling);
         var raw = PayloadValue(assembly, spelling);
         return declared.IsInstanceOfType(raw) ? raw : Activator.CreateInstance(declared, raw)!;
     }
 
-    private static object PayloadValue(Assembly assembly, string spelling) => spelling switch
+    private static object OptionValue(Type declared, string spelling)
     {
-        "true" => true,
-        "false" => false,
-        "some" => Trulic.Runtime.Option.Some(5L),
-        "none" => Trulic.Runtime.Option.None<long>(),
-        "X" or "Y" => Singleton(assembly.GetTypes().Single(t => t.Name == spelling)),
-        _ => long.Parse(spelling, System.Globalization.CultureInfo.InvariantCulture),
-    };
+        if (!declared.IsGenericType || declared.GetGenericTypeDefinition() != typeof(Trulic.Runtime.Option<>))
+        {
+            var parameter = declared.GetConstructors().Single().GetParameters().Single().ParameterType;
+            return Activator.CreateInstance(declared, OptionValue(parameter, spelling))!;
+        }
+        var payload = declared.GetGenericArguments()[0];
+        var factory = declared.Assembly.GetType("Trulic.Runtime.Option")!;
+        if (spelling == "none")
+            return factory.GetMethod("None")!.MakeGenericMethod(payload).Invoke(null, null)!;
+        var inner = spelling == "some-some"
+            ? OptionValue(payload, "some")
+            : spelling == "some-none"
+                ? OptionValue(payload, "none")
+                : payload == typeof(long) ? 5L : Activator.CreateInstance(payload)!;
+        return factory.GetMethod("Some")!.MakeGenericMethod(payload).Invoke(null, [inner])!;
+    }
+
+    private static object PayloadValue(Assembly assembly, string spelling)
+    {
+        return spelling switch
+        {
+            "true" => true,
+            "false" => false,
+            "some" => Trulic.Runtime.Option.Some(5L),
+            "some-some" => Trulic.Runtime.Option.Some(Trulic.Runtime.Option.Some(5L)),
+            "some-none" => Trulic.Runtime.Option.Some(Trulic.Runtime.Option.None<long>()),
+            "none" => Trulic.Runtime.Option.None<long>(),
+            "X" or "Y" => Singleton(assembly.GetTypes().Single(t => t.Name == spelling)),
+            _ when spelling.Contains('.', StringComparison.Ordinal) =>
+                decimal.Parse(spelling, System.Globalization.CultureInfo.InvariantCulture),
+            _ => long.Parse(spelling, System.Globalization.CultureInfo.InvariantCulture),
+        };
+    }
 
     /// <summary>The instance of a payload-free variant: a singleton, never a
     /// constructor — the emitter gives such a variant no parameterless one.</summary>

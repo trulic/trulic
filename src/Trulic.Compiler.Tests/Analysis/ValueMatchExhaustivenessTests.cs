@@ -221,6 +221,23 @@ public class ValueMatchExhaustivenessTests
         Assert.NotEmpty(Of(source, DiagnosticCodes.NonExhaustiveMatch));
     }
 
+    [Theory]
+    [InlineData("> 0 => 1\n    <= 0 => 2", false)]
+    [InlineData("> 0 => 1\n    < 0 => 2", true)]
+    [InlineData("<= 9223372036854775807 => 1", false)]
+    public void IntegerIntervals_DeriveCoverageOverTheHostRange(string arms, bool warns)
+    {
+        var source = $$"""
+            module Test.Interval
+            pure Pick(n: Integer): Integer {
+              return match n {
+                {{arms}}
+              };
+            }
+            """;
+        Assert.Equal(warns, PipelineOf(source.ReplaceLineEndings("\n"), DiagnosticCodes.NonExhaustiveMatch).Count > 0);
+    }
+
     [Fact]
     public void GuardedNonTotalMatch_IsTRULIC2097sAlone()
     {

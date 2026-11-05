@@ -320,25 +320,18 @@ public class PartialPatternCoverageTests
     }
 
     /// <summary>
-    /// The four closure forms the owner declines, each for its own reason and
-    /// each measured by <c>MatchCoverageAgreementGridTests</c>: a nested
-    /// union's variant set (the emitter lowers it to a constant pattern Roslyn
-    /// refuses, or to a binder that rebinds the variant name); a relational
-    /// pair (deciding it needs an interval solver); two constrained fields (the
-    /// CROSS of their domains, which the owner computes no product for); and any
-    /// field declared through an ALIAS, because a sub-pattern does not unwrap
-    /// one and the emitted constant pattern is refused.
+    /// Derived coverage closes nested unions, intervals, field products and
+    /// aliases. The agreement grid supplies a missing-value twin for each.
     /// </summary>
     [Theory]
     [InlineData("Wraps", "A", "    A { P: Inner.X } => 1\n    A { P: Inner.Y } => 2\n    B => 0")]
     [InlineData("Ranged", "Span", "    Span { W: > 0 } => 1\n    Span { W: <= 0 } => 2\n    Nothing => 0")]
     [InlineData("Pair", "Both", "    Both { L: true, R: true } => 1\n    Both { L: true, R: false } => 2\n    Both { L: false, R: true } => 3\n    Both { L: false, R: false } => 4\n    Neither => 0")]
     [InlineData("Renamed", "On", "    On { V: true } => 1\n    On { V: false } => 2\n    Elsewhere => 0")]
-    public void AnUncreditedClosureForm_LeavesTheVariantUncovered(
-        string subjectType, string variant, string arms)
+    public void ADerivedClosureForm_CoversTheVariant(
+        string subjectType, string _, string arms)
     {
-        var diagnostic = Assert.Single(Field(subjectType, arms));
-        Assert.Equal($"Match on '{subjectType}' does not cover variant '{variant}'", diagnostic.Message);
+        Assert.Empty(Field(subjectType, arms));
     }
 
     /// <summary>

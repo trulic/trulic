@@ -140,13 +140,7 @@ internal static class MatchExhaustivenessGenerator
                 subjectIsBoolean: false))
             return;
 
-        // Skip matches with no guards — they cannot be the under-guards case.
-        var anyGuard = false;
-        foreach (var arm in match.Arms)
-        {
-            if (arm.Guard is not null) { anyGuard = true; break; }
-        }
-        if (!anyGuard) return;
+        if (!MatchArmSubsumption.GuardCoverOwns(match, modeled, analysis)) return;
 
         // Context that NARROWS the subject's domain but that this tier does not
         // model. The VC asks "is there a value of the subject satisfying no

@@ -717,7 +717,7 @@ public sealed class MutationRunnerTests : IDisposable
         {
           return match n {
             < 10 => 0
-            >= 10 => 1
+            > 10 => 1
           };
         }
         """;

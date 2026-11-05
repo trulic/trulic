@@ -335,6 +335,9 @@ internal static class MatchCoverageGrid
         /// <summary>A total <c>Some</c> beside a <c>None</c>.</summary>
         Option,
 
+        /// <summary>Three arms close two recursive <c>Option</c> layers.</summary>
+        NestedOption,
+
         /// <summary>Every variant of a nested union, qualified: <c>Inner.X</c>.</summary>
         NestedUnionQualified,
 
@@ -343,6 +346,9 @@ internal static class MatchCoverageGrid
 
         /// <summary>A relational pair that partitions a numeric field: <c>&gt; 0</c> and <c>&lt;= 0</c>.</summary>
         Relational,
+
+        /// <summary>A relational pair partitions the dense Decimal host range.</summary>
+        DecimalRelational,
 
         /// <summary>The CROSS of two closed fields: four arms over two Booleans.</summary>
         Cross,
@@ -400,6 +406,8 @@ internal static class MatchCoverageGrid
     {
         ClosureForm.Boolean or ClosureForm.Cross => "Boolean",
         ClosureForm.Option => "Option<Integer>",
+        ClosureForm.NestedOption => "Option<Option<Integer>>",
+        ClosureForm.DecimalRelational => "Decimal",
         ClosureForm.Relational => "Integer",
         _ => "Inner",
     };
@@ -423,9 +431,11 @@ internal static class MatchCoverageGrid
         {
             ClosureForm.Boolean => [("true", "n"), ("false", "n")],
             ClosureForm.Option => [("Some(v)", "n"), ("None", "n")],
+            ClosureForm.NestedOption => [("Some(Some(v))", "n"), ("Some(None)", "n"), ("None", "n")],
             ClosureForm.NestedUnionQualified => [("Inner.X", "n"), ("Inner.Y", "n")],
             ClosureForm.NestedUnionBare => [("X", "n"), ("Y", "n")],
             ClosureForm.Relational => [("> 0", "n"), ("<= 0", "n")],
+            ClosureForm.DecimalRelational => [("> 0.0", "n"), ("<= 0.0", "n")],
             _ => [("true", "true"), ("true", "false"), ("false", "true"), ("false", "false")],
         };
 
@@ -480,7 +490,9 @@ internal static class MatchCoverageGrid
         {
             ClosureForm.Boolean => [("true", "0"), ("false", "0")],
             ClosureForm.Option => [("some", "0"), ("none", "0")],
+            ClosureForm.NestedOption => [("some-some", "0"), ("some-none", "0"), ("none", "0")],
             ClosureForm.Relational => [("1", "0"), ("0", "0")],
+            ClosureForm.DecimalRelational => [("1.0", "0"), ("0.0", "0")],
             ClosureForm.Cross =>
                 [("true", "true"), ("true", "false"), ("false", "true"), ("false", "false")],
             _ => [("X", "0"), ("Y", "0")],

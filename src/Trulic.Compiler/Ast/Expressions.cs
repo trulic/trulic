@@ -226,6 +226,10 @@ public record MatchExpr(
     /// </summary>
     public bool SubjectIsScalar { get; init; }
 
+    /// <summary>The declared subject domain derived by the rewrite pass for
+    /// match-coverage consumers. Null means the pass could not determine it.</summary>
+    internal object? CoverageDomain { get; init; }
+
     /// <summary>
     /// The handling form (language reference §4.2), when the subject is a
     /// rejecting call: its arms name the kinds of <see cref="RejectionHandling.Errors"/>
