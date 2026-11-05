@@ -11,8 +11,12 @@
 
 ### `ReceiverContract`
 
+`StringListReceiver` is a `List` whose element is a `String`, or an alias
+over one.
+
 - **`Exact`(TypeName: String)**
 - **`ListReceiver`**
+- **`StringListReceiver`**
 - **`NestedListReceiver`**
 - **`MapReceiver`**
 
@@ -97,6 +101,11 @@ for a `Map`.
 - **`Found`(Value: ResultContract)**
 - **`Unknown`**
 
+### `HostSpellingLookup`
+
+- **`Found`(Member: String)**
+- **`Unknown`**
+
 ## Shapes
 
 ### `IntrinsicSignature`
@@ -124,9 +133,9 @@ for a `Map`.
 
 ### `pure Lookup(name: String): SignatureLookup`
 
-**Evidence:** 10 outcomes · 10 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 10
+**Evidence:** 13 outcomes · 13 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 13
 
-**Mutation:** 18 variants · 18 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 22 variants · 22 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -134,6 +143,9 @@ for a `Map`.
   - `"startsWith"` == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.Exact("String"), Arguments: [ArgumentContract.Exact("String")], Returns: ResultContract.Exact("Boolean"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("endsWith") })
   - `"endsWith"` == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.Exact("String"), Arguments: [ArgumentContract.Exact("String")], Returns: ResultContract.Exact("Boolean"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("startsWith") })
   - `"slice"` == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.Exact("String"), Arguments: [ArgumentContract.Exact("Integer"), ArgumentContract.Exact("Integer")], Returns: ResultContract.Exact("String"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver })
+  - `"Trim"` == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.Exact("String"), Arguments: [], Returns: ResultContract.Exact("String"), AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver })
+  - `"replace"` == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.Exact("String"), Arguments: [ArgumentContract.Exact("String"), ArgumentContract.Exact("String")], Returns: ResultContract.Exact("String"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver })
+  - `"join"` == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.StringListReceiver, Arguments: [ArgumentContract.Exact("String")], Returns: ResultContract.Exact("String"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReverseResult })
   - `"Last"` == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.ListReceiver, Arguments: [], Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithHead })
   - `"Head"` == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.ListReceiver, Arguments: [], Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("Last") })
   - `"FirstOrNone"` == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.ListReceiver, Arguments: [], Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("Last") })
@@ -198,7 +210,7 @@ The argument types an intrinsic takes, keyed by the receiver kind and the
 member: every member that takes an argument and no callback. A member a
 kind does not carry, or one whose argument is a callback, is Unknown.
 
-**Evidence:** 26 outcomes · 26 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 26
+**Evidence:** 29 outcomes · 29 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 29
 
 **Mutation:** 9 variants · 9 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
@@ -209,6 +221,8 @@ kind does not carry, or one whose argument is a callback, is Unknown.
   - `(kind: "String", member: "startsWith")` == ArgumentLookup.Found([ArgumentContract.Exact("String")])
   - `(kind: "String", member: "endsWith")` == ArgumentLookup.Found([ArgumentContract.Exact("String")])
   - `(kind: "String", member: "slice")` == ArgumentLookup.Found([ArgumentContract.Exact("Integer"), ArgumentContract.Exact("Integer")])
+  - `(kind: "String", member: "replace")` == ArgumentLookup.Found([ArgumentContract.Exact("String"), ArgumentContract.Exact("String")])
+  - `(kind: "String", member: "equalsIgnoringCase")` == ArgumentLookup.Found([ArgumentContract.Exact("String")])
   - `(kind: "String", member: "split")` == ArgumentLookup.Found([ArgumentContract.Exact("String")])
   - `(kind: "String", member: "take")` == ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
   - `(kind: "String", member: "drop")` == ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
@@ -220,6 +234,7 @@ kind does not carry, or one whose argument is a callback, is Unknown.
   - `(kind: "List", member: "set")` == ArgumentLookup.Found([ArgumentContract.Exact("Integer"), ArgumentContract.Element])
   - `(kind: "List", member: "take")` == ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
   - `(kind: "List", member: "drop")` == ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
+  - `(kind: "List", member: "join")` == ArgumentLookup.Found([ArgumentContract.Exact("String")])
   - `(kind: "Map", member: "containsKey")` == ArgumentLookup.Found([ArgumentContract.MapKey])
   - `(kind: "Map", member: "get")` == ArgumentLookup.Found([ArgumentContract.MapKey])
   - `(kind: "Map", member: "set")` == ArgumentLookup.Found([ArgumentContract.MapKey, ArgumentContract.MapValue])
@@ -240,7 +255,7 @@ The result of an intrinsic that takes an argument and no callback, keyed
 by the receiver kind and the member, where no named signature and no
 collection operation states one. A member a kind does not carry is Unknown.
 
-**Evidence:** 12 outcomes · 12 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 12
+**Evidence:** 13 outcomes · 13 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 13
 
 **Mutation:** 3 variants · 3 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
@@ -248,6 +263,7 @@ collection operation states one. A member a kind does not carry is Unknown.
 
 - **every result the keyed rows state** _[verified]_
   - `(kind: "String", member: "contains")` == ResultLookup.Found(ResultContract.Exact("Boolean"))
+  - `(kind: "String", member: "equalsIgnoringCase")` == ResultLookup.Found(ResultContract.Exact("Boolean"))
   - `(kind: "String", member: "toLower")` == ResultLookup.Found(ResultContract.Exact("String"))
   - `(kind: "String", member: "toUpper")` == ResultLookup.Found(ResultContract.Exact("String"))
   - `(kind: "List", member: "contains")` == ResultLookup.Found(ResultContract.Exact("Boolean"))
@@ -261,15 +277,50 @@ collection operation states one. A member a kind does not carry is Unknown.
   - `(kind: "Map", member: "contains")` == ResultLookup.Unknown
   - `(kind: "String", member: "get")` == ResultLookup.Unknown
 
+### `pure HostSpelling(name: String, comparison: String): HostSpellingLookup`
+
+The Trulic member that does the job of a .NET or LINQ member call, so an
+unknown member call names it: edit distance never bridges `Select` to
+`map`. `comparison` is the `StringComparison` value the call passes, or
+empty when it passes none.
+
+**Evidence:** 18 outcomes · 18 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 18
+
+**Mutation:** 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
+**Verified behaviors:**
+
+- **every host spelling** _[verified]_
+  - `(name: "Select", comparison: "")` == HostSpellingLookup.Found("map")
+  - `(name: "Where", comparison: "")` == HostSpellingLookup.Found("filter")
+  - `(name: "Aggregate", comparison: "")` == HostSpellingLookup.Found("fold")
+  - `(name: "First", comparison: "")` == HostSpellingLookup.Found("Head")
+  - `(name: "FirstOrDefault", comparison: "")` == HostSpellingLookup.Found("FirstOrNone")
+  - `(name: "OrderBy", comparison: "")` == HostSpellingLookup.Found("sort")
+  - `(name: "Count", comparison: "")` == HostSpellingLookup.Found("Length")
+  - `(name: "Append", comparison: "")` == HostSpellingLookup.Found("add")
+  - `(name: "Sum", comparison: "")` == HostSpellingLookup.Found("sum")
+  - `(name: "Min", comparison: "")` == HostSpellingLookup.Found("min")
+  - `(name: "MinBy", comparison: "")` == HostSpellingLookup.Found("min")
+  - `(name: "Max", comparison: "")` == HostSpellingLookup.Found("max")
+  - `(name: "MaxBy", comparison: "")` == HostSpellingLookup.Found("max")
+  - `(name: "Replace", comparison: "Ordinal")` == HostSpellingLookup.Found("replace")
+  - `(name: "Join", comparison: "")` == HostSpellingLookup.Found("join")
+  - `(name: "EqualsIgnoreCase", comparison: "")` == HostSpellingLookup.Found("equalsIgnoringCase")
+  - `(name: "Equals", comparison: "OrdinalIgnoreCase")` == HostSpellingLookup.Found("equalsIgnoringCase")
+  - `(name: "Equals", comparison: "Ordinal")` == HostSpellingLookup.Unknown
+  - `(name: "Equals", comparison: "")` == HostSpellingLookup.Unknown
+  - `(name: "Distinct", comparison: "")` == HostSpellingLookup.Unknown
+
 ## Module evidence
 
-**Evidence:** 73 outcomes · 73 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 74
+**Evidence:** 98 outcomes · 98 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 99
 
-**Mutation:** 95 variants · 95 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 100 variants · 100 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 ## Trust
 
-**Totals:** 73 outcomes · 73 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 74; mutation: 95 variants · 95 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Totals:** 98 outcomes · 98 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 99; mutation: 100 variants · 100 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 

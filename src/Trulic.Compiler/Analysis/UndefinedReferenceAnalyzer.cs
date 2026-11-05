@@ -53,27 +53,16 @@ namespace Trulic.Compiler.Analysis;
 public static class UndefinedReferenceAnalyzer
 {
     /// <summary>
-    /// Common .NET/LINQ member names mapped to the Trulic intrinsic that does
-    /// the same job — an edit-distance search can never bridge
-    /// <c>Select</c> → <c>map</c>, so the newcomer's most likely habits get an
-    /// explicit answer.
+    /// The <c>StringComparison</c> value a host call passes, such as
+    /// <c>OrdinalIgnoreCase</c> in <c>a.Equals(b, StringComparison.OrdinalIgnoreCase)</c>,
+    /// or empty. <see cref="IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling"/> reads it.
     /// </summary>
-    private static readonly Dictionary<string, string> LinqSynonyms = new(StringComparer.Ordinal)
-    {
-        ["Select"] = "map",
-        ["Where"] = "filter",
-        ["Aggregate"] = "fold",
-        ["First"] = "Head",
-        ["FirstOrDefault"] = "FirstOrNone",
-        ["OrderBy"] = "sort",
-        ["Count"] = "Length",
-        ["Append"] = "add",
-        ["Sum"] = "sum",
-        ["Min"] = "min",
-        ["MinBy"] = "min",
-        ["Max"] = "max",
-        ["MaxBy"] = "max",
-    };
+    private static string ComparisonOf(IReadOnlyList<AstNode> arguments) =>
+        arguments.OfType<QualifiedIdentifierExpr>()
+            .Where(argument => argument.Parts.Count == 2
+                               && string.Equals(argument.Parts[0], "StringComparison", StringComparison.Ordinal))
+            .Select(argument => argument.Parts[1])
+            .FirstOrDefault() ?? "";
 
     /// <summary>Single-module entry point (tests and single-file tooling).
     /// With no import closure in hand, a visible alias's chain can only be
@@ -295,7 +284,7 @@ public static class UndefinedReferenceAnalyzer
                     continue;
                 CheckMemberCall(
                     member, target.Location, MemberSpellings.NameLocation(target, target.Parts.Count - 1), context,
-                    arguments: ((CallExpr)site.Node).Arguments.Count > 0);
+                    ((CallExpr)site.Node).Arguments);
                 continue;
             }
 
@@ -1148,7 +1137,7 @@ public static class UndefinedReferenceAnalyzer
                 return;
 
             case MemberAccessExpr member:
-                CheckMemberCall(member, context, arguments: call.Arguments.Count > 0);
+                CheckMemberCall(member, context, call.Arguments);
                 Walk(member.Object, scope, context);
                 break;
 
@@ -1410,14 +1399,17 @@ public static class UndefinedReferenceAnalyzer
         return true;
     }
 
-    private static void CheckMemberCall(MemberAccessExpr member, Context context, bool arguments) =>
+    private static void CheckMemberCall(MemberAccessExpr member, Context context, IReadOnlyList<AstNode> arguments) =>
         CheckMemberCall(member.MemberName, member.Location, MemberSpellings.NameLocation(member), context, arguments);
 
-    /// <param name="arguments">Whether the call passes an argument, which a
-    /// value member's fix cannot drop.</param>
+    /// <param name="callArguments">The arguments the call passes. A value
+    /// member's fix cannot drop one, and a <c>StringComparison</c> value among
+    /// them selects the host spelling's Trulic member.</param>
     private static void CheckMemberCall(
-        string memberName, SourceLocation location, SourceLocation nameAt, Context context, bool arguments)
+        string memberName, SourceLocation location, SourceLocation nameAt, Context context,
+        IReadOnlyList<AstNode> callArguments)
     {
+        var arguments = callArguments.Count > 0;
         // Intrinsic member calls and UFCS calls to known functions (which may
         // stay member-shaped when the receiver type can't be inferred) are the
         // two legitimate member-call forms.
@@ -1440,9 +1432,10 @@ public static class UndefinedReferenceAnalyzer
         }
 
         string? suggestion;
-        if (LinqSynonyms.TryGetValue(memberName, out var synonym))
+        if (IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling(memberName, ComparisonOf(callArguments))
+            is IntrinsicCallPolicy.HostSpellingLookup.Variants.Found synonym)
         {
-            suggestion = synonym;
+            suggestion = synonym.Member;
         }
         else
         {

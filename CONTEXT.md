@@ -41,7 +41,11 @@ _Avoid_: culture, culture-aware, locale-sensitive (unqualified — say ambient l
 
 **Case mapping**:
 The `toLower` / `toUpper` operation on a `String`, which takes an **explicit locale**. Its purpose is to normalize a grouping key, not to format text for display. It is deliberately *not* a case fold: it does not merge `ß` with `ss`, and it does not decompose `ﬀ`. Trulic offers no case fold, because the host platform exposes no case-folding API and a folding table would be a second, weaker source of Unicode data beside the one NFC already uses.
-_Avoid_: case folding, case-insensitive comparison, lowercasing.
+_Avoid_: case folding, case-insensitive comparison (that is **case-insensitive equality**), lowercasing.
+
+**Case-insensitive equality**:
+The `a.equalsIgnoringCase(b)` operation on two `String` values. It is defined as `a.toUpper(Locale.Invariant) == b.toUpper(Locale.Invariant)`, so it is a **case mapping** compared by code point, not a case fold: `ß` does not equal `SS`, and the Kelvin sign does not equal `k`. It takes no locale. The comparison operators never fold; this named member is the one case-insensitive comparison. See [§3.1.2](docs/language-reference.md#312-string-semantics) and ADR-0026.
+_Avoid_: ignore-case equals, case fold.
 
 ### Types
 

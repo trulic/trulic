@@ -145,6 +145,7 @@ public class CompletionHandlerTests
 
     [Theory]
     [InlineData("String", "startsWith()", "endsWith()", "slice()")]
+    [InlineData("List<String>", "join()", "Last", "Distinct")]
     [InlineData("List<Integer>", "Last", "Distinct", null)]
     [InlineData("List<List<Integer>>", "Last", "Flatten", "Distinct")]
     [InlineData("Map<String, Integer>", "remove()", null, null)]
@@ -175,9 +176,17 @@ public class CompletionHandlerTests
         {
             "String" =>
             [
+                new CompletionItem("Trim", CompKind.Field, "String"),
                 new CompletionItem("endsWith()", CompKind.Function, "String"),
+                new CompletionItem("replace()", CompKind.Function, "String"),
                 new CompletionItem("slice()", CompKind.Function, "String"),
                 new CompletionItem("startsWith()", CompKind.Function, "String"),
+            ],
+            "List<String>" =>
+            [
+                new CompletionItem("Distinct", CompKind.Field, "List<T>"),
+                new CompletionItem("Last", CompKind.Field, "List<T>"),
+                new CompletionItem("join()", CompKind.Function, "List<String>"),
             ],
             "List<Integer>" =>
             [
@@ -196,7 +205,7 @@ public class CompletionHandlerTests
         };
         var intrinsicLabels = new HashSet<string>(StringComparer.Ordinal)
         {
-            "startsWith()", "endsWith()", "slice()", "Last", "Distinct", "Flatten", "remove()",
+            "startsWith()", "endsWith()", "slice()", "Last", "Distinct", "Flatten", "remove()", "Trim", "replace()", "join()",
         };
         Assert.Equal(
             expected,
@@ -258,7 +267,9 @@ public class CompletionHandlerTests
 
         Assert.Equal(
             [
+                new CompletionItem("Trim", CompKind.Field, "String"),
                 new CompletionItem("endsWith()", CompKind.Function, "String"),
+                new CompletionItem("replace()", CompKind.Function, "String"),
                 new CompletionItem("slice()", CompKind.Function, "String"),
                 new CompletionItem("startsWith()", CompKind.Function, "String"),
             ],
@@ -319,7 +330,9 @@ public class CompletionHandlerTests
 
         Assert.Equal(
             [
+                new CompletionItem("Trim", CompKind.Field, "String"),
                 new CompletionItem("endsWith()", CompKind.Function, "String"),
+                new CompletionItem("replace()", CompKind.Function, "String"),
                 new CompletionItem("slice()", CompKind.Function, "String"),
                 new CompletionItem("startsWith()", CompKind.Function, "String"),
             ],
@@ -348,7 +361,9 @@ public class CompletionHandlerTests
 
         Assert.Equal(
             [
+                new CompletionItem("Trim", CompKind.Field, "String"),
                 new CompletionItem("endsWith()", CompKind.Function, "String"),
+                new CompletionItem("replace()", CompKind.Function, "String"),
                 new CompletionItem("slice()", CompKind.Function, "String"),
                 new CompletionItem("startsWith()", CompKind.Function, "String"),
             ],

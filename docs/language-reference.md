@@ -1694,8 +1694,8 @@ language declares all three types and states what they print.
 built-in union's name. The rendering stops there. A change would move `.Text`
 in every existing program, and that is its own decision.
 
-**Case mapping is explicit about its locale: `.toLower` / `.toUpper`.** Comparison
-stays by code point and never folds, but a domain that must treat
+**Case mapping is explicit about its locale: `.toLower` / `.toUpper`.** The comparison
+operators stay by code point and never fold, but a domain that must treat
 `"Aftonbladet.se"` and `"AFTONBLADET.SE"` as one grouping key needs to say so,
 and the fold is inside the rule because it *is* the key. Both members take a
 `Locale` — a built-in union with `Invariant`, `Turkic` and `Lithuanian`, the
@@ -1726,6 +1726,43 @@ separator and neither trims nor collapses: adjacent separators produce empty
 parts (`"a,,b".split(",")` is `["a", "", "b"]`), an empty separator returns the
 whole string as the single part, and splitting the empty string yields one
 empty part.
+
+**`Trim`, `replace` and `join`.** `s.Trim` removes the white space at the start
+and at the end of `s`, and keeps every other code point. `Trim` takes no
+argument, so it is a value, as `Length` is (§3.12). White space is the 25 code
+points of the Unicode `White_Space` property: U+0009–U+000D, U+0020, U+0085,
+U+00A0, U+1680, U+2000–U+200A, U+2028, U+2029, U+202F, U+205F and U+3000. The
+language states the set, so a host's Unicode version cannot move it. The zero
+width space (U+200B), the byte order mark (U+FEFF) and the Mongolian vowel
+separator (U+180E) are not white space, and `Trim` keeps them.
+
+`s.replace(old, new)` replaces each ordinal occurrence of `old` from left to
+right and does not search the text it inserts, so occurrences do not overlap:
+`"aaa".replace("aa", "b")` is `"ba"`. It is total. An empty `old` returns `s`
+unchanged, where the host's own replace throws. A match never starts or ends
+inside a surrogate pair.
+
+`xs.join(sep)` on a `List<String>` puts `sep` between each two parts, in list
+order. An empty part keeps its place: `["", "b"].join("|")` is `"|b"`, and an
+empty list joins to `""`. The element must be a `String` or an alias over
+one. Another element type is `TRULIC2120`, and the message names the remedy:
+render each element first, as in `xs.map(e => e.Text).join("|")`.
+
+**Case-insensitive equality: `.equalsIgnoringCase`.** `a.equalsIgnoringCase(b)`
+is `true` exactly when `a.toUpper(Locale.Invariant) == b.toUpper(Locale.Invariant)`.
+That is its definition, and the runtime computes it through the same mapping.
+It takes no `Locale`, because it always uses the invariant mapping. The comparison operators
+still never fold: this is a named member, defined by a case mapping.
+
+Because it is a mapping and not a fold, `"straße".equalsIgnoringCase("STRASSE")`
+is `false`. Because the mapping is upward, equality of the lowercase mappings
+can disagree with it. The Kelvin sign `K` (U+212A) maps down to `k`, but it is already
+uppercase and is not `K` (U+004B), so `"K".equalsIgnoringCase("k")` is `false`, while
+`"K".toLower(Locale.Invariant) == "k".toLower(Locale.Invariant)` is `true`
+([ADR-0026](adr/0026-case-mapping-intrinsic-with-explicit-locale.md)).
+
+The proof tier refuses all four members by name (§6.9.2), as it refuses
+`startsWith` and `slice`: `String` encodes as an uninterpreted sort.
 
 ### 3.1.3 Decimal Equality
 
@@ -4260,9 +4297,11 @@ imported `L.Head(xs)` call the function, and `xs.Head()` beside a function
 `Head` is `TRULIC2175` naming the call `Head(xs)` that reaches it.
 
 The compiler reports `TRULIC2120` when `startsWith`, `endsWith`, `slice`,
-`Last`, `Distinct`, `Flatten`, or `remove` has a wrong arity, call form, or
-element-equality contract, or a wrong receiver SHAPE on a kind that carries the
-member. The diagnostic names the operation and the offending type. A member
+`Trim`, `replace`, `join`, `Last`, `Distinct`, `Flatten`, or `remove` has a
+wrong arity, call form, or element-equality contract, or a wrong receiver SHAPE
+on a kind that carries the member. The diagnostic names the operation and the
+offending type: `join` over a `List<Integer>` requires a `List<String>`, and
+the message names `map(e => e.Text)` as the remedy. A member
 that states its argument types per receiver kind (below) takes its argument
 count from the same statement. A call with another count is `TRULIC2120`, and
 the message names the member, the receiver kind and both counts: `xs.get(0, 1)`
@@ -4434,6 +4473,7 @@ judged over that `Option`.
 | `Length` | Bytes / List / Map / String | Code-point count (String, §3.1.2) / element count (List) / entry count (Map) / byte count (Bytes) → `Integer`; written `x.Length` |
 | `Reverse` | Bytes / List / String | Elements, or bytes, in the opposite order → the receiver's own type (a `String` counted in code points); composes with `sort` for descending rank, which a negated key cannot give a `String` or `Date` |
 | `Text` | Any value | Invariant rendering → `String`, a function of the value alone (§3.1.2); written `x.Text` |
+| `Trim` | String | Remove the Unicode `White_Space` code points at both ends → `String`; the language states the 25-code-point set, not the host (§3.1.2); written `x.Trim` |
 | `Values` | Map | The values, ordered by their keys → `List<V>` |
 | `add` | Duration / Instant / List / LocalDateTime / Time | Append an element to a list, returning a new list — a map inserts with `set`; on a time value or a `Duration`, the same value shifted by a `Duration`, lowered to the host's own `Add`, so what happens at the edge of the host type is the host's and no Trulic rule owns it — a `Time` wraps and the other three throw (§3.1) |
 | `all` | List / Map / String | Every element matches a predicate → `Boolean` |
@@ -4448,6 +4488,7 @@ judged over that `Option`.
 | `daysUntil` | Date | The count of calendar days from the receiver to the argument → `Integer`; total and exact, negative when the argument is earlier, and the proof tier discharges it (ADR-0029) |
 | `drop` | Bytes / List / Map / String | Every element, or byte, after the first `n` → the receiver's own type for a `List`, a `Bytes` and a `String` (counted in code points), a `List` of entries for a `Map`; total — a count past the length keeps none, a non-positive one keeps all |
 | `endsWith` | String | Ordinal suffix test → `Boolean`; an empty suffix matches (§3.1.2) |
+| `equalsIgnoringCase` | String | Equality of the two `toUpper(Locale.Invariant)` mappings → `Boolean`; a case mapping, not a case fold (§3.1.2) |
 | `every` | List / Map / String | Alias of `all` |
 | `exists` | List / Map / String | Alias of `any` |
 | `filter` | List / Map | Keep elements matching a predicate → `List<T>`, or a `List` of entries over a `Map` |
@@ -4455,6 +4496,7 @@ judged over that `Option`.
 | `forall` | List / Map / String | Alias of `all` |
 | `get` | Bytes / List / Map | Look up an index / key / byte position → `Option<T>` / `Option<V>` / `Option<Integer>` (0..255) |
 | `in` | Instant | The civil label an instant carries in an explicit `Zone` → `LocalDateTime`; total, and the components then hang off `Date` and `Time` (ADR-0029) |
+| `join` | List | Concatenate the parts of a `List<String>` with a separator between each two → `String`; an empty part keeps its place, and an empty list joins to `""` (§3.1.2) |
 | `map` | List / Map | Transform each element → `List<R>` of the results |
 | `max` | List / Map | The first element with the highest key → `Option<T>` over a `List`, an `Option` of an entry over a `Map`; `None` when empty, and the key orders as a `sort` key does (§3.12) |
 | `min` | List / Map | The first element with the lowest key → `Option<T>` over a `List`, an `Option` of an entry over a `Map`; `None` when empty, and the key orders as a `sort` key does (§3.12) |
@@ -4462,6 +4504,7 @@ judged over that `Option`.
 | `plusClamping` | Date / LocalDateTime | The same shift with a missing day taken back to the last day the shifted month has → the receiver's own type; total, so 31 January plus one month is 28 or 29 February (ADR-0029) |
 | `reduce` | List / Map / String | Left fold without a seed → an element (an entry over a `Map`) |
 | `remove` | Map | Remove a key from a new map; an absent key returns an equal map and remaining keys keep ascending order |
+| `replace` | String | Replace every ordinal occurrence of `old` with `new`, left to right and without overlap → `String`; an empty `old` returns the receiver unchanged (§3.1.2) |
 | `set` | List / Map | Replace at an index / key, returning a new collection — a List index must exist (out-of-range throws, §3.11); an absent Map key inserts |
 | `slice` | String | At most `count` code points from `start` → `String`; both bounds clamp (§3.1.2) |
 | `some` | List / Map / String | Alias of `any` |
@@ -8074,7 +8117,7 @@ Verify inputs are authored, synthetic data, so values are shown in clear. A bind
 
 ## 6.12 Mutation Analysis
 
-Verification has two instruments beside the contract obligations: the [outcome obligation](#outcome-owners-and-entry-domains) and **mutation analysis**. Mutation analysis measures semantic *sensitivity* — whether the verify surface would notice if the logic changed. The mutation step of `trulic compile` derives **variants** of every executable declaration (one deliberate edit each: relational/arithmetic/boolean operator swaps, negation removal, rounding-mode flips, rounding precision steps (`to N` to `to N-1` and `to N+1`, `by inc` to a tenth and ten times), rejection-kind substitution, variant steps in a decision-table cell, a match arm result or any other value position, guard deletion (an `if` without `else`, or a match arm's `when` guard), transposition of two adjacent same-typed arguments at a call (a receiver call counts its receiver as the first) or parameters in a body, a typed intrinsic replacement through compatible member substitution, receiver replacement, or flattened-result reversal, or collated-sort capability elision from `sort(key, Collation)` to `sort(key)`). A variant step takes the next declared variant whose payload has the same shape, and a transposition the declaration reads symmetrically (`a + b`) is not derived. The step judges each variant against its **oracle**: the verify rows entitled to judge it. An edit the type system rejects, such as `to 0` stepped to `to 1` in an `Integer` slot, leaves the denominator as distinguished by analysis. See [ADR-0019](adr/0019-mutation-analysis-native-model.md).
+Verification has two instruments beside the contract obligations: the [outcome obligation](#outcome-owners-and-entry-domains) and **mutation analysis**. Mutation analysis measures semantic *sensitivity* — whether the verify surface would notice if the logic changed. The mutation step of `trulic compile` derives **variants** of every executable declaration (one deliberate edit each: relational/arithmetic/boolean operator swaps, negation removal, rounding-mode flips, rounding precision steps (`to N` to `to N-1` and `to N+1`, `by inc` to a tenth and ten times), rejection-kind substitution, variant steps in a decision-table cell, a match arm result or any other value position, guard deletion (an `if` without `else`, or a match arm's `when` guard), transposition of two adjacent same-typed arguments at a call (a receiver call counts its receiver as the first) or parameters in a body, a typed intrinsic replacement through compatible member substitution, receiver replacement, or result reversal (a flattened list or a joined string), or collated-sort capability elision from `sort(key, Collation)` to `sort(key)`). A variant step takes the next declared variant whose payload has the same shape, and a transposition the declaration reads symmetrically (`a + b`) is not derived. The step judges each variant against its **oracle**: the verify rows entitled to judge it. An edit the type system rejects, such as `to 0` stepped to `to 1` in an `Integer` slot, leaves the denominator as distinguished by analysis. See [ADR-0019](adr/0019-mutation-analysis-native-model.md).
 
 The claim is deliberately modest: a machine-checked, **empirical lower bound on specification strength**. Mutation analysis detects *under-constraint* — rows that fail to pin behavior — never *wrong-constraint*: a row transcribed from flawed output distinguishes variants perfectly. Only `fulfills` traceability and human review catch that.
 

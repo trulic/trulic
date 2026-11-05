@@ -144,7 +144,8 @@ public class IntrinsicVocabularyConvergenceTests
     {
         var (receiver, sample) = name is "Keys" or "Values"
             ? ("Map<String, Integer>", "Map { \"a\": 1 }")
-            : name == "Flatten" ? ("List<List<Integer>>", "[[1]]") : ("List<Integer>", "[1]");
+            : name == "Flatten" ? ("List<List<Integer>>", "[[1]]")
+            : name == "Trim" ? ("String", "\"a\"") : ("List<Integer>", "[1]");
         var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse(
             $"module Probe\n\npure {name}(xs: {receiver}): Integer\n  verify \"one\" {{ ({sample}) == 1 }}\n{{\n  return 1;\n}}\n\n"
             + $"pure G(xs: {receiver}): Integer\n  verify \"one\" {{ ({sample}) == 1 }}\n{{\n  let called = xs.{name}();\n  return {name}(xs);\n}}\n")])

@@ -4119,6 +4119,10 @@ public static partial class ExpressionEmitter
         Slice,
         StartsWith,
         EndsWith,
+        Trim,
+        Replace,
+        Join,
+        EqualsIgnoringCase,
         Flatten,
     }
 
@@ -4176,6 +4180,10 @@ public static partial class ExpressionEmitter
         new(".slice", null, MemberLoweringRoute.Slice, MemberContractOwner.IntrinsicSignature),
         new(".startsWith", null, MemberLoweringRoute.StartsWith, MemberContractOwner.IntrinsicSignature),
         new(".endsWith", null, MemberLoweringRoute.EndsWith, MemberContractOwner.IntrinsicSignature),
+        new(".Trim", null, MemberLoweringRoute.Trim, MemberContractOwner.IntrinsicSignature),
+        new(".replace", null, MemberLoweringRoute.Replace, MemberContractOwner.IntrinsicSignature),
+        new(".join", null, MemberLoweringRoute.Join, MemberContractOwner.IntrinsicSignature),
+        new(".equalsIgnoringCase", null, MemberLoweringRoute.EqualsIgnoringCase, MemberContractOwner.Other),
         new(".Flatten", null, MemberLoweringRoute.Flatten, MemberContractOwner.IntrinsicSignature),
     ];
 
@@ -4583,6 +4591,14 @@ public static partial class ExpressionEmitter
                     return $"{EmittedTypeNames.TrulicString}.StartsWith((string)({obj}), {args})";
                 case MemberLoweringRoute.EndsWith:
                     return $"{EmittedTypeNames.TrulicString}.EndsWith((string)({obj}), {args})";
+                case MemberLoweringRoute.Trim:
+                    return $"{EmittedTypeNames.TrulicString}.Trim((string)({obj}))";
+                case MemberLoweringRoute.Replace:
+                    return $"{EmittedTypeNames.TrulicString}.Replace((string)({obj}), {args})";
+                case MemberLoweringRoute.Join:
+                    return $"{EmittedTypeNames.TrulicString}.Join({obj}, {args})";
+                case MemberLoweringRoute.EqualsIgnoringCase:
+                    return $"{EmittedTypeNames.TrulicString}.EqualsIgnoringCase((string)({obj}), {args})";
                 case MemberLoweringRoute.Flatten:
                     return types.ResultElement is { } flat
                         ? $"{EmittedTypeNames.TrulicList}.Flatten<{flat}>({obj})"
@@ -4647,6 +4663,9 @@ public static partial class ExpressionEmitter
             "startsWith" => $"{EmittedTypeNames.TrulicString}.StartsWith({value}, {args[0]})",
             "endsWith" => $"{EmittedTypeNames.TrulicString}.EndsWith({value}, {args[0]})",
             "slice" => $"{EmittedTypeNames.TrulicString}.Slice({value}, {args[0]}, {args[1]})",
+            "Trim" => $"{EmittedTypeNames.TrulicString}.Trim({value})",
+            "replace" => $"{EmittedTypeNames.TrulicString}.Replace({value}, {args[0]}, {args[1]})",
+            "join" => $"{EmittedTypeNames.TrulicString}.Join({EmitTexts(value, operation.ElementAliasHops)}, {args[0]})",
             "Head" or "FirstOrNone" => EmitOptionWrapped(value, "First", types.HostResultElement),
             "Last" => EmitOptionWrapped(value, "Last", types.HostResultElement),
             "Distinct" => $"{value}.Distinct()",
@@ -4908,6 +4927,15 @@ public static partial class ExpressionEmitter
                 + $"? {EmittedTypeNames.Option}.Some(global::System.Linq.Enumerable.{method}({sequence})) : default)";
         return $"({receiver} is {EmittedFrameworkTypeNames.IEnumerable}<{element}> {sequence} && global::System.Linq.Enumerable.Any<{element}>({sequence}) "
             + $"? {EmittedTypeNames.Option}.Some<{element}>(global::System.Linq.Enumerable.{method}<{element}>({sequence})) : default)";
+    }
+
+    /// <summary>The parts a <c>join</c> concatenates: the list itself, or each
+    /// element unwrapped to its <c>String</c> when the element is an alias.</summary>
+    private static string EmitTexts(string receiver, int elementAliasHops)
+    {
+        if (elementAliasHops == 0) return receiver;
+        var item = NextSeqTemp();
+        return $"({receiver}).Select({item} => {UnwrapAlias(item, elementAliasHops)})";
     }
 
     private static string EmitFlatten(string receiver, int elementAliasHops, string? element)

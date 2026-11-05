@@ -46,6 +46,16 @@ public sealed class IntrinsicArgumentTypeTests
         ["Duration"] = ["Duration"],
     };
 
+    /// <summary>The declared receivers a row crosses. A member whose named
+    /// signature takes a <c>List&lt;String&gt;</c> crosses that one alone: another
+    /// element is the signature's TRULIC2120, not an argument mistake.</summary>
+    internal static IEnumerable<string> DeclaredFor(string kind, string member) =>
+        Declared[kind].Where(declared => ReceiverAdmits(member, declared));
+
+    internal static bool ReceiverAdmits(string member, string declared) =>
+        !IntrinsicCallSignatures.Named(member).Any(signature => signature.ReceiverKind == IntrinsicReceiverKind.StringList)
+        || declared == "List<String>";
+
     /// <summary>The policy's rows, read over every kind the receiver table
     /// knows and every intrinsic name.</summary>
     internal static IEnumerable<(string Kind, string Member, IReadOnlyList<IntrinsicArgument> Arguments)> Rows() =>
@@ -217,7 +227,7 @@ public sealed class IntrinsicArgumentTypeTests
     {
         var data = new TheoryData<string, string, string, int, int>();
         foreach (var (kind, member, arguments) in Rows())
-            foreach (var declared in Declared[kind])
+            foreach (var declared in DeclaredFor(kind, member))
                 for (var slot = 0; slot < arguments.Count; slot++)
                     for (var wrong = 0; wrong < NotFitting(SlotType(arguments[slot], declared)).Length; wrong++)
                         data.Add(kind, declared, member, slot, wrong);
@@ -250,7 +260,7 @@ public sealed class IntrinsicArgumentTypeTests
     {
         var data = new TheoryData<string, string, string, string>();
         foreach (var (kind, member, _) in Rows())
-            foreach (var declared in Declared[kind])
+            foreach (var declared in DeclaredFor(kind, member))
                 foreach (var writing in Writings)
                     data.Add(kind, declared, member, writing);
         return data;
@@ -286,7 +296,7 @@ public sealed class IntrinsicArgumentTypeTests
     public void AWrongArgumentCount_IsRefused(string kind, string member, int count)
     {
         var arguments = IntrinsicCallSignatures.ArgumentsOf(kind, member)!;
-        var declared = Declared[kind][0];
+        var declared = DeclaredFor(kind, member).First();
         var written = Enumerable.Range(0, count)
             .Select(i => Fitting(SlotType(arguments[Math.Min(i, arguments.Count - 1)], declared), "literal"));
         var call = $"{member}({string.Join(", ", written)})";
@@ -348,7 +358,7 @@ public sealed class IntrinsicArgumentTypeTests
             Assert.Equal(signature.Arguments, IntrinsicCallSignatures.ArgumentsOf(kind, member));
             checkedSignatures++;
         }
-        Assert.Equal(4, checkedSignatures);
+        Assert.Equal(6, checkedSignatures);
     }
 
     /// <summary>

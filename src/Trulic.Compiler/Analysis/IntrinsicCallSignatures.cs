@@ -8,6 +8,7 @@ internal enum IntrinsicReceiverKind
 {
     Exact,
     List,
+    StringList,
     NestedList,
     Map,
 }
@@ -177,6 +178,13 @@ internal static class IntrinsicCallSignatures
             IntrinsicReceiverKind.List when BuiltInArguments(baseReceiver, "List", 1) is { } list =>
                 new ResolvedBoundIntrinsicReceiver(
                     receiver, baseReceiver, resolved.AliasHops, list[0]),
+            IntrinsicReceiverKind.StringList
+                when BuiltInArguments(baseReceiver, "List", 1) is { } texts
+                     && analysis.ResolveBaseType(texts[0]) is
+                         { Base.Identity: BoundTypeIdentity.BuiltIn { Name: "String" } } text =>
+                new ResolvedBoundIntrinsicReceiver(
+                    receiver, baseReceiver, resolved.AliasHops, texts[0],
+                    ElementAliasHops: text.AliasHops),
             IntrinsicReceiverKind.NestedList
                 when BuiltInArguments(baseReceiver, "List", 1) is { } outer
                      && analysis.ResolveBaseType(outer[0]) is { Base: var innerBase } inner
@@ -385,6 +393,7 @@ internal static class IntrinsicCallSignatures
         {
             Policy.ReceiverContract.Variants.Exact exact => (IntrinsicReceiverKind.Exact, exact.TypeName),
             Policy.ReceiverContract.Variants.ListReceiver => (IntrinsicReceiverKind.List, "List<T>"),
+            Policy.ReceiverContract.Variants.StringListReceiver => (IntrinsicReceiverKind.StringList, "List<String>"),
             Policy.ReceiverContract.Variants.NestedListReceiver => (IntrinsicReceiverKind.NestedList, "List<List<T>>"),
             Policy.ReceiverContract.Variants.MapReceiver => (IntrinsicReceiverKind.Map, "Map<K, V>"),
             _ => throw new InvalidOperationException("Unknown intrinsic receiver contract."),

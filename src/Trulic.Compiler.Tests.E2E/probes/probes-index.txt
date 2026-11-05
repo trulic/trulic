@@ -272,6 +272,7 @@
 789-divisor-shadowed-by-an-arm-binder
 789-mismatched-scalar-equality
 791-nonscalar-relational-operand
+792-join-and-startswith-replace-split
 793-civil-subtraction-into-an-unnamed-type
 794-alias-constructor-never-emits
 794-alias-named-after-a-builtin-scalar

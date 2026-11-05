@@ -309,7 +309,10 @@ public static class IntrinsicCallAnalyzer
         if (receiver is not null && resolvedReceiver is null)
         {
             Add($"`{signature.Name}` requires a `{signature.ReceiverType}` receiver, and "
-                + $"`{ExpressionTypes.DescribeInput(member.Object)}` {MapEntry.TypeClause(receiver)}.");
+                + $"`{ExpressionTypes.DescribeInput(member.Object)}` {MapEntry.TypeClause(receiver)}."
+                + (signature.ReceiverKind == IntrinsicReceiverKind.StringList
+                    ? " Render each element as text first, such as with `map(e => e.Text)`."
+                    : ""));
             return;
         }
 
