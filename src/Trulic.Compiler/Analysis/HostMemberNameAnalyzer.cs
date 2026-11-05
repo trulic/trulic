@@ -11,7 +11,9 @@ namespace Trulic.Compiler.Analysis;
 /// where the generated code names it (CS0119), so a declaration named after
 /// a member of the type it emits as, or a field named after its own shape,
 /// entity or inline case, passed check and failed C#; so did a shape's or an
-/// entity's field named after a member of its record. Each kind's table
+/// entity's field named after a member of its record, and a case's payload
+/// field named after a member its case's record declares or inherits from
+/// <c>object</c> (<see cref="UnionEmitter.ReservedCaseFieldNames"/>). Each kind's table
 /// sits beside its emitter, and <c>HostMemberNameTests</c> compiles every name in it against
 /// that emitter's output, so a member the emitter adds is a test failure
 /// until its table holds it. A <c>transitions</c> block adds members of its
@@ -79,8 +81,18 @@ internal static class HostMemberNameAnalyzer
             };
             foreach (var @case in cases)
                 foreach (var field in @case.Fields)
+                {
                     if (string.Equals(field.Name, @case.Name, StringComparison.Ordinal))
                         yield return SelfNamedField(field, $"the case `{@case.Name}` of {kind} `{name}`");
+                    else if (UnionEmitter.ReservedCaseFieldNames.Contains(field.Name))
+                        yield return new Diagnostic(
+                            DiagnosticCodes.HostMemberName,
+                            $"the field `{field.Name}` of the case `{@case.Name}` of {kind} `{name}` has the name of a "
+                            + $"member `{field.Name}` the C# record the case emits as declares or inherits, and a type "
+                            + "cannot hold both. Rename the field.",
+                            DiagnosticSeverity.Error,
+                            field.Location);
+                }
         }
     }
 

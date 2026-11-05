@@ -19,6 +19,13 @@ public static class UnionEmitter
     {
         var parsers = parserRegistry is not null ? ParserEmitter.EmitMembers(decl, parserRegistry) : null;
         var variants = decl.Variants;
+        // The members besides the cases' factories that the union's record
+        // declares by name, which a case's record inherits.
+        var declared = new List<string> { "Variants" };
+        if (parsers is not null)
+            declared.AddRange(["Parse", "ParseDraft", "ParseAt"]);
+        if (!string.IsNullOrEmpty(nestedMembers))
+            declared.AddRange(TransitionEmitter.ReservedCommandNames);
         // The walk an entry point re-checks a host's value with (Q1 = B).
         if (ExpressionEmitter.EmittingModuleName is { } module)
         {
@@ -41,7 +48,7 @@ public static class UnionEmitter
             return EmitTypeUnion(decl, isDomainEvent, parsers, write, docCrefs, isTrait ?? (_ => false));
         }
         return EmitAbstractUnion(decl.Name, decl.TypeParams, variants, decl.Doc, isDomainEvent, parsers, docCrefs,
-            rechecked: ExpressionEmitter.DeclarationVerifies(decl), visibility: decl.Visibility, declaredVariants: true);
+            declared, rechecked: ExpressionEmitter.DeclarationVerifies(decl), visibility: decl.Visibility, declaredVariants: true);
     }
 
     /// <summary>
@@ -362,6 +369,22 @@ public static class UnionEmitter
         "Equals", "GetHashCode", "ToString", "PrintMembers", "EqualityContract", "Variants",
     };
 
+    /// <summary>
+    /// The names an inline case's payload field cannot take (TRULIC2169): a
+    /// member the case's own record declares (<c>Equals</c>,
+    /// <c>GetHashCode</c>, <c>ToString</c>, <c>PrintMembers</c>,
+    /// <c>EqualityContract</c>, <c>Deconstruct</c>) or a member of
+    /// <c>object</c> its positional parameter would bind to. A member the
+    /// union's record declares (a sibling case's factory, <c>Variants</c>, a
+    /// parser, <c>Command</c>) stays free: the field's property hides it.
+    /// <c>VariantFieldNameTests</c> compiles every candidate.
+    /// </summary>
+    internal static readonly IReadOnlyCollection<string> ReservedCaseFieldNames = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "Equals", "GetHashCode", "ToString", "PrintMembers", "EqualityContract", "Deconstruct",
+        "GetType", "MemberwiseClone", "ReferenceEquals",
+    };
+
     /// <summary>A case tag as the C# string literal the wrapper's <c>Case</c> returns.</summary>
     internal static string Quote(string value) =>
         "\"" + value.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
@@ -375,7 +398,7 @@ public static class UnionEmitter
         // never carried in DomainOutcome.Intents.
         return EmitAbstractUnion(
             decl.Name, [], decl.Variants, decl.Doc, isDomainEvent: false, extraMembers: null, docCrefs,
-            visibility: decl.Visibility, declaredVariants: true);
+            ["Variants"], visibility: decl.Visibility, declaredVariants: true);
     }
 
     private static string EmitAbstractUnion(
@@ -386,6 +409,7 @@ public static class UnionEmitter
         bool isDomainEvent,
         string? extraMembers,
         IReadOnlyDictionary<string, string>? docCrefs,
+        IReadOnlyCollection<string> declared,
         bool rechecked = false,
         Visibility visibility = Visibility.Public,
         bool declaredVariants = false)
@@ -437,7 +461,16 @@ public static class UnionEmitter
                     $"{CommonEmitter.ResolveType(f.Type)} {f.Name}"));
                 sb.AppendLine($"        public sealed record {variant.Name}({fields}) : {name}{typeParamStr}{marker}");
                 sb.AppendLine("        {");
-                CommonEmitter.EmitInstantNormalization(sb, variant.Fields, indent: "            ");
+                // A field named after a member the union's record declares (a
+                // sibling case's factory, `Variants`, a parser) would bind the
+                // positional parameter to that member (CS8866), so the field
+                // declares its property and hides the member.
+                bool Hides(string field) =>
+                    declared.Contains(field) || variants.Any(other => !ReferenceEquals(other, variant) && other.Name == field);
+                CommonEmitter.EmitInstantNormalization(sb, variant.Fields, indent: "            ", hides: Hides);
+                foreach (var field in variant.Fields.Where(f => Hides(f.Name)
+                             && CommonEmitter.NormalizeInstantExpr(f.Type, f.Name) is null))
+                    sb.AppendLine($"            public new {CommonEmitter.ResolveType(field.Type)} {field.Name} {{ get; init; }} = {field.Name};");
                 var variantFields = variant.Fields.Select(f => f.Name).ToList();
                 var members = variant.Fields.Select(f => (f.Name, CommonEmitter.ResolveType(f.Type))).ToList();
                 CommonEmitter.EmitValueEquality(

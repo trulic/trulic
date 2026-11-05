@@ -119,6 +119,46 @@ public class HostMemberNameAnalyzerTests
         Assert.Equal(line, error.Location.Line);
     }
 
+    public static TheoryData<string> ReservedCaseFieldNames() =>
+        new(UnionEmitter.ReservedCaseFieldNames.Order(StringComparer.Ordinal));
+
+    /// <summary>A payload field named after a member its case's record
+    /// declares or inherits from <c>object</c> is refused at the field, in
+    /// a union and in an error.</summary>
+    [Theory]
+    [MemberData(nameof(ReservedCaseFieldNames))]
+    public void ACaseFieldNamedAfterAMemberOfItsRecord_IsRefusedAtTheField(string field)
+    {
+        foreach (var kind in new[] { "union", "error" })
+        {
+            var error = Assert.Single(Errors($"{kind} Mark {{\n  Spot(Note: String, {field}: String)\n  Other\n}}\n"));
+
+            Assert.Equal(DiagnosticCodes.HostMemberName, error.Code);
+            Assert.Equal(
+                $"the field `{field}` of the case `Spot` of {kind} `Mark` has the name of a member `{field}` the C# "
+                + "record the case emits as declares or inherits, and a type cannot hold both. Rename the field.",
+                error.Message);
+            Assert.Equal((8, 22), (error.Location.Line, error.Location.Column));
+        }
+    }
+
+    /// <summary>A payload field named after another case, <c>Variants</c>,
+    /// a parser or the <c>Command</c> union is accepted: its property hides
+    /// the union's member (<c>VariantFieldNameTests</c> compiles each).</summary>
+    [Theory]
+    [InlineData("Other")]
+    [InlineData("Variants")]
+    [InlineData("Parse")]
+    [InlineData("ParseAt")]
+    [InlineData("Command")]
+    public void ACaseFieldNamedAfterAMemberOfItsUnion_IsAccepted(string field)
+    {
+        var errors = Errors(
+            $"union Mark {{\n  Spot(Note: String, {field}: String)\n  Other\n\n  transitions {{\n    Finish: Spot => Other\n  }}\n}}\n");
+
+        Assert.True(errors.Count == 0, string.Join("\n", errors.Select(e => $"{e.Code}: {e.Message}")));
+    }
+
     private const string Phase = "union Phase {\n  Open\n  Done\n}\n";
 
     /// <summary>A union whose own block generates commands (#744).</summary>

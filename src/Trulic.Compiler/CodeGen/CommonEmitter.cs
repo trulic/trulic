@@ -851,10 +851,11 @@ public static class CommonEmitter
     /// <c>with</c> expression and the object initializer as well as the
     /// constructor: an <c>init</c> auto-property would normalize only the
     /// constructor's value, and <c>with { At = … }</c> assigns the accessor
-    /// directly.
+    /// directly. A field <paramref name="hides"/> answers true for is
+    /// declared <c>new</c>, as it hides an inherited member of its name.
     /// </summary>
     public static void EmitInstantNormalization(
-        StringBuilder sb, IReadOnlyList<FieldDecl> fields, string indent = "    ")
+        StringBuilder sb, IReadOnlyList<FieldDecl> fields, string indent = "    ", Func<string, bool>? hides = null)
     {
         if (sb is null) throw new ArgumentNullException(nameof(sb));
         if (fields is null) throw new ArgumentNullException(nameof(fields));
@@ -869,7 +870,7 @@ public static class CommonEmitter
             var fromValue = NormalizeInstantExpr(field.Type, "value")!;
             sb.AppendLine($"{indent}private readonly {csType} {backing} = {fromParameter};");
             sb.AppendLine(
-                $"{indent}public {csType} {field.Name} {{ get => {backing}; "
+                $"{indent}public {(hides?.Invoke(field.Name) == true ? "new " : "")}{csType} {field.Name} {{ get => {backing}; "
                 + $"init => {backing} = {fromValue}; }}");
             sb.AppendLine();
         }

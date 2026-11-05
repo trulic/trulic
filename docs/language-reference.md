@@ -660,8 +660,15 @@ with no block, or a union a shape decorates, whose `Command` is the
 shape's. A field may not take the name of its own shape or
 entity (`shape Code { Code: String }`), nor the name of a member of the
 record it emits as (`Create`, `Parse`, `ToString` and the others), nor a
-payload field the name of its inline case (`Spot(Spot: String)`); each is
-`TRULIC2169` at the field. Each
+payload field the name of its inline case (`Spot(Spot: String)`) or of a
+member the case's record declares or inherits from `object` (`Equals`,
+`GetHashCode`, `ToString`, `PrintMembers`, `EqualityContract`,
+`Deconstruct`, `GetType`, `MemberwiseClone`, `ReferenceEquals`); each is
+`TRULIC2169` at the field. A payload field may take the name of another
+case of its union (`Carry(Payload: String)` beside `Payload(Value: Integer)`),
+of `Variants`, of a parser or of `Command`, and a transition parameter the
+name of another transition: the field's property hides the union's member
+of that name. Each
 table sits beside the emitter of its kind, and a test compiles every name in
 it against that emitter's output, so the table and the generated type cannot
 drift apart.
