@@ -876,8 +876,7 @@ internal static class UfcsRewriter
         var scope = NewScope();
         foreach (var binding in bindings)
         {
-            var type = binding.Type ?? enclosingFunction.Params
-                .FirstOrDefault(p => p.Name == binding.Name)?.Type;
+            var type = ForallBindingTypes.BeforeTyping(binding, enclosingFunction);
             if (type is not null) scope[binding.Name] = type;
         }
         return scope;

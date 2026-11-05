@@ -12,6 +12,12 @@ namespace Trulic.Verification.Smt;
 
 internal sealed partial class SmtEncoder
 {
+    private sealed record RecordCheckAssumption(
+        BoolExpr Term,
+        string TypeName,
+        int ObligationStart,
+        int ObligationEnd);
+
     /// <summary>
     /// One decision outcome of the function's body as the encoder entered it
     /// for one call: the call (<see cref="Row"/>), the path guards that reach
@@ -99,7 +105,7 @@ internal sealed partial class SmtEncoder
             var inputs = new List<(string Name, TypeRef Type)>();
             foreach (var binding in claim?.Bindings ?? [])
             {
-                var type = ResolveBindingType(binding)
+                var type = ForallBindingTypes.Resolved(binding, _analysis.Typed)
                     ?? throw new EncoderUnknownException($"binding `{binding.Name}` has no resolvable type");
                 inputs.Add((binding.Name, type));
             }
@@ -133,7 +139,16 @@ internal sealed partial class SmtEncoder
                 // built. The proof may range over more; credit may not.
                 if (_analysis.IsAmbiguousAggregate(type.Name))
                     throw new EncoderUnknownException($"`{type.Name}` names two records");
-                AssumeRecordChecks(new IdentifierExpr(name, type.Location), _analysis.BindType(type), env, aliases, 0);
+                var recordChecks = new List<RecordCheckAssumption>();
+                AssumeRecordChecks(
+                    new IdentifierExpr(name, type.Location),
+                    _analysis.BindType(type),
+                    env,
+                    recordChecks,
+                    depth: 0,
+                    includeNested: true,
+                    tolerateUnknownChecks: false);
+                aliases.AddRange(recordChecks.Select(check => (check.Term, check.TypeName)));
                 // A union input is one of its variants and not two of them,
                 // as the proof asserts of it (UnionInputs).
                 // The variants are read by the union's name here, as the
@@ -177,13 +192,14 @@ internal sealed partial class SmtEncoder
         }
         _exprEncoder.DropObligationsSince(0);
 
-        var rows = claim?.Assertions.Select(a => (IReadOnlyList<AstNode>?)a.Inputs).ToList()
+        var rows = claim?.Assertions.Select(assertion => (VerifyAssertion?)assertion).ToList()
             ?? [null];
         var rowChecks = new List<IReadOnlyList<(BoolExpr, int)>?>();
         var outcomes = new List<OutcomeReach>();
         var rejecting = ExternContracts.GetEffectiveRejects(Function) is not null;
         for (var row = 0; row < rows.Count; row++)
         {
+            var landingChecks = new List<(BoolExpr, int)>();
             var checks = new List<(BoolExpr, int)>();
             rowChecks.Add(null);
             var calleeMark = _calleeCheckAssumptions.Count;
@@ -193,17 +209,24 @@ internal sealed partial class SmtEncoder
             try
             {
                 var callEnv = new Environment();
-                if (rows[row] is { } written)
+                if (rows[row] is { } assertion)
                 {
-                    if (written.Count != Function.Params.Count)
-                        throw new EncoderUnknownException("row tuple does not match the parameters");
-                    for (var i = 0; i < written.Count; i++)
+                    foreach (var parameterInput in ParameterInputsOf(assertion))
                     {
-                        var slot = Function.Params[i];
-                        var value = Encode(written[i], env, _analysis.BaseTypeName(slot.Type));
-                        RefuseSlotMismatch(value, slot, $"row input {i + 1}");
-                        BindIntoSlot(value, slot.Type, slot.Name);
-                        callEnv.Bind(slot.Name, value);
+                        var parameter = Function.Params.FirstOrDefault(candidate =>
+                                string.Equals(candidate.Name, parameterInput.Name, StringComparison.Ordinal))
+                            ?? throw new EncoderUnknownException(
+                                $"row input names no parameter `{parameterInput.Name}`");
+                        var value = Encode(parameterInput.Input, env, _analysis.BaseTypeName(parameter.Type));
+                        RefuseSlotMismatch(value, parameter, $"row input `{parameter.Name}`");
+                        BindIntoSlot(value, parameter.Type, parameter.Name);
+                        callEnv.Bind(parameter.Name, value);
+                        landingChecks.AddRange(EncodeRowSlotLandingChecks(
+                                parameter,
+                                value,
+                                callEnv,
+                                tolerateUnknownChecks: false)
+                            .Select(landing => (landing.Term, parameter.Location.Line)));
                     }
                 }
                 else
@@ -255,7 +278,7 @@ internal sealed partial class SmtEncoder
                     if (root.Node is null) throw new EncoderUnknownException("check has no code root");
                     var entryChecks = checks.Where((_, index) => root.InitialGuards.Any(guard =>
                         !guard.Negated && guard.Node.Location == Function.Checks[index].Condition.Location)).ToArray();
-                    outcomeChecks = claim is null ? entryChecks : null;
+                    outcomeChecks = claim is null ? [.. landingChecks, .. entryChecks] : null;
                     _exprEncoder.PushPathGuard(Conjoin(entryChecks.Select(c => c.Item1).ToList()), entryChecks.Select(c => c.Item2).ToArray());
                     _bodyDepth++;
                     try
@@ -266,7 +289,7 @@ internal sealed partial class SmtEncoder
                     finally { _bodyDepth--; _exprEncoder.PopPathGuard(); }
                 }
                 outcomeChecks = null;
-                rowChecks[row] = checks;
+                rowChecks[row] = [.. landingChecks, .. checks];
                 EncodeFunctionBody(Function, callEnv);
             }
             catch (Exception e) when (e is EncoderUnknownException or Z3Exception)
@@ -297,23 +320,26 @@ internal sealed partial class SmtEncoder
     /// shape or entity <paramref name="type"/> is, read of
     /// <paramref name="receiver"/>: a bare name in one is the value's field,
     /// as <see cref="InvariantPreservationGenerator"/> reads it. A field that
-    /// is itself a record adds its own checks. The arithmetic of a check stays
-    /// in range for every value built, since one it overflows on never passes
-    /// the check.
+    /// is itself a record adds its own checks. A domain caller assumes the
+    /// arithmetic range of a built value's checks; a row-landing caller keeps
+    /// each range obligation for defect discharge under earlier checks.
     /// <para>
     /// Every type is the bound one (#1241): an alias reads as the record it
     /// names, and a field's type is the one the record's own module names
     /// (<see cref="ModuleAnalysis.MemberTypeOf"/>), so a declaration this
     /// module gives the same name is never read in its place. A type that
     /// does not bind, a record whose checks read a name of another module
-    /// (a call, a constant, a variant), a check that does not encode and a
-    /// nesting deeper than three records stop the encoding, so no outcome is
-    /// credited over a value no run holds.
+    /// (a call, a constant, a variant), and a nesting deeper than three
+    /// records stop the encoding. A caller that only re-states a row landing
+    /// can tolerate a check that does not encode; a witness-domain caller
+    /// cannot credit outcomes over that unknown domain.
     /// </para>
     /// </summary>
     private void AssumeRecordChecks(
         AstNode receiver, BoundType? type, Environment env,
-        List<(BoolExpr, string)> aliases, int depth)
+        List<RecordCheckAssumption> aliases, int depth, bool includeNested,
+        bool tolerateUnknownChecks,
+        bool preserveCheckObligations = false)
     {
         if (type is null || _analysis.ResolveBaseType(type) is not { Base: var record })
             throw new EncoderUnknownException("a record input's type does not bind");
@@ -333,33 +359,76 @@ internal sealed partial class SmtEncoder
             && checks.Any(check => ReadsBeyond(check.Condition, fields)))
             throw new EncoderUnknownException($"the checks of `{name}` read names of `{declared.Module.Name}`");
         var fieldEnv = new Environment();
-        var mark = _exprEncoder.OverflowObligations.Count;
         foreach (var field in fields)
         {
             var access = new MemberAccessExpr(receiver, field.Name, receiver.Location);
-            AssumeRecordChecks(access,
-                _analysis.MemberTypeOf(record, field.Name)
-                    ?? throw new EncoderUnknownException($"the field `{name}.{field.Name}` does not bind"),
-                env, aliases, depth + 1);
+            if (includeNested)
+                AssumeRecordChecks(access,
+                    _analysis.MemberTypeOf(record, field.Name)
+                        ?? throw new EncoderUnknownException($"the field `{name}.{field.Name}` does not bind"),
+                    env, aliases, depth + 1, includeNested: true,
+                    tolerateUnknownChecks: tolerateUnknownChecks,
+                    preserveCheckObligations: preserveCheckObligations);
             if (checks.Count == 0) continue;
+            var fieldMark = _exprEncoder.OverflowObligations.Count;
             try
             {
                 fieldEnv.Bind(field.Name, Encode(access, env));
             }
             catch (EncoderUnknownException)
             {
-                // Unbound: a check that reads this field stops the encoding.
+                // A strict caller stops if a check reads this field. A row
+                // landing caller drops only that check's unavailable fact.
+            }
+            finally
+            {
+                // Reading a field is not a claim. Preserve only the nested
+                // record's check obligations, which precede this mark.
+                _exprEncoder.DropObligationsSince(fieldMark);
             }
         }
-        // Reading a field is not a claim: its obligations belong to no row.
-        _exprEncoder.DropObligationsSince(mark);
         if (checks.Count == 0) return;
-        var stated = new List<BoolExpr>();
-        AssumeChecks(checks, fieldEnv, stated);
-        for (var i = mark; i < _exprEncoder.OverflowObligations.Count; i++)
-            stated.Add(_exprEncoder.InRange(_exprEncoder.OverflowObligations[i]));
-        _exprEncoder.DropObligationsSince(mark);
-        aliases.AddRange(stated.Select(c => (c, name)));
+        foreach (var check in checks)
+        {
+            var mark = _exprEncoder.OverflowObligations.Count;
+            try
+            {
+                void EncodeCheck()
+                {
+                    var stated = new List<BoolExpr>();
+                    AssumeChecks([check], fieldEnv, stated);
+                    if (!preserveCheckObligations)
+                        for (var i = mark; i < _exprEncoder.OverflowObligations.Count; i++)
+                            stated.Add(_exprEncoder.InRange(_exprEncoder.OverflowObligations[i]));
+                    var end = _exprEncoder.OverflowObligations.Count;
+                    aliases.AddRange(stated.Select(term => new RecordCheckAssumption(
+                        term,
+                        name,
+                        mark,
+                        end)));
+                }
+
+                if (!tolerateUnknownChecks)
+                {
+                    EncodeCheck();
+                    continue;
+                }
+                try
+                {
+                    EncodeCheck();
+                }
+                catch (Exception ex) when (ex is EncoderUnknownException or Z3Exception)
+                {
+                    // A row landing check Z3 does not read contributes no fact.
+                    _exprEncoder.DropObligationsSince(mark);
+                }
+            }
+            finally
+            {
+                if (!preserveCheckObligations)
+                    _exprEncoder.DropObligationsSince(mark);
+            }
+        }
     }
 
     private static bool ReadsBeyond(AstNode condition, IReadOnlyList<FieldDecl> fields) =>

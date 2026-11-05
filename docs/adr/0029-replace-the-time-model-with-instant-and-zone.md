@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-08-17
-amended: 2026-10-22
+amended: 2026-11-04
 ---
 
 # Replace the time model with `Instant`, a zoneless `DateTime`, and `Zone`
@@ -13,6 +13,11 @@ amended: 2026-10-22
 > `TRULIC2159`, whose message names `LocalDateTime` and `Instant`, and
 > `trulic compile fix` renames it. The text below keeps the name it was written
 > with.
+
+> **Amendment 2026-11-04 (#1309).** A written `forall` binding type shadows a
+> same-named parameter. Only an untyped binding inherits the parameter's type.
+> This is safe because analysis checks each row argument against its parameter
+> slot (`TRULIC2115`), and the encoder applies the same slot rule (#835).
 
 Trulic's time types are a rename of the host's time types (#793). The host set
 grew by history. It is not a model of time.
@@ -308,14 +313,14 @@ declared return. A text the literal rule refuses reaches no count: the emitted
 instant parse is lenient and would invent the zone the text omits, and a proof
 row is not a position analysis walks.
 
-A `forall` binding usually NAMES a parameter. The range is then read from that
-parameter's declared type. A binding may instead name none, and it carries a
-written type.
+A `forall` binding takes the range of its written type. Only an untyped binding
+inherits the range of a same-named parameter; an untyped binding with no match
+takes the type inferred from its uses.
 
 The SLOT decides. A row writes an expression into each parameter position, and
-that position owns the type. A `verify` row reaches Roslyn, which rejects a row
-filling a `long` slot with a `DateTimeOffset`. A `proof` row is never emitted,
-so nothing type-checks it.
+that position owns the type. Analysis reports `TRULIC2115` when the value cannot
+fill the slot, and the encoder repeats the slot rule before it uses the value
+(#835). Emitted `verify` rows also retain the host compiler's type check.
 
 The test is the NAME, not the range. Two timeline names may carry one range and
 still differ in the arithmetic table, so a row whose expression NAMES a

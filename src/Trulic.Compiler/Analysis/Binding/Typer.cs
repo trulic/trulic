@@ -994,8 +994,7 @@ internal sealed partial class Typer
         foreach (var function in _module.Declarations.OfType<FunctionDecl>())
             foreach (var block in function.ForallBlocks)
                 foreach (var binding in block.Bindings)
-                    TypeForallBinding(binding, binding.Type
-                        ?? function.Params.FirstOrDefault(p => string.Equals(p.Name, binding.Name, StringComparison.Ordinal))?.Type);
+                    TypeForallBinding(binding, ForallBindingTypes.BeforeTyping(binding, function));
         foreach (var (_, _, transitions, host) in TransitionClaims.Blocks(_module))
             foreach (var block in transitions.ForallBlocks)
             {
