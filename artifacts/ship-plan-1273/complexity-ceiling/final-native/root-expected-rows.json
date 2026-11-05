@@ -1,0 +1,5679 @@
+{
+  "LowerReferenceSource": "df2 frozen native root report; expected population only, not execution reuse",
+  "ReferenceSHA256": "181a718a557bb429a29373b0625a1213399d1e456bcd670120d6baebcd506d31",
+  "OldRows": [
+    {
+      "Name": "RefusalOutcome_Refusal_classification_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "RefusalOutcome_Refusal_classification_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "RefusalOutcome_Refusal_classification_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "DefectLabel_the_phrase_per_defect_kind_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "DefectLabel_the_phrase_per_defect_kind_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "DefectLabel_the_phrase_per_defect_kind_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "TrxOutcome_TRX_outcome_per_state_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "TrxOutcome_TRX_outcome_per_state_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "TrxOutcome_TRX_outcome_per_state_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "TrxOutcome_TRX_outcome_per_state_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "JUnitOutcome_JUnit_outcome_per_state_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "JUnitOutcome_JUnit_outcome_per_state_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "JUnitOutcome_JUnit_outcome_per_state_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "JUnitOutcome_JUnit_outcome_per_state_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "TestNodeOutcome_Test_node_outcome_per_state_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "TestNodeOutcome_Test_node_outcome_per_state_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "TestNodeOutcome_Test_node_outcome_per_state_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "TestNodeOutcome_Test_node_outcome_per_state_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CountsAsFailure_Failure_counting_per_state_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CountsAsFailure_Failure_counting_per_state_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CountsAsFailure_Failure_counting_per_state_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CountsAsFailure_Failure_counting_per_state_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CountsAsSkipped_Skip_counting_per_state_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CountsAsSkipped_Skip_counting_per_state_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CountsAsSkipped_Skip_counting_per_state_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CountsAsSkipped_Skip_counting_per_state_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "DocBadge_Doc_badge_per_state_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "DocBadge_Doc_badge_per_state_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "DocBadge_Doc_badge_per_state_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "DocBadge_Doc_badge_per_state_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ForallDocBadge_Forall_badge_per_state_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ForallDocBadge_Forall_badge_per_state_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ForallDocBadge_Forall_badge_per_state_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ForallDocBadge_Forall_badge_per_state_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ForallDocBadge_Forall_badge_per_state_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ForallDocBadge_Forall_badge_per_state_Case6",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ForallDocBadge_Forall_badge_per_state_Case7",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ForallDocBadge_Forall_badge_per_state_Case8",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SeverityRank_Precedence_ranks_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SeverityRank_Precedence_ranks_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SeverityRank_Precedence_ranks_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SeverityRank_Precedence_ranks_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "WorstOf_Worst_outcome_wins_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "WorstOf_Worst_outcome_wins_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "WorstOf_Worst_outcome_wins_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "WorstOf_Worst_outcome_wins_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ProofOutcomeState_Engine_outcome_classification_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ProofOutcomeState_Engine_outcome_classification_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ProofOutcomeState_Engine_outcome_classification_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ProofOutcomeState_Engine_outcome_classification_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ProofOutcomeState_Engine_outcome_classification_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SampledForallState_Sampler_outcome_after_a_Z3_refusal_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SampledForallState_Sampler_outcome_after_a_Z3_refusal_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SampledForallState_Sampler_outcome_after_a_Z3_refusal_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SampledForallState_Sampler_outcome_after_a_Z3_refusal_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsCacheable_Cache_eligibility_per_state_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsCacheable_Cache_eligibility_per_state_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsCacheable_Cache_eligibility_per_state_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsCacheable_Cache_eligibility_per_state_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "DiagnosticFor_Diagnostic_selection_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "DiagnosticFor_Diagnostic_selection_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "DiagnosticFor_Diagnostic_selection_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "DiagnosticFor_Diagnostic_selection_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "DiagnosticFor_Diagnostic_selection_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "DiagnosticFor_Diagnostic_selection_Case6",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "DiagnosticFor_Diagnostic_selection_Case7",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "DiagnosticFor_Diagnostic_selection_Case8",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "DiagnosticFor_Diagnostic_selection_Case9",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "DiagnosticFor_Diagnostic_selection_Case10",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "DiagnosticFor_Diagnostic_selection_Case11",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "DiagnosticFor_Diagnostic_selection_Case12",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "DiagnosticFor_Diagnostic_selection_Case13",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "DiagnosticFor_Diagnostic_selection_Case14",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "RejectionVerdict_Rejection_discharge_tiers_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "RejectionVerdict_Rejection_discharge_tiers_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "RejectionVerdict_Rejection_discharge_tiers_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "RejectionVerdict_Rejection_discharge_tiers_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "RejectionVerdict_Rejection_discharge_tiers_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "RejectionVerdict_Rejection_discharge_tiers_Case6",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "RejectionState_Rejection_discharge_state_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "RejectionState_Rejection_discharge_state_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "RejectionState_Rejection_discharge_state_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "RejectionState_Rejection_discharge_state_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "RejectionState_Rejection_discharge_state_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "FailingCount_Failon_selection_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "FailingCount_Failon_selection_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "FailingCount_Failon_selection_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "FailingCount_Failon_selection_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "FailingCount_Failon_selection_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "FailingCount_Failon_selection_Case6",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "FailingCount_Failon_selection_Case7",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "FailingCount_Failon_selection_Case8",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "VerifyExitCode_Exit_code_decision_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "VerifyExitCode_Exit_code_decision_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "VerifyExitCode_Exit_code_decision_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "VerifyExitCode_Exit_code_decision_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "VerifyExitCode_Exit_code_decision_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "VerifyExitCode_Exit_code_decision_Case6",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "VerifyExitCode_Exit_code_decision_Case7",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "VerifyExitCode_Exit_code_decision_Case8",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SortFamily_Sort_classification_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SortFamily_Sort_classification_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SortFamily_Sort_classification_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SortFamily_Sort_classification_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SortFamily_Sort_classification_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SortFamily_Sort_classification_Case6",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SortFamily_Sort_classification_Case7",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SortFamily_The_timeline_names_count_so_they_reach_the_Int_sort_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SortFamily_The_timeline_names_count_so_they_reach_the_Int_sort_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SortFamily_The_timeline_names_count_so_they_reach_the_Int_sort_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SortFamily_The_timeline_names_count_so_they_reach_the_Int_sort_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SortFamily_Calendar_zone_and_datetime_work_is_not_linear_so_it_refuses_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SortFamily_Calendar_zone_and_datetime_work_is_not_linear_so_it_refuses_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SortFamily_Calendar_zone_and_datetime_work_is_not_linear_so_it_refuses_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SortFamily_Calendar_zone_and_datetime_work_is_not_linear_so_it_refuses_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SortFamily_Calendar_zone_and_datetime_work_is_not_linear_so_it_refuses_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "EqualityEncodingFor_Declared_equality_by_declaration_kind_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "EqualityEncodingFor_Declared_equality_by_declaration_kind_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "EqualityEncodingFor_Declared_equality_by_declaration_kind_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "EqualityEncodingFor_Declared_equality_by_declaration_kind_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "EqualityEncodingFor_Declared_equality_by_declaration_kind_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "EqualityEncodingFor_A_declared_name_never_reaches_the_builtin_scalar_table_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "EqualityEncodingFor_A_declared_name_never_reaches_the_builtin_scalar_table_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "UndeclaredEquality_Opaque_scalars_compare_by_value_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "UndeclaredEquality_Opaque_scalars_compare_by_value_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "UndeclaredEquality_Opaque_scalars_compare_by_value_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "UndeclaredEquality_Opaque_scalars_compare_by_value_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "UndeclaredEquality_Opaque_scalars_compare_by_value_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "UndeclaredEquality_Opaque_scalars_compare_by_value_Case6",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "UndeclaredEquality_Opaque_scalars_compare_by_value_Case7",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "UndeclaredEquality_Opaque_scalars_compare_by_value_Case8",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "UndeclaredEquality_Opaque_scalars_compare_by_value_Case9",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "UndeclaredEquality_Opaque_scalars_compare_by_value_Case10",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "UndeclaredEquality_Numeric_and_boolean_names_reach_a_primitive_sort_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "UndeclaredEquality_Numeric_and_boolean_names_reach_a_primitive_sort_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "UndeclaredEquality_Numeric_and_boolean_names_reach_a_primitive_sort_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "UndeclaredEquality_Containers_envelopes_unions_and_type_parameters_refuse_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "UndeclaredEquality_Containers_envelopes_unions_and_type_parameters_refuse_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "UndeclaredEquality_Containers_envelopes_unions_and_type_parameters_refuse_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "UndeclaredEquality_Containers_envelopes_unions_and_type_parameters_refuse_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "UndeclaredEquality_Containers_envelopes_unions_and_type_parameters_refuse_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "UndeclaredEquality_Containers_envelopes_unions_and_type_parameters_refuse_Case6",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "UndeclaredEquality_Containers_envelopes_unions_and_type_parameters_refuse_Case7",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "UndeclaredEquality_Containers_envelopes_unions_and_type_parameters_refuse_Case8",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "PrimitiveEquality_Primitive_sorts_compare_by_value_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "PrimitiveEquality_Primitive_sorts_compare_by_value_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "PrimitiveEquality_Primitive_sorts_compare_by_value_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "PrimitiveEquality_Primitive_sorts_compare_by_value_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "PrimitiveEquality_Primitive_sorts_compare_by_value_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CanCarrySlotObligation_An_integer_slot_records_its_obligation_only_against_a_whole_number_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CanCarrySlotObligation_An_integer_slot_records_its_obligation_only_against_a_whole_number_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CanCarrySlotObligation_Every_other_slot_family_carries_no_width_obligation_to_lose_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CanCarrySlotObligation_Every_other_slot_family_carries_no_width_obligation_to_lose_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CanCarrySlotObligation_Every_other_slot_family_carries_no_width_obligation_to_lose_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CanCarrySlotObligation_Every_other_slot_family_carries_no_width_obligation_to_lose_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CanCarrySlotObligation_Every_other_slot_family_carries_no_width_obligation_to_lose_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CanCarrySlotObligation_Every_other_slot_family_carries_no_width_obligation_to_lose_Case6",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CanCarrySlotObligation_Every_other_slot_family_carries_no_width_obligation_to_lose_Case7",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CanCarrySlotObligation_Every_other_slot_family_carries_no_width_obligation_to_lose_Case8",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "RefusalOwnershipOf_A_missing_expression_case_is_the_encoders_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "RefusalOwnershipOf_A_missing_expression_case_is_the_encoders_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "RefusalOwnershipOf_A_missing_expression_case_is_the_encoders_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "RefusalOwnershipOf_A_missing_expression_case_is_the_encoders_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "RefusalOwnershipOf_A_missing_collection_or_string_encoding_is_the_encoders_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "RefusalOwnershipOf_A_missing_collection_or_string_encoding_is_the_encoders_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "RefusalOwnershipOf_A_missing_collection_or_string_encoding_is_the_encoders_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "RefusalOwnershipOf_A_missing_collection_or_string_encoding_is_the_encoders_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "RefusalOwnershipOf_A_missing_collection_or_string_encoding_is_the_encoders_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "RefusalOwnershipOf_A_missing_collection_or_string_encoding_is_the_encoders_Case6",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "RefusalOwnershipOf_A_missing_collection_or_string_encoding_is_the_encoders_Case7",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "RefusalOwnershipOf_The_language_intends_an_answer_a_wider_encoder_would_make_wrong_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "RefusalOwnershipOf_The_language_intends_an_answer_a_wider_encoder_would_make_wrong_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "RefusalOwnershipOf_The_language_intends_an_answer_a_wider_encoder_would_make_wrong_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "RefusalOwnershipOf_The_language_intends_an_answer_a_wider_encoder_would_make_wrong_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SignalOf_Row_signal_per_state_and_reason_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SignalOf_Row_signal_per_state_and_reason_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SignalOf_Row_signal_per_state_and_reason_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SignalOf_Row_signal_per_state_and_reason_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SignalOf_Row_signal_per_state_and_reason_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SignalOf_Row_signal_per_state_and_reason_Case6",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SignalOf_Row_signal_per_state_and_reason_Case7",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SignalOf_Row_signal_per_state_and_reason_Case8",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SignalOf_Row_signal_per_state_and_reason_Case9",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SignalOf_Row_signal_per_state_and_reason_Case10",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SignalOf_Row_signal_per_state_and_reason_Case11",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SignalOf_Row_signal_per_state_and_reason_Case12",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CombineSignals_Signal_fold_precedence_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CombineSignals_Signal_fold_precedence_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CombineSignals_Signal_fold_precedence_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CombineSignals_Signal_fold_precedence_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CombineSignals_Signal_fold_precedence_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CombineSignals_Signal_fold_precedence_Case6",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CombineSignals_Signal_fold_precedence_Case7",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CombineSignals_Signal_fold_precedence_Case8",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CombineSignals_Signal_fold_precedence_Case9",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Classify_Variant_classification_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Classify_Variant_classification_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Classify_Variant_classification_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Classify_Variant_classification_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Classify_Variant_classification_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Classify_Variant_classification_Case6",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Classify_Variant_classification_Case7",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ProofFlipDistinguishes_Proof_flip_per_variant_outcome_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ProofFlipDistinguishes_Proof_flip_per_variant_outcome_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ProofFlipDistinguishes_Proof_flip_per_variant_outcome_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ProofFlipDistinguishes_Proof_flip_per_variant_outcome_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ApplyProofTier_Proof_tier_application_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ApplyProofTier_Proof_tier_application_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ApplyProofTier_Proof_tier_application_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ApplyProofTier_Proof_tier_application_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ApplyProofTier_Proof_tier_application_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ApplyEquivalence_Equivalence_application_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ApplyEquivalence_Equivalence_application_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ApplyEquivalence_Equivalence_application_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ApplyEquivalence_Equivalence_application_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ApplyEquivalence_Equivalence_application_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ApplyEquivalence_Equivalence_application_Case6",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ChannelCountsInDenominator_Channel_denominator_membership_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ChannelCountsInDenominator_Channel_denominator_membership_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ChannelCountsInDenominator_Channel_denominator_membership_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ChannelCountsInDenominator_Channel_denominator_membership_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "MutateMeasurementLoss_Measurement_loss_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "MutateMeasurementLoss_Measurement_loss_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "MutateMeasurementLoss_Measurement_loss_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "MutateMeasurementLoss_Measurement_loss_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "MutateMeasurementLoss_Measurement_loss_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "MutateMeasurementLoss_Measurement_loss_Case6",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "MutateMeasurementLoss_Measurement_loss_Case7",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SurfacesContractDiagnostic_Contract_diagnostic_surface_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SurfacesContractDiagnostic_Contract_diagnostic_surface_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SurfacesContractDiagnostic_Contract_diagnostic_surface_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SurfacesContractDiagnostic_Contract_diagnostic_surface_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SurfacesContractDiagnostic_Contract_diagnostic_surface_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SurfacesContractDiagnostic_Contract_diagnostic_surface_Case6",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SurfacesContractDiagnostic_Contract_diagnostic_surface_Case7",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CountsInDenominator_Denominator_membership_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CountsInDenominator_Denominator_membership_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CountsInDenominator_Denominator_membership_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CountsInDenominator_Denominator_membership_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CountsInDenominator_Denominator_membership_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CountsInDenominator_Denominator_membership_Case6",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CountsInDenominator_Denominator_membership_Case7",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CountsInDenominator_Denominator_membership_Case8",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "EvidenceOf_Evidence_precedence_over_every_combination_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "EvidenceOf_Evidence_precedence_over_every_combination_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "EvidenceOf_Evidence_precedence_over_every_combination_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "EvidenceOf_Evidence_precedence_over_every_combination_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "EvidenceOf_Evidence_precedence_over_every_combination_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "EvidenceOf_Evidence_precedence_over_every_combination_Case6",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "EvidenceOf_Evidence_precedence_over_every_combination_Case7",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "EvidenceOf_Evidence_precedence_over_every_combination_Case8",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "EvidenceOf_Evidence_precedence_over_every_combination_Case9",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "EvidenceOf_Evidence_precedence_over_every_combination_Case10",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "EvidenceOf_Evidence_precedence_over_every_combination_Case11",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "EvidenceOf_Evidence_precedence_over_every_combination_Case12",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "EvidenceOf_Evidence_precedence_over_every_combination_Case13",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "EvidenceOf_Evidence_precedence_over_every_combination_Case14",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "EvidenceOf_Evidence_precedence_over_every_combination_Case15",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "EvidenceOf_Evidence_precedence_over_every_combination_Case16",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "EvidenceOf_Evidence_precedence_over_every_combination_Case17",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "EvidenceOf_Evidence_precedence_over_every_combination_Case18",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "EvidenceOf_Evidence_precedence_over_every_combination_Case19",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "EvidenceOf_Evidence_precedence_over_every_combination_Case20",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "EvidenceOf_Evidence_precedence_over_every_combination_Case21",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "EvidenceOf_Evidence_precedence_over_every_combination_Case22",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "EvidenceOf_Evidence_precedence_over_every_combination_Case23",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "EvidenceOf_Evidence_precedence_over_every_combination_Case24",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "EvidenceOf_Evidence_precedence_over_every_combination_Case25",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "EvidenceOf_Evidence_precedence_over_every_combination_Case26",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "EvidenceOf_Evidence_precedence_over_every_combination_Case27",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "EvidenceOf_Evidence_precedence_over_every_combination_Case28",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "EvidenceOf_Evidence_precedence_over_every_combination_Case29",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "EvidenceOf_Evidence_precedence_over_every_combination_Case30",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "EvidenceOf_Evidence_precedence_over_every_combination_Case31",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "EvidenceOf_Evidence_precedence_over_every_combination_Case32",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CountsInReport_Report_credit_per_evidence_kind_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CountsInReport_Report_credit_per_evidence_kind_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CountsInReport_Report_credit_per_evidence_kind_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CountsInReport_Report_credit_per_evidence_kind_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CountsInReport_Report_credit_per_evidence_kind_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CountsInReport_Report_credit_per_evidence_kind_Case6",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "MeetsObligation_Obligation_credit_per_evidence_kind_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "MeetsObligation_Obligation_credit_per_evidence_kind_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "MeetsObligation_Obligation_credit_per_evidence_kind_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "MeetsObligation_Obligation_credit_per_evidence_kind_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "MeetsObligation_Obligation_credit_per_evidence_kind_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "MeetsObligation_Obligation_credit_per_evidence_kind_Case6",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CompletionRendering_Completion_kind_rendering_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CompletionRendering_Completion_kind_rendering_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CompletionRendering_Completion_kind_rendering_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CompletionRendering_Completion_kind_rendering_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CompletionRendering_Completion_kind_rendering_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CompletionRendering_Completion_kind_rendering_Case6",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SymbolRendering_Outline_symbol_rendering_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SymbolRendering_Outline_symbol_rendering_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SymbolRendering_Outline_symbol_rendering_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SymbolRendering_Outline_symbol_rendering_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SymbolRendering_Outline_symbol_rendering_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SymbolRendering_Outline_symbol_rendering_Case6",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SymbolRendering_Outline_symbol_rendering_Case7",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SymbolRendering_Outline_symbol_rendering_Case8",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SymbolRendering_Outline_symbol_rendering_Case9",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SymbolRendering_Outline_symbol_rendering_Case10",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SymbolRendering_Outline_symbol_rendering_Case11",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SymbolRendering_Outline_symbol_rendering_Case12",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ParseSeverityToken_Recognized_tokens_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ParseSeverityToken_Recognized_tokens_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ParseSeverityToken_Recognized_tokens_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ParseSeverityToken_Recognized_tokens_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ParseSeverityToken_Recognized_tokens_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "RenderSeverity_Severity_rendering_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "RenderSeverity_Severity_rendering_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "RenderSeverity_Severity_rendering_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "RenderSeverity_Severity_rendering_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ApplyOverride_Override_effect_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ApplyOverride_Override_effect_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ApplyOverride_Override_effect_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ApplyOverride_Override_effect_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsOverridable_Override_bands_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsOverridable_Override_bands_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsOverridable_Override_bands_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsOverridable_Override_bands_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsOverridable_Override_bands_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsOverridable_Override_bands_Case6",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsOverridable_Override_bands_Case7",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsOverridable_Override_bands_Case8",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsOverridable_Override_bands_Case9",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsOverridable_Override_bands_Case10",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsOverridable_Override_bands_Case11",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsOverridable_Override_bands_Case12",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsOverridable_Override_bands_Case13",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsOverridable_Override_bands_Case14",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsOverridable_Override_bands_Case15",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsOverridable_Override_bands_Case16",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsOverridable_Override_bands_Case17",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsOverridable_Override_bands_Case18",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsOverridable_Override_bands_Case19",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsOverridable_Override_bands_Case20",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsOverridable_Override_bands_Case21",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsOverridable_Override_bands_Case22",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsOverridable_Override_bands_Case23",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsOverridable_Override_bands_Case24",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsOverridable_Override_bands_Case25",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsOverridable_Override_bands_Case26",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsOverridable_Override_bands_Case27",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsOverridable_Override_bands_Case28",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsOverridable_Override_bands_Case29",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsOverridable_Override_bands_Case30",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsOverridable_Override_bands_Case31",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CsType_Scalar_ABI_mapping_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CsType_Scalar_ABI_mapping_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CsType_Scalar_ABI_mapping_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CsType_Scalar_ABI_mapping_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CsType_Scalar_ABI_mapping_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CsType_Scalar_ABI_mapping_Case6",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CsType_Scalar_ABI_mapping_Case7",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CsType_Scalar_ABI_mapping_Case8",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CsType_Scalar_ABI_mapping_Case9",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CsType_Scalar_ABI_mapping_Case10",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CsType_Scalar_ABI_mapping_Case11",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CsType_Scalar_ABI_mapping_Case12",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CsType_Scalar_ABI_mapping_Case13",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CsType_Scalar_ABI_mapping_Case14",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CsType_Scalar_ABI_mapping_Case15",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CsType_Scalar_ABI_mapping_Case16",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CsType_Scalar_ABI_mapping_Case17",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsOrderable_orderable_runtime_scalars_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsOrderable_orderable_runtime_scalars_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsOrderable_orderable_runtime_scalars_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsOrderable_orderable_runtime_scalars_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsOrderable_orderable_runtime_scalars_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsOrderable_orderable_runtime_scalars_Case6",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsOrderable_orderable_runtime_scalars_Case7",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsOrderable_orderable_runtime_scalars_Case8",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsOrderable_orderable_runtime_scalars_Case9",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsOrderable_orderable_runtime_scalars_Case10",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsOrderable_orderable_runtime_scalars_Case11",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsOrderable_orderable_runtime_scalars_Case12",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsOrderable_orderable_runtime_scalars_Case13",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsOrderable_orderable_runtime_scalars_Case14",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsOrderable_orderable_runtime_scalars_Case15",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsOrderable_orderable_runtime_scalars_Case16",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsOrderable_orderable_runtime_scalars_Case17",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsImportable_import_visibility_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsImportable_import_visibility_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsImportable_import_visibility_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "EmitsPublic_host_visibility_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "EmitsPublic_host_visibility_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "EmitsPublic_host_visibility_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CSharpAccessibility_emitted_accessibility_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CSharpAccessibility_emitted_accessibility_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CSharpAccessibility_emitted_accessibility_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "DocName_documented_visibility_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "DocName_documented_visibility_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "DocName_documented_visibility_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ForeignSpellingAdvice_wholenumber_spellings_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ForeignSpellingAdvice_wholenumber_spellings_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ForeignSpellingAdvice_wholenumber_spellings_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ForeignSpellingAdvice_wholenumber_spellings_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ForeignSpellingAdvice_wholenumber_spellings_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ForeignSpellingAdvice_wholenumber_spellings_Case6",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ForeignSpellingAdvice_wholenumber_spellings_Case7",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ForeignSpellingAdvice_wholenumber_spellings_Case8",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ForeignSpellingAdvice_the_other_spellings_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ForeignSpellingAdvice_the_other_spellings_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ForeignSpellingAdvice_the_other_spellings_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ForeignSpellingAdvice_the_other_spellings_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ForeignSpellingAdvice_the_other_spellings_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ForeignSpellingAdvice_the_other_spellings_Case6",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ForeignSpellingAdvice_the_other_spellings_Case7",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ForeignSpellingAdvice_names_that_are_no_foreign_spelling_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ForeignSpellingAdvice_names_that_are_no_foreign_spelling_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ForeignSpellingAdvice_names_that_are_no_foreign_spelling_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ForeignSpellingAdvice_names_that_are_no_foreign_spelling_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ForeignSpellingAdvice_names_that_are_no_foreign_spelling_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "FixedSpelling_the_one_rename_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "FixedSpelling_the_one_rename_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "FixedSpelling_the_one_rename_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "FixedSpelling_the_one_rename_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "WidthOf_numeric_widths_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "WidthOf_numeric_widths_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "WidthOf_numeric_widths_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "WidthOf_numeric_widths_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsNumeric_numeric_names_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsNumeric_numeric_names_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsNumeric_numeric_names_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsOrderingOperator_ordering_operators_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsOrderingOperator_ordering_operators_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsOrderingOperator_ordering_operators_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsOrderingOperator_ordering_operators_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsOrderingOperator_ordering_operators_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsOrderingOperator_ordering_operators_Case6",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "NumericResult_numeric_arithmetic_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "NumericResult_numeric_arithmetic_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "NumericResult_numeric_arithmetic_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "NumericResult_numeric_arithmetic_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "NumericResult_numeric_arithmetic_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "NumericResult_numeric_arithmetic_Case6",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "NumericResult_numeric_arithmetic_Case7",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "NumericResult_numeric_arithmetic_Case8",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "NumericResult_numeric_arithmetic_Case9",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "NumericResult_numeric_arithmetic_Case10",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SumResult_sum_result_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SumResult_sum_result_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SumResult_sum_result_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "OrderingResult_ordering_result_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "OrderingResult_ordering_result_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "TextResult_text_arithmetic_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "TextResult_text_arithmetic_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "TextResult_text_arithmetic_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "TextResult_text_arithmetic_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "TextResult_text_arithmetic_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "OrdersOnTimeline_timeline_order_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "OrdersOnTimeline_timeline_order_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "OrdersOnTimeline_timeline_order_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "OrdersOnTimeline_timeline_order_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "OrdersOnTimeline_timeline_order_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "OrdersOnTimeline_timeline_order_Case6",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "OrdersOnTimeline_timeline_order_Case7",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "TemporalResult_temporal_arithmetic_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "TemporalResult_temporal_arithmetic_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "TemporalResult_temporal_arithmetic_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "TemporalResult_temporal_arithmetic_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "TemporalResult_temporal_arithmetic_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "TemporalResult_temporal_arithmetic_Case6",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "TemporalResult_temporal_arithmetic_Case7",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "TemporalResult_temporal_arithmetic_Case8",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "TemporalResult_temporal_arithmetic_Case9",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "TemporalResult_temporal_arithmetic_Case10",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "TemporalResult_temporal_arithmetic_Case11",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "TemporalResult_temporal_arithmetic_Case12",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "TemporalResult_temporal_arithmetic_Case13",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "TemporalResult_temporal_arithmetic_Case14",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "TemporalResult_temporal_arithmetic_Case15",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "TemporalResult_temporal_arithmetic_Case16",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "TemporalResult_temporal_arithmetic_Case17",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "TemporalResult_temporal_arithmetic_Case18",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "TemporalResult_temporal_arithmetic_Case19",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "TimelineOrderResult_timeline_order_result_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "TimelineOrderResult_timeline_order_result_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "TimelineOrderResult_timeline_order_result_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "TimelineOrderResult_timeline_order_result_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ScaledDuration_duration_factor_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ScaledDuration_duration_factor_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ScaledDuration_duration_factor_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "OwnRowsOwed_Own_rows_per_visibility_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "OwnRowsOwed_Own_rows_per_visibility_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "JudgeOwnRows_Own_rows_before_the_run_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "JudgeOwnRows_Own_rows_before_the_run_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "JudgeOwnRows_Own_rows_before_the_run_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "JudgeOwnRows_Own_rows_before_the_run_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "JudgeOwnRows_Own_rows_before_the_run_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "JudgeRun_Obligation_after_the_rows_ran_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "JudgeRun_Obligation_after_the_rows_ran_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "JudgeRun_Obligation_after_the_rows_ran_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ClassOfType_Scalar_classes_of_type_names_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ClassOfType_Scalar_classes_of_type_names_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ClassOfType_Scalar_classes_of_type_names_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ClassOfType_Scalar_classes_of_type_names_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ClassOfType_Scalar_classes_of_type_names_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ClassOfType_Scalar_classes_of_type_names_Case6",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ClassOfType_Scalar_classes_of_type_names_Case7",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ClassOfType_Scalar_classes_of_type_names_Case8",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ClassOfType_Scalar_classes_of_type_names_Case9",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ClassOfType_Scalar_classes_of_type_names_Case10",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ClassOfType_Scalar_classes_of_type_names_Case11",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ClassOfType_Scalar_classes_of_type_names_Case12",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ClassOfType_Scalar_classes_of_type_names_Case13",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ClassOfType_Scalar_classes_of_type_names_Case14",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ClassOfType_Scalar_classes_of_type_names_Case15",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ClassOfType_Scalar_classes_of_type_names_Case16",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ClassOfType_The_declined_builtins_so_a_decline_is_a_decision_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ClassOfType_The_declined_builtins_so_a_decline_is_a_decision_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ClassOfType_The_declined_builtins_so_a_decline_is_a_decision_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ClassOfType_The_declined_builtins_so_a_decline_is_a_decision_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ClassOfLiteral_Scalar_classes_of_literal_kinds_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ClassOfLiteral_Scalar_classes_of_literal_kinds_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ClassOfLiteral_Scalar_classes_of_literal_kinds_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ClassOfLiteral_Scalar_classes_of_literal_kinds_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ClassOfLiteral_Scalar_classes_of_literal_kinds_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ClassOfLiteral_Scalar_classes_of_literal_kinds_Case6",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case6",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case7",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case8",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case9",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case10",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case11",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case12",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case13",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case14",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case15",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case16",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case17",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case18",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case19",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case20",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case21",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case22",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case23",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case24",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case25",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case26",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case27",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case28",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case29",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case30",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case31",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case32",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case33",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case34",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case35",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case36",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ClosableByWildcard_Which_domains_the_valuematch_rule_owns_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ClosableByWildcard_Which_domains_the_valuematch_rule_owns_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ClosableByWildcard_Which_domains_the_valuematch_rule_owns_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ClosableByWildcard_Which_domains_the_valuematch_rule_owns_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ClosableByWildcard_Which_domains_the_valuematch_rule_owns_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ClosableByWildcard_Which_domains_the_valuematch_rule_owns_Case6",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "RemediesFor_Which_remedies_compile_per_subject_class_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "RemediesFor_Which_remedies_compile_per_subject_class_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "RemediesFor_Which_remedies_compile_per_subject_class_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "RemediesFor_Which_remedies_compile_per_subject_class_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "RemediesFor_Which_remedies_compile_per_subject_class_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "RemediesFor_Which_remedies_compile_per_subject_class_Case6",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Lookup_all_intrinsic_contracts_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Lookup_all_intrinsic_contracts_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Lookup_all_intrinsic_contracts_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Lookup_all_intrinsic_contracts_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Lookup_all_intrinsic_contracts_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Lookup_all_intrinsic_contracts_Case6",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Lookup_all_intrinsic_contracts_Case7",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Lookup_all_intrinsic_contracts_Case8",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Lookup_all_intrinsic_contracts_Case9",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Lookup_all_intrinsic_contracts_Case10",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CollectionOperationOf_all_emitted_collection_contracts_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CollectionOperationOf_all_emitted_collection_contracts_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CollectionOperationOf_all_emitted_collection_contracts_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CollectionOperationOf_all_emitted_collection_contracts_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CollectionOperationOf_all_emitted_collection_contracts_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CollectionOperationOf_all_emitted_collection_contracts_Case6",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CollectionOperationOf_all_emitted_collection_contracts_Case7",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CollectionOperationOf_all_emitted_collection_contracts_Case8",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CollectionOperationOf_all_emitted_collection_contracts_Case9",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CollectionOperationOf_all_emitted_collection_contracts_Case10",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CollectionOperationOf_all_emitted_collection_contracts_Case11",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CollectionOperationOf_all_emitted_collection_contracts_Case12",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CollectionOperationOf_all_emitted_collection_contracts_Case13",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CollectionOperationOf_all_emitted_collection_contracts_Case14",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CollectionOperationOf_all_emitted_collection_contracts_Case15",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CollectionOperationOf_all_emitted_collection_contracts_Case16",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CollectionOperationOf_all_emitted_collection_contracts_Case17",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CollectionOperationOf_all_emitted_collection_contracts_Case18",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CollectionOperationOf_all_emitted_collection_contracts_Case19",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CollectionOperationOf_all_emitted_collection_contracts_Case20",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CollectionOperationOf_all_emitted_collection_contracts_Case21",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CollectionOperationOf_all_emitted_collection_contracts_Case22",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CollectionOperationOf_all_emitted_collection_contracts_Case23",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CollectionOperationOf_all_emitted_collection_contracts_Case24",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CollectionOperationOf_all_emitted_collection_contracts_Case25",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsCollatedSort_only_the_collated_sort_form_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsCollatedSort_only_the_collated_sort_form_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsCollatedSort_only_the_collated_sort_form_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case6",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case7",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case8",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case9",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case10",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case11",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case12",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case13",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case14",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case15",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case16",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case17",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case18",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case19",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case20",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case21",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case22",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case23",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case24",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case25",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case26",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case27",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case28",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ResultOf_every_result_the_keyed_rows_state_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ResultOf_every_result_the_keyed_rows_state_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ResultOf_every_result_the_keyed_rows_state_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ResultOf_every_result_the_keyed_rows_state_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ResultOf_every_result_the_keyed_rows_state_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ResultOf_every_result_the_keyed_rows_state_Case6",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ResultOf_every_result_the_keyed_rows_state_Case7",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ResultOf_every_result_the_keyed_rows_state_Case8",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ResultOf_every_result_the_keyed_rows_state_Case9",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ResultOf_every_result_the_keyed_rows_state_Case10",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ResultOf_every_result_the_keyed_rows_state_Case11",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ResultOf_every_result_the_keyed_rows_state_Case12",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ResultOf_every_result_the_keyed_rows_state_Case13",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Judge_Range_outcomes_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Judge_Range_outcomes_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Judge_Range_outcomes_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Judge_Range_outcomes_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "RankOf_numeric_ranks_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "RankOf_numeric_ranks_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "RankOf_numeric_ranks_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ScalarStep_scalar_steps_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ScalarStep_scalar_steps_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ScalarStep_scalar_steps_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ScalarStep_scalar_steps_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ScalarStep_scalar_steps_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ScalarStep_scalar_steps_Case6",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ScalarStep_scalar_steps_Case7",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ScalarStep_scalar_steps_Case8",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "StepOf_steps_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "StepOf_steps_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "StepOf_steps_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "StepOf_steps_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "StepOf_steps_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "StepOf_steps_Case6",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "StepOf_steps_Case7",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "StepOf_steps_Case8",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Fills_filling_steps_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Fills_filling_steps_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Fills_filling_steps_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Fills_filling_steps_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Fills_filling_steps_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Fills_filling_steps_Case6",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Fills_filling_steps_Case7",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "NumericJoin_numeric_joins_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "NumericJoin_numeric_joins_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "NumericJoin_numeric_joins_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "NumericJoin_numeric_joins_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "NumericJoin_numeric_joins_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "NumericJoin_numeric_joins_Case6",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "JoinOf_join_outcomes_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "JoinOf_join_outcomes_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "JoinOf_join_outcomes_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "JoinOf_join_outcomes_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CaseFitOf_case_fits_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CaseFitOf_case_fits_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CaseFitOf_case_fits_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CaseFitOf_case_fits_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CaseFitOf_case_fits_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "DeclaredCapabilities_the_closed_set",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "DeclaredCapability_a_spelling_resolves_to_the_declared_name_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "DeclaredCapability_a_spelling_resolves_to_the_declared_name_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "DeclaredCapability_a_spelling_resolves_to_the_declared_name_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "DeclaredCapability_a_spelling_resolves_to_the_declared_name_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "DeclaredCapability_a_spelling_resolves_to_the_declared_name_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "DeclaredCapability_a_spelling_resolves_to_the_declared_name_Case6",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "DeclaredCapability_a_spelling_resolves_to_the_declared_name_Case7",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "DeclaredCapability_a_spelling_resolves_to_the_declared_name_Case8",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "DeclaredCapability_a_spelling_resolves_to_the_declared_name_Case9",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SlotType_a_capabilitys_slot_type_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SlotType_a_capabilitys_slot_type_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SlotType_a_capabilitys_slot_type_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SlotType_a_capabilitys_slot_type_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SlotType_a_capabilitys_slot_type_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsCapabilityOnlyType_only_Collation_is_capabilityonly_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsCapabilityOnlyType_only_Collation_is_capabilityonly_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsCapabilityOnlyType_only_Collation_is_capabilityonly_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsCapabilityOnlyType_only_Collation_is_capabilityonly_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ReportKindOf_Report_kind_names_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ReportKindOf_Report_kind_names_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ReportKindOf_Report_kind_names_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ReportKindOf_Report_kind_names_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ReportKindOf_Report_kind_names_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ReportKindOf_Report_kind_names_Case6",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ProofArtifactIsChecked_Artifact_result_mapping_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ProofArtifactIsChecked_Artifact_result_mapping_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ProofArtifactIsChecked_Artifact_result_mapping_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ProofArtifactIsChecked_Artifact_result_mapping_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ProofArtifactIsChecked_Artifact_result_mapping_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ProofArtifactIsChecked_Artifact_result_mapping_Case6",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Detected_Detection_vocabulary_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Detected_Detection_vocabulary_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Detected_Detection_vocabulary_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Detected_Detection_vocabulary_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Detected_Detection_vocabulary_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Detected_Detection_vocabulary_Case6",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Detected_Detection_vocabulary_Case7",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Scored_Score_vocabulary_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Scored_Score_vocabulary_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Scored_Score_vocabulary_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Scored_Score_vocabulary_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Scored_Score_vocabulary_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Scored_Score_vocabulary_Case6",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Scored_Score_vocabulary_Case7",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "MatrixComplete_Matrix_vocabulary_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "MatrixComplete_Matrix_vocabulary_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "MatrixComplete_Matrix_vocabulary_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "MatrixComplete_Matrix_vocabulary_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "MatrixComplete_Matrix_vocabulary_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "FloorFault_Floor_precedence_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "FloorFault_Floor_precedence_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "FloorFault_Floor_precedence_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "FloorFault_Floor_precedence_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "MayWrite_Publication_permission_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "MayWrite_Publication_permission_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "MayWrite_Publication_permission_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Complete_Completed_vocabulary_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Complete_Completed_vocabulary_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Complete_Completed_vocabulary_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Complete_Completed_vocabulary_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Complete_Completed_vocabulary_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Complete_Completed_vocabulary_Case6",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Complete_Completed_vocabulary_Case7",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Complete_Completed_vocabulary_Case8",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ReportFault_Report_precedence_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ReportFault_Report_precedence_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ReportFault_Report_precedence_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ReportFault_Report_precedence_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ReportFault_Report_precedence_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ReportComplete_Shared_completeness_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ReportComplete_Shared_completeness_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ReportComplete_Shared_completeness_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "MarkerValid_Marker_halves_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "MarkerValid_Marker_halves_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "MarkerValid_Marker_halves_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "MarkerValid_Marker_halves_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ShardsComplete_Shard_population_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ShardsComplete_Shard_population_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ShardsComplete_Shard_population_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ShardsComplete_Shard_population_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ShardsComplete_Shard_population_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ShardsComplete_Shard_population_Case6",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "HasScore_Score_population_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "HasScore_Score_population_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "MarkersComplete_Marker_population_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "MarkersComplete_Marker_population_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Badge_Badge_boundaries_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Badge_Badge_boundaries_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Badge_Badge_boundaries_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Badge_Badge_boundaries_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Badge_Badge_boundaries_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Overlaps_Marker_overlap_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Overlaps_Marker_overlap_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Overlaps_Marker_overlap_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Overlaps_Marker_overlap_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Overlaps_Marker_overlap_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "TargetMet_Shard_target_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "TargetMet_Shard_target_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "TargetMet_Shard_target_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Sha256_NIST_knownanswer_vectors_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Sha256_NIST_knownanswer_vectors_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Sha512_NIST_knownanswer_vectors_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Sha512_NIST_knownanswer_vectors_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "HmacSha256_RFC_4231_test_case_1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "HmacSha512_RFC_4231_test_case_1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Pbkdf2_PBKDF2HMAC_100k_iterations_floor_boundary_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Pbkdf2_PBKDF2HMAC_100k_iterations_floor_boundary_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Pbkdf2_parameter_floors_reject_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Pbkdf2_parameter_floors_reject_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Pbkdf2Bytes_PBKDF2HMAC_100k_iterations_floor_boundary_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Pbkdf2Bytes_PBKDF2HMAC_100k_iterations_floor_boundary_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Pbkdf2Bytes_parameter_floors_reject_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Pbkdf2Bytes_parameter_floors_reject_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "VerifyPbkdf2Bytes_matching_hash_accepts_mismatching_hash_rejects_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "VerifyPbkdf2Bytes_matching_hash_accepts_mismatching_hash_rejects_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Crc32_canonical_check_value_0xCBF43926",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Md5_RFC_1321_knownanswer_vectors_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Md5_RFC_1321_knownanswer_vectors_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Sha1_knownanswer_vectors_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Sha1_knownanswer_vectors_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ToHex_RFC_4648_hex_encoding_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ToHex_RFC_4648_hex_encoding_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "FromHex_decodes_valid_hex_rejects_invalid_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "FromHex_decodes_valid_hex_rejects_invalid_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ToBase64_RFC_4648_base64_encoding_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ToBase64_RFC_4648_base64_encoding_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "FromBase64_decodes_valid_base64_rejects_invalid_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "FromBase64_decodes_valid_base64_rejects_invalid_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "FromBase64_decodes_valid_base64_rejects_invalid_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "FromBase64_decodes_valid_base64_rejects_invalid_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "FromBase64_decodes_valid_base64_rejects_invalid_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ToUtf8_UTF8_encoding_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ToUtf8_UTF8_encoding_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ToUtf8_UTF8_encoding_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "FromUtf8_decodes_valid_UTF8_rejects_invalid_bytes_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "FromUtf8_decodes_valid_UTF8_rejects_invalid_bytes_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "type_Sha256Digest_the_digest_has_its_declared_length_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "type_Sha256Digest_the_digest_has_its_declared_length_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "type_Sha512Digest_the_digest_has_its_declared_length_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "type_Sha512Digest_the_digest_has_its_declared_length_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "type_HmacSha256Tag_the_digest_has_its_declared_length_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "type_HmacSha256Tag_the_digest_has_its_declared_length_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "type_HmacSha512Tag_the_digest_has_its_declared_length_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "type_HmacSha512Tag_the_digest_has_its_declared_length_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "type_Md5Digest_the_digest_has_its_declared_length_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "type_Md5Digest_the_digest_has_its_declared_length_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "type_Sha1Digest_the_digest_has_its_declared_length_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "type_Sha1Digest_the_digest_has_its_declared_length_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Add_same_currency_adds",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Add_different_currency_rejects",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Subtract_subtraction_may_go_negative_signed_amounts",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Subtract_different_currency_rejects",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Multiply_scaling_by_a_negative_factor_flips_the_sign",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "LessThan_orders_by_amount_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "LessThan_orders_by_amount_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "LessThan_different_currency_rejects",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "GreaterThan_orders_by_amount_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "GreaterThan_orders_by_amount_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "GreaterThan_different_currency_rejects",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Allocate_even_threeway_split_gives_the_extra_cent_to_the_first_part",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Allocate_largest_remainder_wins_the_leftover_cent",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Allocate_negative_totals_allocate_symmetrically",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Allocate_zeroweight_parts_get_nothing",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Allocate_unusable_weights_reject_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Allocate_unusable_weights_reject_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "AllocateEvenly_threeway_split_distributes_the_extra_cent_first",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "AllocateEvenly_zero_parts_reject",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "AllocationDrift_parts_always_sum_to_the_whole_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "AllocationDrift_parts_always_sum_to_the_whole_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "AllocationDrift_parts_always_sum_to_the_whole_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "AllocationDrift_parts_always_sum_to_the_whole_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "AllocationDrift_parts_always_sum_to_the_whole_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "AllocationDrift_parts_always_sum_to_the_whole_Case6",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "AllocationDrift_unusable_weights_reject",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsPastDeadline_against_the_runs_clock",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsPastDeadline_the_deadline_itself_is_not_past",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Clamp_below_minimum_is_clamped_up",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Clamp_above_maximum_is_clamped_down",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Clamp_value_in_range_is_unchanged",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Clamp_equal_bounds_give_that_bound",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Clamp_crossed_bounds_are_rejected",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "type_Money_money_admits_zero_and_refuses_debt_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "type_Money_money_admits_zero_and_refuses_debt_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "type_Quantity_positive_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "type_Quantity_positive_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "type_Sku_not_empty_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "type_Sku_not_empty_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "type_Email_an_address_needs_its_separator_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "type_Email_an_address_needs_its_separator_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "type_ZipCode_a_zip_code_has_five_characters_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "type_ZipCode_a_zip_code_has_five_characters_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "type_Rate_both_bounds_belong_to_the_range_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "type_Rate_both_bounds_belong_to_the_range_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "type_Rate_both_bounds_belong_to_the_range_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "type_Rate_both_bounds_belong_to_the_range_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Double_concrete_case",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Sum_concrete_case",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Abs_negative_input_flips_sign",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ApplyDiscount__10_off_100",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "type_Amount_both_bounds_belong_to_the_range_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "type_Amount_both_bounds_belong_to_the_range_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "type_Amount_both_bounds_belong_to_the_range_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "type_Amount_both_bounds_belong_to_the_range_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ParcelFee_Bulk_and_standard_rates_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ParcelFee_Bulk_and_standard_rates_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ParcelFee_Bulk_and_standard_rates_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Placeholder_the_placeholder_key",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Row_carries_its_media_and_impressions",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "GroupingKey_two_spellings_of_one_channel_share_a_key_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "GroupingKey_two_spellings_of_one_channel_share_a_key_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Counts_a_zeroimpression_row_does_not_count",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Counts_the_placeholder_does_not_count_whatever_its_case",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Counts_an_ordinary_row_counts",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "TotalFor_an_absent_key_totals_zero",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "TotalFor_a_present_key_reads_its_total",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Accumulate_adds_to_the_keys_running_total",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Totals_sums_the_two_spellings_into_one_entry",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Totals_drops_the_rows_that_do_not_count",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "TopMedia_ranks_descending_and_cuts_to_the_top_n",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "TopMedia_a_cut_past_the_end_keeps_everything",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "TopMedia_a_cut_at_zero_keeps_nothing",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ExtractEmailDomain_Extract_domain_keeps_PII_tag",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "RedactEmail_Redaction_declassifies",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "RedactName_Name_redaction_declassifies",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SanitizeForPublic_Sanitize_profile",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "BoundedValue_below_range_is_clamped_up",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "BoundedValue_above_range_is_clamped_down",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "BoundedValue_value_in_range_is_unchanged",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "BoundedValue_equal_bounds_give_that_bound",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "BoundedValue_crossed_bounds_are_rejected",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "BoundedValueQualified_qualified_call_below_range_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "BoundedValueQualified_qualified_call_below_range_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "BoundedValueQualified_qualified_call_below_range_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "BoundedValueQualified_qualified_call_above_range",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "DiscountedTotal__10_off_a_draft_order",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SubmitOrder_Submit_emits_OrderSubmitted",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SubmitOrder_Submitting_an_order_that_is_not_a_draft_is_refused",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CustomerDashboard_counts_submissions_and_accumulates_payments",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "PaymentLedger_accumulates_captures_made_after_submission",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "PaymentLedger_a_capture_before_submission_aborts_the_replay_the_later_submission_never_rescues_it",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ChannelLabel_every_channel_has_a_label_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ChannelLabel_every_channel_has_a_label_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ChannelLabel_every_channel_has_a_label_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "AddItem_Add_Item",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "AddItem_Item_limit_rejects",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "MarkPriority_Mark_Priority_via_Deep_Path",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ApplyDiscount__10_off_an_Order",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SplitEvenly_Exact_division_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SplitEvenly_Exact_division_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CompletionRatio_Integer_division_returns_Decimal_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CompletionRatio_Integer_division_returns_Decimal_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "PageCount_Decorated_division_with_Ceiling_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "PageCount_Decorated_division_with_Ceiling_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "PageCount_Decorated_division_with_Ceiling_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SplitBill_Decorated_division_with_HalfUp_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SplitBill_Decorated_division_with_HalfUp_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ShippingFee_Shipping_Fee_Grid_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ShippingFee_Shipping_Fee_Grid_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ShippingFee_Shipping_Fee_Grid_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ShippingFee_Shipping_Fee_Grid_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "ShippingFee_Shipping_Fee_Grid_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Order_lifecycle_transitions_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Order_lifecycle_transitions_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Order_lifecycle_transitions_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Order_lifecycle_transitions_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Order_lifecycle_transitions_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Order_lifecycle_transitions_Case6",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "DeletionStatus_review_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "DeletionStatus_review_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "DeletionStatus_review_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "DeletionStatus_failures_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "DeletionStatus_failures_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "DeletionStatus_failures_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "DeletionStatus_failures_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "DeletionStatus_retries_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "DeletionStatus_retries_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "DeletionStatus_retries_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SortNames_\u00e5_follows_z_in_Swedish",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SortNames_Swedish_differs_from_ordinal",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "SortNames_English_differs_from_ordinal",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsInternalSwedish_accepts_the_complete_marker",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsInternalSwedish_requires_both_markers",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CountryField_reads_a_fixedwidth_field",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "FinalTag_returns_the_final_tag",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "FinalTag_keeps_absence_explicit",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "UniqueTags_keeps_the_first_occurrence",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "AllTags_keeps_batch_and_tag_order",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "WithoutDestination_removes_a_destination_immutably",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "WithoutDestination_an_absent_destination_is_total",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "type_RadiusKm_boundary_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "type_RadiusKm_boundary_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "AttachmentSize_Attachment_size",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "DiscountTier_Discount_tiers_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "DiscountTier_Discount_tiers_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "DiscountTier_Discount_tiers_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "CreateAuditStamp_Audit_stamp",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "FirstPage_First_page_envelope",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "type_UserId_not_empty_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "type_UserId_not_empty_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "AmountDue_discount_applies_to_the_total_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "AmountDue_discount_applies_to_the_total_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsOverdue_overdue_is_judged_against_the_supplied_clock_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsOverdue_overdue_is_judged_against_the_supplied_clock_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsOverdue_overdue_is_judged_against_the_supplied_clock_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "IsOverdue_overdue_is_judged_against_the_supplied_clock_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "type_Money_zero_is_money_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "type_Money_zero_is_money_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "type_Rate_a_rate_is_a_share_of_the_whole_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "type_Rate_a_rate_is_a_share_of_the_whole_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "type_Rate_a_rate_is_a_share_of_the_whole_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Order_lifecycle_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Order_lifecycle_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Order_lifecycle_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Order_lifecycle_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Order_lifecycle_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "forall_DeletionStatus_a_permanent_failure_needs_a_person",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "forall_DeletionStatus_a_retry_returns_to_review",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "forall_AmountDue_no_discount_leaves_the_total_unchanged",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "forall_Double_doubling_equals_self_addition",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "forall_Sum_addition_commutes",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "forall_Sum_adding_zero_reaches_no_defect",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "forall_Abs_non_negative_input_passes_through_unchanged",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "forall_ApplyDiscount_zero_rate_is_the_identity",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "forall_ApplyDiscount_non_negative_rate_never_inflates_a_non_negative_amount",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.check.UserId",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.check.RadiusKm",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.reject.AddItem.TooManyItems",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.reject.CompletionRatio.DivideByZero",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.reject.PageCount.DivideByZero",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.coverage.ShippingFee.377_10",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.reach.ShippingFee.378_5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.reach.ShippingFee.379_5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.reach.ShippingFee.380_5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.reach.ShippingFee.381_5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.arrow.DeletionStatus.Fail.DeletionCandidate.0",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.arrow.DeletionStatus.Fail.DeletionCandidate.1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.arrow.DeletionStatus.Retry.Failed.0",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.fallthrough.DeletionStatus.Retry.Failed",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.landing.AddItem.Money.286.12",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.landing.ApplyDiscount.Money.309.10",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.landing.SplitEvenly.Money.325.10",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.landing.SplitBill.Money.361.10",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.reject.SubmitOrder.InvalidStateTransition",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.landing.CustomerDashboard.Money.124.20",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.landing.PaymentLedger.Money.175.50",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.check.Money",
+      "Outcome": "Passed",
+      "Count": 2
+    },
+    {
+      "Name": "vc.check.Rate",
+      "Outcome": "Passed",
+      "Count": 2
+    },
+    {
+      "Name": "vc.landing.AmountDue.Money.74.10",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.check.Amount",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.check.Quantity",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.check.Sku",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.check.Email",
+      "Outcome": "NotExecuted",
+      "Count": 1
+    },
+    {
+      "Name": "vc.check.ZipCode",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.reject.Clamp.BoundsCrossed",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.reject.Add.CurrencyMismatch",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.reject.Subtract.CurrencyMismatch",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.reject.LessThan.CurrencyMismatch",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.reject.GreaterThan.CurrencyMismatch",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.reject.Allocate.InvalidWeights",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.reject.AllocateEvenly.InvalidWeights",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.reject.AllocationDrift.InvalidWeights",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.reach.Judge.27_5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.reach.Judge.28_5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.reach.Judge.29_5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.coverage.ArgumentsOf.654_10",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.reach.ArgumentsOf.655_5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.reach.ArgumentsOf.656_5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.reach.ArgumentsOf.657_5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.reach.ArgumentsOf.658_5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.reach.ArgumentsOf.659_5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.reach.ArgumentsOf.660_5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.reach.ArgumentsOf.661_5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.reach.ArgumentsOf.662_5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.reach.ArgumentsOf.663_5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.reach.ArgumentsOf.664_5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.reach.ArgumentsOf.665_5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.reach.ArgumentsOf.666_5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.reach.ArgumentsOf.667_5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.reach.ArgumentsOf.668_5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.reach.ArgumentsOf.669_5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.reach.ArgumentsOf.670_5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.reach.ArgumentsOf.671_5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.reach.ArgumentsOf.672_5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.reach.ArgumentsOf.673_5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.reach.ArgumentsOf.674_5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.reach.ArgumentsOf.675_5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.reach.ArgumentsOf.676_5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.reach.ArgumentsOf.677_5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.reach.ArgumentsOf.678_5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.reach.ArgumentsOf.679_5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.reach.ArgumentsOf.680_5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.coverage.ResultOf.709_10",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.reach.ResultOf.710_5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.reach.ResultOf.711_5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.reach.ResultOf.712_5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.reach.ResultOf.713_5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.reach.ResultOf.714_5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.reach.ResultOf.715_5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.reach.ResultOf.716_5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.reach.ResultOf.717_5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.reach.ResultOf.718_5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.reach.ResultOf.719_5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.reach.ResultOf.720_5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.reach.ResultOf.721_5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.coverage.TemporalResult.214_10",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.reach.TemporalResult.215_5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.reach.TemporalResult.216_5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.reach.TemporalResult.217_5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.reach.TemporalResult.218_5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.reach.TemporalResult.219_5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.reach.TemporalResult.220_5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.reach.TemporalResult.221_5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.reach.TemporalResult.222_5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.coverage.IsOverridable.155_10",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.reach.IsOverridable.156_5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.reach.IsOverridable.157_5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.reach.IsOverridable.158_5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.reach.IsOverridable.159_5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.reach.IsOverridable.160_5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.reach.IsOverridable.161_5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.reach.IsOverridable.162_5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.reach.IsOverridable.163_5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.reach.IsOverridable.164_5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.reach.IsOverridable.165_5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.reach.IsOverridable.166_5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.reach.IsOverridable.167_5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.reach.IsOverridable.168_5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.table.reach.IsOverridable.169_5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.check.Sha256Digest",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.check.Sha512Digest",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.check.HmacSha256Tag",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.check.HmacSha512Tag",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.check.Md5Digest",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "vc.check.Sha1Digest",
+      "Outcome": "Passed",
+      "Count": 1
+    }
+  ],
+  "PolicyRows": [
+    {
+      "Name": "Exceeds_Strict_ceiling_Case1",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Exceeds_Strict_ceiling_Case2",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Exceeds_Strict_ceiling_Case3",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Exceeds_Strict_ceiling_Case4",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Exceeds_Strict_ceiling_Case5",
+      "Outcome": "Passed",
+      "Count": 1
+    },
+    {
+      "Name": "Exceeds_Strict_ceiling_Case6",
+      "Outcome": "Passed",
+      "Count": 1
+    }
+  ],
+  "Cause": "Six explicit rows in reviewed ComplexityPolicy.trulic; report emitter uses generated entry names, not module names"
+}

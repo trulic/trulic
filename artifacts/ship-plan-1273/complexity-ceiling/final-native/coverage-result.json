@@ -1,0 +1,54 @@
+{
+  "Head": "09d7b84bc4e4e8997e5533db6e37cf8d99450032",
+  "Tool": "ReportGenerator 5.5.11",
+  "InputCount": 5,
+  "Inputs": [
+    {
+      "Name": "e2e.xml",
+      "Bytes": 34120548,
+      "SHA256": "4a7c33b65c782e5f9b320337f2e3ebdfc7141e9ca1abd0c5e345ee0beeec36ed"
+    },
+    {
+      "Name": "lsp.xml",
+      "Bytes": 24039663,
+      "SHA256": "39de6dbe0172e7bcbc71aafd898c86964095c025afec88519d8c157fb43981af"
+    },
+    {
+      "Name": "unit.xml",
+      "Bytes": 30338312,
+      "SHA256": "e7238a17d0869290c36911af0d60e8d0d7a1df5312d9df9b2582bc046f1c1780"
+    },
+    {
+      "Name": "verification-rest.xml",
+      "Bytes": 28372389,
+      "SHA256": "4f88a94ed4d9219a84f50e4b9985e55df698dd60a1388af65195566fa524a783"
+    },
+    {
+      "Name": "verification-smt.xml",
+      "Bytes": 28338062,
+      "SHA256": "92bf6876c96e0193c82084a4350161b9faba69cb6e426a950844104c52ea5161"
+    }
+  ],
+  "First": {
+    "line-rate": "0.9769547843491284",
+    "branch-rate": "0.9085661370166511",
+    "lines-covered": "279200",
+    "lines-valid": "285786",
+    "branches-covered": "104983",
+    "branches-valid": "115548"
+  },
+  "Second": {
+    "line-rate": "0.9769547843491284",
+    "branch-rate": "0.9085661370166511",
+    "lines-covered": "279200",
+    "lines-valid": "285786",
+    "branches-covered": "104983",
+    "branches-valid": "115548"
+  },
+  "SixTotalsEqual": true,
+  "LinePercent": 97.7,
+  "BranchPercent": 90.86,
+  "MinimumLine": 97.0,
+  "MinimumBranch": 90.5,
+  "Pass": true
+}

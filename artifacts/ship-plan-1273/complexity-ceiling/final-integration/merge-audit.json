@@ -1,0 +1,199 @@
+{
+  "recordedUtc": "2026-11-05T04:13:03.648035+00:00",
+  "orderedParents": [
+    "eada22434ae57598c6248011d7cd6bc7370c3047",
+    "2be30580d90f5258573d09c99f7a9754a7791d5f"
+  ],
+  "textualConflicts": [],
+  "automaticMerges": [
+    "docs/language-reference.md",
+    "docs/testing/harness-altitude-audit.md",
+    "docs/testing/output-validation-inventory.md"
+  ],
+  "sourceChangedPaths": [
+    {
+      "path": "CHANGELOG.md",
+      "indexSha256": "7ac0cf0a9da9fd4ead99399c4078d81904d1b91824a47c63f5fa2ba31f86aaf2",
+      "incomingSha256": "7ac0cf0a9da9fd4ead99399c4078d81904d1b91824a47c63f5fa2ba31f86aaf2",
+      "exactIncoming": true
+    },
+    {
+      "path": "docs/adr/0029-replace-the-time-model-with-instant-and-zone.md",
+      "indexSha256": "86582d42415162a9cdf566ad653845d6f0a2fdec4c9f0da29bf604dc372bc601",
+      "incomingSha256": "86582d42415162a9cdf566ad653845d6f0a2fdec4c9f0da29bf604dc372bc601",
+      "exactIncoming": true
+    },
+    {
+      "path": "docs/language-reference.md",
+      "indexSha256": "7ddc701b4045b7b9e730bcb20a9881a5133de8e088a222ffd5878083f6f7da3f",
+      "incomingSha256": "5f6d4527ed7230461f3c168ab0bad245e83051db3f4bd460333dfe5d587ba82d",
+      "exactIncoming": false
+    },
+    {
+      "path": "docs/spec/doc-artifact.schema.json",
+      "indexSha256": "26c28c8040beaabaceb8c9151ae1bc9c6dea362f9938daa265103840b0edd3f3",
+      "incomingSha256": "26c28c8040beaabaceb8c9151ae1bc9c6dea362f9938daa265103840b0edd3f3",
+      "exactIncoming": true
+    },
+    {
+      "path": "docs/testing/harness-altitude-audit.md",
+      "indexSha256": "758b839e8b637aaeba2818f67a2a5af3bbebccb435822c5bf57b9e07fe07fa42",
+      "incomingSha256": "bae8416b66e5353aa965b5379109dfe651d9867232329f1064770526a3a798e2",
+      "exactIncoming": false
+    },
+    {
+      "path": "src/Trulic.Benchmarks/SourceGeneratorBenchmarks.cs",
+      "indexSha256": "1e5e4fe08a2b26efcd77bedff49c19dcbf5a1034dd94e201f871e03a3640eff3",
+      "incomingSha256": "1e5e4fe08a2b26efcd77bedff49c19dcbf5a1034dd94e201f871e03a3640eff3",
+      "exactIncoming": true
+    },
+    {
+      "path": "src/Trulic.Benchmarks/native-policy-expectations/cli.json",
+      "indexSha256": "d77982dbaef11bc5c314d3307bf11788f39fa47ffaeb2e70cd180d5f1fd84cd8",
+      "incomingSha256": "d77982dbaef11bc5c314d3307bf11788f39fa47ffaeb2e70cd180d5f1fd84cd8",
+      "exactIncoming": true
+    },
+    {
+      "path": "src/Trulic.Benchmarks/native-policy-expectations/lsp.json",
+      "indexSha256": "54c0c85ade0adccb3b6d3853ead30149426673b17f0dd799fc1fe5078fa724ad",
+      "incomingSha256": "54c0c85ade0adccb3b6d3853ead30149426673b17f0dd799fc1fe5078fa724ad",
+      "exactIncoming": true
+    },
+    {
+      "path": "src/Trulic.Benchmarks/native-policy-expectations/worstof.json",
+      "indexSha256": "b679f57a6e039d3f3ef75e30a13cca859b5858149eaf378e1e1c31f3950f1f6f",
+      "incomingSha256": "b679f57a6e039d3f3ef75e30a13cca859b5858149eaf378e1e1c31f3950f1f6f",
+      "exactIncoming": true
+    },
+    {
+      "path": "src/Trulic.Compiler.Tests.E2E/probes/839-untyped-forall-binding-inherits-its-type/C1.trulic",
+      "indexSha256": "85091b1d7cb04250a8baad863bb7faad97e9b4d56de62c8726c7d640e994fd42",
+      "incomingSha256": "85091b1d7cb04250a8baad863bb7faad97e9b4d56de62c8726c7d640e994fd42",
+      "exactIncoming": true
+    },
+    {
+      "path": "src/Trulic.Compiler.Tests/Analysis/NumericNarrowingAnalyzerTests.cs",
+      "indexSha256": "e4b0bdfd896b8f3859f099c00acd7839eff79e05f4e0c1cc22d5c5eda20a55e9",
+      "incomingSha256": "e4b0bdfd896b8f3859f099c00acd7839eff79e05f4e0c1cc22d5c5eda20a55e9",
+      "exactIncoming": true
+    },
+    {
+      "path": "src/Trulic.Compiler/Analysis/Binding/ExpressionRootEnumerator.cs",
+      "indexSha256": "db7d4de194f12a20c5ecebf2ec5c529c6cf195882cc7757ee76703979265ceea",
+      "incomingSha256": "db7d4de194f12a20c5ecebf2ec5c529c6cf195882cc7757ee76703979265ceea",
+      "exactIncoming": true
+    },
+    {
+      "path": "src/Trulic.Compiler/Analysis/Binding/ForallBindingTypes.cs",
+      "indexSha256": "2f25f8219bc9cf94a8dccb15672fe3606e8d29acbf85882b5d9a7b54182155dd",
+      "incomingSha256": "2f25f8219bc9cf94a8dccb15672fe3606e8d29acbf85882b5d9a7b54182155dd",
+      "exactIncoming": true
+    },
+    {
+      "path": "src/Trulic.Compiler/Analysis/Binding/Typer.cs",
+      "indexSha256": "6a1991876823561cdbd05d5f4250a7b33b683bab6119d52e4cc0d49b7eeb428c",
+      "incomingSha256": "6a1991876823561cdbd05d5f4250a7b33b683bab6119d52e4cc0d49b7eeb428c",
+      "exactIncoming": true
+    },
+    {
+      "path": "src/Trulic.Compiler/Analysis/TransitionClaims.cs",
+      "indexSha256": "8d3557cce1295cfda8e73fd5bb63b72e8b9674b3233428512d80810d3f15c4fc",
+      "incomingSha256": "8d3557cce1295cfda8e73fd5bb63b72e8b9674b3233428512d80810d3f15c4fc",
+      "exactIncoming": true
+    },
+    {
+      "path": "src/Trulic.Compiler/Analysis/UfcsRewriter.cs",
+      "indexSha256": "0dc80d668f22648e4ba1872078bdff0fbc969f138a628fb63ede1df60b931938",
+      "incomingSha256": "0dc80d668f22648e4ba1872078bdff0fbc969f138a628fb63ede1df60b931938",
+      "exactIncoming": true
+    },
+    {
+      "path": "src/Trulic.Lsp.Tests/Refactoring/RefactoringEdgeCaseTests.cs",
+      "indexSha256": "93fabf89cca9ab00921ca34a0b4964c270f5380aba8f7980ba85959a28fae161",
+      "incomingSha256": "93fabf89cca9ab00921ca34a0b4964c270f5380aba8f7980ba85959a28fae161",
+      "exactIncoming": true
+    },
+    {
+      "path": "src/Trulic.Lsp/Refactoring/SymbolGraph.cs",
+      "indexSha256": "ca90c38ef4d22d118c22de723aae64083aeb7a2e4a4b4f535cf91ff9cf0b7c93",
+      "incomingSha256": "ca90c38ef4d22d118c22de723aae64083aeb7a2e4a4b4f535cf91ff9cf0b7c93",
+      "exactIncoming": true
+    },
+    {
+      "path": "src/Trulic.Verification.Tests/Smt/AliasResolutionProofTests.cs",
+      "indexSha256": "d269566a617b13ae27350ec2a7a1ff5f1e48ee25741310f1825719eedbe263d2",
+      "incomingSha256": "d269566a617b13ae27350ec2a7a1ff5f1e48ee25741310f1825719eedbe263d2",
+      "exactIncoming": true
+    },
+    {
+      "path": "src/Trulic.Verification.Tests/Smt/ClaimScopeTierAgreementTests.cs",
+      "indexSha256": "1d3ee22bd11ffd1a740fbcfdc1a0d4343cd850f345c30d8daa75d17c458f4f80",
+      "incomingSha256": "1d3ee22bd11ffd1a740fbcfdc1a0d4343cd850f345c30d8daa75d17c458f4f80",
+      "exactIncoming": true
+    },
+    {
+      "path": "src/Trulic.Verification.Tests/Smt/ForallBindingTypeTests.cs",
+      "indexSha256": "ad10dd1db3ecbbd8f20689f2abe6a4a5a67259d27e0d92e2b16985e4a1d9b8b3",
+      "incomingSha256": "ad10dd1db3ecbbd8f20689f2abe6a4a5a67259d27e0d92e2b16985e4a1d9b8b3",
+      "exactIncoming": true
+    },
+    {
+      "path": "src/Trulic.Verification.Tests/Smt/OutcomeReachabilityTests.cs",
+      "indexSha256": "295f0fb85877b4039eab6d1c00d0457e8e7392ba86d0420f4f4e9651a7f8fb9c",
+      "incomingSha256": "295f0fb85877b4039eab6d1c00d0457e8e7392ba86d0420f4f4e9651a7f8fb9c",
+      "exactIncoming": true
+    },
+    {
+      "path": "src/Trulic.Verification/Smt/ConjectureSampler.cs",
+      "indexSha256": "f7ca3b6ad3bd8e99f7ef1303f475d9141651759dca7db637641a8d0c0823828b",
+      "incomingSha256": "f7ca3b6ad3bd8e99f7ef1303f475d9141651759dca7db637641a8d0c0823828b",
+      "exactIncoming": true
+    },
+    {
+      "path": "src/Trulic.Verification/Smt/SmtEncoder.Outcomes.cs",
+      "indexSha256": "1566dcc331f1745ff3d6f35d2f7a040b17bf543b085a3eace66fd37ae91c7cd5",
+      "incomingSha256": "1566dcc331f1745ff3d6f35d2f7a040b17bf543b085a3eace66fd37ae91c7cd5",
+      "exactIncoming": true
+    },
+    {
+      "path": "src/Trulic.Verification/Smt/SmtEncoder.cs",
+      "indexSha256": "e4f18e4f1a3ebf03a816981996f48412b803627e1a8031658af74c60661a0216",
+      "incomingSha256": "e4f18e4f1a3ebf03a816981996f48412b803627e1a8031658af74c60661a0216",
+      "exactIncoming": true
+    }
+  ],
+  "composedDocs": [
+    "docs/language-reference.md",
+    "docs/testing/harness-altitude-audit.md"
+  ],
+  "composedDocsAudit": "Language reference retains upper owner-domain/CC summary and incoming typed forall/row-slot domain wording. Harness retains upper rows and incoming fixture counts. Inventory exactly equals approved upper, preserving CC and shared F3 row.",
+  "preservedApprovedCorrectionFiles": [
+    "src/Trulic.Compiler.Tests/Analysis/CoLoweredKindConvergenceTests.PassThrough.cs",
+    "src/Trulic.Compiler.Tests/Analysis/CoLoweredKinds/derived-classes.txt",
+    "src/Trulic.Compiler.Tests/Analysis/CoLoweredKinds/pass-through-exemptions.txt",
+    ".github/ci/test-abba.sh",
+    ".github/ci/test-compare.sh",
+    "docs/research/ci-performance-telemetry-2026-11-03.md",
+    "docs/testing/output-validation-inventory.md",
+    "eng/ci-performance/abba.sh",
+    "eng/ci-performance/compare.sh"
+  ],
+  "preservedUpperSemanticOwners": [
+    "src/Trulic.Compiler/Analysis/DocOutcomeOwners.cs",
+    "src/Trulic.Compiler/Analysis/CyclomaticComplexity.cs",
+    "src/Trulic.Compiler/Analysis/TransitionOwners.cs",
+    "src/Trulic.Compiler/Config/TrulicProjectConfigLoader.cs",
+    "src/Trulic.Compiler/Diagnostics/DiagnosticCodes.cs",
+    "vscode-extension/schemas/trulic.schema.json"
+  ],
+  "diagnosticCodes": 243,
+  "uniqueDiagnosticCodes": 243,
+  "TRULIC3023": "one ComplexityCeilingExceeded; final default/config/inventory contracts must execute",
+  "sourceDescriptor": "Single Analysis owner retains all five consumer/source fields",
+  "typedBinderAndSmt": "Every incoming src file exactly equals approved 2be; no hand resolution, inference rewrite or sampler patch",
+  "semanticRepairs": [],
+  "approval": "Parent independent review of final integration remains required",
+  "correctionAllowance": "CONSUMED unchanged",
+  "acceptance1278": "Confirmed prior-caller gap remains separate; no implementation",
+  "auditAttemptNote": "Initial one-off inventory check searched prose complexity instead of the actual CC label; exact approved file equality held. Corrected to the actual source CC/cross-surface CC sums row. No source/assertion change."
+}

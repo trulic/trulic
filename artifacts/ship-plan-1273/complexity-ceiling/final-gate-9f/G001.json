@@ -1,0 +1,20 @@
+{
+  "Id": "G001",
+  "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+  "Executable": "dotnet",
+  "Arguments": [
+    "build",
+    "src/Trulic.sln",
+    "-c",
+    "Release",
+    "-m:1",
+    "-nr:false",
+    "-p:UseSharedCompilation=false"
+  ],
+  "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c",
+  "StartUtc": "2026-11-05T02:14:10.4369533Z",
+  "EndUtc": "2026-11-05T02:20:36.8008269Z",
+  "ProcessExit": 0,
+  "Log": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\artifacts\\ship-plan-1273\\complexity-ceiling\\final-gate-9f\\G001.log",
+  "Completed": true
+}

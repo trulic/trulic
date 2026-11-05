@@ -50,20 +50,15 @@ Trulic does not attempt to universally mask low-level runtime defects (such as a
 
 Public domain logic is expected to be fully specified via verification blocks.
 
-Trulic uses **Contract-Based Verification Obligations** to ensure completeness:
-
-- **Contract Verification Obligations**: For every exported/public function:
-  - **Happy Path Obligation**: At least one verification must exist where the function returns a success outcome.
-  - **Contract Rejection Obligations**: For each declared rejection kind in the function's signature/contract, at least one verification must exist where the function returns that rejection kind.
-  - **Closed Rejection Set**: It is a compile/verifier error if a function rejects with a kind not declared in its contract.
-- **Outcome Obligation**: Every outcome of every decision in a function body (an `if`'s sides, a `match` arm, a `when` guard's sides, a `table` row) is taken by a verify row, a proven claim or a sample, and an untaken one is named at its line (`TRULIC3005`, language-reference §6.6.1, `OutcomeObligationTests.OneRowOfATwelveArmMatch_NamesTheElevenArmsNoRowTakes`). A row counts wherever it runs, so a caller's rows take a helper's outcomes (`CallerRowsTests.ACallersRow_TakesTheCalleesOtherSide_AndTheObligationIsMet`). Cyclomatic complexity (CC, strict McCabe over the Trulic source, language-reference §6.6.2) measures how many paths a function has and sets no count of rows: a count can be met by rows that all take the same path.
-- **No Dead Contract Members**: Every declared rejection kind must be reachable and demonstrated by at least one verification.
-- **Build Enforcement**: The build pipeline fails if any function lacks required verifications or declares rejection kinds without proof. [language-reference §6.6.1](language-reference.md) says which diagnostic each obligation raises and whether a project may override it.
+The [contract obligations](language-reference.md#661-contract-verification-obligations) and
+[owner and entry-domain rule](language-reference.md#outcome-owners-and-entry-domains)
+define completeness. [CC](language-reference.md#662-cyclomatic-complexity-cc)
+is the source measure with an optional project ceiling.
 
 Verifications are used to demonstrate:
 
-- Valid success outcomes (scaled by complexity)
-- Expected domain error cases (all declared rejection kinds)
+- Outcome evidence under the [owner and entry-domain rule](language-reference.md#outcome-owners-and-entry-domains)
+- Expected domain errors under the [contract rule](language-reference.md#661-contract-verification-obligations)
 - Legal state transitions
 
 This prevents under-specified or "happy-path-only" domain logic from evolving unnoticed.

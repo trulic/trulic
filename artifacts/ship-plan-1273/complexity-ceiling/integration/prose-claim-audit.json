@@ -1,0 +1,20 @@
+{
+  "Total": 165,
+  "Warnings": 26,
+  "NewDiagnostic": [
+    {
+      "Path": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\docs\\language-reference.md",
+      "Line": 7502,
+      "Code": "TRULIC3023",
+      "Claimed": 1,
+      "Sentence": "TRULIC3023 warns once per executable owner whose CC exceeds `max`."
+    },
+    {
+      "Path": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\artifacts\\ship-plan-1273\\complexity-ceiling\\build-report-before-round1.md",
+      "Line": 8,
+      "Code": "TRULIC3023",
+      "Claimed": 1,
+      "Sentence": "- Shared per-owner threshold, fresh local TRULIC3023, default Warning:"
+    }
+  ]
+}

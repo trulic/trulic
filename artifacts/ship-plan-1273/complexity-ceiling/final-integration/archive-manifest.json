@@ -1,0 +1,86 @@
+[
+  {
+    "original": "B001.log",
+    "archive": "B001.log.gz.hex",
+    "nativeBytes": 2864,
+    "nativeSha256": "d489727ff05802e76aece1f4624f4c30043c346205b8e5c926cd049b57fc01f5"
+  },
+  {
+    "original": "B002.log",
+    "archive": "B002.log.gz.hex",
+    "nativeBytes": 747,
+    "nativeSha256": "a836e173f95e4d85b10d1356a42be42e990126356f07941e240cdcb3c06a0765"
+  },
+  {
+    "original": "B003.log",
+    "archive": "B003.log.gz.hex",
+    "nativeBytes": 478,
+    "nativeSha256": "359d76a447b4227f431284b24f340185ec49bf97ab758588cf068a78fe1158b9"
+  },
+  {
+    "original": "B003.trx",
+    "archive": "B003.trx.gz.hex",
+    "nativeBytes": 14395,
+    "nativeSha256": "145fda5b370ae0e5f0cdac3952a80257f0ae9dc3bd138e774f352b4d78b60a48"
+  },
+  {
+    "original": "build-and-bootstrap.ps1",
+    "archive": "build-and-bootstrap.ps1.gz.hex",
+    "nativeBytes": 1085,
+    "nativeSha256": "be2647e3802e480446aec033f733ae0dc818b46ee8ebb3733e36891d4f401bf9"
+  },
+  {
+    "original": "coverage-check.py",
+    "archive": "coverage-check.py.gz.hex",
+    "nativeBytes": 1421,
+    "nativeSha256": "9132c6417fca909caaf333a744e39c4928f54e8544638429a6ba027f7074c882"
+  },
+  {
+    "original": "full-test-queue.ps1",
+    "archive": "full-test-queue.ps1.gz.hex",
+    "nativeBytes": 1187,
+    "nativeSha256": "456afb2c59ebbc75d3b0a2e60be51e7466a11471382ac1d6e6547768c5274afa"
+  },
+  {
+    "original": "merge.log",
+    "archive": "merge.log.gz.hex",
+    "nativeBytes": 219,
+    "nativeSha256": "b276026f136a8e6bd186d49fcb24503032ebd0751d4ae58d8c377f6864fca3ea"
+  },
+  {
+    "original": "package-check.py",
+    "archive": "package-check.py.gz.hex",
+    "nativeBytes": 715,
+    "nativeSha256": "7053e728ca413bf33192ced1ff9ee73d68ac1b921dddc5c73653a59350e16a70"
+  },
+  {
+    "original": "probe-check.py",
+    "archive": "probe-check.py.gz.hex",
+    "nativeBytes": 1054,
+    "nativeSha256": "32999d739e89319df9788346e802710fda7d55f2d818c7c318ea5a2c91506726"
+  },
+  {
+    "original": "root-measure.py",
+    "archive": "root-measure.py.gz.hex",
+    "nativeBytes": 5969,
+    "nativeSha256": "909d69ba2784d40b4b99899628cb8d8e194f4a90ad0e73f75872669e59c3d103"
+  },
+  {
+    "original": "root-queue.ps1",
+    "archive": "root-queue.ps1.gz.hex",
+    "nativeBytes": 1654,
+    "nativeSha256": "e603054b4b08bf64784c680d4405fb79ba3a8f0490875726dfcaa2863de7e8aa"
+  },
+  {
+    "original": "runner.ps1",
+    "archive": "runner.ps1.gz.hex",
+    "nativeBytes": 1184,
+    "nativeSha256": "3e903441216a22d80f379a446c04c5f23adef532432e17a80b79f54dfba4e901"
+  },
+  {
+    "original": "test-functions.ps1",
+    "archive": "test-functions.ps1.gz.hex",
+    "nativeBytes": 881,
+    "nativeSha256": "55543b96d12a43a25279e430297936ada45f2960118a54139809c7d225d8f624"
+  }
+]

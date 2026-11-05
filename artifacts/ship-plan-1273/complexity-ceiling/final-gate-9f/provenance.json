@@ -1,0 +1,32 @@
+{
+  "head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+  "cleanAtStart": true,
+  "startedUtc": "2026-11-05T02:14:10.321218+00:00",
+  "review": "APPROVE",
+  "reviewReport": "../review-integration.md",
+  "reviewSha256": "284091631fbae6049fdb7ea07fbc3f030693a17a81ce7a6a245eff1498975919",
+  "K1Findings": 0,
+  "correctionUsed": false,
+  "inputFiles": 3422,
+  "inputIndexNativeSha256": "6102effd016f571f084f58f75cf0808f958b9024f8b55ecc142e5b275a74fe70",
+  "excludedJob": "benchmark-smoke pending parent-reviewed immutable correction",
+  "globalSettings": {
+    "DOTNET_PROCESSOR_COUNT": "4",
+    "TRULIC_GRIDS": "sampled",
+    "Release": true,
+    "UseSharedCompilation": false,
+    "MSBuildMaxNodes": 1,
+    "xUnit.MaxParallelThreads": 4,
+    "normalOutputPaths": true
+  },
+  "usage": "telemetry unavailable",
+  "Tools": {
+    "dotnetSdk": "10.0.400",
+    "node": "v24.13.1",
+    "dotnetCoverage": "18.7.0",
+    "ReportGenerator": "5.5.11",
+    "nativeBash": "C:/Program Files/Git/bin/bash.exe",
+    "nativeBashPlatform": "MINGW64_NT-10.0-26300"
+  },
+  "runSettingsSha256": "2291efb291150bd78902c33c69827314ef8f108ab1cf84b5f788eaa0d9b13da9"
+}

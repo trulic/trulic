@@ -31,6 +31,25 @@ public class ConfigSeverityOverrideWireTests
         }
         """;
 
+    [Theory]
+    [InlineData(null, LspSeverity.Warning)]
+    [InlineData("warning", LspSeverity.Warning)]
+    [InlineData("error", LspSeverity.Error)]
+    [InlineData("info", LspSeverity.Information)]
+    [InlineData("none", null)]
+    public void ComplexityCeiling_ReachesThePublishedPayload(string? severity, LspSeverity? expected)
+    {
+        var config = "{\"complexity\":{\"max\":1}" + (severity is null ? "" : ",\"diagnostics\":{\"TRULIC3023\":\"" + severity + "\"}") + "}";
+        var source = """
+            module Audit.Metrics
+            pure Pick(b: Boolean): Integer
+              verify "both" { (true) == 1
+                (false) == 0 }
+            { return if (b) { 1 } else { 0 }; }
+            """;
+        Assert.Equal(expected is null ? [] : new List<(string, LspSeverity, int)> { ("TRULIC3023", expected.Value, 1) }, Published(config, source));
+    }
+
     [Fact]
     public void SilencedCode_IsLeftOutOfThePublishedSet_AsTheLoaderLeavesItOut()
     {

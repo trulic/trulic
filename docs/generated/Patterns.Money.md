@@ -61,7 +61,7 @@ Currency: "USD"
 
 ### `pure Add(a: MoneyValue, b: MoneyValue): MoneyValue`
 
-**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
 
 **Mutation:** 3 variants · 2 by rows · 0 by defect · 0 by analysis · 0 by proof · 1 equivalent (Z3) · 0 equivalent (Sampled)
 
@@ -80,7 +80,7 @@ Currency: "USD"
 
 ### `pure Subtract(a: MoneyValue, b: MoneyValue): MoneyValue`
 
-**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
 
 **Mutation:** 3 variants · 3 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
@@ -110,7 +110,7 @@ Currency: "USD"
 
 ### `pure LessThan(a: MoneyValue, b: MoneyValue): Boolean`
 
-**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
 
 **Mutation:** 3 variants · 3 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
@@ -130,7 +130,7 @@ Currency: "USD"
 
 ### `pure GreaterThan(a: MoneyValue, b: MoneyValue): Boolean`
 
-**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
 
 **Mutation:** 3 variants · 3 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
@@ -162,7 +162,7 @@ break toward the earliest part, so the result is deterministic.
 DECISION (minor unit): cents — `unitsPerMajor` 100.0 and `minorUnit`
 0.01 must agree; adjust both for currencies like JPY (1) or BHD (1000).
 
-**Evidence:** 14 outcomes · 14 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 6
+**Evidence:** 14 outcomes · 14 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 7
 
 **Mutation:** 32 variants · 23 by rows · 0 by defect · 9 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
@@ -190,7 +190,7 @@ DECISION (minor unit): cents — `unitsPerMajor` 100.0 and `minorUnit`
 
 Even N-way split: allocation with equal weights.
 
-**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
 
 **Mutation:** 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
@@ -213,7 +213,7 @@ Conservation witness: whatever the weights, the allocated parts sum
 back to the whole — allocation neither creates nor destroys money.
 Kept in the template so the property survives every local edit.
 
-**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
 
 **Mutation:** 3 variants · 3 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
@@ -237,13 +237,13 @@ Kept in the template so the property survives every local edit.
 
 ## Module evidence
 
-**Evidence:** 26 outcomes · 26 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 13
+**Evidence:** 26 outcomes · 26 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 20
 
 **Mutation:** 49 variants · 38 by rows · 0 by defect · 10 by analysis · 0 by proof · 1 equivalent (Z3) · 0 equivalent (Sampled)
 
 ## Trust
 
-**Totals:** 26 outcomes · 26 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 13; mutation: 49 variants · 38 by rows · 0 by defect · 10 by analysis · 0 by proof · 1 equivalent (Z3) · 0 equivalent (Sampled)
+**Totals:** 26 outcomes · 26 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 20; mutation: 49 variants · 38 by rows · 0 by defect · 10 by analysis · 0 by proof · 1 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 

@@ -1,0 +1,14 @@
+{
+  "repairBase": "8f41bffe5423518b270104aeeba4d029482b37d0",
+  "underlyingBase": "b3441358f76d127e98e079656777780375732621",
+  "branch": "t3/complexity-ceiling-config",
+  "sourcePatch": "r1-source.patch.gz",
+  "uncompressedSha256": "c8c48d8d924288543b42e9f729d4b1b400cb37f580d052801e0309c450271b18",
+  "scope": "staged docs/src/vscode-extension repair delta; no artifact history or root generated/baseline changes",
+  "approvedInputsAwaitingCombinedHead": [
+    "f99216ba7ff6ed60c5f8953e53713adf4fafe26d",
+    "3fdb943d"
+  ],
+  "reviewRoundsSpent": 1,
+  "correctionUsed": false
+}

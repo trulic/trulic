@@ -1,0 +1,234 @@
+[
+  {
+    "After": 2,
+    "Cause": "Locally evaluated check decisions",
+    "CheckSites": [
+      {
+        "Contribution": 1,
+        "Column": 3,
+        "Line": 268
+      }
+    ],
+    "Target": "Examples.Core.AddItem",
+    "Before": 1,
+    "Source": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\examples\\Core.trulic"
+  },
+  {
+    "After": 2,
+    "Cause": "Locally evaluated check decisions",
+    "CheckSites": [
+      {
+        "Contribution": 1,
+        "Column": 3,
+        "Line": 334
+      }
+    ],
+    "Target": "Examples.Core.CompletionRatio",
+    "Before": 1,
+    "Source": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\examples\\Core.trulic"
+  },
+  {
+    "After": 2,
+    "Cause": "Locally evaluated check decisions",
+    "CheckSites": [
+      {
+        "Contribution": 1,
+        "Column": 3,
+        "Line": 345
+      }
+    ],
+    "Target": "Examples.Core.PageCount",
+    "Before": 1,
+    "Source": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\examples\\Core.trulic"
+  },
+  {
+    "After": 2,
+    "Cause": "Locally evaluated check decisions",
+    "CheckSites": [
+      {
+        "Contribution": 1,
+        "Column": 7,
+        "Line": 138
+      }
+    ],
+    "Target": "Examples.Core.Order.Pay",
+    "Before": 1,
+    "Source": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\examples\\Core.trulic"
+  },
+  {
+    "After": 2,
+    "Cause": "Locally evaluated check decisions",
+    "CheckSites": [
+      {
+        "Contribution": 1,
+        "Column": 9,
+        "Line": 176
+      }
+    ],
+    "Target": "Examples.EventsAndProjections.PaymentLedger.handles:OrderEvent",
+    "Before": 1,
+    "Source": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\examples\\EventsAndProjections.trulic"
+  },
+  {
+    "After": 2,
+    "Cause": "Locally evaluated check decisions",
+    "CheckSites": [
+      {
+        "Contribution": 1,
+        "Column": 3,
+        "Line": 15
+      }
+    ],
+    "Target": "Examples.FunctionImports.BoundedValue",
+    "Before": 1,
+    "Source": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\examples\\FunctionImports.trulic"
+  },
+  {
+    "After": 2,
+    "Cause": "Locally evaluated check decisions",
+    "CheckSites": [
+      {
+        "Contribution": 1,
+        "Column": 3,
+        "Line": 38
+      }
+    ],
+    "Target": "Examples.FunctionImports.BoundedValueQualified",
+    "Before": 1,
+    "Source": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\examples\\FunctionImports.trulic"
+  },
+  {
+    "After": 2,
+    "Cause": "Locally evaluated check decisions",
+    "CheckSites": [
+      {
+        "Contribution": 1,
+        "Column": 7,
+        "Line": 39
+      }
+    ],
+    "Target": "Commerce.Orders.Order.Pay",
+    "Before": 1,
+    "Source": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\examples\\Orders.trulic"
+  },
+  {
+    "After": 4,
+    "Cause": "Locally evaluated check decisions",
+    "CheckSites": [
+      {
+        "Contribution": 1,
+        "Column": 3,
+        "Line": 58
+      }
+    ],
+    "Target": "Examples.Shared.Clamp",
+    "Before": 3,
+    "Source": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\examples\\Shared.trulic"
+  },
+  {
+    "After": 2,
+    "Cause": "Locally evaluated check decisions",
+    "CheckSites": [
+      {
+        "Contribution": 1,
+        "Column": 3,
+        "Line": 58
+      }
+    ],
+    "Target": "Patterns.Money.Add",
+    "Before": 1,
+    "Source": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\patterns\\money.trulic"
+  },
+  {
+    "After": 2,
+    "Cause": "Locally evaluated check decisions",
+    "CheckSites": [
+      {
+        "Contribution": 1,
+        "Column": 3,
+        "Line": 78
+      }
+    ],
+    "Target": "Patterns.Money.Subtract",
+    "Before": 1,
+    "Source": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\patterns\\money.trulic"
+  },
+  {
+    "After": 2,
+    "Cause": "Locally evaluated check decisions",
+    "CheckSites": [
+      {
+        "Contribution": 1,
+        "Column": 3,
+        "Line": 111
+      }
+    ],
+    "Target": "Patterns.Money.LessThan",
+    "Before": 1,
+    "Source": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\patterns\\money.trulic"
+  },
+  {
+    "After": 2,
+    "Cause": "Locally evaluated check decisions",
+    "CheckSites": [
+      {
+        "Contribution": 1,
+        "Column": 3,
+        "Line": 132
+      }
+    ],
+    "Target": "Patterns.Money.GreaterThan",
+    "Before": 1,
+    "Source": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\patterns\\money.trulic"
+  },
+  {
+    "After": 7,
+    "Cause": "Locally evaluated check decisions",
+    "CheckSites": [
+      {
+        "Contribution": 1,
+        "Column": 3,
+        "Line": 164
+      }
+    ],
+    "Target": "Patterns.Money.Allocate",
+    "Before": 6,
+    "Source": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\patterns\\money.trulic"
+  },
+  {
+    "After": 2,
+    "Cause": "Locally evaluated check decisions",
+    "CheckSites": [
+      {
+        "Contribution": 1,
+        "Column": 3,
+        "Line": 232
+      }
+    ],
+    "Target": "Patterns.Money.AllocateEvenly",
+    "Before": 1,
+    "Source": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\patterns\\money.trulic"
+  },
+  {
+    "After": 2,
+    "Cause": "Locally evaluated check decisions",
+    "CheckSites": [
+      {
+        "Contribution": 1,
+        "Column": 3,
+        "Line": 251
+      }
+    ],
+    "Target": "Patterns.Money.AllocationDrift",
+    "Before": 1,
+    "Source": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\patterns\\money.trulic"
+  },
+  {
+    "After": 1,
+    "Cause": "New Exceeds function base path",
+    "CheckSites": [],
+    "Target": "Trulic.Compiler.Analysis.ComplexityPolicy.Exceeds",
+    "Before": null,
+    "Source": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\src\\Trulic.Compiler\\Analysis\\ComplexityPolicy.trulic"
+  }
+]

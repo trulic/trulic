@@ -1,0 +1,10 @@
+{
+  "Head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+  "ComparedReport": "integration/integration-e2e-release.trx.gz.hex",
+  "ComparedSource": "earlier canonical integration source before census/staging repair; historical failed report retained",
+  "HistoricalTotal": 48208,
+  "CurrentTotal": 48208,
+  "ExactNameMultisetEqual": true,
+  "Removed": {},
+  "Added": {}
+}

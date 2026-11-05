@@ -180,6 +180,28 @@ public partial class CodegenPathParityTests
         }
     }
 
+    [Theory]
+    [InlineData(null, RoslynSeverity.Warning, 1)]
+    [InlineData("warning", RoslynSeverity.Warning, 1)]
+    [InlineData("error", RoslynSeverity.Error, 1)]
+    [InlineData("info", RoslynSeverity.Info, 1)]
+    [InlineData("none", RoslynSeverity.Info, 0)]
+    public void ComplexityCeiling_UsesTheSharedConfigInTheGenerator(string? severity, RoslynSeverity expected, int count)
+    {
+        const string source = """
+            module Test.Metrics
+            pure Pick(b: Boolean): Integer
+              verify "both" { (true) == 1
+                (false) == 0 }
+            { return if (b) { 1 } else { 0 }; }
+            """;
+        var config = "{\"complexity\":{\"max\":1}" + (severity is null ? "" : ",\"diagnostics\":{\"TRULIC3023\":\"" + severity + "\"}") + "}";
+        var (_, diagnostics) = RunGenerator([(Path: "/g/Ceiling.trulic", Source: source)], (Path: "/g/trulic.json", Source: config));
+        var findings = diagnostics.Where(d => d.Id == "TRULIC3023").ToArray();
+        Assert.Equal(count, findings.Length);
+        if (count != 0) Assert.Equal(expected, findings[0].Severity);
+    }
+
     [Fact]
     public void Hint_Names_Are_Qualified_Only_When_They_Collide_Across_Modules()
     {

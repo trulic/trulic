@@ -1,0 +1,87 @@
+[
+  {
+    "target": "Examples.Core.AddItem",
+    "before": 1,
+    "after": 2
+  },
+  {
+    "target": "Examples.Core.CompletionRatio",
+    "before": 1,
+    "after": 2
+  },
+  {
+    "target": "Examples.Core.PageCount",
+    "before": 1,
+    "after": 2
+  },
+  {
+    "target": "Examples.Core.Order.Pay",
+    "before": 1,
+    "after": 2
+  },
+  {
+    "target": "Examples.EventsAndProjections.PaymentLedger.handles:OrderEvent",
+    "before": 1,
+    "after": 2
+  },
+  {
+    "target": "Examples.FunctionImports.BoundedValue",
+    "before": 1,
+    "after": 2
+  },
+  {
+    "target": "Examples.FunctionImports.BoundedValueQualified",
+    "before": 1,
+    "after": 2
+  },
+  {
+    "target": "Commerce.Orders.Order.Pay",
+    "before": 1,
+    "after": 2
+  },
+  {
+    "target": "Examples.Shared.Clamp",
+    "before": 3,
+    "after": 4
+  },
+  {
+    "target": "Patterns.Money.Add",
+    "before": 1,
+    "after": 2
+  },
+  {
+    "target": "Patterns.Money.Subtract",
+    "before": 1,
+    "after": 2
+  },
+  {
+    "target": "Patterns.Money.LessThan",
+    "before": 1,
+    "after": 2
+  },
+  {
+    "target": "Patterns.Money.GreaterThan",
+    "before": 1,
+    "after": 2
+  },
+  {
+    "target": "Patterns.Money.Allocate",
+    "before": 6,
+    "after": 7
+  },
+  {
+    "target": "Patterns.Money.AllocateEvenly",
+    "before": 1,
+    "after": 2
+  },
+  {
+    "target": "Patterns.Money.AllocationDrift",
+    "before": 1,
+    "after": 2
+  },
+  {
+    "target": "Trulic.Compiler.Analysis.ComplexityPolicy.Exceeds",
+    "before": null,
+    "after": 1
+  }
+]

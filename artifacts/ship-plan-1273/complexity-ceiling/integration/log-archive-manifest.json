@@ -1,0 +1,122 @@
+[
+  {
+    "original": "artifacts/complexity-integration-build-canonical-cli.log",
+    "archive": "complexity-integration-build-canonical-cli.log.gz.hex",
+    "sha256": "36a3870d38664ab7d9b9793b8783037a35b5080f7f9b074d6c4bfb96b1ae6223",
+    "bytes": 1273
+  },
+  {
+    "original": "artifacts/complexity-integration-build-cli.log",
+    "archive": "complexity-integration-build-cli.log.gz.hex",
+    "sha256": "9ef155ccb154bd4a947457ce338106ec1ae9907164a6a42223aef351cdd01da2",
+    "bytes": 1273
+  },
+  {
+    "original": "artifacts/complexity-integration-build-e2e.log",
+    "archive": "complexity-integration-build-e2e.log.gz.hex",
+    "sha256": "587f8875fb668981784ab7edfc441e609dbe0cf348d8996276c769a53015bda4",
+    "bytes": 1343
+  },
+  {
+    "original": "artifacts/complexity-integration-cli-cc-pin.log",
+    "archive": "complexity-integration-cli-cc-pin.log.gz.hex",
+    "sha256": "e7d631a03e7a4a0fcb3167581c8b7e31f190fd7c16737593274b3d61edd762a0",
+    "bytes": 690
+  },
+  {
+    "original": "artifacts/complexity-integration-cli-release.log",
+    "archive": "complexity-integration-cli-release.log.gz.hex",
+    "sha256": "d8939cbc9827961787b73dd83043cddd781be0ab6750cdc93b61bbc58ed9324a",
+    "bytes": 1910
+  },
+  {
+    "original": "artifacts/complexity-integration-compiler-release.log",
+    "archive": "complexity-integration-compiler-release.log.gz.hex",
+    "sha256": "d44de71f6dc0bb14cc866a20da2dfd6c778f415621d9bca81e8a3b3c3ed87a7e",
+    "bytes": 1161
+  },
+  {
+    "original": "artifacts/complexity-integration-e2e-release.log",
+    "archive": "complexity-integration-e2e-release.log.gz.hex",
+    "sha256": "cc5c049877ee665c960a107a8563fa84b75da6d795bf0fcb74971b464a7cb320",
+    "bytes": 9111
+  },
+  {
+    "original": "artifacts/complexity-integration-format-final.log",
+    "archive": "complexity-integration-format-final.log.gz.hex",
+    "sha256": "609fdd7b38eb733543558a66106e2088b82636c162e7895c2b18b0c6d5c3a2a3",
+    "bytes": 35
+  },
+  {
+    "original": "artifacts/complexity-integration-format.log",
+    "archive": "complexity-integration-format.log.gz.hex",
+    "sha256": "c47ac39c342404272e43ff85a3913f2867386d9c33547f08649501262d1add81",
+    "bytes": 134
+  },
+  {
+    "original": "artifacts/complexity-integration-lsp-release.log",
+    "archive": "complexity-integration-lsp-release.log.gz.hex",
+    "sha256": "77837de17e8b53fd59ebe3fbca86a581617fa5a4c723d83bbbddea81bd5f3fa9",
+    "bytes": 1690
+  },
+  {
+    "original": "artifacts/complexity-integration-measure.log",
+    "archive": "complexity-integration-measure.log.gz.hex",
+    "sha256": "86b042d6db6d66efde27a88978b39934fb967d7d39715730125f1df36846565b",
+    "bytes": 1878
+  },
+  {
+    "original": "artifacts/complexity-integration-named-bootstrap.log",
+    "archive": "complexity-integration-named-bootstrap.log.gz.hex",
+    "sha256": "103f209c78a3409740f07bc957a4b1f5e6db574957cf5fb6567a30a6ec7b119d",
+    "bytes": 495
+  },
+  {
+    "original": "artifacts/complexity-integration-normalize-policy.log",
+    "archive": "complexity-integration-normalize-policy.log.gz.hex",
+    "sha256": "9678c8e9c795bb1610364dfe8e80563a5b1738e5a3fe25b220dc1f83c7e00f77",
+    "bytes": 99
+  },
+  {
+    "original": "artifacts/complexity-integration-pre-regeneration.log",
+    "archive": "complexity-integration-pre-regeneration.log.gz.hex",
+    "sha256": "1c6ffd725049bf09e00fc5ab3ab59f89c199bed5ba2833e1758ee12fafa0a4d1",
+    "bytes": 1161
+  },
+  {
+    "original": "artifacts/complexity-integration-regenerate.log",
+    "archive": "complexity-integration-regenerate.log.gz.hex",
+    "sha256": "a8abf60a08e1e94b37d6a5fc5e62480c1af5ee211491101ba3478e02e1f9ec81",
+    "bytes": 490
+  },
+  {
+    "original": "artifacts/complexity-integration-root-final.log",
+    "archive": "complexity-integration-root-final.log.gz.hex",
+    "sha256": "ea28e5cb39056c081f4312ca48cb5892ba8c7087d33518b013b6f3bfbf880821",
+    "bytes": 3339
+  },
+  {
+    "original": "artifacts/complexity-integration-root.log",
+    "archive": "complexity-integration-root.log.gz.hex",
+    "sha256": "3c762f428152eede00651e7c296e5a75befebd25854243434d8e4cc5b5c5eac6",
+    "bytes": 4395
+  },
+  {
+    "original": "artifacts/complexity-integration-staged-doc-gates-final.log",
+    "archive": "complexity-integration-staged-doc-gates-final.log.gz.hex",
+    "sha256": "3301acf18072db3e3d896e99bb8880d2fe5abf7fc16606d7de00cac9b8de8324",
+    "bytes": 1776
+  },
+  {
+    "original": "artifacts/complexity-integration-staged-doc-gates.log",
+    "archive": "complexity-integration-staged-doc-gates.log.gz.hex",
+    "sha256": "633221b33888aff13233c3848c9cfcd61e99deae142a31a7766a7992438dd07f",
+    "bytes": 6824
+  },
+  {
+    "original": "artifacts/complexity-integration-verification-release.log",
+    "archive": "complexity-integration-verification-release.log.gz.hex",
+    "sha256": "abb110264d4154fdc72d06541601af56c91e7233b676cd7daf65349a0cd2216f",
+    "bytes": 1642
+  }
+]

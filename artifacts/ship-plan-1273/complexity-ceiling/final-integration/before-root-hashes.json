@@ -1,0 +1,174 @@
+{
+  "mutation-baseline.json": {
+    "bytes": 587956,
+    "sha256": "f89101ce2a42edb9557c53e99c94fd02e31eed847cf2231e345a899c47a6a1ab"
+  },
+  "docs/generated/Commerce.Orders.md": {
+    "bytes": 5858,
+    "sha256": "0dc2076f730bdfe8a6146370406d99f7a9675b374c3b364586694373e6e1600f"
+  },
+  "docs/generated/docs.json": {
+    "bytes": 4023450,
+    "sha256": "1f186e318e6dc267c3213129d73b3861c409b8b925cb805418ce3c960c7e782f"
+  },
+  "docs/generated/Examples.AdvancedPatterns.md": {
+    "bytes": 4079,
+    "sha256": "e420c3c6944c211b20d6479cbf8a4b4fbbf6bd2b525df2dca1958d6fbfd09208"
+  },
+  "docs/generated/Examples.AliasVerification.md": {
+    "bytes": 1192,
+    "sha256": "0c19ea9758f0a0c695401d52693dca6cec91218c7c2218da730e12899934fa3e"
+  },
+  "docs/generated/Examples.CodedDispatch.md": {
+    "bytes": 4209,
+    "sha256": "5237a9755b0198cf2532dac4098cab9ddd3e8480bedbddcff4f17d1d7560cdef"
+  },
+  "docs/generated/Examples.Collation.md": {
+    "bytes": 1512,
+    "sha256": "d4d7e6d1f7257b110bcd64c7fb1f3a6bf22fa583db7a44cef6404573f368dcb5"
+  },
+  "docs/generated/Examples.Core.md": {
+    "bytes": 18091,
+    "sha256": "344797fa5bf059a3a0ce3542086114dfe02e0aea6b410f41396d40a036eb3e3f"
+  },
+  "docs/generated/Examples.EventsAndProjections.md": {
+    "bytes": 6641,
+    "sha256": "7e5668dab029cbbec746cd7808c367e0110fd67d0cf9e3c6e5e7b7fa596f781e"
+  },
+  "docs/generated/Examples.FunctionImports.md": {
+    "bytes": 2603,
+    "sha256": "b7c3742473db64932d53524065e76d0b4d1d5df83d5bfaddeccde27bddde67c2"
+  },
+  "docs/generated/Examples.Governance.md": {
+    "bytes": 3080,
+    "sha256": "db0a2dab9af61b030d6fe1746db022efbb386623aa92bf627a33fc7776818c85"
+  },
+  "docs/generated/Examples.GroupAndRank.md": {
+    "bytes": 7497,
+    "sha256": "26306dd10e021f2391060b5be69802ef77e821f9bbcfc8660526277800e401a0"
+  },
+  "docs/generated/Examples.MutationStrengthened.md": {
+    "bytes": 1419,
+    "sha256": "e702be95276c7d8565bb91b97b56226dc39add665112ea61fb5dcc5879f63e02"
+  },
+  "docs/generated/Examples.PropertyVerification.md": {
+    "bytes": 7371,
+    "sha256": "257f0e354230ade4c93c2354c172d6b9f27ca09b253741256f351a5ff9092c40"
+  },
+  "docs/generated/Examples.Shared.md": {
+    "bytes": 4751,
+    "sha256": "c287936f3bc056417ed2eddd36162db11897d1687a912ef370155004d5c4c259"
+  },
+  "docs/generated/Examples.TrustEntries.md": {
+    "bytes": 1883,
+    "sha256": "9a97eb8d80ee69b9eecf995c2cdc780733a09aa211ead198dbbf3ab403ca3c8b"
+  },
+  "docs/generated/GOVERNANCE.md": {
+    "bytes": 1670,
+    "sha256": "227c46f8016c7283a2d9ce713615df79685ffa573395d9ed460ac724fbc69d9b"
+  },
+  "docs/generated/index.html": {
+    "bytes": 4031249,
+    "sha256": "e484cc617772bcdb3cfbf69a45f1e75809e5a1e08b5389fd85f04f55ae3f2cc7"
+  },
+  "docs/generated/Patterns.Money.md": {
+    "bytes": 10028,
+    "sha256": "cacfcfcf07c7c564a604bb4504ec9d0ea8e115bcc79355a7dd2b13cfadc7cfbf"
+  },
+  "docs/generated/README.md": {
+    "bytes": 8686,
+    "sha256": "c6750a5dce547c3687a2e6b3966677eb07da9e1096085e2a193da8c29a33b837"
+  },
+  "docs/generated/REQUIREMENTS.md": {
+    "bytes": 503,
+    "sha256": "f186c0bba1e35d4659209a949a40ae5418c9261fd0ed0b4dfa6b8cfc047b45a0"
+  },
+  "docs/generated/Standard.Digests.md": {
+    "bytes": 5969,
+    "sha256": "8ca7a0855bb0972b4499db7bb2e6de6db9d1e30e3480ffc05974440c7d52cf93"
+  },
+  "docs/generated/Standard.Encoding.md": {
+    "bytes": 4674,
+    "sha256": "df29d0589ed4d29e6aca9b1ba87d06dff19a25203820267c4c3127accea58f30"
+  },
+  "docs/generated/Standard.Security.md": {
+    "bytes": 10013,
+    "sha256": "44b32a105b5b1cc3db67af60ad3c6fe7794981da818b533592704b97cefa4b14"
+  },
+  "docs/generated/Trulic.BuildTools.MutationReportPolicy.md": {
+    "bytes": 9112,
+    "sha256": "89d32ba28fe64ef35eb001d280412bd24720e20450feded2eb7e653211d7157b"
+  },
+  "docs/generated/Trulic.Cli.CliPolicy.md": {
+    "bytes": 3092,
+    "sha256": "77f9060cb9e66e509e6ac27a2cfe42bb5d32e16cf525ad9683cdded2d35c17ec"
+  },
+  "docs/generated/Trulic.Compiler.Analysis.CapabilityPolicy.md": {
+    "bytes": 3522,
+    "sha256": "55b779e4767dd9477933495bc426769f65fe5c37d575ba867b4ea98b5e324ccb"
+  },
+  "docs/generated/Trulic.Compiler.Analysis.ComplexityPolicy.md": {
+    "bytes": 1364,
+    "sha256": "f8ce4824d9e1caef9fb7dbc23d449cf0bbabb0bed015b4e08deb0c408b431536"
+  },
+  "docs/generated/Trulic.Compiler.Analysis.ConversionLatticePolicy.md": {
+    "bytes": 9737,
+    "sha256": "68eae341f28de3b4ebfa115c441e987a0bbfa34626745fb413f0a4203889773b"
+  },
+  "docs/generated/Trulic.Compiler.Analysis.IntegerRangePolicy.md": {
+    "bytes": 1870,
+    "sha256": "43955485dbaf876fc5480a874b4f98625fff3d361d50bca36e331dd5dcac77c7"
+  },
+  "docs/generated/Trulic.Compiler.Analysis.IntrinsicCallPolicy.md": {
+    "bytes": 18928,
+    "sha256": "7a08542f7c2627c6b4332fef103fbd10603e84a49280a0a3b3038c7b31f91fe3"
+  },
+  "docs/generated/Trulic.Compiler.Analysis.MatchPatternPolicy.md": {
+    "bytes": 14199,
+    "sha256": "e6f51f9dd07c0d5e4380e537260de4a7191e02055bc96c29d8ee0991a7471599"
+  },
+  "docs/generated/Trulic.Compiler.Analysis.ObligationPolicy.md": {
+    "bytes": 3508,
+    "sha256": "57a94b1972efff09c02e7764f5a84193fea8bf657311a304a8c6430fbd2c8db1"
+  },
+  "docs/generated/Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md": {
+    "bytes": 21473,
+    "sha256": "516b3ab6fe516f195be8b6f165b835432fe8951a858fcf4f42c25f6da85e9e4d"
+  },
+  "docs/generated/Trulic.Compiler.Analysis.TypeSpellingPolicy.md": {
+    "bytes": 3238,
+    "sha256": "4bde49a25413b7b948fd23a62fcb44a109603a0f79dbd43050abf0be8b451ce8"
+  },
+  "docs/generated/Trulic.Compiler.Analysis.VisibilityPolicy.md": {
+    "bytes": 2951,
+    "sha256": "d2fddd46fe6dfa8d4265853b88a48f4c200bd0e73935c21764c4b6fdc8159aa3"
+  },
+  "docs/generated/Trulic.Compiler.CodeGen.TypeMappingPolicy.md": {
+    "bytes": 3068,
+    "sha256": "2199278e705bb7a93ca365320163b429fe4334949e54da2e2de052562b38daa1"
+  },
+  "docs/generated/Trulic.Compiler.Config.ConfigSeverityPolicy.md": {
+    "bytes": 7017,
+    "sha256": "3d3334992aec8f27a64dd2af2627403f4e4fec7f5dfcac1e414ab6ebc010d818"
+  },
+  "docs/generated/Trulic.Lsp.LspPolicy.md": {
+    "bytes": 3972,
+    "sha256": "d892b672e688046e072a09d69339a52889a9b0042a0a8126569e3eeb2806b8e4"
+  },
+  "docs/generated/Trulic.Verification.CoveragePolicy.md": {
+    "bytes": 7775,
+    "sha256": "003d874442095488b0f652c0c7f01f74ebf21f3c20e592c63488bd4438390bda"
+  },
+  "docs/generated/Trulic.Verification.MutationPolicy.md": {
+    "bytes": 18539,
+    "sha256": "b07c33d8975b0320f480ba69938ff05ea440bd003abc94302a6479ab64a8e070"
+  },
+  "docs/generated/Trulic.Verification.SmtEncodingPolicy.md": {
+    "bytes": 19717,
+    "sha256": "23a83f103ec7e5764702222099101b1f4c23f96d2ac5e3b73478bed546bcf212"
+  },
+  "docs/generated/Trulic.Verification.VerificationPolicy.md": {
+    "bytes": 24426,
+    "sha256": "aa60dfbb12b7164715e3aa73c8decda9888d68b194d03ec8415a9d936f7e5441"
+  }
+}

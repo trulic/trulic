@@ -1,0 +1,37 @@
+{
+  "main": "2f30684a103ed812045c95bc9244ac9f43f79f6f",
+  "readMechanism": "git show immutable blobs; no checkout/merge/copy",
+  "files": [
+    {
+      "path": ".github/ci/test-compare.sh",
+      "baseSha256": "e45ffc3a0db58e8b3f4acb33a06c6fe0dcc54c7efa11b70a0741cdb6c9a7a38a",
+      "mainSha256": "e45ffc3a0db58e8b3f4acb33a06c6fe0dcc54c7efa11b70a0741cdb6c9a7a38a",
+      "equal": true
+    },
+    {
+      "path": "eng/ci-performance/compare.cs",
+      "baseSha256": "7df1d6f13a5e34cbead6e66b8844437fd680db12498961921f37769a6016b7bb",
+      "mainSha256": "7df1d6f13a5e34cbead6e66b8844437fd680db12498961921f37769a6016b7bb",
+      "equal": true
+    },
+    {
+      "path": "eng/ci-performance/abba.sh",
+      "baseSha256": "3b34cff35291d7622baa70f3c0fa99d6dad070b66e6121a0fe28a73d285806c6",
+      "mainSha256": "3b34cff35291d7622baa70f3c0fa99d6dad070b66e6121a0fe28a73d285806c6",
+      "equal": true
+    },
+    {
+      "path": "src/Trulic.Compiler.Tests/Analysis/CoLoweredKindConvergenceTests.PassThrough.cs",
+      "baseSha256": "ff6ecaecbd6bb417bc4a36fb6cce62dda90f16e73b78ed93b26e910ee26b1dd1",
+      "mainSha256": "ff6ecaecbd6bb417bc4a36fb6cce62dda90f16e73b78ed93b26e910ee26b1dd1",
+      "equal": true
+    },
+    {
+      "path": "src/Trulic.Compiler.Tests/Analysis/CoLoweredKinds/pass-through-exemptions.txt",
+      "baseSha256": "bc60f4b6bdd68e134361bc88cb02762ffa6b8c12c9a9e37a0a44e3d1321eade2",
+      "mainSha256": "bc60f4b6bdd68e134361bc88cb02762ffa6b8c12c9a9e37a0a44e3d1321eade2",
+      "equal": true
+    }
+  ],
+  "finding": "F1/F3 owner inputs equal on immutable main and 9f; changes do not replace incoming binder/SMT work."
+}

@@ -10,7 +10,7 @@ namespace Trulic.Compiler.Analysis;
 public static class CyclomaticComplexity
 {
     /// <summary>
-    /// The cyclomatic complexity of a function body: 1, plus 1 for each
+    /// The cyclomatic complexity of a function, including its checks: 1, plus 1 for each
     /// <c>if</c> / <c>else if</c> (statement or expression form), each
     /// <c>when</c> guard and each <c>&amp;&amp;</c> / <c>||</c> in a condition
     /// or guard, plus (arms − 1) for each <c>match</c> and (rows − 1) for each
@@ -19,7 +19,7 @@ public static class CyclomaticComplexity
     /// The walk descends through <see cref="AstWalk.EvaluatedChildren"/>, so
     /// every evaluated position counts, including a <c>LambdaExpr</c> body
     /// (#659), and no pattern position does. A dead outcome still counts:
-    /// CC is the text's, and TRULIC3022 is that outcome's diagnostic. It is
+    /// CC is the text's, and TRULIC3022 is that outcome's diagnostic. Its body contribution is
     /// kept in lockstep with <see cref="BranchSites"/> (invariant test
     /// <c>Site_Count_Aligns_With_CyclomaticComplexity</c>:
     /// <c>cc == 1 + nonTableSites + tableRowSites − tables</c>).
@@ -28,14 +28,19 @@ public static class CyclomaticComplexity
     public static int Of(FunctionDecl func)
     {
         if (func.Body is null) return 1;
-        return 1 + ComputeNodeComplexity(func.Body);
+        return 1 + ComputeNodeComplexity(func.Body) + func.Checks.Sum(OfCheck);
     }
+
+    internal static int OfCheck(CheckClause check) =>
+        OfCondition(check.Condition) + ComputeNodeComplexity(check.RejectsExpr);
+
+    internal static int OfCondition(AstNode condition) => 1 + CountBranchingInCondition(condition);
 
     /// <summary>
     /// The counting walk. It classifies the decision points and leaves every
     /// other node to <see cref="AstWalk.EvaluatedChildren"/>.
     /// </summary>
-    private static int ComputeNodeComplexity(AstNode node)
+    internal static int ComputeNodeComplexity(AstNode node)
     {
         switch (node)
         {

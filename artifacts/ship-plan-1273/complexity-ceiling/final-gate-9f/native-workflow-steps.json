@@ -1,0 +1,172 @@
+[
+  {
+    "job": "windows-collation",
+    "name": "Select affected checks",
+    "run": "python .github/ci/select-changes.py",
+    "env": {
+      "CI_LANE": "net"
+    }
+  },
+  {
+    "job": "windows-collation",
+    "name": "Create crash-dump directory",
+    "run": "mkdir -p dumps",
+    "env": null
+  },
+  {
+    "job": "windows-collation",
+    "name": "Windows host ICU loader tests",
+    "run": "dotnet test src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj -c Release --filter \"FullyQualifiedName~Trulic.Compiler.Tests.Runtime.CollationTests\"",
+    "env": null
+  },
+  {
+    "job": "windows-collation",
+    "name": "Windows CLI tests",
+    "run": "dotnet test src/Trulic.Cli.Tests/Trulic.Cli.Tests.csproj -c Release",
+    "env": null
+  },
+  {
+    "job": "windows-collation",
+    "name": "Windows diagram output tests",
+    "run": "dotnet test src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj -c Release --filter \"FullyQualifiedName~MermaidEmitterTests|FullyQualifiedName~SeededStartStateTests|FullyQualifiedName~EmitIndex_SplitsWhereASegmentHasTwoChildren_AndCollapsesOneChildChains\"",
+    "env": null
+  },
+  {
+    "job": "windows-collation",
+    "name": "Windows lifecycle acceptance tests",
+    "run": "dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj -c Release --filter \"FullyQualifiedName~Governance_MermaidOutput_NotEmpty|FullyQualifiedName~LifecycleAcceptanceTests|FullyQualifiedName~TransitionHandlesExecutionTests\"",
+    "env": null
+  },
+  {
+    "job": "windows-collation",
+    "name": "Windows hover tests",
+    "run": "dotnet test src/Trulic.Lsp.Tests/Trulic.Lsp.Tests.csproj -c Release --filter \"FullyQualifiedName~Trulic.Lsp.Tests.HoverHandlerTests|FullyQualifiedName~Trulic.Lsp.Tests.WorkspaceRootTests|FullyQualifiedName~Trulic.Lsp.Tests.Verification.MutationStatusTests\"",
+    "env": null
+  },
+  {
+    "job": "windows-collation",
+    "name": "Counterexample culture tests",
+    "run": "dotnet test src/Trulic.Verification.Tests/Trulic.Verification.Tests.csproj -c Release --filter \"FullyQualifiedName~Trulic.Verification.Tests.Smt.SamplerBoundaryTests.Counterexample_UsesInvariantNumericText\"",
+    "env": null
+  },
+  {
+    "job": "workflow-gates",
+    "name": "Create crash-dump directory",
+    "run": "mkdir -p dumps",
+    "env": null
+  },
+  {
+    "job": "workflow-gates",
+    "name": "Telemetry helper contracts",
+    "run": "python .github/ci/test-select-changes.py\nbash .github/ci/test-measure.sh\nbash .github/ci/test-compare.sh\nbash .github/ci/test-resources.sh\nbash .github/ci/test-abba.sh\n",
+    "env": null
+  },
+  {
+    "job": "workflow-gates",
+    "name": "Clear any earlier gate results",
+    "run": "rm -rf gate-results",
+    "env": null
+  },
+  {
+    "job": "workflow-gates",
+    "name": "Workflow gates",
+    "run": "dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj \\\n  -c Release --filter 'FullyQualifiedName~Trulic.Compiler.Tests.E2E.Workflow' \\\n  --results-directory gate-results --logger 'trx;LogFileName=gates.trx' \\\n  -- RunConfiguration.TreatNoTestsAsError=true\n",
+    "env": null
+  },
+  {
+    "job": "workflow-gates",
+    "name": "The gates must have run",
+    "run": "test -f gate-results/gates.trx",
+    "env": null
+  },
+  {
+    "job": "no-solver-probe",
+    "name": "Select affected checks",
+    "run": "python .github/ci/select-changes.py",
+    "env": {
+      "CI_LANE": "net"
+    }
+  },
+  {
+    "job": "no-solver-probe",
+    "name": "Build the framework",
+    "run": "dotnet build src/Trulic.Testing/Trulic.Testing.csproj -c Release",
+    "env": null
+  },
+  {
+    "job": "no-solver-probe",
+    "name": "Pack the framework into a local feed",
+    "run": "for proj in Trulic.Runtime Trulic.Verification.Execution Trulic.Testing; do\n  dotnet pack \"src/$proj/$proj.csproj\" --no-build -c Release -o artifacts/probe-feed\ndone\n",
+    "env": null
+  },
+  {
+    "job": "no-solver-probe",
+    "name": "Build the probe",
+    "run": "dotnet build src/Trulic.Testing.Probe/Trulic.Testing.Probe.csproj -c Release",
+    "env": null
+  },
+  {
+    "job": "no-solver-probe",
+    "name": "No solver, no Roslyn, and a stated size budget",
+    "run": "set -euo pipefail\noutput=\"src/Trulic.Testing.Probe/bin/Release/net10.0\"\n\n# A gate over a directory that is empty or missing would pass while\n# asserting nothing, so name what must be there first.\nfor required in \\\n  Trulic.Testing.dll Trulic.Verification.Execution.dll Trulic.Runtime.dll \\\n  Trulic.Testing.Probe.dll\ndo\n  if [ ! -f \"$output/$required\" ]; then\n    echo \"::error::the probe did not produce '$required'; this gate would assert nothing\"\n    ls -R \"$output\" || true\n    exit 1\n  fi\ndone\n\noffenders=$(find \"$output\" -type f \\\n  \\( -iname '*Microsoft.Z3*' -o -iname '*libz3*' -o -iname '*Microsoft.CodeAnalysis*' \\))\nif [ -n \"$offenders\" ]; then\n  echo \"::error::the probe's output directory carries the solver or Roslyn:\"\n  echo \"$offenders\"\n  exit 1\nfi\n\nsize=$(du -sb \"$output\" | cut -f1)\necho \"probe output: ${size} bytes (budget ${BUDGET_BYTES})\"\nif [ \"$size\" -gt \"$BUDGET_BYTES\" ]; then\n  echo \"::error::the probe's output is ${size} bytes, over the ${BUDGET_BYTES}-byte budget\"\n  du -a \"$output\" | sort -rn | head -20\n  exit 1\nfi\n\nprintf '%s\\n' \\\n  \"\ud83d\udce6 An adopter's test application carries no solver and no Roslyn\" \\\n  \"   Output: ${size} bytes (budget ${BUDGET_BYTES})\"\n",
+    "env": {
+      "BUDGET_BYTES": 8388608
+    }
+  },
+  {
+    "job": "test",
+    "name": "Every job this one waits on must have succeeded",
+    "run": "echo \"::error::a job this gate waits on did not succeed\"\nprintf '%s\\n' \"$NEEDS\"\nexit 1\n",
+    "env": {
+      "NEEDS": "${{ toJSON(needs) }}"
+    }
+  },
+  {
+    "job": "test",
+    "name": "Select affected checks",
+    "run": "python .github/ci/select-changes.py",
+    "env": {
+      "CI_LANE": "net"
+    }
+  },
+  {
+    "job": "test",
+    "name": "Install ReportGenerator",
+    "run": "dotnet tool install --global dotnet-reportgenerator-globaltool --version 5.5.11",
+    "env": null
+  },
+  {
+    "job": "test",
+    "name": "Add .NET tools to PATH",
+    "run": "echo \"$HOME/.dotnet/tools\" >> \"$GITHUB_PATH\"",
+    "env": null
+  },
+  {
+    "job": "test",
+    "name": "Require complete coverage inputs",
+    "run": "printf '%s\\n' $EXPECTED | sort > expected-inputs.txt\nfind coverage -type f -print | sort > actual-inputs.txt\nif ! diff -u expected-inputs.txt actual-inputs.txt; then\n  echo \"::error::coverage inputs differ from the required reports\"\n  exit 1\nfi\nfor report in $EXPECTED; do\n  if [ ! -s \"$report\" ]; then\n    echo \"::error::empty coverage input: $report\"\n    exit 1\n  fi\ndone\n",
+    "env": {
+      "EXPECTED": "coverage/unit.xml coverage/lsp.xml coverage/e2e.xml coverage/verification-smt.xml coverage/verification-rest.xml"
+    }
+  },
+  {
+    "job": "test",
+    "name": "Merge coverage reports twice",
+    "run": "reportgenerator -reports:\"coverage/*.xml\" -targetdir:coverage-merged -reporttypes:Cobertura\nreportgenerator -reports:\"coverage/*.xml\" -targetdir:coverage-remerged -reporttypes:Cobertura\n",
+    "env": null
+  },
+  {
+    "job": "test",
+    "name": "The merge must give the same answer twice",
+    "run": "EXPECTED=$(echo \"$TOTALS\" | tr '|' '\\n' | wc -l)\n\ntotals() {\n  sed -n 's/.*<coverage\\([^>]*\\)>.*/\\1/p' \"$1\" | head -1 | tr ' ' '\\n' \\\n    | grep -E \"^($TOTALS)=\" \\\n    | sort\n}\n\ntotals coverage-merged/Cobertura.xml > first-answer.txt\ntotals coverage-remerged/Cobertura.xml > second-answer.txt\n\n# Distinct NAMES, and both answers. Counting lines lets a repeated\n# attribute stand in for a missing one, and counting the first answer\n# alone reports an incomplete second merge as a disagreement.\nfor ANSWER in first-answer.txt second-answer.txt; do\n  FOUND=$(cut -d= -f1 < \"$ANSWER\" | sort -u | wc -l)\n  if [ \"$FOUND\" -ne \"$EXPECTED\" ]; then\n    echo \"::error::ReportGenerator wrote ${FOUND} of the ${EXPECTED} coverage totals this gate reads into ${ANSWER}, so the thresholds below decide on nothing\"\n    exit 1\n  fi\ndone\n\nif ! diff -u first-answer.txt second-answer.txt; then\n  echo \"::error::ReportGenerator gave two answers for one set of reports, so this gate does not decide on the code alone (#925)\"\n  exit 1\nfi\n\necho \"The merge gave the same answer twice:\"\ncat first-answer.txt\n",
+    "env": {
+      "TOTALS": "line-rate|branch-rate|lines-covered|lines-valid|branches-covered|branches-valid"
+    }
+  },
+  {
+    "job": "test",
+    "name": "Check coverage thresholds",
+    "run": "REPORT=coverage-merged/Cobertura.xml\n\nattribute() {\n  sed -n \"s/.*<coverage[^>]* $1=\\\"\\([^\\\"]*\\)\\\".*/\\1/p\" \"$REPORT\" | head -1\n}\n\nLINE_RATE=$(attribute line-rate)\nBRANCH_RATE=$(attribute branch-rate)\nLINES_COVERED=$(attribute lines-covered)\nLINES_VALID=$(attribute lines-valid)\nBRANCHES_COVERED=$(attribute branches-covered)\nBRANCHES_VALID=$(attribute branches-valid)\n\nLINE_PCT=$(echo \"$LINE_RATE * 100\" | bc -l | xargs printf \"%.2f\")\nBRANCH_PCT=$(echo \"$BRANCH_RATE * 100\" | bc -l | xargs printf \"%.2f\")\n\necho \"## Code Coverage\" >> \"$GITHUB_STEP_SUMMARY\"\necho \"ReportGenerator merged the suite reports and counted the totals below. It keeps every per-line condition record, so its branch population is larger than the one this gate reported before #925.\" >> \"$GITHUB_STEP_SUMMARY\"\necho \"| Metric | Covered | Total | Coverage | Threshold |\" >> \"$GITHUB_STEP_SUMMARY\"\necho \"|--------|---------|-------|----------|-----------|\" >> \"$GITHUB_STEP_SUMMARY\"\necho \"| Line | ${LINES_COVERED} | ${LINES_VALID} | ${LINE_PCT}% | ${MIN_LINE_COVERAGE}% |\" >> \"$GITHUB_STEP_SUMMARY\"\necho \"| Branch | ${BRANCHES_COVERED} | ${BRANCHES_VALID} | ${BRANCH_PCT}% | ${MIN_BRANCH_COVERAGE}% |\" >> \"$GITHUB_STEP_SUMMARY\"\n\nFAILED=0\nif (( $(echo \"$LINE_PCT < $MIN_LINE_COVERAGE\" | bc -l) )); then\n  echo \"::error::Line coverage ${LINE_PCT}%, as ReportGenerator counts it, is below the minimum threshold of ${MIN_LINE_COVERAGE}%\"\n  FAILED=1\nfi\nif (( $(echo \"$BRANCH_PCT < $MIN_BRANCH_COVERAGE\" | bc -l) )); then\n  echo \"::error::Branch coverage ${BRANCH_PCT}%, as ReportGenerator counts it, is below the minimum threshold of ${MIN_BRANCH_COVERAGE}%\"\n  FAILED=1\nfi\n\nif [ \"$FAILED\" -eq 1 ]; then\n  exit 1\nfi\n\nprintf '%s\\n' \\\n  \"\ud83e\uddea Coverage thresholds satisfied, on the totals ReportGenerator counted\" \\\n  \"  Line:   ${LINE_PCT}% (minimum ${MIN_LINE_COVERAGE}%)\" \\\n  \"  Branch: ${BRANCH_PCT}% (minimum ${MIN_BRANCH_COVERAGE}%)\"\n",
+    "env": null
+  }
+]

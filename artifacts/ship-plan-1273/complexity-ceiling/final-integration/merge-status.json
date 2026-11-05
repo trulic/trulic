@@ -1,0 +1,6 @@
+{
+  "Command": "git merge --no-commit --no-ff 2be30580d90f5258573d09c99f7a9754a7791d5f",
+  "Exit": 0,
+  "SourceHead": "eada22434ae57598c6248011d7cd6bc7370c3047",
+  "Conflicts": []
+}

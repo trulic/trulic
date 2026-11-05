@@ -1,0 +1,630 @@
+{
+  "src/Trulic.Analyzers/bin/Release/netstandard2.0/Trulic.Analyzers.dll": {
+    "bytes": 10752,
+    "sha256": "b20bd5fefe7b96856125dfb02f7d4bce247ae8c9bee840e0ce07bad7385ef54e"
+  },
+  "src/Trulic.Analyzers/bin/Release/netstandard2.0/Trulic.Analyzers.pdb": {
+    "bytes": 10348,
+    "sha256": "3d0a3d9afd18b58b69b24f9be58cd5fd0bc1aecca123f8bd1c31223d0744dc02"
+  },
+  "src/Trulic.Analyzers.Tests/bin/Release/net10.0/Trulic.Analyzers.dll": {
+    "bytes": 10752,
+    "sha256": "b20bd5fefe7b96856125dfb02f7d4bce247ae8c9bee840e0ce07bad7385ef54e"
+  },
+  "src/Trulic.Analyzers.Tests/bin/Release/net10.0/Trulic.Analyzers.pdb": {
+    "bytes": 10348,
+    "sha256": "3d0a3d9afd18b58b69b24f9be58cd5fd0bc1aecca123f8bd1c31223d0744dc02"
+  },
+  "src/Trulic.Analyzers.Tests/bin/Release/net10.0/Trulic.Analyzers.Tests.dll": {
+    "bytes": 49664,
+    "sha256": "962ecf55ce82a0edec8e1bae51c6dfc37cbac0586057c31338130a5ce22044de"
+  },
+  "src/Trulic.Analyzers.Tests/bin/Release/net10.0/Trulic.Analyzers.Tests.pdb": {
+    "bytes": 17932,
+    "sha256": "3ca01bede228aa98173e788d269b1a57a48261c0696cda0e97b49155ba9bbb02"
+  },
+  "src/Trulic.Analyzers.Tests/bin/Release/net10.0/Trulic.Compiler.dll": {
+    "bytes": 3690496,
+    "sha256": "9bd04d1782fb724a3bfc70ce30fead821909842319c906eca686204d9e9827fe"
+  },
+  "src/Trulic.Analyzers.Tests/bin/Release/net10.0/Trulic.Compiler.pdb": {
+    "bytes": 966480,
+    "sha256": "f0a5c9473a300f6bc955225e1cf47cb2957cdd449131c62776a5199fef30200e"
+  },
+  "src/Trulic.Analyzers.Tests/bin/Release/net10.0/Trulic.Runtime.dll": {
+    "bytes": 198656,
+    "sha256": "b901c4e105fb0077e3dd329a2aac35952750379be3e02e767a586c08119373ec"
+  },
+  "src/Trulic.Analyzers.Tests/bin/Release/net10.0/Trulic.Runtime.pdb": {
+    "bytes": 66628,
+    "sha256": "f833d0018ed0e65c7dac01962e376820a4c0da989302a8e2848e2e0a98d85d7e"
+  },
+  "src/Trulic.Analyzers.Tests/bin/Release/net10.0/Trulic.SourceGenerator.dll": {
+    "bytes": 17408,
+    "sha256": "fab335ad1d3397092d1947f486f2da1e33fdc5ada852a3a90975fcca11de9de7"
+  },
+  "src/Trulic.Analyzers.Tests/bin/Release/net10.0/Trulic.SourceGenerator.pdb": {
+    "bytes": 12444,
+    "sha256": "7fd162ae80f718a8f8a3a24afd647f40dd9740388afecd9fad67d21e8ed1f5be"
+  },
+  "src/Trulic.Benchmarks/bin/Release/net10.0/Trulic.Benchmarks.dll": {
+    "bytes": 309248,
+    "sha256": "8c8cf822511d2375ddf02d867d3899d503e5172227e3827e18e139f8c56ceda1"
+  },
+  "src/Trulic.Benchmarks/bin/Release/net10.0/Trulic.Benchmarks.pdb": {
+    "bytes": 67936,
+    "sha256": "2473c6a07d05872cae54667e48b0b20fa99e49a0885f4026d8c216f3cdc5c57c"
+  },
+  "src/Trulic.Benchmarks/bin/Release/net10.0/Trulic.Compiler.dll": {
+    "bytes": 3690496,
+    "sha256": "9bd04d1782fb724a3bfc70ce30fead821909842319c906eca686204d9e9827fe"
+  },
+  "src/Trulic.Benchmarks/bin/Release/net10.0/Trulic.Compiler.pdb": {
+    "bytes": 966480,
+    "sha256": "f0a5c9473a300f6bc955225e1cf47cb2957cdd449131c62776a5199fef30200e"
+  },
+  "src/Trulic.Benchmarks/bin/Release/net10.0/trulic.deps.json": {
+    "bytes": 31435,
+    "sha256": "88ad9cef13e821f30926c27526547ca64f7e39b38471f9113fd560e907199331"
+  },
+  "src/Trulic.Benchmarks/bin/Release/net10.0/trulic.dll": {
+    "bytes": 3716608,
+    "sha256": "a3faac3820ec1b404f275c91a4049456bc1dd07a2404fa55e8f28d7fc600468c"
+  },
+  "src/Trulic.Benchmarks/bin/Release/net10.0/Trulic.Lsp.dll": {
+    "bytes": 455168,
+    "sha256": "35a30540e2c08a8aed70ae158bc13274e22db3ae08fb2714b2cac59f45b57173"
+  },
+  "src/Trulic.Benchmarks/bin/Release/net10.0/Trulic.Lsp.pdb": {
+    "bytes": 148940,
+    "sha256": "64366bd3cff31ce4a7a0d3d5c6935d18163ad66b70e6fc9db1862f9885a642cd"
+  },
+  "src/Trulic.Benchmarks/bin/Release/net10.0/Trulic.Runtime.dll": {
+    "bytes": 198656,
+    "sha256": "b901c4e105fb0077e3dd329a2aac35952750379be3e02e767a586c08119373ec"
+  },
+  "src/Trulic.Benchmarks/bin/Release/net10.0/Trulic.Runtime.pdb": {
+    "bytes": 66628,
+    "sha256": "f833d0018ed0e65c7dac01962e376820a4c0da989302a8e2848e2e0a98d85d7e"
+  },
+  "src/Trulic.Benchmarks/bin/Release/net10.0/trulic.runtimeconfig.json": {
+    "bytes": 433,
+    "sha256": "38bc77885f52861e8324908b4d02ceb9380dcc817e9c29665b564bb1db2ff32c"
+  },
+  "src/Trulic.Benchmarks/bin/Release/net10.0/Trulic.SourceGenerator.dll": {
+    "bytes": 17408,
+    "sha256": "fab335ad1d3397092d1947f486f2da1e33fdc5ada852a3a90975fcca11de9de7"
+  },
+  "src/Trulic.Benchmarks/bin/Release/net10.0/Trulic.SourceGenerator.pdb": {
+    "bytes": 12444,
+    "sha256": "7fd162ae80f718a8f8a3a24afd647f40dd9740388afecd9fad67d21e8ed1f5be"
+  },
+  "src/Trulic.Benchmarks/bin/Release/net10.0/Trulic.Verification.dll": {
+    "bytes": 1380352,
+    "sha256": "d09a97e93bc621154f31259809994c161876aef99ea6cba4373c3f5ea275a4ce"
+  },
+  "src/Trulic.Benchmarks/bin/Release/net10.0/Trulic.Verification.Execution.dll": {
+    "bytes": 154624,
+    "sha256": "03ee7179f27bed96b4f4ecb0b72755cd87fbda75fa774ffb8bb21eefcc6b82e5"
+  },
+  "src/Trulic.Benchmarks/bin/Release/net10.0/Trulic.Verification.Execution.pdb": {
+    "bytes": 83704,
+    "sha256": "ede1c4b430f238618059a230397b0a8c31b49bedca6fc6486567a05df4b0525c"
+  },
+  "src/Trulic.Benchmarks/bin/Release/net10.0/Trulic.Verification.pdb": {
+    "bytes": 442736,
+    "sha256": "59c2fc567f9976d704e0a1b78b509660fdabf9c06ef862697e00fe77291aac65"
+  },
+  "src/Trulic.BuildTools/bin/Release/net10.0/Trulic.BuildTools.dll": {
+    "bytes": 59904,
+    "sha256": "b507e5adb9de58cce4313ec2fb1b98284ee1e3897771998ad52bf806c22990b5"
+  },
+  "src/Trulic.BuildTools/bin/Release/net10.0/Trulic.BuildTools.pdb": {
+    "bytes": 33920,
+    "sha256": "4dcea8efb4c16a8ea62c8476b5a4f5772d57580a4ddd63b2b4c87fb3d1dc3727"
+  },
+  "src/Trulic.BuildTools/bin/Release/net10.0/Trulic.Runtime.dll": {
+    "bytes": 198656,
+    "sha256": "b901c4e105fb0077e3dd329a2aac35952750379be3e02e767a586c08119373ec"
+  },
+  "src/Trulic.BuildTools/bin/Release/net10.0/Trulic.Runtime.pdb": {
+    "bytes": 66628,
+    "sha256": "f833d0018ed0e65c7dac01962e376820a4c0da989302a8e2848e2e0a98d85d7e"
+  },
+  "src/Trulic.Cli/bin/Release/net10.0/Trulic.Compiler.dll": {
+    "bytes": 3690496,
+    "sha256": "9bd04d1782fb724a3bfc70ce30fead821909842319c906eca686204d9e9827fe"
+  },
+  "src/Trulic.Cli/bin/Release/net10.0/Trulic.Compiler.pdb": {
+    "bytes": 966480,
+    "sha256": "f0a5c9473a300f6bc955225e1cf47cb2957cdd449131c62776a5199fef30200e"
+  },
+  "src/Trulic.Cli/bin/Release/net10.0/trulic.deps.json": {
+    "bytes": 31435,
+    "sha256": "88ad9cef13e821f30926c27526547ca64f7e39b38471f9113fd560e907199331"
+  },
+  "src/Trulic.Cli/bin/Release/net10.0/trulic.dll": {
+    "bytes": 3716608,
+    "sha256": "a3faac3820ec1b404f275c91a4049456bc1dd07a2404fa55e8f28d7fc600468c"
+  },
+  "src/Trulic.Cli/bin/Release/net10.0/Trulic.Lsp.dll": {
+    "bytes": 455168,
+    "sha256": "35a30540e2c08a8aed70ae158bc13274e22db3ae08fb2714b2cac59f45b57173"
+  },
+  "src/Trulic.Cli/bin/Release/net10.0/Trulic.Lsp.pdb": {
+    "bytes": 148940,
+    "sha256": "64366bd3cff31ce4a7a0d3d5c6935d18163ad66b70e6fc9db1862f9885a642cd"
+  },
+  "src/Trulic.Cli/bin/Release/net10.0/Trulic.Runtime.dll": {
+    "bytes": 198656,
+    "sha256": "b901c4e105fb0077e3dd329a2aac35952750379be3e02e767a586c08119373ec"
+  },
+  "src/Trulic.Cli/bin/Release/net10.0/Trulic.Runtime.pdb": {
+    "bytes": 66628,
+    "sha256": "f833d0018ed0e65c7dac01962e376820a4c0da989302a8e2848e2e0a98d85d7e"
+  },
+  "src/Trulic.Cli/bin/Release/net10.0/trulic.runtimeconfig.json": {
+    "bytes": 433,
+    "sha256": "38bc77885f52861e8324908b4d02ceb9380dcc817e9c29665b564bb1db2ff32c"
+  },
+  "src/Trulic.Cli/bin/Release/net10.0/Trulic.Verification.dll": {
+    "bytes": 1380352,
+    "sha256": "d09a97e93bc621154f31259809994c161876aef99ea6cba4373c3f5ea275a4ce"
+  },
+  "src/Trulic.Cli/bin/Release/net10.0/Trulic.Verification.Execution.dll": {
+    "bytes": 154624,
+    "sha256": "03ee7179f27bed96b4f4ecb0b72755cd87fbda75fa774ffb8bb21eefcc6b82e5"
+  },
+  "src/Trulic.Cli/bin/Release/net10.0/Trulic.Verification.Execution.pdb": {
+    "bytes": 83704,
+    "sha256": "ede1c4b430f238618059a230397b0a8c31b49bedca6fc6486567a05df4b0525c"
+  },
+  "src/Trulic.Cli/bin/Release/net10.0/Trulic.Verification.pdb": {
+    "bytes": 442736,
+    "sha256": "59c2fc567f9976d704e0a1b78b509660fdabf9c06ef862697e00fe77291aac65"
+  },
+  "src/Trulic.Cli.Tests/bin/Release/net10.0/Trulic.Cli.Tests.dll": {
+    "bytes": 295936,
+    "sha256": "8e3795ac44e19fd2e3b8fdc4e87e8abd32986e2717bccf0253e7afaf6735507d"
+  },
+  "src/Trulic.Cli.Tests/bin/Release/net10.0/Trulic.Cli.Tests.pdb": {
+    "bytes": 61416,
+    "sha256": "7b7ce80495da6079dc4f2a143c8de72cc56e67491d0b94dc0de561bf5eb233a9"
+  },
+  "src/Trulic.Cli.Tests/bin/Release/net10.0/Trulic.Compiler.dll": {
+    "bytes": 3690496,
+    "sha256": "9bd04d1782fb724a3bfc70ce30fead821909842319c906eca686204d9e9827fe"
+  },
+  "src/Trulic.Cli.Tests/bin/Release/net10.0/Trulic.Compiler.pdb": {
+    "bytes": 966480,
+    "sha256": "f0a5c9473a300f6bc955225e1cf47cb2957cdd449131c62776a5199fef30200e"
+  },
+  "src/Trulic.Cli.Tests/bin/Release/net10.0/trulic.deps.json": {
+    "bytes": 31435,
+    "sha256": "88ad9cef13e821f30926c27526547ca64f7e39b38471f9113fd560e907199331"
+  },
+  "src/Trulic.Cli.Tests/bin/Release/net10.0/trulic.dll": {
+    "bytes": 3716608,
+    "sha256": "a3faac3820ec1b404f275c91a4049456bc1dd07a2404fa55e8f28d7fc600468c"
+  },
+  "src/Trulic.Cli.Tests/bin/Release/net10.0/Trulic.Lsp.dll": {
+    "bytes": 455168,
+    "sha256": "35a30540e2c08a8aed70ae158bc13274e22db3ae08fb2714b2cac59f45b57173"
+  },
+  "src/Trulic.Cli.Tests/bin/Release/net10.0/Trulic.Lsp.pdb": {
+    "bytes": 148940,
+    "sha256": "64366bd3cff31ce4a7a0d3d5c6935d18163ad66b70e6fc9db1862f9885a642cd"
+  },
+  "src/Trulic.Cli.Tests/bin/Release/net10.0/Trulic.Runtime.dll": {
+    "bytes": 198656,
+    "sha256": "b901c4e105fb0077e3dd329a2aac35952750379be3e02e767a586c08119373ec"
+  },
+  "src/Trulic.Cli.Tests/bin/Release/net10.0/Trulic.Runtime.pdb": {
+    "bytes": 66628,
+    "sha256": "f833d0018ed0e65c7dac01962e376820a4c0da989302a8e2848e2e0a98d85d7e"
+  },
+  "src/Trulic.Cli.Tests/bin/Release/net10.0/trulic.runtimeconfig.json": {
+    "bytes": 433,
+    "sha256": "38bc77885f52861e8324908b4d02ceb9380dcc817e9c29665b564bb1db2ff32c"
+  },
+  "src/Trulic.Cli.Tests/bin/Release/net10.0/Trulic.Verification.dll": {
+    "bytes": 1380352,
+    "sha256": "d09a97e93bc621154f31259809994c161876aef99ea6cba4373c3f5ea275a4ce"
+  },
+  "src/Trulic.Cli.Tests/bin/Release/net10.0/Trulic.Verification.Execution.dll": {
+    "bytes": 154624,
+    "sha256": "03ee7179f27bed96b4f4ecb0b72755cd87fbda75fa774ffb8bb21eefcc6b82e5"
+  },
+  "src/Trulic.Cli.Tests/bin/Release/net10.0/Trulic.Verification.Execution.pdb": {
+    "bytes": 83704,
+    "sha256": "ede1c4b430f238618059a230397b0a8c31b49bedca6fc6486567a05df4b0525c"
+  },
+  "src/Trulic.Cli.Tests/bin/Release/net10.0/Trulic.Verification.pdb": {
+    "bytes": 442736,
+    "sha256": "59c2fc567f9976d704e0a1b78b509660fdabf9c06ef862697e00fe77291aac65"
+  },
+  "src/Trulic.Compiler/bin/Release/netstandard2.0/Trulic.Compiler.dll": {
+    "bytes": 3690496,
+    "sha256": "9bd04d1782fb724a3bfc70ce30fead821909842319c906eca686204d9e9827fe"
+  },
+  "src/Trulic.Compiler/bin/Release/netstandard2.0/Trulic.Compiler.pdb": {
+    "bytes": 966480,
+    "sha256": "f0a5c9473a300f6bc955225e1cf47cb2957cdd449131c62776a5199fef30200e"
+  },
+  "src/Trulic.Compiler/bin/Release/netstandard2.0/Trulic.Runtime.dll": {
+    "bytes": 198656,
+    "sha256": "b901c4e105fb0077e3dd329a2aac35952750379be3e02e767a586c08119373ec"
+  },
+  "src/Trulic.Compiler/bin/Release/netstandard2.0/Trulic.Runtime.pdb": {
+    "bytes": 66628,
+    "sha256": "f833d0018ed0e65c7dac01962e376820a4c0da989302a8e2848e2e0a98d85d7e"
+  },
+  "src/Trulic.Compiler.Tests/bin/Release/net10.0/Trulic.CollationChild.dll": {
+    "bytes": 9728,
+    "sha256": "9c305cd1e2afb70244719abc3e98f9546dc73a0e3b545f915e4857fb0f358431"
+  },
+  "src/Trulic.Compiler.Tests/bin/Release/net10.0/Trulic.CollationChild.pdb": {
+    "bytes": 12268,
+    "sha256": "e28162700a6a7dfd2210811d06769dcd88566553926991eace850cbc9ec05015"
+  },
+  "src/Trulic.Compiler.Tests/bin/Release/net10.0/Trulic.Compiler.dll": {
+    "bytes": 3690496,
+    "sha256": "9bd04d1782fb724a3bfc70ce30fead821909842319c906eca686204d9e9827fe"
+  },
+  "src/Trulic.Compiler.Tests/bin/Release/net10.0/Trulic.Compiler.pdb": {
+    "bytes": 966480,
+    "sha256": "f0a5c9473a300f6bc955225e1cf47cb2957cdd449131c62776a5199fef30200e"
+  },
+  "src/Trulic.Compiler.Tests/bin/Release/net10.0/Trulic.Compiler.Tests.dll": {
+    "bytes": 4477952,
+    "sha256": "7d5df1b2d0e2ac465d31d43ea0837adc99ebc0c8ceda8bcb1e8b9b1185e9f95f"
+  },
+  "src/Trulic.Compiler.Tests/bin/Release/net10.0/Trulic.Compiler.Tests.pdb": {
+    "bytes": 677632,
+    "sha256": "6ef46b12414a77de980b21de61e9b5f88a751b5125132809077ad0625b00ffab"
+  },
+  "src/Trulic.Compiler.Tests/bin/Release/net10.0/Trulic.Runtime.dll": {
+    "bytes": 198656,
+    "sha256": "b901c4e105fb0077e3dd329a2aac35952750379be3e02e767a586c08119373ec"
+  },
+  "src/Trulic.Compiler.Tests/bin/Release/net10.0/Trulic.Runtime.pdb": {
+    "bytes": 66628,
+    "sha256": "f833d0018ed0e65c7dac01962e376820a4c0da989302a8e2848e2e0a98d85d7e"
+  },
+  "src/Trulic.Compiler.Tests.E2E/bin/Release/net10.0/Trulic.BuildTools.dll": {
+    "bytes": 59904,
+    "sha256": "b507e5adb9de58cce4313ec2fb1b98284ee1e3897771998ad52bf806c22990b5"
+  },
+  "src/Trulic.Compiler.Tests.E2E/bin/Release/net10.0/Trulic.BuildTools.pdb": {
+    "bytes": 33920,
+    "sha256": "4dcea8efb4c16a8ea62c8476b5a4f5772d57580a4ddd63b2b4c87fb3d1dc3727"
+  },
+  "src/Trulic.Compiler.Tests.E2E/bin/Release/net10.0/Trulic.Compiler.dll": {
+    "bytes": 3690496,
+    "sha256": "9bd04d1782fb724a3bfc70ce30fead821909842319c906eca686204d9e9827fe"
+  },
+  "src/Trulic.Compiler.Tests.E2E/bin/Release/net10.0/Trulic.Compiler.pdb": {
+    "bytes": 966480,
+    "sha256": "f0a5c9473a300f6bc955225e1cf47cb2957cdd449131c62776a5199fef30200e"
+  },
+  "src/Trulic.Compiler.Tests.E2E/bin/Release/net10.0/Trulic.Compiler.Tests.E2E.dll": {
+    "bytes": 5049344,
+    "sha256": "6e38c962b974a72775ef38b7e4e07d8e512a5652edfdd64fe29cbb7a0cfc8e1c"
+  },
+  "src/Trulic.Compiler.Tests.E2E/bin/Release/net10.0/Trulic.Compiler.Tests.E2E.pdb": {
+    "bytes": 678304,
+    "sha256": "3d63305ecc9dcfa47a38339d00c8acf9b1b8ff093d45d561b3c0a0fb06500e66"
+  },
+  "src/Trulic.Compiler.Tests.E2E/bin/Release/net10.0/Trulic.Runtime.dll": {
+    "bytes": 198656,
+    "sha256": "b901c4e105fb0077e3dd329a2aac35952750379be3e02e767a586c08119373ec"
+  },
+  "src/Trulic.Compiler.Tests.E2E/bin/Release/net10.0/Trulic.Runtime.pdb": {
+    "bytes": 66628,
+    "sha256": "f833d0018ed0e65c7dac01962e376820a4c0da989302a8e2848e2e0a98d85d7e"
+  },
+  "src/Trulic.Compiler.Tests.E2E/bin/Release/net10.0/Trulic.SourceGenerator.dll": {
+    "bytes": 17408,
+    "sha256": "fab335ad1d3397092d1947f486f2da1e33fdc5ada852a3a90975fcca11de9de7"
+  },
+  "src/Trulic.Compiler.Tests.E2E/bin/Release/net10.0/Trulic.SourceGenerator.pdb": {
+    "bytes": 12444,
+    "sha256": "7fd162ae80f718a8f8a3a24afd647f40dd9740388afecd9fad67d21e8ed1f5be"
+  },
+  "src/Trulic.Compiler.Tests.E2E/bin/Release/net10.0/Trulic.Verification.dll": {
+    "bytes": 1380352,
+    "sha256": "d09a97e93bc621154f31259809994c161876aef99ea6cba4373c3f5ea275a4ce"
+  },
+  "src/Trulic.Compiler.Tests.E2E/bin/Release/net10.0/Trulic.Verification.Execution.dll": {
+    "bytes": 154624,
+    "sha256": "03ee7179f27bed96b4f4ecb0b72755cd87fbda75fa774ffb8bb21eefcc6b82e5"
+  },
+  "src/Trulic.Compiler.Tests.E2E/bin/Release/net10.0/Trulic.Verification.Execution.pdb": {
+    "bytes": 83704,
+    "sha256": "ede1c4b430f238618059a230397b0a8c31b49bedca6fc6486567a05df4b0525c"
+  },
+  "src/Trulic.Compiler.Tests.E2E/bin/Release/net10.0/Trulic.Verification.pdb": {
+    "bytes": 442736,
+    "sha256": "59c2fc567f9976d704e0a1b78b509660fdabf9c06ef862697e00fe77291aac65"
+  },
+  "src/Trulic.Lsp/bin/Release/net10.0/Trulic.Compiler.dll": {
+    "bytes": 3690496,
+    "sha256": "9bd04d1782fb724a3bfc70ce30fead821909842319c906eca686204d9e9827fe"
+  },
+  "src/Trulic.Lsp/bin/Release/net10.0/Trulic.Compiler.pdb": {
+    "bytes": 966480,
+    "sha256": "f0a5c9473a300f6bc955225e1cf47cb2957cdd449131c62776a5199fef30200e"
+  },
+  "src/Trulic.Lsp/bin/Release/net10.0/Trulic.Lsp.dll": {
+    "bytes": 455168,
+    "sha256": "35a30540e2c08a8aed70ae158bc13274e22db3ae08fb2714b2cac59f45b57173"
+  },
+  "src/Trulic.Lsp/bin/Release/net10.0/Trulic.Lsp.pdb": {
+    "bytes": 148940,
+    "sha256": "64366bd3cff31ce4a7a0d3d5c6935d18163ad66b70e6fc9db1862f9885a642cd"
+  },
+  "src/Trulic.Lsp/bin/Release/net10.0/Trulic.Runtime.dll": {
+    "bytes": 198656,
+    "sha256": "b901c4e105fb0077e3dd329a2aac35952750379be3e02e767a586c08119373ec"
+  },
+  "src/Trulic.Lsp/bin/Release/net10.0/Trulic.Runtime.pdb": {
+    "bytes": 66628,
+    "sha256": "f833d0018ed0e65c7dac01962e376820a4c0da989302a8e2848e2e0a98d85d7e"
+  },
+  "src/Trulic.Lsp/bin/Release/net10.0/Trulic.Verification.dll": {
+    "bytes": 1380352,
+    "sha256": "d09a97e93bc621154f31259809994c161876aef99ea6cba4373c3f5ea275a4ce"
+  },
+  "src/Trulic.Lsp/bin/Release/net10.0/Trulic.Verification.Execution.dll": {
+    "bytes": 154624,
+    "sha256": "03ee7179f27bed96b4f4ecb0b72755cd87fbda75fa774ffb8bb21eefcc6b82e5"
+  },
+  "src/Trulic.Lsp/bin/Release/net10.0/Trulic.Verification.Execution.pdb": {
+    "bytes": 83704,
+    "sha256": "ede1c4b430f238618059a230397b0a8c31b49bedca6fc6486567a05df4b0525c"
+  },
+  "src/Trulic.Lsp/bin/Release/net10.0/Trulic.Verification.pdb": {
+    "bytes": 442736,
+    "sha256": "59c2fc567f9976d704e0a1b78b509660fdabf9c06ef862697e00fe77291aac65"
+  },
+  "src/Trulic.Lsp.Tests/bin/Release/net10.0/Trulic.Compiler.dll": {
+    "bytes": 3690496,
+    "sha256": "9bd04d1782fb724a3bfc70ce30fead821909842319c906eca686204d9e9827fe"
+  },
+  "src/Trulic.Lsp.Tests/bin/Release/net10.0/Trulic.Compiler.pdb": {
+    "bytes": 966480,
+    "sha256": "f0a5c9473a300f6bc955225e1cf47cb2957cdd449131c62776a5199fef30200e"
+  },
+  "src/Trulic.Lsp.Tests/bin/Release/net10.0/Trulic.Lsp.dll": {
+    "bytes": 455168,
+    "sha256": "35a30540e2c08a8aed70ae158bc13274e22db3ae08fb2714b2cac59f45b57173"
+  },
+  "src/Trulic.Lsp.Tests/bin/Release/net10.0/Trulic.Lsp.pdb": {
+    "bytes": 148940,
+    "sha256": "64366bd3cff31ce4a7a0d3d5c6935d18163ad66b70e6fc9db1862f9885a642cd"
+  },
+  "src/Trulic.Lsp.Tests/bin/Release/net10.0/Trulic.Lsp.Tests.dll": {
+    "bytes": 939008,
+    "sha256": "eee2f4782b4dbcab0bf81b80658466a8ccd4c78601a20f42204fbb05baef93ed"
+  },
+  "src/Trulic.Lsp.Tests/bin/Release/net10.0/Trulic.Lsp.Tests.pdb": {
+    "bytes": 185260,
+    "sha256": "d73b0b758e0022558f85bb4cfde8e4cc139a699afcd58c99690c00f680f8a76d"
+  },
+  "src/Trulic.Lsp.Tests/bin/Release/net10.0/Trulic.Runtime.dll": {
+    "bytes": 198656,
+    "sha256": "b901c4e105fb0077e3dd329a2aac35952750379be3e02e767a586c08119373ec"
+  },
+  "src/Trulic.Lsp.Tests/bin/Release/net10.0/Trulic.Runtime.pdb": {
+    "bytes": 66628,
+    "sha256": "f833d0018ed0e65c7dac01962e376820a4c0da989302a8e2848e2e0a98d85d7e"
+  },
+  "src/Trulic.Lsp.Tests/bin/Release/net10.0/Trulic.Verification.dll": {
+    "bytes": 1380352,
+    "sha256": "d09a97e93bc621154f31259809994c161876aef99ea6cba4373c3f5ea275a4ce"
+  },
+  "src/Trulic.Lsp.Tests/bin/Release/net10.0/Trulic.Verification.Execution.dll": {
+    "bytes": 154624,
+    "sha256": "03ee7179f27bed96b4f4ecb0b72755cd87fbda75fa774ffb8bb21eefcc6b82e5"
+  },
+  "src/Trulic.Lsp.Tests/bin/Release/net10.0/Trulic.Verification.Execution.pdb": {
+    "bytes": 83704,
+    "sha256": "ede1c4b430f238618059a230397b0a8c31b49bedca6fc6486567a05df4b0525c"
+  },
+  "src/Trulic.Lsp.Tests/bin/Release/net10.0/Trulic.Verification.pdb": {
+    "bytes": 442736,
+    "sha256": "59c2fc567f9976d704e0a1b78b509660fdabf9c06ef862697e00fe77291aac65"
+  },
+  "src/Trulic.Runtime/bin/Release/netstandard2.0/Trulic.Runtime.dll": {
+    "bytes": 198656,
+    "sha256": "b901c4e105fb0077e3dd329a2aac35952750379be3e02e767a586c08119373ec"
+  },
+  "src/Trulic.Runtime/bin/Release/netstandard2.0/Trulic.Runtime.pdb": {
+    "bytes": 66628,
+    "sha256": "f833d0018ed0e65c7dac01962e376820a4c0da989302a8e2848e2e0a98d85d7e"
+  },
+  "src/Trulic.SourceGenerator/bin/Release/netstandard2.0/Trulic.Analyzers.dll": {
+    "bytes": 10752,
+    "sha256": "b20bd5fefe7b96856125dfb02f7d4bce247ae8c9bee840e0ce07bad7385ef54e"
+  },
+  "src/Trulic.SourceGenerator/bin/Release/netstandard2.0/Trulic.Analyzers.pdb": {
+    "bytes": 10348,
+    "sha256": "3d0a3d9afd18b58b69b24f9be58cd5fd0bc1aecca123f8bd1c31223d0744dc02"
+  },
+  "src/Trulic.SourceGenerator/bin/Release/netstandard2.0/Trulic.Compiler.dll": {
+    "bytes": 3690496,
+    "sha256": "9bd04d1782fb724a3bfc70ce30fead821909842319c906eca686204d9e9827fe"
+  },
+  "src/Trulic.SourceGenerator/bin/Release/netstandard2.0/Trulic.Compiler.pdb": {
+    "bytes": 966480,
+    "sha256": "f0a5c9473a300f6bc955225e1cf47cb2957cdd449131c62776a5199fef30200e"
+  },
+  "src/Trulic.SourceGenerator/bin/Release/netstandard2.0/Trulic.Runtime.dll": {
+    "bytes": 198656,
+    "sha256": "b901c4e105fb0077e3dd329a2aac35952750379be3e02e767a586c08119373ec"
+  },
+  "src/Trulic.SourceGenerator/bin/Release/netstandard2.0/Trulic.Runtime.pdb": {
+    "bytes": 66628,
+    "sha256": "f833d0018ed0e65c7dac01962e376820a4c0da989302a8e2848e2e0a98d85d7e"
+  },
+  "src/Trulic.SourceGenerator/bin/Release/netstandard2.0/Trulic.SourceGenerator.dll": {
+    "bytes": 17408,
+    "sha256": "fab335ad1d3397092d1947f486f2da1e33fdc5ada852a3a90975fcca11de9de7"
+  },
+  "src/Trulic.SourceGenerator/bin/Release/netstandard2.0/Trulic.SourceGenerator.pdb": {
+    "bytes": 12444,
+    "sha256": "7fd162ae80f718a8f8a3a24afd647f40dd9740388afecd9fad67d21e8ed1f5be"
+  },
+  "src/Trulic.Testing/bin/Release/net10.0/Trulic.Runtime.dll": {
+    "bytes": 198656,
+    "sha256": "b901c4e105fb0077e3dd329a2aac35952750379be3e02e767a586c08119373ec"
+  },
+  "src/Trulic.Testing/bin/Release/net10.0/Trulic.Runtime.pdb": {
+    "bytes": 66628,
+    "sha256": "f833d0018ed0e65c7dac01962e376820a4c0da989302a8e2848e2e0a98d85d7e"
+  },
+  "src/Trulic.Testing/bin/Release/net10.0/Trulic.Testing.dll": {
+    "bytes": 29184,
+    "sha256": "a8c553c33356a688dba6af19d7b60584adbcfee4d58055f03f6824b8e2e0e062"
+  },
+  "src/Trulic.Testing/bin/Release/net10.0/Trulic.Testing.pdb": {
+    "bytes": 18068,
+    "sha256": "dc8de4f2b4d618b1a0994f5d5506c5c7627192f875243d4545b15124992b8d17"
+  },
+  "src/Trulic.Testing/bin/Release/net10.0/Trulic.Verification.Execution.dll": {
+    "bytes": 154624,
+    "sha256": "03ee7179f27bed96b4f4ecb0b72755cd87fbda75fa774ffb8bb21eefcc6b82e5"
+  },
+  "src/Trulic.Testing/bin/Release/net10.0/Trulic.Verification.Execution.pdb": {
+    "bytes": 83704,
+    "sha256": "ede1c4b430f238618059a230397b0a8c31b49bedca6fc6486567a05df4b0525c"
+  },
+  "src/Trulic.Testing.Tests/bin/Release/net10.0/trulic.deps.json": {
+    "bytes": 31435,
+    "sha256": "88ad9cef13e821f30926c27526547ca64f7e39b38471f9113fd560e907199331"
+  },
+  "src/Trulic.Testing.Tests/bin/Release/net10.0/Trulic.Runtime.dll": {
+    "bytes": 198656,
+    "sha256": "b901c4e105fb0077e3dd329a2aac35952750379be3e02e767a586c08119373ec"
+  },
+  "src/Trulic.Testing.Tests/bin/Release/net10.0/Trulic.Runtime.pdb": {
+    "bytes": 66628,
+    "sha256": "f833d0018ed0e65c7dac01962e376820a4c0da989302a8e2848e2e0a98d85d7e"
+  },
+  "src/Trulic.Testing.Tests/bin/Release/net10.0/trulic.runtimeconfig.json": {
+    "bytes": 433,
+    "sha256": "38bc77885f52861e8324908b4d02ceb9380dcc817e9c29665b564bb1db2ff32c"
+  },
+  "src/Trulic.Testing.Tests/bin/Release/net10.0/Trulic.Testing.dll": {
+    "bytes": 29184,
+    "sha256": "a8c553c33356a688dba6af19d7b60584adbcfee4d58055f03f6824b8e2e0e062"
+  },
+  "src/Trulic.Testing.Tests/bin/Release/net10.0/Trulic.Testing.pdb": {
+    "bytes": 18068,
+    "sha256": "dc8de4f2b4d618b1a0994f5d5506c5c7627192f875243d4545b15124992b8d17"
+  },
+  "src/Trulic.Testing.Tests/bin/Release/net10.0/Trulic.Testing.Tests.dll": {
+    "bytes": 110592,
+    "sha256": "d576d3ea7961a6ab0cd35621ef515a352b7c1e20219487c687fe8fb5000be685"
+  },
+  "src/Trulic.Testing.Tests/bin/Release/net10.0/Trulic.Testing.Tests.pdb": {
+    "bytes": 34756,
+    "sha256": "f842c43810517f2de6a677e90450321246184f57bc65118e9988a5124cc1b08d"
+  },
+  "src/Trulic.Testing.Tests/bin/Release/net10.0/Trulic.Verification.Execution.dll": {
+    "bytes": 154624,
+    "sha256": "03ee7179f27bed96b4f4ecb0b72755cd87fbda75fa774ffb8bb21eefcc6b82e5"
+  },
+  "src/Trulic.Testing.Tests/bin/Release/net10.0/Trulic.Verification.Execution.pdb": {
+    "bytes": 83704,
+    "sha256": "ede1c4b430f238618059a230397b0a8c31b49bedca6fc6486567a05df4b0525c"
+  },
+  "src/Trulic.Verification/bin/Release/net10.0/Trulic.Compiler.dll": {
+    "bytes": 3690496,
+    "sha256": "9bd04d1782fb724a3bfc70ce30fead821909842319c906eca686204d9e9827fe"
+  },
+  "src/Trulic.Verification/bin/Release/net10.0/Trulic.Compiler.pdb": {
+    "bytes": 966480,
+    "sha256": "f0a5c9473a300f6bc955225e1cf47cb2957cdd449131c62776a5199fef30200e"
+  },
+  "src/Trulic.Verification/bin/Release/net10.0/Trulic.Runtime.dll": {
+    "bytes": 198656,
+    "sha256": "b901c4e105fb0077e3dd329a2aac35952750379be3e02e767a586c08119373ec"
+  },
+  "src/Trulic.Verification/bin/Release/net10.0/Trulic.Runtime.pdb": {
+    "bytes": 66628,
+    "sha256": "f833d0018ed0e65c7dac01962e376820a4c0da989302a8e2848e2e0a98d85d7e"
+  },
+  "src/Trulic.Verification/bin/Release/net10.0/Trulic.Verification.dll": {
+    "bytes": 1380352,
+    "sha256": "d09a97e93bc621154f31259809994c161876aef99ea6cba4373c3f5ea275a4ce"
+  },
+  "src/Trulic.Verification/bin/Release/net10.0/Trulic.Verification.Execution.dll": {
+    "bytes": 154624,
+    "sha256": "03ee7179f27bed96b4f4ecb0b72755cd87fbda75fa774ffb8bb21eefcc6b82e5"
+  },
+  "src/Trulic.Verification/bin/Release/net10.0/Trulic.Verification.Execution.pdb": {
+    "bytes": 83704,
+    "sha256": "ede1c4b430f238618059a230397b0a8c31b49bedca6fc6486567a05df4b0525c"
+  },
+  "src/Trulic.Verification/bin/Release/net10.0/Trulic.Verification.pdb": {
+    "bytes": 442736,
+    "sha256": "59c2fc567f9976d704e0a1b78b509660fdabf9c06ef862697e00fe77291aac65"
+  },
+  "src/Trulic.Verification.Execution/bin/Release/net10.0/Trulic.Runtime.dll": {
+    "bytes": 198656,
+    "sha256": "b901c4e105fb0077e3dd329a2aac35952750379be3e02e767a586c08119373ec"
+  },
+  "src/Trulic.Verification.Execution/bin/Release/net10.0/Trulic.Runtime.pdb": {
+    "bytes": 66628,
+    "sha256": "f833d0018ed0e65c7dac01962e376820a4c0da989302a8e2848e2e0a98d85d7e"
+  },
+  "src/Trulic.Verification.Execution/bin/Release/net10.0/Trulic.Verification.Execution.dll": {
+    "bytes": 154624,
+    "sha256": "03ee7179f27bed96b4f4ecb0b72755cd87fbda75fa774ffb8bb21eefcc6b82e5"
+  },
+  "src/Trulic.Verification.Execution/bin/Release/net10.0/Trulic.Verification.Execution.pdb": {
+    "bytes": 83704,
+    "sha256": "ede1c4b430f238618059a230397b0a8c31b49bedca6fc6486567a05df4b0525c"
+  },
+  "src/Trulic.Verification.Tests/bin/Release/net10.0/Trulic.Compiler.dll": {
+    "bytes": 3690496,
+    "sha256": "9bd04d1782fb724a3bfc70ce30fead821909842319c906eca686204d9e9827fe"
+  },
+  "src/Trulic.Verification.Tests/bin/Release/net10.0/Trulic.Compiler.pdb": {
+    "bytes": 966480,
+    "sha256": "f0a5c9473a300f6bc955225e1cf47cb2957cdd449131c62776a5199fef30200e"
+  },
+  "src/Trulic.Verification.Tests/bin/Release/net10.0/Trulic.Runtime.dll": {
+    "bytes": 198656,
+    "sha256": "b901c4e105fb0077e3dd329a2aac35952750379be3e02e767a586c08119373ec"
+  },
+  "src/Trulic.Verification.Tests/bin/Release/net10.0/Trulic.Runtime.pdb": {
+    "bytes": 66628,
+    "sha256": "f833d0018ed0e65c7dac01962e376820a4c0da989302a8e2848e2e0a98d85d7e"
+  },
+  "src/Trulic.Verification.Tests/bin/Release/net10.0/Trulic.Verification.dll": {
+    "bytes": 1380352,
+    "sha256": "d09a97e93bc621154f31259809994c161876aef99ea6cba4373c3f5ea275a4ce"
+  },
+  "src/Trulic.Verification.Tests/bin/Release/net10.0/Trulic.Verification.Execution.dll": {
+    "bytes": 154624,
+    "sha256": "03ee7179f27bed96b4f4ecb0b72755cd87fbda75fa774ffb8bb21eefcc6b82e5"
+  },
+  "src/Trulic.Verification.Tests/bin/Release/net10.0/Trulic.Verification.Execution.pdb": {
+    "bytes": 83704,
+    "sha256": "ede1c4b430f238618059a230397b0a8c31b49bedca6fc6486567a05df4b0525c"
+  },
+  "src/Trulic.Verification.Tests/bin/Release/net10.0/Trulic.Verification.pdb": {
+    "bytes": 442736,
+    "sha256": "59c2fc567f9976d704e0a1b78b509660fdabf9c06ef862697e00fe77291aac65"
+  },
+  "src/Trulic.Verification.Tests/bin/Release/net10.0/Trulic.Verification.Tests.dll": {
+    "bytes": 2642432,
+    "sha256": "8577ad811255c53e7db8289c9924391d35642dd1b3987bc91e88a8a960f72c6e"
+  },
+  "src/Trulic.Verification.Tests/bin/Release/net10.0/Trulic.Verification.Tests.pdb": {
+    "bytes": 425924,
+    "sha256": "e26217555a0004fc30e907ceb7d999f0f2a59d2a3362685b8451e5fc20060ce5"
+  }
+}

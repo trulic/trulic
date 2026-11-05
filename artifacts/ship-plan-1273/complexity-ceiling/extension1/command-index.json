@@ -1,0 +1,253 @@
+[
+  {
+    "executable": "dotnet",
+    "arguments": [
+      "test",
+      "src/Trulic.Verification.Tests",
+      "-c",
+      "Release",
+      "-m:1",
+      "-nr:false",
+      "-p:UseSharedCompilation=false",
+      "--settings",
+      "artifacts/ship-plan-1273/complexity-ceiling/final-integration/native.runsettings",
+      "--filter",
+      "FullyQualifiedName~ExternMetadataCoverageTests",
+      "--results-directory",
+      "artifacts/ship-plan-1273/complexity-ceiling/extension1",
+      "--logger",
+      "trx;LogFileName=CI1-red.trx"
+    ],
+    "exit": 1,
+    "environment": {
+      "DOTNET_PROCESSOR_COUNT": "4",
+      "TRULIC_GRIDS": "sampled",
+      "UPDATE_GOLDENS": null
+    }
+  },
+  {
+    "executable": "dotnet",
+    "arguments": [
+      "test",
+      "src/Trulic.Verification.Tests",
+      "-c",
+      "Release",
+      "-m:1",
+      "-nr:false",
+      "-p:UseSharedCompilation=false",
+      "--settings",
+      "artifacts/ship-plan-1273/complexity-ceiling/final-integration/native.runsettings",
+      "--filter",
+      "FullyQualifiedName~ExternMetadataCoverageTests",
+      "--results-directory",
+      "artifacts/ship-plan-1273/complexity-ceiling/extension1",
+      "--logger",
+      "trx;LogFileName=CI1-red-valid.trx"
+    ],
+    "exit": 1,
+    "environment": {
+      "DOTNET_PROCESSOR_COUNT": "4",
+      "TRULIC_GRIDS": "sampled",
+      "UPDATE_GOLDENS": null
+    }
+  },
+  {
+    "executable": "dotnet",
+    "arguments": [
+      "test",
+      "src/Trulic.Verification.Tests",
+      "-c",
+      "Release",
+      "-m:1",
+      "-nr:false",
+      "-p:UseSharedCompilation=false",
+      "--settings",
+      "artifacts/ship-plan-1273/complexity-ceiling/final-integration/native.runsettings",
+      "--filter",
+      "FullyQualifiedName~ExternMetadataCoverageTests",
+      "--results-directory",
+      "artifacts/ship-plan-1273/complexity-ceiling/extension1",
+      "--logger",
+      "trx;LogFileName=CI1-red-calls.trx"
+    ],
+    "exit": 1,
+    "environment": {
+      "DOTNET_PROCESSOR_COUNT": "4",
+      "TRULIC_GRIDS": "sampled",
+      "UPDATE_GOLDENS": null
+    }
+  },
+  {
+    "executable": "dotnet",
+    "arguments": [
+      "test",
+      "src/Trulic.Verification.Tests",
+      "-c",
+      "Release",
+      "-m:1",
+      "-nr:false",
+      "-p:UseSharedCompilation=false",
+      "--settings",
+      "artifacts/ship-plan-1273/complexity-ceiling/final-integration/native.runsettings",
+      "--filter",
+      "FullyQualifiedName~ExternMetadataCoverageTests|FullyQualifiedName~TrulicCoverageTests|FullyQualifiedName~DocEvidenceIdentityTests|FullyQualifiedName~PrivateRejectionEvidenceTests|FullyQualifiedName~OutcomeObligationTests",
+      "--results-directory",
+      "artifacts/ship-plan-1273/complexity-ceiling/extension1",
+      "--logger",
+      "trx;LogFileName=CI1-verification-green.trx"
+    ],
+    "exit": 0,
+    "environment": {
+      "DOTNET_PROCESSOR_COUNT": "4",
+      "TRULIC_GRIDS": "sampled",
+      "UPDATE_GOLDENS": null
+    }
+  },
+  {
+    "executable": "dotnet",
+    "arguments": [
+      "test",
+      "src/Trulic.Compiler.Tests",
+      "-c",
+      "Release",
+      "-m:1",
+      "-nr:false",
+      "-p:UseSharedCompilation=false",
+      "--settings",
+      "artifacts/ship-plan-1273/complexity-ceiling/final-integration/native.runsettings",
+      "--filter",
+      "FullyQualifiedName~DocOutcomeOwnerPopulationTests|FullyQualifiedName~Complexity|FullyQualifiedName~Cyclomatic|FullyQualifiedName~CoLoweredKindConvergenceTests|FullyQualifiedName~BranchSitesTests|FullyQualifiedName~BootstrapSnapshotTests|FullyQualifiedName~DiagnosticCodeContractTests|FullyQualifiedName~TrulicProjectConfigLoaderTests",
+      "--results-directory",
+      "artifacts/ship-plan-1273/complexity-ceiling/extension1",
+      "--logger",
+      "trx;LogFileName=CI1-compiler-green.trx"
+    ],
+    "exit": 0,
+    "environment": {
+      "DOTNET_PROCESSOR_COUNT": "4",
+      "TRULIC_GRIDS": "sampled",
+      "UPDATE_GOLDENS": null
+    }
+  },
+  {
+    "executable": "dotnet",
+    "arguments": [
+      "test",
+      "src/Trulic.Cli.Tests",
+      "-c",
+      "Release",
+      "-m:1",
+      "-nr:false",
+      "-p:UseSharedCompilation=false",
+      "--settings",
+      "artifacts/ship-plan-1273/complexity-ceiling/final-integration/native.runsettings",
+      "--filter",
+      "FullyQualifiedName~EvidencePersistenceTests|FullyQualifiedName~DocsCallerCreditTests|FullyQualifiedName~CompileCommandTests.Coverage_|FullyQualifiedName~CompileCommandTests.DeadOutcome_",
+      "--results-directory",
+      "artifacts/ship-plan-1273/complexity-ceiling/extension1",
+      "--logger",
+      "trx;LogFileName=CI1-cli-green.trx"
+    ],
+    "exit": 0,
+    "environment": {
+      "DOTNET_PROCESSOR_COUNT": "4",
+      "TRULIC_GRIDS": "sampled",
+      "UPDATE_GOLDENS": null
+    }
+  },
+  {
+    "executable": "dotnet",
+    "arguments": [
+      "test",
+      "src/Trulic.Compiler.Tests",
+      "--no-build",
+      "-c",
+      "Release",
+      "--settings",
+      "artifacts/ship-plan-1273/complexity-ceiling/final-integration/native.runsettings",
+      "--filter",
+      "FullyQualifiedName~BootstrapSnapshotTests|FullyQualifiedName~DiagnosticCodeContractTests",
+      "--results-directory",
+      "artifacts/ship-plan-1273/complexity-ceiling/extension1",
+      "--logger",
+      "trx;LogFileName=CI1-bootstrap.trx"
+    ],
+    "exit": 0,
+    "environment": {
+      "DOTNET_PROCESSOR_COUNT": "4",
+      "TRULIC_GRIDS": "sampled",
+      "UPDATE_GOLDENS": "1 only for bootstrap, removed in finally"
+    }
+  },
+  {
+    "executable": "dotnet",
+    "arguments": [
+      "test",
+      "src/Trulic.Compiler.Tests",
+      "--no-build",
+      "-c",
+      "Release",
+      "--settings",
+      "artifacts/ship-plan-1273/complexity-ceiling/final-integration/native.runsettings",
+      "--filter",
+      "FullyQualifiedName~DocArtifactSchemaTests|FullyQualifiedName~DocEvidenceTests",
+      "--results-directory",
+      "artifacts/ship-plan-1273/complexity-ceiling/extension1",
+      "--logger",
+      "trx;LogFileName=CI1-schema.trx"
+    ],
+    "exit": 0,
+    "environment": {
+      "DOTNET_PROCESSOR_COUNT": "4",
+      "TRULIC_GRIDS": "sampled",
+      "UPDATE_GOLDENS": null
+    }
+  },
+  {
+    "executable": "dotnet",
+    "arguments": [
+      "test",
+      "src/Trulic.Compiler.Tests.E2E",
+      "-c",
+      "Release",
+      "-m:1",
+      "-nr:false",
+      "-p:UseSharedCompilation=false",
+      "--settings",
+      "artifacts/ship-plan-1273/complexity-ceiling/final-integration/native.runsettings",
+      "--filter",
+      "FullyQualifiedName~CitationIntegrityTests|FullyQualifiedName~ProseSeverityClaimTests|FullyQualifiedName~DerivedProseClaimTests|FullyQualifiedName~ForeignSpellingResidualTests|FullyQualifiedName~OutputValidationInventoryTests",
+      "--results-directory",
+      "artifacts/ship-plan-1273/complexity-ceiling/extension1",
+      "--logger",
+      "trx;LogFileName=CI1-doc-gates.trx"
+    ],
+    "exit": 0,
+    "environment": {
+      "DOTNET_PROCESSOR_COUNT": "4",
+      "TRULIC_GRIDS": "sampled",
+      "UPDATE_GOLDENS": null
+    }
+  },
+  {
+    "executable": "dotnet",
+    "arguments": [
+      "src/Trulic.Cli/bin/Release/net10.0/trulic.dll",
+      "compile",
+      "fix",
+      "--check"
+    ],
+    "exit": 0
+  },
+  {
+    "executable": "dotnet",
+    "arguments": [
+      "src/Trulic.Cli/bin/Release/net10.0/trulic.dll",
+      "compile",
+      "--update-baseline",
+      "--report",
+      "cobertura=artifacts/ship-plan-1273/complexity-ceiling/extension1/trulic.xml"
+    ],
+    "exit": 0
+  }
+]

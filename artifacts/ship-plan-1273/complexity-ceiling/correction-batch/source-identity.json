@@ -1,0 +1,23 @@
+{
+  "base": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+  "sourceHead": "0935d74dc0c60c36771a2db7548436970e74ef4e",
+  "sourceCommits": [
+    "1307049b3fb1133eaa841a01a2525db6e1c2e6c1",
+    "0935d74dc0c60c36771a2db7548436970e74ef4e"
+  ],
+  "patchArchive": "correction-source.patch.gz.hex",
+  "patchBytes": 31140,
+  "patchSha256": "864f52acf4b8135b207aef15046eb0b93eab26c0f7bd325f1b031aa097997eda",
+  "sourceNativeHashes": {
+    ".github/ci/test-abba.sh": "c0bb82dfecd34bc15dc42277c466679c97af0d420ed8a323bf5c8e5e029258e3",
+    ".github/ci/test-compare.sh": "afbb19d93b401b7b47f8432f9df90e987791ad8041e63471724604ec4039cc57",
+    "docs/research/ci-performance-telemetry-2026-11-03.md": "7df99c5e237817441b4bbcf3196c3bf173e1fbb9020583551da1cb637047d868",
+    "docs/testing/output-validation-inventory.md": "aea61eaa0befb2a331d9375c094f5435156c20409767247143f13fd7f888f537",
+    "eng/ci-performance/abba.sh": "41b98d432363536f9ab258c015f0e18937e6683c607c323928aeaf8a71761c16",
+    "eng/ci-performance/compare.sh": "aeaa9d25c2f8a7eb66330e007644548579a9511cb0aae61b868863bb2c833c29",
+    "src/Trulic.Compiler.Tests/Analysis/CoLoweredKindConvergenceTests.PassThrough.cs": "6824e4041133337c82da6e775ca25e878bf781edd75b05a90fdc1745b4dca48c",
+    "src/Trulic.Compiler.Tests/Analysis/CoLoweredKinds/derived-classes.txt": "443b144b24914c80cfffea11fe563e706f26117553280718335a32b65c4f0396",
+    "src/Trulic.Compiler.Tests/Analysis/CoLoweredKinds/pass-through-exemptions.txt": "720c3a3fc347242ae71b657517fa270fea1e2e05442ad90c07feebc4d40e07a9"
+  },
+  "applicability": "Affected correction commands execute base 9f plus these recorded source changes before source commits; patch/hash binding identifies the committed code. Frozen full gate results are never relabelled. Final combined-head native/benchmark validation remains pending."
+}

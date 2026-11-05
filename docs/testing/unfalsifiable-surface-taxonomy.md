@@ -155,6 +155,13 @@ this row describes the derived half only.
 
 ### Cannot generate the input
 
+An owner-derived CC fixture population cannot detect a missing owner or root.
+`ComplexityOwnerGridTests` bounds declarations and boundary properties independently,
+pins source-derived locations and counts, and detects owner/root omission mutants.
+A numeric parity grid after decimal rounding cannot distinguish a fractional token
+from the integer it rounds to. `ComplexityConfigTests.MaximumUsesExactDecimalToken`
+asserts the original tokens against explicit bounded integral results.
+
 Real filesystem probes of malformed UNC paths can stall before an assertion runs. `SourceFileLocatorTests.InvalidPathCharacters_DoNotReachTheFilesystemProbe` crosses path prefixes, invalid characters and live controls with an injected probe; the real-file cases retain filename fallback.
 
 An unconditional delegated entry cannot expose a missing success-domain dependency. `TransitionOutcomeReachabilityTests.InheritedEntryDomain_UsesDelegatedSuccessBeforeOwnChecks` crosses source, guard and rejection gates with live controls, nested checks, local/imported unions and record kinds.

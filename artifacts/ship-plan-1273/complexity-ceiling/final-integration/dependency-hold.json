@@ -1,0 +1,30 @@
+{
+  "RecordedUtc": "2026-11-05T04:21:20.086449+00:00",
+  "MechanicalMerge": "9346eb8dadb6998898626da5012329578050148f",
+  "OrderedParents": [
+    "eada22434ae57598c6248011d7cd6bc7370c3047",
+    "2be30580d90f5258573d09c99f7a9754a7791d5f"
+  ],
+  "Event": "Parent reports PR1317 review5779785562 CP1/CP2; numeric builder owns bounded extension and fresh independent review",
+  "CP1": "Checked-alias mutation raw declaration identity does not join check: projected owner; parent reports sixteen aliases",
+  "CP2": "Body-only transition proof/sample DocEvidenceReference needs original claim host rather than credited command target",
+  "CurrentLowerFinal": false,
+  "SemanticFixHere": false,
+  "CorrectionAllowance": "CONSUMED unchanged",
+  "CompletedRunningCommands": [
+    "B001 normal solution Release build",
+    "B002 normal compiler test-project Release build",
+    "B003 nine bootstrap/diagnostic regeneration tests"
+  ],
+  "NotStarted": [
+    "root format/cold regeneration/drift",
+    "seven broad suites",
+    "runtime coverage",
+    "extension corpus retake",
+    "benchmark",
+    "final packages/platform/workflow"
+  ],
+  "Next": "Await parent-forwarded reviewed immutable lower identity repair, then audit exact delta and retake final gate on combined input",
+  "Accept1278": "Confirmed gap retained in acceptance-1278/report.md; no implementation; not waived by CC gate",
+  "FullGate": "INCOMPLETE"
+}

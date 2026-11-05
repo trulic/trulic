@@ -1,0 +1,782 @@
+[
+  {
+    "Path": "after-native.ps1",
+    "Archive": "native-archives/after-native.ps1.gz.hex",
+    "Bytes": 959,
+    "SHA256": "68778a45120dd52145db38803cb92233a8120330d362627d23defb16bb0fcc0d"
+  },
+  {
+    "Path": "applied-patch-id.txt",
+    "Archive": "native-archives/applied-patch-id.txt.gz.hex",
+    "Bytes": 83,
+    "SHA256": "5578a6e8572cbcbceddf563845087455db3d05895a387230974cd9dc30f0bc34"
+  },
+  {
+    "Path": "audit-root.exit",
+    "Archive": "native-archives/audit-root.exit.gz.hex",
+    "Bytes": 3,
+    "SHA256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354"
+  },
+  {
+    "Path": "audit-root.log",
+    "Archive": "native-archives/audit-root.log.gz.hex",
+    "Bytes": 194,
+    "SHA256": "318076300384c614b22fe3d6df21941f78c8ba4f0a91910e9f966850708c1ced"
+  },
+  {
+    "Path": "audit-root.py",
+    "Archive": "native-archives/audit-root.py.gz.hex",
+    "Bytes": 7583,
+    "SHA256": "7f178a32411fe0873350cbbca8430b5eff379ae695715118c5b83d4afa84aa15"
+  },
+  {
+    "Path": "build-Trulic.SourceGenerator.exit",
+    "Archive": "native-archives/build-Trulic.SourceGenerator.exit.gz.hex",
+    "Bytes": 3,
+    "SHA256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354"
+  },
+  {
+    "Path": "build-Trulic.SourceGenerator.log",
+    "Archive": "native-archives/build-Trulic.SourceGenerator.log.gz.hex",
+    "Bytes": 651,
+    "SHA256": "addf0c185d62bf821a8b8baf02f3dfd33e8894c8af0ed22c578777d7e7c5b8aa"
+  },
+  {
+    "Path": "build-Trulic.Testing.exit",
+    "Archive": "native-archives/build-Trulic.Testing.exit.gz.hex",
+    "Bytes": 3,
+    "SHA256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354"
+  },
+  {
+    "Path": "build-Trulic.Testing.log",
+    "Archive": "native-archives/build-Trulic.Testing.log.gz.hex",
+    "Bytes": 950,
+    "SHA256": "bb0c6368cae084e65d465a5b02e9c9366bc2d6e219777e891f81f866aa571ac5"
+  },
+  {
+    "Path": "check-coverage.ps1",
+    "Archive": "native-archives/check-coverage.ps1.gz.hex",
+    "Bytes": 4178,
+    "SHA256": "8d169503e9ec675a98a89ed30fe4195fcc77d3eb74be87c4f5e6d55b6d4d337d"
+  },
+  {
+    "Path": "cherry-pick.exit",
+    "Archive": "native-archives/cherry-pick.exit.gz.hex",
+    "Bytes": 3,
+    "SHA256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354"
+  },
+  {
+    "Path": "cherry-pick.log",
+    "Archive": "native-archives/cherry-pick.log.gz.hex",
+    "Bytes": 171,
+    "SHA256": "8688572d5c810a7f8d680ae3e7248e9a02e3f61dc8e8cc2e3a2ad1c8bfbda9e7"
+  },
+  {
+    "Path": "commands.jsonl",
+    "Archive": "native-archives/commands.jsonl.gz.hex",
+    "Bytes": 2577,
+    "SHA256": "f2dec18079f36dea8426c37a45345ca8f9d086b6a0c743b91190d54b4bfb9c8b"
+  },
+  {
+    "Path": "compiler-release-child.exit",
+    "Archive": "native-archives/compiler-release-child.exit.gz.hex",
+    "Bytes": 3,
+    "SHA256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354"
+  },
+  {
+    "Path": "compiler-release-child.log",
+    "Archive": "native-archives/compiler-release-child.log.gz.hex",
+    "Bytes": 747,
+    "SHA256": "bc0107c53394638ad49886de36285450c0b7a44ec9292e5df3410b5c4f625918"
+  },
+  {
+    "Path": "coverage/e2e.xml",
+    "Archive": "native-archives/coverage/e2e.xml.gz.hex",
+    "Bytes": 34120548,
+    "SHA256": "4a7c33b65c782e5f9b320337f2e3ebdfc7141e9ca1abd0c5e345ee0beeec36ed"
+  },
+  {
+    "Path": "coverage/lsp.xml",
+    "Archive": "native-archives/coverage/lsp.xml.gz.hex",
+    "Bytes": 24039663,
+    "SHA256": "39de6dbe0172e7bcbc71aafd898c86964095c025afec88519d8c157fb43981af"
+  },
+  {
+    "Path": "coverage/unit.xml",
+    "Archive": "native-archives/coverage/unit.xml.gz.hex",
+    "Bytes": 30338312,
+    "SHA256": "e7238a17d0869290c36911af0d60e8d0d7a1df5312d9df9b2582bc046f1c1780"
+  },
+  {
+    "Path": "coverage/verification-rest.xml",
+    "Archive": "native-archives/coverage/verification-rest.xml.gz.hex",
+    "Bytes": 28372389,
+    "SHA256": "4f88a94ed4d9219a84f50e4b9985e55df698dd60a1388af65195566fa524a783"
+  },
+  {
+    "Path": "coverage/verification-smt.xml",
+    "Archive": "native-archives/coverage/verification-smt.xml.gz.hex",
+    "Bytes": 28338062,
+    "SHA256": "92bf6876c96e0193c82084a4350161b9faba69cb6e426a950844104c52ea5161"
+  },
+  {
+    "Path": "coverage-merged/Cobertura.xml",
+    "Archive": "native-archives/coverage-merged/Cobertura.xml.gz.hex",
+    "Bytes": 44935945,
+    "SHA256": "55a1ac2c9bb93e62ac4322879a1df9961b9051c39de7203d1f15f55656037857"
+  },
+  {
+    "Path": "coverage-merged.exit",
+    "Archive": "native-archives/coverage-merged.exit.gz.hex",
+    "Bytes": 3,
+    "SHA256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354"
+  },
+  {
+    "Path": "coverage-merged.log",
+    "Archive": "native-archives/coverage-merged.log.gz.hex",
+    "Bytes": 1422,
+    "SHA256": "da3527ab247668a2330fb29aa12931590414b72c5f9617df2300bd31122804cb"
+  },
+  {
+    "Path": "coverage-remerged/Cobertura.xml",
+    "Archive": "native-archives/coverage-remerged/Cobertura.xml.gz.hex",
+    "Bytes": 44935945,
+    "SHA256": "d5b2f4159f9264af8a09343f48b8fa848ef07870c7228c879a61ad8ec36458e5"
+  },
+  {
+    "Path": "coverage-remerged.exit",
+    "Archive": "native-archives/coverage-remerged.exit.gz.hex",
+    "Bytes": 3,
+    "SHA256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354"
+  },
+  {
+    "Path": "coverage-remerged.log",
+    "Archive": "native-archives/coverage-remerged.log.gz.hex",
+    "Bytes": 1426,
+    "SHA256": "4dfeceb3dbbc40d869241a70715e9efef46dae2b06b1504d0d413ed3ed8c627b"
+  },
+  {
+    "Path": "discovery-Trulic.Analyzers.Tests.exit",
+    "Archive": "native-archives/discovery-Trulic.Analyzers.Tests.exit.gz.hex",
+    "Bytes": 3,
+    "SHA256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354"
+  },
+  {
+    "Path": "discovery-Trulic.Analyzers.Tests.log",
+    "Archive": "native-archives/discovery-Trulic.Analyzers.Tests.log.gz.hex",
+    "Bytes": 11182,
+    "SHA256": "6b787123f3ac365c4c370a30d5b7c4787f76f95373454b15cffca08108991f08"
+  },
+  {
+    "Path": "discovery-Trulic.Cli.Tests.exit",
+    "Archive": "native-archives/discovery-Trulic.Cli.Tests.exit.gz.hex",
+    "Bytes": 3,
+    "SHA256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354"
+  },
+  {
+    "Path": "discovery-Trulic.Cli.Tests.log",
+    "Archive": "native-archives/discovery-Trulic.Cli.Tests.log.gz.hex",
+    "Bytes": 32331,
+    "SHA256": "cd1fb27cb3dbbcc92e83c4f1fd1ecf1a1c2764bb5226f5b3af8607caae054c3a"
+  },
+  {
+    "Path": "discovery-Trulic.Compiler.Tests.E2E.exit",
+    "Archive": "native-archives/discovery-Trulic.Compiler.Tests.E2E.exit.gz.hex",
+    "Bytes": 3,
+    "SHA256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354"
+  },
+  {
+    "Path": "discovery-Trulic.Compiler.Tests.E2E.log",
+    "Archive": "native-archives/discovery-Trulic.Compiler.Tests.E2E.log.gz.hex",
+    "Bytes": 8891911,
+    "SHA256": "a036bf334fd247aec2772338fed4f92c810af1a4daa17e8665385c52b22f29fe"
+  },
+  {
+    "Path": "discovery-Trulic.Compiler.Tests.exit",
+    "Archive": "native-archives/discovery-Trulic.Compiler.Tests.exit.gz.hex",
+    "Bytes": 3,
+    "SHA256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354"
+  },
+  {
+    "Path": "discovery-Trulic.Compiler.Tests.log",
+    "Archive": "native-archives/discovery-Trulic.Compiler.Tests.log.gz.hex",
+    "Bytes": 1969867,
+    "SHA256": "b4ab05c56d14601da8bbaa9bc360843080373b4bc43b8e6240ab54dd42c5b39f"
+  },
+  {
+    "Path": "discovery-Trulic.Lsp.Tests.exit",
+    "Archive": "native-archives/discovery-Trulic.Lsp.Tests.exit.gz.hex",
+    "Bytes": 3,
+    "SHA256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354"
+  },
+  {
+    "Path": "discovery-Trulic.Lsp.Tests.log",
+    "Archive": "native-archives/discovery-Trulic.Lsp.Tests.log.gz.hex",
+    "Bytes": 155668,
+    "SHA256": "947d1f300eeb76d0d9c470b6bf40e2c2d3e1ed0bc734c983a348b9b92f88e488"
+  },
+  {
+    "Path": "discovery-Trulic.Testing.Tests.exit",
+    "Archive": "native-archives/discovery-Trulic.Testing.Tests.exit.gz.hex",
+    "Bytes": 3,
+    "SHA256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354"
+  },
+  {
+    "Path": "discovery-Trulic.Testing.Tests.log",
+    "Archive": "native-archives/discovery-Trulic.Testing.Tests.log.gz.hex",
+    "Bytes": 66418,
+    "SHA256": "542336fb316d7bbea0d25bbb262d13f51cc587be784c3727bbb92b6c02fe3a2b"
+  },
+  {
+    "Path": "discovery-Trulic.Verification.Tests.exit",
+    "Archive": "native-archives/discovery-Trulic.Verification.Tests.exit.gz.hex",
+    "Bytes": 3,
+    "SHA256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354"
+  },
+  {
+    "Path": "discovery-Trulic.Verification.Tests.log",
+    "Archive": "native-archives/discovery-Trulic.Verification.Tests.log.gz.hex",
+    "Bytes": 479555,
+    "SHA256": "8df8a1b4df5fad50b18506ad4df49a610d2e6f5eab8d64a87335dd5bac8689dc"
+  },
+  {
+    "Path": "extension-bundle.exit",
+    "Archive": "native-archives/extension-bundle.exit.gz.hex",
+    "Bytes": 3,
+    "SHA256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354"
+  },
+  {
+    "Path": "extension-bundle.log",
+    "Archive": "native-archives/extension-bundle.log.gz.hex",
+    "Bytes": 54,
+    "SHA256": "65dce55ebea3c7a1bbc595a67afd1bb8a82965d40d86ae034723994b16655128"
+  },
+  {
+    "Path": "extension-commands.jsonl",
+    "Archive": "native-archives/extension-commands.jsonl.gz.hex",
+    "Bytes": 1806,
+    "SHA256": "ae498a9db10f9eeb00f2d5aa4940bc228136f06c41fd1e335d1dadbb6c224406"
+  },
+  {
+    "Path": "extension-lint.exit",
+    "Archive": "native-archives/extension-lint.exit.gz.hex",
+    "Bytes": 3,
+    "SHA256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354"
+  },
+  {
+    "Path": "extension-lint.log",
+    "Archive": "native-archives/extension-lint.log.gz.hex",
+    "Bytes": 41,
+    "SHA256": "44288c2bf04cf75b73a2959ee73a3fc6f765e73066f61d98bcec286d12435d3f"
+  },
+  {
+    "Path": "extension-node.exit",
+    "Archive": "native-archives/extension-node.exit.gz.hex",
+    "Bytes": 3,
+    "SHA256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354"
+  },
+  {
+    "Path": "extension-node.log",
+    "Archive": "native-archives/extension-node.log.gz.hex",
+    "Bytes": 136,
+    "SHA256": "cea396b10ab036c3c70629b7f29020c48d66c2a409ba1022438c4ac86a68552d"
+  },
+  {
+    "Path": "extension-npm.exit",
+    "Archive": "native-archives/extension-npm.exit.gz.hex",
+    "Bytes": 3,
+    "SHA256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354"
+  },
+  {
+    "Path": "extension-npm.log",
+    "Archive": "native-archives/extension-npm.log.gz.hex",
+    "Bytes": 9,
+    "SHA256": "cd93f163e6b532471b70a9d0962cc58af037eb704c7667c3f78a4695ffc3d24d"
+  },
+  {
+    "Path": "extension-results.json",
+    "Archive": "native-archives/extension-results.json.gz.hex",
+    "Bytes": 155456,
+    "SHA256": "aa7a35f2da6a709b54e51302a453b3240b95f94c7a413585f986e8c0a2aedf9c"
+  },
+  {
+    "Path": "extension-tests.exit",
+    "Archive": "native-archives/extension-tests.exit.gz.hex",
+    "Bytes": 3,
+    "SHA256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354"
+  },
+  {
+    "Path": "extension-tests.log",
+    "Archive": "native-archives/extension-tests.log.gz.hex",
+    "Bytes": 348,
+    "SHA256": "ef6b4b3641d87ec7addd8e22c7339669f030bbae70b558b259cfb8a7abfa89a8"
+  },
+  {
+    "Path": "extension.ps1",
+    "Archive": "native-archives/extension.ps1.gz.hex",
+    "Bytes": 1169,
+    "SHA256": "a6546ca339a215b3ef5b77a76a5ba7ea260a527d63de080ca0b0e72374d76849"
+  },
+  {
+    "Path": "framework-serial-prebuild.exit",
+    "Archive": "native-archives/framework-serial-prebuild.exit.gz.hex",
+    "Bytes": 3,
+    "SHA256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354"
+  },
+  {
+    "Path": "framework-serial-prebuild.log",
+    "Archive": "native-archives/framework-serial-prebuild.log.gz.hex",
+    "Bytes": 1315,
+    "SHA256": "a98837d494d98837934946684877258e5398ebd60778228022a1f5bfcbe4d06f"
+  },
+  {
+    "Path": "gate-analyzers.exit",
+    "Archive": "native-archives/gate-analyzers.exit.gz.hex",
+    "Bytes": 3,
+    "SHA256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354"
+  },
+  {
+    "Path": "gate-analyzers.log",
+    "Archive": "native-archives/gate-analyzers.log.gz.hex",
+    "Bytes": 487,
+    "SHA256": "6e19e0d0d78d759253818b72600d7ea0c805b9b3e6a6c48a3f0d5460eb74b10d"
+  },
+  {
+    "Path": "gate-analyzers.trx",
+    "Archive": "native-archives/gate-analyzers.trx.gz.hex",
+    "Bytes": 108630,
+    "SHA256": "b4492b7a964981946712dc1bc70579da04e9710f7b9e6356401bc3e073c4242c"
+  },
+  {
+    "Path": "gate-benchmark-discovery.exit",
+    "Archive": "native-archives/gate-benchmark-discovery.exit.gz.hex",
+    "Bytes": 3,
+    "SHA256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354"
+  },
+  {
+    "Path": "gate-benchmark-discovery.log",
+    "Archive": "native-archives/gate-benchmark-discovery.log.gz.hex",
+    "Bytes": 11529,
+    "SHA256": "85d26e7f99c82ec6a12156f561db4b20e0602f8f151e9378fa73464bf44cb47d"
+  },
+  {
+    "Path": "gate-benchmark-smoke.exit",
+    "Archive": "native-archives/gate-benchmark-smoke.exit.gz.hex",
+    "Bytes": 3,
+    "SHA256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354"
+  },
+  {
+    "Path": "gate-benchmark-smoke.log",
+    "Archive": "native-archives/gate-benchmark-smoke.log.gz.hex",
+    "Bytes": 2512,
+    "SHA256": "e6520ae15cfc4edee4013dadc9ce89b173878d4741ea4b0d36fa8e66f35f1164"
+  },
+  {
+    "Path": "gate-cli.exit",
+    "Archive": "native-archives/gate-cli.exit.gz.hex",
+    "Bytes": 3,
+    "SHA256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354"
+  },
+  {
+    "Path": "gate-cli.log",
+    "Archive": "native-archives/gate-cli.log.gz.hex",
+    "Bytes": 467,
+    "SHA256": "36be571889e2604d9e8be9b8825005b6fe7f21129dee84bbfefa2ce26373b651"
+  },
+  {
+    "Path": "gate-cli.trx",
+    "Archive": "native-archives/gate-cli.trx.gz.hex",
+    "Bytes": 433969,
+    "SHA256": "23aea4d783ea74bb94faa69bfe95269981208dfa352d4d1ce069315716fbe281"
+  },
+  {
+    "Path": "gate-commands.jsonl",
+    "Archive": "native-archives/gate-commands.jsonl.gz.hex",
+    "Bytes": 7849,
+    "SHA256": "62935c61e8b7cc04030b72a30f745d4dd0a74f11618cf30ba512d5cd5d5c83a0"
+  },
+  {
+    "Path": "gate-e2e.exit",
+    "Archive": "native-archives/gate-e2e.exit.gz.hex",
+    "Bytes": 3,
+    "SHA256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354"
+  },
+  {
+    "Path": "gate-e2e.log",
+    "Archive": "native-archives/gate-e2e.log.gz.hex",
+    "Bytes": 746,
+    "SHA256": "1c8424cfb20b6e786edc4e1bdd4e6737eba1f4210711233d9767c5115c3d5c0e"
+  },
+  {
+    "Path": "gate-e2e.trx",
+    "Archive": "native-archives/gate-e2e.trx.gz.hex",
+    "Bytes": 80317520,
+    "SHA256": "6d54750a1d33cbde9e9e6c7544b8dc582cf9029a9b7345eaa0552bb3e8c9cdc3"
+  },
+  {
+    "Path": "gate-framework.exit",
+    "Archive": "native-archives/gate-framework.exit.gz.hex",
+    "Bytes": 3,
+    "SHA256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354"
+  },
+  {
+    "Path": "gate-framework.log",
+    "Archive": "native-archives/gate-framework.log.gz.hex",
+    "Bytes": 484,
+    "SHA256": "31bc2813b82ee94e21a9f8ef84d51684da093e1f98945280c9cb4e10dc7a8053"
+  },
+  {
+    "Path": "gate-framework.trx",
+    "Archive": "native-archives/gate-framework.trx.gz.hex",
+    "Bytes": 637871,
+    "SHA256": "74837ed57619b65e08f287f0b300eef0ecaf4d0ea487d491566cad32a4d76c94"
+  },
+  {
+    "Path": "gate-lsp.exit",
+    "Archive": "native-archives/gate-lsp.exit.gz.hex",
+    "Bytes": 3,
+    "SHA256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354"
+  },
+  {
+    "Path": "gate-lsp.log",
+    "Archive": "native-archives/gate-lsp.log.gz.hex",
+    "Bytes": 715,
+    "SHA256": "f9060a4efa2782ffcf2b4ead21f9b8a6391266b22d45a9d46d5165deaf7691b1"
+  },
+  {
+    "Path": "gate-lsp.trx",
+    "Archive": "native-archives/gate-lsp.trx.gz.hex",
+    "Bytes": 1823495,
+    "SHA256": "21c9c0da996e0921f9b82807db245659b2175dfa4f52e071b19b1b446ff0ecab"
+  },
+  {
+    "Path": "gate-unit.exit",
+    "Archive": "native-archives/gate-unit.exit.gz.hex",
+    "Bytes": 3,
+    "SHA256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354"
+  },
+  {
+    "Path": "gate-unit.log",
+    "Archive": "native-archives/gate-unit.log.gz.hex",
+    "Bytes": 732,
+    "SHA256": "a9a6a8a38bbb8ab3a799aed4957bdbdd9c7851d23707d1274f74dbfeacebdf3f"
+  },
+  {
+    "Path": "gate-unit.trx",
+    "Archive": "native-archives/gate-unit.trx.gz.hex",
+    "Bytes": 19847660,
+    "SHA256": "9364f64c068bf2007988c4d24ffcdf73f378b8e2e55c641e39bc3efe0fb5c500"
+  },
+  {
+    "Path": "gate-verification-rest.exit",
+    "Archive": "native-archives/gate-verification-rest.exit.gz.hex",
+    "Bytes": 3,
+    "SHA256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354"
+  },
+  {
+    "Path": "gate-verification-rest.log",
+    "Archive": "native-archives/gate-verification-rest.log.gz.hex",
+    "Bytes": 773,
+    "SHA256": "607aa61c8821bfe3e95530a63d75b2b8a2741b0474662ab6636cb1980ea0e6ae"
+  },
+  {
+    "Path": "gate-verification-rest.trx",
+    "Archive": "native-archives/gate-verification-rest.trx.gz.hex",
+    "Bytes": 2392216,
+    "SHA256": "927da87ddd7e3fc37f8b0dea896e8ac3fe7052ebe1a73ff6ff77c8276c818ed5"
+  },
+  {
+    "Path": "gate-verification-smt.exit",
+    "Archive": "native-archives/gate-verification-smt.exit.gz.hex",
+    "Bytes": 3,
+    "SHA256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354"
+  },
+  {
+    "Path": "gate-verification-smt.log",
+    "Archive": "native-archives/gate-verification-smt.log.gz.hex",
+    "Bytes": 772,
+    "SHA256": "bfd71c38e6ad14215cfdb516fdfc598bee4d2315072e43bb8e023874483bbd13"
+  },
+  {
+    "Path": "gate-verification-smt.trx",
+    "Archive": "native-archives/gate-verification-smt.trx.gz.hex",
+    "Bytes": 3111165,
+    "SHA256": "37ea53a47ec3be2c8006e4b179f90d28fa613803df7ff4192bdaae7f644106ee"
+  },
+  {
+    "Path": "head.txt",
+    "Archive": "native-archives/head.txt.gz.hex",
+    "Bytes": 42,
+    "SHA256": "cf7d7389e063cac7644c3e86a34862545f5b23123fb8d74b2abe325d651ff1a7"
+  },
+  {
+    "Path": "inspect-benchmark.exit",
+    "Archive": "native-archives/inspect-benchmark.exit.gz.hex",
+    "Bytes": 3,
+    "SHA256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354"
+  },
+  {
+    "Path": "inspect-benchmark.py",
+    "Archive": "native-archives/inspect-benchmark.py.gz.hex",
+    "Bytes": 1813,
+    "SHA256": "05d1caaef03c48659cd863f3a2c9b2019695f340452c0296cacdcb52b75abef2"
+  },
+  {
+    "Path": "inspect-gate.exit",
+    "Archive": "native-archives/inspect-gate.exit.gz.hex",
+    "Bytes": 3,
+    "SHA256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354"
+  },
+  {
+    "Path": "inspect-gate.log",
+    "Archive": "native-archives/inspect-gate.log.gz.hex",
+    "Bytes": 156,
+    "SHA256": "bffaa4f06e087f4b1b946838fe9b06c42506913a0829e92e998eb923e82f22cf"
+  },
+  {
+    "Path": "inspect-gate.py",
+    "Archive": "native-archives/inspect-gate.py.gz.hex",
+    "Bytes": 6428,
+    "SHA256": "264b1896eff520741d8582bb4aca9ba8d9daa620becedeca14ed9235829f8150"
+  },
+  {
+    "Path": "normal-build.exit",
+    "Archive": "native-archives/normal-build.exit.gz.hex",
+    "Bytes": 3,
+    "SHA256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354"
+  },
+  {
+    "Path": "normal-build.log",
+    "Archive": "native-archives/normal-build.log.gz.hex",
+    "Bytes": 2864,
+    "SHA256": "edde782b81868b67daa94c7f7683a16fc599d95b2e4e85e2a2e449cec81535e7"
+  },
+  {
+    "Path": "pack-Trulic.Runtime.exit",
+    "Archive": "native-archives/pack-Trulic.Runtime.exit.gz.hex",
+    "Bytes": 3,
+    "SHA256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354"
+  },
+  {
+    "Path": "pack-Trulic.Runtime.log",
+    "Archive": "native-archives/pack-Trulic.Runtime.log.gz.hex",
+    "Bytes": 459,
+    "SHA256": "cf2a326f45017eb0dd854775221cfb0cfcdf354149498e9ba0c63e0f73175ab5"
+  },
+  {
+    "Path": "pack-Trulic.SourceGenerator.exit",
+    "Archive": "native-archives/pack-Trulic.SourceGenerator.exit.gz.hex",
+    "Bytes": 3,
+    "SHA256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354"
+  },
+  {
+    "Path": "pack-Trulic.SourceGenerator.log",
+    "Archive": "native-archives/pack-Trulic.SourceGenerator.log.gz.hex",
+    "Bytes": 591,
+    "SHA256": "3cfc4c0b22d17cd04caf694f663ebd853b16a49621152ff3ab7c73c9785b5b04"
+  },
+  {
+    "Path": "pack-Trulic.Testing.exit",
+    "Archive": "native-archives/pack-Trulic.Testing.exit.gz.hex",
+    "Bytes": 3,
+    "SHA256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354"
+  },
+  {
+    "Path": "pack-Trulic.Testing.log",
+    "Archive": "native-archives/pack-Trulic.Testing.log.gz.hex",
+    "Bytes": 459,
+    "SHA256": "228f046d5f7cdb78ea1c6cf89dcd2b0918e8814d078311ec0a4e09c22db3e806"
+  },
+  {
+    "Path": "pack-Trulic.Verification.Execution.exit",
+    "Archive": "native-archives/pack-Trulic.Verification.Execution.exit.gz.hex",
+    "Bytes": 3,
+    "SHA256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354"
+  },
+  {
+    "Path": "pack-Trulic.Verification.Execution.log",
+    "Archive": "native-archives/pack-Trulic.Verification.Execution.log.gz.hex",
+    "Bytes": 504,
+    "SHA256": "2266ca2c518f76f990579566b4ed726944b633ac0ffcd9596def90b35ce4393d"
+  },
+  {
+    "Path": "packages.ps1",
+    "Archive": "native-archives/packages.ps1.gz.hex",
+    "Bytes": 5131,
+    "SHA256": "67f7dff41dbd589595369b0db1e32c1314cfe201c185e98f83713d71c7a8e80e"
+  },
+  {
+    "Path": "probe-build.exit",
+    "Archive": "native-archives/probe-build.exit.gz.hex",
+    "Bytes": 3,
+    "SHA256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354"
+  },
+  {
+    "Path": "probe-build.log",
+    "Archive": "native-archives/probe-build.log.gz.hex",
+    "Bytes": 393,
+    "SHA256": "b22807ae3782be98cd3716256cbd5807e9a7e1cb84ad091066f3abfc1e4fd61f"
+  },
+  {
+    "Path": "root-cold/guard.json",
+    "Archive": "native-archives/root-cold/guard.json.gz.hex",
+    "Bytes": 222,
+    "SHA256": "43f39273ef5768723a5063fa09ffa8197693c4f9d8d79d7022d2b754662e1cbd"
+  },
+  {
+    "Path": "root-cold/mutation-results.json",
+    "Archive": "native-archives/root-cold/mutation-results.json.gz.hex",
+    "Bytes": 613329,
+    "SHA256": "830902f44ba80a29fb233abb979b575bbbea79c05d75f4f6e7ae73bc347b80bd"
+  },
+  {
+    "Path": "root-cold/source.trx",
+    "Archive": "native-archives/root-cold/source.trx.gz.hex",
+    "Bytes": 696317,
+    "SHA256": "175d11a95a4ca8c46c21d6ab271b176fa72492821155f9a2b85e5df5d7a836db"
+  },
+  {
+    "Path": "root-cold/source.xml",
+    "Archive": "native-archives/root-cold/source.xml.gz.hex",
+    "Bytes": 99892,
+    "SHA256": "13ec45536690cb3dffe0ca15d9907af862ec9e494130ff54a7caf01e7a3106ad"
+  },
+  {
+    "Path": "root-cold.exit",
+    "Archive": "native-archives/root-cold.exit.gz.hex",
+    "Bytes": 3,
+    "SHA256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354"
+  },
+  {
+    "Path": "root-cold.log",
+    "Archive": "native-archives/root-cold.log.gz.hex",
+    "Bytes": 3388,
+    "SHA256": "de3972f2f13e7fcf8c7702aa609d37ef8e31305de1a69c0007a5833395dcb5f5"
+  },
+  {
+    "Path": "root-commands.jsonl",
+    "Archive": "native-archives/root-commands.jsonl.gz.hex",
+    "Bytes": 2027,
+    "SHA256": "9f0174a08f6a39b8d809764ca65ad14bb7e2d66787691a2094a50e0c74f716be"
+  },
+  {
+    "Path": "root-format.exit",
+    "Archive": "native-archives/root-format.exit.gz.hex",
+    "Bytes": 3,
+    "SHA256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354"
+  },
+  {
+    "Path": "root-format.log",
+    "Archive": "native-archives/root-format.log.gz.hex",
+    "Bytes": 35,
+    "SHA256": "609fdd7b38eb733543558a66106e2088b82636c162e7895c2b18b0c6d5c3a2a3"
+  },
+  {
+    "Path": "root-guard/Program.cs",
+    "Archive": "native-archives/root-guard/Program.cs.gz.hex",
+    "Bytes": 4598,
+    "SHA256": "4488e98ad2740a2e764c305777477ce1406df824c9e3b15f2cae3ce0ddb00347"
+  },
+  {
+    "Path": "root-guard/root-guard.csproj",
+    "Archive": "native-archives/root-guard/root-guard.csproj.gz.hex",
+    "Bytes": 322,
+    "SHA256": "629d82b984df47d9e2458aaf0416a93d224657edd5d70f2f94ba1f6a2140164b"
+  },
+  {
+    "Path": "root-guard-build.exit",
+    "Archive": "native-archives/root-guard-build.exit.gz.hex",
+    "Bytes": 3,
+    "SHA256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354"
+  },
+  {
+    "Path": "root-guard-build.log",
+    "Archive": "native-archives/root-guard-build.log.gz.hex",
+    "Bytes": 1603,
+    "SHA256": "63c97714cbc10ecec9f240a64312233edeb406616604e5d926bdc3bcbdfcc3b4"
+  },
+  {
+    "Path": "root-run.ps1",
+    "Archive": "native-archives/root-run.ps1.gz.hex",
+    "Bytes": 3022,
+    "SHA256": "ab223e069dbd56e47af4c36ef479de8ec06fb33673e54d9e42219d583bc78b66"
+  },
+  {
+    "Path": "root-warm/guard.json",
+    "Archive": "native-archives/root-warm/guard.json.gz.hex",
+    "Bytes": 222,
+    "SHA256": "43f39273ef5768723a5063fa09ffa8197693c4f9d8d79d7022d2b754662e1cbd"
+  },
+  {
+    "Path": "root-warm/mutation-results.json",
+    "Archive": "native-archives/root-warm/mutation-results.json.gz.hex",
+    "Bytes": 613329,
+    "SHA256": "830902f44ba80a29fb233abb979b575bbbea79c05d75f4f6e7ae73bc347b80bd"
+  },
+  {
+    "Path": "root-warm/source.trx",
+    "Archive": "native-archives/root-warm/source.trx.gz.hex",
+    "Bytes": 696317,
+    "SHA256": "18804e3af16b853c575d523c3862e61c70994430fd5bf7e26382a113903480ea"
+  },
+  {
+    "Path": "root-warm/source.xml",
+    "Archive": "native-archives/root-warm/source.xml.gz.hex",
+    "Bytes": 99892,
+    "SHA256": "13ec45536690cb3dffe0ca15d9907af862ec9e494130ff54a7caf01e7a3106ad"
+  },
+  {
+    "Path": "root-warm.exit",
+    "Archive": "native-archives/root-warm.exit.gz.hex",
+    "Bytes": 3,
+    "SHA256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354"
+  },
+  {
+    "Path": "root-warm.log",
+    "Archive": "native-archives/root-warm.log.gz.hex",
+    "Bytes": 3388,
+    "SHA256": "35885f9faaacd9d2c004040867b4bcf5cd0fe21045a0c864aae25254f04cda43"
+  },
+  {
+    "Path": "row-patch-id.txt",
+    "Archive": "native-archives/row-patch-id.txt.gz.hex",
+    "Bytes": 83,
+    "SHA256": "5578a6e8572cbcbceddf563845087455db3d05895a387230974cd9dc30f0bc34"
+  },
+  {
+    "Path": "row.patch",
+    "Archive": "native-archives/row.patch.gz.hex",
+    "Bytes": 1973,
+    "SHA256": "a4df26b52fe2c84edcca0994b870e771e5f153b0afc6025441dc842dc37462e9"
+  },
+  {
+    "Path": "run-gate.ps1",
+    "Archive": "native-archives/run-gate.ps1.gz.hex",
+    "Bytes": 4031,
+    "SHA256": "febd2a28d74ffffb9f09d35b2a1661ef455fab11ba6d4e7f214c852d01886792"
+  },
+  {
+    "Path": "corpus-command.jsonl",
+    "Archive": "native-archives/corpus-command.jsonl.gz.hex",
+    "Bytes": 731,
+    "SHA256": "e943c2caf6c8826882a5fcf08a65f9cd90f5ef6de48825c7aead67d8f6d2b8a3"
+  },
+  {
+    "Path": "final-corpus.log",
+    "Archive": "native-archives/final-corpus.log.gz.hex",
+    "Bytes": 494,
+    "SHA256": "db3c133b7ed61cad754a5109384975e5d488daad724bf5024a553ccd1b3fd496"
+  },
+  {
+    "Path": "final-corpus.exit",
+    "Archive": "native-archives/final-corpus.exit.gz.hex",
+    "Bytes": 3,
+    "SHA256": "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354"
+  },
+  {
+    "Path": "final-corpus.trx",
+    "Archive": "native-archives/final-corpus.trx.gz.hex",
+    "Bytes": 42439,
+    "SHA256": "d7e4ce648857137a9474028f5cd1500c2c5b5bb7900ef76a992b111807d6a7c6"
+  }
+]

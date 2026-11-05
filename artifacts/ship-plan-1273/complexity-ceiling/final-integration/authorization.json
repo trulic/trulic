@@ -1,0 +1,11 @@
+{
+  "SourceHead": "eada22434ae57598c6248011d7cd6bc7370c3047",
+  "Dependency": "2be30580d90f5258573d09c99f7a9754a7791d5f",
+  "DependencyParent": "010bc6a40c0a57b8c1a14fb48e19a265ce3a5b29",
+  "Approval": "Parent authorizes exact immutable lower with separately reviewed F3; report read in full",
+  "CorrectionAllowance": "CONSUMED unchanged",
+  "Audit1278": "CONFIRMED GAP; acceptance-1278/report.md; no implementation",
+  "Next": "Merge only pinned dependency, inspect conflicts/automerge, reconcile shared owners and diagnostic/schema, then source-attributed generation and final native gate",
+  "FullGate": "INCOMPLETE",
+  "StartedUtc": "2026-11-05T04:10:58.8817921Z"
+}

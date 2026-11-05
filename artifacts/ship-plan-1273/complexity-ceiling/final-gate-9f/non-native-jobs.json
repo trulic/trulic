@@ -1,0 +1,27 @@
+[
+  {
+    "job": "benchmark-smoke",
+    "status": "DEPENDENCY_PENDING",
+    "reason": "Parent supplies immutable reviewed numeric benchmark correction; final-head full smoke required."
+  },
+  {
+    "job": "timezone",
+    "status": "OTHER_OS_CI_ONLY",
+    "reason": "Linux TZ matrix requires Linux timezone semantics; no Windows substitute or OS timezone edit."
+  },
+  {
+    "job": "telemetry/test-measure.sh",
+    "status": "OTHER_OS_CI_ONLY",
+    "reason": "Native Git Bash lacks external /usr/bin/time and setsid; the Linux signal/process-group contract cannot execute here."
+  },
+  {
+    "job": "telemetry/test-abba.sh",
+    "status": "OTHER_OS_CI_ONLY",
+    "reason": "Reads Linux /proc/self/cgroup and /proc/meminfo; invokes lscpu/taskset and external GNU time."
+  },
+  {
+    "job": "release/publish/external uploads",
+    "status": "OUT_OF_SCOPE",
+    "reason": "No external or release action authorized."
+  }
+]

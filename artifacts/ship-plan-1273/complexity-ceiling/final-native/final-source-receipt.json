@@ -1,0 +1,24 @@
+{
+  "ExecutionHead": "09d7b84bc4e4e8997e5533db6e37cf8d99450032",
+  "ApprovedSource": "14207f3aa05841f19039207f47e9405664b0b86e/noCD1",
+  "IntegrationReviewSHA256": "a3bb20c8cee4268007373afa4514c6445be5cc8c5cc50d818a0612f13c7aa09b",
+  "DependencySource": "df2b57f5f6406992fa1da27ab86a401ddf316934",
+  "DependencyEvidenceSHA256": "51460bd189595898e56e033f8c683c1bd3a6bcf7df21cdece17cf9345ca3460f",
+  "SourceInputsVerified": 3432,
+  "EvidenceCommitProductionAndTestsUnchanged": true,
+  "PrimaryNativeHostsUnchanged": true,
+  "AuxiliaryOutputReceipt": "native-output-followthrough.json;no retention claim",
+  "ArchiveRecordsVerified": 130,
+  "NativeCases": 66686,
+  "CorpusOverlap": 28,
+  "FinalNative": "PASS",
+  "Limits": [
+    "OtherOS CI-only",
+    "CLI-REPORT-1 separate active defect;existing leading verbose route",
+    "Original F2 and CP-I2 triggers unproven",
+    "Parent owns caller integration/publication/current-head CI"
+  ],
+  "Correction": "CONSUMED",
+  "Extension1": "CONSUMED",
+  "Usage": "unavailable"
+}

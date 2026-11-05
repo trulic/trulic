@@ -35,12 +35,17 @@ public class DocOutcomeOwnerPopulationTests
               verify "one" { (1) == 1 {{rejectionRow}} }
               {{body}}
             """);
-        var analysis = SemanticAnalyzer.Analyze([module]);
+        var config = Trulic.Compiler.Config.TrulicProjectConfig.Empty with
+        {
+            Complexity = new Trulic.Compiler.Config.ComplexityConfig(1),
+        };
+        var analysis = SemanticAnalyzer.Analyze([module], config);
         Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(kind == "extern" ? 0 : 2, analysis.Diagnostics.Count(d => d.Code == DiagnosticCodes.ComplexityCeilingExceeded));
         var expected = new List<DocOutcomeOwner>();
-        if (kind != "extern") expected.Add(new("check:Probe.Owners.Pick", "Probe.Owners.Pick", "check", 2));
+        if (kind != "extern") expected.Add(new("check:Probe.Owners.Pick", "Probe.Owners.Pick", "check", 2, module.Declarations.OfType<TypeAliasDecl>().Single().Location));
         if (kind != "extern" || checks)
-            expected.Add(new("Probe.Owners.Pick", "Probe.Owners.Pick", "function", kind == "extern" ? 1 : 2));
+            expected.Add(new("Probe.Owners.Pick", "Probe.Owners.Pick", "function", kind == "extern" ? 1 : 2 + (checks ? 1 : 0), module.Declarations.OfType<FunctionDecl>().Single().Location));
         Assert.Equal(expected, DocOutcomeOwners.Of(module));
         using var json = System.Text.Json.JsonDocument.Parse(DocumentationJsonEmitter.Emit([module], analysis));
         var projected = json.RootElement.GetProperty("modules")[0].GetProperty("outcomeOwners").EnumerateArray().ToArray();

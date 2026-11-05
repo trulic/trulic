@@ -1,0 +1,70 @@
+{
+  "SourceComposition": "source-audit.json + conflict-ledger.json + whole-tree-ledger.json + end-tree-ledger.json",
+  "NativeInputIdentity": "source-identity.json + combined-source.patch.gz.hex",
+  "FullMappingAndNativePopulations": "native-counts.json; each selected method and term has exact native rows",
+  "Controls": {
+    "canonical owner and CI1 no fake evidence": [
+      "compiler DocOutcomeOwnerPopulationTests:6",
+      "verification ExternMetadataCoverageTests:36",
+      "verification TrulicCoverageTests:229",
+      "CLI DocsCallerCreditTests:2"
+    ],
+    "C1/C2/C3 owner config severity JSON/XML sums": [
+      "compiler Complexity:404",
+      "compiler Cyclomatic:18",
+      "compiler TrulicProjectConfigLoaderTests:109",
+      "verification TrulicCoverageTests:229",
+      "CLI Coverage_:2"
+    ],
+    "F1 convergence floors/census": [
+      "compiler CoLoweredKindConvergenceTests:16",
+      "compiler BranchSitesTests:22"
+    ],
+    "F3 warnings whole JSON native exits": [
+      "F3 exit0; 46 helper contract invocations; native failures37/41; advisory visible"
+    ],
+    "CP1/CP2 typed equivalence identity persistence": [
+      "verification DocEvidenceIdentityTests:32",
+      "verification MutationEvidenceTests:3",
+      "verification MutationProofAndEquivalenceTests:41",
+      "verification SharedDefectEquivalenceTests:14",
+      "verification SampledConversionTests:18",
+      "verification SampledEquivalenceTests:20",
+      "CLI EvidencePersistenceTests:14"
+    ],
+    "explicit forall and synthetic/no-claim domains": [
+      "compiler scoped analyzer selections in native-counts.json",
+      "verification ClaimScopeTierAgreementTests:7",
+      "verification SlotObligationTests:64",
+      "verification RecordCheckAssumptionTests:5",
+      "CLI Forall:5",
+      "LSP ForallBindingQuickFixTests:4",
+      "LSP rename/refactor:141"
+    ],
+    "reviewed locator": [
+      "locator SourceFileLocatorTests:320; exact incoming source; no live remote probe"
+    ],
+    "bootstrap/schema/diagnostic inventories": [
+      "compiler BootstrapSnapshotTests:1",
+      "compiler DocArtifactSchemaTests:15",
+      "compiler DiagnosticCodeContractTests:8",
+      "source-audit244 unique codes/TRULIC3023 unique"
+    ],
+    "citation/output documentation": [
+      "citation-template323; closure18 overlapping after staged evidence; closure-counts.json"
+    ],
+    "whole retained root and migrations": [
+      "data-conservation.json; 294lower entries/609lower variants+2policy/191owners/CC642/12whole migrations/13historical"
+    ]
+  },
+  "MappingLimit": "term populations overlap; only the actual 2641 distinct initial native executions are summed; closure18 is an overlapping retake",
+  "NewSemanticFix": false,
+  "NewAllowance": false,
+  "FullGate": false,
+  "Remaining": [
+    "parent independent integration review",
+    "separate frozen df2 final native completion",
+    "parent sequences full combined native gate and caller integration"
+  ],
+  "Historical": "9f failures and unproven F2 timeout retained without semantic repair"
+}

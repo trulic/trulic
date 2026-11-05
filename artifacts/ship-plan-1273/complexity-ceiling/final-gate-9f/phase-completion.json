@@ -1,0 +1,27 @@
+{
+  "head": "9f1ccc3513e53de5779c737ef23cff9a3c4fa834",
+  "nativePhase": "completed with recorded failures and explicit dependency holds",
+  "gate": "INCOMPLETE",
+  "integrationReview": "APPROVE",
+  "K1Findings": 0,
+  "sourceOrTestEdits": false,
+  "mergedMain": false,
+  "mergedF612": false,
+  "correctionUsed": false,
+  "budgetReset": false,
+  "ledgerOnlyChangedFiles": [
+    "artifacts/ship-plan-1273/complexity-ceiling/build-report.md",
+    "artifacts/ship-plan-1273/complexity-ceiling/pr-body.md",
+    "artifacts/ship-plan-1273/complexity-ceiling/state.md",
+    "artifacts/ship-plan-1273/complexity-ceiling/validation.md"
+  ],
+  "validationIndex": "validation-index.md",
+  "remaining": [
+    "coordinator disposition/authorization for F1/F3 and F2 history",
+    "numeric builder integrates f612 and main 2f306 first",
+    "parent supplies reviewed immutable combined dependency",
+    "delta-impact/input-equivalence proof without relabelling 9f evidence",
+    "affected retakes, cold root/drift and full benchmark on final head"
+  ],
+  "usage": "telemetry unavailable"
+}
