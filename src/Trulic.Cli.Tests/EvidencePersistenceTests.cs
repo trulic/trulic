@@ -103,6 +103,37 @@ public sealed class EvidencePersistenceTests : IDisposable
         Assert.Equal(1, result.ExitCode);
         Assert.Contains("#1285", result.Output, StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData("zeroBoundaries")]
+    [InlineData("missingProverCode")]
+    [InlineData("missingProverCause")]
+    public void DamagedSampleEvidence_RefusesAnUnchangedBuild(string defect)
+    {
+        var initial = Compile("--update-baseline");
+        Assert.True(initial.ExitCode == 0, initial.Output);
+        var path = Path.Combine(_root, "mutation-baseline.json");
+        var baseline = JsonNode.Parse(File.ReadAllText(path))!;
+        var variants = baseline["Declarations"]!["Probe.EvidencePersistence.Adjust"]!["Variants"]!.AsArray();
+        var sample = Assert.Single(variants, variant => variant!["Verdict"]!.GetValue<string>() == "EquivalentBySampling")!["Sampling"]!;
+        switch (defect)
+        {
+            case "zeroBoundaries":
+                sample["RequiredBoundaryCases"] = 0;
+                sample["BoundaryInputs"]!.AsArray().Clear();
+                break;
+            case "missingProverCode": sample["ProverDiagnosticCode"] = null; break;
+            case "missingProverCause": sample["ProverCause"] = " "; break;
+            default: throw new ArgumentOutOfRangeException(nameof(defect));
+        }
+        var damaged = baseline.ToJsonString();
+        File.WriteAllText(path, damaged);
+        var result = Compile();
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains("is not a readable mutation baseline.", result.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("Mutation:", result.Output, StringComparison.Ordinal);
+        Assert.Equal(damaged, File.ReadAllText(path));
+    }
     [Fact]
     public void TransitionCells_NameTheRowsThatActuallyTookEachArrow()
     {
