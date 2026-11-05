@@ -19,6 +19,7 @@ When the shape changes:
 - Measured owner, module and system `evidence` records contain coverage counts, mutation counts, CC and typed source-outcome references.
 - JSON includes every mutation variant, its verdict and actual sampling provenance. Pages show counts and trust totals; zero variants says "no variants".
 - Matrix arrows carry typed row and claim `references`.
+- References identify the original recorded host, entry and kind. Checked-declaration mutation owners retain `check:` identities apart from same-named functions.
 - `sampledEquivalence` replaces the retired `acceptedSurvivor` trust kind.
 - The independently versioned mutation baseline moves once to 0.4, with typed verdicts and sample data. Retired acceptance keys are rejected.
 
