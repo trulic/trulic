@@ -44,6 +44,19 @@ public class PatternGrammarParserTests
         Assert.Equal(11, error.Column);
     }
 
+    [Theory]
+    [InlineData("-(1)", LiteralKind.Integer, "-1")]
+    [InlineData("-(1.5)", LiteralKind.Decimal, "-1.5")]
+    [InlineData("-(0xFF)", LiteralKind.HexByte, "-0xFF")]
+    public void ParenthesesAroundAnUnsignedLiteral_AreTransparentToTheSign(
+        string pattern, LiteralKind kind, string rawValue)
+    {
+        var literal = Assert.IsType<LiteralExpr>(Arm(pattern));
+
+        Assert.Equal(kind, literal.Kind);
+        Assert.Equal(rawValue, literal.RawValue);
+    }
+
     [Fact]
     public void ASignedNumericLiteral_IsOneLiteralInEveryNestedPatternPosition()
     {

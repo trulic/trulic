@@ -2758,17 +2758,15 @@ public static class TransitionAnalyzer
         return negative ? -value : value;
     }
 
-    /// <summary>
-    /// A comparison operand can still be a parenthesized negation expression;
-    /// a signed literal pattern carries its sign in <see cref="LiteralExpr.RawValue"/>.
-    /// </summary>
-    private static LiteralKind? LiteralPatternKind(AstNode pattern)
+    /// <summary>A literal-pattern leaf. Signed literal patterns are one
+    /// <see cref="LiteralExpr"/>; the unary case is a parenthesized comparison
+    /// operand such as <c>&gt; (-1)</c>.</summary>
+    private static LiteralKind? LiteralPatternKind(AstNode pattern) => pattern switch
     {
-        var node = pattern;
-        if (node is UnaryExpr { Operator: "-" or "+" } u && u.Operand is LiteralExpr)
-            node = u.Operand;
-        return node is LiteralExpr lit ? lit.Kind : null;
-    }
+        LiteralExpr literal => literal.Kind,
+        UnaryExpr { Operator: "-", Operand: LiteralExpr literal } => literal.Kind,
+        _ => null,
+    };
 
     /// <summary>
     /// TRULIC2102 (#599): a <c>match</c> that nothing closes and that no other

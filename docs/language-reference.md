@@ -5857,9 +5857,11 @@ literal := unsigned-literal | - numeric-literal
 
 A signed numeric literal is one literal pattern whose value includes the sign.
 The fold applies at the top of a `match` arm or `table` cell and in every nested
-payload or field pattern. A negative number in an expression remains unary
-negation. A comparison-pattern operand is an expression operand, so `> -1`
-remains a parse error and `> (-1)` is its spelling.
+payload or field pattern. Parentheses around the unsigned digits are transparent,
+so `-(1)` is the same literal pattern as `-1`; a second sign, as in `-(-1)`, is
+refused at parse with `TRULIC1001`. A negative number in an expression remains
+unary negation, including `-(-1)`. A comparison-pattern operand is an expression
+operand, so `> -1` remains a parse error and `> (-1)` is its spelling.
 
 - A **lowercase name** binds. At the top of an arm or a `table` cell it binds the whole subject and matches every value, so `n => n + 1` is the arm that closes a match; in a payload position, as in `Circle(r)`, `Some(v)` or `Hold { V: v }`, it binds the value there, at any depth.
 - A **PascalCase name** is always a case: a variant of the position's union or enum, or a type case (§3.5.3). A case may be followed by a lowercase name that binds the value it matches, and by its payload: `Ready r`, `Card c { Number: n }`. A type case binds a value of its type and destructures through that type's fields; a case with type arguments is written with them, as `List<Money> xs`.

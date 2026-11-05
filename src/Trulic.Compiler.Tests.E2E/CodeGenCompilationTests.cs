@@ -767,21 +767,37 @@ public class CodeGenCompilationTests
     }
 
     [Fact]
-    public void ADoubleNegativeLiteralPattern_IsRefusedBeforeHostCompilation()
+    public void AParenthesizedSignedLiteralPatternOverAnAlias_Compiles()
     {
-        var (_, diagnostics) = TrulicParser.TryParse("""
-            module Test.DoubleNegative
-            pure Pick(n: Integer): Integer {
-              return match n {
-                -(-1) => 1
-                _ => 0
+        AssertEmittedCodeCompiles("""
+            module Test.ParenthesizedSign
+            type Temp: Integer
+
+            pure Pick(t: Temp): Integer
+              verify "both arms" {
+                (1) == 5
+                (0) == 7
+              }
+            {
+              return match t {
+                -(1) => 5
+                _ => 7
               };
             }
             """);
+    }
 
-        var diagnostic = Assert.Single(diagnostics);
-        Assert.Equal(Diagnostics.DiagnosticCodes.UnexpectedToken, diagnostic.Code);
-        Assert.Equal(new Trulic.Compiler.Ast.SourceLocation(4, 5), diagnostic.Location);
+    [Fact]
+    public void DoubleNegationInAnExpression_Compiles()
+    {
+        AssertEmittedCodeCompiles("""
+            module Test.ExpressionSign
+            pure Pick(): Integer
+              verify "double negative" { () == 1 }
+            {
+              return -(-1);
+            }
+            """);
     }
 
     [Fact]

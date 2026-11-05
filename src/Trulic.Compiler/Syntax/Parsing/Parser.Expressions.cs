@@ -265,15 +265,11 @@ public sealed partial class Parser
         {
             var loc = Loc;
             var op = Advance();
-            var directNumericLiteral = Kind is TokenKind.IntegerLiteral
-                or TokenKind.DecimalLiteral or TokenKind.HexLiteral;
             var operand = ParsePostfixExpr();
             if (_armPatternDepth > 0
                 && op.Kind == TokenKind.Minus
                 && operand is LiteralExpr { Kind: LiteralKind.Integer or LiteralKind.Decimal or LiteralKind.HexByte } literal)
             {
-                if (directNumericLiteral)
-                    return Spanned(new LiteralExpr(literal.Kind, "-" + literal.RawValue, loc));
                 if (literal.RawValue.StartsWith("-", StringComparison.Ordinal))
                 {
                     throw Error(
@@ -283,6 +279,7 @@ public sealed partial class Parser
                         location: loc,
                         length: 1);
                 }
+                return Spanned(new LiteralExpr(literal.Kind, "-" + literal.RawValue, loc));
             }
             return Spanned(new UnaryExpr(op.Value, operand, loc));
         }

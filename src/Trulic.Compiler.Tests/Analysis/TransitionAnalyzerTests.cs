@@ -3044,11 +3044,13 @@ public class TransitionAnalyzerTests
 
     [Theory]
     [InlineData("Integer", "-1", "-1")]
+    [InlineData("Integer", "-1", "-(1)")]
     [InlineData("Integer", "-0", "0")]
     [InlineData("Integer", "0xFF", "255")]
     [InlineData("Integer", "-0xFF", "-255")]
     [InlineData("Integer", "-0x0", "0")]
     [InlineData("Decimal", "-1.0", "-1.00")]
+    [InlineData("Decimal", "-1.0", "-(1.0)")]
     [InlineData("Decimal", "-0.0", "0.00")]
     public void Match_ValueEqualSignedNumericLiterals_ProduceTRULIC2087(
         string type, string first, string second)
@@ -3067,7 +3069,8 @@ public class TransitionAnalyzerTests
         var diagnostic = Assert.Single(
             TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols),
             d => d.Code == DiagnosticCodes.LiteralPatternHostCollision);
-        Assert.Contains($"({first} and {second})", diagnostic.Message, StringComparison.Ordinal);
+        var secondDisplay = second.StartsWith("-(", StringComparison.Ordinal) ? first : second;
+        Assert.Contains($"({first} and {secondDisplay})", diagnostic.Message, StringComparison.Ordinal);
     }
 
     // =========================================================================
