@@ -1,0 +1,536 @@
+  Trulic.Runtime -> C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.Runtime\bin\Release\netstandard2.0\Trulic.Runtime.dll
+  Trulic.Compiler -> C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.Compiler\bin\Release\netstandard2.0\Trulic.Compiler.dll
+  Trulic.Analyzers -> C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.Analyzers\bin\Release\netstandard2.0\Trulic.Analyzers.dll
+  Trulic.SourceGenerator -> C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.SourceGenerator\bin\Release\netstandard2.0\Trulic.SourceGenerator.dll
+  Trulic.Verification.Execution -> C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.Verification.Execution\bin\Release\net10.0\Trulic.Verification.Execution.dll
+  Trulic.Verification -> C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.Verification\bin\Release\net10.0\Trulic.Verification.dll
+  Trulic.Lsp -> C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.Lsp\bin\Release\net10.0\Trulic.Lsp.dll
+  Trulic.Cli -> C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.Cli\bin\Release\net10.0\trulic.dll
+  Trulic.Cli.Tests -> C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.Cli.Tests\bin\Release\net10.0\Trulic.Cli.Tests.dll
+Test run for C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.Cli.Tests\bin\Release\net10.0\Trulic.Cli.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:02.58]     Trulic.Cli.Tests.RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(leading: "--update-baseline", count: 2, equals: False, kind: "proofs") [FAIL]
+  Failed Trulic.Cli.Tests.RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(leading: "--update-baseline", count: 2, equals: False, kind: "proofs") [332 ms]
+  Error Message:
+   Full build output changed.
+If the new output is intentional, re-run with UPDATE_GOLDENS=1 and review the diff.
+--- expected ---
+  WRN TRULIC9001 Module.trulic(1,1): File is not formatted. Run `trulic compile fix`.
+State|Count
+Verified|2
+Total|2
+Time|*
+Mutation analysis off: no mutation-baseline.json at the root. `trulic compile --update-baseline` writes one.
+Docs: 2 file(s) written to ROOT/docs/generated.
+Build passed.
+
+--- actual ---
+  WRN TRULIC9001 Module.trulic(1,1): File is not formatted. Run `trulic compile fix`.
+State|Count
+Verified|2
+Total|2
+Time|*
+Mutation baseline written to ROOT/mutation-baseline.json.
+Mutation: 0 variant(s) from 0 changed declaration(s) with variants (against mutation-baseline.json), 0 survivor(s), 0 accepted.
+Docs: 2 file(s) written to ROOT/docs/generated.
+Build passed.
+
+
+  Stack Trace:
+     at Trulic.Testing.GoldenFile.AssertMatches(String goldenPath, String content, String driftHint) in C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.Compiler.Tests\Testing\GoldenFile.cs:line 58
+   at Trulic.Cli.Tests.RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(String leading, Int32 count, Boolean equals, String kind) in C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.Cli.Tests\RegistrationReportTests.cs:line 102
+   at InvokeStub_RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+[xUnit.net 00:00:03.16]     Trulic.Cli.Tests.RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(leading: "--update-baseline", count: 2, equals: True, kind: "proofs") [FAIL]
+[xUnit.net 00:00:03.57]     Trulic.Cli.Tests.RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(leading: "--update-baseline", count: 1, equals: False, kind: "proofs") [FAIL]
+[xUnit.net 00:00:04.10]     Trulic.Cli.Tests.RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(leading: "--update-baseline", count: 1, equals: True, kind: "junit") [FAIL]
+  Failed Trulic.Cli.Tests.RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(leading: "--update-baseline", count: 2, equals: True, kind: "proofs") [312 ms]
+  Error Message:
+   Full build output changed.
+If the new output is intentional, re-run with UPDATE_GOLDENS=1 and review the diff.
+--- expected ---
+  WRN TRULIC9001 Module.trulic(1,1): File is not formatted. Run `trulic compile fix`.
+State|Count
+Verified|2
+Total|2
+Time|*
+Mutation analysis off: no mutation-baseline.json at the root. `trulic compile --update-baseline` writes one.
+Docs: 2 file(s) written to ROOT/docs/generated.
+Build passed.
+
+--- actual ---
+  WRN TRULIC9001 Module.trulic(1,1): File is not formatted. Run `trulic compile fix`.
+State|Count
+Verified|2
+Total|2
+Time|*
+Mutation baseline written to ROOT/mutation-baseline.json.
+Mutation: 0 variant(s) from 0 changed declaration(s) with variants (against mutation-baseline.json), 0 survivor(s), 0 accepted.
+Docs: 2 file(s) written to ROOT/docs/generated.
+Build passed.
+
+
+  Stack Trace:
+     at Trulic.Testing.GoldenFile.AssertMatches(String goldenPath, String content, String driftHint) in C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.Compiler.Tests\Testing\GoldenFile.cs:line 58
+   at Trulic.Cli.Tests.RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(String leading, Int32 count, Boolean equals, String kind) in C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.Cli.Tests\RegistrationReportTests.cs:line 102
+   at InvokeStub_RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Trulic.Cli.Tests.RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(leading: "--update-baseline", count: 1, equals: False, kind: "proofs") [301 ms]
+  Error Message:
+   Full build output changed.
+If the new output is intentional, re-run with UPDATE_GOLDENS=1 and review the diff.
+--- expected ---
+  WRN TRULIC9001 Module.trulic(1,1): File is not formatted. Run `trulic compile fix`.
+State|Count
+Verified|2
+Total|2
+Time|*
+Mutation analysis off: no mutation-baseline.json at the root. `trulic compile --update-baseline` writes one.
+Docs: 2 file(s) written to ROOT/docs/generated.
+Build passed.
+
+--- actual ---
+  WRN TRULIC9001 Module.trulic(1,1): File is not formatted. Run `trulic compile fix`.
+State|Count
+Verified|2
+Total|2
+Time|*
+Mutation baseline written to ROOT/mutation-baseline.json.
+Mutation: 0 variant(s) from 0 changed declaration(s) with variants (against mutation-baseline.json), 0 survivor(s), 0 accepted.
+Docs: 2 file(s) written to ROOT/docs/generated.
+Build passed.
+
+
+  Stack Trace:
+     at Trulic.Testing.GoldenFile.AssertMatches(String goldenPath, String content, String driftHint) in C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.Compiler.Tests\Testing\GoldenFile.cs:line 58
+   at Trulic.Cli.Tests.RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(String leading, Int32 count, Boolean equals, String kind) in C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.Cli.Tests\RegistrationReportTests.cs:line 102
+   at InvokeStub_RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Trulic.Cli.Tests.RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(leading: "--update-baseline", count: 1, equals: True, kind: "junit") [116 ms]
+  Error Message:
+   Full build output changed.
+If the new output is intentional, re-run with UPDATE_GOLDENS=1 and review the diff.
+--- expected ---
+  WRN TRULIC9001 Module.trulic(1,1): File is not formatted. Run `trulic compile fix`.
+State|Count
+Verified|2
+Total|2
+Time|*
+Mutation analysis off: no mutation-baseline.json at the root. `trulic compile --update-baseline` writes one.
+Docs: 2 file(s) written to ROOT/docs/generated.
+Build passed.
+
+--- actual ---
+  WRN TRULIC9001 Module.trulic(1,1): File is not formatted. Run `trulic compile fix`.
+State|Count
+Verified|2
+Total|2
+Time|*
+Mutation baseline written to ROOT/mutation-baseline.json.
+Mutation: 0 variant(s) from 0 changed declaration(s) with variants (against mutation-baseline.json), 0 survivor(s), 0 accepted.
+Docs: 2 file(s) written to ROOT/docs/generated.
+Build passed.
+
+
+  Stack Trace:
+     at Trulic.Testing.GoldenFile.AssertMatches(String goldenPath, String content, String driftHint) in C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.Compiler.Tests\Testing\GoldenFile.cs:line 58
+   at Trulic.Cli.Tests.RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(String leading, Int32 count, Boolean equals, String kind) in C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.Cli.Tests\RegistrationReportTests.cs:line 102
+   at InvokeStub_RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+[xUnit.net 00:00:04.50]     Trulic.Cli.Tests.RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(leading: "--update-baseline", count: 2, equals: False, kind: "junit") [FAIL]
+[xUnit.net 00:00:04.63]     Trulic.Cli.Tests.RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(leading: "--update-baseline", count: 2, equals: True, kind: "junit") [FAIL]
+  Failed Trulic.Cli.Tests.RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(leading: "--update-baseline", count: 2, equals: False, kind: "junit") [115 ms]
+  Error Message:
+   Full build output changed.
+If the new output is intentional, re-run with UPDATE_GOLDENS=1 and review the diff.
+--- expected ---
+  WRN TRULIC9001 Module.trulic(1,1): File is not formatted. Run `trulic compile fix`.
+State|Count
+Verified|2
+Total|2
+Time|*
+Mutation analysis off: no mutation-baseline.json at the root. `trulic compile --update-baseline` writes one.
+Docs: 2 file(s) written to ROOT/docs/generated.
+Build passed.
+
+--- actual ---
+  WRN TRULIC9001 Module.trulic(1,1): File is not formatted. Run `trulic compile fix`.
+State|Count
+Verified|2
+Total|2
+Time|*
+Mutation baseline written to ROOT/mutation-baseline.json.
+Mutation: 0 variant(s) from 0 changed declaration(s) with variants (against mutation-baseline.json), 0 survivor(s), 0 accepted.
+Docs: 2 file(s) written to ROOT/docs/generated.
+Build passed.
+
+
+  Stack Trace:
+     at Trulic.Testing.GoldenFile.AssertMatches(String goldenPath, String content, String driftHint) in C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.Compiler.Tests\Testing\GoldenFile.cs:line 58
+   at Trulic.Cli.Tests.RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(String leading, Int32 count, Boolean equals, String kind) in C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.Cli.Tests\RegistrationReportTests.cs:line 102
+   at InvokeStub_RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Trulic.Cli.Tests.RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(leading: "--update-baseline", count: 2, equals: True, kind: "junit") [127 ms]
+  Error Message:
+   Full build output changed.
+If the new output is intentional, re-run with UPDATE_GOLDENS=1 and review the diff.
+--- expected ---
+  WRN TRULIC9001 Module.trulic(1,1): File is not formatted. Run `trulic compile fix`.
+State|Count
+Verified|2
+Total|2
+Time|*
+Mutation analysis off: no mutation-baseline.json at the root. `trulic compile --update-baseline` writes one.
+Docs: 2 file(s) written to ROOT/docs/generated.
+Build passed.
+
+--- actual ---
+  WRN TRULIC9001 Module.trulic(1,1): File is not formatted. Run `trulic compile fix`.
+State|Count
+Verified|2
+Total|2
+Time|*
+Mutation baseline written to ROOT/mutation-baseline.json.
+Mutation: 0 variant(s) from 0 changed declaration(s) with variants (against mutation-baseline.json), 0 survivor(s), 0 accepted.
+Docs: 2 file(s) written to ROOT/docs/generated.
+Build passed.
+
+
+  Stack Trace:
+     at Trulic.Testing.GoldenFile.AssertMatches(String goldenPath, String content, String driftHint) in C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.Compiler.Tests\Testing\GoldenFile.cs:line 58
+   at Trulic.Cli.Tests.RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(String leading, Int32 count, Boolean equals, String kind) in C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.Cli.Tests\RegistrationReportTests.cs:line 102
+   at InvokeStub_RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+[xUnit.net 00:00:06.53]     Trulic.Cli.Tests.RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(leading: "--update-baseline", count: 2, equals: True, kind: "trx") [FAIL]
+  Failed Trulic.Cli.Tests.RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(leading: "--update-baseline", count: 2, equals: True, kind: "trx") [112 ms]
+  Error Message:
+   Full build output changed.
+If the new output is intentional, re-run with UPDATE_GOLDENS=1 and review the diff.
+--- expected ---
+  WRN TRULIC9001 Module.trulic(1,1): File is not formatted. Run `trulic compile fix`.
+State|Count
+Verified|2
+Total|2
+Time|*
+Mutation analysis off: no mutation-baseline.json at the root. `trulic compile --update-baseline` writes one.
+Docs: 2 file(s) written to ROOT/docs/generated.
+Build passed.
+
+--- actual ---
+  WRN TRULIC9001 Module.trulic(1,1): File is not formatted. Run `trulic compile fix`.
+State|Count
+Verified|2
+Total|2
+Time|*
+Mutation baseline written to ROOT/mutation-baseline.json.
+Mutation: 0 variant(s) from 0 changed declaration(s) with variants (against mutation-baseline.json), 0 survivor(s), 0 accepted.
+Docs: 2 file(s) written to ROOT/docs/generated.
+Build passed.
+
+
+  Stack Trace:
+     at Trulic.Testing.GoldenFile.AssertMatches(String goldenPath, String content, String driftHint) in C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.Compiler.Tests\Testing\GoldenFile.cs:line 58
+   at Trulic.Cli.Tests.RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(String leading, Int32 count, Boolean equals, String kind) in C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.Cli.Tests\RegistrationReportTests.cs:line 102
+   at InvokeStub_RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+[xUnit.net 00:00:07.33]     Trulic.Cli.Tests.RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(leading: "--update-baseline", count: 1, equals: True, kind: "trx") [FAIL]
+  Failed Trulic.Cli.Tests.RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(leading: "--update-baseline", count: 1, equals: True, kind: "trx") [119 ms]
+  Error Message:
+   Full build output changed.
+If the new output is intentional, re-run with UPDATE_GOLDENS=1 and review the diff.
+--- expected ---
+  WRN TRULIC9001 Module.trulic(1,1): File is not formatted. Run `trulic compile fix`.
+State|Count
+Verified|2
+Total|2
+Time|*
+Mutation analysis off: no mutation-baseline.json at the root. `trulic compile --update-baseline` writes one.
+Docs: 2 file(s) written to ROOT/docs/generated.
+Build passed.
+
+--- actual ---
+  WRN TRULIC9001 Module.trulic(1,1): File is not formatted. Run `trulic compile fix`.
+State|Count
+Verified|2
+Total|2
+Time|*
+Mutation baseline written to ROOT/mutation-baseline.json.
+Mutation: 0 variant(s) from 0 changed declaration(s) with variants (against mutation-baseline.json), 0 survivor(s), 0 accepted.
+Docs: 2 file(s) written to ROOT/docs/generated.
+Build passed.
+
+
+  Stack Trace:
+     at Trulic.Testing.GoldenFile.AssertMatches(String goldenPath, String content, String driftHint) in C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.Compiler.Tests\Testing\GoldenFile.cs:line 58
+   at Trulic.Cli.Tests.RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(String leading, Int32 count, Boolean equals, String kind) in C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.Cli.Tests\RegistrationReportTests.cs:line 102
+   at InvokeStub_RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+[xUnit.net 00:00:08.42]     Trulic.Cli.Tests.RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(leading: "--update-baseline", count: 1, equals: True, kind: "proofs") [FAIL]
+[xUnit.net 00:00:08.84]     Trulic.Cli.Tests.RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(leading: "--update-baseline", count: 1, equals: False, kind: "trx") [FAIL]
+  Failed Trulic.Cli.Tests.RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(leading: "--update-baseline", count: 1, equals: True, kind: "proofs") [330 ms]
+  Error Message:
+   Full build output changed.
+If the new output is intentional, re-run with UPDATE_GOLDENS=1 and review the diff.
+--- expected ---
+  WRN TRULIC9001 Module.trulic(1,1): File is not formatted. Run `trulic compile fix`.
+State|Count
+Verified|2
+Total|2
+Time|*
+Mutation analysis off: no mutation-baseline.json at the root. `trulic compile --update-baseline` writes one.
+Docs: 2 file(s) written to ROOT/docs/generated.
+Build passed.
+
+--- actual ---
+  WRN TRULIC9001 Module.trulic(1,1): File is not formatted. Run `trulic compile fix`.
+State|Count
+Verified|2
+Total|2
+Time|*
+Mutation baseline written to ROOT/mutation-baseline.json.
+Mutation: 0 variant(s) from 0 changed declaration(s) with variants (against mutation-baseline.json), 0 survivor(s), 0 accepted.
+Docs: 2 file(s) written to ROOT/docs/generated.
+Build passed.
+
+
+  Stack Trace:
+     at Trulic.Testing.GoldenFile.AssertMatches(String goldenPath, String content, String driftHint) in C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.Compiler.Tests\Testing\GoldenFile.cs:line 58
+   at Trulic.Cli.Tests.RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(String leading, Int32 count, Boolean equals, String kind) in C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.Cli.Tests\RegistrationReportTests.cs:line 102
+   at InvokeStub_RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Trulic.Cli.Tests.RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(leading: "--update-baseline", count: 1, equals: False, kind: "trx") [168 ms]
+  Error Message:
+   Full build output changed.
+If the new output is intentional, re-run with UPDATE_GOLDENS=1 and review the diff.
+--- expected ---
+  WRN TRULIC9001 Module.trulic(1,1): File is not formatted. Run `trulic compile fix`.
+State|Count
+Verified|2
+Total|2
+Time|*
+Mutation analysis off: no mutation-baseline.json at the root. `trulic compile --update-baseline` writes one.
+Docs: 2 file(s) written to ROOT/docs/generated.
+Build passed.
+
+--- actual ---
+  WRN TRULIC9001 Module.trulic(1,1): File is not formatted. Run `trulic compile fix`.
+State|Count
+Verified|2
+Total|2
+Time|*
+Mutation baseline written to ROOT/mutation-baseline.json.
+Mutation: 0 variant(s) from 0 changed declaration(s) with variants (against mutation-baseline.json), 0 survivor(s), 0 accepted.
+Docs: 2 file(s) written to ROOT/docs/generated.
+Build passed.
+
+
+  Stack Trace:
+     at Trulic.Testing.GoldenFile.AssertMatches(String goldenPath, String content, String driftHint) in C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.Compiler.Tests\Testing\GoldenFile.cs:line 58
+   at Trulic.Cli.Tests.RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(String leading, Int32 count, Boolean equals, String kind) in C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.Cli.Tests\RegistrationReportTests.cs:line 102
+   at InvokeStub_RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+[xUnit.net 00:00:09.77]     Trulic.Cli.Tests.RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(leading: "--update-baseline", count: 1, equals: False, kind: "junit") [FAIL]
+[xUnit.net 00:00:10.08]     Trulic.Cli.Tests.RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(leading: "--update-baseline", count: 2, equals: False, kind: "cobertura") [FAIL]
+[xUnit.net 00:00:11.07]     Trulic.Cli.Tests.RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(leading: "--update-baseline", count: 1, equals: False, kind: "cobertura") [FAIL]
+  Failed Trulic.Cli.Tests.RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(leading: "--update-baseline", count: 1, equals: False, kind: "junit") [125 ms]
+  Error Message:
+   Full build output changed.
+If the new output is intentional, re-run with UPDATE_GOLDENS=1 and review the diff.
+--- expected ---
+  WRN TRULIC9001 Module.trulic(1,1): File is not formatted. Run `trulic compile fix`.
+State|Count
+Verified|2
+Total|2
+Time|*
+Mutation analysis off: no mutation-baseline.json at the root. `trulic compile --update-baseline` writes one.
+Docs: 2 file(s) written to ROOT/docs/generated.
+Build passed.
+
+--- actual ---
+  WRN TRULIC9001 Module.trulic(1,1): File is not formatted. Run `trulic compile fix`.
+State|Count
+Verified|2
+Total|2
+Time|*
+Mutation baseline written to ROOT/mutation-baseline.json.
+Mutation: 0 variant(s) from 0 changed declaration(s) with variants (against mutation-baseline.json), 0 survivor(s), 0 accepted.
+Docs: 2 file(s) written to ROOT/docs/generated.
+Build passed.
+
+
+  Stack Trace:
+     at Trulic.Testing.GoldenFile.AssertMatches(String goldenPath, String content, String driftHint) in C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.Compiler.Tests\Testing\GoldenFile.cs:line 58
+   at Trulic.Cli.Tests.RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(String leading, Int32 count, Boolean equals, String kind) in C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.Cli.Tests\RegistrationReportTests.cs:line 102
+   at InvokeStub_RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Trulic.Cli.Tests.RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(leading: "--update-baseline", count: 2, equals: False, kind: "cobertura") [311 ms]
+  Error Message:
+   Full build output changed.
+If the new output is intentional, re-run with UPDATE_GOLDENS=1 and review the diff.
+--- expected ---
+  WRN TRULIC9001 Module.trulic(1,1): File is not formatted. Run `trulic compile fix`.
+State|Count
+Verified|2
+Total|2
+Time|*
+Mutation analysis off: no mutation-baseline.json at the root. `trulic compile --update-baseline` writes one.
+Docs: 2 file(s) written to ROOT/docs/generated.
+Build passed.
+
+--- actual ---
+  WRN TRULIC9001 Module.trulic(1,1): File is not formatted. Run `trulic compile fix`.
+State|Count
+Verified|2
+Total|2
+Time|*
+Mutation baseline written to ROOT/mutation-baseline.json.
+Mutation: 0 variant(s) from 0 changed declaration(s) with variants (against mutation-baseline.json), 0 survivor(s), 0 accepted.
+Docs: 2 file(s) written to ROOT/docs/generated.
+Build passed.
+
+
+  Stack Trace:
+     at Trulic.Testing.GoldenFile.AssertMatches(String goldenPath, String content, String driftHint) in C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.Compiler.Tests\Testing\GoldenFile.cs:line 58
+   at Trulic.Cli.Tests.RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(String leading, Int32 count, Boolean equals, String kind) in C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.Cli.Tests\RegistrationReportTests.cs:line 102
+   at InvokeStub_RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Trulic.Cli.Tests.RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(leading: "--update-baseline", count: 1, equals: False, kind: "cobertura") [115 ms]
+  Error Message:
+   Full build output changed.
+If the new output is intentional, re-run with UPDATE_GOLDENS=1 and review the diff.
+--- expected ---
+  WRN TRULIC9001 Module.trulic(1,1): File is not formatted. Run `trulic compile fix`.
+State|Count
+Verified|2
+Total|2
+Time|*
+Mutation analysis off: no mutation-baseline.json at the root. `trulic compile --update-baseline` writes one.
+Docs: 2 file(s) written to ROOT/docs/generated.
+Build passed.
+
+--- actual ---
+  WRN TRULIC9001 Module.trulic(1,1): File is not formatted. Run `trulic compile fix`.
+State|Count
+Verified|2
+Total|2
+Time|*
+Mutation baseline written to ROOT/mutation-baseline.json.
+Mutation: 0 variant(s) from 0 changed declaration(s) with variants (against mutation-baseline.json), 0 survivor(s), 0 accepted.
+Docs: 2 file(s) written to ROOT/docs/generated.
+Build passed.
+
+
+  Stack Trace:
+     at Trulic.Testing.GoldenFile.AssertMatches(String goldenPath, String content, String driftHint) in C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.Compiler.Tests\Testing\GoldenFile.cs:line 58
+   at Trulic.Cli.Tests.RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(String leading, Int32 count, Boolean equals, String kind) in C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.Cli.Tests\RegistrationReportTests.cs:line 102
+   at InvokeStub_RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+[xUnit.net 00:00:12.40]     Trulic.Cli.Tests.RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(leading: "--update-baseline", count: 2, equals: True, kind: "cobertura") [FAIL]
+  Failed Trulic.Cli.Tests.RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(leading: "--update-baseline", count: 2, equals: True, kind: "cobertura") [305 ms]
+  Error Message:
+   Full build output changed.
+If the new output is intentional, re-run with UPDATE_GOLDENS=1 and review the diff.
+--- expected ---
+  WRN TRULIC9001 Module.trulic(1,1): File is not formatted. Run `trulic compile fix`.
+State|Count
+Verified|2
+Total|2
+Time|*
+Mutation analysis off: no mutation-baseline.json at the root. `trulic compile --update-baseline` writes one.
+Docs: 2 file(s) written to ROOT/docs/generated.
+Build passed.
+
+--- actual ---
+  WRN TRULIC9001 Module.trulic(1,1): File is not formatted. Run `trulic compile fix`.
+State|Count
+Verified|2
+Total|2
+Time|*
+Mutation baseline written to ROOT/mutation-baseline.json.
+Mutation: 0 variant(s) from 0 changed declaration(s) with variants (against mutation-baseline.json), 0 survivor(s), 0 accepted.
+Docs: 2 file(s) written to ROOT/docs/generated.
+Build passed.
+
+
+  Stack Trace:
+     at Trulic.Testing.GoldenFile.AssertMatches(String goldenPath, String content, String driftHint) in C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.Compiler.Tests\Testing\GoldenFile.cs:line 58
+   at Trulic.Cli.Tests.RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(String leading, Int32 count, Boolean equals, String kind) in C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.Cli.Tests\RegistrationReportTests.cs:line 102
+   at InvokeStub_RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+[xUnit.net 00:00:12.79]     Trulic.Cli.Tests.RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(leading: "--update-baseline", count: 2, equals: False, kind: "trx") [FAIL]
+[xUnit.net 00:00:13.39]     Trulic.Cli.Tests.RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(leading: "--update-baseline", count: 1, equals: True, kind: "cobertura") [FAIL]
+  Failed Trulic.Cli.Tests.RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(leading: "--update-baseline", count: 2, equals: False, kind: "trx") [111 ms]
+  Error Message:
+   Full build output changed.
+If the new output is intentional, re-run with UPDATE_GOLDENS=1 and review the diff.
+--- expected ---
+  WRN TRULIC9001 Module.trulic(1,1): File is not formatted. Run `trulic compile fix`.
+State|Count
+Verified|2
+Total|2
+Time|*
+Mutation analysis off: no mutation-baseline.json at the root. `trulic compile --update-baseline` writes one.
+Docs: 2 file(s) written to ROOT/docs/generated.
+Build passed.
+
+--- actual ---
+  WRN TRULIC9001 Module.trulic(1,1): File is not formatted. Run `trulic compile fix`.
+State|Count
+Verified|2
+Total|2
+Time|*
+Mutation baseline written to ROOT/mutation-baseline.json.
+Mutation: 0 variant(s) from 0 changed declaration(s) with variants (against mutation-baseline.json), 0 survivor(s), 0 accepted.
+Docs: 2 file(s) written to ROOT/docs/generated.
+Build passed.
+
+
+  Stack Trace:
+     at Trulic.Testing.GoldenFile.AssertMatches(String goldenPath, String content, String driftHint) in C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.Compiler.Tests\Testing\GoldenFile.cs:line 58
+   at Trulic.Cli.Tests.RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(String leading, Int32 count, Boolean equals, String kind) in C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.Cli.Tests\RegistrationReportTests.cs:line 102
+   at InvokeStub_RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Trulic.Cli.Tests.RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(leading: "--update-baseline", count: 1, equals: True, kind: "cobertura") [99 ms]
+  Error Message:
+   Full build output changed.
+If the new output is intentional, re-run with UPDATE_GOLDENS=1 and review the diff.
+--- expected ---
+  WRN TRULIC9001 Module.trulic(1,1): File is not formatted. Run `trulic compile fix`.
+State|Count
+Verified|2
+Total|2
+Time|*
+Mutation analysis off: no mutation-baseline.json at the root. `trulic compile --update-baseline` writes one.
+Docs: 2 file(s) written to ROOT/docs/generated.
+Build passed.
+
+--- actual ---
+  WRN TRULIC9001 Module.trulic(1,1): File is not formatted. Run `trulic compile fix`.
+State|Count
+Verified|2
+Total|2
+Time|*
+Mutation baseline written to ROOT/mutation-baseline.json.
+Mutation: 0 variant(s) from 0 changed declaration(s) with variants (against mutation-baseline.json), 0 survivor(s), 0 accepted.
+Docs: 2 file(s) written to ROOT/docs/generated.
+Build passed.
+
+
+  Stack Trace:
+     at Trulic.Testing.GoldenFile.AssertMatches(String goldenPath, String content, String driftHint) in C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.Compiler.Tests\Testing\GoldenFile.cs:line 58
+   at Trulic.Cli.Tests.RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(String leading, Int32 count, Boolean equals, String kind) in C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.Cli.Tests\RegistrationReportTests.cs:line 102
+   at InvokeStub_RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+[xUnit.net 00:00:14.48]     Trulic.Cli.Tests.RegistrationReportTests.SupportedOptions_PreserveTheirCommandHelp(route: "compile") [FAIL]
+  Failed Trulic.Cli.Tests.RegistrationReportTests.SupportedOptions_PreserveTheirCommandHelp(route: "compile") [2 ms]
+  Error Message:
+   Assert.Equal() Failure: Values differ
+Expected: 0
+Actual:   1
+  Stack Trace:
+     at Trulic.Cli.Tests.RegistrationReportTests.SupportedOptions_PreserveTheirCommandHelp(String route) in C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.Cli.Tests\RegistrationReportTests.cs:line 257
+   at InvokeStub_RegistrationReportTests.SupportedOptions_PreserveTheirCommandHelp(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+Results File: C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\artifacts\ship-plan-1273\cli-report-registration\expanded-candidate.trx
+
+Failed!  - Failed:    17, Passed:   163, Skipped:     0, Total:   180, Duration: 14 s - Trulic.Cli.Tests.dll (net10.0)

@@ -1,0 +1,6 @@
+
+Error: Unknown option 'unknown'.
+
+       lsp --unknown --help
+           ^^^^^^^^^ Unknown option
+

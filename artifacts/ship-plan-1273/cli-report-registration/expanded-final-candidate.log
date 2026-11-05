@@ -1,0 +1,15 @@
+Test run for C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.Cli.Tests\bin\Release\net10.0\Trulic.Cli.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:16.33]     Trulic.Cli.Tests.RegistrationReportTests.SupportedOptions_PreserveTheirCommandHelp(route: "compile") [FAIL]
+  Failed Trulic.Cli.Tests.RegistrationReportTests.SupportedOptions_PreserveTheirCommandHelp(route: "compile") [2 ms]
+  Error Message:
+   Assert.Equal() Failure: Values differ
+Expected: 0
+Actual:   1
+  Stack Trace:
+     at Trulic.Cli.Tests.RegistrationReportTests.SupportedOptions_PreserveTheirCommandHelp(String route) in C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.Cli.Tests\RegistrationReportTests.cs:line 263
+   at InvokeStub_RegistrationReportTests.SupportedOptions_PreserveTheirCommandHelp(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithOneArg(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+Results File: C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\artifacts\ship-plan-1273\cli-report-registration\expanded-final-candidate.trx
+
+Failed!  - Failed:     1, Passed:   188, Skipped:     0, Total:   189, Duration: 16 s - Trulic.Cli.Tests.dll (net10.0)

@@ -1,0 +1,6 @@
+
+Error: Unexpected option 'unknown'.
+
+       --unknown --help
+       ^^^^^^^^^ Did you forget the command?
+

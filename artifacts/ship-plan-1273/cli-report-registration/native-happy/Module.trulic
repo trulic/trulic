@@ -1,0 +1,8 @@
+module Test.Registration
+
+pure Identity(n: Integer): Integer
+  verify "row" { (3) == 3 }
+  verify "identity" forall (n) { (n) == n }
+{
+  return n;
+}

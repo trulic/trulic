@@ -1,0 +1,27 @@
+<TestRun id="370bc07a-7bae-4d5b-a7d9-9c49af09f78c" name="Trulic verify 2026-11-05T15:18:36.9611550Z" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <TestDefinitions>
+    <UnitTest name="Identity_row" id="39112531-613c-ccbc-1e90-8ac6bd93024e">
+      <Description>C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\artifacts\ship-plan-1273\cli-report-registration\native-happy\Module.trulic(4,18)</Description>
+    </UnitTest>
+    <UnitTest name="forall_Identity_identity" id="b4f75358-30ae-9f26-0364-b90f790e4b0c">
+      <Description>C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\artifacts\ship-plan-1273\cli-report-registration\native-happy\Module.trulic(5,3)</Description>
+    </UnitTest>
+  </TestDefinitions>
+  <Results>
+    <UnitTestResult testId="39112531-613c-ccbc-1e90-8ac6bd93024e" testName="Identity_row" outcome="Passed">
+      <Output>
+        <StdOut>State: Verified
+Source: C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\artifacts\ship-plan-1273\cli-report-registration\native-happy\Module.trulic(4,18)</StdOut>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult testId="b4f75358-30ae-9f26-0364-b90f790e4b0c" testName="forall_Identity_identity" outcome="Passed">
+      <Output>
+        <StdOut>State: Verified
+Source: C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\artifacts\ship-plan-1273\cli-report-registration\native-happy\Module.trulic(5,3)</StdOut>
+      </Output>
+    </UnitTestResult>
+  </Results>
+  <ResultSummary outcome="Passed">
+    <Counters total="2" passed="2" failed="0" notExecuted="0" />
+  </ResultSummary>
+</TestRun>

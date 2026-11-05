@@ -1,0 +1,6 @@
+
+Error: Unknown option 'unknown'.
+
+       init --unknown --help
+            ^^^^^^^^^ Unknown option
+

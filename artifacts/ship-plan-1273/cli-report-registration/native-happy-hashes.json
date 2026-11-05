@@ -1,0 +1,34 @@
+[
+  {
+    "Path": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-39a17f69\\artifacts\\ship-plan-1273\\cli-report-registration\\native-happy\\coverage.xml",
+    "Hash": "3CCC9E69659AFCFC5F2CE06974FB555B9838F8864B311262E059DF5560D83CAD"
+  },
+  {
+    "Path": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-39a17f69\\artifacts\\ship-plan-1273\\cli-report-registration\\native-happy\\Module.trulic",
+    "Hash": "70CAEA8086CC54991869FEDB7E5F4E30E79008A46C36A98DA4E397E8F92A862A"
+  },
+  {
+    "Path": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-39a17f69\\artifacts\\ship-plan-1273\\cli-report-registration\\native-happy\\results.trx",
+    "Hash": "2A71072D6DD2D1C80767157CF3D9CE4512904826C5BF1DA3E93BC1F5C5B85A41"
+  },
+  {
+    "Path": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-39a17f69\\artifacts\\ship-plan-1273\\cli-report-registration\\native-happy\\trulic.json",
+    "Hash": "E3566B3A06430868D71E9287DFD6C6C520A3DA027AABEA01951D407EE131DC2F"
+  },
+  {
+    "Path": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-39a17f69\\artifacts\\ship-plan-1273\\cli-report-registration\\native-happy\\.trulic\\docs.lock",
+    "Hash": "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855"
+  },
+  {
+    "Path": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-39a17f69\\artifacts\\ship-plan-1273\\cli-report-registration\\native-happy\\.trulic\\proof-cache\\Test.Registration-7e33952c9b7e3194.json",
+    "Hash": "51BDE2A7A164413CBBCD6BFD6A6F0300F1424571F47228984F5F0098E2B3FB2E"
+  },
+  {
+    "Path": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-39a17f69\\artifacts\\ship-plan-1273\\cli-report-registration\\native-happy\\docs\\generated\\README.md",
+    "Hash": "2C21CEDDD3826F1FE02F75D58903CBC270EE39BB652924488D043E2AC67F00EF"
+  },
+  {
+    "Path": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-39a17f69\\artifacts\\ship-plan-1273\\cli-report-registration\\native-happy\\docs\\generated\\Test.Registration.md",
+    "Hash": "B28EF9DCEA45BAC937FE6C07ED720DE63244EF44FEF81C5A8EDBD08715C41AC4"
+  }
+]

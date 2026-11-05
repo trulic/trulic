@@ -1,0 +1,13 @@
+  WRN TRULIC9001 Module.trulic(1,1): File is not formatted. Run `trulic compile fix`.
+TRX written: C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\artifacts\ship-plan-1273\cli-report-registration\native-happy\results.trx
+Coverage report written to C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\artifacts\ship-plan-1273\cli-report-registration\native-happy\coverage.xml.
+╭──────────┬────────╮
+│ State    │  Count │
+├──────────┼────────┤
+│ Verified │      2 │
+│ Total    │      2 │
+│ Time     │ 1782ms │
+╰──────────┴────────╯
+Mutation analysis off: no mutation-baseline.json at the root. `trulic compile --update-baseline` writes one.
+Docs: 2 file(s) written to C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\artifacts\ship-plan-1273\cli-report-registration\native-happy\docs\generated.
+Build passed.

@@ -1,26 +1,21 @@
-# CLI-REPORT-1
+# CLI-REPORT-1 current state
 
-Implementation worker: isolated `t3/cli-report-registration`, checkout `C:/Users/ander/.t3/worktrees/trulic/t3-39a17f69`.
-Pinned base: `77598fcc901e075ba50f0b4164a529e36bc8c90c`. Verified clean and already at checkpoint; fast-forward reports already up to date.
+Checkout: C:/Users/ander/.t3/worktrees/trulic/t3-39a17f69. Branch: t3/cli-report-registration. Pinned product base77598fcc901e075ba50f0b4164a529e36bc8c90c. Resume checkpoint3e0db537b5e67d59c3e0871687f0c0fd11fffe07 was clean. No later main adoption.
 
-Contract: repair repeated report options through shipped CliApp registration; preserve compile default, compile fix, help, root help, version and supported option routes. Local implementation only; parent owns independent review and all external actions. Drive READY, never merge.
+Parent DECIDE YOURSELF decision accepts strict unknown-option rejection using Spectre's existing UseStrictParsing. Callers must correct/remove unsupported options. Accepted spellings/routes, parser exit classifications and help/version behavior must remain. No package/SDK/new parser/private marker.
 
-Scope: shared registration/default-command argument boundary and causal regression coverage. No second option parser, package upgrade, SDK change, broad redesign, numeric/CC/provenance integration or other-worker mutation. Kernel 60328 untouched.
+Stage: HELP/DEFAULT CHECKPOINT, not implementation-ready. Runtime strict candidate is reverted after demonstrating a new help regression. Product/test source and generated docs/baseline equal pinned775; only evidence changes remain. See help-checkpoint.md for source attribution, whole native failure, restoration and recommendation. Initial checkpoint.md and original-df2/ preserve prior evidence.
 
-Inputs: parent publication/state.md latest CLI-REPORT-1 admission; original numeric evidence in `original-df2/`, copied verbatim from numeric checkout t3-82b4f041 (the named C:/Dev path has no such files). These remain df2 observations, not this branch's executions. Registration/package/report-settings attribution is retained in original parser-controls.json. PR1317 correction and extensions remain CONSUMED, unchanged.
+Requirements:
+- R1 repeated report-first, space/equals, first-kind refusal: candidate passes; original16red retained.
+- R2 strict unknown options across registration: new21red15pass/6fail before fix; final candidate five route controls pass. Root help/version shortcuts explicitly pinned as library precedence.
+- R3 supported seven-option/four-command population: complete reflection census plus existing three-way help census. Candidate all valid report/compile/fix/init controls pass; compile help plus boolean options fails.
+- R4 real reports:64valid cells,16invalid cells,80report-help cells. Whole TRX/JUnit/Cobertura/proof snapshots and counters plus actual native repeated report-first artifacts. All pass on candidate after authored fixture corrections.
+- R5 preserve builtin help: BLOCKED; strict fallback can execute a default command after branch --help. Original13help controls pass; strict189focused188pass/1fail.
+- R6 docs/final affected validation/review: pending behavior resolution. No canonical prose ships yet. Full CLI and appropriate doc/citation/probe E2E remain unrun. Explicit omitted cells in help-checkpoint.md.
 
-Cause: Spectre.Console.Cli 0.55.0 CommandExecutor.ParseCommandLineArguments subtracts one option token per Remaining.Parsed group, rather than per occurrence, from tokenizer position. Repeated options therefore move the default-command insertion into a value boundary. Local installed net10.0 DLL decompilation is archived in spectre-*.cs.txt. No package/source replacement.
+Scope exclusions: numeric/CC/provenance/later-main integration, other OS, package/SDK/heap/concurrency/analyzer/timeout/exclusion changes, broad CLI redesign, external actions, subagents, other-worker changes, process kills. PID60328 untouched. Accidental root help invocation and generated restoration are disclosed in help-checkpoint.md; no such execution is counted as a successful help gate.
 
-Smallest fix under investigation: strict parsing selects Spectre's existing fallback parser rather than relaxed remaining-group insertion. Must establish whether that changes option-policy behavior before adoption. Any broader policy change requires parent checkpoint first.
+Evidence: validation.md resume entries; resume-counters.json; expanded-final-candidate.trx/log/exit; legacy-help-control.trx/log/exit; native-happy/; help-boolean-tail.log/exit; legacy-native-help.log/exit; prepared/ source/snapshots. NormalRelease serial MSBuild, node reuse false, shared compilation false, sampled grids/four xUnit threads; no altered policy settings.
 
-Build: normal Release, serial MSBuild, no node reuse/shared compilation, sampled grids, four xUnit threads. Red full-registration grid precedes any source fix. Complete diagnostic and exit assertions; poisoned config/source ensures invalid kinds refuse before reads and produce no files/directories.
-
-Grid: first option absent/value versus verbose/update-baseline/short-v boolean; report count 1/2; space/equals. Initial invalid-kind cube has 16 cells. Valid kinds, help, route/fix and independently scanned option population remain required before implementation completion.
-
-Review: local round 0; correction UNUSED. Parent independent source/validation review is mandatory before PR. No reviewer delegated by worker. Copilot/current CI remain parent-owned future obligations.
-
-Remaining: red execution; native controls; choose smallest complete fix without policy drift; happy/error validation, consumer population, source patch and STE draft. No full seven-suite or coverage gates alongside other workers. Usage unavailable.
-
-## Current checkpoint
-
-BLOCKED: strict parser candidate repairs report insertion but changes unknown-option acceptance. See checkpoint.md for exact native comparison, recommendation and omitted work. Product source restored; temporary regression source archived locally. No implementation/PR readiness claim. Validation.md records red16(14/2), candidate25(25/0) and native controls with source attribution. Parent decision precedes any parser-policy expansion. Local review0 and correctionUNUSED remain unchanged. Usage unavailable.
+Review0; correctionUNUSED. Parent fresh independent review after completed behavior/validation. Parent owns all PR/push/Copilot/CI/publication actions. NumericPR1317 and CC consumed allowances remain unchanged; no extension inferred. Drive READY, never merge. Next event: parent decision on bounded help/default-boundary investigation, then resume builder in this checkout. Usage unavailable.

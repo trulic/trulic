@@ -1,0 +1,13 @@
+ANVÄNDING:
+    trulic compile [VAL] [KOMMANDO]
+
+VAL:
+    -h, --help                  Skriver ut hjälpinformation                                                                                                                                           
+    -v, --verbose               Show every claim's outcome, not just the ones that need attention                                                                                                     
+        --report <KIND=PATH>    Write a report: junit=<file>, trx=<file>, cobertura=<file> (.trulic line and decision coverage) or proofs=<dir> (checked Z3 proof artifacts). Repeat for several kinds
+        --update-baseline       Write mutation-baseline.json at the root from this build: every declaration's hashes, and each refused survivor awaiting its reason                                   
+
+KOMMANDON:
+    init       Scaffold a Trulic project: csproj + source generator, tool manifest, trulic.json, starter module
+    compile    Build the system the root trulic.json holds: verify every claim and render its docs             
+    lsp        Start the Trulic language server over stdio                                                     

@@ -1,0 +1,76 @@
+  Trulic.Runtime -> C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.Runtime\bin\Release\netstandard2.0\Trulic.Runtime.dll
+  Trulic.Compiler -> C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.Compiler\bin\Release\netstandard2.0\Trulic.Compiler.dll
+  Trulic.Analyzers -> C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.Analyzers\bin\Release\netstandard2.0\Trulic.Analyzers.dll
+  Trulic.SourceGenerator -> C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.SourceGenerator\bin\Release\netstandard2.0\Trulic.SourceGenerator.dll
+  Trulic.Verification.Execution -> C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.Verification.Execution\bin\Release\net10.0\Trulic.Verification.Execution.dll
+  Trulic.Verification -> C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.Verification\bin\Release\net10.0\Trulic.Verification.dll
+  Trulic.Lsp -> C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.Lsp\bin\Release\net10.0\Trulic.Lsp.dll
+  Trulic.Cli -> C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.Cli\bin\Release\net10.0\trulic.dll
+  Trulic.Cli.Tests -> C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.Cli.Tests\bin\Release\net10.0\Trulic.Cli.Tests.dll
+Test run for C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.Cli.Tests\bin\Release\net10.0\Trulic.Cli.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:00.82]     Trulic.Cli.Tests.RegistrationReportTests.InvalidReports_RefuseBeforeReadingSource(leading: "", count: 2, equals: False) [FAIL]
+[xUnit.net 00:00:00.82]     Trulic.Cli.Tests.RegistrationReportTests.InvalidReports_RefuseBeforeReadingSource(leading: "", count: 2, equals: True) [FAIL]
+[xUnit.net 00:00:00.86]     Trulic.Cli.Tests.RegistrationReportTests.UnknownOptions_RefuseBeforeCommandOrHelp(route: "init", message: "Unknown option", hint: "Unknown option") [FAIL]
+  Failed Trulic.Cli.Tests.RegistrationReportTests.InvalidReports_RefuseBeforeReadingSource(leading: "", count: 2, equals: False) [7 ms]
+  Error Message:
+   Assert.Equal() Failure: Values differ
+Expected: 1
+Actual:   -1
+  Stack Trace:
+     at Trulic.Cli.Tests.RegistrationReportTests.InvalidReports_RefuseBeforeReadingSource(String leading, Int32 count, Boolean equals) in C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.Cli.Tests\RegistrationReportTests.cs:line 56
+   at InvokeStub_RegistrationReportTests.InvalidReports_RefuseBeforeReadingSource(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Trulic.Cli.Tests.RegistrationReportTests.InvalidReports_RefuseBeforeReadingSource(leading: "", count: 2, equals: True) [3 ms]
+  Error Message:
+   Assert.Equal() Failure: Strings differ
+                                  ↓ (pos 37)
+Expected: ···"report kind 'badkind0'. Valid: junit, trx"···
+Actual:   ···"report kind 'badkind1'. Valid: junit, trx"···
+                                  ↑ (pos 37)
+  Stack Trace:
+     at Trulic.Cli.Tests.RegistrationReportTests.InvalidReports_RefuseBeforeReadingSource(String leading, Int32 count, Boolean equals) in C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.Cli.Tests\RegistrationReportTests.cs:line 57
+   at InvokeStub_RegistrationReportTests.InvalidReports_RefuseBeforeReadingSource(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Trulic.Cli.Tests.RegistrationReportTests.UnknownOptions_RefuseBeforeCommandOrHelp(route: "init", message: "Unknown option", hint: "Unknown option") [33 ms]
+  Error Message:
+   Assert.Equal() Failure: Values differ
+Expected: -1
+Actual:   0
+  Stack Trace:
+     at Trulic.Cli.Tests.RegistrationReportTests.UnknownOptions_RefuseBeforeCommandOrHelp(String route, String message, String hint) in C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.Cli.Tests\RegistrationReportTests.cs:line 25
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)
+[xUnit.net 00:00:00.87]     Trulic.Cli.Tests.RegistrationReportTests.UnknownOptions_RefuseBeforeCommandOrHelp(route: "compile", message: "Unknown option", hint: "Unknown option") [FAIL]
+[xUnit.net 00:00:00.87]     Trulic.Cli.Tests.RegistrationReportTests.UnknownOptions_RefuseBeforeCommandOrHelp(route: "lsp", message: "Unknown option", hint: "Unknown option") [FAIL]
+[xUnit.net 00:00:00.87]     Trulic.Cli.Tests.RegistrationReportTests.UnknownOptions_RefuseBeforeCommandOrHelp(route: "compile fix", message: "Unknown option", hint: "Unknown option") [FAIL]
+  Failed Trulic.Cli.Tests.RegistrationReportTests.UnknownOptions_RefuseBeforeCommandOrHelp(route: "compile", message: "Unknown option", hint: "Unknown option") [5 ms]
+  Error Message:
+   Assert.Equal() Failure: Values differ
+Expected: -1
+Actual:   0
+  Stack Trace:
+     at Trulic.Cli.Tests.RegistrationReportTests.UnknownOptions_RefuseBeforeCommandOrHelp(String route, String message, String hint) in C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.Cli.Tests\RegistrationReportTests.cs:line 25
+   at InvokeStub_RegistrationReportTests.UnknownOptions_RefuseBeforeCommandOrHelp(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Trulic.Cli.Tests.RegistrationReportTests.UnknownOptions_RefuseBeforeCommandOrHelp(route: "lsp", message: "Unknown option", hint: "Unknown option") [1 ms]
+  Error Message:
+   Assert.Equal() Failure: Values differ
+Expected: -1
+Actual:   0
+  Stack Trace:
+     at Trulic.Cli.Tests.RegistrationReportTests.UnknownOptions_RefuseBeforeCommandOrHelp(String route, String message, String hint) in C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.Cli.Tests\RegistrationReportTests.cs:line 25
+   at InvokeStub_RegistrationReportTests.UnknownOptions_RefuseBeforeCommandOrHelp(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+  Failed Trulic.Cli.Tests.RegistrationReportTests.UnknownOptions_RefuseBeforeCommandOrHelp(route: "compile fix", message: "Unknown option", hint: "Unknown option") [2 ms]
+  Error Message:
+   Assert.Equal() Failure: Values differ
+Expected: -1
+Actual:   0
+  Stack Trace:
+     at Trulic.Cli.Tests.RegistrationReportTests.UnknownOptions_RefuseBeforeCommandOrHelp(String route, String message, String hint) in C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\src\Trulic.Cli.Tests\RegistrationReportTests.cs:line 25
+   at InvokeStub_RegistrationReportTests.UnknownOptions_RefuseBeforeCommandOrHelp(Object, Span`1)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+Results File: C:\Users\ander\.t3\worktrees\trulic\t3-39a17f69\artifacts\ship-plan-1273\cli-report-registration\policy-red.trx
+
+Failed!  - Failed:     6, Passed:    15, Skipped:     0, Total:    21, Duration: 612 ms - Trulic.Cli.Tests.dll (net10.0)

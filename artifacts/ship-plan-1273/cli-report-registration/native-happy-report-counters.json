@@ -1,0 +1,12 @@
+{
+  "Coverage": "<coverage line-rate=\"1\" branch-rate=\"1\" lines-covered=\"1\" lines-valid=\"1\" branches-covered=\"0\" branches-valid=\"0\" complexity=\"0\" version=\"trulic\" timestamp=\"0\"><sources><source>C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-39a17f69\\artifacts\\ship-plan-1273\\cli-report-registration\\native-happy</source></sources><packages><package name=\"Test.Registration\" line-rate=\"1\" branch-rate=\"1\" complexity=\"0\"><classes><class name=\"Test.Registration.Identity\" filename=\"Module.trulic\" line-rate=\"1\" branch-rate=\"1\" complexity=\"0\"><methods /><lines><line number=\"7\" hits=\"2\" branch=\"false\" /></lines></class></classes></package></packages></coverage>",
+  "Outcomes": [
+    {
+      "Name": "Passed",
+      "Count": 2
+    }
+  ],
+  "LegacyHelpChangedFiles": false,
+  "Counters": "<Counters total=\"2\" passed=\"2\" failed=\"0\" notExecuted=\"0\" xmlns=\"http://microsoft.com/schemas/VisualStudio/TeamTest/2010\" />",
+  "TestRows": 2
+}

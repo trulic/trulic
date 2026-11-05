@@ -1,0 +1,6 @@
+
+Error: Unknown option 'unknown'.
+
+       compile --unknown --help
+               ^^^^^^^^^ Unknown option
+

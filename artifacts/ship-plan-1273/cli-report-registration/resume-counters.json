@@ -1,0 +1,206 @@
+[
+  {
+    "Rows": 21,
+    "Fail": 6,
+    "CounterXml": "<Counters total=\"21\" executed=\"21\" passed=\"15\" failed=\"6\" error=\"0\" timeout=\"0\" aborted=\"0\" inconclusive=\"0\" passedButRunAborted=\"0\" notRunnable=\"0\" notExecuted=\"0\" disconnected=\"0\" warning=\"0\" completed=\"0\" inProgress=\"0\" pending=\"0\" xmlns=\"http://microsoft.com/schemas/VisualStudio/TeamTest/2010\" />",
+    "Pass": 15,
+    "Run": "policy-red",
+    "Exit": 1,
+    "Failed": [
+      {
+        "testName": "Trulic.Cli.Tests.RegistrationReportTests.InvalidReports_RefuseBeforeReadingSource(leading: \"\", count: 2, equals: True)",
+        "outcome": "Failed"
+      },
+      {
+        "testName": "Trulic.Cli.Tests.RegistrationReportTests.UnknownOptions_RefuseBeforeCommandOrHelp(route: \"init\", message: \"Unknown option\", hint: \"Unknown option\")",
+        "outcome": "Failed"
+      },
+      {
+        "testName": "Trulic.Cli.Tests.RegistrationReportTests.InvalidReports_RefuseBeforeReadingSource(leading: \"\", count: 2, equals: False)",
+        "outcome": "Failed"
+      },
+      {
+        "testName": "Trulic.Cli.Tests.RegistrationReportTests.UnknownOptions_RefuseBeforeCommandOrHelp(route: \"compile fix\", message: \"Unknown option\", hint: \"Unknown option\")",
+        "outcome": "Failed"
+      },
+      {
+        "testName": "Trulic.Cli.Tests.RegistrationReportTests.UnknownOptions_RefuseBeforeCommandOrHelp(route: \"compile\", message: \"Unknown option\", hint: \"Unknown option\")",
+        "outcome": "Failed"
+      },
+      {
+        "testName": "Trulic.Cli.Tests.RegistrationReportTests.UnknownOptions_RefuseBeforeCommandOrHelp(route: \"lsp\", message: \"Unknown option\", hint: \"Unknown option\")",
+        "outcome": "Failed"
+      }
+    ]
+  },
+  {
+    "Rows": 86,
+    "Fail": 1,
+    "CounterXml": "<Counters total=\"86\" executed=\"86\" passed=\"85\" failed=\"1\" error=\"0\" timeout=\"0\" aborted=\"0\" inconclusive=\"0\" passedButRunAborted=\"0\" notRunnable=\"0\" notExecuted=\"0\" disconnected=\"0\" warning=\"0\" completed=\"0\" inProgress=\"0\" pending=\"0\" xmlns=\"http://microsoft.com/schemas/VisualStudio/TeamTest/2010\" />",
+    "Pass": 85,
+    "Run": "grid-draft",
+    "Exit": 1,
+    "Failed": [
+      {
+        "testName": "Trulic.Cli.Tests.RegistrationReportTests.DeclaredOptions_AndRegistrationPopulation_AreComplete",
+        "outcome": "Failed"
+      }
+    ]
+  },
+  {
+    "Rows": 180,
+    "Fail": 9,
+    "CounterXml": "<Counters total=\"180\" executed=\"180\" passed=\"171\" failed=\"9\" error=\"0\" timeout=\"0\" aborted=\"0\" inconclusive=\"0\" passedButRunAborted=\"0\" notRunnable=\"0\" notExecuted=\"0\" disconnected=\"0\" warning=\"0\" completed=\"0\" inProgress=\"0\" pending=\"0\" xmlns=\"http://microsoft.com/schemas/VisualStudio/TeamTest/2010\" />",
+    "Pass": 171,
+    "Run": "grid-generate2",
+    "Exit": 1,
+    "Failed": [
+      {
+        "testName": "Trulic.Cli.Tests.RegistrationReportTests.SupportedOptions_PreserveTheirCommandHelp(route: \"compile\")",
+        "outcome": "Failed"
+      },
+      {
+        "testName": "Trulic.Cli.Tests.RegistrationReportTests.InitValueAndBooleanOptions_MatchDirectCommand(equals: False, noCsproj: True, force: False)",
+        "outcome": "Failed"
+      },
+      {
+        "testName": "Trulic.Cli.Tests.RegistrationReportTests.InitValueAndBooleanOptions_MatchDirectCommand(equals: False, noCsproj: True, force: True)",
+        "outcome": "Failed"
+      },
+      {
+        "testName": "Trulic.Cli.Tests.RegistrationReportTests.InitValueAndBooleanOptions_MatchDirectCommand(equals: False, noCsproj: False, force: False)",
+        "outcome": "Failed"
+      },
+      {
+        "testName": "Trulic.Cli.Tests.RegistrationReportTests.InitValueAndBooleanOptions_MatchDirectCommand(equals: True, noCsproj: True, force: True)",
+        "outcome": "Failed"
+      },
+      {
+        "testName": "Trulic.Cli.Tests.RegistrationReportTests.InitValueAndBooleanOptions_MatchDirectCommand(equals: True, noCsproj: True, force: False)",
+        "outcome": "Failed"
+      },
+      {
+        "testName": "Trulic.Cli.Tests.RegistrationReportTests.InitValueAndBooleanOptions_MatchDirectCommand(equals: False, noCsproj: False, force: True)",
+        "outcome": "Failed"
+      },
+      {
+        "testName": "Trulic.Cli.Tests.RegistrationReportTests.InitValueAndBooleanOptions_MatchDirectCommand(equals: True, noCsproj: False, force: False)",
+        "outcome": "Failed"
+      },
+      {
+        "testName": "Trulic.Cli.Tests.RegistrationReportTests.InitValueAndBooleanOptions_MatchDirectCommand(equals: True, noCsproj: False, force: True)",
+        "outcome": "Failed"
+      }
+    ]
+  },
+  {
+    "Rows": 180,
+    "Fail": 17,
+    "CounterXml": "<Counters total=\"180\" executed=\"180\" passed=\"163\" failed=\"17\" error=\"0\" timeout=\"0\" aborted=\"0\" inconclusive=\"0\" passedButRunAborted=\"0\" notRunnable=\"0\" notExecuted=\"0\" disconnected=\"0\" warning=\"0\" completed=\"0\" inProgress=\"0\" pending=\"0\" xmlns=\"http://microsoft.com/schemas/VisualStudio/TeamTest/2010\" />",
+    "Pass": 163,
+    "Run": "expanded-candidate",
+    "Exit": 1,
+    "Failed": [
+      {
+        "testName": "Trulic.Cli.Tests.RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(leading: \"--update-baseline\", count: 1, equals: False, kind: \"cobertura\")",
+        "outcome": "Failed"
+      },
+      {
+        "testName": "Trulic.Cli.Tests.RegistrationReportTests.SupportedOptions_PreserveTheirCommandHelp(route: \"compile\")",
+        "outcome": "Failed"
+      },
+      {
+        "testName": "Trulic.Cli.Tests.RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(leading: \"--update-baseline\", count: 2, equals: True, kind: \"trx\")",
+        "outcome": "Failed"
+      },
+      {
+        "testName": "Trulic.Cli.Tests.RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(leading: \"--update-baseline\", count: 1, equals: True, kind: \"cobertura\")",
+        "outcome": "Failed"
+      },
+      {
+        "testName": "Trulic.Cli.Tests.RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(leading: \"--update-baseline\", count: 2, equals: True, kind: \"cobertura\")",
+        "outcome": "Failed"
+      },
+      {
+        "testName": "Trulic.Cli.Tests.RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(leading: \"--update-baseline\", count: 2, equals: False, kind: \"trx\")",
+        "outcome": "Failed"
+      },
+      {
+        "testName": "Trulic.Cli.Tests.RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(leading: \"--update-baseline\", count: 1, equals: True, kind: \"junit\")",
+        "outcome": "Failed"
+      },
+      {
+        "testName": "Trulic.Cli.Tests.RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(leading: \"--update-baseline\", count: 1, equals: True, kind: \"proofs\")",
+        "outcome": "Failed"
+      },
+      {
+        "testName": "Trulic.Cli.Tests.RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(leading: \"--update-baseline\", count: 2, equals: False, kind: \"proofs\")",
+        "outcome": "Failed"
+      },
+      {
+        "testName": "Trulic.Cli.Tests.RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(leading: \"--update-baseline\", count: 1, equals: False, kind: \"proofs\")",
+        "outcome": "Failed"
+      },
+      {
+        "testName": "Trulic.Cli.Tests.RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(leading: \"--update-baseline\", count: 1, equals: False, kind: \"trx\")",
+        "outcome": "Failed"
+      },
+      {
+        "testName": "Trulic.Cli.Tests.RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(leading: \"--update-baseline\", count: 2, equals: False, kind: \"cobertura\")",
+        "outcome": "Failed"
+      },
+      {
+        "testName": "Trulic.Cli.Tests.RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(leading: \"--update-baseline\", count: 2, equals: False, kind: \"junit\")",
+        "outcome": "Failed"
+      },
+      {
+        "testName": "Trulic.Cli.Tests.RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(leading: \"--update-baseline\", count: 2, equals: True, kind: \"junit\")",
+        "outcome": "Failed"
+      },
+      {
+        "testName": "Trulic.Cli.Tests.RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(leading: \"--update-baseline\", count: 1, equals: False, kind: \"junit\")",
+        "outcome": "Failed"
+      },
+      {
+        "testName": "Trulic.Cli.Tests.RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(leading: \"--update-baseline\", count: 2, equals: True, kind: \"proofs\")",
+        "outcome": "Failed"
+      },
+      {
+        "testName": "Trulic.Cli.Tests.RegistrationReportTests.ValidReports_RunClaims_AndWriteEveryRequestedArtifact(leading: \"--update-baseline\", count: 1, equals: True, kind: \"trx\")",
+        "outcome": "Failed"
+      }
+    ]
+  },
+  {
+    "Rows": 64,
+    "Fail": 0,
+    "CounterXml": "<Counters total=\"64\" executed=\"64\" passed=\"64\" failed=\"0\" error=\"0\" timeout=\"0\" aborted=\"0\" inconclusive=\"0\" passedButRunAborted=\"0\" notRunnable=\"0\" notExecuted=\"0\" disconnected=\"0\" warning=\"0\" completed=\"0\" inProgress=\"0\" pending=\"0\" xmlns=\"http://microsoft.com/schemas/VisualStudio/TeamTest/2010\" />",
+    "Pass": 64,
+    "Run": "valid-generate",
+    "Exit": 0,
+    "Failed": []
+  },
+  {
+    "Rows": 189,
+    "Fail": 1,
+    "CounterXml": "<Counters total=\"189\" executed=\"189\" passed=\"188\" failed=\"1\" error=\"0\" timeout=\"0\" aborted=\"0\" inconclusive=\"0\" passedButRunAborted=\"0\" notRunnable=\"0\" notExecuted=\"0\" disconnected=\"0\" warning=\"0\" completed=\"0\" inProgress=\"0\" pending=\"0\" xmlns=\"http://microsoft.com/schemas/VisualStudio/TeamTest/2010\" />",
+    "Pass": 188,
+    "Run": "expanded-final-candidate",
+    "Exit": 1,
+    "Failed": [
+      {
+        "testName": "Trulic.Cli.Tests.RegistrationReportTests.SupportedOptions_PreserveTheirCommandHelp(route: \"compile\")",
+        "outcome": "Failed"
+      }
+    ]
+  },
+  {
+    "Rows": 13,
+    "Fail": 0,
+    "CounterXml": "<Counters total=\"13\" executed=\"13\" passed=\"13\" failed=\"0\" error=\"0\" timeout=\"0\" aborted=\"0\" inconclusive=\"0\" passedButRunAborted=\"0\" notRunnable=\"0\" notExecuted=\"0\" disconnected=\"0\" warning=\"0\" completed=\"0\" inProgress=\"0\" pending=\"0\" xmlns=\"http://microsoft.com/schemas/VisualStudio/TeamTest/2010\" />",
+    "Pass": 13,
+    "Run": "legacy-help-control",
+    "Exit": 0,
+    "Failed": []
+  }
+]
