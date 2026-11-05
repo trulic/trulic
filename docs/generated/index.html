@@ -150,7 +150,7 @@ blockquote { margin: 0; padding: 0 16px; border-left: 3px solid var(--line); col
 <li><a href="#governance">Tag Governance</a></li>
 </ul>
 <h2>System evidence</h2>
-<p><strong>Evidence:</strong> 651 outcomes · 648 by rows · 1 by proof · 0 sampled · 0 unverified · 0 dead · 2 without evidence (2 plain; no row owed) · CC 623; mutation: 609 variants · 557 by rows · 5 by defect · 28 by analysis · 0 by proof · 9 equivalent (Z3) · 10 equivalent (Sampled)</p>
+<p><strong>Evidence:</strong> 651 outcomes · 648 by rows · 1 by proof · 0 sampled · 0 unverified · 0 dead · 2 without evidence (2 plain; no row owed) · CC 625; mutation: 609 variants · 557 by rows · 5 by defect · 28 by analysis · 0 by proof · 9 equivalent (Z3) · 10 equivalent (Sampled)</p>
 </section>
 <section id="m-Examples.AdvancedPatterns" class="page module">
 <h1>Module: Examples.AdvancedPatterns</h1>
@@ -6619,6 +6619,8 @@ iterations &gt;= 100_000 — a <em>minimum</em> against silently-broken
 derivations, not a recommendation; prefer current OWASP guidance
 (600k for SHA256, 210k for SHA512 as of 2023).</p>
 <p><strong>Trusted because:</strong> Rfc2898DeriveBytes.Pbkdf2 is deterministic for its inputs, and the checks above it keep the salt and iteration floors</p>
+<p><strong>Evidence:</strong> 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1</p>
+<p><strong>Mutation:</strong> 2 variants · 2 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 <p><strong>Rejects:</strong> <code>SecurityError</code></p>
 <p><strong>Preconditions:</strong></p>
 <ul>
@@ -6647,6 +6649,8 @@ derivations, not a recommendation; prefer current OWASP guidance
 For applications that need the raw hash bytes for custom encoding.
 Same parameter floors as Pbkdf2: salt &gt;= 8 bytes, iterations &gt;= 100_000.</p>
 <p><strong>Trusted because:</strong> Rfc2898DeriveBytes.Pbkdf2 is deterministic for its inputs, and the checks above it keep the salt and iteration floors</p>
+<p><strong>Evidence:</strong> 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1</p>
+<p><strong>Mutation:</strong> 2 variants · 2 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 <p><strong>Rejects:</strong> <code>SecurityError</code></p>
 <p><strong>Preconditions:</strong></p>
 <ul>
@@ -6734,10 +6738,10 @@ DO NOT use for new systems. Retained only for legacy integration.</p>
 </ul>
 </div>
 <h2>Module evidence</h2>
-<p><strong>Evidence:</strong> 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 0</p>
+<p><strong>Evidence:</strong> 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2</p>
 <p><strong>Mutation:</strong> 4 variants · 4 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 <h2>Trust</h2>
-<p><strong>Totals:</strong> 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 0; mutation: 4 variants · 4 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
+<p><strong>Totals:</strong> 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2; mutation: 4 variants · 4 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 <p>No trust entries.</p>
 </section>
 <section id="requirements" class="page">
@@ -6832,7 +6836,7 @@ DO NOT use for new systems. Retained only for legacy integration.</p>
 <tr><td>Patterns.Money</td><td>26 outcomes · 26 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 13</td><td>49 variants · 38 by rows · 0 by defect · 10 by analysis · 0 by proof · 1 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
 <tr><td>Standard.Digests</td><td>12 outcomes · 12 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 12</td><td>6 variants · 6 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
 <tr><td>Standard.Encoding</td><td>0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 0</td><td>no variants</td></tr>
-<tr><td>Standard.Security</td><td>0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 0</td><td>4 variants · 4 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
+<tr><td>Standard.Security</td><td>0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2</td><td>4 variants · 4 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
 <tr><td>Trulic.BuildTools.MutationReportPolicy</td><td>14 outcomes · 14 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 22</td><td>47 variants · 44 by rows · 0 by defect · 0 by analysis · 0 by proof · 3 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
 <tr><td>Trulic.Cli.CliPolicy</td><td>7 outcomes · 7 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 7</td><td>5 variants · 5 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
 <tr><td>Trulic.Compiler.Analysis.CapabilityPolicy</td><td>8 outcomes · 8 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 10</td><td>1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
@@ -6851,7 +6855,7 @@ DO NOT use for new systems. Retained only for legacy integration.</p>
 <tr><td>Trulic.Verification.MutationPolicy</td><td>46 outcomes · 46 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 36</td><td>30 variants · 30 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
 <tr><td>Trulic.Verification.SmtEncodingPolicy</td><td>51 outcomes · 51 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 51</td><td>44 variants · 44 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
 <tr><td>Trulic.Verification.VerificationPolicy</td><td>79 outcomes · 79 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 76</td><td>60 variants · 58 by rows · 0 by defect · 0 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
-<tr><td>Total</td><td>651 outcomes · 648 by rows · 1 by proof · 0 sampled · 0 unverified · 0 dead · 2 without evidence (2 plain; no row owed) · CC 623</td><td>609 variants · 557 by rows · 5 by defect · 28 by analysis · 0 by proof · 9 equivalent (Z3) · 10 equivalent (Sampled)</td></tr>
+<tr><td>Total</td><td>651 outcomes · 648 by rows · 1 by proof · 0 sampled · 0 unverified · 0 dead · 2 without evidence (2 plain; no row owed) · CC 625</td><td>609 variants · 557 by rows · 5 by defect · 28 by analysis · 0 by proof · 9 equivalent (Z3) · 10 equivalent (Sampled)</td></tr>
 </tbody></table>
 <table>
 <thead>

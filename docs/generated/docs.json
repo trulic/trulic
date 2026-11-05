@@ -1,7 +1,7 @@
 {
   "version": "0.32",
   "evidence": {
-    "cc": 623,
+    "cc": 625,
     "coverage": {
       "byExample": 648,
       "byProofOnly": 1,
@@ -115779,7 +115779,7 @@
       "name": "Standard.Security",
       "isExtern": true,
       "evidence": {
-        "cc": 0,
+        "cc": 2,
         "coverage": {
           "byExample": 0,
           "byProofOnly": 0,
@@ -115892,7 +115892,158 @@
           }
         ]
       },
-      "outcomeOwners": [],
+      "outcomeOwners": [
+        {
+          "target": "Standard.Security.Pbkdf2",
+          "kind": "function",
+          "cc": 1,
+          "evidence": {
+            "cc": 1,
+            "coverage": {
+              "byExample": 0,
+              "byProofOnly": 0,
+              "sampledOnly": 0,
+              "unverifiedOnly": 0,
+              "dead": 0,
+              "none": 0
+            },
+            "mutation": {
+              "variants": 2,
+              "byRow": 2,
+              "byDefect": 0,
+              "byAnalysis": 0,
+              "byProof": 0,
+              "equivalentZ3": 0,
+              "equivalentSampled": 0,
+              "survivors": 0,
+              "noIndependentOracle": 0,
+              "unassessed": 0
+            },
+            "outcomes": [],
+            "variants": [
+              {
+                "subject": "Standard.Security.Pbkdf2",
+                "owners": [
+                  "Standard.Security.Pbkdf2"
+                ],
+                "op": "RelationalSwap",
+                "edit": ">= -> >",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 4,
+                "disqualifiedRows": 0,
+                "executedRows": 4,
+                "siteReached": true,
+                "inDenominator": true,
+                "rowNote": null
+              },
+              {
+                "subject": "Standard.Security.Pbkdf2",
+                "owners": [
+                  "Standard.Security.Pbkdf2"
+                ],
+                "op": "RelationalSwap",
+                "edit": ">= -> >",
+                "occurrence": 2,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 4,
+                "disqualifiedRows": 0,
+                "executedRows": 4,
+                "siteReached": true,
+                "inDenominator": true,
+                "rowNote": null
+              }
+            ]
+          }
+        },
+        {
+          "target": "Standard.Security.Pbkdf2Bytes",
+          "kind": "function",
+          "cc": 1,
+          "evidence": {
+            "cc": 1,
+            "coverage": {
+              "byExample": 0,
+              "byProofOnly": 0,
+              "sampledOnly": 0,
+              "unverifiedOnly": 0,
+              "dead": 0,
+              "none": 0
+            },
+            "mutation": {
+              "variants": 2,
+              "byRow": 2,
+              "byDefect": 0,
+              "byAnalysis": 0,
+              "byProof": 0,
+              "equivalentZ3": 0,
+              "equivalentSampled": 0,
+              "survivors": 0,
+              "noIndependentOracle": 0,
+              "unassessed": 0
+            },
+            "outcomes": [],
+            "variants": [
+              {
+                "subject": "Standard.Security.Pbkdf2Bytes",
+                "owners": [
+                  "Standard.Security.Pbkdf2Bytes"
+                ],
+                "op": "RelationalSwap",
+                "edit": ">= -> >",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 4,
+                "disqualifiedRows": 0,
+                "executedRows": 4,
+                "siteReached": true,
+                "inDenominator": true,
+                "rowNote": null
+              },
+              {
+                "subject": "Standard.Security.Pbkdf2Bytes",
+                "owners": [
+                  "Standard.Security.Pbkdf2Bytes"
+                ],
+                "op": "RelationalSwap",
+                "edit": ">= -> >",
+                "occurrence": 2,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 4,
+                "disqualifiedRows": 0,
+                "executedRows": 4,
+                "siteReached": true,
+                "inDenominator": true,
+                "rowNote": null
+              }
+            ]
+          }
+        }
+      ],
       "implPaths": [
         "Security.impl.cs"
       ],
