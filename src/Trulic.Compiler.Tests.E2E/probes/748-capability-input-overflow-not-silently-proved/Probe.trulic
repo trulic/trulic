@@ -1,0 +1,10 @@
+module Probe.CapabilityInputOverflow
+
+contextual Identity(n: Integer): Integer using [Moment]
+  verify "concrete" {
+    (n: 0, Moment: "2026-01-01T00:00:00Z") == 0
+  }
+  verify "overflow must not disappear" forall (n: Integer, at: Instant, delta: Duration) {
+    (n: n, Moment: at + delta) == n
+  }
+{ return n; }

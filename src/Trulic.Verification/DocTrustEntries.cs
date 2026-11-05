@@ -86,16 +86,4 @@ public static class DocTrustEntries
         return entries;
     }
 
-    private static string? DeclarationName(AstNode declaration) => declaration switch
-    {
-        FunctionDecl f => f.Name,
-        TypeAliasDecl a => a.Name,
-        ShapeDecl s => s.Name,
-        EntityDecl e => e.Name,
-        UnionDecl u => u.Name,
-        ErrorDecl e => e.Name,
-        EnumDecl e => e.Name,
-        TraitDecl t => t.Name,
-        _ => null,
-    };
 }

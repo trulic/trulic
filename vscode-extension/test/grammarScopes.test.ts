@@ -25,6 +25,17 @@ function grammarJson(): { repository: Record<string, Record<string, unknown>> } 
 
 let grammar: textmate.IGrammar;
 
+it.each(["union", "error", "enum"])("distinguishes built-in spellings in a %s variant declaration from type uses", (kind) => {
+  const members = kind === "enum" ? ["  Integer = 1", "  Decimal = 2"] : ["  Integer", "  Decimal(Value: Integer)"];
+  const all = tokens([`${kind} NumericKind {`, ...members, "}", "pure After(value: Integer): Boolean"].join("\n"));
+  const integers = find(all, "Integer");
+  expect(integers.map(paintedScope)).toEqual(kind === "enum"
+    ? ["variable.other.variant.trulic", "support.type.primitive.trulic"]
+    : ["variable.other.variant.trulic", "support.type.primitive.trulic", "support.type.primitive.trulic"]);
+  expect(integers.map((token) => token.scopes.includes("meta.declaration.variant.trulic"))).toEqual(kind === "enum"
+    ? [true, false] : [true, false, false]);
+});
+
 beforeAll(async () => {
   grammar = await loadTrulicGrammar();
 });
@@ -533,16 +544,14 @@ describe("P6 — words the language does not have", () => {
     expect(allScopesOn(all, "Logging")).not.toContain("variable.language.capability.trulic");
   });
 
-  it.each(["Moment", "CauseId"])("keeps %s a capability", (name) => {
+  it.each(["Moment", "CauseId", "Collation"])("keeps %s a capability", (name) => {
     const all = tokens(`  using [${name}]`);
     expect(allScopesOn(all, name)).toContain("variable.language.capability.trulic");
   });
 
-  it("treats the verify row labels moment and causeId alike", () => {
-    // Both labels stay unscoped. `moment` used to carry a time-keyword scope
-    // that its sibling `causeId` never had, and neither is a lexer keyword.
+  it("distinguishes exact capability labels from ordinary lowercase names", () => {
     const all = tokens(
-      ['verify "row" {', '  (moment: "2024-01-01T00:00:00Z", causeId: "abc") == 1', "}"].join(
+      ['verify "row" {', '  (Moment: "2024-01-01T00:00:00Z", moment: "old") == 1', "}"].join(
         "\n",
       ),
     );
@@ -551,8 +560,8 @@ describe("P6 — words the language does not have", () => {
       if (!token) throw new Error(`no token holds ${name}`);
       return paintedScope(token);
     };
+    expect(label("Moment")).toBe("variable.language.capability.trulic");
     expect(label("moment")).toBe("meta.verify.trulic");
-    expect(label("causeId")).toBe(label("moment"));
   });
 });
 

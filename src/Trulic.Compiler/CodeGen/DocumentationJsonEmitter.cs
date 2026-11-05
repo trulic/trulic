@@ -2,6 +2,7 @@ using System.IO;
 using System.Text;
 using System.Text.Json;
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.CodeGen;
@@ -213,6 +214,7 @@ public static class DocumentationJsonEmitter
         IReadOnlyDictionary<string, DocOwnerFigures>? ownerFigures, DocEvidenceReport? evidence)
     {
         string? typeOf(AstNode value) => inferred.TypeOf(module.Name, value);
+        var typed = ModuleAnalysis.Build(module, modules).Typed;
         w.WriteStartObject();
         w.WriteString("name", module.Name);
         w.WriteBoolean("isExtern", module.IsExtern);
@@ -328,12 +330,13 @@ public static class DocumentationJsonEmitter
         w.WriteStartArray("functions");
         foreach (var f in functions)
             WriteFunction(w, f, externTaint.ReachesExtern(module.Name + "." + f.Name), module.Name, redactingTagNames, verificationStatus,
-                obligations.TryGetValue(f.Name, out var functionObligations) ? functionObligations : null, typeOf);
+                obligations.TryGetValue(f.Name, out var functionObligations) ? functionObligations : null,
+                typeOf, typed.RowSlotOf);
         w.WriteEndArray();
 
         // #1047: what the module's claims rest on, empty or not.
         w.WriteStartArray("trust");
-        foreach (var entry in TrustReport.For(module, externTaint, buildTrust))
+        foreach (var entry in TrustReport.For(module, modules, externTaint, buildTrust))
         {
             w.WriteStartObject();
             w.WriteString("kind", entry.Kind);
@@ -1399,7 +1402,7 @@ public static class DocumentationJsonEmitter
                 WriteForallBlock(w, p,
                     StatusFor(verificationStatus, targetDeclaration, DocVerificationStatus.Forall, p.Location),
                     EvidenceFor(verificationStatus, targetDeclaration, DocVerificationStatus.Forall, p.Location),
-                    redactedInputIndexes: null, typeOf);
+                    redactedFor: null, typeOf);
             w.WriteEndArray();
         }
 
@@ -1412,13 +1415,12 @@ public static class DocumentationJsonEmitter
         IReadOnlyCollection<string> redactingTagNames,
         IReadOnlyDictionary<string, string>? verificationStatus,
         FunctionObligations? obligations,
-        Func<AstNode, string?> typeOf)
+        Func<AstNode, string?> typeOf,
+        Func<AstNode, RowSlot?> rowSlotOf)
     {
         var targetFunction = moduleName.Length == 0 ? func.Name : moduleName + "." + func.Name;
-        // #406 / ADR-0017: a verify literal supplied for a `@Secret` (blocks-bearing)
-        // parameter is redacted. Inputs are positional, so a parameter's redaction
-        // maps to the input at the same index.
-        var redactedInputIndexes = ComputeRedactedInputIndexes(func.Params, redactingTagNames);
+        IReadOnlyCollection<int>? RedactedFor(VerifyAssertion assertion) =>
+            ComputeRedactedInputIndexes(func.Params, redactingTagNames, assertion, rowSlotOf);
         w.WriteStartObject();
         w.WriteString("name", func.Name);
         WriteDoc(w, func.Doc);
@@ -1541,7 +1543,7 @@ public static class DocumentationJsonEmitter
             WriteStatus(w, verificationStatus, targetFunction, DocVerificationStatus.Verify, v.Location);
             w.WriteStartArray("assertions");
             foreach (var a in v.Assertions)
-                WriteVerifyAssertion(w, a, typeOf, redactedInputIndexes);
+                WriteVerifyAssertion(w, a, typeOf, RedactedFor(a));
             w.WriteEndArray();
             if (v.Fulfills.Count > 0)
             {
@@ -1563,7 +1565,7 @@ public static class DocumentationJsonEmitter
                 WriteForallBlock(w, p,
                     StatusFor(verificationStatus, targetFunction, DocVerificationStatus.Forall, p.Location),
                     EvidenceFor(verificationStatus, targetFunction, DocVerificationStatus.Forall, p.Location),
-                    redactedInputIndexes, typeOf);
+                    RedactedFor, typeOf);
             w.WriteEndArray();
         }
 
@@ -1571,17 +1573,24 @@ public static class DocumentationJsonEmitter
     }
 
     /// <summary>
-    /// The set of positional verify-row input indexes that must be redacted
-    /// because the parameter at that position carries a redacting tag
-    /// (<c>@Secret</c> / any <c>blocks [...]</c> tag). Returns <c>null</c> when
-    /// no parameter is tagged, so the common case allocates nothing.
+    /// The written verify-row input indexes whose typer-owned slots name a
+    /// redacting parameter. Returns <c>null</c> when no parameter is tagged.
     /// </summary>
     private static HashSet<int>? ComputeRedactedInputIndexes(
-        IReadOnlyList<ParamDecl> parameters, IReadOnlyCollection<string> redactingTagNames)
+        IReadOnlyList<ParamDecl> parameters,
+        IReadOnlyCollection<string> redactingTagNames,
+        VerifyAssertion assertion,
+        Func<AstNode, RowSlot?> rowSlotOf)
     {
+        var redacting = new HashSet<string>(parameters
+            .Where(parameter => DocRedaction.ShouldRedact(parameter.Tags, redactingTagNames))
+            .Select(parameter => parameter.Name), StringComparer.Ordinal);
+        if (redacting.Count == 0)
+            return null;
         HashSet<int>? indexes = null;
-        for (var i = 0; i < parameters.Count; i++)
-            if (DocRedaction.ShouldRedact(parameters[i].Tags, redactingTagNames))
+        for (var i = 0; i < assertion.Inputs.Count; i++)
+            if (rowSlotOf(assertion.Inputs[i]) is { Kind: RowSlotKind.Parameter } slot
+                && redacting.Contains(slot.Name))
                 (indexes ??= new HashSet<int>()).Add(i);
         return indexes;
     }
@@ -1599,7 +1608,7 @@ public static class DocumentationJsonEmitter
         ForallBlock block,
         string? status,
         string? assumptionEvidence,
-        IReadOnlyCollection<int>? redactedInputIndexes,
+        Func<VerifyAssertion, IReadOnlyCollection<int>?>? redactedFor,
         Func<AstNode, string?> typeOf)
     {
         var (name, bindings, whereClause, assertions, fulfills) =
@@ -1634,7 +1643,7 @@ public static class DocumentationJsonEmitter
 
         w.WriteStartArray("assertions");
         foreach (var a in assertions)
-            WriteVerifyAssertion(w, a, typeOf, redactedInputIndexes);
+            WriteVerifyAssertion(w, a, typeOf, redactedFor?.Invoke(a));
         w.WriteEndArray();
 
         if (fulfills.Count > 0)
@@ -1722,7 +1731,7 @@ public static class DocumentationJsonEmitter
             // replaced with the redaction placeholder — the value never lands
             // in the artifact.
             if (redactedInputIndexes is not null && redactedInputIndexes.Contains(i))
-                w.WriteStringValue(DocRedaction.Placeholder);
+                w.WriteStringValue(RedactedInput(inputs[i]));
             else
                 w.WriteStringValue(TrulicExpressionFormatter.Format(inputs[i]));
         }
@@ -1818,4 +1827,8 @@ public static class DocumentationJsonEmitter
 
         w.WriteEndObject();
     }
+
+    private static string RedactedInput(AstNode input) => input is FieldAssignment named
+        ? $"{string.Join(".", named.Path)}: {DocRedaction.Placeholder}"
+        : DocRedaction.Placeholder;
 }

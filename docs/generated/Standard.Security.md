@@ -78,7 +78,7 @@ Used for message authentication and API key generation.
 **Verified behaviors:**
 
 - **RFC 4231 test case 1** _[verified]_
-  - `(Bytes.FromHex("0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b"), Bytes.FromString("Hi There"))` == Bytes.FromHex("b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7")
+  - `(key: Bytes.FromHex("0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b"), data: Bytes.FromString("Hi There"))` == Bytes.FromHex("b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7")
 
 ### `public extern HmacSha512(key: Bytes, data: Bytes): HmacSha512Tag`
 
@@ -92,7 +92,7 @@ Used for enhanced message authentication.
 **Verified behaviors:**
 
 - **RFC 4231 test case 1** _[verified]_
-  - `(Bytes.FromHex("0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b"), Bytes.FromString("Hi There"))` == Bytes.FromHex("87aa7cdea5ef619d4ff0b4241a1d6cb02379f4e2ce4ec2787ad0b30545e17cdedaa833b7d6b8a702038b274eaea3f4e4be9d914eeb61f1702e696c203a126854")
+  - `(key: Bytes.FromHex("0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b"), data: Bytes.FromString("Hi There"))` == Bytes.FromHex("87aa7cdea5ef619d4ff0b4241a1d6cb02379f4e2ce4ec2787ad0b30545e17cdedaa833b7d6b8a702038b274eaea3f4e4be9d914eeb61f1702e696c203a126854")
 
 ### `public extern Pbkdf2(password: String, salt: Bytes, iterations: Integer, hashAlgorithm: HashAlgorithm): Result<String, SecurityError>`
 
@@ -158,8 +158,8 @@ must remain verifiable; the floors apply where new hashes are created.
 **Verified behaviors:**
 
 - **matching hash accepts, mismatching hash rejects** _[verified]_
-  - `(Bytes.FromHex("0eafc548013d68314b86779309857c240d5e252ee9760af9d4edbc7ae05cc547"), "password", Bytes.FromString("saltsalt"), 100000, HashAlgorithm.SHA256)` == true
-  - `(Bytes.FromHex("0000000000000000000000000000000000000000000000000000000000000000"), "password", Bytes.FromString("saltsalt"), 100000, HashAlgorithm.SHA256)` == false
+  - `(storedHash: Bytes.FromHex("0eafc548013d68314b86779309857c240d5e252ee9760af9d4edbc7ae05cc547"), password: "password", salt: Bytes.FromString("saltsalt"), iterations: 100000, hashAlgorithm: HashAlgorithm.SHA256)` == true
+  - `(storedHash: Bytes.FromHex("0000000000000000000000000000000000000000000000000000000000000000"), password: "password", salt: Bytes.FromString("saltsalt"), iterations: 100000, hashAlgorithm: HashAlgorithm.SHA256)` == false
 
 ### `public extern Crc32(data: Bytes): Integer`
 

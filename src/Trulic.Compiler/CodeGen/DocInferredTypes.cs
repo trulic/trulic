@@ -52,7 +52,7 @@ public sealed class DocInferredTypes
             ? (entry.Typed, found.Node, found.Type)
             : null;
 
-    /// <summary>A row binds a capability by name (`moment: "…"`): the value
+    /// <summary>A row binds a capability by name (`Moment: "…"`): the value
     /// is what it binds.</summary>
     private static AstNode Written(AstNode value) => value is FieldAssignment named ? named.Value : value;
 }

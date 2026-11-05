@@ -6,6 +6,10 @@ public record SourceLocation(int Line, int Column);
 /// <summary>Base for all AST nodes.</summary>
 public abstract record AstNode(SourceLocation Location)
 {
+    /// <summary>The start of the complete written form when grouping makes it
+    /// earlier than <see cref="Location"/>.</summary>
+    internal SourceLocation? WrittenLocation { get; init; }
+
     /// <summary>
     /// The node's end position (1-based, end-exclusive — one column past the
     /// last source character), spanning from <see cref="Location"/> to here.

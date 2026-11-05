@@ -1,5 +1,6 @@
 using System.Text;
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
@@ -399,6 +400,7 @@ public static class DocumentationMarkdownEmitter
         // the generated IsTerminal resolves them.
         var moduleLookup = CSharpEmitter.BuildModuleLookup(visibleModules);
         var obligations = DocCallerCredit.ObligationsOf(module, visibleModules, callerCredit);
+        var typed = ModuleAnalysis.Build(module, visibleModules).Typed;
         void WriteDeclarations(DeclarationHeadings headings)
         {
             var declarations = module.Declarations.Where(d => headings.Shows(VisibilityRules.Of(d))).ToList();
@@ -433,7 +435,7 @@ public static class DocumentationMarkdownEmitter
 
             var functions = declarations.OfType<FunctionDecl>().ToList();
             if (functions.Count > 0)
-                WriteFunctionsSection(sb, headings, functions, module.Name, externTaint, config, diagnostics, redactingTagNames, verificationStatus, obligations, inferredOf, callerCredit, evidence);
+                WriteFunctionsSection(sb, headings, functions, module.Name, externTaint, config, diagnostics, redactingTagNames, verificationStatus, obligations, inferredOf, typed.RowSlotOf, callerCredit, evidence);
         }
 
         WriteDeclarations(DeclarationHeadings.Public);
@@ -458,7 +460,7 @@ public static class DocumentationMarkdownEmitter
             if (evidence.Modules.TryGetValue(module.Name, out var total))
                 sb.Append("## Module evidence\n\n**Evidence:** ").Append(total.CoverageSummary).Append("\n\n**Mutation:** ").Append(total.Mutation?.Summary ?? "not measured").Append("\n\n");
         }
-        WriteTrustSection(sb, TrustReport.For(module, externTaint ?? ExternTaintAnalyzer.Analyze(visibleModules), buildTrust), evidence?.Modules.TryGetValue(module.Name, out var trustTotal) == true ? trustTotal : null);
+        WriteTrustSection(sb, TrustReport.For(module, visibleModules, externTaint ?? ExternTaintAnalyzer.Analyze(visibleModules), buildTrust), evidence?.Modules.TryGetValue(module.Name, out var trustTotal) == true ? trustTotal : null);
 
         return sb.ToString();
     }
@@ -809,15 +811,13 @@ public static class DocumentationMarkdownEmitter
     private static string TableCell(string text) =>
         EscapePipe(text.Replace("\r", "").Replace("\n", " "));
 
-    private static void WriteFunctionsSection(StringBuilder sb, DeclarationHeadings headings, List<FunctionDecl> functions, string moduleName, ExternTaintAnalyzer? externTaint, TrulicProjectConfig config, List<Diagnostic> diagnostics, IReadOnlyCollection<string> redactingTagNames, IReadOnlyDictionary<string, string>? verificationStatus, Dictionary<string, FunctionObligations> obligations, Func<AstNode, string?> inferredOf, IReadOnlyDictionary<string, DocCallerCredit>? callerCredit, DocEvidenceReport? evidence)
+    private static void WriteFunctionsSection(StringBuilder sb, DeclarationHeadings headings, List<FunctionDecl> functions, string moduleName, ExternTaintAnalyzer? externTaint, TrulicProjectConfig config, List<Diagnostic> diagnostics, IReadOnlyCollection<string> redactingTagNames, IReadOnlyDictionary<string, string>? verificationStatus, Dictionary<string, FunctionObligations> obligations, Func<AstNode, string?> inferredOf, Func<AstNode, RowSlot?> rowSlotOf, IReadOnlyDictionary<string, DocCallerCredit>? callerCredit, DocEvidenceReport? evidence)
     {
         headings.Section(sb, "Functions");
         foreach (var f in functions)
         {
-            // #406 / ADR-0017: verify-row literals supplied for a
-            // `@Secret` (blocks-bearing) parameter are redacted; inputs are
-            // positional, so a parameter's redaction maps to its index.
-            var redactedInputIndexes = ComputeRedactedInputIndexes(f.Params, redactingTagNames);
+            IReadOnlyCollection<int>? RedactedFor(VerifyAssertion assertion) =>
+                ComputeRedactedInputIndexes(f.Params, redactingTagNames, assertion, rowSlotOf);
             // Signatures render tag annotations exactly as written in source:
             // `name: @Tag Type` for parameters, `): @Tag Type` for the return.
             var paramList = string.Join(", ", f.Params.Select(p => $"{p.Name}: {FormatTagPrefix(p.Tags)}{p.Type.Format()}"));
@@ -899,7 +899,7 @@ public static class DocumentationMarkdownEmitter
                     sb.Append('\n');
                     foreach (var assertion in v.Assertions)
                     {
-                        sb.Append("  - ").Append(FormatVerifyAssertion(assertion, inferredOf, redactedInputIndexes)).Append('\n');
+                        sb.Append("  - ").Append(FormatVerifyAssertion(assertion, inferredOf, RedactedFor(assertion))).Append('\n');
                     }
                 }
                 sb.Append('\n');
@@ -918,7 +918,7 @@ public static class DocumentationMarkdownEmitter
             }
 
             if (f.ForallBlocks.Count > 0)
-                WriteForallSection(sb, f.ForallBlocks, config, diagnostics, verificationStatus, targetFunction, redactedInputIndexes, inferredOf);
+                WriteForallSection(sb, f.ForallBlocks, config, diagnostics, verificationStatus, targetFunction, RedactedFor, inferredOf);
         }
     }
 
@@ -937,7 +937,7 @@ public static class DocumentationMarkdownEmitter
         List<Diagnostic> diagnostics,
         IReadOnlyDictionary<string, string>? verificationStatus,
         string targetFunction,
-        IReadOnlyCollection<int>? redactedInputIndexes,
+        Func<VerifyAssertion, IReadOnlyCollection<int>?> redactedFor,
         Func<AstNode, string?> inferredOf)
     {
         sb.Append("**Forall claims:**\n\n");
@@ -966,7 +966,7 @@ public static class DocumentationMarkdownEmitter
                 sb.Append("  - Assumption evidence: ").Append(evidence).Append('\n');
             }
             foreach (var assertion in block.Assertions)
-                sb.Append("  - ").Append(FormatVerifyAssertion(assertion, inferredOf, redactedInputIndexes)).Append('\n');
+                sb.Append("  - ").Append(FormatVerifyAssertion(assertion, inferredOf, redactedFor(assertion))).Append('\n');
         }
         sb.Append('\n');
     }
@@ -1579,7 +1579,7 @@ public static class DocumentationMarkdownEmitter
         // the host its status is filed under.
         if (transitions.ForallBlocks.Count > 0)
             WriteForallSection(sb, transitions.ForallBlocks, config, diagnostics, verificationStatus,
-                targetDeclaration, redactedInputIndexes: null, inferredOf);
+                targetDeclaration, _ => null, inferredOf);
     }
 
     /// <summary>
@@ -1825,7 +1825,7 @@ public static class DocumentationMarkdownEmitter
             assertion = tagged.Redact(assertion);
         var inputs = string.Join(", ", assertion.Inputs.Select((input, i) =>
             redactedInputIndexes is not null && redactedInputIndexes.Contains(i)
-                ? DocRedaction.Placeholder
+                ? RedactedInput(input)
                 : TrulicExpressionFormatter.Format(input)));
         // A row of facts that names its starting state (#744) reads as written.
         var inputBlock = TransitionFacts.FromStateOf(assertion) is { } from
@@ -1848,17 +1848,29 @@ public static class DocumentationMarkdownEmitter
         return $"`{EscapePipe(inputBlock)}` {EscapePipe(expected)}{suffix}";
     }
 
+    private static string RedactedInput(AstNode input) => input is FieldAssignment named
+        ? $"{string.Join(".", named.Path)}: {DocRedaction.Placeholder}"
+        : DocRedaction.Placeholder;
+
     /// <summary>
-    /// The set of positional verify-row input indexes to redact because the
-    /// parameter at that position carries a redacting tag. <c>null</c> when no
-    /// parameter is tagged, so the common case allocates nothing.
+    /// The written verify-row input indexes whose typer-owned slots name a
+    /// redacting parameter. <c>null</c> when no parameter is tagged.
     /// </summary>
     private static HashSet<int>? ComputeRedactedInputIndexes(
-        IReadOnlyList<ParamDecl> parameters, IReadOnlyCollection<string> redactingTagNames)
+        IReadOnlyList<ParamDecl> parameters,
+        IReadOnlyCollection<string> redactingTagNames,
+        VerifyAssertion assertion,
+        Func<AstNode, RowSlot?> rowSlotOf)
     {
+        var redacting = new HashSet<string>(parameters
+            .Where(parameter => DocRedaction.ShouldRedact(parameter.Tags, redactingTagNames))
+            .Select(parameter => parameter.Name), StringComparer.Ordinal);
+        if (redacting.Count == 0)
+            return null;
         HashSet<int>? indexes = null;
-        for (var i = 0; i < parameters.Count; i++)
-            if (DocRedaction.ShouldRedact(parameters[i].Tags, redactingTagNames))
+        for (var i = 0; i < assertion.Inputs.Count; i++)
+            if (rowSlotOf(assertion.Inputs[i]) is { Kind: RowSlotKind.Parameter } slot
+                && redacting.Contains(slot.Name))
                 (indexes ??= new HashSet<int>()).Add(i);
         return indexes;
     }

@@ -72,7 +72,7 @@ pure NoReceiver(): Decimal
 contextual StampCelsius(celsius: Decimal): Decimal
     using [Moment]
     verify "Stamped value is unchanged" {
-        (12.00, moment: "2026-02-01T10:00:00Z") == 12.00
+        (12.00, Moment: "2026-02-01T10:00:00Z") == 12.00
     }
 {
     return celsius;
@@ -83,7 +83,7 @@ contextual StampCelsius(celsius: Decimal): Decimal
 contextual StampReading(reading: Reading): Decimal
     using [Moment]
     verify "Stamped reading returns its value" {
-        (Reading.Freezing, moment: "2026-02-01T10:00:00Z") == 0.00
+        (Reading.Freezing, Moment: "2026-02-01T10:00:00Z") == 0.00
     }
 {
     return reading.Celsius;

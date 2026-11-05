@@ -27,3 +27,4 @@ ValueNameCaseAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr 
 ValueNameCaseAnalyzer | ExpressionEmitter.Emit | IfExpr MatchExpr | the rule reads every name a match's arm patterns bind (#1241 D16); an if binds none, and the walk enters its branches
 ValueNameCaseAnalyzer | ExpressionEmitter.EmitStatementCore | LetStatement RejectStatement | the rule judges the spelling of a name a let declares; a reject statement declares none
 ValueNameCaseAnalyzer | ManifestEmitter.RootSubjectMembers | IdentifierExpr QualifiedIdentifierExpr | the rule reads the names a pattern binds, each an identifier (#1241 D16); a dotted name binds none, and a value name around one is still a site
+VerifyRowLabelAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | the rule judges whether a row input has a declared slot, independent of the expression kind that fills it; a binary extra input is still rejected

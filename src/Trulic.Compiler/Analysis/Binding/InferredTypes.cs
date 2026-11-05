@@ -116,7 +116,7 @@ internal static class InferredTypes
         var values = new Dictionary<SourceLocation, (AstNode, BoundType)>();
         foreach (var root in ExpressionRootEnumerator.Enumerate(module))
         {
-            // A row binds a capability by name (`moment: "…"`): the value
+            // A row binds a capability by name (`Moment: "…"`): the value
             // carries the type.
             var value = root.Node is FieldAssignment named ? named.Value : root.Node;
             if (!values.ContainsKey(value.Location) && typed.TypeOf(value) is { } type)

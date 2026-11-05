@@ -72,7 +72,7 @@ contextual SubmitOrder(order: Order): Order
   rejects OrderError
   using [Moment]
   verify "Submit emits OrderSubmitted" {
-    (Order.Draft, moment: "2026-01-20T12:00:00Z") == Order.Draft with {
+    (Order.Draft, Moment: "2026-01-20T12:00:00Z") == Order.Draft with {
       Status: OrderStatus.Submitted,
     } emits [
       OrderEvent.OrderSubmitted {
@@ -83,7 +83,7 @@ contextual SubmitOrder(order: Order): Order
     ]
   }
   verify "Submitting an order that is not a draft is refused" {
-    (Order.Submitted, moment: "2026-01-20T12:00:00Z") rejects OrderError.InvalidStateTransition
+    (Order.Submitted, Moment: "2026-01-20T12:00:00Z") rejects OrderError.InvalidStateTransition
   }
 {
   match order.Status {

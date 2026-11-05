@@ -1,0 +1,10 @@
+module Probe.Ufcs
+
+pure Double(n: Integer): Integer
+{ return n * 2; }
+
+pure Add(left: Integer, right: Integer): Integer
+  verify "row" {
+    ((1.Double()), (2.Double())) == 6
+  }
+{ return left + right; }

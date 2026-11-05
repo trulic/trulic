@@ -154,8 +154,8 @@
     | "pure"→storage.type.function.trulic  "Sum"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "a"→variable.parameter.trulic  ": "→meta.function.trulic  "Amount"→entity.name.type.custom.trulic  ","→punctuation.separator.parameter.trulic  "b"→variable.parameter.trulic  ": "→meta.function.trulic  "Amount"→entity.name.type.custom.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "Decimal"→support.type.primitive.trulic
  85 |   verify "concrete case" {
     | "verify"→keyword.declaration.verify.trulic  "\"concrete case\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
- 86 |     (1.50, 2.50) == 4.00
-    | "    ("→meta.verify.attached.trulic  "1.50"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "2.50"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "4.00"→constant.numeric.decimal.trulic
+ 86 |     (a: 1.50, b: 2.50) == 4.00
+    | "    (a"→meta.verify.attached.trulic  ":"→punctuation.separator.keyvalue.trulic  "1.50"→constant.numeric.decimal.trulic  ", b"→meta.verify.attached.trulic  ":"→punctuation.separator.keyvalue.trulic  "2.50"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "4.00"→constant.numeric.decimal.trulic
  87 |   }
     | "}"→punctuation.section.block.end.trulic
  88 |   verify "addition commutes" forall (a, b) {
@@ -226,8 +226,8 @@
     | "pure"→storage.type.function.trulic  "ApplyDiscount"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "amount"→variable.parameter.trulic  ": "→meta.function.trulic  "Decimal"→support.type.primitive.trulic  ","→punctuation.separator.parameter.trulic  "rate"→variable.parameter.trulic  ": "→meta.function.trulic  "Decimal"→support.type.primitive.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "Decimal"→support.type.primitive.trulic
 123 |   verify "10% off 100" {
     | "verify"→keyword.declaration.verify.trulic  "\"10% off 100\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
-124 |     (100.00, 0.10) == 90.00
-    | "    ("→meta.verify.attached.trulic  "100.00"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "0.10"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "90.00"→constant.numeric.decimal.trulic
+124 |     (amount: 100.00, rate: 0.10) == 90.00
+    | "    (amount"→meta.verify.attached.trulic  ":"→punctuation.separator.keyvalue.trulic  "100.00"→constant.numeric.decimal.trulic  ", rate"→meta.verify.attached.trulic  ":"→punctuation.separator.keyvalue.trulic  "0.10"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "90.00"→constant.numeric.decimal.trulic
 125 |   }
     | "}"→punctuation.section.block.end.trulic
 126 |   verify "zero rate is the identity" forall (amount) {

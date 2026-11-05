@@ -103,7 +103,7 @@ internal static class DraftProofJob
                 + "head that ends the draft produces a run at all"),
             ["workflow:name"] = Dismissed("display only"),
             ["workflow:concurrency"] = Dismissed(
-                "cancels a superseded run of the same ref; it cannot change which jobs THIS run contains"),
+                "can cancel an earlier run; it cannot change which jobs THIS run contains"),
 
             ["job:if"] = Read("the guard, classified for a draft head and a ready one"),
             ["job:needs"] = Read("a skipped dependency skips the job, with no guard to inspect"),

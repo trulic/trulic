@@ -509,7 +509,8 @@ public static class VerifyRunner
                     DiagnosticSeverity.Error, row));
                 continue;
             }
-            if (RowInputAt(module, target, row, alias) is { } input)
+            if (RowInputAt(
+                module, target, row, alias, ModuleAnalysis.Build(module, modules).Typed) is { } input)
             {
                 yield return new ModuleDiagnostic(module.Name, new CompilerDiagnostic(
                     DiagnosticCodes.SureLandingFailure,
@@ -626,22 +627,24 @@ public static class VerifyRunner
     /// input, so the throw came from the function.
     /// </summary>
     private static (AstNode Value, string Parameter)? RowInputAt(
-        ModuleDecl module, string target, SourceLocation row, string alias)
+        ModuleDecl module, string target, SourceLocation row, string alias,
+        Trulic.Compiler.Analysis.Binding.TypedModule? typed)
     {
         var function = module.Declarations.OfType<FunctionDecl>()
             .FirstOrDefault(f => string.Equals($"{module.Name}.{f.Name}", target, StringComparison.Ordinal));
         var assertion = function?.VerifyBlocks
             .SelectMany(block => block.Assertions)
             .FirstOrDefault(a => a.Location.Line == row.Line && a.Location.Column == row.Column);
-        if (function is null || assertion is null || assertion.Inputs.Count != function.Params.Count)
+        if (function is null || assertion is null || typed is null)
             return null;
-        for (var i = 0; i < function.Params.Count; i++)
+        foreach (var slot in typed.RowSlotsOf(assertion))
         {
-            var parameter = function.Params[i];
-            var input = assertion.Inputs[i];
-            if (string.Equals(parameter.Type.Name.Split('.')[^1], alias, StringComparison.Ordinal)
-                && LandingConstantJudge.ConstantOf(input, isDecimal: false) is null)
-                return (input, parameter.Name);
+            if (slot.Kind != Trulic.Compiler.Analysis.Binding.RowSlotKind.Parameter
+                || slot.Declared is null
+                || !string.Equals(slot.Declared.Name.Split('.')[^1], alias, StringComparison.Ordinal)
+                || LandingConstantJudge.ConstantOf(slot.Input, isDecimal: false) is not null)
+                continue;
+            return (slot.Input, slot.Name);
         }
         return null;
     }

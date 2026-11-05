@@ -9,11 +9,8 @@ using Xunit;
 namespace Trulic.Verification.Tests.Mutation;
 
 /// <summary>
-/// The arrow operators (#744) through the real runner: a swapped target, a
-/// dropped or negated guard and a reordered chain each run against the
-/// transitions block's verify rows, and the rows a guarded transition owes
-/// (one per distinct target, a <c>rejects</c> row for its <c>otherwise</c>)
-/// tell every one of them apart.
+/// Arrow mutations run against the transitions block's executed rows. The
+/// exact operator/outcome map distinguishes a surviving edit from a row failure.
 /// </summary>
 public sealed class ArrowMutationRunnerTests : IDisposable
 {
@@ -78,7 +75,7 @@ public sealed class ArrowMutationRunnerTests : IDisposable
         """;
 
     [Fact]
-    public void EveryArrowEdit_IsToldApartByTheRowsTheChainOwes()
+    public void EveryArrowEdit_IsToldApartByTheExecutedRows()
     {
         var path = Path.Combine(_tempDir, "arrows.trulic");
         File.WriteAllText(path, Source);
@@ -100,18 +97,11 @@ public sealed class ArrowMutationRunnerTests : IDisposable
                 [MutationOp.ArrowReorder] = 1,
             },
             arrowEdits.GroupBy(v => v.Variant.Op).ToDictionary(g => g.Key, g => g.Count()));
-        // Each target swap, pinned to the gate that tells it apart (#744 N5).
-        // A swap that leaves a guarded chain with a target no row ends in is
-        // refused before it runs (TRULIC3001, the row the chain owes); a swap
-        // the owed rows already cover runs and fails a row. `Succeed:
-        // Candidate => Deleted` is a plain arrow, whose target is not stepped;
-        // `Candidate => Failed` is plain too, but an arm of Fail's guarded
-        // chain, so it is.
         Assert.Equal(
             """
-            Candidate => Manual when reason == Permanent || attempts >= 3 -> Candidate => Deleted when reason == Permanent || attempts >= 3: DistinguishedByAnalysis
+            Candidate => Manual when reason == Permanent || attempts >= 3 -> Candidate => Deleted when reason == Permanent || attempts >= 3: DistinguishedByRowFailure
             Candidate => Failed -> Candidate => Manual: DistinguishedByRowFailure
-            Failed => Candidate when attempts < 3 -> Failed => Failed when attempts < 3: DistinguishedByAnalysis
+            Failed => Candidate when attempts < 3 -> Failed => Failed when attempts < 3: DistinguishedByRowFailure
             """,
             string.Join("\n", arrowEdits
                 .Where(v => v.Variant.Op == MutationOp.ArrowTargetSwap)
@@ -132,10 +122,8 @@ public sealed class ArrowMutationRunnerTests : IDisposable
     [Fact]
     public void AnArrowNoRowTakes_SurvivesItsTargetSwap()
     {
-        // A new first arrow to Failed for `attempts == 0`. The chain owes one
-        // Failed row, and the unguarded last arrow already pays it, so no row
-        // takes the new arrow: its reorder and its target swap survive, and
-        // the gate reports them (in run order, by where the edit starts).
+        // No existing row takes attempts == 0, so its reorder and target swap
+        // survive the executable oracle.
         var weak = Source.ReplaceLineEndings("\n").Replace(
             "      Candidate => Manual when reason == Permanent || attempts >= 3\n",
             "      Candidate => Failed when attempts == 0\n"

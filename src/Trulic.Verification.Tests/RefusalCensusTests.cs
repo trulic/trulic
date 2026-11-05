@@ -315,6 +315,7 @@ public class RefusalCensusTests
             "StringRefinementBeyondEquality",
             "UnencodableTableColumn",
             "UnencodedCall",
+            "UnencodedCapabilityInput",
             "UnencodedCollectionMember",
             "UnencodedExpressionForm",
             "UnencodedListMember",
@@ -372,6 +373,14 @@ public class RefusalCensusTests
             "module CensusFixture.CollectionMember\n\nshape Cart {\n  Items: List<Integer>\n"
             + "  Total: Integer\n  check Items.filter(x => x > 0).Length <= Total rejects \"too many\"\n}\n",
             "UnencodedCollectionMember", "EncoderOwned", "Refused"
+        },
+        {
+            "CapabilityInput",
+            "module CensusFixture.CapabilityInput\n\ncontextual Identity(n: Integer): Integer using [Moment]\n"
+            + "  verify \"concrete\" { (n: 0, Moment: \"2026-01-01T00:00:00Z\") == 0 }\n"
+            + "  verify \"claim\" forall (n: Integer, at: Instant) { (n: n, Moment: at) == n }\n"
+            + "{ return n; }\n",
+            "UnencodedCapabilityInput", "EncoderOwned", "Refused"
         },
         {
             "StringMember",
@@ -609,6 +618,7 @@ public class RefusalCensusTests
             ("DefectFreedomUnproven", 1, 0, 1),
             ("OpaqueEquality", 1, 0, 1),
             ("UnencodableTableColumn", 1, 0, 1),
+            ("UnencodedCapabilityInput", 1, 0, 1),
             // ApplyDiscount's product and Sum's sum left it: the solver reads
             // each as the host's rounding (R2.11, #751), and both prove.
             ("InexactDecimalArithmetic", 0, 0, 0),
@@ -705,7 +715,7 @@ public class RefusalCensusTests
             .ToDictionary(g => g.Key, g => g.Sum(r => r.RefusedCount + r.EncoderGapCount), StringComparer.Ordinal);
 
         Assert.Equal(2, byOwnership.Count);
-        Assert.Equal(5, byOwnership["EncoderOwned"]);
+        Assert.Equal(6, byOwnership["EncoderOwned"]);
         Assert.Equal(4, byOwnership["LanguageIntended"]);
     }
 
@@ -841,6 +851,50 @@ public class RefusalCensusTests
         }
     }
 
+    [Fact]
+    public void TransitionOutcomeFixtures_AddNineVerifiedModuleObligations()
+    {
+        var count = 0;
+        {
+            var run = VerifyRunner.RunFiles([Path.Combine(RecordedProjectMetadata.RepositoryRoot, "src/Trulic.Compiler.Tests.E2E/probes/1277-decorator-delegated-entry-domain/Module.trulic")]);
+            Assert.Equal(new[]
+            {
+                ("vc.arrow.Status.Go.Open.0", ModuleVcClaim.TransitionArrowReachability, VerificationState.Verified),
+                ("vc.fallthrough.Status.Go.Open", ModuleVcClaim.TransitionFallthrough, VerificationState.Verified),
+            }, run.Results.Where(r => r.Claim != ModuleVcClaim.None).Select(r => (r.EntryName, r.Claim, r.State)).ToArray());
+            count += run.Results.Count(r => r.Claim != ModuleVcClaim.None);
+        }
+        {
+            var run = VerifyRunner.RunFiles([Path.Combine(RecordedProjectMetadata.RepositoryRoot, "src/Trulic.Compiler.Tests/Formatting/Snapshots/transitions-handles/facts.expected.trulic")]);
+            Assert.Equal(new[]
+            {
+                ("vc.arrow.Order.OrderEvent.Settled.Draft.0", ModuleVcClaim.TransitionArrowReachability, VerificationState.Verified),
+                ("vc.arrow.Order.OrderEvent.Settled.Draft.1", ModuleVcClaim.TransitionArrowReachability, VerificationState.Verified),
+            }, run.Results.Where(r => r.Claim != ModuleVcClaim.None).Select(r => (r.EntryName, r.Claim, r.State)).ToArray());
+            count += run.Results.Count(r => r.Claim != ModuleVcClaim.None);
+        }
+        {
+            var run = VerifyRunner.RunFiles([Path.Combine(RecordedProjectMetadata.RepositoryRoot, "src/Trulic.Compiler.Tests/Formatting/Snapshots/transitions-handles/facts.input.trulic")]);
+            Assert.Equal(new[]
+            {
+                ("vc.arrow.Order.OrderEvent.Settled.Draft.0", ModuleVcClaim.TransitionArrowReachability, VerificationState.Verified),
+                ("vc.arrow.Order.OrderEvent.Settled.Draft.1", ModuleVcClaim.TransitionArrowReachability, VerificationState.Verified),
+            }, run.Results.Where(r => r.Claim != ModuleVcClaim.None).Select(r => (r.EntryName, r.Claim, r.State)).ToArray());
+            count += run.Results.Count(r => r.Claim != ModuleVcClaim.None);
+        }
+        {
+            var run = VerifyRunner.RunFiles([Path.Combine(RecordedProjectMetadata.RepositoryRoot, "src/Trulic.Compiler.Tests/Syntax/Snapshots/union-transitions.trulic")]);
+            Assert.Equal(new[]
+            {
+                ("vc.arrow.PostStatus.Recheck.Review.0", ModuleVcClaim.TransitionArrowReachability, VerificationState.Verified),
+                ("vc.arrow.PostStatus.Recheck.Review.1", ModuleVcClaim.TransitionArrowReachability, VerificationState.Verified),
+                ("vc.fallthrough.PostStatus.Recheck.Review", ModuleVcClaim.TransitionFallthrough, VerificationState.Verified),
+            }, run.Results.Where(r => r.Claim != ModuleVcClaim.None).Select(r => (r.EntryName, r.Claim, r.State)).ToArray());
+            count += run.Results.Count(r => r.Claim != ModuleVcClaim.None);
+        }
+        Assert.Equal(9, count);
+    }
+
     /// <summary>
     /// Every whole-module VC the corpus produces, by state.
     /// </summary>
@@ -867,7 +921,7 @@ public class RefusalCensusTests
         Assert.Equal(
             new (string State, int Count)[]
             {
-                ("Verified", 210),
+                ("Verified", 218),
                 ("Refused", 5),
                 ("Failed", 3),
                 ("Unverified", 0),
@@ -915,6 +969,7 @@ public class RefusalCensusTests
             new[]
             {
                 "src/Trulic.Compiler.Tests.E2E/probes/716-unbounded-high-degree-polynomial/Probe.trulic forall_PowN_no_integer_in_the_band_hits_that_value Failed ProofDisproven none",
+                "src/Trulic.Compiler.Tests.E2E/probes/748-capability-input-overflow-not-silently-proved/Probe.trulic forall_Identity_overflow_must_not_disappear Refused RefusedOperator Refused",
                 "src/Trulic.Compiler.Tests.E2E/probes/796-instant-shift-past-the-host-range/Probe.trulic forall_Shift_shifting_by_a_non_negative_window_never_moves_back Refused DefectFreedomUnproven Refused",
                 "src/Trulic.Compiler.Tests.E2E/probes/827-civil-component-of-a-date/Probe.trulic forall_YearOf_a_year_is_positive Refused RefusedOperator Refused",
                 "src/Trulic.Compiler.Tests.E2E/probes/839-pattern-edge-in-the-value-site-walk/PatternEdge.trulic forall_ClassifyUnderAProof_classify_is_non_negative Refused RefusedOperator Refused",
@@ -1218,6 +1273,9 @@ public class RefusalCensusTests
 
         if (message.Contains("table columns could not be resolved to encodable types", StringComparison.Ordinal))
             matched.Add(RefusalCause.UnencodableTableColumn);
+
+        if (message.Contains("capability-bearing verify rows are not encoded", StringComparison.Ordinal))
+            matched.Add(RefusalCause.UnencodedCapabilityInput);
 
         if (message.Contains("cannot be modeled by the string-hybrid solver", StringComparison.Ordinal))
             matched.Add(RefusalCause.StringRefinementBeyondEquality);

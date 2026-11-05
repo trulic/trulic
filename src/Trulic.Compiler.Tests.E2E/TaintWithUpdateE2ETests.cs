@@ -55,7 +55,7 @@ public class TaintWithUpdateE2ETests
             module Test.Update
             {{(imported ? "import Test.Types" : declarations)}}
             pure Run(email: @PII String, clean: String): User
-              verify "update" { ("private", "public") is { {{field}}: "{{(value == "email" ? "private" : "public")}}" } }
+              verify "update" { (email: "private", clean: "public") is { {{field}}: "{{(value == "email" ? "private" : "public")}}" } }
             {
               let u: User = User { Email: email, Note: clean };
               let box: Box = Box { User: u };
@@ -136,7 +136,7 @@ public class TaintWithUpdateE2ETests
             { return 0; }
             pure Run(email: @PII String, clean: String): Basket
               verify "indexed update" {
-                ("private", "public") is { Items: [User { Email: "private", Note: "{{(prefix == "Items" ? "x" : "public")}}" }] }
+                (email: "private", clean: "public") is { Items: [User { Email: "private", Note: "{{(prefix == "Items" ? "x" : "public")}}" }] }
               }
             {
               let u: User = User { Email: email, Note: clean };

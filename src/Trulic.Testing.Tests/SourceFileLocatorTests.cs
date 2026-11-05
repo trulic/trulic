@@ -12,17 +12,77 @@ namespace Trulic.Testing.Tests;
 /// whole session, so the method must be total: it either finds a path that
 /// exists, or hands back what the manifest recorded.
 /// <para>
-/// The hostile inputs below are the ones .NET Framework rejected outright.
-/// On net10.0 <c>File.Exists</c>, <c>Path.IsPathRooted</c> and
-/// <c>Path.Combine</c> all tolerate them — the invalid-character validation
-/// left those three in .NET Core 2.1. <c>Path.GetFullPath</c> is the one that
-/// still throws, on an embedded NUL, and <c>Resolve</c> does not call it.
-/// These tests re-take that measurement, so a framework that changes its mind
-/// fails here instead of in an adopter's session.
+/// An invalid path must not reach the filesystem probe. The injected probe
+/// distinguishes that boundary without contacting the host a UNC path names;
+/// the real-file cases protect filename fallback across platform separators.
 /// </para>
 /// </summary>
 public class SourceFileLocatorTests
 {
+    [Theory]
+    [InlineData(@"\\server\share\bad:directory\Module.trulic")]
+    [InlineData(@"C:\bad:directory\Module.trulic")]
+    [InlineData(@"\\?\C:\bad:directory\Module.trulic")]
+    [InlineData(@"\\?\UNC\server\share\bad:directory\Module.trulic")]
+    public void InvalidDirectoryColon_DoesNotReachTheProbe(string source)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var probes = new System.Collections.Generic.List<string>();
+        Assert.Equal(source, SourceFileLocator.Resolve(source, string.Empty, path =>
+        {
+            probes.Add(path);
+            return true;
+        }));
+        Assert.Empty(probes);
+    }
+
+    [Theory]
+    [InlineData(@"C:\build\Module.trulic")]
+    [InlineData(@"C:Module.trulic")]
+    [InlineData(@"\\?\C:\build\Module.trulic")]
+    [InlineData(@"\\?\UNC\server\share\Module.trulic")]
+    [InlineData(@"\\.\C:\build\Module.trulic")]
+    [InlineData(@"C:\build\Module.trulic:stream")]
+    [InlineData(@"\\?\C:\build\Module.trulic:stream:$DATA")]
+    public void ValidWindowsPath_PreservesRecordedPathPriority(string source)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var probes = new System.Collections.Generic.List<string>();
+        Assert.Equal(source, SourceFileLocator.Resolve(source, @"C:\fallback", path =>
+        {
+            probes.Add(path);
+            return true;
+        }));
+        Assert.Equal(new[] { source }, probes);
+    }
+
+    public static TheoryData<string, bool, bool> ProbePaths
+    {
+        get
+        {
+            var data = new TheoryData<string, bool, bool>();
+            foreach (var prefix in new[] { "relative/", "C:\\local\\", "\\\\server\\share\\" })
+                foreach (var part in new[] { "ok", "\0", "<", ">", "\"", "|", "\u0001", "\u001f", "?", "*" })
+                    foreach (var present in new[] { false, true })
+                        data.Add(prefix + part + ".trulic", part == "\0" || OperatingSystem.IsWindows() && part != "ok", present);
+            return data;
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(ProbePaths))]
+    public void InvalidPathCharacters_DoNotReachTheFilesystemProbe(string source, bool invalid, bool present)
+    {
+        var probes = new System.Collections.Generic.List<string>();
+        var resolved = SourceFileLocator.Resolve(source, string.Empty, path =>
+        {
+            probes.Add(path);
+            return present;
+        });
+        Assert.Equal(source, resolved);
+        Assert.Equal(invalid ? [] : new[] { source }, probes);
+    }
+
     /// <summary>
     /// Recorded directory prefixes that no longer resolve on this machine, each
     /// carrying characters the old validation refused.

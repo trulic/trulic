@@ -69,7 +69,7 @@ internal static class HostCompilation
             }
 
             verify "extends a hold" {
-              Extend(Reservation.Holding, "2026-02-01T00:00:00Z", moment: "2026-01-01T00:00:00Z")
+              Extend(Reservation.Holding, "2026-02-01T00:00:00Z", Moment: "2026-01-01T00:00:00Z")
                 is { Status: Slot.Held }
             }
           }

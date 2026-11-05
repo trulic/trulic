@@ -26,15 +26,15 @@ Restricts a raw integer to a valid range using UFCS syntax.
 **Verified behaviors:**
 
 - **below range is clamped up** _[verified]_
-  - `(0, 10, 100)` == 10
+  - `(raw: 0, lo: 10, hi: 100)` == 10
 - **above range is clamped down** _[verified]_
-  - `(200, 0, 100)` == 100
+  - `(raw: 200, lo: 0, hi: 100)` == 100
 - **value in range is unchanged** _[verified]_
-  - `(50, 0, 100)` == 50
+  - `(raw: 50, lo: 0, hi: 100)` == 50
 - **equal bounds give that bound** _[verified]_
-  - `(0, 0, 0)` == 0
+  - `(raw: 0, lo: 0, hi: 0)` == 0
 - **crossed bounds are rejected** _[verified]_
-  - `(1, 1, 0)` rejects ClampError.BoundsCrossed
+  - `(raw: 1, lo: 1, hi: 0)` rejects ClampError.BoundsCrossed
 
 ### `pure BoundedValueQualified(raw: Integer, lo: Integer, hi: Integer): Integer`
 
@@ -53,11 +53,11 @@ Same semantics using the qualified call form (module alias prefix).
 **Verified behaviors:**
 
 - **qualified call below range** _[verified]_
-  - `(0, 10, 100)` == 10
-  - `(0, 0, 0)` == 0
-  - `(1, 1, 0)` rejects ClampError.BoundsCrossed
+  - `(raw: 0, lo: 10, hi: 100)` == 10
+  - `(raw: 0, lo: 0, hi: 0)` == 0
+  - `(raw: 1, lo: 1, hi: 0)` rejects ClampError.BoundsCrossed
 - **qualified call above range** _[verified]_
-  - `(200, 0, 100)` == 100
+  - `(raw: 200, lo: 0, hi: 100)` == 100
 
 ## Module evidence
 

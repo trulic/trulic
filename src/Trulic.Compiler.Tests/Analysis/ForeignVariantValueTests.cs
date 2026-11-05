@@ -1624,7 +1624,7 @@ public class ForeignVariantValueTests
             contextual Weight(s: Status): Integer
               using [Moment]
               verify "smoke" {
-                (moment: "2026-01-20T12:00:00Z", Other.Nix) is 1
+                (Moment: "2026-01-20T12:00:00Z", Other.Nix) is 1
               }
             {
               return 1;
@@ -1648,7 +1648,7 @@ public class ForeignVariantValueTests
             contextual Weight(s: Status): Integer
               using [Moment]
               verify "smoke" {
-                (moment: "2026-01-20T12:00:00Z", Status.Active) is 1
+                (Moment: "2026-01-20T12:00:00Z", Status.Active) is 1
               }
             {
               return 1;

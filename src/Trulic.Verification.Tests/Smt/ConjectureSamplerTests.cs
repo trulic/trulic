@@ -42,7 +42,7 @@ public class ConjectureSamplerTests
 
     [Theory]
     [InlineData("n, \"en\"")]
-    [InlineData("n, collation: \"en\"")]
+    [InlineData("n, Collation: \"en\"")]
     public void CollatedSort_UsesAPositionallyOrNamedSuppliedCapability(string inputs)
     {
         var r = Sample($$"""

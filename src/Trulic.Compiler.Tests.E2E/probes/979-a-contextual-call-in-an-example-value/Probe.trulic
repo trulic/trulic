@@ -5,7 +5,7 @@ module Probe
 // the host refuses the call.
 
 contextual Bump(n: Integer): Integer using [Moment]
-  verify "bump" { (1, moment: "2026-01-01T00:00:00Z") == 2 }
+  verify "bump" { (1, Moment: "2026-01-01T00:00:00Z") == 2 }
 {
   return n + 1;
 }

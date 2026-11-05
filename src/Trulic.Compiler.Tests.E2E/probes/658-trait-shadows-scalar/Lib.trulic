@@ -25,7 +25,7 @@ shape Coin : Integer, Billable {
 contextual ViaShadowed(x: Integer): Decimal
   using [Moment]
   verify "shadowed trait name" {
-    (Coin.Penny, moment: "2026-02-01T10:00:00Z") == 0.01
+    (Coin.Penny, Moment: "2026-02-01T10:00:00Z") == 0.01
   }
 {
   return x.Total;
@@ -34,7 +34,7 @@ contextual ViaShadowed(x: Integer): Decimal
 contextual ViaNormal(x: Billable): Decimal
   using [Moment]
   verify "control trait name" {
-    (Coin.Penny, moment: "2026-02-01T10:00:00Z") == 0.01
+    (Coin.Penny, Moment: "2026-02-01T10:00:00Z") == 0.01
   }
 {
   return x.Total;
@@ -48,7 +48,7 @@ contextual ViaNormal(x: Billable): Decimal
 contextual RelayShadowed(x: Integer): Decimal
   using [Moment]
   verify "relay over shadowed trait" {
-    (Coin.Penny, moment: "2026-02-01T10:00:00Z") == 0.01
+    (Coin.Penny, Moment: "2026-02-01T10:00:00Z") == 0.01
   }
 {
   return x.ViaShadowed();
@@ -57,7 +57,7 @@ contextual RelayShadowed(x: Integer): Decimal
 contextual RelayNormal(x: Billable): Decimal
   using [Moment]
   verify "relay over control trait" {
-    (Coin.Penny, moment: "2026-02-01T10:00:00Z") == 0.01
+    (Coin.Penny, Moment: "2026-02-01T10:00:00Z") == 0.01
   }
 {
   return x.ViaNormal();

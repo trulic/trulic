@@ -290,8 +290,8 @@ union Wrapper {
 contextual Stamp(s: Shape, fallback: Integer): Integer
     using [Moment]
     verify "arm binding named like the emitted capability parameter" {
-        (Shape.Circle(7), 1, moment: "2026-01-01T00:00:00Z") == 7
-        (Shape.Point, 4, moment: "2026-01-01T00:00:00Z") == 4
+        (Shape.Circle(7), 1, Moment: "2026-01-01T00:00:00Z") == 7
+        (Shape.Point, 4, Moment: "2026-01-01T00:00:00Z") == 4
     }
 {
     return match s {
