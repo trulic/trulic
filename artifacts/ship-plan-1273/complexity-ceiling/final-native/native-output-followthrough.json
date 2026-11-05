@@ -1,0 +1,105 @@
+{
+  "InitialClosureAuditExit": 1,
+  "FollowthroughAuditExit": 1,
+  "OriginalAssumptions": [
+    "Only adopter output would change",
+    "Every auxiliary publish file would equal normal sibling byte-for-byte"
+  ],
+  "Cause": "Overbroad closure oracle included pre-existing auxiliary output folders. Seven publish files and five adopter outputs refresh. Six publish DLLs equal current normal DLLs; dependency JSON is structurally identical apart from CLI self version447 versus434.",
+  "PublishWriterNotIndependentlyTraced": true,
+  "NoAuxiliarySnapshotRetentionClaim": true,
+  "Differences": [
+    {
+      "Path": "src/Trulic.Cli/bin/Release/net10.0/publish/Trulic.Compiler.dll",
+      "Before": "9bd04d1782fb724a3bfc70ce30fead821909842319c906eca686204d9e9827fe",
+      "After": "e80104aa288ca1e71f27d7ed533eaef58c47833c050a0b076e7eb6f33a256752",
+      "Scope": "auxiliary publish output",
+      "NormalSiblingSHA256": "e80104aa288ca1e71f27d7ed533eaef58c47833c050a0b076e7eb6f33a256752",
+      "ExactNormalSibling": true
+    },
+    {
+      "Path": "src/Trulic.Cli/bin/Release/net10.0/publish/trulic.deps.json",
+      "Before": "69da859a2c2ede3f04dd2f52080a1667397496b247efd32b9ed65b91688d4950",
+      "After": "4729f27f14a1ae04b681024c2902f8ad01282d1707a18f4a5dce9f28cf6f768c",
+      "Scope": "auxiliary publish output",
+      "NormalSiblingSHA256": "88ad9cef13e821f30926c27526547ca64f7e39b38471f9113fd560e907199331",
+      "OnlySelfVersionDiffers": {
+        "Publish": "0.2.1-alpha.0.447",
+        "Normal": "0.2.1-alpha.0.434"
+      }
+    },
+    {
+      "Path": "src/Trulic.Cli/bin/Release/net10.0/publish/trulic.dll",
+      "Before": "a3faac3820ec1b404f275c91a4049456bc1dd07a2404fa55e8f28d7fc600468c",
+      "After": "dfd1a531e15fddc781689742ef7dd5a5ecb1cabe8dc38bb70becce406f475415",
+      "Scope": "auxiliary publish output",
+      "NormalSiblingSHA256": "dfd1a531e15fddc781689742ef7dd5a5ecb1cabe8dc38bb70becce406f475415",
+      "ExactNormalSibling": true
+    },
+    {
+      "Path": "src/Trulic.Cli/bin/Release/net10.0/publish/Trulic.Lsp.dll",
+      "Before": "35a30540e2c08a8aed70ae158bc13274e22db3ae08fb2714b2cac59f45b57173",
+      "After": "f7b8e997b3a94f4d9fa4317ddb8faf93448b4746291a6108239a3ffd20c97df3",
+      "Scope": "auxiliary publish output",
+      "NormalSiblingSHA256": "f7b8e997b3a94f4d9fa4317ddb8faf93448b4746291a6108239a3ffd20c97df3",
+      "ExactNormalSibling": true
+    },
+    {
+      "Path": "src/Trulic.Cli/bin/Release/net10.0/publish/Trulic.Runtime.dll",
+      "Before": "b901c4e105fb0077e3dd329a2aac35952750379be3e02e767a586c08119373ec",
+      "After": "56af5d08e52d509306e3748c6dc85d41f8029148cea59312649129d10c10076d",
+      "Scope": "auxiliary publish output",
+      "NormalSiblingSHA256": "56af5d08e52d509306e3748c6dc85d41f8029148cea59312649129d10c10076d",
+      "ExactNormalSibling": true
+    },
+    {
+      "Path": "src/Trulic.Cli/bin/Release/net10.0/publish/Trulic.Verification.dll",
+      "Before": "d09a97e93bc621154f31259809994c161876aef99ea6cba4373c3f5ea275a4ce",
+      "After": "fbe00fcc8a9ed0fca886acfcfcd595b1f5e8291540cffee1027a17f0eedd3d36",
+      "Scope": "auxiliary publish output",
+      "NormalSiblingSHA256": "fbe00fcc8a9ed0fca886acfcfcd595b1f5e8291540cffee1027a17f0eedd3d36",
+      "ExactNormalSibling": true
+    },
+    {
+      "Path": "src/Trulic.Cli/bin/Release/net10.0/publish/Trulic.Verification.Execution.dll",
+      "Before": "03ee7179f27bed96b4f4ecb0b72755cd87fbda75fa774ffb8bb21eefcc6b82e5",
+      "After": "e8314099c0c8a327aab37b64d90019b6c6cc0c2fcddce4e87c1b0c329da00689",
+      "Scope": "auxiliary publish output",
+      "NormalSiblingSHA256": "e8314099c0c8a327aab37b64d90019b6c6cc0c2fcddce4e87c1b0c329da00689",
+      "ExactNormalSibling": true
+    },
+    {
+      "Path": "src/Trulic.Testing.Probe/bin/Release/net10.0/Trulic.Runtime.dll",
+      "Before": "b901c4e105fb0077e3dd329a2aac35952750379be3e02e767a586c08119373ec",
+      "After": "56af5d08e52d509306e3748c6dc85d41f8029148cea59312649129d10c10076d",
+      "Scope": "fresh-cache adopter build output"
+    },
+    {
+      "Path": "src/Trulic.Testing.Probe/bin/Release/net10.0/Trulic.Testing.dll",
+      "Before": "a8c553c33356a688dba6af19d7b60584adbcfee4d58055f03f6824b8e2e0e062",
+      "After": "426940aeeebfabbf9130d36b64d915c65413b3bb3396336b094871b625cdd357",
+      "Scope": "fresh-cache adopter build output"
+    },
+    {
+      "Path": "src/Trulic.Testing.Probe/bin/Release/net10.0/Trulic.Testing.Probe.deps.json",
+      "Before": "ab7ad6a643f0ac70345a021b761e4bda724b92a9cbc58281ae7f55c751c2b03d",
+      "After": "012ccf9465818baa3a66b8f3ab310bf8ca5f2489756f641e1fa2908bfe499905",
+      "Scope": "fresh-cache adopter build output"
+    },
+    {
+      "Path": "src/Trulic.Testing.Probe/bin/Release/net10.0/Trulic.Testing.Probe.dll",
+      "Before": "806ba63415acc3581ca7a88cebc562822bf5179d67414950fc450cd7791a6a3a",
+      "After": "cfda15fb619825f1d021bc1d924d0f1baaee2abd8c70df1d95eb533639698f83",
+      "Scope": "fresh-cache adopter build output"
+    },
+    {
+      "Path": "src/Trulic.Testing.Probe/bin/Release/net10.0/Trulic.Verification.Execution.dll",
+      "Before": "03ee7179f27bed96b4f4ecb0b72755cd87fbda75fa774ffb8bb21eefcc6b82e5",
+      "After": "e8314099c0c8a327aab37b64d90019b6c6cc0c2fcddce4e87c1b0c329da00689",
+      "Scope": "fresh-cache adopter build output"
+    }
+  ],
+  "PrimaryNativeHostDifferences": 0,
+  "SourceOrTestChange": false,
+  "RuntimeRetake": false
+}

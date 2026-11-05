@@ -1,0 +1,30 @@
+{
+  "Cause": "Initial expectation used focused upper selection, which omitted three existing severity-channel methods. Complete changed-test-source audit identifies exactly five InlineData rows per method. No production/test edit or runtime expectation relaxation.",
+  "InitialExpectationPreserved": true,
+  "Changes": [
+    {
+      "Project": "lsp",
+      "Method": "Trulic.Lsp.Tests.ConfigSeverityOverrideWireTests.ComplexityCeiling_ReachesThePublishedPayload",
+      "IndependentInlineDataRows": 5,
+      "Path": "src/Trulic.Lsp.Tests/ConfigSeverityOverrideWireTests.cs",
+      "GitBlob": "77a510747140ed7c0bf55b16c8bf4dc261081cdc",
+      "NativeSHA256": "b97ea58db739961340a4e9be386f78380d2aad56669526ec2c091c6e91bbce77"
+    },
+    {
+      "Project": "cli",
+      "Method": "Trulic.Cli.Tests.CompileCommandTests.ComplexityCeiling_UsesConfiguredBuildSeverity",
+      "IndependentInlineDataRows": 5,
+      "Path": "src/Trulic.Cli.Tests/CompileCommandTests.cs",
+      "GitBlob": "bd81060d4d686b7e145ebd13a6d1a78914b84cbb",
+      "NativeSHA256": "ce114e96a25954f3cf1d94df6b1ce9c3e66bd97b1a899abac544440ec372b51f"
+    },
+    {
+      "Project": "e2e",
+      "Method": "Trulic.Compiler.Tests.E2E.CodegenPathParityTests.ComplexityCeiling_UsesTheSharedConfigInTheGenerator",
+      "IndependentInlineDataRows": 5,
+      "Path": "src/Trulic.Compiler.Tests.E2E/CodegenPathParityTests.cs",
+      "GitBlob": "340ecc0a9148ad4f380b81554a8da738d9b4af64",
+      "NativeSHA256": "13c6bc1cbeb386d2577b51436325b9f2aacd7fab5536394b0486174e5f260fb4"
+    }
+  ]
+}

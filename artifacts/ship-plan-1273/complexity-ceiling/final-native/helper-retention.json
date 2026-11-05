@@ -1,0 +1,23 @@
+{
+  "OriginalExecution": "dependency-df2/F3 dirty merged source; exact source later committed14207",
+  "ApplicabilityHead": "09d7b84bc4e4e8997e5533db6e37cf8d99450032",
+  "CompleteNonArtifactNativeInputsCompared": 3432,
+  "OnlyDifference": [
+    "docs/testing/harness-altitude-audit.md"
+  ],
+  "ProductionTestConfigAndSDKSourceInputsExact": true,
+  "InputGitBlobs": {
+    "eng/ci-performance": "daabd0b0c3cc1d9aabe99288ddc89eb06386018f",
+    ".github/ci": "cd6289c6171b3699b0c5d48a565e7420d5a4f3d2",
+    "global.json": "1e7fdfa95fd6615c9270c5c82a23b734d4cc8c59",
+    "src/Directory.Build.props": "7921711b25db0fb0e8c0b621f6bf3bd7d1cc37b3",
+    "src/Directory.Packages.props": "d89f0ede56675e8b9d37e159622643893bcdb270",
+    ".github/workflows/dotnet-tests.yml": "c9e8f705733a1cd397e404614dc3b559e5b75afc",
+    ".github/workflows/extension.yml": "5388a7e9ed28657c7ead7056f8c461acdbe40a98",
+    ".github/workflows/analyzer.yml": "a266110f634a7cb581b2ad6904f34650ad78b641"
+  },
+  "OriginalEvidence": "dependency-df2/F3.log.gz.hex + native-counts.json + commands.jsonl.gz.hex + source-identity.json",
+  "Retained": "46 helper contract invocations, cold/warm whole JSON, warning channels, native failure exits37/41",
+  "NoNewExecutionClaim": true,
+  "OtherOS": "ABBA/signals/GNU resource behavior remains CI-only"
+}

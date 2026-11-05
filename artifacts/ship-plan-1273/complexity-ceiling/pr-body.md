@@ -24,10 +24,16 @@ The integration retains canonical mutation owners and recorded claim hosts. Exis
 
 Focused native Release checks and whole root comparisons protect these changes. The validation ledger records commands, counts and source attribution.
 
-The first CC extension is consumed. This integration needs independent review before the full combined native gate.
+The first CC extension is consumed. Independent review approves the source integration. The final native gate passes.
 
-The lower 8f920 native gate passes. The df2 gate remains pending. The parent controls publication and current-head CI.
+The lower and numeric native gates pass. The parent controls publication and current-head CI.
 
 Issue 1278 retains its separate caller-provenance gap and reproduction history.
 
-The checkpoint integrates reviewed df2, including main 77598fcc. Focused controls pass; the parent reviews the integration before the full combined gate.
+The checkpoint integrates reviewed df2, including main 77598fcc. Independent review approves the integration. All seven native project suites pass.
+
+The final gate executes 66,686 cases. Fresh coverage reaches 97.70% for lines and 90.86% for branches.
+
+The extension passes 463 cases. Benchmark smoke passes 39 classes and 182 methods. Package and root checks pass.
+
+The existing leading verbose option permits root reports. The separate repeated-report parser defect remains open.
