@@ -273,9 +273,10 @@ internal sealed class MutationOracleIndex
     private static Dictionary<RowKey, IndexedAssertion> IndexAssertions(IReadOnlyList<ModuleDecl> modules)
     {
         var index = new Dictionary<RowKey, IndexedAssertion>();
-        foreach (var module in modules)
+        var analyses = LogicHasher.ReferenceAnalyses(modules);
+        foreach (var module in analyses.Modules)
         {
-            var analysis = LogicHasher.ReferenceAnalysis(module, modules);
+            var analysis = analyses.For(module);
             foreach (var decl in module.Declarations)
             {
                 switch (decl)

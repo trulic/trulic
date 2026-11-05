@@ -25,6 +25,17 @@ function grammarJson(): { repository: Record<string, Record<string, unknown>> } 
 
 let grammar: textmate.IGrammar;
 
+it.each(["union", "error", "enum"])("distinguishes built-in spellings in a %s variant declaration from type uses", (kind) => {
+  const members = kind === "enum" ? ["  Integer = 1", "  Decimal = 2"] : ["  Integer", "  Decimal(Value: Integer)"];
+  const all = tokens([`${kind} NumericKind {`, ...members, "}", "pure After(value: Integer): Boolean"].join("\n"));
+  const integers = find(all, "Integer");
+  expect(integers.map(paintedScope)).toEqual(kind === "enum"
+    ? ["variable.other.variant.trulic", "support.type.primitive.trulic"]
+    : ["variable.other.variant.trulic", "support.type.primitive.trulic", "support.type.primitive.trulic"]);
+  expect(integers.map((token) => token.scopes.includes("meta.declaration.variant.trulic"))).toEqual(kind === "enum"
+    ? [true, false] : [true, false, false]);
+});
+
 beforeAll(async () => {
   grammar = await loadTrulicGrammar();
 });

@@ -86,8 +86,9 @@ public class HashBindingIdentityTests
         Assert.NotEqual(LogicHasher.FoldReferencedDependencies(1, assertion, "Probe.SpecDependency.Use", original),
             LogicHasher.FoldReferencedDependencies(1, assertion, "Probe.SpecDependency.Use", updated));
         Assert.NotEqual(LogicHasher.ComputeRowHashes(modules)["Probe.SpecDependency.Use"], LogicHasher.ComputeRowHashes(altered)["Probe.SpecDependency.Use"]);
+        var analyses = LogicHasher.ReferenceAnalyses(modules);
         Assert.Equal(new[] { "Helpers.Selected.Compute" }, LogicHasher.BoundReferences(assertion,
-            LogicHasher.ReferenceAnalysis(source, modules)).Order(StringComparer.Ordinal));
+            analyses.For(analyses.Modules.Single(module => module.Name == source.Name))).Order(StringComparer.Ordinal));
     }
 
 }

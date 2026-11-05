@@ -1,0 +1,119 @@
+{
+  "OwnParent": "f612ea68829be5f0fd5722fb2ddf6796176e5856",
+  "Incoming": "2f30684a103ed812045c95bc9244ac9f43f79f6f",
+  "CommonAncestor": "fe6ef2b85c71fc3242efefd1b8c6a3392739be39",
+  "Source": "saved staged automatic merge; native executions keep their patch identity",
+  "SourceIndexSHA256": "a0a8eb19d5b7ad9f26ffb101914425e43e9d4ad383aba7d8787d51c76c30a0df",
+  "SourceIndexFiles": 3416,
+  "ChangedNonArtifactFiles": [
+    {
+      "SHA256": "e25fd5607e96be2a62036eabed5a0359425ecd50307a82047dd5da845d1199b2",
+      "Path": "CHANGELOG.md"
+    },
+    {
+      "SHA256": "bd871dee3ada9d6791db0b6f95297a3049007dd91a6c72592c47cf13a749be9d",
+      "Path": "docs/adr/0029-replace-the-time-model-with-instant-and-zone.md"
+    },
+    {
+      "SHA256": "ad96470a444f161bfab7d0f48070e9b7999daab07c0893a91ca30212eab01a6d",
+      "Path": "docs/language-reference.md"
+    },
+    {
+      "SHA256": "d69248c58ea38340b29a960aa7548857b02ce8afaec4649d8d81b433ca16077a",
+      "Path": "docs/spec/doc-artifact.schema.json"
+    },
+    {
+      "SHA256": "6bbcebdd29e0d959f7b6e8fb372d414d6d39a1d53de7c58882d1aaa40d7f3da7",
+      "Path": "docs/testing/harness-altitude-audit.md"
+    },
+    {
+      "SHA256": "45061f83114312b7babda3d5ba854e7010dd45d065f9d9fd945081cdfb623e4b",
+      "Path": "src/Trulic.Compiler.Tests.E2E/probes/839-untyped-forall-binding-inherits-its-type/C1.trulic"
+    },
+    {
+      "SHA256": "36af314947b809f53af635abd97750409a50ca04a954e8c4cb367100a8620678",
+      "Path": "src/Trulic.Compiler.Tests/Analysis/NumericNarrowingAnalyzerTests.cs"
+    },
+    {
+      "SHA256": "eb63676766c5274cfafd51c143197cfa6a7639ed2dd9d18c5c5230e3be58a3ac",
+      "Path": "src/Trulic.Compiler/Analysis/Binding/ExpressionRootEnumerator.cs"
+    },
+    {
+      "SHA256": "3d2739463eee29de725408a8e5d7035378376ecaa7af9a46946a37830994fc08",
+      "Path": "src/Trulic.Compiler/Analysis/Binding/ForallBindingTypes.cs"
+    },
+    {
+      "SHA256": "f03ee3eaf266c55a0391e7361b6fd6c3ee93751509f43d54faa06af046d46f37",
+      "Path": "src/Trulic.Compiler/Analysis/Binding/Typer.cs"
+    },
+    {
+      "SHA256": "ae5eb861b8da848c8d3c7a46f109c4e7dc2ce1ff1847879e5b4dbadde57aedbe",
+      "Path": "src/Trulic.Compiler/Analysis/TransitionClaims.cs"
+    },
+    {
+      "SHA256": "98a51f897f73ddd33da540fee09766e0cb894813a2ba426664ab548eb7fcf19a",
+      "Path": "src/Trulic.Compiler/Analysis/UfcsRewriter.cs"
+    },
+    {
+      "SHA256": "d9e832f9334ab380912bf8f5e7928ff6de97fd43b53664f6d3e58e86d74d8b49",
+      "Path": "src/Trulic.Lsp.Tests/Refactoring/RefactoringEdgeCaseTests.cs"
+    },
+    {
+      "SHA256": "a0264d0c6d0a5ac74bcc3bfbf9963d17614491510eb801fd4f97d2ebe9cda072",
+      "Path": "src/Trulic.Lsp/Refactoring/SymbolGraph.cs"
+    },
+    {
+      "SHA256": "57263fe4081fed4d8ed8395d556b2c5815df71aa167c140246e64e8045ab1174",
+      "Path": "src/Trulic.Verification.Tests/Smt/AliasResolutionProofTests.cs"
+    },
+    {
+      "SHA256": "dda49f91fd5e5919a0edd8f0ebc4d647b667961870024d44c9ac2e7b8ceaf922",
+      "Path": "src/Trulic.Verification.Tests/Smt/ClaimScopeTierAgreementTests.cs"
+    },
+    {
+      "SHA256": "a206d3de21de3b43b62880fa85476d9a1843854eb435f9836200f40119fe0fed",
+      "Path": "src/Trulic.Verification.Tests/Smt/ForallBindingTypeTests.cs"
+    },
+    {
+      "SHA256": "7f3820f52939b7de62545c8a3a276bbf887e719695ac3faef9804caf46256a7e",
+      "Path": "src/Trulic.Verification.Tests/Smt/OutcomeReachabilityTests.cs"
+    },
+    {
+      "SHA256": "c964fbd153f6429d63c9d01faebfa26a743271edfbb69617d11f3955435cdb43",
+      "Path": "src/Trulic.Verification/Smt/ConjectureSampler.cs"
+    },
+    {
+      "SHA256": "4e5672e9da07eb5220b911bdd5cc5bd7ceefc44070863a3cc29048840e8906c4",
+      "Path": "src/Trulic.Verification/Smt/SmtEncoder.Outcomes.cs"
+    },
+    {
+      "SHA256": "d1ce94fa7a09736ceaa38a43c41acac04678db58eb452827ecadf3dc1da5d3ae",
+      "Path": "src/Trulic.Verification/Smt/SmtEncoder.cs"
+    }
+  ],
+  "Archives": [
+    {
+      "Path": "before-baseline.json",
+      "Bytes": 586082,
+      "SHA256": "ad9fa3626de8fb1534b2e6ee8a427df8507efb8ea8e3f75268406813902ce021"
+    },
+    {
+      "Path": "before-docs.json",
+      "Bytes": 4013191,
+      "SHA256": "f71181e14ba8351b911021b8ee8349855a3b37becc2224bd05fd74be58972d06"
+    },
+    {
+      "Path": "contract-1314.json",
+      "Bytes": 5526,
+      "SHA256": "88520fda6400da3b6cc4c18da6a6adb1af5fbb68389264d0b7f7e910b5a4647d"
+    }
+  ],
+  "CorrectionReview": {
+    "SHA256": "c52c65a6ec7b30554e6b3ad5d1fae08c004cb85a92dd44a35ce374a31891fae7",
+    "SHA": "f612ea68829be5f0fd5722fb2ddf6796176e5856",
+    "Scope": "f612 only, not this integration",
+    "Verdict": "APPROVE"
+  },
+  "Correction": "CONSUMED",
+  "Usage": "unavailable"
+}
