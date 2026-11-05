@@ -1,0 +1,22 @@
+[
+  {
+    "Path": "src/Trulic.Compiler/bin/Release/netstandard2.0/Trulic.Compiler.dll",
+    "SHA256": "E80104AA288CA1E71F27D7ED533EAEF58C47833C050A0B076E7EB6F33A256752"
+  },
+  {
+    "Path": "src/Trulic.Cli/bin/Release/net10.0/trulic.dll",
+    "SHA256": "DFD1A531E15FDDC781689742EF7DD5A5ECB1CABE8DC38BB70BECCE406F475415"
+  },
+  {
+    "Path": "src/Trulic.Verification/bin/Release/net10.0/Trulic.Verification.dll",
+    "SHA256": "FBE00FCC8A9ED0FCA886ACFCFCD595B1F5E8291540CFFEE1027A17F0EEDD3D36"
+  },
+  {
+    "Path": "src/Trulic.Testing/bin/Release/net10.0/Trulic.Testing.dll",
+    "SHA256": "426940AEEEBFABBF9130D36B64D915C65413B3BB3396336B094871B625CDD357"
+  },
+  {
+    "Path": "src/Trulic.Runtime/bin/Release/netstandard2.0/Trulic.Runtime.dll",
+    "SHA256": "56AF5D08E52D509306E3748C6DC85D41F8029148CEA59312649129D10C10076D"
+  }
+]

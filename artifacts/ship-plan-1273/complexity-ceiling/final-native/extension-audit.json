@@ -1,0 +1,11 @@
+{
+  "Head": "09d7b84bc4e4e8997e5533db6e37cf8d99450032",
+  "Assertions": 463,
+  "Passed": 463,
+  "Failed": 0,
+  "Skipped": 0,
+  "CompleteSuiteSummaries": 77,
+  "EveryAssertionAndFilePassed": true,
+  "SnapshotChanges": 0,
+  "ReportSHA256": "aa7a35f2da6a709b54e51302a453b3240b95f94c7a413585f986e8c0a2aedf9c"
+}
