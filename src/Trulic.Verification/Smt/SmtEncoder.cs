@@ -509,7 +509,7 @@ internal sealed partial class SmtEncoder : IDisposable
 
         foreach (var binding in proof.Bindings)
         {
-            var resolvedType = ResolveBindingType(binding);
+            var resolvedType = ForallBindingTypes.Resolved(binding, _analysis.Typed);
             if (resolvedType is null)
             {
                 throw new EncoderUnknownException(
@@ -1198,7 +1198,7 @@ internal sealed partial class SmtEncoder : IDisposable
     private List<UnionInput> UnionInputs(ForallBlock proof, Environment env)
     {
         var inputs = new List<UnionInput>();
-        var names = proof.Bindings.Select(b => (b.Name, Type: ResolveBindingType(b)))
+        var names = proof.Bindings.Select(b => (b.Name, Type: ForallBindingTypes.Resolved(b, _analysis.Typed)))
             .Concat(Function.Params.Select(p => (p.Name, Type: (TypeRef?)p.Type)))
             .DistinctBy(n => n.Name, StringComparer.Ordinal);
         foreach (var (name, type) in names)
@@ -1388,9 +1388,8 @@ internal sealed partial class SmtEncoder : IDisposable
 
         foreach (var binding in proof.Bindings)
         {
-            AssumeFor(binding.Name, Function.Params.FirstOrDefault(p => p.Name == binding.Name) is { } param
-                ? _analysis.BindType(param.Type)
-                : binding.Type is { } written ? _analysis.BindType(written) : _analysis.Typed.TypeOf(binding));
+            var type = ForallBindingTypes.Resolved(binding, _analysis.Typed);
+            AssumeFor(binding.Name, type is null ? null : _analysis.BindType(type));
         }
         // Parameters not shadowed by a forall binding contribute their alias
         // checks too — a proof may reference a bare parameter directly.
@@ -1401,11 +1400,120 @@ internal sealed partial class SmtEncoder : IDisposable
         }
     }
 
-    private RowEncoding EncodeAssertion(VerifyAssertion assertion, Environment env)
+    private sealed record RowSlotLandingCheck(
+        BoolExpr Term,
+        ProofAssumption Evidence,
+        int ObligationStart,
+        int ObligationEnd);
+
+    private List<RowSlotLandingCheck> EncodeRowSlotLandingChecks(
+        ParamDecl parameter,
+        Expr input,
+        Environment callEnv,
+        bool tolerateUnknownChecks)
     {
-        // The implicit LHS is `EnclosingFunction(tuple)`. We inline the
-        // function's body with each parameter substituted by the
-        // corresponding tuple expression.
+        var encoded = new List<RowSlotLandingCheck>();
+        // Defensive: semantic analysis rejects a parameter type that does not
+        // resolve (TRULIC2001) before any claim reaches the encoder, so no test
+        // reaches this branch. If it is ever reached, a strict caller (outcome
+        // credit) must fail the row rather than credit it, and a tolerant
+        // caller (proof discharge) only loses an antecedent.
+        if (_analysis.BindType(parameter.Type) is not { } bound)
+        {
+            if (tolerateUnknownChecks)
+                return encoded;
+            throw new EncoderUnknownException($"the type of parameter `{parameter.Name}` does not bind");
+        }
+        var aliasEnv = new Environment();
+        aliasEnv.Bind("value", input);
+        var aliasChecks = _analysis.AliasDeclarationsOf(bound)
+            .Reverse()
+            .SelectMany(declaration => ((TypeAliasDecl)declaration.Declaration).Checks);
+        foreach (var check in aliasChecks)
+        {
+            var mark = _exprEncoder.OverflowObligations.Count;
+            var stated = new List<BoolExpr>();
+            try
+            {
+                AssumeChecks([check], aliasEnv, stated);
+            }
+            catch (Exception ex) when (tolerateUnknownChecks && (ex is EncoderUnknownException or Z3Exception))
+            {
+                _exprEncoder.DropObligationsSince(mark);
+                continue;
+            }
+            var end = _exprEncoder.OverflowObligations.Count;
+            encoded.AddRange(stated.Select(term => new RowSlotLandingCheck(
+                term,
+                new ProofAssumption(
+                    check.Label is null ? "check clause" : $"check '{check.Label}'",
+                    check.Location.Line,
+                    check.Location.Column),
+                mark,
+                end)));
+        }
+
+        var recordChecks = new List<RecordCheckAssumption>();
+        var recordMark = _exprEncoder.OverflowObligations.Count;
+        try
+        {
+            AssumeRecordChecks(
+                new IdentifierExpr(parameter.Name, parameter.Location),
+                bound,
+                callEnv,
+                recordChecks,
+                depth: 0,
+                includeNested: true,
+                tolerateUnknownChecks: tolerateUnknownChecks,
+                preserveCheckObligations: true);
+        }
+        catch (Exception ex) when (tolerateUnknownChecks && (ex is EncoderUnknownException or Z3Exception))
+        {
+            _exprEncoder.DropObligationsSince(recordMark);
+            recordChecks.Clear();
+        }
+        foreach (var check in recordChecks)
+            encoded.Add(new RowSlotLandingCheck(
+                check.Term,
+                new ProofAssumption(
+                    $"check of `{check.TypeName}`",
+                    parameter.Location.Line,
+                    parameter.Location.Column),
+                check.ObligationStart,
+                check.ObligationEnd));
+        return encoded;
+    }
+
+    private void AssumeRowSlotLandingChecks(
+        ParamDecl parameter,
+        Expr input,
+        Environment callEnv,
+        List<BoolExpr> assumptions,
+        List<UnsatCoreAssumption> tracked,
+        List<DefectRegion> regions)
+    {
+        foreach (var check in EncodeRowSlotLandingChecks(
+                     parameter,
+                     input,
+                     callEnv,
+                     tolerateUnknownChecks: true))
+        {
+            var earlier = new List<BoolExpr>(assumptions);
+            assumptions.Add(check.Term);
+            tracked.Add(new UnsatCoreAssumption(
+                check.Term,
+                check.Evidence));
+            if (check.ObligationStart != check.ObligationEnd)
+                regions.Add(new DefectRegion(
+                    check.ObligationStart,
+                    check.ObligationEnd,
+                    earlier,
+                    Array.Empty<GatedCheck>()));
+        }
+    }
+
+    private List<RowSlot> ParameterInputsOf(VerifyAssertion assertion)
+    {
         var paramCount = Function.Params.Count;
         var rowInputs = _analysis.Typed.RowSlotsOf(assertion).ToList();
         if (rowInputs.Any(slot => slot.Kind == RowSlotKind.Capability))
@@ -1428,40 +1536,63 @@ internal sealed partial class SmtEncoder : IDisposable
             throw new EncoderUnknownException(
                 $"assertion tuple has {parameterInputs.Count} parameter input(s) but function expects {paramCount}");
         }
+        return parameterInputs;
+    }
+
+    private RowEncoding EncodeAssertion(VerifyAssertion assertion, Environment env)
+    {
+        // The implicit LHS is `EnclosingFunction(tuple)`. We inline the
+        // function's body with each parameter substituted by the
+        // corresponding tuple expression.
+        var parameterInputs = ParameterInputsOf(assertion);
 
         var regions = new List<DefectRegion>();
         var empty = System.Array.Empty<BoolExpr>();
         var emptyGated = System.Array.Empty<GatedCheck>();
 
         var calleeMark = _calleeCheckAssumptions.Count;
+        var landingPreconditions = new List<BoolExpr>();
+        var trackedLandingPreconditions = new List<UnsatCoreAssumption>();
 
         // Tuple inputs are the arguments — evaluated before any check, so their
         // arithmetic is checked under the global antecedent only. Encoded in the
         // proof's `env` (bare `n` resolves to its forall const); the body is then
         // inlined in a FRESH environment of only the function's own parameters
         // (lexical scoping).
-        var tupleStart = _exprEncoder.OverflowObligations.Count;
         var callEnv = new Environment();
-        for (int i = 0; i < paramCount; i++)
+        foreach (var parameterInput in parameterInputs)
         {
-            var inputSlot = _analysis.BaseTypeName(Function.Params[i].Type);
-            var inputExpr = Encode(parameterInputs[i].Input, env, inputSlot);
+            var parameter = Function.Params.FirstOrDefault(candidate =>
+                    string.Equals(candidate.Name, parameterInput.Name, StringComparison.Ordinal))
+                ?? throw new EncoderUnknownException($"row input names no parameter `{parameterInput.Name}`");
+            var inputStart = _exprEncoder.OverflowObligations.Count;
+            var inputSlot = _analysis.BaseTypeName(parameter.Type);
+            var inputExpr = Encode(parameterInput.Input, env, inputSlot);
             // The body computes with the parameter as its DECLARED type, so seed
             // that width onto the bound argument (ADR-0009): a literal row input
             // carries no width of its own.
             // The SLOT owns the host range, and a row may write any expression
-            // into it. A `verify` row is emitted, so Roslyn rejects a row that
-            // fills a `long` slot with a `DateTimeOffset`. A `verify … forall` row is
-            // never emitted, and the analyzer does not type-check it either. So
-            // a proof could put an `Instant` binding in an `Integer` slot, and
-            // the body then computed with a term carrying the `Instant` host
-            // range, a false `Verified` (ADR-0029).
-            RefuseSlotMismatch(inputExpr, Function.Params[i], $"row input {i + 1}");
-            BindIntoSlot(inputExpr, Function.Params[i].Type, Function.Params[i].Name);
-            callEnv.Bind(Function.Params[i].Name, inputExpr);
+            // into it. Analysis reports TRULIC2115 when the value cannot fill
+            // the slot, and emitted rows retain Roslyn's check. The encoder
+            // repeats the rule for direct and below-analysis consumers so the
+            // body never computes with the binding's incompatible host range
+            // (ADR-0029).
+            RefuseSlotMismatch(inputExpr, parameter, $"row input `{parameter.Name}`");
+            BindIntoSlot(inputExpr, parameter.Type, parameter.Name);
+            callEnv.Bind(parameter.Name, inputExpr);
+            regions.Add(new DefectRegion(
+                inputStart,
+                _exprEncoder.OverflowObligations.Count,
+                empty,
+                emptyGated));
+            AssumeRowSlotLandingChecks(
+                parameter,
+                inputExpr,
+                callEnv,
+                landingPreconditions,
+                trackedLandingPreconditions,
+                regions);
         }
-        regions.Add(new DefectRegion(tupleStart, _exprEncoder.OverflowObligations.Count, empty, emptyGated));
-
         // #499 — the enclosing function's `check … rejects` preconditions are
         // assumed as the row's antecedent for THIS row's inputs (encoded in
         // callEnv). But each check's OWN arithmetic is evaluated at runtime, so
@@ -1469,8 +1600,8 @@ internal sealed partial class SmtEncoder : IDisposable
         // not under itself (an unsatisfiable check would vacuously excuse the
         // overflow the runtime throws on) and not under later checks. The
         // refusal predicate already screened these conditions.
-        var rowPreconditions = new List<BoolExpr>();
-        var trackedRowPreconditions = new List<UnsatCoreAssumption>();
+        var rowPreconditions = new List<BoolExpr>(landingPreconditions);
+        var trackedRowPreconditions = new List<UnsatCoreAssumption>(trackedLandingPreconditions);
         foreach (var check in Function.Checks)
         {
             var earlier = new List<BoolExpr>(rowPreconditions);
@@ -1524,7 +1655,15 @@ internal sealed partial class SmtEncoder : IDisposable
 
         var expectation = assertion.Expected;
         if (expectation.RejectsValue is { } rejected)
-            return EncodeRejectsRow(assertion, rejected, callEnv, arms, calleeMark, regions);
+            return EncodeRejectsRow(
+                assertion,
+                rejected,
+                callEnv,
+                arms,
+                calleeMark,
+                landingPreconditions,
+                trackedLandingPreconditions,
+                regions);
         if (arms.Count > 0 && CompareCalleeRejections)
             throw new EncoderUnknownException(
                 "the function rejects through its body, which a comparison of two calls does not model");
@@ -1607,6 +1746,8 @@ internal sealed partial class SmtEncoder : IDisposable
         Environment callEnv,
         List<(BoolExpr When, string? Kind)> bodyArms,
         int calleeMark,
+        IReadOnlyList<BoolExpr> landingPreconditions,
+        IReadOnlyList<UnsatCoreAssumption> trackedLandingPreconditions,
         List<DefectRegion> regions)
     {
         if (CompareCalleeRejections)
@@ -1651,8 +1792,8 @@ internal sealed partial class SmtEncoder : IDisposable
         }
         var comparison = Disjoin(first);
 
-        var preconditions = new List<BoolExpr>();
-        var tracked = new List<UnsatCoreAssumption>();
+        var preconditions = new List<BoolExpr>(landingPreconditions);
+        var tracked = new List<UnsatCoreAssumption>(trackedLandingPreconditions);
         if (_calleeCheckAssumptions.Count > calleeMark)
         {
             preconditions.AddRange(
@@ -2470,19 +2611,6 @@ internal sealed partial class SmtEncoder : IDisposable
         return returned;
     }
 
-    // The PARAMETER owns the type, and a written binding type never overrides
-    // it. `EncodeAssertion` binds this constant into the enclosing function's
-    // parameter slot, so the parameter's declared type is the one the runtime
-    // computes with. Reading the binding's spelling instead retyped the input
-    // for the whole proof, and both directions were unsound. `forall (n:
-    // Instant)` over an `Integer` parameter assumed the `Instant` host range on
-    // a value that has none, so a false claim Verified. `forall (at: Integer)`
-    // over an `Instant` parameter widened the obligation back to `Integer`, so an
-    // unbounded shift Verified — the same defect this tier refuses when the
-    // binding is written without a type.
-    //
-    // A binding that names no parameter keeps its written type. That is the
-    // only case where the binding is the sole source.
     /// <summary>
     /// Tags an input with the name of its type's base, which every read off
     /// the input looks up in this module. A base of another module that this
@@ -2495,14 +2623,6 @@ internal sealed partial class SmtEncoder : IDisposable
         if (_analysis.BindType(type) is { } bound && _analysis.InputReadRefusal(bound) is { } reason)
             throw new EncoderUnknownException(reason);
         _exprEncoder.SeedBaseType(z3Const, _analysis.BaseTypeName(type));
-    }
-
-    private TypeRef? ResolveBindingType(ForallBinding binding)
-    {
-        var match = Function.Params.FirstOrDefault(p => p.Name == binding.Name);
-        if (match is not null) return match.Type;
-        // A binding its uses type (#1241, D12) reads the typing pass.
-        return binding.Type ?? _analysis.Typed.TypeOf(binding)?.Type;
     }
 
     private Sort SortForType(TypeRef typeRef)
