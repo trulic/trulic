@@ -1249,6 +1249,42 @@ public static class ParserEmitter
                 value = default; return false;
             }
 
+            internal static global::System.Text.Json.JsonSerializerOptions ExactOptions(global::System.Text.Json.JsonSerializerOptions options)
+            {
+                var exact = new global::System.Text.Json.JsonSerializerOptions(options);
+                exact.Converters.Insert(0, new __ExactDecimal());
+                exact.Converters.Insert(0, new __ExactRational());
+                exact.Converters.Insert(0, new __NoApproximation<double>());
+                exact.Converters.Insert(0, new __NoApproximation<float>());
+                return exact;
+            }
+
+            private sealed class __ExactDecimal : global::System.Text.Json.Serialization.JsonConverter<decimal>
+            {
+                public override decimal Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type type, global::System.Text.Json.JsonSerializerOptions options)
+                {
+                    using var document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+                    if (__TrulicParseSupport.TryDecimal(document.RootElement, out var value)) return value;
+                    throw new global::System.Text.Json.JsonException("not an exact Decimal");
+                }
+                public override void Write(global::System.Text.Json.Utf8JsonWriter writer, decimal value, global::System.Text.Json.JsonSerializerOptions options) => writer.WriteNumberValue(value);
+            }
+            private sealed class __ExactRational : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Runtime.Rational>
+            {
+                public override global::Trulic.Runtime.Rational Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type type, global::System.Text.Json.JsonSerializerOptions options)
+                {
+                    using var document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+                    if (__TrulicParseSupport.TryRational(document.RootElement, out var value)) return value;
+                    throw new global::System.Text.Json.JsonException("not an exact Rational");
+                }
+                public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Runtime.Rational value, global::System.Text.Json.JsonSerializerOptions options) => writer.WriteStringValue(value.ToString());
+            }
+            private sealed class __NoApproximation<T> : global::System.Text.Json.Serialization.JsonConverter<T>
+            {
+                public override T Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type type, global::System.Text.Json.JsonSerializerOptions options) => throw new global::System.Text.Json.JsonException("approximate numeric inputs are unsupported");
+                public override void Write(global::System.Text.Json.Utf8JsonWriter writer, T value, global::System.Text.Json.JsonSerializerOptions options) => throw new global::System.Text.Json.JsonException("approximate numeric inputs are unsupported");
+            }
+
             internal static bool TryBool(object? raw, out bool value)
             {
                 raw = Unwrap(raw);

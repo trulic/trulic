@@ -17,6 +17,35 @@ namespace Trulic.Compiler.Tests.E2E;
 public class EmittedCodeExecutionTests
 {
     [Fact]
+    public void RationalLiteral_ContextRetainsAllDigits()
+    {
+        var method = LoadFunction("""
+            module Test.Literal
+            pure Value(): Rational
+              verify "literal" { () == 10000000000000000000000000000000000000001 }
+            { return 10000000000000000000000000000000000000001; }
+            """, "Test.Literal.LiteralFunctions", "Value");
+        Assert.Equal(new Rational(System.Numerics.BigInteger.Pow(10, 40) + 1), method.Invoke(null, null));
+    }
+    [Fact]
+    public void RationalGenericWire_DoesNotBypassNumericBoundaries()
+    {
+        var assembly = LoadAssembly("module Test.GenericWire\nshape Box<T> { Values: Map<String, T> }");
+        var box = assembly.GetType("Test.GenericWire.Box`1")!;
+        var decimalBox = box.MakeGenericType(typeof(decimal));
+        Assert.Throws<System.Text.Json.JsonException>(() => System.Text.Json.JsonSerializer.Deserialize(
+            "{\"Values\":{\"amount\":0.1234567890123456789012345678901}}", decimalBox));
+        var nestedDecimalBox = box.MakeGenericType(typeof(List<decimal>));
+        Assert.Throws<System.Text.Json.JsonException>(() => System.Text.Json.JsonSerializer.Deserialize(
+            "{\"Values\":{\"amount\":[0.1234567890123456789012345678901]}}", nestedDecimalBox));
+        foreach (var approximate in new[] { typeof(double), typeof(float) })
+            Assert.Throws<System.Text.Json.JsonException>(() => System.Text.Json.JsonSerializer.Deserialize(
+                "{\"Values\":{\"amount\":0.1}}", box.MakeGenericType(approximate)));
+        var rationalBox = box.MakeGenericType(typeof(Rational));
+        var value = System.Text.Json.JsonSerializer.Deserialize("{\"Values\":{\"amount\":\"1/3\"}}", rationalBox)!;
+        Assert.Equal("{\"Values\":{\"amount\":\"1/3\"}}", System.Text.Json.JsonSerializer.Serialize(value, rationalBox));
+    }
+    [Fact]
     public void RationalJsonIngress_DoesNotTurnNumbersIntoStrings()
     {
         var assembly = LoadAssembly("module Test.JsonKind\nshape Label { Text: String }");
@@ -100,6 +129,9 @@ public class EmittedCodeExecutionTests
             pure Whole(): Integer
               verify "whole" { () == 1 }
             { return (1 / 3 rounded Ceiling to 0).toIntegerExact(); }
+            pure Fold(xs: List<Integer>): Rational
+              verify "sum" { ([1, 2]) == 3 }
+            { return xs.fold(0, acc => x => acc + x); }
             pure Overflow(a: Integer): Rational
               verify "one" { (1) == 2 }
             { return a + 1; }
@@ -119,6 +151,8 @@ public class EmittedCodeExecutionTests
             type.GetMethod("Product")!.Invoke(null, [0.00000000000000000001m, 0.00000000000000000001m]));
         Assert.Equal(0.33m, type.GetMethod("Settle")!.Invoke(null, null));
         Assert.Equal(1L, type.GetMethod("Whole")!.Invoke(null, null));
+        Assert.IsType<OverflowException>(Assert.Throws<TargetInvocationException>(() =>
+            type.GetMethod("Fold")!.Invoke(null, [TrulicList.Of(long.MaxValue, 1L)])).InnerException);
         Assert.IsType<OverflowException>(Assert.Throws<TargetInvocationException>(() =>
             type.GetMethod("Overflow")!.Invoke(null, [long.MaxValue])).InnerException);
         Assert.IsType<InvalidOperationException>(Assert.Throws<TargetInvocationException>(() =>
@@ -1495,4 +1529,8 @@ public class EmittedCodeExecutionTests
         return Assembly.Load(peStream.ToArray());
     }
 }
+
+
+
+
 

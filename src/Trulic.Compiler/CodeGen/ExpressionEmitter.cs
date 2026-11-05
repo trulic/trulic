@@ -2081,6 +2081,13 @@ public static partial class ExpressionEmitter
         // resolution this method does not have.
         if (typeUntypedNone && targetType is not null && IsUntypedNone(value))
             return TypedNone(value, CommonEmitter.ResolveType(targetType));
+        if (targetType?.Name == "Rational")
+        {
+            if (value is LiteralExpr { Kind: LiteralKind.Integer or LiteralKind.Decimal } rationalLiteral)
+                return $"global::Trulic.Runtime.Rational.ParseExact(\"{rationalLiteral.RawValue}\")";
+            if (value is UnaryExpr { Operator: "-", Operand: LiteralExpr { Kind: LiteralKind.Integer or LiteralKind.Decimal } negativeLiteral })
+                return $"global::Trulic.Runtime.Rational.ParseExact(\"-{negativeLiteral.RawValue}\")";
+        }
         if (value is LiteralExpr { Kind: LiteralKind.Decimal } exactLiteral && targetType?.Name == "Decimal")
            return $"global::Trulic.Runtime.Rational.ParseExact(\"{exactLiteral.RawValue}\").ToDecimalExact()";
         if (WideDecimalConstant(value, targetType?.Name) is { } wideDecimal)
@@ -3973,7 +3980,9 @@ public static partial class ExpressionEmitter
     /// reuse the ordinary integer emit (bare when it fits <c>int</c>).
     /// </summary>
     private static string EmitNumericLiteralForTarget(string trulicType, LiteralExpr lit) =>
-        string.Equals(trulicType, "Decimal", System.StringComparison.Ordinal)
+        trulicType == "Rational"
+            ? $"global::Trulic.Runtime.Rational.ParseExact(\"{lit.RawValue}\")"
+            : string.Equals(trulicType, "Decimal", System.StringComparison.Ordinal)
             ? $"global::Trulic.Runtime.Rational.ParseExact(\"{lit.RawValue}\").ToDecimalExact()"
             : EmitLiteral(lit);
 

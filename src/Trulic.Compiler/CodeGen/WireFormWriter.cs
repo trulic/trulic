@@ -132,10 +132,11 @@ internal static class WireFormWriter
         sb.AppendLine("    {");
         sb.AppendLine("        try");
         sb.AppendLine("        {");
+        sb.AppendLine($"            {EmittedFrameworkTypeNames.JsonSerializerOptions} exact = {EmittedTypeNames.ParseSupportClass}.ExactOptions(options);");
         sb.AppendLine($"            byte[] json = raw is {EmittedFrameworkTypeNames.JsonElement} element");
         sb.AppendLine($"                ? {EmittedFrameworkTypeNames.Encoding}.UTF8.GetBytes(element.GetRawText())");
-        sb.AppendLine($"                : {EmittedFrameworkTypeNames.JsonSerializer}.SerializeToUtf8Bytes(raw, options);");
-        sb.AppendLine($"            __TArgument? value = {EmittedFrameworkTypeNames.JsonSerializer}.Deserialize<__TArgument>(json, options);");
+        sb.AppendLine($"                : {EmittedFrameworkTypeNames.JsonSerializer}.SerializeToUtf8Bytes(raw, exact);");
+        sb.AppendLine($"            __TArgument? value = {EmittedFrameworkTypeNames.JsonSerializer}.Deserialize<__TArgument>(json, exact);");
         sb.AppendLine($"            if (value is not null) return {EmittedTypeNames.ParseResult}.Success<__TArgument>(value);");
         sb.AppendLine("        }");
         sb.AppendLine($"        catch ({EmittedFrameworkTypeNames.JsonException})");
@@ -146,6 +147,7 @@ internal static class WireFormWriter
         sb.AppendLine("        }");
         sb.AppendLine($"        return {EmittedTypeNames.ParseResult}.Failure<__TArgument>(new {EmittedTypeNames.ParseError}(path, \"InvalidFormat\"));");
         sb.AppendLine("    }");
+
     }
 
     /// <summary>
@@ -386,7 +388,7 @@ internal static class WireFormWriter
                 }
                 else
                 {
-                    sb.AppendLine($"{ind}        {EmittedFrameworkTypeNames.JsonSerializer}.Serialize(writer, value.Value, options);");
+                    sb.AppendLine($"{ind}        {EmittedFrameworkTypeNames.JsonSerializer}.Serialize(writer, value.Value, {EmittedTypeNames.ParseSupportClass}.ExactOptions(options));");
                 }
                 sb.AppendLine($"{ind}        break;");
             }
@@ -434,7 +436,7 @@ internal static class WireFormWriter
                 sb.AppendLine($"{ind}writer.WritePropertyName({Quote(field.Name)});");
                 sb.AppendLine(_analysis.BindTypeIn(field.Type, module) is { } bound
                     ? $"{ind}{Write(_analysis.Instantiated(bound, union), $"{held}.{CommonEmitter.EscapeCSharpIdentifier(field.Name)}")}"
-                    : $"{ind}{EmittedFrameworkTypeNames.JsonSerializer}.Serialize(writer, {held}.{CommonEmitter.EscapeCSharpIdentifier(field.Name)}, options);");
+                    : $"{ind}{EmittedFrameworkTypeNames.JsonSerializer}.Serialize(writer, {held}.{CommonEmitter.EscapeCSharpIdentifier(field.Name)}, {EmittedTypeNames.ParseSupportClass}.ExactOptions(options));");
             }
         }
 
@@ -447,7 +449,7 @@ internal static class WireFormWriter
                 sb.AppendLine($"{ind}writer.WritePropertyName({Quote(field.Name)});");
                 sb.AppendLine(_analysis.MemberTypeOf(type, field.Name) is { } fieldType
                     ? $"{ind}{Write(fieldType, member)}"
-                    : $"{ind}{EmittedFrameworkTypeNames.JsonSerializer}.Serialize(writer, {member}, options);");
+                    : $"{ind}{EmittedFrameworkTypeNames.JsonSerializer}.Serialize(writer, {member}, {EmittedTypeNames.ParseSupportClass}.ExactOptions(options));");
             }
             sb.AppendLine($"{ind}writer.WriteEndObject();");
         }
@@ -503,7 +505,7 @@ internal static class WireFormWriter
         };
 
         private static void HostForm(StringBuilder sb, string ind) =>
-            sb.AppendLine($"{ind}{EmittedFrameworkTypeNames.JsonSerializer}.Serialize(writer, value, options);");
+            sb.AppendLine($"{ind}{EmittedFrameworkTypeNames.JsonSerializer}.Serialize(writer, value, {EmittedTypeNames.ParseSupportClass}.ExactOptions(options));");
 
         private string Local() => "__w" + (_locals++).ToString(System.Globalization.CultureInfo.InvariantCulture);
 
