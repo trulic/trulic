@@ -667,7 +667,7 @@ public class NumericNarrowingAnalyzerTests
     /// <c>SmtEncoder.DischargeInternal</c> binds the quantifier first and then
     /// introduces every parameter the bindings did not claim, and an untyped
     /// binding takes its same-named parameter's type
-    /// (<c>SmtEncoder.ResolveBindingType</c>). The sampler draws the same
+    /// (<c>ForallBindingTypes</c>). The sampler draws the same
     /// names (<c>ConjectureSampler.DrawnBindings</c>, #922). So a cell that
     /// behaves differently across this axis makes analysis depend on
     /// how the author wrote the quantifier rather than on what is claimed.

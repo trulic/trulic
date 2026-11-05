@@ -1,0 +1,26 @@
+{
+  "OwnParent": "f612ea68829be5f0fd5722fb2ddf6796176e5856",
+  "Incoming": "2f30684a103ed812045c95bc9244ac9f43f79f6f",
+  "LogicDeltas": 0,
+  "RowsDeltas": 0,
+  "CountDeltas": 0,
+  "EveryDeclarationEvidenceEqual": true,
+  "WholeDocsModelEqual": true,
+  "Declarations": 294,
+  "Variants": 609,
+  "Verdicts": {
+    "DistinguishedByAnalysis": 28,
+    "DistinguishedByRowFailure": 557,
+    "DistinguishedByDefect": 5,
+    "EquivalentProved": 9,
+    "EquivalentBySampling": 10
+  },
+  "Migration": 12,
+  "Proved": 2,
+  "Sampled": 10,
+  "RetiredRow": 6,
+  "NoRetiredAcceptanceKeys": true,
+  "SourceAttribution": "No root Trulic module source change; full baseline model, Logic/Rows and docs model comparisons show no root measurement delta. All measurements remain retained evidence, not a new 609-variant mutation run.",
+  "AuditEncoding": "Explicit UTF-8. Initial locale-default Python read incorrectly compared Unicode spellings; archived/disk binary hashes proved equality, no product defect or data edit.",
+  "RootBaselineSHA256": "ad9fa3626de8fb1534b2e6ee8a427df8507efb8ea8e3f75268406813902ce021"
+}

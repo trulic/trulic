@@ -770,7 +770,7 @@
         "bindings": {
           "type": "array",
           "items": { "$ref": "#/$defs/forallBinding" },
-          "description": "Quantified bindings declared in the `forall (...)` list. A binding that matches an enclosing parameter name inherits that parameter's type and omits the `type` field; a fresh binding carries an explicit `type`."
+          "description": "Quantified bindings declared in the `forall (...)` list. A written type wins even when the binding matches an enclosing parameter. An untyped match inherits the parameter's type and omits the `type` field; another binding can take its type from its uses."
         },
         "where": {
           "type": "string",
@@ -790,7 +790,7 @@
       "additionalProperties": false,
       "properties": {
         "name": { "type": "string", "description": "Binding name introduced by `forall (...)`." },
-        "type": { "type": "string", "description": "Rendered type annotation when the binding declared one explicitly (e.g. `x: Bytes`). Omitted when the binding inherits the type of an enclosing parameter with the same name." }
+        "type": { "type": "string", "description": "Rendered type annotation when the binding writes one explicitly (e.g. `x: Bytes`), including when its name matches an enclosing parameter. Omitted for an untyped binding, whether it inherits a parameter's type or takes its type from its uses." }
       }
     },
     "verifyAssertion": {

@@ -17,6 +17,85 @@ namespace Trulic.Verification.Tests.Smt;
 /// </summary>
 public class OutcomeReachabilityTests
 {
+    [Fact]
+    public void NamedReorderedRetypedRow_CreditsOutcomesFromTheMappedParameterInputs()
+    {
+        var (module, fn, analysis) = Parse("""
+            module Test.NamedRetypedOutcome
+
+            error E { NotPositive }
+
+            type Positive: Integer
+              check value > 0 rejects E.NotPositive
+
+            pure Pick(q: Positive, x: Integer): Integer
+              verify "concrete" { (q: 1, x: 1) == 1 }
+              verify "named reordered" forall (q: Integer) {
+                (x: q, q: 1) >= 0
+              }
+            {
+              if (x > 0) { return 1; }
+              return 0;
+            }
+            """);
+
+        Assert.Equal(
+            [new OutcomeKey(14, 3, BranchSiteKind.If, 0),
+             new OutcomeKey(14, 3, BranchSiteKind.If, 1)],
+            OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis));
+    }
+
+    [Fact]
+    public void LandingFacts_DoNotShiftFunctionCheckGuards()
+    {
+        var (module, fn, analysis) = Parse("""
+            module Test.LandingCheckIndexes
+            error E { Bad }
+            type Positive: Integer check value > 0 rejects E.Bad
+            type SmallPositive: Positive check value < 100 rejects E.Bad
+            pure Pick(q: SmallPositive): Integer
+              rejects E
+              check q < Positive(100) rejects E.Bad
+              check q != Positive(50) rejects E.Bad
+              verify "concrete" {
+                (SmallPositive(1)) == 1
+                (SmallPositive(100)) rejects E.Bad
+                (SmallPositive(50)) rejects E.Bad
+              }
+              verify "claim" forall (q: Integer) { (q) == 1 }
+            { return 1; }
+            """);
+
+        Assert.Equal(
+            [new OutcomeKey(7, 9, BranchSiteKind.Check, 1),
+             new OutcomeKey(8, 9, BranchSiteKind.Check, 1)],
+            OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis));
+    }
+
+    [Fact]
+    public void ConstructedNestedRecordLanding_CreditsNoRejectedBranch()
+    {
+        var (module, fn, analysis) = Parse("""
+            module Test.NestedLanding
+            error E { Bad }
+            shape Bag {
+              Count: Integer
+              check Count >= 0 rejects E.Bad
+            }
+            shape Box { Inner: Bag }
+            pure Size(q: Box): Integer
+              verify "claim" forall (n: Integer) { (Box { Inner: Bag { Count: n } }) == 1 }
+            {
+              if (q.Inner.Count < 0) { return 0; }
+              return 1;
+            }
+            """);
+
+        Assert.Equal(
+            [new OutcomeKey(11, 3, BranchSiteKind.If, 0)],
+            OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis));
+    }
+
     private static (ModuleDecl Module, FunctionDecl Fn, ModuleAnalysis Analysis) Parse(string source)
     {
         var module = TrulicParser.Parse(source);
@@ -61,6 +140,102 @@ public class OutcomeReachabilityTests
         var reached = OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis);
 
         Assert.Equal([new OutcomeKey(8, 3, BranchSiteKind.If, 0)], reached);
+    }
+
+    [Fact]
+    public void RetypedClaim_CreditsOnlyOutcomesItsParameterSlotAdmits()
+    {
+        var (module, fn, analysis) = Parse("""
+            module Test.RetypedLandingCredit
+
+            error E { NotPositive }
+
+            type Positive: Integer
+              check value > 0 rejects E.NotPositive
+              verify "boundary" {
+                (0) rejects E.NotPositive
+                (1) == 1
+              }
+
+            pure Inv(q: Positive): Integer
+              verify "concrete" {
+                (1) == 1
+              }
+              verify "positive branch" forall (q: Integer) {
+                (q) == 1
+              }
+            {
+              if (q > 0) {
+                return 1;
+              }
+              return 0;
+            }
+            """);
+
+        Assert.Equal(
+            [new OutcomeKey(20, 3, BranchSiteKind.If, 1)],
+            OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis));
+    }
+
+    [Fact]
+    public void RecordCheckTheWitnessEncoderCannotRead_CreditsNoOutcome()
+    {
+        var (module, fn, analysis) = Parse("""
+            module Test.UnreadRecordCheck
+
+            error E { Negative }
+
+            shape Bag {
+              Count: Integer
+
+              check [Count, 0][0] >= 0 rejects E.Negative
+            }
+
+            pure Size(q: Bag): Integer
+              verify "non-negative" forall (q: Bag) {
+                (q) >= 0
+              }
+            {
+              if (q.Count < 0) {
+                return 0;
+              }
+              return 1;
+            }
+            """);
+
+        Assert.Null(OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis));
+    }
+
+    [Fact]
+    public void RetypedRecordRowWhoseSlotCheckCannotEncode_CreditsNoOutcome()
+    {
+        var (module, fn, analysis) = Parse("""
+            module Test.UnreadRetypedRecordCheck
+
+            error E { Negative }
+
+            shape Bag {
+              Count: Integer
+
+              check [Count, 0][0] >= 0 rejects E.Negative
+            }
+
+            pure Size(q: Bag): Integer
+              verify "concrete" {
+                (Bag { Count: 1 }) == 1
+              }
+              verify "non-negative" forall (q: Integer) {
+                (Bag { Count: q }) >= 0
+              }
+            {
+              if (q.Count < 0) {
+                return 0;
+              }
+              return 1;
+            }
+            """);
+
+        Assert.Null(OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis));
     }
 
     [Fact]
