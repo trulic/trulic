@@ -1,0 +1,12 @@
+{
+  "ebaCatalogRows": 48189,
+  "combinedCatalogRows": 48193,
+  "removed": {},
+  "added": {
+    "Trulic.Compiler.Tests.E2E.CompilationTelemetryTests.Disabled_DoesNotCreateAScope": 1,
+    "Trulic.Compiler.Tests.E2E.CompilationTelemetryTests.UnwritableRoot_DoesNotChangeTheWorkload": 1,
+    "Trulic.Compiler.Tests.E2E.CompilationTelemetryTests.Enabled_RecordsOneAttributedInclusiveOperation": 1,
+    "Trulic.Compiler.Tests.E2E.CompilationTelemetryTests.ExhaustedRecorder_FailsOpen": 1
+  },
+  "comparison": "Complete multiset; preserves duplicate/truncated display-name populations instead of dropping collisions. Full TRX separately reconciles executed rows/outcomes."
+}

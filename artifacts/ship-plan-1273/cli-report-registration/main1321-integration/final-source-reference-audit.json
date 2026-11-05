@@ -1,0 +1,247 @@
+{
+  "implementationEba": "eba8284a2ccd9cf9db5571c9c837deca386e4b53",
+  "officialMain": "18e0b0bd0d2711804c978a9eb7967f1c0ebf4bb7",
+  "sourceExecutionHead": "d5d1fa9253fba7aca5b5fe0ef66f7bfce6e63308",
+  "mergeCommit": "57d9c82696bfcd8354d393d635a07996459f07c0",
+  "mergedMainPendingParent": "ec102008948d939ad2716d10542ed599710bd706",
+  "completeEbaPaths": 3698,
+  "completeCodeCheckpointPaths": 3732,
+  "completeChanged": {
+    ".github/ci/coverage-pair.sh": {
+      "eba": null,
+      "checkpoint": "a0f87b4a4c835f24afc05b8c8c1abd42e679c16f"
+    },
+    ".github/ci/deep-active.sh": {
+      "eba": null,
+      "checkpoint": "0c94139e186142a9ac0e2db63eb55b26992e1165"
+    },
+    ".github/ci/fixtures/diagnostic-failed-pair.xml": {
+      "eba": null,
+      "checkpoint": "90351a67ab787d5d4ba8083738eee29b41480400"
+    },
+    ".github/ci/fixtures/diagnostic-pair.xml": {
+      "eba": null,
+      "checkpoint": "ab9f701bac9999ae02e5ef675f1029eb04883ac9"
+    },
+    ".github/ci/fixtures/diagnostic-wrong-pair.xml": {
+      "eba": null,
+      "checkpoint": "6727109d97402a287220624a2378eebc422eabf7"
+    },
+    ".github/ci/fixtures/telemetry-summary.resources": {
+      "eba": null,
+      "checkpoint": "fc5df9a355d381b0a24eec2f4fcdd7e3d1468717"
+    },
+    ".github/ci/fixtures/telemetry.resources": {
+      "eba": null,
+      "checkpoint": "02f3eb44eb8cbabdb867f3058a82c6c255357126"
+    },
+    ".github/ci/measure.sh": {
+      "eba": "959cfe17b3321db1a1eef5412de61fdb4ce90007",
+      "checkpoint": "14de5b7291aaf4e8a744c424ffc396d6b3289330"
+    },
+    ".github/ci/sample-resources.sh": {
+      "eba": null,
+      "checkpoint": "97086ced014e37f0083e400c752ed02932bf8d13"
+    },
+    ".github/ci/summarize.sh": {
+      "eba": null,
+      "checkpoint": "5d28e23f00a603870abfbc29a8a8737d52f48c21"
+    },
+    ".github/ci/test-coverage-pair.sh": {
+      "eba": null,
+      "checkpoint": "cdffde7736dcc25ac49856858e836c084051f041"
+    },
+    ".github/ci/test-deep-active.sh": {
+      "eba": null,
+      "checkpoint": "9044ff35395aa8dcfb665e371159c0b826b606b5"
+    },
+    ".github/ci/test-measure.sh": {
+      "eba": "20901987bf83d8e960683be04140a26972e0ce7f",
+      "checkpoint": "78e4cc410fc045bc54cae36534b41bdd068019f4"
+    },
+    ".github/ci/test-recorder-budget.ps1": {
+      "eba": null,
+      "checkpoint": "b84736d1f11c0a70b496f113d0b41627b60f766a"
+    },
+    ".github/ci/test-resource-summary.ps1": {
+      "eba": null,
+      "checkpoint": "c604b4c63081872d7dc32e8e8f3846f7151bb07f"
+    },
+    ".github/ci/test-sample-resources.sh": {
+      "eba": null,
+      "checkpoint": "420d074a7930381278678c27b6f0e9c471f8289b"
+    },
+    ".github/ci/test-summary-cap.sh": {
+      "eba": null,
+      "checkpoint": "02afd678f12447f31317810026559b6fbbae7a24"
+    },
+    ".github/ci/test-summary.ps1": {
+      "eba": null,
+      "checkpoint": "2b4d035111ac61ec09eda09d02ecd2fe66d022c0"
+    },
+    ".github/ci/test-trace-host.sh": {
+      "eba": null,
+      "checkpoint": "faf0f5240209204d8b8708a9d9fdd0ff27d1b07d"
+    },
+    ".github/ci/test-workflow-telemetry.ps1": {
+      "eba": null,
+      "checkpoint": "8ec1016eb918efdea65867d246104b408b9ab422"
+    },
+    ".github/ci/trace-host.sh": {
+      "eba": null,
+      "checkpoint": "382ef3d8e7a4f3397142b2954918cc23fff54eba"
+    },
+    ".github/workflows/dotnet-tests.yml": {
+      "eba": "c542211ee63db9b34906b96eab1f9af6e78ec221",
+      "checkpoint": "3af6240ae26c4a7b84d55a9e12a2937219a6467b"
+    },
+    "artifacts/ship-plan-1273/cli-report-registration/build-report.md": {
+      "eba": "3ce5491215f384570c0026abd42cfcd48e51d88f",
+      "checkpoint": "44f55bb2a87e8b48f37a4e00c10f853b44b57297"
+    },
+    "artifacts/ship-plan-1273/cli-report-registration/main1321-integration/historical-live-fixtures.zip": {
+      "eba": null,
+      "checkpoint": "6d28752f93414b4817298b82efb26a38a389c39d"
+    },
+    "artifacts/ship-plan-1273/cli-report-registration/main1321-integration/impact-matrix.md": {
+      "eba": null,
+      "checkpoint": "fbbdb7aa8e5e47ca7f732d4604cddd336ff0b801"
+    },
+    "artifacts/ship-plan-1273/cli-report-registration/main1321-integration/incoming.patch": {
+      "eba": null,
+      "checkpoint": "0920f71cf3c95247a3188532009432ba85453099"
+    },
+    "artifacts/ship-plan-1273/cli-report-registration/main1321-integration/live-fixture-archive.json": {
+      "eba": null,
+      "checkpoint": "36518774a86933d4c5e1f523171dcf03113d6b4f"
+    },
+    "artifacts/ship-plan-1273/cli-report-registration/main1321-integration/live-fixture-inventory.json": {
+      "eba": null,
+      "checkpoint": "2440bf95a5cd31c15b21a94dc9bc77837110a838"
+    },
+    "artifacts/ship-plan-1273/cli-report-registration/main1321-integration/project-reference-consumption.json": {
+      "eba": null,
+      "checkpoint": "abdd775d1cd697b444344ca68e63ed256cdcddee"
+    },
+    "artifacts/ship-plan-1273/cli-report-registration/main1321-integration/reference-audit.json": {
+      "eba": null,
+      "checkpoint": "c2bb8dce3358eb1cb4689ebddfd2c146bd73a53e"
+    },
+    "artifacts/ship-plan-1273/cli-report-registration/main1321-integration/routing-correction.md": {
+      "eba": null,
+      "checkpoint": "04560188351d42f579c1511bf4ed0b4f47ee6eba"
+    },
+    "artifacts/ship-plan-1273/cli-report-registration/main1321-integration/validation.md": {
+      "eba": null,
+      "checkpoint": "b3d271fc617a546bde19a5543e8b4bdd8220c40f"
+    },
+    "artifacts/ship-plan-1273/cli-report-registration/native-happy/Module.trulic": {
+      "eba": "64990c3f0083c39d43e25fa12b37182f50ffb96b",
+      "checkpoint": null
+    },
+    "artifacts/ship-plan-1273/cli-report-registration/native-happy/README.md": {
+      "eba": null,
+      "checkpoint": "2ed62be42dc7d4397ceab35956c46baadc7b7cb8"
+    },
+    "artifacts/ship-plan-1273/cli-report-registration/native-happy/trulic.json": {
+      "eba": "0967ef424bce6791893e9a57bb952f80fd536e93",
+      "checkpoint": null
+    },
+    "artifacts/ship-plan-1273/cli-report-registration/pr-draft.md": {
+      "eba": "d722e910653dc79c99b9d51186338516baf43f7d",
+      "checkpoint": "c02d7ec714478d6465e88ecf79bb3b40e64232bb"
+    },
+    "artifacts/ship-plan-1273/cli-report-registration/state.md": {
+      "eba": "5a9f2d81630534858d853294c50f17971500fc9d",
+      "checkpoint": "da1ddeee2b98db951c2937adcfdd9df6d6ac5408"
+    },
+    "artifacts/ship-plan-1273/cli-report-registration/validation.md": {
+      "eba": "451600b8488cfd21e7f1af019c637b9413de7cb8",
+      "checkpoint": "2cf2aa2cda8bb95ebe22fd728b5f4d9536119e6c"
+    },
+    "docs/research/ci-performance-telemetry-round2.md": {
+      "eba": null,
+      "checkpoint": "99c1136eeacf1ed4399bd350f7cfe2cd382c11c2"
+    },
+    "docs/testing/output-validation-inventory.md": {
+      "eba": "b50d571200287ed01b1079f8d3270703c2f9c652",
+      "checkpoint": "9273480b996301cd7b491695aa65dc1e2c90dbc6"
+    },
+    "docs/testing/unfalsifiable-surface-taxonomy.md": {
+      "eba": "f94dfd5c72350011b688817c9d19248c405abe26",
+      "checkpoint": "aa22ab6784ded4ebc28f943a426f3deaf919a6be"
+    },
+    "eng/ci-telemetry/Program.cs": {
+      "eba": null,
+      "checkpoint": "f6c2547b183077aebaece04f8ba7b227a77a6f5a"
+    },
+    "eng/ci-telemetry/Resources.cs": {
+      "eba": null,
+      "checkpoint": "2a7a22c14ae60b2b68f6eac00b0d047f25f1f7b9"
+    },
+    "eng/ci-telemetry/Retention.cs": {
+      "eba": null,
+      "checkpoint": "18613771e425bcd73897961662213fea21434f47"
+    },
+    "eng/ci-telemetry/Summary.csproj": {
+      "eba": null,
+      "checkpoint": "f0d0f520f32851dbc668bed908ed7356a521769a"
+    },
+    "src/Trulic.Cli.Tests/RegistrationReportTests.cs": {
+      "eba": "ce3b9207d11765c752c753e57379d29a7f915e47",
+      "checkpoint": "de2cde7feb1a0a47e51b75bcbfb30969de3613ca"
+    },
+    "src/Trulic.Compiler.Tests.E2E/CompilationTelemetry.cs": {
+      "eba": null,
+      "checkpoint": "f59612eceb2538525d4f495b3c0f6e20af8a318a"
+    },
+    "src/Trulic.Compiler.Tests.E2E/CompilationTelemetryTests.cs": {
+      "eba": null,
+      "checkpoint": "9873a5748a8fb72bd9ba31692947511a57a1b26b"
+    },
+    "src/Trulic.Compiler.Tests.E2E/GateProvenanceAudit.cs": {
+      "eba": "306614b081d78b0b03c22bfe5f1e31c5881a406c",
+      "checkpoint": "688563f922886df63242187f482b5a610833100c"
+    },
+    "src/Trulic.Compiler.Tests.E2E/GateProvenanceAuditTests.cs": {
+      "eba": "0a1104b340fd6b9c8e1d14f82a90e51abad0d772",
+      "checkpoint": "c6cf5eb0252bff351a3c49cfb5b8ff0513997a12"
+    },
+    "src/Trulic.Compiler.Tests.E2E/IntrinsicReceiverGridTests.cs": {
+      "eba": "d2956fd4039007fa747ee3f997199d94ddfdfd18",
+      "checkpoint": "bffcbcdf341d228ab7379ba46f24bf1de6ea6565"
+    },
+    "src/Trulic.Compiler.Tests.E2E/PatternPositionGridTests.cs": {
+      "eba": "a01039ef647b3f5082cb3867de7b03a2e062b238",
+      "checkpoint": "50facec3575889bb1924615ee07c02d70fc7649f"
+    },
+    "src/Trulic.Compiler.Tests.E2E/RoslynCompilationAssert.cs": {
+      "eba": "4cba242a3c087c8bb16cafa1883b5b7877771e19",
+      "checkpoint": "0471f6ab0d7eabb95042be3b83f977e5523a377c"
+    },
+    "src/Trulic.Compiler.Tests.E2E/WorkflowCoverageMergeTests.cs": {
+      "eba": "edb5cd18b3f2495e43b62fc5169ed4051fbdc4a5",
+      "checkpoint": "1b37ad57c9a14c47fadadcd465a9138a1daeef1a"
+    }
+  },
+  "official37AuthoritiesRetained": true,
+  "vendorUnchanged": 156,
+  "cliAndTestsPopulation": 80,
+  "onlyCliTestSourceCorrection": [
+    "src/Trulic.Cli.Tests/RegistrationReportTests.cs"
+  ],
+  "qualificationOnly": true,
+  "taxonomyInstanceAfterExecution": {
+    "path": "docs\\testing\\unfalsifiable-surface-taxonomy.md",
+    "sha256": "4f42291ba7e693d1ca259ac22741c0875519cef2ce7a5d61c778d5ed4c60c116",
+    "authority": "bounded record of the root-discovery retention blind spot; existing gates remain unchanged"
+  },
+  "frozenPaths": [
+    "global.json",
+    "trulic.json",
+    "mutation-baseline.json",
+    "docs/generated",
+    "src/Trulic.Cli/Program.cs"
+  ],
+  "scope": "No official main beyond18e0 and no runtime/parser/package/SDK/analyzer/exclusion change. Final record/taxonomy commit retains source/build execution attribution rather than renaming d5d passes."
+}

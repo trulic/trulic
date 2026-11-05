@@ -1,0 +1,270 @@
+{
+  "sourceExecutionHead": "d5d1fa9253fba7aca5b5fe0ef66f7bfce6e63308",
+  "officialMainIntegrated": "18e0b0bd0d2711804c978a9eb7967f1c0ebf4bb7",
+  "ebaImplementationPreserved": "eba8284a2ccd9cf9db5571c9c837deca386e4b53",
+  "pendingParentMain": "ec102008948d939ad2716d10542ed599710bd706",
+  "builds": "57d solution Release and d5d affected CLI/E2E Release builds:0 warnings/errors",
+  "freshFocused": {
+    "e2e": 3610,
+    "cliFullRegistrationHelpVendor": 840,
+    "helperCommands": 14,
+    "fallbackGrid": 16,
+    "nativeCliControls": 14,
+    "closureFiles": 48
+  },
+  "fullE2EHistorical": {
+    "head": "57d9c82696bfcd8354d393d635a07996459f07c0",
+    "executed": 48199,
+    "passed": 48196,
+    "failed": 3,
+    "skip": 0,
+    "abort": 0,
+    "correction": "All three cases pass in the3610-case focused d5d run; full failures remain failures. Root-fixture routing and host-name qualification are the only corrections."
+  },
+  "retainedEba": {
+    "cli": 1133,
+    "upstream": 474,
+    "bootstrap": 1,
+    "attribution": "Actual eba executions only. Same project/reference inputs, source and emitted equivalence bound retention. Current native/closure checks rerun at d5d. CLI test source differs only by two fully qualified host calls; all emitted methods/resources/references match."
+  },
+  "managedEquivalence": {
+    "images": 39,
+    "methods": 150175,
+    "bodyResourcesReferencesEqual": true,
+    "wholeFileEqualityClaim": false
+  },
+  "native": {
+    "head": "d5d1fa9253fba7aca5b5fe0ef66f7bfce6e63308",
+    "cliSha256": "b1a03162e0bee233ec36464a4d831d84c4b91df037cd9ff0a0f035765cf5dc8a",
+    "rows": [
+      {
+        "id": "compile-help",
+        "cwd": "C:\\Users\\ander\\AppData\\Local\\Temp\\trulic-cli-main1321-wt9b7yd2\\refusal",
+        "args": [
+          "compile",
+          "--help"
+        ],
+        "expectedExit": 0,
+        "nativeExit": 0,
+        "status": "completed",
+        "stdoutSha256": "fe185e7144ecc991c55ae2bed5f6abb2805f91496a35073ac0bae9d9fc9f4cc7"
+      },
+      {
+        "id": "help-before",
+        "cwd": "C:\\Users\\ander\\AppData\\Local\\Temp\\trulic-cli-main1321-wt9b7yd2\\refusal",
+        "args": [
+          "compile",
+          "--help",
+          "--verbose",
+          "--update-baseline"
+        ],
+        "expectedExit": 0,
+        "nativeExit": 0,
+        "status": "completed",
+        "stdoutSha256": "fe185e7144ecc991c55ae2bed5f6abb2805f91496a35073ac0bae9d9fc9f4cc7"
+      },
+      {
+        "id": "help-between",
+        "cwd": "C:\\Users\\ander\\AppData\\Local\\Temp\\trulic-cli-main1321-wt9b7yd2\\refusal",
+        "args": [
+          "compile",
+          "--report",
+          "junit=unused",
+          "--help",
+          "--report",
+          "trx=unused2"
+        ],
+        "expectedExit": 0,
+        "nativeExit": 0,
+        "status": "completed",
+        "stdoutSha256": "fe185e7144ecc991c55ae2bed5f6abb2805f91496a35073ac0bae9d9fc9f4cc7"
+      },
+      {
+        "id": "help-after",
+        "cwd": "C:\\Users\\ander\\AppData\\Local\\Temp\\trulic-cli-main1321-wt9b7yd2\\refusal",
+        "args": [
+          "compile",
+          "--report=badkind=unused",
+          "--report=badkind2=unused2",
+          "--help"
+        ],
+        "expectedExit": 0,
+        "nativeExit": 0,
+        "status": "completed",
+        "stdoutSha256": "fe185e7144ecc991c55ae2bed5f6abb2805f91496a35073ac0bae9d9fc9f4cc7"
+      },
+      {
+        "id": "badkind-first",
+        "cwd": "C:\\Users\\ander\\AppData\\Local\\Temp\\trulic-cli-main1321-wt9b7yd2\\refusal",
+        "args": [
+          "compile",
+          "--report",
+          "badkind=unused",
+          "--report",
+          "badkind2=unused2"
+        ],
+        "expectedExit": 1,
+        "nativeExit": 1,
+        "status": "completed",
+        "stdoutSha256": "82c41f76cd3f181c9f2b8458c30890199f8372baf1e588a5760a95771dbac789"
+      },
+      {
+        "id": "badkind-equals",
+        "cwd": "C:\\Users\\ander\\AppData\\Local\\Temp\\trulic-cli-main1321-wt9b7yd2\\refusal",
+        "args": [
+          "compile",
+          "--report=badkind=unused",
+          "--report=badkind2=unused2"
+        ],
+        "expectedExit": 1,
+        "nativeExit": 1,
+        "status": "completed",
+        "stdoutSha256": "82c41f76cd3f181c9f2b8458c30890199f8372baf1e588a5760a95771dbac789"
+      },
+      {
+        "id": "missing-report",
+        "cwd": "C:\\Users\\ander\\AppData\\Local\\Temp\\trulic-cli-main1321-wt9b7yd2\\refusal",
+        "args": [
+          "compile",
+          "--report"
+        ],
+        "expectedExit": -1,
+        "nativeExit": -1,
+        "status": "completed",
+        "stdoutSha256": "14a0610288d07fd17043572d4c5e1d950a356a1c69914b2e550e812085669552"
+      },
+      {
+        "id": "illegal-fix-report",
+        "cwd": "C:\\Users\\ander\\AppData\\Local\\Temp\\trulic-cli-main1321-wt9b7yd2\\refusal",
+        "args": [
+          "compile",
+          "fix",
+          "--report",
+          "trx=unused"
+        ],
+        "expectedExit": -1,
+        "nativeExit": -1,
+        "status": "completed",
+        "stdoutSha256": "d55be0710f1c6d067a9fd2a64436eff9f25d91a2af006466b19b76071f0221e5"
+      },
+      {
+        "id": "unknown-compile",
+        "cwd": "C:\\Users\\ander\\AppData\\Local\\Temp\\trulic-cli-main1321-wt9b7yd2\\refusal",
+        "args": [
+          "compile",
+          "--unknown",
+          "--help"
+        ],
+        "expectedExit": -1,
+        "nativeExit": -1,
+        "status": "completed",
+        "stdoutSha256": "209a0064a2808d74642c5e117a72acabf2dcf96fe16eb1cbd19a594b89e7b343"
+      },
+      {
+        "id": "unknown-fix",
+        "cwd": "C:\\Users\\ander\\AppData\\Local\\Temp\\trulic-cli-main1321-wt9b7yd2\\refusal",
+        "args": [
+          "compile",
+          "fix",
+          "--unknown",
+          "--help"
+        ],
+        "expectedExit": -1,
+        "nativeExit": -1,
+        "status": "completed",
+        "stdoutSha256": "d00bdb532bac9d9fe94ffa86488693969a4152fcd2619c863decc7a727cc8d15"
+      },
+      {
+        "id": "unknown-root",
+        "cwd": "C:\\Users\\ander\\AppData\\Local\\Temp\\trulic-cli-main1321-wt9b7yd2\\refusal",
+        "args": [
+          "--unknown",
+          "--help"
+        ],
+        "expectedExit": -1,
+        "nativeExit": -1,
+        "status": "completed",
+        "stdoutSha256": "37d84fb52472e799f74699f71bcc841d9c2ac19a58f312cb1257276bd249c09c"
+      },
+      {
+        "id": "version-shortcut",
+        "cwd": "C:\\Users\\ander\\AppData\\Local\\Temp\\trulic-cli-main1321-wt9b7yd2\\refusal",
+        "args": [
+          "--version",
+          "--unknown"
+        ],
+        "expectedExit": 0,
+        "nativeExit": 0,
+        "status": "completed",
+        "stdoutSha256": "5dd1d3b1e1c656f034d81426e2c4160edb6db5c4e36ba99fdc28cf9cdb2db18b"
+      },
+      {
+        "id": "root-help-shortcut",
+        "cwd": "C:\\Users\\ander\\AppData\\Local\\Temp\\trulic-cli-main1321-wt9b7yd2\\refusal",
+        "args": [
+          "--help",
+          "--unknown"
+        ],
+        "expectedExit": 0,
+        "nativeExit": 0,
+        "status": "completed",
+        "stdoutSha256": "d35e4e24ecb2a6c986517b9b319ce8fd1d028b14fc20cacdecc620013479564b"
+      },
+      {
+        "id": "four-reports",
+        "cwd": "C:\\Users\\ander\\AppData\\Local\\Temp\\trulic-cli-main1321-wt9b7yd2\\happy",
+        "args": [
+          "compile",
+          "--report",
+          "junit=C:\\Users\\ander\\AppData\\Local\\Temp\\trulic-cli-main1321-wt9b7yd2\\happy\\reports\\junit",
+          "--report",
+          "trx=C:\\Users\\ander\\AppData\\Local\\Temp\\trulic-cli-main1321-wt9b7yd2\\happy\\reports\\trx",
+          "--report",
+          "cobertura=C:\\Users\\ander\\AppData\\Local\\Temp\\trulic-cli-main1321-wt9b7yd2\\happy\\reports\\cobertura",
+          "--report",
+          "proofs=C:\\Users\\ander\\AppData\\Local\\Temp\\trulic-cli-main1321-wt9b7yd2\\happy\\reports\\proofs"
+        ],
+        "expectedExit": 0,
+        "nativeExit": 0,
+        "status": "completed",
+        "stdoutSha256": "f7db25cb282f33d4fa3f239f2c805972846a16a13eec80034c11953a7f6fe3cd"
+      }
+    ],
+    "claims": 2,
+    "passed": 2,
+    "coverageLines": 1,
+    "coverageHits": 2,
+    "branches": 0,
+    "checkedProofs": 1
+  },
+  "closure": {
+    "runtimeAssemblies": 37,
+    "matchedFiles": 48,
+    "package": "Trulic.Cli.0.2.1-alpha.0.441.nupkg"
+  },
+  "sameContextRebuilds": [
+    {
+      "head": "d5d1fa9253fba7aca5b5fe0ef66f7bfce6e63308",
+      "round": 1,
+      "dll": "C17FCDD3B5EA78E61964DD5B6708FFE7CE31B89AE697083C28D1D1E8C2F27B13",
+      "pdb": "179D7B1929D33E06683A8EEF6A6EF31FF700AE258C45E7508651C6C009EEC783"
+    },
+    {
+      "head": "d5d1fa9253fba7aca5b5fe0ef66f7bfce6e63308",
+      "round": 2,
+      "dll": "C17FCDD3B5EA78E61964DD5B6708FFE7CE31B89AE697083C28D1D1E8C2F27B13",
+      "pdb": "179D7B1929D33E06683A8EEF6A6EF31FF700AE258C45E7508651C6C009EEC783"
+    }
+  ],
+  "sourceAudit": "final-source-reference-audit.json",
+  "trxAudit": "trx-reconciliation.json",
+  "telemetryAudit": "recorder-observations.json",
+  "review": "0; correctionUNUSED; first full independent review remains after parent reconciles ec102008",
+  "limitations": [
+    "Windows portable helper fixtures only; Linux GNU-time/signals/proc/cgroups/setsid/ABBA/trace rlimit and cancellation remain CI-only.",
+    "No new seven-suite/coverage run. E2E success is an attributed cohort plus focused repairs, not one renamed green execution.",
+    "Final evidence/taxonomy commit adds no runtime/build/test implementation. Actual compiled/source-link/version attribution stays d5d.",
+    "ec102008 is deliberately not adopted in this bounded checkpoint."
+  ],
+  "usage": "unavailable"
+}

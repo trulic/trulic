@@ -1,0 +1,91 @@
+{
+  "runs": [
+    {
+      "file": "TestResults\\cli-registration.trx",
+      "sha256": "82347cec7a1663e9ec04294869eee9e981d9110bac3ebe38a599aed0389278c7",
+      "rows": 840,
+      "outcomes": {
+        "Passed": 840
+      },
+      "counters": {
+        "total": "840",
+        "executed": "840",
+        "passed": "840",
+        "failed": "0",
+        "error": "0",
+        "timeout": "0",
+        "aborted": "0",
+        "inconclusive": "0",
+        "passedButRunAborted": "0",
+        "notRunnable": "0",
+        "notExecuted": "0",
+        "disconnected": "0",
+        "warning": "0",
+        "completed": "0",
+        "inProgress": "0",
+        "pending": "0"
+      }
+    },
+    {
+      "file": "TestResults\\e2e-focused.trx",
+      "sha256": "b91ced3a2f83589263f5d0bf6577b70aadeb3de3d82cdcc736091ca60a1a38bb",
+      "rows": 3610,
+      "outcomes": {
+        "Passed": 3610
+      },
+      "counters": {
+        "total": "3610",
+        "executed": "3610",
+        "passed": "3610",
+        "failed": "0",
+        "error": "0",
+        "timeout": "0",
+        "aborted": "0",
+        "inconclusive": "0",
+        "passedButRunAborted": "0",
+        "notRunnable": "0",
+        "notExecuted": "0",
+        "disconnected": "0",
+        "warning": "0",
+        "completed": "0",
+        "inProgress": "0",
+        "pending": "0"
+      }
+    },
+    {
+      "file": "TestResults\\e2e.trx",
+      "sha256": "c70594c2d481ae69e662b26a76427d6adebe57cdd9bbcb68ad16e55043176bbb",
+      "rows": 48199,
+      "outcomes": {
+        "Passed": 48196,
+        "Failed": 3
+      },
+      "counters": {
+        "total": "48199",
+        "executed": "48199",
+        "passed": "48196",
+        "failed": "3",
+        "error": "0",
+        "timeout": "0",
+        "aborted": "0",
+        "inconclusive": "0",
+        "passedButRunAborted": "0",
+        "notRunnable": "0",
+        "notExecuted": "0",
+        "disconnected": "0",
+        "warning": "0",
+        "completed": "0",
+        "inProgress": "0",
+        "pending": "0"
+      }
+    }
+  ],
+  "originalFailures": [
+    "Trulic.Compiler.Tests.E2E.MutationBlindSpotMapTests.MapsGateModes_AreExactlyThePerPullRequestGates",
+    "Trulic.Compiler.Tests.E2E.MutationBlindSpotMapTests.MapsUnmeasuredProjects_AreExactlyThoseInNeitherCatalog",
+    "Trulic.Compiler.Tests.E2E.ForeignSpellingResidualTests.TheRetiredSpellings_SurviveOnlyWhereAReasonIsWritten"
+  ],
+  "everyOriginalFailurePassesFocused": true,
+  "focusedPopulationSubsetOfOriginalFull": true,
+  "cohort": "Original48199 executed once;48196 passed at57d9c826. Fresh focused3610 atd5d1fa92 contains every failed case, with all cases passed. This is an attributed cohort, not a relabelled full green execution."
+}

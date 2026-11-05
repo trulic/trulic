@@ -1,0 +1,205 @@
+[
+  {
+    "Name": "summary-build",
+    "Head": "d5d1fa9253fba7aca5b5fe0ef66f7bfce6e63308",
+    "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-39a17f69",
+    "Command": [
+      "dotnet",
+      "build",
+      "eng/ci-telemetry/Summary.csproj",
+      "-c",
+      "Release",
+      "-m:1",
+      "-nr:false",
+      "-p:UseSharedCompilation=false"
+    ],
+    "ExitCode": 0,
+    "Seconds": 3.0,
+    "Log": "summary-build.log"
+  },
+  {
+    "Name": "summary-self-test",
+    "Head": "d5d1fa9253fba7aca5b5fe0ef66f7bfce6e63308",
+    "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-39a17f69",
+    "Command": [
+      "dotnet",
+      "run",
+      "--project",
+      "eng/ci-telemetry/Summary.csproj",
+      "-c",
+      "Release",
+      "--no-build",
+      "--",
+      "--self-test"
+    ],
+    "ExitCode": 0,
+    "Seconds": 1.49,
+    "Log": "summary-self-test.log"
+  },
+  {
+    "Name": "selection",
+    "Head": "d5d1fa9253fba7aca5b5fe0ef66f7bfce6e63308",
+    "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-39a17f69",
+    "Command": [
+      "python",
+      ".github/ci/test-select-changes.py"
+    ],
+    "ExitCode": 0,
+    "Seconds": 1.42,
+    "Log": "selection.log"
+  },
+  {
+    "Name": "test-workflow-telemetry",
+    "Head": "d5d1fa9253fba7aca5b5fe0ef66f7bfce6e63308",
+    "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-39a17f69",
+    "Command": [
+      "pwsh",
+      "-NoProfile",
+      "-File",
+      ".github/ci/test-workflow-telemetry.ps1"
+    ],
+    "ExitCode": 0,
+    "Seconds": 0.39,
+    "Log": "test-workflow-telemetry.log"
+  },
+  {
+    "Name": "test-summary",
+    "Head": "d5d1fa9253fba7aca5b5fe0ef66f7bfce6e63308",
+    "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-39a17f69",
+    "Command": [
+      "pwsh",
+      "-NoProfile",
+      "-File",
+      ".github/ci/test-summary.ps1"
+    ],
+    "ExitCode": 0,
+    "Seconds": 4.95,
+    "Log": "test-summary.log"
+  },
+  {
+    "Name": "test-resource-summary",
+    "Head": "d5d1fa9253fba7aca5b5fe0ef66f7bfce6e63308",
+    "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-39a17f69",
+    "Command": [
+      "pwsh",
+      "-NoProfile",
+      "-File",
+      ".github/ci/test-resource-summary.ps1"
+    ],
+    "ExitCode": 0,
+    "Seconds": 1.67,
+    "Log": "test-resource-summary.log"
+  },
+  {
+    "Name": "test-recorder-budget",
+    "Head": "d5d1fa9253fba7aca5b5fe0ef66f7bfce6e63308",
+    "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-39a17f69",
+    "Command": [
+      "pwsh",
+      "-NoProfile",
+      "-File",
+      ".github/ci/test-recorder-budget.ps1"
+    ],
+    "ExitCode": 0,
+    "Seconds": 17.41,
+    "Log": "test-recorder-budget.log"
+  },
+  {
+    "Name": "test-sample-resources",
+    "Head": "d5d1fa9253fba7aca5b5fe0ef66f7bfce6e63308",
+    "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-39a17f69",
+    "Command": [
+      "C:/Program Files/Git/bin/bash.exe",
+      "--noprofile",
+      "--norc",
+      ".github/ci/test-sample-resources.sh"
+    ],
+    "ExitCode": 0,
+    "Seconds": 0.45,
+    "Log": "test-sample-resources.log"
+  },
+  {
+    "Name": "test-summary-cap",
+    "Head": "d5d1fa9253fba7aca5b5fe0ef66f7bfce6e63308",
+    "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-39a17f69",
+    "Command": [
+      "C:/Program Files/Git/bin/bash.exe",
+      "--noprofile",
+      "--norc",
+      ".github/ci/test-summary-cap.sh"
+    ],
+    "ExitCode": 0,
+    "Seconds": 3.67,
+    "Log": "test-summary-cap.log"
+  },
+  {
+    "Name": "test-trace-host",
+    "Head": "d5d1fa9253fba7aca5b5fe0ef66f7bfce6e63308",
+    "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-39a17f69",
+    "Command": [
+      "C:/Program Files/Git/bin/bash.exe",
+      "--noprofile",
+      "--norc",
+      ".github/ci/test-trace-host.sh"
+    ],
+    "ExitCode": 0,
+    "Seconds": 3.5,
+    "Log": "test-trace-host.log"
+  },
+  {
+    "Name": "test-deep-active",
+    "Head": "d5d1fa9253fba7aca5b5fe0ef66f7bfce6e63308",
+    "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-39a17f69",
+    "Command": [
+      "C:/Program Files/Git/bin/bash.exe",
+      "--noprofile",
+      "--norc",
+      ".github/ci/test-deep-active.sh"
+    ],
+    "ExitCode": 0,
+    "Seconds": 0.45,
+    "Log": "test-deep-active.log"
+  },
+  {
+    "Name": "test-coverage-pair",
+    "Head": "d5d1fa9253fba7aca5b5fe0ef66f7bfce6e63308",
+    "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-39a17f69",
+    "Command": [
+      "C:/Program Files/Git/bin/bash.exe",
+      "--noprofile",
+      "--norc",
+      ".github/ci/test-coverage-pair.sh"
+    ],
+    "ExitCode": 0,
+    "Seconds": 4.33,
+    "Log": "test-coverage-pair.log"
+  },
+  {
+    "Name": "test-compare",
+    "Head": "d5d1fa9253fba7aca5b5fe0ef66f7bfce6e63308",
+    "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-39a17f69",
+    "Command": [
+      "C:/Program Files/Git/bin/bash.exe",
+      "--noprofile",
+      "--norc",
+      ".github/ci/test-compare.sh"
+    ],
+    "ExitCode": 0,
+    "Seconds": 14.55,
+    "Log": "test-compare.log"
+  },
+  {
+    "Name": "test-resources",
+    "Head": "d5d1fa9253fba7aca5b5fe0ef66f7bfce6e63308",
+    "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-39a17f69",
+    "Command": [
+      "C:/Program Files/Git/bin/bash.exe",
+      "--noprofile",
+      "--norc",
+      ".github/ci/test-resources.sh"
+    ],
+    "ExitCode": 0,
+    "Seconds": 2.28,
+    "Log": "test-resources.log"
+  }
+]

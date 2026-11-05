@@ -1,0 +1,750 @@
+{
+  "head": "d5d1fa9253fba7aca5b5fe0ef66f7bfce6e63308",
+  "images": [
+    {
+      "image": "MediatR.dll",
+      "methods": 164,
+      "baseline": "eba8284a normal runtime/CLI-test execution",
+      "baselineSha256": "E550C060B286B10B10E83CD566908BBE0C200422EA92269FEA28ADDF26E786CC",
+      "finalSha256": "E550C060B286B10B10E83CD566908BBE0C200422EA92269FEA28ADDF26E786CC",
+      "differences": [],
+      "wholeImageEqual": true,
+      "baselineMvid": "128eef00-630c-4cbb-aba5-cf9a935c3c6c",
+      "finalMvid": "128eef00-630c-4cbb-aba5-cf9a935c3c6c",
+      "baselineVersionAttributes": {
+        "AssemblyFileVersionAttribute": "8.1.0.0",
+        "AssemblyInformationalVersionAttribute": "8.1.0+3204dc790812336494c00894deb11e45d0f2f19e"
+      },
+      "finalVersionAttributes": {
+        "AssemblyFileVersionAttribute": "8.1.0.0",
+        "AssemblyInformationalVersionAttribute": "8.1.0+3204dc790812336494c00894deb11e45d0f2f19e"
+      }
+    },
+    {
+      "image": "Microsoft.Bcl.AsyncInterfaces.dll",
+      "methods": 19,
+      "baseline": "eba8284a normal runtime/CLI-test execution",
+      "baselineSha256": "299DDF949035E52E4758732C202029E2C89A16174D83904BEF0CC04205E097B7",
+      "finalSha256": "299DDF949035E52E4758732C202029E2C89A16174D83904BEF0CC04205E097B7",
+      "differences": [],
+      "wholeImageEqual": true,
+      "baselineMvid": "f342c594-2aac-45bc-8db5-50ecbd2de8a7",
+      "finalMvid": "f342c594-2aac-45bc-8db5-50ecbd2de8a7",
+      "baselineVersionAttributes": {
+        "AssemblyFileVersionAttribute": "7.0.22.51805",
+        "AssemblyInformationalVersionAttribute": "7.0.0+d099f075e45d2aa6007a22b71b45a08758559f80"
+      },
+      "finalVersionAttributes": {
+        "AssemblyFileVersionAttribute": "7.0.22.51805",
+        "AssemblyInformationalVersionAttribute": "7.0.0+d099f075e45d2aa6007a22b71b45a08758559f80"
+      }
+    },
+    {
+      "image": "Microsoft.CodeAnalysis.CSharp.dll",
+      "methods": 41857,
+      "baseline": "eba8284a normal runtime/CLI-test execution",
+      "baselineSha256": "FA1CE412DFDE4D83FD0D8CCF5F32F0C5964261D655E263AC1391AA5F190DC492",
+      "finalSha256": "FA1CE412DFDE4D83FD0D8CCF5F32F0C5964261D655E263AC1391AA5F190DC492",
+      "differences": [],
+      "wholeImageEqual": true,
+      "baselineMvid": "a4a79ecf-8a68-4bd8-a9e1-72a97f50eeb1",
+      "finalMvid": "a4a79ecf-8a68-4bd8-a9e1-72a97f50eeb1",
+      "baselineVersionAttributes": {
+        "AssemblyFileVersionAttribute": "4.1300.25.12011",
+        "AssemblyInformationalVersionAttribute": "4.13.0-3.25120.11+75e79dace86b274327a1afe479228d82a06051a4"
+      },
+      "finalVersionAttributes": {
+        "AssemblyFileVersionAttribute": "4.1300.25.12011",
+        "AssemblyInformationalVersionAttribute": "4.13.0-3.25120.11+75e79dace86b274327a1afe479228d82a06051a4"
+      }
+    },
+    {
+      "image": "Microsoft.CodeAnalysis.dll",
+      "methods": 19402,
+      "baseline": "eba8284a normal runtime/CLI-test execution",
+      "baselineSha256": "5860CBB5E24C58462864C8933072A894EF3E05F1ABEEE05F6BA41461FC3C9560",
+      "finalSha256": "5860CBB5E24C58462864C8933072A894EF3E05F1ABEEE05F6BA41461FC3C9560",
+      "differences": [],
+      "wholeImageEqual": true,
+      "baselineMvid": "ceb76a9b-4532-490b-9f53-7ebcf72c33c8",
+      "finalMvid": "ceb76a9b-4532-490b-9f53-7ebcf72c33c8",
+      "baselineVersionAttributes": {
+        "AssemblyFileVersionAttribute": "4.1300.25.12011",
+        "AssemblyInformationalVersionAttribute": "4.13.0-3.25120.11+75e79dace86b274327a1afe479228d82a06051a4"
+      },
+      "finalVersionAttributes": {
+        "AssemblyFileVersionAttribute": "4.1300.25.12011",
+        "AssemblyInformationalVersionAttribute": "4.13.0-3.25120.11+75e79dace86b274327a1afe479228d82a06051a4"
+      }
+    },
+    {
+      "image": "Microsoft.Extensions.Configuration.Abstractions.dll",
+      "methods": 59,
+      "baseline": "eba8284a normal runtime/CLI-test execution",
+      "baselineSha256": "E4EB5EB7E28A5548CD904FE1A9C3569ADEF91F52B654DB8A3C56A0A5177A09EB",
+      "finalSha256": "E4EB5EB7E28A5548CD904FE1A9C3569ADEF91F52B654DB8A3C56A0A5177A09EB",
+      "differences": [],
+      "wholeImageEqual": true,
+      "baselineMvid": "d23ddb88-1ebc-4d42-9099-1a839764b582",
+      "finalMvid": "d23ddb88-1ebc-4d42-9099-1a839764b582",
+      "baselineVersionAttributes": {
+        "AssemblyFileVersionAttribute": "6.0.21.52210",
+        "AssemblyInformationalVersionAttribute": "6.0.0+4822e3c3aa77eb82b2fb33c9321f923cf11ddde6"
+      },
+      "finalVersionAttributes": {
+        "AssemblyFileVersionAttribute": "6.0.21.52210",
+        "AssemblyInformationalVersionAttribute": "6.0.0+4822e3c3aa77eb82b2fb33c9321f923cf11ddde6"
+      }
+    },
+    {
+      "image": "Microsoft.Extensions.Configuration.Binder.dll",
+      "methods": 73,
+      "baseline": "eba8284a normal runtime/CLI-test execution",
+      "baselineSha256": "C0D2A11B73AFC7C8EAC5BB1CCF60002E5B132DF23A18BD9DC8385EEB7992B283",
+      "finalSha256": "C0D2A11B73AFC7C8EAC5BB1CCF60002E5B132DF23A18BD9DC8385EEB7992B283",
+      "differences": [],
+      "wholeImageEqual": true,
+      "baselineMvid": "06480c90-b3f1-4e73-95de-7eb764d12358",
+      "finalMvid": "06480c90-b3f1-4e73-95de-7eb764d12358",
+      "baselineVersionAttributes": {
+        "AssemblyFileVersionAttribute": "6.0.21.52210",
+        "AssemblyInformationalVersionAttribute": "6.0.0+4822e3c3aa77eb82b2fb33c9321f923cf11ddde6"
+      },
+      "finalVersionAttributes": {
+        "AssemblyFileVersionAttribute": "6.0.21.52210",
+        "AssemblyInformationalVersionAttribute": "6.0.0+4822e3c3aa77eb82b2fb33c9321f923cf11ddde6"
+      }
+    },
+    {
+      "image": "Microsoft.Extensions.Configuration.dll",
+      "methods": 192,
+      "baseline": "eba8284a normal runtime/CLI-test execution",
+      "baselineSha256": "567CCE7F8EB0CF3BB445BA455AF1FDB9C4E0AFBB6E10BBE8C3930682295182D1",
+      "finalSha256": "567CCE7F8EB0CF3BB445BA455AF1FDB9C4E0AFBB6E10BBE8C3930682295182D1",
+      "differences": [],
+      "wholeImageEqual": true,
+      "baselineMvid": "966d96af-b2e5-474d-83e4-50f592b61f25",
+      "finalMvid": "966d96af-b2e5-474d-83e4-50f592b61f25",
+      "baselineVersionAttributes": {
+        "AssemblyFileVersionAttribute": "6.0.322.12309",
+        "AssemblyInformationalVersionAttribute": "6.0.3+c24d9a9c91c5d04b7b4de71f1a9f33ac35e09663"
+      },
+      "finalVersionAttributes": {
+        "AssemblyFileVersionAttribute": "6.0.322.12309",
+        "AssemblyInformationalVersionAttribute": "6.0.3+c24d9a9c91c5d04b7b4de71f1a9f33ac35e09663"
+      }
+    },
+    {
+      "image": "Microsoft.Extensions.DependencyInjection.Abstractions.dll",
+      "methods": 169,
+      "baseline": "eba8284a normal runtime/CLI-test execution",
+      "baselineSha256": "9CCD830351AA28BC683D4F8D1CEFD9E724161F972D25BFB64EEE5BF55C48C5E3",
+      "finalSha256": "9CCD830351AA28BC683D4F8D1CEFD9E724161F972D25BFB64EEE5BF55C48C5E3",
+      "differences": [],
+      "wholeImageEqual": true,
+      "baselineMvid": "63ee3847-6984-4530-bc73-c5391d8c6ee0",
+      "finalMvid": "63ee3847-6984-4530-bc73-c5391d8c6ee0",
+      "baselineVersionAttributes": {
+        "AssemblyFileVersionAttribute": "6.0.21.52210",
+        "AssemblyInformationalVersionAttribute": "6.0.0+4822e3c3aa77eb82b2fb33c9321f923cf11ddde6"
+      },
+      "finalVersionAttributes": {
+        "AssemblyFileVersionAttribute": "6.0.21.52210",
+        "AssemblyInformationalVersionAttribute": "6.0.0+4822e3c3aa77eb82b2fb33c9321f923cf11ddde6"
+      }
+    },
+    {
+      "image": "Microsoft.Extensions.DependencyInjection.dll",
+      "methods": 365,
+      "baseline": "eba8284a normal runtime/CLI-test execution",
+      "baselineSha256": "13E1108252AB13D657A67C6B9738EA350BA67B876BC50E4933AF0CD2E0228001",
+      "finalSha256": "13E1108252AB13D657A67C6B9738EA350BA67B876BC50E4933AF0CD2E0228001",
+      "differences": [],
+      "wholeImageEqual": true,
+      "baselineMvid": "09986d6f-e776-4bdf-a0be-842d925a1d85",
+      "finalMvid": "09986d6f-e776-4bdf-a0be-842d925a1d85",
+      "baselineVersionAttributes": {
+        "AssemblyFileVersionAttribute": "6.0.1022.47605",
+        "AssemblyInformationalVersionAttribute": "6.0.10+5a400c212afdf8e675c9a1d38442e6d2f19f7b74"
+      },
+      "finalVersionAttributes": {
+        "AssemblyFileVersionAttribute": "6.0.1022.47605",
+        "AssemblyInformationalVersionAttribute": "6.0.10+5a400c212afdf8e675c9a1d38442e6d2f19f7b74"
+      }
+    },
+    {
+      "image": "Microsoft.Extensions.Logging.Abstractions.dll",
+      "methods": 380,
+      "baseline": "eba8284a normal runtime/CLI-test execution",
+      "baselineSha256": "D575C9D1543CA726CE14DBDFFD103E93EA527CD46BB28316DA1F4122DBC55D56",
+      "finalSha256": "D575C9D1543CA726CE14DBDFFD103E93EA527CD46BB28316DA1F4122DBC55D56",
+      "differences": [],
+      "wholeImageEqual": true,
+      "baselineMvid": "5ec2c283-df8a-4c8a-8663-79380222ca5c",
+      "finalMvid": "5ec2c283-df8a-4c8a-8663-79380222ca5c",
+      "baselineVersionAttributes": {
+        "AssemblyFileVersionAttribute": "6.0.21.52210",
+        "AssemblyInformationalVersionAttribute": "6.0.0+4822e3c3aa77eb82b2fb33c9321f923cf11ddde6"
+      },
+      "finalVersionAttributes": {
+        "AssemblyFileVersionAttribute": "6.0.21.52210",
+        "AssemblyInformationalVersionAttribute": "6.0.0+4822e3c3aa77eb82b2fb33c9321f923cf11ddde6"
+      }
+    },
+    {
+      "image": "Microsoft.Extensions.Logging.dll",
+      "methods": 193,
+      "baseline": "eba8284a normal runtime/CLI-test execution",
+      "baselineSha256": "183650081B551DFAD967A7CBF79946A229CB79458B8D04A12DB7C44B03BB9AB7",
+      "finalSha256": "183650081B551DFAD967A7CBF79946A229CB79458B8D04A12DB7C44B03BB9AB7",
+      "differences": [],
+      "wholeImageEqual": true,
+      "baselineMvid": "8f9a19e0-9cc7-4a44-8497-1526b7f8ccc8",
+      "finalMvid": "8f9a19e0-9cc7-4a44-8497-1526b7f8ccc8",
+      "baselineVersionAttributes": {
+        "AssemblyFileVersionAttribute": "6.0.21.52210",
+        "AssemblyInformationalVersionAttribute": "6.0.0+4822e3c3aa77eb82b2fb33c9321f923cf11ddde6"
+      },
+      "finalVersionAttributes": {
+        "AssemblyFileVersionAttribute": "6.0.21.52210",
+        "AssemblyInformationalVersionAttribute": "6.0.0+4822e3c3aa77eb82b2fb33c9321f923cf11ddde6"
+      }
+    },
+    {
+      "image": "Microsoft.Extensions.Options.ConfigurationExtensions.dll",
+      "methods": 49,
+      "baseline": "eba8284a normal runtime/CLI-test execution",
+      "baselineSha256": "A4244CBD8E903A2A5C2C43F01B48C355818C6183EA8EFBBBD9C3C5B72E8364A1",
+      "finalSha256": "A4244CBD8E903A2A5C2C43F01B48C355818C6183EA8EFBBBD9C3C5B72E8364A1",
+      "differences": [],
+      "wholeImageEqual": true,
+      "baselineMvid": "74d329ea-f1ee-42f0-81de-c761965a6713",
+      "finalMvid": "74d329ea-f1ee-42f0-81de-c761965a6713",
+      "baselineVersionAttributes": {
+        "AssemblyFileVersionAttribute": "6.0.21.52210",
+        "AssemblyInformationalVersionAttribute": "6.0.0+4822e3c3aa77eb82b2fb33c9321f923cf11ddde6"
+      },
+      "finalVersionAttributes": {
+        "AssemblyFileVersionAttribute": "6.0.21.52210",
+        "AssemblyInformationalVersionAttribute": "6.0.0+4822e3c3aa77eb82b2fb33c9321f923cf11ddde6"
+      }
+    },
+    {
+      "image": "Microsoft.Extensions.Options.dll",
+      "methods": 333,
+      "baseline": "eba8284a normal runtime/CLI-test execution",
+      "baselineSha256": "786112CB2F6646EF1170219A8C0BB813C9F14A6781E67C6266414F55A679565D",
+      "finalSha256": "786112CB2F6646EF1170219A8C0BB813C9F14A6781E67C6266414F55A679565D",
+      "differences": [],
+      "wholeImageEqual": true,
+      "baselineMvid": "07b22f51-55ad-4b8f-902e-b58d69db3240",
+      "finalMvid": "07b22f51-55ad-4b8f-902e-b58d69db3240",
+      "baselineVersionAttributes": {
+        "AssemblyFileVersionAttribute": "6.0.21.52210",
+        "AssemblyInformationalVersionAttribute": "6.0.0+4822e3c3aa77eb82b2fb33c9321f923cf11ddde6"
+      },
+      "finalVersionAttributes": {
+        "AssemblyFileVersionAttribute": "6.0.21.52210",
+        "AssemblyInformationalVersionAttribute": "6.0.0+4822e3c3aa77eb82b2fb33c9321f923cf11ddde6"
+      }
+    },
+    {
+      "image": "Microsoft.Extensions.Primitives.dll",
+      "methods": 210,
+      "baseline": "eba8284a normal runtime/CLI-test execution",
+      "baselineSha256": "8CE9A85927EC7507B11FFE90080E7A811D51304A9E8B1DA20C350159BA403902",
+      "finalSha256": "8CE9A85927EC7507B11FFE90080E7A811D51304A9E8B1DA20C350159BA403902",
+      "differences": [],
+      "wholeImageEqual": true,
+      "baselineMvid": "082853fc-c876-4036-b130-1542e15991c2",
+      "finalMvid": "082853fc-c876-4036-b130-1542e15991c2",
+      "baselineVersionAttributes": {
+        "AssemblyFileVersionAttribute": "6.0.21.52210",
+        "AssemblyInformationalVersionAttribute": "6.0.0+4822e3c3aa77eb82b2fb33c9321f923cf11ddde6"
+      },
+      "finalVersionAttributes": {
+        "AssemblyFileVersionAttribute": "6.0.21.52210",
+        "AssemblyInformationalVersionAttribute": "6.0.0+4822e3c3aa77eb82b2fb33c9321f923cf11ddde6"
+      }
+    },
+    {
+      "image": "Microsoft.VisualStudio.Threading.dll",
+      "methods": 1360,
+      "baseline": "eba8284a normal runtime/CLI-test execution",
+      "baselineSha256": "9DF500B0D09390BF2272BC780B4CFF3711CD72BAC5313D0B03CB409F5AEEEC1D",
+      "finalSha256": "9DF500B0D09390BF2272BC780B4CFF3711CD72BAC5313D0B03CB409F5AEEEC1D",
+      "differences": [],
+      "wholeImageEqual": true,
+      "baselineMvid": "a8e6a39b-884d-4e12-9553-37bbb4363dde",
+      "finalMvid": "a8e6a39b-884d-4e12-9553-37bbb4363dde",
+      "baselineVersionAttributes": {
+        "AssemblyFileVersionAttribute": "17.6.40.52285",
+        "AssemblyInformationalVersionAttribute": "17.6.40+cc3d33cdc2.RR"
+      },
+      "finalVersionAttributes": {
+        "AssemblyFileVersionAttribute": "17.6.40.52285",
+        "AssemblyInformationalVersionAttribute": "17.6.40+cc3d33cdc2.RR"
+      }
+    },
+    {
+      "image": "Microsoft.VisualStudio.Validation.dll",
+      "methods": 101,
+      "baseline": "eba8284a normal runtime/CLI-test execution",
+      "baselineSha256": "ED82E313F30FE4F317E17ACBAE37BEA406448DEC6791ABDEB871933D53F0FD39",
+      "finalSha256": "ED82E313F30FE4F317E17ACBAE37BEA406448DEC6791ABDEB871933D53F0FD39",
+      "differences": [],
+      "wholeImageEqual": true,
+      "baselineMvid": "758b89ff-62cc-47f1-ac4a-8005b85036fa",
+      "finalMvid": "758b89ff-62cc-47f1-ac4a-8005b85036fa",
+      "baselineVersionAttributes": {
+        "AssemblyFileVersionAttribute": "17.6.11.23530",
+        "AssemblyInformationalVersionAttribute": "17.6.11+5beab7009e.RR"
+      },
+      "finalVersionAttributes": {
+        "AssemblyFileVersionAttribute": "17.6.11.23530",
+        "AssemblyInformationalVersionAttribute": "17.6.11+5beab7009e.RR"
+      }
+    },
+    {
+      "image": "Microsoft.Z3.dll",
+      "methods": 3257,
+      "baseline": "eba8284a normal runtime/CLI-test execution",
+      "baselineSha256": "47285BCD2CF88D5741414C091003BB0727F89B8097E10A8DDD948F8D1B7A847B",
+      "finalSha256": "47285BCD2CF88D5741414C091003BB0727F89B8097E10A8DDD948F8D1B7A847B",
+      "differences": [],
+      "wholeImageEqual": true,
+      "baselineMvid": "6b013949-954f-42d2-bb36-e5c694d88df1",
+      "finalMvid": "6b013949-954f-42d2-bb36-e5c694d88df1",
+      "baselineVersionAttributes": {
+        "AssemblyFileVersionAttribute": "5.1.0.0",
+        "AssemblyInformationalVersionAttribute": "5.1.0.0+0b6cdcdbc65da25ef0f73ac9da210574d0f66cf8"
+      },
+      "finalVersionAttributes": {
+        "AssemblyFileVersionAttribute": "5.1.0.0",
+        "AssemblyInformationalVersionAttribute": "5.1.0.0+0b6cdcdbc65da25ef0f73ac9da210574d0f66cf8"
+      }
+    },
+    {
+      "image": "NJsonSchema.Annotations.dll",
+      "methods": 143,
+      "baseline": "eba8284a normal runtime/CLI-test execution",
+      "baselineSha256": "91C25405E81B6249E3750861EBA1D7529AD87920B649DF3D3E19BB18392C877A",
+      "finalSha256": "91C25405E81B6249E3750861EBA1D7529AD87920B649DF3D3E19BB18392C877A",
+      "differences": [],
+      "wholeImageEqual": true,
+      "baselineMvid": "b97639e2-52eb-4a6a-ad51-aa9e7a0cb39c",
+      "finalMvid": "b97639e2-52eb-4a6a-ad51-aa9e7a0cb39c",
+      "baselineVersionAttributes": {
+        "AssemblyFileVersionAttribute": "11.4.0",
+        "AssemblyInformationalVersionAttribute": "11.4.0+d8993464dbb234e18b9afcf65753b587dd162911"
+      },
+      "finalVersionAttributes": {
+        "AssemblyFileVersionAttribute": "11.4.0",
+        "AssemblyInformationalVersionAttribute": "11.4.0+d8993464dbb234e18b9afcf65753b587dd162911"
+      }
+    },
+    {
+      "image": "NJsonSchema.dll",
+      "methods": 1220,
+      "baseline": "eba8284a normal runtime/CLI-test execution",
+      "baselineSha256": "A8E2128BF2E0D10DEC2C7B934CA49FB33CAF0524AEC70E271661CFF50DCDB57D",
+      "finalSha256": "A8E2128BF2E0D10DEC2C7B934CA49FB33CAF0524AEC70E271661CFF50DCDB57D",
+      "differences": [],
+      "wholeImageEqual": true,
+      "baselineMvid": "8a875b5b-de59-4bae-936c-d72cbb929a52",
+      "finalMvid": "8a875b5b-de59-4bae-936c-d72cbb929a52",
+      "baselineVersionAttributes": {
+        "AssemblyFileVersionAttribute": "11.4.0",
+        "AssemblyInformationalVersionAttribute": "11.4.0+d8993464dbb234e18b9afcf65753b587dd162911"
+      },
+      "finalVersionAttributes": {
+        "AssemblyFileVersionAttribute": "11.4.0",
+        "AssemblyInformationalVersionAttribute": "11.4.0+d8993464dbb234e18b9afcf65753b587dd162911"
+      }
+    },
+    {
+      "image": "Namotion.Reflection.dll",
+      "methods": 370,
+      "baseline": "eba8284a normal runtime/CLI-test execution",
+      "baselineSha256": "DAC12E50E2DAA6078D8BBB3B90E010D7ED70262FEA1552977134FE8B8AC115C4",
+      "finalSha256": "DAC12E50E2DAA6078D8BBB3B90E010D7ED70262FEA1552977134FE8B8AC115C4",
+      "differences": [],
+      "wholeImageEqual": true,
+      "baselineMvid": "15409200-8c19-44af-9ef3-d050cdbbc94b",
+      "finalMvid": "15409200-8c19-44af-9ef3-d050cdbbc94b",
+      "baselineVersionAttributes": {
+        "AssemblyFileVersionAttribute": "3.4.2.0",
+        "AssemblyInformationalVersionAttribute": "3.4.2+95e741f009da23220e87505e547b46f383d352c6"
+      },
+      "finalVersionAttributes": {
+        "AssemblyFileVersionAttribute": "3.4.2.0",
+        "AssemblyInformationalVersionAttribute": "3.4.2+95e741f009da23220e87505e547b46f383d352c6"
+      }
+    },
+    {
+      "image": "Nerdbank.Streams.dll",
+      "methods": 1166,
+      "baseline": "eba8284a normal runtime/CLI-test execution",
+      "baselineSha256": "DBE4A2156386137302541658F3065CF98A6EDF1D4517D058C1DF417DED0A4D47",
+      "finalSha256": "DBE4A2156386137302541658F3065CF98A6EDF1D4517D058C1DF417DED0A4D47",
+      "differences": [],
+      "wholeImageEqual": true,
+      "baselineMvid": "40d1012c-363b-4e6c-a3e9-8856503704ac",
+      "finalMvid": "40d1012c-363b-4e6c-a3e9-8856503704ac",
+      "baselineVersionAttributes": {
+        "AssemblyFileVersionAttribute": "2.10.69.57563",
+        "AssemblyInformationalVersionAttribute": "2.10.69+e0dbd2163a"
+      },
+      "finalVersionAttributes": {
+        "AssemblyFileVersionAttribute": "2.10.69.57563",
+        "AssemblyInformationalVersionAttribute": "2.10.69+e0dbd2163a"
+      }
+    },
+    {
+      "image": "Newtonsoft.Json.dll",
+      "methods": 4208,
+      "baseline": "eba8284a normal runtime/CLI-test execution",
+      "baselineSha256": "22C649F75FCE5BE7C7CCDA8880473B634EF69ECF33F5D1AB8AD892CAF47D5A07",
+      "finalSha256": "22C649F75FCE5BE7C7CCDA8880473B634EF69ECF33F5D1AB8AD892CAF47D5A07",
+      "differences": [],
+      "wholeImageEqual": true,
+      "baselineMvid": "7e62198b-eab2-4380-bbac-29171862d1d8",
+      "finalMvid": "7e62198b-eab2-4380-bbac-29171862d1d8",
+      "baselineVersionAttributes": {
+        "AssemblyFileVersionAttribute": "13.0.3.27908",
+        "AssemblyInformationalVersionAttribute": "13.0.3+0a2e291c0d9c0c7675d445703e51750363a549ef"
+      },
+      "finalVersionAttributes": {
+        "AssemblyFileVersionAttribute": "13.0.3.27908",
+        "AssemblyInformationalVersionAttribute": "13.0.3+0a2e291c0d9c0c7675d445703e51750363a549ef"
+      }
+    },
+    {
+      "image": "OmniSharp.Extensions.JsonRpc.dll",
+      "methods": 5168,
+      "baseline": "eba8284a normal runtime/CLI-test execution",
+      "baselineSha256": "4E6FA11DB8CF793D008C5E30BD1DEC43B8E666E3BFD6B92B8F57B7695565D444",
+      "finalSha256": "4E6FA11DB8CF793D008C5E30BD1DEC43B8E666E3BFD6B92B8F57B7695565D444",
+      "differences": [],
+      "wholeImageEqual": true,
+      "baselineMvid": "dd9a14c2-090c-4bd3-b33c-0d48888499b7",
+      "finalMvid": "dd9a14c2-090c-4bd3-b33c-0d48888499b7",
+      "baselineVersionAttributes": {
+        "AssemblyFileVersionAttribute": "0.19.9.0",
+        "AssemblyInformationalVersionAttribute": "0.19.9+Branch.tags-v0.19.9.Sha.445179ac1e5774c5e10433cb7066129b7d0cde29.445179ac1e5774c5e10433cb7066129b7d0cde29"
+      },
+      "finalVersionAttributes": {
+        "AssemblyFileVersionAttribute": "0.19.9.0",
+        "AssemblyInformationalVersionAttribute": "0.19.9+Branch.tags-v0.19.9.Sha.445179ac1e5774c5e10433cb7066129b7d0cde29.445179ac1e5774c5e10433cb7066129b7d0cde29"
+      }
+    },
+    {
+      "image": "OmniSharp.Extensions.LanguageProtocol.dll",
+      "methods": 9848,
+      "baseline": "eba8284a normal runtime/CLI-test execution",
+      "baselineSha256": "B14DD84ECD7B30E9AD8C2CDA7BF6E4650317B18A269E258372CE841BA83C9FA9",
+      "finalSha256": "B14DD84ECD7B30E9AD8C2CDA7BF6E4650317B18A269E258372CE841BA83C9FA9",
+      "differences": [],
+      "wholeImageEqual": true,
+      "baselineMvid": "d08c929e-a704-4068-bc01-d2b75b242347",
+      "finalMvid": "d08c929e-a704-4068-bc01-d2b75b242347",
+      "baselineVersionAttributes": {
+        "AssemblyFileVersionAttribute": "0.19.9.0",
+        "AssemblyInformationalVersionAttribute": "0.19.9+Branch.tags-v0.19.9.Sha.445179ac1e5774c5e10433cb7066129b7d0cde29.445179ac1e5774c5e10433cb7066129b7d0cde29"
+      },
+      "finalVersionAttributes": {
+        "AssemblyFileVersionAttribute": "0.19.9.0",
+        "AssemblyInformationalVersionAttribute": "0.19.9+Branch.tags-v0.19.9.Sha.445179ac1e5774c5e10433cb7066129b7d0cde29.445179ac1e5774c5e10433cb7066129b7d0cde29"
+      }
+    },
+    {
+      "image": "OmniSharp.Extensions.LanguageServer.Shared.dll",
+      "methods": 124,
+      "baseline": "eba8284a normal runtime/CLI-test execution",
+      "baselineSha256": "887CB91497ACFCBFDF9C7C95AB0B0BA5364A2288AE2C708B2CE56D7BF992E014",
+      "finalSha256": "887CB91497ACFCBFDF9C7C95AB0B0BA5364A2288AE2C708B2CE56D7BF992E014",
+      "differences": [],
+      "wholeImageEqual": true,
+      "baselineMvid": "c5c07815-1ddd-4099-aff1-dee707b69bcb",
+      "finalMvid": "c5c07815-1ddd-4099-aff1-dee707b69bcb",
+      "baselineVersionAttributes": {
+        "AssemblyFileVersionAttribute": "0.19.9.0",
+        "AssemblyInformationalVersionAttribute": "0.19.9+Branch.tags-v0.19.9.Sha.445179ac1e5774c5e10433cb7066129b7d0cde29.445179ac1e5774c5e10433cb7066129b7d0cde29"
+      },
+      "finalVersionAttributes": {
+        "AssemblyFileVersionAttribute": "0.19.9.0",
+        "AssemblyInformationalVersionAttribute": "0.19.9+Branch.tags-v0.19.9.Sha.445179ac1e5774c5e10433cb7066129b7d0cde29.445179ac1e5774c5e10433cb7066129b7d0cde29"
+      }
+    },
+    {
+      "image": "OmniSharp.Extensions.LanguageServer.dll",
+      "methods": 455,
+      "baseline": "eba8284a normal runtime/CLI-test execution",
+      "baselineSha256": "801669D8A0B10BB4580B6E26B58F684796F4276A022C65710B0F66A0C18827C7",
+      "finalSha256": "801669D8A0B10BB4580B6E26B58F684796F4276A022C65710B0F66A0C18827C7",
+      "differences": [],
+      "wholeImageEqual": true,
+      "baselineMvid": "2d7a75f4-83bf-4784-aecf-0170bc036888",
+      "finalMvid": "2d7a75f4-83bf-4784-aecf-0170bc036888",
+      "baselineVersionAttributes": {
+        "AssemblyFileVersionAttribute": "0.19.9.0",
+        "AssemblyInformationalVersionAttribute": "0.19.9+Branch.tags-v0.19.9.Sha.445179ac1e5774c5e10433cb7066129b7d0cde29.445179ac1e5774c5e10433cb7066129b7d0cde29"
+      },
+      "finalVersionAttributes": {
+        "AssemblyFileVersionAttribute": "0.19.9.0",
+        "AssemblyInformationalVersionAttribute": "0.19.9+Branch.tags-v0.19.9.Sha.445179ac1e5774c5e10433cb7066129b7d0cde29.445179ac1e5774c5e10433cb7066129b7d0cde29"
+      }
+    },
+    {
+      "image": "Spectre.Console.Ansi.dll",
+      "methods": 687,
+      "baseline": "eba8284a normal runtime/CLI-test execution",
+      "baselineSha256": "CEEDFA0AA3BEF1698CD47B30A3139C5E69194B2F256570B935D78EFDE3BC4BC2",
+      "finalSha256": "CEEDFA0AA3BEF1698CD47B30A3139C5E69194B2F256570B935D78EFDE3BC4BC2",
+      "differences": [],
+      "wholeImageEqual": true,
+      "baselineMvid": "62def007-279e-44af-868d-7bded98ac87c",
+      "finalMvid": "62def007-279e-44af-868d-7bded98ac87c",
+      "baselineVersionAttributes": {
+        "AssemblyFileVersionAttribute": "0.55.2.0",
+        "AssemblyInformationalVersionAttribute": "0.55.2+b18ccb1b00118b7fb81b8fd03fabbdd2324ad8ee"
+      },
+      "finalVersionAttributes": {
+        "AssemblyFileVersionAttribute": "0.55.2.0",
+        "AssemblyInformationalVersionAttribute": "0.55.2+b18ccb1b00118b7fb81b8fd03fabbdd2324ad8ee"
+      }
+    },
+    {
+      "image": "Spectre.Console.Cli.dll",
+      "methods": 2068,
+      "baseline": "eba8284a normal runtime/CLI-test execution",
+      "baselineSha256": "6ADAE04911DD5C80B73DF8C58C1F6D24425A4A873A0013D8F90197DA04A1F3B0",
+      "finalSha256": "C17FCDD3B5EA78E61964DD5B6708FFE7CE31B89AE697083C28D1D1E8C2F27B13",
+      "differences": [],
+      "wholeImageEqual": false,
+      "baselineMvid": "394f36df-c760-43fc-940f-766af074275a",
+      "finalMvid": "8ea3b44d-3a2e-4de6-b4a5-f6d8dacb0d84",
+      "baselineVersionAttributes": {
+        "AssemblyFileVersionAttribute": "0.0.0.0",
+        "AssemblyInformationalVersionAttribute": "0.55.0-trulic.1+eba8284a2ccd9cf9db5571c9c837deca386e4b53"
+      },
+      "finalVersionAttributes": {
+        "AssemblyFileVersionAttribute": "0.0.0.0",
+        "AssemblyInformationalVersionAttribute": "0.55.0-trulic.1+d5d1fa9253fba7aca5b5fe0ef66f7bfce6e63308"
+      }
+    },
+    {
+      "image": "Spectre.Console.dll",
+      "methods": 3384,
+      "baseline": "eba8284a normal runtime/CLI-test execution",
+      "baselineSha256": "07E0F79A30CD1E1F49E0280055FDA47DAA213F5690C84A6C06AABE67EF547755",
+      "finalSha256": "07E0F79A30CD1E1F49E0280055FDA47DAA213F5690C84A6C06AABE67EF547755",
+      "differences": [],
+      "wholeImageEqual": true,
+      "baselineMvid": "33d6743e-de59-46df-acbb-52db4510a691",
+      "finalMvid": "33d6743e-de59-46df-acbb-52db4510a691",
+      "baselineVersionAttributes": {
+        "AssemblyFileVersionAttribute": "0.55.2.0",
+        "AssemblyInformationalVersionAttribute": "0.55.2+b18ccb1b00118b7fb81b8fd03fabbdd2324ad8ee"
+      },
+      "finalVersionAttributes": {
+        "AssemblyFileVersionAttribute": "0.55.2.0",
+        "AssemblyInformationalVersionAttribute": "0.55.2+b18ccb1b00118b7fb81b8fd03fabbdd2324ad8ee"
+      }
+    },
+    {
+      "image": "System.IO.Hashing.dll",
+      "methods": 209,
+      "baseline": "eba8284a normal runtime/CLI-test execution",
+      "baselineSha256": "FBE8C2FCB4ADC01DA5C3C8ED0D727903B8FDA1E6B84DA3C447C9794615F30664",
+      "finalSha256": "FBE8C2FCB4ADC01DA5C3C8ED0D727903B8FDA1E6B84DA3C447C9794615F30664",
+      "differences": [],
+      "wholeImageEqual": true,
+      "baselineMvid": "4766437b-3540-4de5-b8d3-2df694c0bc34",
+      "finalMvid": "4766437b-3540-4de5-b8d3-2df694c0bc34",
+      "baselineVersionAttributes": {
+        "AssemblyFileVersionAttribute": "9.0.24.52809",
+        "AssemblyInformationalVersionAttribute": "9.0.0+9d5a6a9aa463d6d10b0b0ba6d5982cc82f363dc3"
+      },
+      "finalVersionAttributes": {
+        "AssemblyFileVersionAttribute": "9.0.24.52809",
+        "AssemblyInformationalVersionAttribute": "9.0.0+9d5a6a9aa463d6d10b0b0ba6d5982cc82f363dc3"
+      }
+    },
+    {
+      "image": "System.Reactive.dll",
+      "methods": 7972,
+      "baseline": "eba8284a normal runtime/CLI-test execution",
+      "baselineSha256": "BE602EB01817DDF5F1ED3F377787C65F68F509D66688302C030797CE851F8E21",
+      "finalSha256": "BE602EB01817DDF5F1ED3F377787C65F68F509D66688302C030797CE851F8E21",
+      "differences": [],
+      "wholeImageEqual": true,
+      "baselineMvid": "18972465-82c0-4ef8-a8d5-0e9399c9f3a9",
+      "finalMvid": "18972465-82c0-4ef8-a8d5-0e9399c9f3a9",
+      "baselineVersionAttributes": {
+        "AssemblyFileVersionAttribute": "6.0.0.1",
+        "AssemblyInformationalVersionAttribute": "6.0.0.1+e29c7a50db"
+      },
+      "finalVersionAttributes": {
+        "AssemblyFileVersionAttribute": "6.0.0.1",
+        "AssemblyInformationalVersionAttribute": "6.0.0.1+e29c7a50db"
+      }
+    },
+    {
+      "image": "Trulic.Cli.Tests.dll",
+      "methods": 931,
+      "baseline": "eba8284a normal runtime/CLI-test execution",
+      "baselineSha256": "B81EDF062C841646924BF7FCA0C78DACB1DEEF7812537D8F1D5AAFF6645DDBDB",
+      "finalSha256": "624E371F401923646C7991CB41470A6EA5A2632C9459A5B101909BD6715C0011",
+      "differences": [],
+      "wholeImageEqual": false,
+      "baselineMvid": "87baab91-e988-4395-93e0-713d80bc7e89",
+      "finalMvid": "27cb581e-a849-4dba-ac3c-dc00987244ba",
+      "baselineVersionAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.439+eba8284a2ccd9cf9db5571c9c837deca386e4b53"
+      },
+      "finalVersionAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.441+d5d1fa9253fba7aca5b5fe0ef66f7bfce6e63308"
+      }
+    },
+    {
+      "image": "Trulic.Compiler.Tests.E2E.dll",
+      "methods": 13743,
+      "baseline": "57d9c826 full E2E execution",
+      "baselineSha256": "42917E8C3875F8811FC7DE01ED2040ADB5F50456C014A7A2E75094C694106F76",
+      "finalSha256": "CE811FDC37A083AE4019EFF943537B6B1644E68C4D0EC785787F0AA1200C97EA",
+      "differences": [],
+      "wholeImageEqual": false,
+      "baselineMvid": "1240d703-6e77-4c13-894a-a99ceb99bcbe",
+      "finalMvid": "a0691c42-a3bd-4f2c-83fd-1c3bbd4fa6c5",
+      "baselineVersionAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.440+57d9c82696bfcd8354d393d635a07996459f07c0"
+      },
+      "finalVersionAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.441+d5d1fa9253fba7aca5b5fe0ef66f7bfce6e63308"
+      }
+    },
+    {
+      "image": "Trulic.Compiler.dll",
+      "methods": 17964,
+      "baseline": "eba8284a normal runtime/CLI-test execution",
+      "baselineSha256": "7B949ADEFB17268A73E22823FD762098F25B94A5BBA7F3B6741BC474BC01A6BA",
+      "finalSha256": "10EFD96C639203695C8FF683A77CB3AD1B71A7EB7F0353A87BFC4489240BEE57",
+      "differences": [],
+      "wholeImageEqual": false,
+      "baselineMvid": "2e5c1d93-6761-4158-9a01-e695f760793d",
+      "finalMvid": "1d445a20-0b4c-44a4-9638-888665e67a55",
+      "baselineVersionAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.439+eba8284a2ccd9cf9db5571c9c837deca386e4b53"
+      },
+      "finalVersionAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.441+d5d1fa9253fba7aca5b5fe0ef66f7bfce6e63308"
+      }
+    },
+    {
+      "image": "Trulic.Lsp.dll",
+      "methods": 2676,
+      "baseline": "eba8284a normal runtime/CLI-test execution",
+      "baselineSha256": "CE58E064663C02E4850E9F5A7E44931B559820D8547B3F99E6758BA8405CE46C",
+      "finalSha256": "71D1300F970DC138FBE2489CC2D31F3F3EA8A90E9A85B24BE528F643E7F03953",
+      "differences": [],
+      "wholeImageEqual": false,
+      "baselineMvid": "0da57da6-035d-4838-a1ae-233a18714887",
+      "finalMvid": "3e598c0a-b674-4e52-805a-3b60a5a67347",
+      "baselineVersionAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.439+eba8284a2ccd9cf9db5571c9c837deca386e4b53"
+      },
+      "finalVersionAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.441+d5d1fa9253fba7aca5b5fe0ef66f7bfce6e63308"
+      }
+    },
+    {
+      "image": "Trulic.Runtime.dll",
+      "methods": 993,
+      "baseline": "eba8284a normal runtime/CLI-test execution",
+      "baselineSha256": "D3754791E21DE7C301511DE46874F6D1D501F7DB6607A8A7790CAE3AEAAC26DC",
+      "finalSha256": "E1FD732DB753F3AED1CC99E6C1A5607ECE4E3AF496BBD68881DA06A7592F1B28",
+      "differences": [],
+      "wholeImageEqual": false,
+      "baselineMvid": "103e9453-0663-4369-b774-dc7130007cb1",
+      "finalMvid": "b6e4a2b6-5e0e-471f-b612-518db602234e",
+      "baselineVersionAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.439+eba8284a2ccd9cf9db5571c9c837deca386e4b53"
+      },
+      "finalVersionAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.441+d5d1fa9253fba7aca5b5fe0ef66f7bfce6e63308"
+      }
+    },
+    {
+      "image": "Trulic.Verification.Execution.dll",
+      "methods": 1092,
+      "baseline": "eba8284a normal runtime/CLI-test execution",
+      "baselineSha256": "B340A96CA07D19F45E5C4FE8C5F16E5A17894DF91726CFE5E55E9971B2CE5EB2",
+      "finalSha256": "DDCBC7BC87333040420C3D3C5569DE321FBD3FDFE244AA0966A1D335702256CF",
+      "differences": [],
+      "wholeImageEqual": false,
+      "baselineMvid": "fb766ebf-c6a2-4ff8-8dc1-760dfe87c517",
+      "finalMvid": "0a757008-8c75-4d04-aa7b-2471078857db",
+      "baselineVersionAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.439+eba8284a2ccd9cf9db5571c9c837deca386e4b53"
+      },
+      "finalVersionAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.441+d5d1fa9253fba7aca5b5fe0ef66f7bfce6e63308"
+      }
+    },
+    {
+      "image": "Trulic.Verification.dll",
+      "methods": 6843,
+      "baseline": "eba8284a normal runtime/CLI-test execution",
+      "baselineSha256": "51A5BECB3D58E072A3D4F02ED1CF7D7DE02AEF7EA97C90B0C1D6084C1B382DBB",
+      "finalSha256": "3780722557AA2CE6B4A7B38FFCBB889125D118CA3FBAE38A7E0154979D12F7E1",
+      "differences": [],
+      "wholeImageEqual": false,
+      "baselineMvid": "454c6747-4ee3-497b-8a94-2f7766ae0195",
+      "finalMvid": "7b01be02-1d04-4f67-873f-c69721ee225d",
+      "baselineVersionAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.439+eba8284a2ccd9cf9db5571c9c837deca386e4b53"
+      },
+      "finalVersionAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.441+d5d1fa9253fba7aca5b5fe0ef66f7bfce6e63308"
+      }
+    },
+    {
+      "image": "trulic.dll",
+      "methods": 728,
+      "baseline": "eba8284a normal runtime/CLI-test execution",
+      "baselineSha256": "34D72EF12097A6FCA954FC8026DBA3F421FC3F313CC8392A95A9BBC3E57044B6",
+      "finalSha256": "B1A03162E0BEE233EC36464A4D831D84C4B91DF037CD9FF0A0F035765CF5DC8A",
+      "differences": [],
+      "wholeImageEqual": false,
+      "baselineMvid": "778bb677-22c9-4193-a3cc-2a3003b66bdd",
+      "finalMvid": "0a4d5c59-9bdb-4c4b-bef0-9915299c1ab3",
+      "baselineVersionAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.439+eba8284a2ccd9cf9db5571c9c837deca386e4b53"
+      },
+      "finalVersionAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.441+d5d1fa9253fba7aca5b5fe0ef66f7bfce6e63308"
+      }
+    }
+  ],
+  "imagePopulation": 39,
+  "methodPopulation": 150175,
+  "allBodyResourceReferencePopulationsEqual": true,
+  "scope": "All37 normal CLI managed runtime images plus entire CLI test assembly compared to eba; entire E2E test assembly compared to completed57d9c826 full run. Full IL/user-string/local/EH/resource/reference equality is separate from changed build metadata/MVID/hash."
+}

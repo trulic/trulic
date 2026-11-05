@@ -1,0 +1,108 @@
+[
+  {
+    "Name": "e2e-focused",
+    "Head": "d5d1fa9253fba7aca5b5fe0ef66f7bfce6e63308",
+    "Command": [
+      "dotnet",
+      "test",
+      "src/Trulic.Compiler.Tests.E2E",
+      "-c",
+      "Release",
+      "--no-build",
+      "--no-restore",
+      "--filter",
+      "FullyQualifiedName~Trulic.Compiler.Tests.E2E.Workflow|FullyQualifiedName~CompilationTelemetryTests|FullyQualifiedName~GateProvenanceAuditTests|FullyQualifiedName~MutationBlindSpotMapTests|FullyQualifiedName~ForeignSpellingResidualTests|FullyQualifiedName~CitationIntegrityTests|FullyQualifiedName~ProseSeverityClaimTests|FullyQualifiedName~UnfalsifiableSurfaceTaxonomyTests|FullyQualifiedName~CiChangeSelectionTests|FullyQualifiedName~DocsSnippetsCompilationTests|FullyQualifiedName~DocSnippetGateTests",
+      "--logger",
+      "trx;LogFileName=e2e-focused.trx",
+      "--results-directory",
+      "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-39a17f69\\artifacts\\ship-plan-1273\\cli-report-registration\\main1321-integration\\TestResults",
+      "--",
+      "RunConfiguration.TreatNoTestsAsError=true",
+      "xUnit.MaxParallelThreads=4"
+    ],
+    "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-39a17f69",
+    "Environment": {
+      "TRULIC_GRIDS": "sampled",
+      "TZ": "UTC",
+      "CI_PERF_HELPER_ROOT": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-39a17f69\\artifacts\\ship-plan-1273\\cli-report-registration\\main1321-integration\\helpers"
+    },
+    "ExitCode": 0,
+    "Seconds": 239.81,
+    "Log": "e2e-focused.log",
+    "Counts": {
+      "total": "3610",
+      "executed": "3610",
+      "passed": "3610",
+      "failed": "0",
+      "error": "0",
+      "timeout": "0",
+      "aborted": "0",
+      "inconclusive": "0",
+      "passedButRunAborted": "0",
+      "notRunnable": "0",
+      "notExecuted": "0",
+      "disconnected": "0",
+      "warning": "0",
+      "completed": "0",
+      "inProgress": "0",
+      "pending": "0"
+    },
+    "Outcomes": {
+      "Passed": 3610
+    },
+    "Failures": []
+  },
+  {
+    "Name": "cli-registration",
+    "Head": "d5d1fa9253fba7aca5b5fe0ef66f7bfce6e63308",
+    "Command": [
+      "dotnet",
+      "test",
+      "src/Trulic.Cli.Tests",
+      "-c",
+      "Release",
+      "--no-build",
+      "--no-restore",
+      "--filter",
+      "FullyQualifiedName~RegistrationReportTests|FullyQualifiedName~PublicMissingValueProbeTests|FullyQualifiedName~VendorBranchArgumentTests|FullyQualifiedName~VendoredSpectreTests|FullyQualifiedName~HelpRenderingTests|FullyQualifiedName~CliPolicyCorpusTests",
+      "--logger",
+      "trx;LogFileName=cli-registration.trx",
+      "--results-directory",
+      "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-39a17f69\\artifacts\\ship-plan-1273\\cli-report-registration\\main1321-integration\\TestResults",
+      "--",
+      "RunConfiguration.TreatNoTestsAsError=true",
+      "xUnit.MaxParallelThreads=4"
+    ],
+    "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-39a17f69",
+    "Environment": {
+      "TRULIC_GRIDS": "sampled",
+      "TZ": "UTC",
+      "CI_PERF_HELPER_ROOT": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-39a17f69\\artifacts\\ship-plan-1273\\cli-report-registration\\main1321-integration\\helpers"
+    },
+    "ExitCode": 0,
+    "Seconds": 25.83,
+    "Log": "cli-registration.log",
+    "Counts": {
+      "total": "840",
+      "executed": "840",
+      "passed": "840",
+      "failed": "0",
+      "error": "0",
+      "timeout": "0",
+      "aborted": "0",
+      "inconclusive": "0",
+      "passedButRunAborted": "0",
+      "notRunnable": "0",
+      "notExecuted": "0",
+      "disconnected": "0",
+      "warning": "0",
+      "completed": "0",
+      "inProgress": "0",
+      "pending": "0"
+    },
+    "Outcomes": {
+      "Passed": 840
+    },
+    "Failures": []
+  }
+]

@@ -1,0 +1,72 @@
+{
+  "independentSourceCallSites": [
+    {
+      "path": "src\\Trulic.Compiler.Tests.E2E\\IntrinsicReceiverGridTests.cs",
+      "owner": "IntrinsicReceiver.compile"
+    },
+    {
+      "path": "src\\Trulic.Compiler.Tests.E2E\\IntrinsicReceiverGridTests.cs",
+      "owner": "IntrinsicReceiver.compile"
+    },
+    {
+      "path": "src\\Trulic.Compiler.Tests.E2E\\IntrinsicReceiverGridTests.cs",
+      "owner": "IntrinsicReceiver.compile"
+    },
+    {
+      "path": "src\\Trulic.Compiler.Tests.E2E\\IntrinsicReceiverGridTests.cs",
+      "owner": "IntrinsicReceiver.compile"
+    },
+    {
+      "path": "src\\Trulic.Compiler.Tests.E2E\\IntrinsicReceiverGridTests.cs",
+      "owner": "IntrinsicReceiver.compile"
+    },
+    {
+      "path": "src\\Trulic.Compiler.Tests.E2E\\IntrinsicReceiverGridTests.cs",
+      "owner": "IntrinsicReceiver.compile"
+    },
+    {
+      "path": "src\\Trulic.Compiler.Tests.E2E\\PatternPositionGridTests.cs",
+      "owner": "PatternPosition.verify"
+    },
+    {
+      "path": "src\\Trulic.Compiler.Tests.E2E\\PatternPositionGridTests.cs",
+      "owner": "PatternPosition.verify"
+    },
+    {
+      "path": "src\\Trulic.Compiler.Tests.E2E\\PatternPositionGridTests.cs",
+      "owner": "PatternPosition.HostRefusals"
+    },
+    {
+      "path": "src\\Trulic.Compiler.Tests.E2E\\RoslynCompilationAssert.cs",
+      "owner": "RoslynCompilationAssert.NoErrors"
+    },
+    {
+      "path": "src\\Trulic.Compiler.Tests.E2E\\RoslynCompilationAssert.cs",
+      "owner": "RoslynCompilationAssert.EmitOrFail"
+    }
+  ],
+  "declaredOwnerPopulation": [
+    "IntrinsicReceiver.compile",
+    "PatternPosition.HostRefusals",
+    "PatternPosition.verify",
+    "RoslynCompilationAssert.EmitOrFail",
+    "RoslynCompilationAssert.NoErrors"
+  ],
+  "actualRecords": [
+    {
+      "file": "operations.21684.tsv",
+      "rows": 9592,
+      "owners": {
+        "RoslynCompilationAssert.NoErrors": 144,
+        "RoslynCompilationAssert.EmitOrFail": 4868,
+        "IntrinsicReceiver.compile": 3230,
+        "PatternPosition.HostRefusals": 1053,
+        "PatternPosition.verify": 297
+      },
+      "fieldsPerRow": 7,
+      "cap": 32768
+    }
+  ],
+  "totalObservedRecords": 9592,
+  "scope": "Windows portable recorder data; no Linux /proc/cgroup collection claim."
+}

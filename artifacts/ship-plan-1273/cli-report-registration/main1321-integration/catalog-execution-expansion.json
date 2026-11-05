@@ -1,0 +1,11 @@
+{
+  "catalogRows": 48193,
+  "executedRows": 48199,
+  "methodPopulationDeltas": {
+    "Trulic.Compiler.Tests.E2E.HostInstantEmitRuleTests.ImplicitRendering_ProducesThisManyDistinctTexts": {
+      "catalog": 1,
+      "executed": 7
+    }
+  },
+  "note": "Discovery names can represent deferred theory rows. No set deduplication or silent truncation defines the executed population."
+}

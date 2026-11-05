@@ -1,0 +1,90 @@
+[
+  {
+    "Name": "current-e2e-catalog",
+    "Head": "57d9c82696bfcd8354d393d635a07996459f07c0",
+    "Command": [
+      "dotnet",
+      "test",
+      "src/Trulic.Compiler.Tests.E2E",
+      "-c",
+      "Release",
+      "--no-build",
+      "--no-restore",
+      "--list-tests"
+    ],
+    "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-39a17f69",
+    "Environment": {
+      "TRULIC_GRIDS": "sampled",
+      "TZ": "UTC",
+      "CI_PERF_HELPER_ROOT": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-39a17f69\\artifacts\\ship-plan-1273\\cli-report-registration\\main1321-integration\\helpers"
+    },
+    "ExitCode": 0,
+    "Seconds": 24.83,
+    "Log": "current-e2e-catalog.log"
+  },
+  {
+    "Name": "e2e",
+    "Head": "57d9c82696bfcd8354d393d635a07996459f07c0",
+    "Command": [
+      "dotnet",
+      "test",
+      "src/Trulic.Compiler.Tests.E2E",
+      "-c",
+      "Release",
+      "--no-build",
+      "--no-restore",
+      "--logger",
+      "trx;LogFileName=e2e.trx",
+      "--results-directory",
+      "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-39a17f69\\artifacts\\ship-plan-1273\\cli-report-registration\\main1321-integration\\TestResults",
+      "--",
+      "RunConfiguration.TreatNoTestsAsError=true",
+      "xUnit.MaxParallelThreads=4"
+    ],
+    "WorkingDirectory": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-39a17f69",
+    "Environment": {
+      "TRULIC_GRIDS": "sampled",
+      "TZ": "UTC",
+      "CI_PERF_HELPER_ROOT": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-39a17f69\\artifacts\\ship-plan-1273\\cli-report-registration\\main1321-integration\\helpers"
+    },
+    "ExitCode": 1,
+    "Seconds": 694.73,
+    "Log": "e2e.log",
+    "Counts": {
+      "total": "48199",
+      "executed": "48199",
+      "passed": "48196",
+      "failed": "3",
+      "error": "0",
+      "timeout": "0",
+      "aborted": "0",
+      "inconclusive": "0",
+      "passedButRunAborted": "0",
+      "notRunnable": "0",
+      "notExecuted": "0",
+      "disconnected": "0",
+      "warning": "0",
+      "completed": "0",
+      "inProgress": "0",
+      "pending": "0"
+    },
+    "Outcomes": {
+      "Passed": 48196,
+      "Failed": 3
+    },
+    "Failures": [
+      {
+        "Test": "Trulic.Compiler.Tests.E2E.MutationBlindSpotMapTests.MapsGateModes_AreExactlyThePerPullRequestGates",
+        "Message": "The repository root trulic.json does not load."
+      },
+      {
+        "Test": "Trulic.Compiler.Tests.E2E.MutationBlindSpotMapTests.MapsUnmeasuredProjects_AreExactlyThoseInNeitherCatalog",
+        "Message": "The repository root trulic.json does not load."
+      },
+      {
+        "Test": "Trulic.Compiler.Tests.E2E.ForeignSpellingResidualTests.TheRetiredSpellings_SurviveOnlyWhereAReasonIsWritten",
+        "Message": "A retired spelling (Int64, Int32, Byte, DateTime; ADR-0038) moved:\n  src/Trulic.Cli.Tests/RegistrationReportTests.cs: spells a retired name 2 time(s) and is not on the list\nWrite `Integer` with a `check` clause, or `LocalDateTime`. A file that must keep the old name goes on the list with its reason."
+      }
+    ]
+  }
+]

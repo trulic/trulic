@@ -24,6 +24,10 @@ file arriving beside them fails until an axis claims it.
 
 ### Pins nothing
 
+Matching hashes of tracked files does not pin files discovered on disk.
+`MutationBlindSpotMapTests` reads the actual repository system and exposes live
+diagnostic systems hidden from Git. `TrulicSources.Scan` defines source ownership.
+
 Private caller examples need a zero-outcome fixture: outcome-credit tests cannot
 observe their absence. `CallerRowsTests` pins exact quotes and crosses subject,
 identity, exit, verification state and own rows.
