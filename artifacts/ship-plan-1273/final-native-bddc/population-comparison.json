@@ -1,0 +1,47 @@
+[
+  {
+    "Suite": "unit",
+    "PriorCount": 12360,
+    "FreshCount": 12360,
+    "Methods": 5286,
+    "PerMethodCountsEqual": true,
+    "Differences": {},
+    "Role": "Independent expected population only; old pass/fail results are not relabelled current"
+  },
+  {
+    "Suite": "lsp",
+    "PriorCount": 1238,
+    "FreshCount": 1238,
+    "Methods": 786,
+    "PerMethodCountsEqual": true,
+    "Differences": {},
+    "Role": "Independent expected population only; old pass/fail results are not relabelled current"
+  },
+  {
+    "Suite": "cli",
+    "PriorCount": 294,
+    "FreshCount": 294,
+    "Methods": 256,
+    "PerMethodCountsEqual": true,
+    "Differences": {},
+    "Role": "Independent expected population only; old pass/fail results are not relabelled current"
+  },
+  {
+    "Suite": "verification",
+    "PriorCount": 3552,
+    "FreshCount": 3552,
+    "Methods": 2215,
+    "PerMethodCountsEqual": true,
+    "Differences": {},
+    "Role": "Independent expected population only; old pass/fail results are not relabelled current"
+  },
+  {
+    "Suite": "e2e",
+    "PriorCount": 48203,
+    "FreshCount": 48203,
+    "Methods": 2455,
+    "PerMethodCountsEqual": true,
+    "Differences": {},
+    "Role": "Independent expected population only; old pass/fail results are not relabelled current"
+  }
+]
