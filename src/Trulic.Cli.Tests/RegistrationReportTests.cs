@@ -241,7 +241,7 @@ public sealed class RegistrationReportTests
         {
             Assert.True(Guid.TryParse((string?)root.Attribute("id"), out _));
             Assert.True(
-                DateTime.TryParseExact(
+                System.DateTime.TryParseExact(
                     ((string)root.Attribute("name")!)[14..],
                     "O",
                     CultureInfo.InvariantCulture,
@@ -270,7 +270,7 @@ public sealed class RegistrationReportTests
         else if (kind == "junit")
         {
             Assert.True(
-                DateTime.TryParseExact(
+                System.DateTime.TryParseExact(
                     (string?)root.Attribute("timestamp"),
                     "yyyy-MM-ddTHH:mm:ss",
                     CultureInfo.InvariantCulture,

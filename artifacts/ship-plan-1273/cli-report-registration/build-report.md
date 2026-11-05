@@ -25,3 +25,7 @@ The source, build adapter, runtime closure, strict policy, tests, goldens and do
 ## Current-main CI and harness composition
 
 The review candidate also composes official main18e0, as authorized before the first review. The original eba implementation/receipts remain unchanged. main1321-integration/ records every incoming path, the three automatic joins, complete project/reference/source ownership, affected native checks and retention limits. The integration adds no runtime/parser/package/SDK policy. Current-head readiness comes from its final receipt; older executions retain their original attribution.
+
+## Bounded current-main checkpoint follow-through
+
+The first full official18e0 E2E run completes48199 cases with three failures: two historical live-fixture root collisions and one new CLI test host-name qualification. Read main1321-integration/routing-correction.md. The corrections archive19 historical inputs with exact source attribution, qualify two System.DateTime calls, and change no runtime/parser/package policy. Focused fresh gates and explicit complete input/IL/reference proof define current readiness; the failed full execution remains a failure. Parent's later merged-main ec102008 input is recorded but NOT adopted; parent reconciliation remains before the first PR/full review. Review0/correctionUNUSED; no external action.

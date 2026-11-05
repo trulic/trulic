@@ -33,3 +33,9 @@ The report checks compare whole artifacts and exact counters. The native checks 
 Earlier failed candidates remain in the evidence. A transient proof-test cleanup failure remains recorded beside its successful recheck.
 
 Local independent review:0 rounds. Correction allowance:unused. Parent review must cover the complete source, build, test and documentation change.
+
+The full E2E run finds three gate failures. Archive live historical fixtures outside source discovery and qualify two .NET timestamp calls.
+
+Retake the affected gates. Preserve the failed run and attribute unchanged results to their actual source.
+
+The next input is merged main ec102008. The parent must reconcile this input before the first PR.

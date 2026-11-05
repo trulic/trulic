@@ -38,3 +38,7 @@ Final exact-head commands, hashes, native CWD/root boundaries and full output pa
 ## Authorized official-main18e0 integration
 
 The prior I-* executions remain attributed to the eba source implementation and final eba receipt. They are not combined-head executions. Read main1321-integration/validation.md and its final receipt for affected fresh runs and the complete source/reference/managed-body retention proof. Only official18e0 enters; the merge changes37 CI/harness/docs/helper paths. All CLI/vendor source, settings, goldens, dependencies and SDK/analyzer policies remain unchanged. No claim of whole-binary equality follows a changed build SHA.
+
+## Bounded current-main checkpoint follow-through
+
+The first full official18e0 E2E run completes48199 cases with three failures: two historical live-fixture root collisions and one new CLI test host-name qualification. Read main1321-integration/routing-correction.md. The corrections archive19 historical inputs with exact source attribution, qualify two System.DateTime calls, and change no runtime/parser/package policy. Focused fresh gates and explicit complete input/IL/reference proof define current readiness; the failed full execution remains a failure. Parent's later merged-main ec102008 input is recorded but NOT adopted; parent reconciliation remains before the first PR/full review. Review0/correctionUNUSED; no external action.

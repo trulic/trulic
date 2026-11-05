@@ -1,0 +1,121 @@
+{
+  "archive": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-39a17f69\\artifacts\\ship-plan-1273\\cli-report-registration\\main1321-integration\\historical-live-fixtures.zip",
+  "archiveSha256": "43758d20a023c2da2b457b783c12cbb69205459e89a0670d4730fa09d1b1b315",
+  "reason": "Preserve native historical inputs without live nested systems under the repository. Original CWD/source identity remains historical. Future native fixtures use OS temporary directories outside this checkout.",
+  "files": [
+    {
+      "path": "artifacts/ship-plan-1273/cli-report-registration/native-happy/Module.trulic",
+      "sha256": "70caea8086cc54991869fedb7e5f4e30e79008a46c36a98da4e397e8f92a862a",
+      "bytes": 150,
+      "tracked": true
+    },
+    {
+      "path": "artifacts/ship-plan-1273/cli-report-registration/native-happy/trulic.json",
+      "sha256": "e3566b3a06430868d71e9287dfd6c6c520a3da027aabea01951d407ee131dc2f",
+      "bytes": 4,
+      "tracked": true
+    },
+    {
+      "path": "artifacts/ship-plan-1273/cli-report-registration/dependency/native/refusal/Poison.trulic",
+      "sha256": "fd7ecf3e3186a952c9ed360b555a5452f27fce5fa5e37adfe034934cc5c1804e",
+      "bytes": 33,
+      "tracked": false
+    },
+    {
+      "path": "artifacts/ship-plan-1273/cli-report-registration/dependency/native/refusal/trulic.json",
+      "sha256": "a9839d9e54ed9f8d730678700d9da1bf7972be2d108e5a38670e4c30813fb1f9",
+      "bytes": 33,
+      "tracked": false
+    },
+    {
+      "path": "artifacts/ship-plan-1273/cli-report-registration/dependency/native/root/Module.trulic",
+      "sha256": "70caea8086cc54991869fedb7e5f4e30e79008a46c36a98da4e397e8f92a862a",
+      "bytes": 150,
+      "tracked": false
+    },
+    {
+      "path": "artifacts/ship-plan-1273/cli-report-registration/dependency/native/root/trulic.json",
+      "sha256": "e3566b3a06430868d71e9287dfd6c6c520a3da027aabea01951d407ee131dc2f",
+      "bytes": 4,
+      "tracked": false
+    },
+    {
+      "path": "artifacts/ship-plan-1273/cli-report-registration/dependency/stable-fixture/Trulic.Cli/CliPolicy.trulic",
+      "sha256": "a4155c0522773496d675c964aaf01393e31c0773ab9c1b56eeaa4db27d0f7f06",
+      "bytes": 2358,
+      "tracked": false
+    },
+    {
+      "path": "artifacts/ship-plan-1273/cli-report-registration/integrated/native-final/happy/Module.trulic",
+      "sha256": "7b34945c3c5b09b9d01ac835aafb83896a8fb8961916d90b158c823675705df5",
+      "bytes": 155,
+      "tracked": false
+    },
+    {
+      "path": "artifacts/ship-plan-1273/cli-report-registration/integrated/native-final/happy/trulic.json",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "bytes": 2,
+      "tracked": false
+    },
+    {
+      "path": "artifacts/ship-plan-1273/cli-report-registration/integrated/native-final/refusal/Module.trulic",
+      "sha256": "5e0de3cbee987446b4b8c22bd7059bb5cad0e5e3b504cbac4959daf5193e47be",
+      "bytes": 28,
+      "tracked": false
+    },
+    {
+      "path": "artifacts/ship-plan-1273/cli-report-registration/integrated/native-final/refusal/trulic.json",
+      "sha256": "6032df1633b5cf947d50aa64b2e6385ccf6401ec0931ac5f9d66dcb8e1d36dd9",
+      "bytes": 28,
+      "tracked": false
+    },
+    {
+      "path": "artifacts/ship-plan-1273/cli-report-registration/integrated/native-final-v2/happy/Module.trulic",
+      "sha256": "7b34945c3c5b09b9d01ac835aafb83896a8fb8961916d90b158c823675705df5",
+      "bytes": 155,
+      "tracked": false
+    },
+    {
+      "path": "artifacts/ship-plan-1273/cli-report-registration/integrated/native-final-v2/happy/trulic.json",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "bytes": 2,
+      "tracked": false
+    },
+    {
+      "path": "artifacts/ship-plan-1273/cli-report-registration/integrated/native-final-v2/refusal/Module.trulic",
+      "sha256": "5e0de3cbee987446b4b8c22bd7059bb5cad0e5e3b504cbac4959daf5193e47be",
+      "bytes": 28,
+      "tracked": false
+    },
+    {
+      "path": "artifacts/ship-plan-1273/cli-report-registration/integrated/native-final-v2/refusal/trulic.json",
+      "sha256": "6032df1633b5cf947d50aa64b2e6385ccf6401ec0931ac5f9d66dcb8e1d36dd9",
+      "bytes": 28,
+      "tracked": false
+    },
+    {
+      "path": "artifacts/ship-plan-1273/cli-report-registration/integrated/native-final-v3/happy/Module.trulic",
+      "sha256": "7b34945c3c5b09b9d01ac835aafb83896a8fb8961916d90b158c823675705df5",
+      "bytes": 155,
+      "tracked": false
+    },
+    {
+      "path": "artifacts/ship-plan-1273/cli-report-registration/integrated/native-final-v3/happy/trulic.json",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "bytes": 2,
+      "tracked": false
+    },
+    {
+      "path": "artifacts/ship-plan-1273/cli-report-registration/integrated/native-final-v3/refusal/Module.trulic",
+      "sha256": "5e0de3cbee987446b4b8c22bd7059bb5cad0e5e3b504cbac4959daf5193e47be",
+      "bytes": 28,
+      "tracked": false
+    },
+    {
+      "path": "artifacts/ship-plan-1273/cli-report-registration/integrated/native-final-v3/refusal/trulic.json",
+      "sha256": "6032df1633b5cf947d50aa64b2e6385ccf6401ec0931ac5f9d66dcb8e1d36dd9",
+      "bytes": 28,
+      "tracked": false
+    }
+  ]
+}
