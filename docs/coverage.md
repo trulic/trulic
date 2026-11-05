@@ -31,6 +31,11 @@ the owner that receives coverage credit remains separate.
 `DocEvidenceIdentityTests` and
 `EvidencePersistenceTests.PersistedCheckedAliasAndSameNamedFunction_RetainDistinctWholeEvidence`
 protect these joins and unchanged-build persistence.
+Externs with declared Trulic checks also have function evidence owners at the
+existing extern CC of one. Their modeled outcome lists stay empty; opaque
+externs without checks have no owner. `DocOutcomeOwnerPopulationTests` and
+`EvidencePersistenceTests.CheckedExternOwners_RetainWholeEvidenceWithoutHostCoverage`
+protect this population and persisted evidence without host-body credit.
 See [the canonical mutation and evidence rule](language-reference.md#612-mutation-analysis),
 `EvidencePersistenceTests`, `MutationEvidenceTests` and `DocEvidenceTests`.
 Mutation compares shared fault domains, reads the concrete literal behavior

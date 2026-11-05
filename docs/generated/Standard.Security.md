@@ -105,6 +105,10 @@ derivations, not a recommendation; prefer current OWASP guidance
 
 **Trusted because:** Rfc2898DeriveBytes.Pbkdf2 is deterministic for its inputs, and the checks above it keep the salt and iteration floors
 
+**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+
+**Mutation:** 2 variants · 2 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
 **Rejects:** `SecurityError`
 
 **Preconditions:**
@@ -128,6 +132,10 @@ For applications that need the raw hash bytes for custom encoding.
 Same parameter floors as Pbkdf2: salt >= 8 bytes, iterations >= 100_000.
 
 **Trusted because:** Rfc2898DeriveBytes.Pbkdf2 is deterministic for its inputs, and the checks above it keep the salt and iteration floors
+
+**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+
+**Mutation:** 2 variants · 2 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Rejects:** `SecurityError`
 
@@ -207,13 +215,13 @@ DO NOT use for new systems. Retained only for legacy integration.
 
 ## Module evidence
 
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 0
+**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
 
 **Mutation:** 4 variants · 4 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 ## Trust
 
-**Totals:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 0; mutation: 4 variants · 4 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Totals:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2; mutation: 4 variants · 4 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 

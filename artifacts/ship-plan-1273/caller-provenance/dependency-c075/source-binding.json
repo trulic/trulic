@@ -1,0 +1,132 @@
+{
+  "incomingIdentical": [
+    "src/Trulic.Compiler/CodeGen/DocOutcomeOwners.cs",
+    "src/Trulic.Compiler.Tests/CodeGen/DocOutcomeOwnerPopulationTests.cs",
+    "src/Trulic.Cli.Tests/EvidencePersistenceTests.cs",
+    "src/Trulic.Verification/Coverage/TrulicCoverage.cs",
+    "src/Trulic.Verification/DocEvidenceEntries.cs",
+    "src/Trulic.Verification/Mutation/MutationEvidence.cs",
+    "src/Trulic.Verification/Mutation/MutationRunner.cs",
+    "src/Trulic.Cli/Build/MutationGate.cs",
+    "src/Trulic.Verification.Tests/DocEvidenceIdentityTests.cs",
+    "docs/generated/README.md",
+    "docs/generated/Standard.Security.md",
+    "docs/generated/docs.json",
+    "docs/generated/index.html",
+    "mutation-baseline.json",
+    "artifacts/ship-plan-1273/extern-descriptors/preflight-native-counts.json"
+  ],
+  "caller": "fe090f5ecd273549077918798de61d63183c7749",
+  "unchangedCaller": [
+    "src/Trulic.Cli.Tests/CallerProvenanceTests.cs",
+    "src/Trulic.Lsp.Tests/Verification/CallerRowGatingTests.cs",
+    "src/Trulic.Lsp/Verification/LiveVerificationCoordinator.cs",
+    "src/Trulic.Verification.Tests/CallerContextTests.cs",
+    "src/Trulic.Verification/CallerContext.cs",
+    "src/Trulic.Verification/Coverage/CallerRows.cs",
+    "src/Trulic.Verification/OutcomeObligationRule.cs",
+    "src/Trulic.Verification/VerifyRunner.cs"
+  ],
+  "files": [
+    {
+      "blob": "96f2a34919f2007c75e0dba5feb3233149e58044",
+      "path": "artifacts/ship-plan-1273/extern-descriptors/build-report.md",
+      "sha256": "FD27C1251088DE69803B6CEBAEE206164EE6F35C6E4D4EF100A469B4E9226F75"
+    },
+    {
+      "blob": "6be84c77473f79f9115f8a26f462ed504c8d9fb8",
+      "path": "artifacts/ship-plan-1273/extern-descriptors/preflight-native-counts.json",
+      "sha256": "40123C531C3273EFD499C00541850F7B0323B2EE0B41194CD83619F52B984198"
+    },
+    {
+      "blob": "ee334c9f140d7a3b97974527baadaef23c992e65",
+      "path": "artifacts/ship-plan-1273/extern-descriptors/requirements.md",
+      "sha256": "08B9BC6C17E10A501C36F013FDD78EA566C0F096B6B7896DFA10C38033FB77AC"
+    },
+    {
+      "blob": "e449854ddac976e2453ff603d52522a16b4faf32",
+      "path": "artifacts/ship-plan-1273/extern-descriptors/root-attribution.json",
+      "sha256": "AA222C11525641E16FDEF83AD9ED123BDA6D1CD022EE30DBB00053CC524EA43B"
+    },
+    {
+      "blob": "ebb81c6de4c4204346e24c9cebb00a86fb22bd3c",
+      "path": "artifacts/ship-plan-1273/extern-descriptors/state.md",
+      "sha256": "36F3F87A1A4380549DB5E5325904F0C124A96C11057C95F37849BF765F5D6B64"
+    },
+    {
+      "blob": "bd8862baf330efb22d4b81ee1df5698d5d51b1b5",
+      "path": "artifacts/ship-plan-1273/extern-descriptors/validation.md",
+      "sha256": "429181274AD33EC91B647BAA81C1162E163995BB7E9EB85B34FEE9559423B207"
+    },
+    {
+      "blob": "37df12bdc0b9cff61aefece44aff5f25987b8241",
+      "path": "docs/coverage.md",
+      "sha256": "030E7FDD8C09BCA261490296E48988132D6FE2541891D63BBF152A199F94FF90"
+    },
+    {
+      "blob": "83c1bc69d055729310b9214b248a41c8c6377cf4",
+      "path": "docs/generated/README.md",
+      "sha256": "A36BC5A81E2E277CEF52F54AD83521277BD2146F7659B1CE78B55B7EA70AAAE6"
+    },
+    {
+      "blob": "308df379eea61e843cb52d442a3b9a334077aaf8",
+      "path": "docs/generated/Standard.Security.md",
+      "sha256": "6D46485B62A5BC1CD62D195357C4A16AB6311AF6960F1D86AE4ADFBEF176FEC2"
+    },
+    {
+      "blob": "823cab24e579f86a3141f7b7318386fac52dc5a7",
+      "path": "docs/generated/docs.json",
+      "sha256": "079E8E048329AB7681D4A21FEE4C5EEE97A82165006F6CB64EF2F1FEAC04422E"
+    },
+    {
+      "blob": "8b8c82f202d30dee1bb407fe810823a154633474",
+      "path": "docs/generated/index.html",
+      "sha256": "9AB7006EDB64E7D66E4041F1473D9C8090986D848CBB8DFBF502AAF292FDA8D4"
+    },
+    {
+      "blob": "b18423cf4599ec651f9302a116100fa7ca4591f3",
+      "path": "src/Trulic.Cli.Tests/EvidencePersistenceTests.cs",
+      "sha256": "1A36368BBF81068EAF89BE45B54995C160BE0983773E2BC825FE9E6B89AF0385"
+    },
+    {
+      "blob": "cb420340a128166ab2812c0a0a60aea61ad95714",
+      "path": "src/Trulic.Compiler.Tests/CodeGen/DocOutcomeOwnerPopulationTests.cs",
+      "sha256": "6D113B9982168336A466E2922DE0174A589E42BE69892336CBFF805068AC5D7D"
+    },
+    {
+      "blob": "6d88105f4254359796ca839fa579e85e9b558380",
+      "path": "src/Trulic.Compiler/CodeGen/DocOutcomeOwners.cs",
+      "sha256": "DE375ED136D8FD0A90635AC88CA1DDBC6C8F3C9E584591D6C68C86997DF51B32"
+    }
+  ],
+  "mergeBase": "2f30684a103ed812045c95bc9244ac9f43f79f6f",
+  "incoming": "c075d3aced156b6d41fb31e1991b9df841d37450",
+  "mergedTree": "70eb9e8863546c5b4ec4479ea71feb3afb0036db",
+  "environment": {
+    "TRULIC_GRIDS": "sampled",
+    "DOTNET_PROCESSOR_COUNT": "4",
+    "analyzers": "normal",
+    "configuration": "Release",
+    "xUnitMaxParallelThreads": 4
+  },
+  "metadataKey": "FirstBuild.ExecutedCount",
+  "conflicts": [
+    "docs/coverage.md",
+    "docs/generated/README.md",
+    "docs/generated/Standard.Security.md",
+    "docs/generated/docs.json",
+    "docs/generated/index.html",
+    "docs/testing/output-validation-inventory.md",
+    "docs/testing/unfalsifiable-surface-taxonomy.md",
+    "src/Trulic.Cli.Tests/EvidencePersistenceTests.cs",
+    "src/Trulic.Compiler/CodeGen/DocOutcomeOwners.cs"
+  ],
+  "mergedHistoricalCallerEvidenceSubtree": "dbf144c9383fb8ae862a03f3cbe5ac451f294e19",
+  "integrationPatchSha256": "30B251047976BC4F141B5B80C1DF9ACD28B8B846380ED28BC657A9621A5EE327",
+  "metadataValue": 0,
+  "approvedIncomingSource": "14138301a15cc6d421a42b5d644acf87d8724f7b",
+  "historicalCallerEvidenceSubtree": "dbf144c9383fb8ae862a03f3cbe5ac451f294e19",
+  "incomingReviewSha256": "99639BAA9525F118A788EFE0619FA611FF8ABFDD6651A4295A1DDA394A329C54",
+  "incomingGateSha256": "A56404709E6BE6BB7BFAB8237D9C5096C58F17B70ECBC9F440CDD3627E32D5A6",
+  "heldMainEvent": "77598fcc901e075ba50f0b4164a529e36bc8c90c"
+}

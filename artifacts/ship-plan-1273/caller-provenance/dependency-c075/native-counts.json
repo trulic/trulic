@@ -1,0 +1,199 @@
+[
+  {
+    "summary": {
+      "timeout": 0,
+      "warning": 0,
+      "notRunnable": 0,
+      "notExecuted": 0,
+      "completed": 0,
+      "error": 0,
+      "passed": 138,
+      "passedButRunAborted": 0,
+      "disconnected": 0,
+      "inProgress": 0,
+      "aborted": 0,
+      "executed": 138,
+      "inconclusive": 0,
+      "failed": 0,
+      "pending": 0,
+      "total": 138
+    },
+    "resultCount": 138,
+    "exit": 0,
+    "trxSha256": "A81016B76254D6E19D87171A8AC70BFC419D4B1DB9385D9DE6E78185EE20013B",
+    "perClass": {
+      "CallerContextTests": 13,
+      "DocEvidenceIdentityTests": 32,
+      "OutcomeObligationTests": 52,
+      "CallerRowsTests": 41
+    },
+    "summaryAgrees": true,
+    "id": "owner",
+    "allRowsPassed": true
+  },
+  {
+    "summary": {
+      "timeout": 0,
+      "warning": 0,
+      "notRunnable": 0,
+      "notExecuted": 0,
+      "completed": 0,
+      "error": 0,
+      "passed": 70,
+      "passedButRunAborted": 0,
+      "disconnected": 0,
+      "inProgress": 0,
+      "aborted": 0,
+      "executed": 70,
+      "inconclusive": 0,
+      "failed": 0,
+      "pending": 0,
+      "total": 70
+    },
+    "resultCount": 70,
+    "exit": 0,
+    "trxSha256": "A142989817147BAD2867137789AF86DEC51A860D7F9D3BC59690F983A695753C",
+    "perClass": {
+      "DocSurfacingAndRedactionTests": 30,
+      "DocEvidenceTests": 1,
+      "DocOutcomeOwnerPopulationTests": 6,
+      "DocumentationObligationPresentationTests": 18,
+      "DocArtifactSchemaTests": 15
+    },
+    "summaryAgrees": true,
+    "id": "compiler-output",
+    "allRowsPassed": true
+  },
+  {
+    "summary": {
+      "timeout": 0,
+      "warning": 0,
+      "notRunnable": 0,
+      "notExecuted": 0,
+      "completed": 0,
+      "error": 0,
+      "passed": 81,
+      "passedButRunAborted": 0,
+      "disconnected": 0,
+      "inProgress": 0,
+      "aborted": 0,
+      "executed": 81,
+      "inconclusive": 0,
+      "failed": 0,
+      "pending": 0,
+      "total": 81
+    },
+    "resultCount": 81,
+    "exit": 0,
+    "trxSha256": "64F9288E7B57CACBE37F2D77DF99F7CF33B3F2BD433C8333DB4670F75A00F25B",
+    "perClass": {
+      "EvidencePersistenceTests": 14,
+      "CompileFixCommandTests": 66,
+      "CallerProvenanceTests": 1
+    },
+    "summaryAgrees": true,
+    "id": "cli",
+    "allRowsPassed": true
+  },
+  {
+    "summary": {
+      "timeout": 0,
+      "warning": 0,
+      "notRunnable": 0,
+      "notExecuted": 0,
+      "completed": 0,
+      "error": 0,
+      "passed": 105,
+      "passedButRunAborted": 0,
+      "disconnected": 0,
+      "inProgress": 0,
+      "aborted": 0,
+      "executed": 105,
+      "inconclusive": 0,
+      "failed": 0,
+      "pending": 0,
+      "total": 105
+    },
+    "resultCount": 105,
+    "exit": 0,
+    "trxSha256": "069C12CBF5285F9F94AA5801E844BFF52B4A61375AC4EC307E988A0C610A6574",
+    "perClass": {
+      "CallerRowGatingTests": 24,
+      "SuggestedRowQuickFixTests": 27,
+      "ClosedRerunTests": 9,
+      "VerificationSchedulerConcurrencyTests": 9,
+      "ObligationCodeLensProviderTests": 5,
+      "LiveVerificationCoordinatorTests": 31
+    },
+    "summaryAgrees": true,
+    "id": "lsp",
+    "allRowsPassed": true
+  },
+  {
+    "summary": {
+      "timeout": 0,
+      "warning": 0,
+      "notRunnable": 0,
+      "notExecuted": 0,
+      "completed": 0,
+      "error": 0,
+      "passed": 91,
+      "passedButRunAborted": 0,
+      "disconnected": 0,
+      "inProgress": 0,
+      "aborted": 0,
+      "executed": 91,
+      "inconclusive": 0,
+      "failed": 0,
+      "pending": 0,
+      "total": 91
+    },
+    "resultCount": 91,
+    "exit": 0,
+    "trxSha256": "798E64B187B1D4B155BA5C2D742CD2EDD6E7AD856206DBF39B51738415B3B5FA",
+    "perClass": {
+      "DocsSnippetsCompilationTests": 15,
+      "DocCommentOwnershipTests": 2,
+      "ProseSeverityClaimTests": 10,
+      "UnfalsifiableSurfaceTaxonomyTests": 3,
+      "HarnessAltitudeAuditTests": 7,
+      "GateProvenanceAuditTests": 13,
+      "CitationIntegrityTests": 16,
+      "OutputValidationInventoryTests": 25
+    },
+    "summaryAgrees": true,
+    "id": "citation-output",
+    "allRowsPassed": true
+  },
+  {
+    "resultCount": 26,
+    "exit": 0,
+    "summaryAgrees": true,
+    "allRowsPassed": true,
+    "summary": {
+      "warning": 0,
+      "notRunnable": 0,
+      "error": 0,
+      "aborted": 0,
+      "inProgress": 0,
+      "passed": 26,
+      "executed": 26,
+      "failed": 0,
+      "completed": 0,
+      "disconnected": 0,
+      "timeout": 0,
+      "pending": 0,
+      "total": 26,
+      "passedButRunAborted": 0,
+      "inconclusive": 0,
+      "notExecuted": 0
+    },
+    "id": "staged-citations",
+    "trxSha256": "1B0A0F0D89A5E20E0205F8ECFD16C51718B25A6FA7B8895DA97C2482AB4C862B",
+    "authoredCorpusTree": "565a0ff8073155c9f99f911107139c0080cfe4c4",
+    "perClass": {
+      "CitationIntegrityTests": 16,
+      "ProseSeverityClaimTests": 10
+    }
+  }
+]
