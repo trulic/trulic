@@ -1512,11 +1512,8 @@ internal sealed partial class SmtEncoder : IDisposable
         }
     }
 
-    private RowEncoding EncodeAssertion(VerifyAssertion assertion, Environment env)
+    private List<RowSlot> ParameterInputsOf(VerifyAssertion assertion)
     {
-        // The implicit LHS is `EnclosingFunction(tuple)`. We inline the
-        // function's body with each parameter substituted by the
-        // corresponding tuple expression.
         var paramCount = Function.Params.Count;
         var rowInputs = _analysis.Typed.RowSlotsOf(assertion).ToList();
         if (rowInputs.Any(slot => slot.Kind == RowSlotKind.Capability))
@@ -1539,6 +1536,15 @@ internal sealed partial class SmtEncoder : IDisposable
             throw new EncoderUnknownException(
                 $"assertion tuple has {parameterInputs.Count} parameter input(s) but function expects {paramCount}");
         }
+        return parameterInputs;
+    }
+
+    private RowEncoding EncodeAssertion(VerifyAssertion assertion, Environment env)
+    {
+        // The implicit LHS is `EnclosingFunction(tuple)`. We inline the
+        // function's body with each parameter substituted by the
+        // corresponding tuple expression.
+        var parameterInputs = ParameterInputsOf(assertion);
 
         var regions = new List<DefectRegion>();
         var empty = System.Array.Empty<BoolExpr>();
@@ -1554,11 +1560,14 @@ internal sealed partial class SmtEncoder : IDisposable
         // inlined in a FRESH environment of only the function's own parameters
         // (lexical scoping).
         var callEnv = new Environment();
-        for (int i = 0; i < paramCount; i++)
+        foreach (var parameterInput in parameterInputs)
         {
+            var parameter = Function.Params.FirstOrDefault(candidate =>
+                    string.Equals(candidate.Name, parameterInput.Name, StringComparison.Ordinal))
+                ?? throw new EncoderUnknownException($"row input names no parameter `{parameterInput.Name}`");
             var inputStart = _exprEncoder.OverflowObligations.Count;
-            var inputSlot = _analysis.BaseTypeName(Function.Params[i].Type);
-            var inputExpr = Encode(parameterInputs[i].Input, env, inputSlot);
+            var inputSlot = _analysis.BaseTypeName(parameter.Type);
+            var inputExpr = Encode(parameterInput.Input, env, inputSlot);
             // The body computes with the parameter as its DECLARED type, so seed
             // that width onto the bound argument (ADR-0009): a literal row input
             // carries no width of its own.
@@ -1568,16 +1577,16 @@ internal sealed partial class SmtEncoder : IDisposable
             // repeats the rule for direct and below-analysis consumers so the
             // body never computes with the binding's incompatible host range
             // (ADR-0029).
-            RefuseSlotMismatch(inputExpr, Function.Params[i], $"row input {i + 1}");
-            BindIntoSlot(inputExpr, Function.Params[i].Type, Function.Params[i].Name);
-            callEnv.Bind(Function.Params[i].Name, inputExpr);
+            RefuseSlotMismatch(inputExpr, parameter, $"row input `{parameter.Name}`");
+            BindIntoSlot(inputExpr, parameter.Type, parameter.Name);
+            callEnv.Bind(parameter.Name, inputExpr);
             regions.Add(new DefectRegion(
                 inputStart,
                 _exprEncoder.OverflowObligations.Count,
                 empty,
                 emptyGated));
             AssumeRowSlotLandingChecks(
-                Function.Params[i],
+                parameter,
                 inputExpr,
                 callEnv,
                 landingPreconditions,

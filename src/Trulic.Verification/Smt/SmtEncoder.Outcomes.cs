@@ -192,7 +192,7 @@ internal sealed partial class SmtEncoder
         }
         _exprEncoder.DropObligationsSince(0);
 
-        var rows = claim?.Assertions.Select(a => (IReadOnlyList<AstNode>?)a.Inputs).ToList()
+        var rows = claim?.Assertions.Select(assertion => (VerifyAssertion?)assertion).ToList()
             ?? [null];
         var rowChecks = new List<IReadOnlyList<(BoolExpr, int)>?>();
         var outcomes = new List<OutcomeReach>();
@@ -209,23 +209,24 @@ internal sealed partial class SmtEncoder
             try
             {
                 var callEnv = new Environment();
-                if (rows[row] is { } written)
+                if (rows[row] is { } assertion)
                 {
-                    if (written.Count != Function.Params.Count)
-                        throw new EncoderUnknownException("row tuple does not match the parameters");
-                    for (var i = 0; i < written.Count; i++)
+                    foreach (var parameterInput in ParameterInputsOf(assertion))
                     {
-                        var slot = Function.Params[i];
-                        var value = Encode(written[i], env, _analysis.BaseTypeName(slot.Type));
-                        RefuseSlotMismatch(value, slot, $"row input {i + 1}");
-                        BindIntoSlot(value, slot.Type, slot.Name);
-                        callEnv.Bind(slot.Name, value);
+                        var parameter = Function.Params.FirstOrDefault(candidate =>
+                                string.Equals(candidate.Name, parameterInput.Name, StringComparison.Ordinal))
+                            ?? throw new EncoderUnknownException(
+                                $"row input names no parameter `{parameterInput.Name}`");
+                        var value = Encode(parameterInput.Input, env, _analysis.BaseTypeName(parameter.Type));
+                        RefuseSlotMismatch(value, parameter, $"row input `{parameter.Name}`");
+                        BindIntoSlot(value, parameter.Type, parameter.Name);
+                        callEnv.Bind(parameter.Name, value);
                         landingChecks.AddRange(EncodeRowSlotLandingChecks(
-                                slot,
+                                parameter,
                                 value,
                                 callEnv,
                                 tolerateUnknownChecks: false)
-                            .Select(landing => (landing.Term, slot.Location.Line)));
+                            .Select(landing => (landing.Term, parameter.Location.Line)));
                     }
                 }
                 else

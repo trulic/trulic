@@ -18,6 +18,34 @@ namespace Trulic.Verification.Tests.Smt;
 public class OutcomeReachabilityTests
 {
     [Fact]
+    public void NamedReorderedRetypedRow_CreditsOutcomesFromTheMappedParameterInputs()
+    {
+        var (module, fn, analysis) = Parse("""
+            module Test.NamedRetypedOutcome
+
+            error E { NotPositive }
+
+            type Positive: Integer
+              check value > 0 rejects E.NotPositive
+
+            pure Pick(q: Positive, x: Integer): Integer
+              verify "concrete" { (q: 1, x: 1) == 1 }
+              verify "named reordered" forall (q: Integer) {
+                (x: q, q: 1) >= 0
+              }
+            {
+              if (x > 0) { return 1; }
+              return 0;
+            }
+            """);
+
+        Assert.Equal(
+            [new OutcomeKey(14, 3, BranchSiteKind.If, 0),
+             new OutcomeKey(14, 3, BranchSiteKind.If, 1)],
+            OutcomeReachability.ReachedByClaim(fn.ForallBlocks.Single(), fn, module, analysis));
+    }
+
+    [Fact]
     public void LandingFacts_DoNotShiftFunctionCheckGuards()
     {
         var (module, fn, analysis) = Parse("""
