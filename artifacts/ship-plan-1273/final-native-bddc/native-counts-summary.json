@@ -1,0 +1,368 @@
+{
+  "Head": "bddc0aadfd596360be90a7c485265e3684cabcb1",
+  "Fresh": true,
+  "Note": "Separate runs are not an additive test population. Independent unfiltered discovery is compared before shard/workflow selection; exact name differences are retained, never dropped.",
+  "DotNet": [
+    {
+      "ID": "analyzer",
+      "Exit": 0,
+      "Counters": {
+        "total": 69,
+        "executed": 69,
+        "passed": 69,
+        "failed": 0,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "PerTestOutcomes": {
+        "Passed": 69
+      },
+      "CountersMatch": true,
+      "Failures": [],
+      "IndependentDiscovery": {
+        "Count": 69,
+        "ActualCount": 69,
+        "ExactIdentityMatch": true,
+        "ExactMethodPopulationMatch": true,
+        "MissingMethods": [],
+        "ExtraMethods": [],
+        "MissingDisplayCount": 0,
+        "ExtraDisplayCount": 0,
+        "DisplayLimit": "Unfiltered VSTest console discovery may defer theories, escape surrogate characters differently and truncate long displays; complete raw logs and native TRX remain local."
+      },
+      "ReportSHA256": "c0428e0639d9d261fd60d8394313aca74fc72016b6c51ca87e68763cfcf22489"
+    },
+    {
+      "ID": "cli",
+      "Exit": 0,
+      "Counters": {
+        "total": 294,
+        "executed": 294,
+        "passed": 294,
+        "failed": 0,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "PerTestOutcomes": {
+        "Passed": 294
+      },
+      "CountersMatch": true,
+      "Failures": [],
+      "IndependentDiscovery": {
+        "Count": 294,
+        "ActualCount": 294,
+        "ExactIdentityMatch": true,
+        "ExactMethodPopulationMatch": true,
+        "MissingMethods": [],
+        "ExtraMethods": [],
+        "MissingDisplayCount": 0,
+        "ExtraDisplayCount": 0,
+        "DisplayLimit": "Unfiltered VSTest console discovery may defer theories, escape surrogate characters differently and truncate long displays; complete raw logs and native TRX remain local."
+      },
+      "ReportSHA256": "db72835368ce4ce286a63a46366f083d8d46cc8be4135dcce4fcb88110c48c25"
+    },
+    {
+      "ID": "e2e",
+      "Exit": 0,
+      "Counters": {
+        "total": 48203,
+        "executed": 48203,
+        "passed": 48203,
+        "failed": 0,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "PerTestOutcomes": {
+        "Passed": 48203
+      },
+      "CountersMatch": true,
+      "Failures": [],
+      "IndependentDiscovery": {
+        "Count": 48197,
+        "ActualCount": 48203,
+        "ExactIdentityMatch": false,
+        "ExactMethodPopulationMatch": true,
+        "MissingMethods": [],
+        "ExtraMethods": [],
+        "MissingDisplayCount": 5,
+        "ExtraDisplayCount": 11,
+        "DisplayLimit": "Unfiltered VSTest console discovery may defer theories, escape surrogate characters differently and truncate long displays; complete raw logs and native TRX remain local."
+      },
+      "ReportSHA256": "0b4f305dbd5e11ba4b6d9f77996f82a276638c6abe3d50b49dd48d0711371a5f"
+    },
+    {
+      "ID": "framework",
+      "Exit": 0,
+      "Counters": {
+        "total": 184,
+        "executed": 184,
+        "passed": 184,
+        "failed": 0,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "PerTestOutcomes": {
+        "Passed": 184
+      },
+      "CountersMatch": true,
+      "Failures": [],
+      "IndependentDiscovery": {
+        "Count": 184,
+        "ActualCount": 184,
+        "ExactIdentityMatch": true,
+        "ExactMethodPopulationMatch": true,
+        "MissingMethods": [],
+        "ExtraMethods": [],
+        "MissingDisplayCount": 0,
+        "ExtraDisplayCount": 0,
+        "DisplayLimit": "Unfiltered VSTest console discovery may defer theories, escape surrogate characters differently and truncate long displays; complete raw logs and native TRX remain local."
+      },
+      "ReportSHA256": "1eb0b146a03eb84b63ac44947cadc8ea1c4e07352d985dae173ef5c1a17589d1"
+    },
+    {
+      "ID": "lsp",
+      "Exit": 0,
+      "Counters": {
+        "total": 1238,
+        "executed": 1238,
+        "passed": 1238,
+        "failed": 0,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "PerTestOutcomes": {
+        "Passed": 1238
+      },
+      "CountersMatch": true,
+      "Failures": [],
+      "IndependentDiscovery": {
+        "Count": 1238,
+        "ActualCount": 1238,
+        "ExactIdentityMatch": true,
+        "ExactMethodPopulationMatch": true,
+        "MissingMethods": [],
+        "ExtraMethods": [],
+        "MissingDisplayCount": 0,
+        "ExtraDisplayCount": 0,
+        "DisplayLimit": "Unfiltered VSTest console discovery may defer theories, escape surrogate characters differently and truncate long displays; complete raw logs and native TRX remain local."
+      },
+      "ReportSHA256": "ba5de87a0c02404361a987193779d2fd6b19e0721ce779f422c7922c6fb0eadf"
+    },
+    {
+      "ID": "unit",
+      "Exit": 0,
+      "Counters": {
+        "total": 12360,
+        "executed": 12360,
+        "passed": 12360,
+        "failed": 0,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "PerTestOutcomes": {
+        "Passed": 12360
+      },
+      "CountersMatch": true,
+      "Failures": [],
+      "IndependentDiscovery": {
+        "Count": 12223,
+        "ActualCount": 12360,
+        "ExactIdentityMatch": false,
+        "ExactMethodPopulationMatch": true,
+        "MissingMethods": [],
+        "ExtraMethods": [],
+        "MissingDisplayCount": 10,
+        "ExtraDisplayCount": 147,
+        "DisplayLimit": "Unfiltered VSTest console discovery may defer theories, escape surrogate characters differently and truncate long displays; complete raw logs and native TRX remain local."
+      },
+      "ReportSHA256": "311a18f61e726a4f1782f3891f0b4dab6bf2a1cbf51fad24bd05c9bdbd55e1d0"
+    },
+    {
+      "ID": "verification-rest",
+      "Exit": 0,
+      "Counters": {
+        "total": 1487,
+        "executed": 1487,
+        "passed": 1487,
+        "failed": 0,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "PerTestOutcomes": {
+        "Passed": 1487
+      },
+      "CountersMatch": true,
+      "Failures": [],
+      "IndependentDiscovery": {
+        "Count": 1487,
+        "ActualCount": 1487,
+        "ExactIdentityMatch": true,
+        "ExactMethodPopulationMatch": true,
+        "MissingMethods": [],
+        "ExtraMethods": [],
+        "MissingDisplayCount": 0,
+        "ExtraDisplayCount": 0,
+        "DisplayLimit": "Unfiltered VSTest console discovery may defer theories, escape surrogate characters differently and truncate long displays; complete raw logs and native TRX remain local."
+      },
+      "ReportSHA256": "a1d8a6192ac20e3abfde29760196fc45a34c094eebfa42bc64f9d598fc680347"
+    },
+    {
+      "ID": "verification-smt",
+      "Exit": 0,
+      "Counters": {
+        "total": 2065,
+        "executed": 2065,
+        "passed": 2065,
+        "failed": 0,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "PerTestOutcomes": {
+        "Passed": 2065
+      },
+      "CountersMatch": true,
+      "Failures": [],
+      "IndependentDiscovery": {
+        "Count": 2018,
+        "ActualCount": 2065,
+        "ExactIdentityMatch": false,
+        "ExactMethodPopulationMatch": true,
+        "MissingMethods": [],
+        "ExtraMethods": [],
+        "MissingDisplayCount": 7,
+        "ExtraDisplayCount": 54,
+        "DisplayLimit": "Unfiltered VSTest console discovery may defer theories, escape surrogate characters differently and truncate long displays; complete raw logs and native TRX remain local."
+      },
+      "ReportSHA256": "18215a8b0aaac6f3df2ab6e5ad33cc7788bf6bd2ee410d743703fca3a2b89d5c"
+    },
+    {
+      "ID": "workflow",
+      "Exit": 0,
+      "Counters": {
+        "total": 3469,
+        "executed": 3469,
+        "passed": 3469,
+        "failed": 0,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "PerTestOutcomes": {
+        "Passed": 3469
+      },
+      "CountersMatch": true,
+      "Failures": [],
+      "IndependentDiscovery": {
+        "Count": 3469,
+        "ActualCount": 3469,
+        "ExactIdentityMatch": true,
+        "ExactMethodPopulationMatch": true,
+        "MissingMethods": [],
+        "ExtraMethods": [],
+        "MissingDisplayCount": 0,
+        "ExtraDisplayCount": 0,
+        "DisplayLimit": "Unfiltered VSTest console discovery may defer theories, escape surrogate characters differently and truncate long displays; complete raw logs and native TRX remain local."
+      },
+      "ReportSHA256": "5ea228f9145fe0ef1345d1fdf432e4a4265165312cad6edc6533d5e21c1c58fc"
+    }
+  ],
+  "Extension": {
+    "Exit": 0,
+    "Count": 463,
+    "PerAssertionOutcomes": {
+      "passed": 463
+    },
+    "CountersMatch": true,
+    "Node": "v22.23.4",
+    "ReportSHA256": "c26948dc28f7dc914000572aadc2631eebfad413bd7d48d869f60d2f08d3edba"
+  }
+}
