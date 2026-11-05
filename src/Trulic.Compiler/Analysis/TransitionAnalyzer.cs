@@ -2470,7 +2470,14 @@ public static class TransitionAnalyzer
 
             var fit = MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(
                 MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfLiteral(kind.ToString()), siteClass);
-            if (fit is not MatchPatternPolicy.LiteralPatternFit.Variants.Incompatible)
+            var isComparison = IsComparisonOperand(node, pattern);
+            var patternForm = isComparison ? "comparison" : kind + " literal";
+            var remedy = MatchPatternPolicy.MatchPatternPolicyFunctions.RemediesFor(siteClass);
+            var formIsUnadvised = isComparison
+                && fit is MatchPatternPolicy.LiteralPatternFit.Variants.Undetermined
+                && remedy is not MatchPatternPolicy.LiteralRemedy.Variants.LiteralOrComparison;
+            if (fit is not MatchPatternPolicy.LiteralPatternFit.Variants.Incompatible
+                && !formIsUnadvised)
             {
                 if (fit is MatchPatternPolicy.LiteralPatternFit.Variants.Compatible
                     && LiteralOutsideHostRange(terminal, node, out var range))
@@ -2490,7 +2497,7 @@ public static class TransitionAnalyzer
             var advice = RemedyAdvice(siteClass, terminal);
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.LiteralPatternTypeMismatch,
-                $"{position.Label} uses a {kind} literal pattern, but " +
+                $"{position.Label} uses a {patternForm} pattern, but " +
                 $"'{describes ?? subjectText}' has type {terminal} — the {position.Branch} " +
                 $"can never match. {advice}",
                 DiagnosticSeverity.Error,
@@ -2520,9 +2527,9 @@ public static class TransitionAnalyzer
     /// <summary>
     /// The tail shared by both messages: the remedies that are not a literal.
     /// A guard and a wildcard compile for every class; a comparison pattern
-    /// only where the policy says so, because a relational C# pattern applies
-    /// to ordered primitives alone (CS8781 over <c>bool</c>/<c>string</c>,
-    /// CS9135 over an Opaque host type).
+    /// only where the policy says so. LiteralPatternRemedyGateTests.
+    /// EveryAdvisedAndUnadvisedRemedy_AgreesWithAnalysisAndEmission re-takes
+    /// that measurement.
     /// </summary>
     private static string RemedyTail(MatchPatternPolicy.ScalarClass siteClass) =>
         MatchPatternPolicy.MatchPatternPolicyFunctions.RemediesFor(siteClass)
@@ -2531,7 +2538,9 @@ public static class TransitionAnalyzer
             : "a guard (_ when …), or a wildcard (_).";
 
     /// <summary>
-    /// The subject's terminal type name and the scalar class it denotes.
+    /// The subject's terminal type name and the scalar class it denotes. A
+    /// built-in union keeps its resolved union identity instead of a terminal
+    /// name, so that identity supplies the same built-in classification.
     /// <para>
     /// Makes no decline of its own: <c>Unclassified</c> is an answer, and each
     /// consumer asks the policy what to do with it. A duplicate guard here
@@ -2547,13 +2556,22 @@ public static class TransitionAnalyzer
     private static (string Terminal, MatchPatternPolicy.ScalarClass? Class) ScalarTerminal(
         SubjectDomain? domain)
     {
-        if (domain?.TerminalTypeName is not { } terminal)
+        var terminal = domain?.TerminalTypeName;
+        var terminalIsBuiltIn = domain?.TerminalIsBuiltIn ?? false;
+        if (terminal is null
+            && string.Equals(domain?.UnionDeclaringModule,
+                VariantDomains.BuiltInModule, StringComparison.Ordinal))
+        {
+            terminal = domain!.UnionName;
+            terminalIsBuiltIn = terminal is not null;
+        }
+        if (terminal is null)
             return (string.Empty, null);
 
         // PROVENANCE, not spelling. Money is an ordinary domain name, while
         // Date is reserved. The resolver already answered which terminal this
         // site denotes; this code must not reinterpret that answer by name.
-        if (!domain.TerminalIsBuiltIn)
+        if (!terminalIsBuiltIn)
             return (terminal, null);
 
         return (terminal, MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType(terminal));
@@ -2585,6 +2603,12 @@ public static class TransitionAnalyzer
         UnaryExpr { Operator: "-" or "+" } unary => AtTheTop(node, unary.Operand),
         BinaryExpr { Operator: ">" or ">=" or "<" or "<=" } comparison => AtTheTop(node, comparison.Right),
         _ => false,
+    };
+
+    private static bool IsComparisonOperand(AstNode node, AstNode pattern) => pattern switch
+    {
+        BindingPattern binding => IsComparisonOperand(node, binding.Case),
+        _ => IsComparisonPattern(pattern) && AtTheTop(node, pattern),
     };
 
     /// <summary>

@@ -55,6 +55,8 @@ public class BuiltInScalarClassTests
             ["CalendarDuration"] = (ScalarClass.Opaque,
                 "Trulic.Runtime.CalendarDuration — no CONSTANT-pattern spelling"),
             ["Bytes"] = (ScalarClass.Opaque, "TrulicBytes — a binary value, no CONSTANT-pattern spelling"),
+            ["Zone"] = (ScalarClass.Opaque,
+                "Trulic.Runtime.Zone — no CONSTANT-pattern spelling"),
 
             // The declines, each with the reason the policy states.
             ["ExternFault"] = (ScalarClass.Unclassified, "an error record with fields, not a scalar"),
@@ -70,9 +72,6 @@ public class BuiltInScalarClassTests
             ["DayOfWeek"] = (ScalarClass.Unclassified,
                 "a closed union of seven days, matched by variant name rather than compared "
                 + "as a scalar; no literal spells one"),
-            ["Zone"] = (ScalarClass.Unclassified,
-                "zone rules from the bundled release; no literal spells one, and its three "
-                + "constructors are the whole surface (ADR-0029)"),
             ["Collation"] = (ScalarClass.Unclassified,
                 "a capability-only host order that cannot appear as domain data (ADR-0034)"),
             ["List"] = (ScalarClass.Unclassified, "generic container"),

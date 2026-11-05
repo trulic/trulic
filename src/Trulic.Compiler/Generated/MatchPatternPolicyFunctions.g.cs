@@ -36,7 +36,7 @@ public static class MatchPatternPolicyFunctions
     /// CalendarShiftFault is a closed error union of rejection kinds.
     /// Duration left this block when it gained its row. It emits TimeSpan,
     /// which has no constant-pattern spelling, so it is Opaque with Date and
-    /// Time, and CalendarDuration joins them for the same reason.</para>
+    /// Time, and CalendarDuration and Zone join them for the same reason.</para>
     /// <para>BuiltInScalarClassTests derives its axis from
     /// SymbolTable.AllBuiltInTypeNames, so a built-in added later cannot fall
     /// through unnoticed.</para>
@@ -53,8 +53,8 @@ public static class MatchPatternPolicyFunctions
             #line default
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "name", name);
             #line default
-            __line = 103;
-            #line 103 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+            __line = 104;
+            #line 104 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
             return global::Trulic.Runtime.Verification.VerificationContext.Exited<ScalarClass>(__call, __stage, __line, name switch
         {
             "Boolean" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 0) ? ScalarClass.Bool : default!),
@@ -69,7 +69,8 @@ public static class MatchPatternPolicyFunctions
             "Bytes" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 9) ? ScalarClass.Opaque : default!),
             "Duration" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 10) ? ScalarClass.Opaque : default!),
             "CalendarDuration" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 11) ? ScalarClass.Opaque : default!),
-            _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 12) ? ScalarClass.Unclassified : default!),
+            "Zone" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 12) ? ScalarClass.Opaque : default!),
+            _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 13) ? ScalarClass.Unclassified : default!),
         });
             #line default
         }
@@ -97,8 +98,8 @@ public static class MatchPatternPolicyFunctions
             #line default
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "kind", kind);
             #line default
-            __line = 134;
-            #line 134 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+            __line = 136;
+            #line 136 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
             return global::Trulic.Runtime.Verification.VerificationContext.Exited<ScalarClass>(__call, __stage, __line, kind switch
         {
             "Boolean" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(24, 0) ? ScalarClass.Bool : default!),
@@ -148,8 +149,8 @@ public static class MatchPatternPolicyFunctions
             #line default
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<ScalarClass>(1, "subject", subject);
             #line default
-            __line = 202;
-            #line 202 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+            __line = 204;
+            #line 204 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
             return global::Trulic.Runtime.Verification.VerificationContext.Exited<LiteralPatternFit>(__call, __stage, __line, (literal, subject) switch
         {
             (ScalarClass.Variants.Unclassified, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(25, 0) ? LiteralPatternFit.Undetermined : default!),
@@ -196,12 +197,17 @@ public static class MatchPatternPolicyFunctions
             #line default
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<ScalarClass>(0, "subject", subject);
             #line default
-            __line = 238;
-            #line 238 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+            __line = 240;
+            #line 240 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
             return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, subject switch
         {
-            ScalarClass.Variants.Unclassified => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(26, 0) ? false : default!),
-            _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(26, 1) ? true : default!),
+            ScalarClass.Variants.Bool => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(26, 0) ? true : default!),
+            ScalarClass.Variants.Integral => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(26, 1) ? true : default!),
+            ScalarClass.Variants.Fractional => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(26, 2) ? true : default!),
+            ScalarClass.Variants.Text => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(26, 3) ? true : default!),
+            ScalarClass.Variants.Opaque => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(26, 4) ? true : default!),
+            ScalarClass.Variants.Unclassified => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(26, 5) ? false : default!),
+            _ => throw new global::System.InvalidOperationException("Non-exhaustive match")
         });
             #line default
         }
@@ -212,24 +218,11 @@ public static class MatchPatternPolicyFunctions
     }
 
     /// <summary>
-    /// <para>The remedies a TRULIC2101 message may name, beyond the guard and the
-    /// wildcard that compile for every class. MEASURED by emitting each
-    /// candidate and asking Roslyn, never inferred from the class&apos;s name:</para>
-    /// <para>class        same-type literal   comparison pattern
-    /// Bool         compiles            CS8781
-    /// Text         compiles            CS8781
-    /// Integral     compiles            compiles
-    /// Fractional   compiles            compiles
-    /// Opaque       no spelling exists  CS9135</para>
-    /// <para>A relational C# pattern applies only to primitives that order, so <c>bool</c>
-    /// and <c>string</c> reject one outright and an Opaque host type rejects it as
-    /// non-primitive. Advising a comparison for those three names a remedy the
-    /// emitter cannot lower, on a non-overridable error.</para>
-    /// <para>Unclassified reaches NoLiteral but is unreachable in practice:
-    /// ClassifyLiteralPattern answers Undetermined for it, so no diagnostic is
-    /// produced and no advice is asked for.</para>
-    /// <para>LiteralPatternRemedyGateTests.EveryAdvisedAndUnadvisedRemedy_AgreesWithEmission
-    /// re-takes this measurement for every built-in subject in each covered class.</para>
+    /// The remedies a TRULIC2101 message may name, beyond the guard and the
+    /// wildcard that compile for every class. LiteralPatternRemedyGateTests.
+    /// EveryAdvisedAndUnadvisedRemedy_AgreesWithAnalysisAndEmission checks that an
+    /// advised form passes analysis and Roslyn, while an unadvised form stops at
+    /// TRULIC2101, for every built-in subject in each covered class.
     /// </summary>
     public static LiteralRemedy RemediesFor(this ScalarClass subject)
     {
@@ -243,15 +236,17 @@ public static class MatchPatternPolicyFunctions
             #line default
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<ScalarClass>(0, "subject", subject);
             #line default
-            __line = 276;
-            #line 276 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+            __line = 265;
+            #line 265 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
             return global::Trulic.Runtime.Verification.VerificationContext.Exited<LiteralRemedy>(__call, __stage, __line, subject switch
         {
             ScalarClass.Variants.Integral => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(27, 0) ? LiteralRemedy.LiteralOrComparison : default!),
             ScalarClass.Variants.Fractional => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(27, 1) ? LiteralRemedy.LiteralOrComparison : default!),
             ScalarClass.Variants.Bool => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(27, 2) ? LiteralRemedy.LiteralOnly : default!),
             ScalarClass.Variants.Text => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(27, 3) ? LiteralRemedy.LiteralOnly : default!),
-            _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(27, 4) ? LiteralRemedy.NoLiteral : default!),
+            ScalarClass.Variants.Opaque => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(27, 4) ? LiteralRemedy.NoLiteral : default!),
+            ScalarClass.Variants.Unclassified => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(27, 5) ? LiteralRemedy.NoLiteral : default!),
+            _ => throw new global::System.InvalidOperationException("Non-exhaustive match")
         });
             #line default
         }

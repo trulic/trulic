@@ -1223,7 +1223,9 @@ internal static class GateProvenanceAudit
                 + "which head forms exist. A class takes the state of its weakest claim, and that "
                 + "is the value population each cell is driven "
                 + "with: no gate re-takes it, a variant with no uncovered witness would read as "
-                + "agreement, and the scalar family is hand-listed with only its size asserted. "
+                + "agreement. The scalar total-pattern axis derives from "
+                + "ScalarMemberPatterns.Scalars; its four constrained controls and sample "
+                + "values stay hand-listed. "
                 + "The pattern-kind axis IS derived, from the IL of the coverage owner the claim "
                 + "names"),
             ["MatchGuardSemanticsE2ETests"] = new(

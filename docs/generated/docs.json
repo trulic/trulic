@@ -74128,7 +74128,7 @@
       "functions": [
         {
           "name": "ClassOfType",
-          "docs": "The scalar class a Trulic type name denotes. The name is the terminal\nof the subject's alias chain, so a refined alias over Integer arrives\nhere as \"Integer\". An ALLOW-LIST: every name outside the built-in\nscalar vocabulary falls through to Unclassified rather than being\nenumerated as a decline.\n\nEach row is READ from what the name lowers to, and specifically from\nCsType, the only table this policy consults because it is the one that\ndecides what the emitter writes. Integer is Integral because CsType\nemits `long` and a numeric constant pattern against it compiles; Date is\nOpaque because CsType emits DateOnly, which has no constant-pattern\nspelling, and so is Bytes (TrulicBytes).\n\nExternFault is an error record, not a scalar, and\nCalendarShiftFault is a closed error union of rejection kinds.\nDuration left this block when it gained its row. It emits TimeSpan,\nwhich has no constant-pattern spelling, so it is Opaque with Date and\nTime, and CalendarDuration joins them for the same reason.\n\nBuiltInScalarClassTests derives its axis from\nSymbolTable.AllBuiltInTypeNames, so a built-in added later cannot fall\nthrough unnoticed.",
+          "docs": "The scalar class a Trulic type name denotes. The name is the terminal\nof the subject's alias chain, so a refined alias over Integer arrives\nhere as \"Integer\". An ALLOW-LIST: every name outside the built-in\nscalar vocabulary falls through to Unclassified rather than being\nenumerated as a decline.\n\nEach row is READ from what the name lowers to, and specifically from\nCsType, the only table this policy consults because it is the one that\ndecides what the emitter writes. Integer is Integral because CsType\nemits `long` and a numeric constant pattern against it compiles; Date is\nOpaque because CsType emits DateOnly, which has no constant-pattern\nspelling, and so is Bytes (TrulicBytes).\n\nExternFault is an error record, not a scalar, and\nCalendarShiftFault is a closed error union of rejection kinds.\nDuration left this block when it gained its row. It emits TimeSpan,\nwhich has no constant-pattern spelling, so it is Opaque with Date and\nTime, and CalendarDuration and Zone join them for the same reason.\n\nBuiltInScalarClassTests derives its axis from\nSymbolTable.AllBuiltInTypeNames, so a built-in added later cannot fall\nthrough unnoticed.",
           "kind": "pure",
           "visibility": "public",
           "returns": "ScalarClass",
@@ -74296,6 +74296,19 @@
                 {
                   "inputs": [
                     "\"CalendarDuration\""
+                  ],
+                  "inputTypes": [
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ScalarClass.Opaque",
+                    "valueType": "ScalarClass"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Zone\""
                   ],
                   "inputTypes": [
                     "String"
@@ -75206,7 +75219,7 @@
         },
         {
           "name": "RemediesFor",
-          "docs": "The remedies a TRULIC2101 message may name, beyond the guard and the\nwildcard that compile for every class. MEASURED by emitting each\ncandidate and asking Roslyn, never inferred from the class's name:\n\n  class        same-type literal   comparison pattern\n  Bool         compiles            CS8781\n  Text         compiles            CS8781\n  Integral     compiles            compiles\n  Fractional   compiles            compiles\n  Opaque       no spelling exists  CS9135\n\nA relational C# pattern applies only to primitives that order, so `bool`\nand `string` reject one outright and an Opaque host type rejects it as\nnon-primitive. Advising a comparison for those three names a remedy the\nemitter cannot lower, on a non-overridable error.\n\nUnclassified reaches NoLiteral but is unreachable in practice:\nClassifyLiteralPattern answers Undetermined for it, so no diagnostic is\nproduced and no advice is asked for.\n\nLiteralPatternRemedyGateTests.EveryAdvisedAndUnadvisedRemedy_AgreesWithEmission\nre-takes this measurement for every built-in subject in each covered class.",
+          "docs": "The remedies a TRULIC2101 message may name, beyond the guard and the\nwildcard that compile for every class. LiteralPatternRemedyGateTests.\nEveryAdvisedAndUnadvisedRemedy_AgreesWithAnalysisAndEmission checks that an\nadvised form passes analysis and Roslyn, while an unadvised form stops at\nTRULIC2101, for every built-in subject in each covered class.",
           "kind": "pure",
           "visibility": "public",
           "returns": "LiteralRemedy",

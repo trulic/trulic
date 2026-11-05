@@ -198,8 +198,8 @@ public class MatchCoverageAgreementGridTests
         // Four hand-listed controls retain their constrained-pattern meaning.
         // The total-pattern axis derives two forms from every scalar member
         // pattern owner.
-        Assert.Equal(4 + 2 * ScalarMemberPatterns.Scalars.Count,
-            ScalarSources.Count + DerivedScalarSources.Length);
+        Assert.Equal(4, ScalarSources.Count);
+        Assert.Equal(2 * ScalarMemberPatterns.Scalars.Count, DerivedScalarSources.Length);
 
         // The type-case family is hand-listed for the same reason.
         Assert.Equal(3, TypeCaseSources.Count);
@@ -403,7 +403,7 @@ public class MatchCoverageAgreementGridTests
 
     private sealed record DerivedScalarSource(string Id, string Source);
 
-    private static readonly IReadOnlyDictionary<string, string> ScalarSamples =
+    internal static readonly IReadOnlyDictionary<string, string> ScalarSamples =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["Boolean"] = "true",
@@ -427,7 +427,7 @@ public class MatchCoverageAgreementGridTests
             .SelectMany(scalar => new[]
             {
                 DerivedScalar(scalar, "empty", $"{scalar} {{ }}"),
-                DerivedScalar(scalar, "all-binding",
+                DerivedScalar(scalar, "one-binding",
                     $"{scalar} {{ {ScalarMemberPatterns.MembersOf(scalar)[0]}: bound }}"),
             })
             .ToArray();

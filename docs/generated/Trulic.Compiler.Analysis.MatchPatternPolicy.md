@@ -78,7 +78,7 @@ ExternFault is an error record, not a scalar, and
 CalendarShiftFault is a closed error union of rejection kinds.
 Duration left this block when it gained its row. It emits TimeSpan,
 which has no constant-pattern spelling, so it is Opaque with Date and
-Time, and CalendarDuration joins them for the same reason.
+Time, and CalendarDuration and Zone join them for the same reason.
 
 BuiltInScalarClassTests derives its axis from
 SymbolTable.AllBuiltInTypeNames, so a built-in added later cannot fall
@@ -103,6 +103,7 @@ through unnoticed.
   - `"Bytes"` == ScalarClass.Opaque
   - `"Duration"` == ScalarClass.Opaque
   - `"CalendarDuration"` == ScalarClass.Opaque
+  - `"Zone"` == ScalarClass.Opaque
   - `"Void"` == ScalarClass.Unclassified
   - `"Option"` == ScalarClass.Unclassified
   - `"List"` == ScalarClass.Unclassified
@@ -233,27 +234,10 @@ ValueMatchExhaustivenessE2ETests.OpaqueSubject_ReachesTheSynthesisedThrow.
 ### `pure RemediesFor(subject: ScalarClass): LiteralRemedy`
 
 The remedies a TRULIC2101 message may name, beyond the guard and the
-wildcard that compile for every class. MEASURED by emitting each
-candidate and asking Roslyn, never inferred from the class's name:
-
-  class        same-type literal   comparison pattern
-  Bool         compiles            CS8781
-  Text         compiles            CS8781
-  Integral     compiles            compiles
-  Fractional   compiles            compiles
-  Opaque       no spelling exists  CS9135
-
-A relational C# pattern applies only to primitives that order, so `bool`
-and `string` reject one outright and an Opaque host type rejects it as
-non-primitive. Advising a comparison for those three names a remedy the
-emitter cannot lower, on a non-overridable error.
-
-Unclassified reaches NoLiteral but is unreachable in practice:
-ClassifyLiteralPattern answers Undetermined for it, so no diagnostic is
-produced and no advice is asked for.
-
-LiteralPatternRemedyGateTests.EveryAdvisedAndUnadvisedRemedy_AgreesWithEmission
-re-takes this measurement for every built-in subject in each covered class.
+wildcard that compile for every class. LiteralPatternRemedyGateTests.
+EveryAdvisedAndUnadvisedRemedy_AgreesWithAnalysisAndEmission checks that an
+advised form passes analysis and Roslyn, while an unadvised form stops at
+TRULIC2101, for every built-in subject in each covered class.
 
 **Evidence:** 5 outcomes · 5 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 5
 

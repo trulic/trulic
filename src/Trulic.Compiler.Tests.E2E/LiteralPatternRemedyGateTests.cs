@@ -3,6 +3,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.MatchPatternPolicy;
+using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
@@ -19,18 +20,27 @@ public class LiteralPatternRemedyGateTests
 {
     private static readonly ScalarClass[] ExplicitlyDeclined = [ScalarClass.Unclassified];
 
-    private enum RemedyForm
+    private static readonly Dictionary<LiteralKind, string> LiteralSpellings = new()
     {
-        Literal,
-        Comparison,
-    }
+        [LiteralKind.Boolean] = "true",
+        [LiteralKind.Integer] = "1",
+        [LiteralKind.Decimal] = "1.5",
+        [LiteralKind.String] = "\"2026-01-31\"",
+        [LiteralKind.HexByte] = "0xFF",
+    };
 
-    private abstract record CompileResult
+    private enum RemedyForm { Literal, Comparison }
+
+    private abstract record CompileResult(IReadOnlyList<TrulicDiagnostic> AnalysisDiagnostics)
     {
-        internal sealed record NotEmitted(IReadOnlyList<TrulicDiagnostic> Diagnostics) : CompileResult;
+        internal sealed record NotEmitted(IReadOnlyList<TrulicDiagnostic> Diagnostics)
+            : CompileResult(Diagnostics);
 
         internal sealed record Compiled(
-            IReadOnlyList<Microsoft.CodeAnalysis.Diagnostic> Diagnostics) : CompileResult;
+            IReadOnlyList<TrulicDiagnostic> ReportedDiagnostics,
+            IReadOnlyList<Microsoft.CodeAnalysis.Diagnostic> Diagnostics,
+            byte[]? Assembly)
+            : CompileResult(ReportedDiagnostics);
     }
 
     private static ScalarClass[] ScalarClassAxis()
@@ -66,36 +76,49 @@ public class LiteralPatternRemedyGateTests
                     .ToArray());
 
     [Fact]
-    public void EveryScalarClass_IsCoveredOrExplicitlyDeclined()
-    {
-        var covered = CoveredSubjects();
-        Assert.All(covered, entry => Assert.NotEmpty(entry.Value));
-        Assert.Empty(covered.Keys.Intersect(ExplicitlyDeclined));
-
-        var judged = covered.Keys.Concat(ExplicitlyDeclined)
-            .Select(value => value.GetType().Name)
-            .OrderBy(name => name, StringComparer.Ordinal);
-        Assert.Equal(
-            ScalarClassAxis().Select(value => value.GetType().Name)
-                .OrderBy(name => name, StringComparer.Ordinal),
-            judged);
-    }
+    public void EveryScalarClass_IsCoveredOrExplicitlyDeclined() =>
+        AssertEveryClassCoveredOrDeclined();
 
     [Fact]
-    public void EveryScalarClass_HasAnExplicitWildcardOwnershipDecision()
+    public void EveryWildcardOwnershipDecision_AgreesWithAnalysisEmissionAndExecution()
     {
-        var covered = CoveredSubjects().Keys.ToHashSet();
-        foreach (var scalarClass in ScalarClassAxis())
+        AssertEveryClassCoveredOrDeclined();
+        var subjects = CoveredSubjects().Values.SelectMany(names => names)
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToArray();
+        Assert.Equal(subjects, MatchCoverageAgreementGridTests.ScalarSamples.Keys
+            .OrderBy(name => name, StringComparer.Ordinal));
+
+        foreach (var (scalarClass, names) in CoveredSubjects())
+        foreach (var subject in names)
         {
-            var expected = covered.Contains(scalarClass);
+            var closable = MatchPatternPolicyFunctions.ClosableByWildcard(scalarClass);
+            Assert.Contains("Text", ScalarMemberPatterns.MembersOf(subject));
+            var constrained = $"{subject} {{ Text: \"__remedy_gate_no_match__\" }}";
+
+            var withoutWildcard = AssertCompiles(
+                CompilePattern(subject, constrained, false,
+                    MatchCoverageAgreementGridTests.ScalarSamples[subject]),
+                $"{subject} without wildcard");
             Assert.True(
-                MatchPatternPolicyFunctions.ClosableByWildcard(scalarClass) == expected,
-                $"{scalarClass}: expected ClosableByWildcard={expected}");
+                withoutWildcard.AnalysisDiagnostics.Any(diagnostic =>
+                    diagnostic.Code == DiagnosticCodes.NonExhaustiveValueMatch) == closable,
+                $"{subject} ({scalarClass}): TRULIC2102 disagrees with ClosableByWildcard");
+            Assert.True(RunThrows(withoutWildcard) == closable,
+                $"{subject} ({scalarClass}): runtime fallback disagrees with ClosableByWildcard");
+
+            var withWildcard = AssertCompiles(
+                CompilePattern(subject, constrained, true,
+                    MatchCoverageAgreementGridTests.ScalarSamples[subject]),
+                $"{subject} with wildcard");
+            Assert.DoesNotContain(withWildcard.AnalysisDiagnostics, diagnostic =>
+                diagnostic.Code == DiagnosticCodes.NonExhaustiveValueMatch);
+            Assert.False(RunThrows(withWildcard), $"{subject}: wildcard did not close the match");
         }
     }
 
     [Fact]
-    public void EveryAdvisedAndUnadvisedRemedy_AgreesWithEmission()
+    public void EveryAdvisedAndUnadvisedRemedy_AgreesWithAnalysisAndEmission()
     {
         foreach (var (scalarClass, subjects) in CoveredSubjects()
                      .OrderBy(entry => entry.Key.GetType().Name, StringComparer.Ordinal))
@@ -112,59 +135,137 @@ public class LiteralPatternRemedyGateTests
         }
     }
 
-    private static void AssertRemedy(
-        string subject, ScalarClass scalarClass, RemedyForm form, bool advised)
+    [Fact]
+    public void EveryLiteralKind_IsRefusedForEveryNoLiteralSubject()
     {
-        var result = Compile(subject, scalarClass, form);
-        var compiles = result is CompileResult.Compiled { Diagnostics: var diagnostics }
-                       && diagnostics.All(diagnostic =>
-                           diagnostic.Severity != Microsoft.CodeAnalysis.DiagnosticSeverity.Error);
+        Assert.Equal(
+            Enum.GetValues<LiteralKind>().Where(kind => kind != LiteralKind.None).Order(),
+            LiteralSpellings.Keys.Order());
+        Assert.DoesNotContain(LiteralSpellings.Keys, kind =>
+            MatchPatternPolicyFunctions.ClassOfLiteral(kind.ToString())
+                is ScalarClass.Variants.Unclassified);
 
-        var detail = result switch
+        foreach (var (scalarClass, subjects) in CoveredSubjects())
         {
-            CompileResult.NotEmitted notEmitted =>
-                "analysis refused: " + string.Join(", ",
-                    notEmitted.Diagnostics.Select(diagnostic => diagnostic.Code)),
-            CompileResult.Compiled compiled =>
-                "Roslyn: " + string.Join(", ", compiled.Diagnostics
-                    .Where(diagnostic => diagnostic.Severity
-                        == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
-                    .Select(diagnostic => diagnostic.Id)),
-            _ => throw new InvalidOperationException(),
-        };
+            if (MatchPatternPolicyFunctions.RemediesFor(scalarClass)
+                is not LiteralRemedy.Variants.NoLiteral)
+                continue;
 
-        Assert.True(
-            advised == compiles,
-            $"{subject} ({scalarClass}) {form}: advised={advised}, compiles={compiles}; {detail}");
-        if (advised)
-            Assert.IsType<CompileResult.Compiled>(result);
-        if (result is CompileResult.NotEmitted refused)
-        {
-            Assert.False(advised, $"{subject} ({scalarClass}) {form}: {detail}");
-            Assert.All(refused.Diagnostics, diagnostic => Assert.True(
-                diagnostic.Code == DiagnosticCodes.LiteralPatternTypeMismatch,
-                $"{subject} ({scalarClass}) {form}: unexpected analysis error {diagnostic.Code}"));
+            foreach (var subject in subjects)
+            foreach (var (kind, spelling) in LiteralSpellings)
+                AssertRefusedWith2101(CompilePattern(subject, spelling),
+                    $"{subject} ({scalarClass}) {kind}");
         }
     }
 
-    private static CompileResult Compile(
-        string subject, ScalarClass scalarClass, RemedyForm form)
+    [Fact]
+    public void EveryBuiltInName_IsRefusedOrCompilesCleanly()
     {
-        var pattern = Pattern(scalarClass, form);
-        var module = TrulicParser.Parse($$"""
+        var allNames = SymbolTable.AllBuiltInTypeNames(includeErrorTypes: true)
+            .OrderBy(name => name, StringComparer.Ordinal).ToArray();
+        var covered = CoveredSubjects().Values.SelectMany(names => names)
+            .ToHashSet(StringComparer.Ordinal);
+        var declined = allNames.Where(name => !covered.Contains(name)).ToArray();
+        Assert.Equal(allNames.Length, covered.Count + declined.Length);
+
+        foreach (var subject in declined)
+        foreach (var pattern in new[] { "> 1", "> \"UTC\"" })
+        {
+            var result = CompilePattern(subject, pattern);
+            if (result is CompileResult.NotEmitted refused)
+            {
+                Assert.NotEmpty(refused.Diagnostics);
+                Assert.All(refused.Diagnostics, diagnostic =>
+                    Assert.True(diagnostic.Location.Line > 0,
+                        $"{subject} {pattern}: {diagnostic.Code} has no source location"));
+                continue;
+            }
+
+            AssertCompiles(result, $"{subject} {pattern}");
+        }
+    }
+
+    [Theory]
+    [InlineData("> 1")]
+    [InlineData("> \"UTC\"")]
+    public void ZoneComparison_IsRefusedBeforeEmission(string pattern) =>
+        AssertRefusedWith2101(CompilePattern("Zone", pattern), $"Zone {pattern}");
+
+    private static void AssertEveryClassCoveredOrDeclined()
+    {
+        var covered = CoveredSubjects();
+        Assert.All(covered, entry => Assert.NotEmpty(entry.Value));
+        Assert.Empty(covered.Keys.Intersect(ExplicitlyDeclined));
+        var judged = covered.Keys.Concat(ExplicitlyDeclined)
+            .Select(value => value.GetType().Name)
+            .OrderBy(name => name, StringComparer.Ordinal);
+        Assert.Equal(ScalarClassAxis().Select(value => value.GetType().Name)
+            .OrderBy(name => name, StringComparer.Ordinal), judged);
+    }
+
+    private static void AssertRemedy(
+        string subject, ScalarClass scalarClass, RemedyForm form, bool advised)
+    {
+        var result = CompilePattern(subject, Pattern(scalarClass, form));
+        var cell = $"{subject} ({scalarClass}) {form}";
+        if (advised)
+            AssertCompiles(result, cell);
+        else
+            AssertRefusedWith2101(result, cell);
+    }
+
+    private static CompileResult.Compiled AssertCompiles(CompileResult result, string cell)
+    {
+        var compiled = Assert.IsType<CompileResult.Compiled>(result);
+        var errors = compiled.Diagnostics.Where(diagnostic =>
+            diagnostic.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error).ToArray();
+        Assert.True(errors.Length == 0,
+            $"{cell}: Roslyn errors: {string.Join(", ", errors.Select(error => error.Id))}");
+        Assert.NotNull(compiled.Assembly);
+        return compiled;
+    }
+
+    private static void AssertRefusedWith2101(CompileResult result, string cell)
+    {
+        var refused = Assert.IsType<CompileResult.NotEmitted>(result);
+        Assert.NotEmpty(refused.Diagnostics);
+        Assert.All(refused.Diagnostics, diagnostic => Assert.True(
+            diagnostic.Code == DiagnosticCodes.LiteralPatternTypeMismatch,
+            $"{cell}: unexpected analysis error {diagnostic.Code}"));
+    }
+
+    private static CompileResult CompilePattern(
+        string subject, string pattern, bool includeWildcard = true, string? sample = null)
+    {
+        var arms = includeWildcard
+            ? $"    {pattern} => 1\n    _ => 0"
+            : $"    {pattern} => 1";
+        var runner = sample is null ? string.Empty : $$"""
+
+            pure Run(): Integer {
+              return Pick({{sample}});
+            }
+            """;
+        return Compile($$"""
             module Test.LiteralRemedy
 
             pure Pick(value: {{subject}}): Integer {
               return match value {
-                {{pattern}} => 1
-                _ => 0
+            {{arms}}
               };
             }
+            {{runner}}
             """.ReplaceLineEndings("\n"));
+    }
+
+    private static CompileResult Compile(string source)
+    {
+        var module = TrulicParser.Parse(source);
         var analysis = SemanticAnalyzer.Analyze([module]);
-        var errors = analysis.Diagnostics
-            .Where(diagnostic => diagnostic.Severity == TrulicSeverity.Error
-                && diagnostic.Code != DiagnosticCodes.MissingHappyPathVerification)
+        var diagnostics = analysis.Diagnostics
+            .Where(diagnostic => diagnostic.Code != DiagnosticCodes.MissingHappyPathVerification)
+            .ToArray();
+        var errors = diagnostics.Where(diagnostic => diagnostic.Severity == TrulicSeverity.Error)
             .ToArray();
         if (errors.Length > 0)
             return new CompileResult.NotEmitted(errors);
@@ -179,7 +280,27 @@ public class LiteralPatternRemedyGateTests
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         using var stream = new MemoryStream();
         var result = compilation.Emit(stream);
-        return new CompileResult.Compiled(result.Diagnostics);
+        return new CompileResult.Compiled(
+            diagnostics, result.Diagnostics, result.Success ? stream.ToArray() : null);
+    }
+
+    private static bool RunThrows(CompileResult.Compiled program)
+    {
+        try
+        {
+            var assembly = System.Reflection.Assembly.Load(program.Assembly!);
+            var functions = assembly.GetType(
+                "Test.LiteralRemedy.LiteralRemedyFunctions", throwOnError: true)!;
+            _ = functions.GetMethod("Run", BindingFlags.Public | BindingFlags.Static)!
+                .Invoke(null, null);
+            return false;
+        }
+        catch (TargetInvocationException exception)
+            when (exception.InnerException is InvalidOperationException
+                  { Message: "Non-exhaustive match" })
+        {
+            return true;
+        }
     }
 
     private static string Pattern(ScalarClass scalarClass, RemedyForm form)

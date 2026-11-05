@@ -3361,7 +3361,7 @@ spelling, and so is Bytes (TrulicBytes).</p>
 CalendarShiftFault is a closed error union of rejection kinds.
 Duration left this block when it gained its row. It emits TimeSpan,
 which has no constant-pattern spelling, so it is Opaque with Date and
-Time, and CalendarDuration joins them for the same reason.</p>
+Time, and CalendarDuration and Zone join them for the same reason.</p>
 <p>BuiltInScalarClassTests derives its axis from
 SymbolTable.AllBuiltInTypeNames, so a built-in added later cannot fall
 through unnoticed.</p>
@@ -3381,6 +3381,7 @@ through unnoticed.</p>
 <li><code>"Bytes"</code> == ScalarClass.Opaque</li>
 <li><code>"Duration"</code> == ScalarClass.Opaque</li>
 <li><code>"CalendarDuration"</code> == ScalarClass.Opaque</li>
+<li><code>"Zone"</code> == ScalarClass.Opaque</li>
 <li><code>"Void"</code> == ScalarClass.Unclassified</li>
 <li><code>"Option"</code> == ScalarClass.Unclassified</li>
 <li><code>"List"</code> == ScalarClass.Unclassified</li>
@@ -3511,23 +3512,10 @@ ValueMatchExhaustivenessE2ETests.OpaqueSubject_ReachesTheSynthesisedThrow.</p>
 <div class="decl" id="d-Trulic.Compiler.Analysis.MatchPatternPolicy.RemediesFor" data-name="remediesfor">
 <h3><code>pure RemediesFor(subject: ScalarClass): LiteralRemedy</code></h3>
 <p>The remedies a TRULIC2101 message may name, beyond the guard and the
-wildcard that compile for every class. MEASURED by emitting each
-candidate and asking Roslyn, never inferred from the class's name:</p>
-<p>class        same-type literal   comparison pattern
-Bool         compiles            CS8781
-Text         compiles            CS8781
-Integral     compiles            compiles
-Fractional   compiles            compiles
-Opaque       no spelling exists  CS9135</p>
-<p>A relational C# pattern applies only to primitives that order, so <code>bool</code>
-and <code>string</code> reject one outright and an Opaque host type rejects it as
-non-primitive. Advising a comparison for those three names a remedy the
-emitter cannot lower, on a non-overridable error.</p>
-<p>Unclassified reaches NoLiteral but is unreachable in practice:
-ClassifyLiteralPattern answers Undetermined for it, so no diagnostic is
-produced and no advice is asked for.</p>
-<p>LiteralPatternRemedyGateTests.EveryAdvisedAndUnadvisedRemedy_AgreesWithEmission
-re-takes this measurement for every built-in subject in each covered class.</p>
+wildcard that compile for every class. LiteralPatternRemedyGateTests.
+EveryAdvisedAndUnadvisedRemedy_AgreesWithAnalysisAndEmission checks that an
+advised form passes analysis and Roslyn, while an unadvised form stops at
+TRULIC2101, for every built-in subject in each covered class.</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Which remedies compile, per subject class</strong> <em>[verified]</em>

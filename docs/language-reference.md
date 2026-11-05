@@ -6113,9 +6113,9 @@ So "differs" is not the test; *admits* is. A hexadecimal literal fits wherever a
 | `String` | compiles | **CS8781** | compiles | compiles |
 | `Integer` | compiles | compiles | compiles | compiles |
 | `Decimal` | compiles | compiles | compiles | compiles |
-| `Date`, `Time`, `Instant`, `LocalDateTime`, `Uuid`, `Bytes` | *no constant spelling exists* | **CS9135** | compiles | compiles |
+| `Date`, `Time`, `Instant`, `LocalDateTime`, `CalendarDuration`, `Duration`, `Uuid`, `Bytes`, `Zone` | *no constant spelling exists* | **`TRULIC2101`** | compiles | compiles |
 
-So `TRULIC2101` names a comparison pattern only for the two numeric classes, and a **guard** plus a wildcard everywhere — those two compile for every subject. To discriminate on a value with no usable pattern form, guard on ordinary expression code and close the match:
+The analyzer accepts a comparison pattern only for the two numeric classes. It refuses every other comparison pattern with `TRULIC2101`. A **guard** plus a wildcard compile for every subject. To discriminate on a value with no usable pattern form, guard on ordinary expression code and close the match:
 
 ```trulic ignore
 match d {                    // d: Date
@@ -6126,7 +6126,7 @@ match d {                    // d: Date
 
 The same holds for a `String` or a `Boolean` subject: `_ when s == "x"` compiles where `>= "x"` does not.
 
-Anything outside that scalar vocabulary is skipped rather than guessed at, exactly as `TRULIC2097` skips a subject it cannot type: a union-typed subject, a generic instantiation such as `Option<T>`, or any user-declared name whose alias chain does not end at a classified scalar. `Money`, `Quantity`, `Sku`, `Email`, `Weight`, `Length` and `Volume` are ordinary domain names and require declarations. A declared alias inherits the class of its terminal base type. `Duration` is a built-in opaque subject like `Date`, so a literal over it is refused rather than skipped. The rule reads the ABI table, because that is the table emission uses.
+Literal typing outside that scalar vocabulary is skipped rather than guessed at, exactly as `TRULIC2097` skips a subject it cannot type: a union-typed subject, a generic instantiation such as `Option<T>`, or any user-declared name whose alias chain does not end at a classified scalar. A comparison over a resolved built-in still stops at `TRULIC2101` when that built-in has no comparison remedy. `Money`, `Quantity`, `Sku`, `Email`, `Weight`, `Length` and `Volume` are ordinary domain names and require declarations. A declared alias inherits the class of its terminal base type. `Duration` and `Zone` are built-in opaque subjects like `Date`, so a literal over either is refused rather than skipped. The rule reads the ABI table, because that is the table emission uses.
 
 A subject's declared type propagates through the constructs that carry one, so all of these are typed and checked:
 
