@@ -117,6 +117,7 @@ public sealed class CallerContextTests : IDisposable
         context.Update(before.Modules, TrulicCoverage.Compute(before));
         var renamed = App.Replace("Price", "Checkout", StringComparison.Ordinal);
         var after = Run(Lib, renamed.Replace("(-3) == 0", "(500) == 100", StringComparison.Ordinal));
+        context.Update(after.Modules, TrulicCoverage.Compute(after));
         var findings = OutcomeObligationRule.Check(after.Modules, TrulicCoverage.Compute(after), callerContext: context);
         Assert.Equal(new[] { "Clamp: then branch of `if (n < 0)` (line 3) is reached by no verify row. Previously reached through "
             + "Gate.App.Discount: Discount \"price\" row at 7:20; Gate.App.Price: Price \"price\" row at 4:20" }, findings.Select(f => f.Diagnostic.Message));
@@ -126,6 +127,57 @@ public sealed class CallerContextTests : IDisposable
         var snapshot = JsonSerializer.Deserialize<CallerContext.Snapshot>(File.ReadAllText(Path.Combine(_root, ".trulic", "caller-context.json")))!;
         Assert.Equal(new[] { "Gate.App.Checkout: Checkout \"price\" row at 4:20" },
             snapshot.Entries.Single(e => e.Outcome.Line == 3 && e.Outcome.OutcomeId == 1).Callers);
+    }
+
+    [Fact]
+    public void PopulationAuthority_CrossesAbsentUnchangedAndChangedMeasuredOwners()
+    {
+        var before = Run(Lib, App);
+        var beforeCoverage = TrulicCoverage.Compute(before);
+        var changed = Run(Lib.Replace("n < 0", "n < -1", StringComparison.Ordinal),
+            App.Replace("(-3) == 0", "(500) == 100", StringComparison.Ordinal));
+        var changedCoverage = TrulicCoverage.Compute(changed);
+        var retained = 0;
+        var removed = 0;
+        foreach (var complete in new[] { false, true })
+        foreach (var state in new[] { "absent", "unchanged", "changed" })
+        {
+            var context = new CallerContext();
+            context.Update(before.Modules, beforeCoverage);
+            switch (state)
+            {
+                case "absent": context.Update([], [], complete); break;
+                case "unchanged": context.Update(before.Modules, beforeCoverage, complete); break;
+                case "changed": context.Update(changed.Modules, changedCoverage, complete); break;
+            }
+            var actual = context.Sentence("Gate.Lib.Clamp", new OutcomeKey(3, 3, Trulic.Compiler.CodeGen.BranchSiteKind.If, 1));
+            var expected = (complete, state) switch
+            {
+                (false, "absent") or (_, "unchanged") => ". Previously reached through Gate.App.Price: Price \"price\" row at 4:20",
+                (true, "absent") or (_, "changed") => "",
+                _ => throw new InvalidOperationException("Unclassified population cell"),
+            };
+            Assert.Equal(expected, actual);
+            if (actual.Length == 0) removed++; else retained++;
+        }
+        Assert.Equal(3, retained);
+        Assert.Equal(3, removed);
+    }
+
+    [Fact]
+    public void SharedWording_DoesNotReplaceAdmittedCallerContext()
+    {
+        var older = Run(Lib, App);
+        var freshApp = App.Replace("Price", "Checkout", StringComparison.Ordinal);
+        var fresh = Run(Lib, freshApp);
+        var context = new CallerContext();
+        context.Update(fresh.Modules, TrulicCoverage.Compute(fresh));
+        OutcomeObligationRule.Check(older.Modules, TrulicCoverage.Compute(older), callerContext: context);
+        var unmet = Run(Lib, freshApp.Replace("(-3) == 0", "(500) == 100", StringComparison.Ordinal));
+        var coverage = TrulicCoverage.Compute(unmet);
+        context.Update(unmet.Modules, coverage);
+        Assert.Equal(new[] { "Clamp: then branch of `if (n < 0)` (line 3) is reached by no verify row. Previously reached through Gate.App.Checkout: Checkout \"price\" row at 4:20" },
+            OutcomeObligationRule.Check(unmet.Modules, coverage, callerContext: context).Select(f => f.Diagnostic.Message));
     }
 
     [Fact]

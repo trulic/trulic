@@ -23,3 +23,5 @@ The manual CLI runs cli-before, cli-after and cli-repeat execute separate trulic
 The CLI build exits zero with no warnings/errors. git diff --check passes. No source language, generator output, dogfooded policy or dependency changes occur. The full native gate is intentionally pending parent-approved CP1/CP2 integration, as required by the brief. Other OS execution, publication, Copilot, CI and merge are outside this phase; none is claimed.
 
 The focused selections are not a full Cartesian grid. The build report names their population and limits. Usage telemetry is unavailable.
+
+Evidence format follow-up: the original e2e-docs.trx bytes now live in e2e-docs.trx.gz.hex, with archive-manifest.json. The raw XML embeds negative citation fixtures and cannot remain an authored tracked surface. The decoded bytes and original hashes are unchanged. round1/validation.md records the gate failure and successful rerun; first-phase measurements are not relabelled.

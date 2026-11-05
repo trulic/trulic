@@ -34,8 +34,10 @@ public sealed class CallerContext
         return context;
     }
 
-    /// <summary>Reconcile only complete current coverage. Missing owners prune history.</summary>
-    public void Update(IReadOnlyList<ModuleDecl> modules, IReadOnlyList<FunctionCoverage> coverage)
+    /// <summary>Reconcile current coverage. A partial population changes only measured owners;
+    /// only a complete population establishes missing owners or unmeasured owner hashes.</summary>
+    public void Update(IReadOnlyList<ModuleDecl> modules, IReadOnlyList<FunctionCoverage> coverage,
+        bool completePopulation = true)
     {
         lock (_entries)
         {
@@ -44,8 +46,10 @@ public sealed class CallerContext
                 .GroupBy(o => o.Target, StringComparer.Ordinal)
                 .ToDictionary(g => g.Key, g => g.First().Host, StringComparer.Ordinal);
             ulong? Hash(string target) => hashes.TryGetValue(hosts.GetValueOrDefault(target, target), out var hash) ? hash : null;
+            var measured = coverage.Select(f => f.Target).ToHashSet(StringComparer.Ordinal);
             foreach (var (key, entry) in _entries.ToArray())
-                if (Hash(entry.Target) != entry.Hash) _entries.Remove(key);
+                if ((completePopulation || measured.Contains(entry.Target)) && Hash(entry.Target) != entry.Hash)
+                    _entries.Remove(key);
             foreach (var function in coverage)
             {
                 if (Hash(function.Target) is not { } hash) continue;

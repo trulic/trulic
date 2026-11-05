@@ -125,7 +125,6 @@ public static class OutcomeObligationRule
                     }
         if (callerContext is not null)
         {
-            callerContext.Update(modules, coverage);
             findings = [.. findings.Select(f => f.Key is { } key
                 ? f with { Diagnostic = f.Diagnostic with { Message = f.Diagnostic.Message + callerContext.Sentence(f.Target, key) } }
                 : f)];

@@ -110,6 +110,9 @@ fail, so the fixture can expose a binding swap.
 
 ### Wrong altitude
 
+Scheduler cancellation tests do not protect history writes by diagnostic readers. `CallerRowGatingTests.OlderDiagnostic_CannotReplaceTheLatestVerifiedCaller` gates an older diagnostic computation while newer reports arrive; `CallerContextTests.SharedWording_DoesNotReplaceAdmittedCallerContext` checks the shared wording reader separately.
+
+
 A lexeme-only grammar invariant cannot distinguish a built-in type from a variant declared with the same spelling. The extension's declaration-role controls cross union/error/enum heads with payload and signature type uses; a role marker alone does not prove that the grammar assigned the right role. See `grammarInvariants.test.ts` and `grammarScopes.test.ts`.
 
 An absence assertion over a retired diagnostic producer cannot establish fact identity. `TransitionOutcomeReachabilityTests.FactIdentity_UsesTheExecutedVariant` executes shadowed, resolved and qualified fact heads and checks both taken and missing outcomes.

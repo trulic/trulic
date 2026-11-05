@@ -7487,6 +7487,16 @@ changed toolchain invalidate context. Missing, malformed or inapplicable history
 leaves the ordinary diagnostic; see
 `CallerContextTests.InapplicableHistory_LeavesTheWholeGenericOutput`.
 
+Open-file callbacks supply a partial population and reconcile only measured
+owners. Only a complete current workspace population prunes absent owners.
+`CallerRowGatingTests.PartialCallbacks_KeepClosedWorkspaceHistory` crosses
+closed callees and closed dependencies with an unrelated judged module.
+The coordinator validates captured generations and module references under its
+lifecycle lock before it admits history. Shared diagnostic wording reads the
+admitted context; it does not replace it. See
+`CallerRowGatingTests.OlderDiagnostic_CannotReplaceTheLatestVerifiedCaller`
+and `CallerContextTests.SharedWording_DoesNotReplaceAdmittedCallerContext`.
+
 ### 6.6.2 Cyclomatic Complexity (CC)
 
 The cyclomatic complexity of a function is strict McCabe over its Trulic

@@ -344,6 +344,7 @@ public static class VerifyRunner
         // Each untaken outcome carries the row Z3's inputs make (#1276 Q2).
         var outcomeCoverage = Coverage.TrulicCoverage.Compute(MakeRun(results));
         var callerContext = cacheRoot is null ? null : CallerContext.ForRoot(cacheRoot);
+        callerContext?.Update(parsedModules, outcomeCoverage);
         var obligation = OutcomeObligationRule.Check(
             parsedModules, outcomeCoverage, suggest: true, cancellationToken: cancellationToken, config: config, callerContext: callerContext);
         AddAttributedDiagnostics(obligation.Select(f =>

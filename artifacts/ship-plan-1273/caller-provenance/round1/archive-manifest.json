@@ -1,0 +1,268 @@
+[
+  {
+    "sha256": "13BF7B3039C63BF5A50491FA3CFD8EB4E699D1BA1436315AEF9CBE5711530354",
+    "archive": "cli.exit.gz.hex",
+    "bytes": 3,
+    "roundTrip": true,
+    "source": "cli.exit"
+  },
+  {
+    "sha256": "7AD5787B8CAB286EAC3ECDCE21D6AFF4DE958379B3437DDDFB70347AE7CDEE05",
+    "archive": "cli.log.gz.hex",
+    "bytes": 1775,
+    "roundTrip": true,
+    "source": "cli.log"
+  },
+  {
+    "sha256": "2C12592684B10A37DED0B363EF17066C07698248A64DDE56FDBF1523A925DE03",
+    "archive": "cli.trx.gz.hex",
+    "bytes": 96012,
+    "roundTrip": true,
+    "source": "cli.trx"
+  },
+  {
+    "sha256": "13BF7B3039C63BF5A50491FA3CFD8EB4E699D1BA1436315AEF9CBE5711530354",
+    "archive": "compiler-docs.exit.gz.hex",
+    "bytes": 3,
+    "roundTrip": true,
+    "source": "compiler-docs.exit"
+  },
+  {
+    "sha256": "D5526F40045AFA57D2C7DF3389DBA894E3BDBF7B0936BCBE50996D953FE13AB3",
+    "archive": "compiler-docs.log.gz.hex",
+    "bytes": 1140,
+    "roundTrip": true,
+    "source": "compiler-docs.log"
+  },
+  {
+    "sha256": "9622841342406BC38E2593CFA64F997ADD95B157359027505BB740CCA29286A5",
+    "archive": "compiler-docs.trx.gz.hex",
+    "bytes": 56504,
+    "roundTrip": true,
+    "source": "compiler-docs.trx"
+  },
+  {
+    "sha256": "F1B2F662800122BED0FF255693DF89C4487FBDCF453D3524A42D4EC20C3D9C04",
+    "archive": "e2e-docs.exit.gz.hex",
+    "bytes": 3,
+    "roundTrip": true,
+    "source": "e2e-docs.exit"
+  },
+  {
+    "sha256": "D77DCA68320161E9AB95258C67F0B961AFDDC3AEAA2EE468331C963EAB358F3F",
+    "archive": "e2e-docs.log.gz.hex",
+    "bytes": 4679,
+    "roundTrip": true,
+    "source": "e2e-docs.log"
+  },
+  {
+    "sha256": "34A4C58D6301794E78BCC9BF9E16697A1B55820FB0863722FE74CCFD97E8DF0E",
+    "archive": "e2e-docs.trx.gz.hex",
+    "bytes": 67532,
+    "roundTrip": true,
+    "source": "e2e-docs.trx"
+  },
+  {
+    "sha256": "13BF7B3039C63BF5A50491FA3CFD8EB4E699D1BA1436315AEF9CBE5711530354",
+    "archive": "e2e-docs2.exit.gz.hex",
+    "bytes": 3,
+    "roundTrip": true,
+    "source": "e2e-docs2.exit"
+  },
+  {
+    "sha256": "CFB3FEE5CDBB1A8D5F0069BC3C052E294EDDF24BD9FDDC22654F43B703D08E35",
+    "archive": "e2e-docs2.log.gz.hex",
+    "bytes": 484,
+    "roundTrip": true,
+    "source": "e2e-docs2.log"
+  },
+  {
+    "sha256": "30D1F684D2D98D16870E74CAFC68B7E2796D090BDE493058D732F1C4A1182EF7",
+    "archive": "e2e-docs2.trx.gz.hex",
+    "bytes": 61080,
+    "roundTrip": true,
+    "source": "e2e-docs2.trx"
+  },
+  {
+    "sha256": "F1B2F662800122BED0FF255693DF89C4487FBDCF453D3524A42D4EC20C3D9C04",
+    "archive": "lsp.exit.gz.hex",
+    "bytes": 3,
+    "roundTrip": true,
+    "source": "lsp.exit"
+  },
+  {
+    "sha256": "8E319791CA35F6C89BECD49A9E88F5C0D1EA67B64CF6AE8ACC2D7D4D8E6531FE",
+    "archive": "lsp.log.gz.hex",
+    "bytes": 2431,
+    "roundTrip": true,
+    "source": "lsp.log"
+  },
+  {
+    "sha256": "14DF00841A019F33900171CDEA515A51B3F2A18F20E2D59645E77FFB7B91FE41",
+    "archive": "lsp.trx.gz.hex",
+    "bytes": 1807821,
+    "roundTrip": true,
+    "source": "lsp.trx"
+  },
+  {
+    "sha256": "13BF7B3039C63BF5A50491FA3CFD8EB4E699D1BA1436315AEF9CBE5711530354",
+    "archive": "lsp2.exit.gz.hex",
+    "bytes": 3,
+    "roundTrip": true,
+    "source": "lsp2.exit"
+  },
+  {
+    "sha256": "2FF7165BD44AB301DA766A2E9775D8F1BC2C1A377C51AA84F55D39FBCE256F48",
+    "archive": "lsp2.log.gz.hex",
+    "bytes": 1665,
+    "roundTrip": true,
+    "source": "lsp2.log"
+  },
+  {
+    "sha256": "7A6F725B9944C4F8C88FD1423AE8A4038AC6F664EE78C58ECF33E8C644358879",
+    "archive": "lsp2.trx.gz.hex",
+    "bytes": 1806183,
+    "roundTrip": true,
+    "source": "lsp2.trx"
+  },
+  {
+    "sha256": "F1B2F662800122BED0FF255693DF89C4487FBDCF453D3524A42D4EC20C3D9C04",
+    "archive": "red-confirmed.exit.gz.hex",
+    "bytes": 3,
+    "roundTrip": true,
+    "source": "red-confirmed.exit"
+  },
+  {
+    "sha256": "A91E7D392158DB6817EEF680C7C5D2548010C0E9B62993B018896016D8B5D789",
+    "archive": "red-confirmed.log.gz.hex",
+    "bytes": 4800,
+    "roundTrip": true,
+    "source": "red-confirmed.log"
+  },
+  {
+    "sha256": "A26E7C84791C27FDA841940EC012DD78B59694EB135389BFDAF6DFE7BDF11C42",
+    "archive": "red-confirmed.trx.gz.hex",
+    "bytes": 12278,
+    "roundTrip": true,
+    "source": "red-confirmed.trx"
+  },
+  {
+    "sha256": "F1B2F662800122BED0FF255693DF89C4487FBDCF453D3524A42D4EC20C3D9C04",
+    "archive": "red-partial2.exit.gz.hex",
+    "bytes": 3,
+    "roundTrip": true,
+    "source": "red-partial2.exit"
+  },
+  {
+    "sha256": "9ACA4C21270041A35ECA395FCEBF4289DD848C3C57D146FC96002E5E283CECC5",
+    "archive": "red-partial2.log.gz.hex",
+    "bytes": 3639,
+    "roundTrip": true,
+    "source": "red-partial2.log"
+  },
+  {
+    "sha256": "C42C883C44497A41E08DDA76CE01F638C8097B4C67B647A4A534F9CEDCA11FEF",
+    "archive": "red-partial2.trx.gz.hex",
+    "bytes": 8341,
+    "roundTrip": true,
+    "source": "red-partial2.trx"
+  },
+  {
+    "sha256": "F1B2F662800122BED0FF255693DF89C4487FBDCF453D3524A42D4EC20C3D9C04",
+    "archive": "red-wording.exit.gz.hex",
+    "bytes": 3,
+    "roundTrip": true,
+    "source": "red-wording.exit"
+  },
+  {
+    "sha256": "477409B0D78CADB5BBF55B86352539784094EB3B129607DE60FDDFE75DD4B159",
+    "archive": "red-wording.log.gz.hex",
+    "bytes": 2678,
+    "roundTrip": true,
+    "source": "red-wording.log"
+  },
+  {
+    "sha256": "262E1C422A36798AF401D01E4FD743B5D6870DBC5F068BF1029191468784C93B",
+    "archive": "red-wording.trx.gz.hex",
+    "bytes": 5448,
+    "roundTrip": true,
+    "source": "red-wording.trx"
+  },
+  {
+    "sha256": "F1B2F662800122BED0FF255693DF89C4487FBDCF453D3524A42D4EC20C3D9C04",
+    "archive": "red.exit.gz.hex",
+    "bytes": 3,
+    "roundTrip": true,
+    "source": "red.exit"
+  },
+  {
+    "sha256": "963AF992F2EF676C137E7B600848060817F02B101A2F4C97E36AFDC81EAEA8BF",
+    "archive": "red.log.gz.hex",
+    "bytes": 4773,
+    "roundTrip": true,
+    "source": "red.log"
+  },
+  {
+    "sha256": "2E502332AF31204981CAF8125DD94BA9A661A7ECD885C80CD81BD305956874B7",
+    "archive": "red.trx.gz.hex",
+    "bytes": 12570,
+    "roundTrip": true,
+    "source": "red.trx"
+  },
+  {
+    "sha256": "F1B2F662800122BED0FF255693DF89C4487FBDCF453D3524A42D4EC20C3D9C04",
+    "archive": "repair-lsp.exit.gz.hex",
+    "bytes": 3,
+    "roundTrip": true,
+    "source": "repair-lsp.exit"
+  },
+  {
+    "sha256": "5D9A75D81A496CB4926FA228E69B6397984EBFE8979D43E42219F24CFA6555CC",
+    "archive": "repair-lsp.log.gz.hex",
+    "bytes": 1472,
+    "roundTrip": true,
+    "source": "repair-lsp.log"
+  },
+  {
+    "sha256": "13BF7B3039C63BF5A50491FA3CFD8EB4E699D1BA1436315AEF9CBE5711530354",
+    "archive": "verification.exit.gz.hex",
+    "bytes": 3,
+    "roundTrip": true,
+    "source": "verification.exit"
+  },
+  {
+    "sha256": "596B17A89A1CDF6F3B32B88A820347AEC063A8A8E657507FFC5426497DE0828A",
+    "archive": "verification.log.gz.hex",
+    "bytes": 1612,
+    "roundTrip": true,
+    "source": "verification.log"
+  },
+  {
+    "sha256": "B557FAA6D6D085791E46F68E395B85828EFBCDD136F1914925EA8E1B5CC0BB1D",
+    "archive": "verification.trx.gz.hex",
+    "bytes": 162984,
+    "roundTrip": true,
+    "source": "verification.trx"
+  },
+  {
+    "bytes": 3,
+    "sha256": "13BF7B3039C63BF5A50491FA3CFD8EB4E699D1BA1436315AEF9CBE5711530354",
+    "roundTrip": true,
+    "archive": "e2e-staged.exit.gz.hex",
+    "source": "e2e-staged.exit"
+  },
+  {
+    "bytes": 485,
+    "sha256": "248EE47CE9111A6C82FC695687EF294FAF11D077CFB538F4AE7FE5E5240858B0",
+    "roundTrip": true,
+    "archive": "e2e-staged.log.gz.hex",
+    "source": "e2e-staged.log"
+  },
+  {
+    "bytes": 61080,
+    "sha256": "130D7FF57EAA734F0D7703025ED10EE3E409300F225998A3B81C498D2DBE7DFA",
+    "roundTrip": true,
+    "archive": "e2e-staged.trx.gz.hex",
+    "source": "e2e-staged.trx"
+  }
+]

@@ -1,0 +1,53 @@
+{
+  "base": "fb9b867c6e80886415886ce3bf0963f95bb2f616",
+  "sourceTree": "b7f5da27dd97a231d50d3b4ccbccb1d433fbe4eb",
+  "environment": {
+    "TRULIC_GRIDS": "sampled",
+    "DOTNET_PROCESSOR_COUNT": "4",
+    "configuration": "Release",
+    "analyzers": "normal",
+    "sdk": "10.0.400"
+  },
+  "files": [
+    {
+      "blob": "07808cd03171265d588924a915e86dbb50ae8918",
+      "path": "docs/language-reference.md",
+      "sha256": "9CE64A5569335CD74E94791FA6870F2EF6B8495E7288BF95B320A7736456A8A4"
+    },
+    {
+      "blob": "197fff98160236bac6b4b1644493f5d43b4ce182",
+      "path": "docs/testing/unfalsifiable-surface-taxonomy.md",
+      "sha256": "331E2B614871688B42F202BA5FDDC9783DEBF6DFB3A6D89BE3D7832B1FF61AF5"
+    },
+    {
+      "blob": "dfa80fe3e840cd21b166757c707b02735138ddf1",
+      "path": "src/Trulic.Lsp.Tests/Verification/CallerRowGatingTests.cs",
+      "sha256": "661DBC496DA6A39B5F3B1C47B80798130E27066EA6B811B4644C41A71BE1E2FF"
+    },
+    {
+      "blob": "a29179edce437323944dac478b486a0b72087bad",
+      "path": "src/Trulic.Lsp/Verification/LiveVerificationCoordinator.cs",
+      "sha256": "CFBF08DC53C61A24FC5477F6BE33AF3C40F4B51C590A6C5E6A066028038B88EC"
+    },
+    {
+      "blob": "2ae0884042d44886e747b7aff872c53701242840",
+      "path": "src/Trulic.Verification.Tests/CallerContextTests.cs",
+      "sha256": "49C054045F87916EE2A307A8CCAF32165464A7058FB342DBE8A6C51E9A5BCC35"
+    },
+    {
+      "blob": "00b550d5af922485050013b24470aaa3a041fb45",
+      "path": "src/Trulic.Verification/CallerContext.cs",
+      "sha256": "538BE0378D53606825A45953CF661B57E426E607BE43F4838D8325BE00619A33"
+    },
+    {
+      "blob": "36094bf6ed6de40cff7810b5f945ca3c7edc3cd9",
+      "path": "src/Trulic.Verification/OutcomeObligationRule.cs",
+      "sha256": "9D5E91FD9E403E656D069BF1271B2F71EFE3219317109838EE88693B4E1944DF"
+    },
+    {
+      "blob": "0eaa402ff6cbb36c4535232d65b42d05cc4cf20a",
+      "path": "src/Trulic.Verification/VerifyRunner.cs",
+      "sha256": "9FABE69C15E6320777F666CC2016CFB41057607B01657A8F9B119BBD9292FBFF"
+    }
+  ]
+}
