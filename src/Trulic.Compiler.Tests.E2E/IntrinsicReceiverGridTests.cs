@@ -1294,6 +1294,7 @@ public sealed class IntrinsicReceiverGridTests
     /// <summary>Compiles the modules and runs <c>Run</c> of the first.</summary>
     private static long RunOf(IReadOnlyList<Trulic.Compiler.Ast.ModuleDecl> modules)
     {
+        using var telemetry = CompilationTelemetry.Begin("IntrinsicReceiver.compile");
         var emitted = modules.SelectMany(module => CSharpEmitter.Emit(module, modules)).ToList();
         var compilation = CSharpCompilation.Create(
             "IntrinsicGrid_" + Guid.NewGuid().ToString("N"),
@@ -1347,6 +1348,7 @@ public sealed class IntrinsicReceiverGridTests
 
     private static List<string> HostRefusals(IReadOnlyList<Trulic.Compiler.Ast.ModuleDecl> modules)
     {
+        using var telemetry = CompilationTelemetry.Begin("IntrinsicReceiver.compile");
         var emitted = modules.SelectMany(module => CSharpEmitter.Emit(module, modules)).ToList();
         var compilation = CSharpCompilation.Create(
             "IntrinsicGrid_" + Guid.NewGuid().ToString("N"),
@@ -2124,6 +2126,7 @@ public sealed class IntrinsicReceiverGridTests
         var modules = AliasModules(module, aliases, route);
         Assert.DoesNotContain(SemanticAnalyzer.Analyze(modules).Diagnostics, d =>
             d.Severity == DiagnosticSeverity.Error && d.Code != DiagnosticCodes.MissingHappyPathVerification);
+        using var telemetry = CompilationTelemetry.Begin("IntrinsicReceiver.compile");
         var emitted = modules.SelectMany(item => CSharpEmitter.Emit(item, allModules: modules))
             .Concat(emissionContext is "result-field-predicate" or "generic-result-field-predicate"
                 ? modules.SelectMany(item => ManifestEmitter.Emit(item, modules))
@@ -2224,6 +2227,7 @@ public sealed class IntrinsicReceiverGridTests
     /// empty when it builds.</summary>
     private static List<string> HostRefusals(Trulic.Compiler.Ast.ModuleDecl module)
     {
+        using var telemetry = CompilationTelemetry.Begin("IntrinsicReceiver.compile");
         var emitted = CSharpEmitter.Emit(module).ToList();
         var compilation = CSharpCompilation.Create(
             "IntrinsicGrid_" + Guid.NewGuid().ToString("N"),
@@ -2245,6 +2249,7 @@ public sealed class IntrinsicReceiverGridTests
         // The emitter refuses to write an intrinsic as a host member (#1036
         // U2). Every caller passes an analysis-clean program, so that refusal
         // is a compiler crash, and it propagates.
+        using var telemetry = CompilationTelemetry.Begin("IntrinsicReceiver.compile");
         var emitted = CSharpEmitter.Emit(module).ToList();
         var compilation = CSharpCompilation.Create(
             "IntrinsicGrid_" + Guid.NewGuid().ToString("N"),
@@ -2279,6 +2284,7 @@ public sealed class IntrinsicReceiverGridTests
 
     private static void CompileOrFail(Trulic.Compiler.Ast.ModuleDecl module, string because)
     {
+        using var telemetry = CompilationTelemetry.Begin("IntrinsicReceiver.compile");
         var emitted = CSharpEmitter.Emit(module).ToList();
         var compilation = CSharpCompilation.Create(
             "IntrinsicGrid_" + Guid.NewGuid().ToString("N"),
