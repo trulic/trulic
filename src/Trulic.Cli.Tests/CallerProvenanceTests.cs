@@ -226,6 +226,7 @@ public sealed class CallerProvenanceTests(Xunit.Abstractions.ITestOutputHelper o
 
     private static string[] Messages(string output)
     {
+        output = Regex.Replace(output, @"\x1B\[[0-9;]*m", "");
         var lines = output.ReplaceLineEndings("\n").Split('\n');
         return [.. lines.Select((line, i) => (line, i)).Where(p => p.line.TrimStart().StartsWith("ERR TRULIC3005", StringComparison.Ordinal))
             .Select(p => Regex.Replace(string.Join(" ", lines.Skip(p.i).TakeWhile((line, index) => index == 0 || line.Length > 0 && !line.StartsWith("  ", StringComparison.Ordinal) && !line.StartsWith('╭'))), @"\s+", " ").Trim())];
