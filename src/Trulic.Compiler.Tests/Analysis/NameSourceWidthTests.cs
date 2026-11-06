@@ -307,6 +307,28 @@ public class NameSourceWidthTests
         Assert.Equal((line + 1, column, name.Length), (reported.Location.Line, reported.Location.Column, reported.Length));
     }
 
+    /// <summary>A positional input that fills a parameter or a capability a
+    /// label already filled is underlined across the input as written, not by
+    /// the length of the name it repeats.</summary>
+    [Theory]
+    [InlineData("NFC", "parameter")]
+    [InlineData("NFD", "parameter")]
+    [InlineData("NFC", "capability")]
+    public void ADuplicatePositionalInput_SpansTheInputAsWritten(string spelling, string slot)
+    {
+        var name = Spelled("fäcë", spelling);
+        var (source, repeated) = slot == "parameter"
+            ? ($"module Test.Width\n\npure Same({name}: Integer): Integer\n  verify \"one\" {{ ({name}: 1, 2) == 1 }}\n{{\n  return {name};\n}}\n",
+                "2")
+            : ("module Test.Width\n\ncontextual Stamp(): Integer using [Moment]\n"
+               + "  verify \"one\" { (Moment: \"2026-01-01T00:00:00Z\", \"2026-01-02T00:00:00Z\") == 1 }\n{\n  return 1;\n}\n",
+                "\"2026-01-02T00:00:00Z\"");
+        var reported = Assert.Single(Analyze(source), d => d.Code == DiagnosticCodes.DuplicateRowInput);
+
+        var (line, column) = Where(source, repeated + ")");
+        Assert.Equal((line, column, repeated.Length), (reported.Location.Line, reported.Location.Column, reported.Length));
+    }
+
     /// <summary>A bare variant two unions declare, with no slot to pick one,
     /// is underlined across its name as written.</summary>
     [Theory]

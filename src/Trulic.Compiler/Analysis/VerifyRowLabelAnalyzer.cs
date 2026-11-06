@@ -64,14 +64,14 @@ internal static class VerifyRowLabelAnalyzer
                 if (parameter >= 0)
                 {
                     if (!filledParameters.Add(parameter))
-                        yield return Duplicate(label, named.Location, named.PartSpans);
+                        yield return Duplicate(label, named.Location, LabelWidth(named, label));
                     continue;
                 }
 
                 if (function.Capabilities.Contains(label, StringComparer.Ordinal))
                 {
                     if (!filledCapabilities.Add(label))
-                        yield return Duplicate(label, named.Location, named.PartSpans);
+                        yield return Duplicate(label, named.Location, LabelWidth(named, label));
                     continue;
                 }
 
@@ -89,7 +89,7 @@ internal static class VerifyRowLabelAnalyzer
                     DiagnosticSeverity.Error,
                     named.Location)
                 {
-                    Length = named.PartSpans is [{ } span] ? Width(span, label) : label.Length,
+                    Length = LabelWidth(named, label),
                     Label = "unknown row label",
                 };
                 continue;
@@ -123,13 +123,13 @@ internal static class VerifyRowLabelAnalyzer
             else if (slot.Kind == RowSlotKind.Parameter)
             {
                 if (!filledParameters.Add(positional))
-                    yield return Duplicate(function.Params[positional].Name, input.Location);
+                    yield return Duplicate(function.Params[positional].Name, input.Location, InputWidth(input));
                 positionalParameters.Add((positional, input));
             }
             else if (slot.Kind == RowSlotKind.Capability)
             {
                 if (!filledCapabilities.Add(slot.Name))
-                    yield return Duplicate(slot.Name, input.Location);
+                    yield return Duplicate(slot.Name, input.Location, InputWidth(input));
             }
             positional++;
         }
@@ -205,15 +205,26 @@ internal static class VerifyRowLabelAnalyzer
         return -1;
     }
 
-    private static Diagnostic Duplicate(string name, SourceLocation location, IReadOnlyList<NameSpan>? spans = null) => new(
+    /// <param name="length">The width of the input as written: a named
+    /// input's label, or a positional input itself.</param>
+    private static Diagnostic Duplicate(string name, SourceLocation location, int length) => new(
         DiagnosticCodes.DuplicateRowInput,
         $"Verify row supplies '{name}' more than once",
         DiagnosticSeverity.Error,
         location)
     {
-        Length = spans is [{ } span] ? Width(span, name) : name.Length,
+        Length = length,
         Label = "duplicate row input",
     };
+
+    /// <summary>A named input's width is its label's as written.</summary>
+    private static int LabelWidth(FieldAssignment named, string label) =>
+        named.PartSpans is [{ } span] ? Width(span, label) : label.Length;
+
+    /// <summary>A positional input's width is its own as written; one where
+    /// it spans lines or no parser wrote it.</summary>
+    private static int InputWidth(AstNode input) =>
+        input.End is { } end && end.Line == input.Location.Line ? end.Column - input.Location.Column : 1;
 
     /// <summary>A label's width as written, which is wider than its NFC
     /// value when it is spelled decomposed.</summary>
