@@ -655,7 +655,7 @@ public static class TransitionEmitter
     /// parameter's name in Pascal case, or as written when that would take
     /// the record's own name (CS0542).
     /// </summary>
-    private static string CommandField(TransitionEntry entry, ParamDecl parameter)
+    internal static string CommandField(TransitionEntry entry, ParamDecl parameter)
     {
         var pascal = CommonEmitter.ToPascalCase(parameter.Name);
         return string.Equals(pascal, entry.Name, StringComparison.Ordinal)
@@ -681,7 +681,25 @@ public static class TransitionEmitter
                 $"{CommonEmitter.ResolveType(p.Type, context)} {CommandField(entry, p)}"));
             sb.AppendLine();
             sb.AppendLine($"        /// <summary>The <c>{entry.Name}</c> transition.</summary>");
-            sb.AppendLine($"        public sealed record {entry.Name}({fields}) : {CommandUnion};");
+            // A field named after another transition's record would bind the
+            // positional parameter to that inherited type (CS8866), so the
+            // field declares its property and hides the type.
+            var hiding = entry.Params
+                .Where(p => commands.Any(other => !ReferenceEquals(other, entry) && other.Name == CommandField(entry, p)))
+                .ToList();
+            if (hiding.Count == 0)
+            {
+                sb.AppendLine($"        public sealed record {entry.Name}({fields}) : {CommandUnion};");
+                continue;
+            }
+            sb.AppendLine($"        public sealed record {entry.Name}({fields}) : {CommandUnion}");
+            sb.AppendLine("        {");
+            foreach (var parameter in hiding)
+            {
+                var field = CommandField(entry, parameter);
+                sb.AppendLine($"            public new {CommonEmitter.ResolveType(parameter.Type, context)} {field} {{ get; init; }} = {field};");
+            }
+            sb.AppendLine("        }");
         }
         sb.AppendLine("    }");
         sb.AppendLine();

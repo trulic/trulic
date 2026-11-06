@@ -684,6 +684,28 @@ public static class CommonEmitter
         $"{RuntimeOrdering}.ComparerOf<{type}>()";
 
     /// <summary>
+    /// The members every positional record the emitter writes declares itself
+    /// (TRULIC2169). A field of one of these names cannot sit beside it: a
+    /// second member of that name is CS0102, and a positional parameter binds
+    /// to the member it meets (CS8866).
+    /// </summary>
+    internal static readonly IReadOnlyCollection<string> PositionalRecordMembers = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "Equals", "GetHashCode", "ToString", "PrintMembers", "EqualityContract", "Deconstruct",
+    };
+
+    /// <summary>
+    /// The members of <c>object</c> that a record field is not allowed to take
+    /// (TRULIC2169). C# would let a field's property hide them, but hiding
+    /// <c>GetType</c> breaks <c>x.GetType()</c> in the host's code and the
+    /// runtime's reading of a value's type, so the names are reserved.
+    /// </summary>
+    internal static readonly IReadOnlyCollection<string> ReservedObjectMembers = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "GetType", "MemberwiseClone", "ReferenceEquals",
+    };
+
+    /// <summary>
     /// Emits <c>Equals</c> and <c>GetHashCode</c> comparing <paramref name="members"/>
     /// by VALUE, for a record type named <paramref name="fullName"/>.
     ///
@@ -851,10 +873,11 @@ public static class CommonEmitter
     /// <c>with</c> expression and the object initializer as well as the
     /// constructor: an <c>init</c> auto-property would normalize only the
     /// constructor's value, and <c>with { At = … }</c> assigns the accessor
-    /// directly.
+    /// directly. A field <paramref name="hides"/> answers true for is
+    /// declared <c>new</c>, as it hides an inherited member of its name.
     /// </summary>
     public static void EmitInstantNormalization(
-        StringBuilder sb, IReadOnlyList<FieldDecl> fields, string indent = "    ")
+        StringBuilder sb, IReadOnlyList<FieldDecl> fields, string indent = "    ", Func<string, bool>? hides = null)
     {
         if (sb is null) throw new ArgumentNullException(nameof(sb));
         if (fields is null) throw new ArgumentNullException(nameof(fields));
@@ -869,7 +892,7 @@ public static class CommonEmitter
             var fromValue = NormalizeInstantExpr(field.Type, "value")!;
             sb.AppendLine($"{indent}private readonly {csType} {backing} = {fromParameter};");
             sb.AppendLine(
-                $"{indent}public {csType} {field.Name} {{ get => {backing}; "
+                $"{indent}public {(hides?.Invoke(field.Name) == true ? "new " : "")}{csType} {field.Name} {{ get => {backing}; "
                 + $"init => {backing} = {fromValue}; }}");
             sb.AppendLine();
         }

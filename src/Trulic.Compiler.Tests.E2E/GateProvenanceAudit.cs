@@ -1042,6 +1042,11 @@ internal static class GateProvenanceAudit
                 StatedUnowned, "TheGrid_CrossesEveryAxis",
                 "the slot, variant shape, spelling and declaring-module axes are hand-kept, and the "
                 + "class states that a slot the language adds is not crossed until an axis names it"),
+            ["VariantFieldNameTests"] = new(
+                StatedUnowned, "AFieldNamedAfterAMemberOfItsRecord_CompilesUnlessRefused",
+                "the candidate field names are read from the emitted records and object; the kinds and field types are "
+                + "hand-kept, and the class states that a kind emitting its fields another way is not "
+                + "crossed until a row names it"),
             ["GenericUnionVariantInferenceE2ETests"] = new(
                 NoClaim, "",
                 "named cells for #1241 D2: a generic union's variant at a return, on a verify "

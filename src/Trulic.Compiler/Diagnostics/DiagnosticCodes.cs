@@ -2182,9 +2182,14 @@ public static class DiagnosticCodes
     /// <see cref="CodeGen.EnumEmitter.ReservedNames"/> and
     /// <see cref="CodeGen.TypeEmitter.ReservedNames"/>: <c>shape Equals</c>,
     /// <c>union Variants { … }</c> and <c>type Value: Integer</c> are refused at
-    /// the declaration. A field of a shape or an entity named after the
-    /// declaration (<c>shape Code { Code: String }</c>) is refused at the
-    /// field. An inline case of a union with type cases named after a member
+    /// the declaration. A field of a positional record (a shape's or an
+    /// entity's field, a case's payload field, a transition parameter in its
+    /// <c>Command</c> record) named after its declaration
+    /// (<c>shape Code { Code: String }</c>), after a member its record declares
+    /// (the kind's table, or <see cref="CodeGen.CommonEmitter.PositionalRecordMembers"/>
+    /// for a case or a command), or after a reserved member of <c>object</c>
+    /// (<see cref="CodeGen.CommonEmitter.ReservedObjectMembers"/>) is refused at
+    /// the field. An inline case of a union with type cases named after a member
     /// of the struct the union emits as (<c>Value</c>, <c>Case</c>,
     /// <c>TryGet</c>, <c>Equals</c>, <c>Parse</c> and the rest of
     /// <see cref="CodeGen.UnionEmitter.WrapperMemberNames"/>) is refused at
