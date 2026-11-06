@@ -283,57 +283,60 @@ collection operation states one. A member a kind does not carry is Unknown.
   - `(kind: "Map", member: "contains")` == ResultLookup.Unknown
   - `(kind: "String", member: "get")` == ResultLookup.Unknown
 
-### `pure HostSpelling(name: String, comparison: String, callback: Boolean): HostSpellingLookup`
+### `pure HostSpelling(name: String, comparison: String, arguments: Integer, onString: Boolean): HostSpellingLookup`
 
 The Trulic member that does the job of a .NET or LINQ member call, so an
 unknown member call names it: edit distance never bridges `Select` to
 `map`. `comparison` is the `StringComparison` value the call passes, or
-empty when it passes none, and `callback` says whether an argument is a
-lambda. A spelling that names another operation in some of its forms maps
-only the forms that do the Trulic member's job: `Replace` is ordinal and
-case-sensitive, and `Join` with key selectors is the relational join.
+empty when it passes none; `arguments` is how many it passes; `onString`
+says whether it is a static call on the host's `string`. A spelling that
+names another operation in some of its forms maps only the forms that do
+the Trulic member's job: `Replace` is ordinal and case-sensitive, and
+`Join` is the separator join, static or with one argument.
 
-**Evidence:** 21 outcomes · 21 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 21
+**Evidence:** 22 outcomes · 22 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 22
 
 **Mutation:** 4 variants · 4 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
 - **every host spelling** _[verified]_
-  - `(name: "Select", comparison: "", callback: true)` == HostSpellingLookup.Found("map")
-  - `(name: "Where", comparison: "", callback: true)` == HostSpellingLookup.Found("filter")
-  - `(name: "Aggregate", comparison: "", callback: true)` == HostSpellingLookup.Found("fold")
-  - `(name: "First", comparison: "", callback: false)` == HostSpellingLookup.Found("Head")
-  - `(name: "FirstOrDefault", comparison: "", callback: false)` == HostSpellingLookup.Found("FirstOrNone")
-  - `(name: "OrderBy", comparison: "", callback: true)` == HostSpellingLookup.Found("sort")
-  - `(name: "Count", comparison: "", callback: false)` == HostSpellingLookup.Found("Length")
-  - `(name: "Append", comparison: "", callback: false)` == HostSpellingLookup.Found("add")
-  - `(name: "Sum", comparison: "", callback: true)` == HostSpellingLookup.Found("sum")
-  - `(name: "Min", comparison: "", callback: true)` == HostSpellingLookup.Found("min")
-  - `(name: "MinBy", comparison: "", callback: true)` == HostSpellingLookup.Found("min")
-  - `(name: "Max", comparison: "", callback: true)` == HostSpellingLookup.Found("max")
-  - `(name: "MaxBy", comparison: "", callback: true)` == HostSpellingLookup.Found("max")
-  - `(name: "Replace", comparison: "", callback: false)` == HostSpellingLookup.Found("replace")
-  - `(name: "Replace", comparison: "Ordinal", callback: false)` == HostSpellingLookup.Found("replace")
-  - `(name: "Replace", comparison: "OrdinalIgnoreCase", callback: false)` == HostSpellingLookup.NoTrulicMember
-  - `(name: "Replace", comparison: "CurrentCulture", callback: false)` == HostSpellingLookup.NoTrulicMember
-  - `(name: "Join", comparison: "", callback: false)` == HostSpellingLookup.Found("join")
-  - `(name: "Join", comparison: "", callback: true)` == HostSpellingLookup.NoTrulicMember
-  - `(name: "EqualsIgnoreCase", comparison: "", callback: false)` == HostSpellingLookup.Found("equalsIgnoringCase")
-  - `(name: "Equals", comparison: "OrdinalIgnoreCase", callback: false)` == HostSpellingLookup.Found("equalsIgnoringCase")
-  - `(name: "Equals", comparison: "Ordinal", callback: false)` == HostSpellingLookup.Unknown
-  - `(name: "Equals", comparison: "", callback: false)` == HostSpellingLookup.Unknown
-  - `(name: "Distinct", comparison: "", callback: false)` == HostSpellingLookup.Unknown
+  - `(name: "Select", comparison: "", arguments: 1, onString: false)` == HostSpellingLookup.Found("map")
+  - `(name: "Where", comparison: "", arguments: 1, onString: false)` == HostSpellingLookup.Found("filter")
+  - `(name: "Aggregate", comparison: "", arguments: 2, onString: false)` == HostSpellingLookup.Found("fold")
+  - `(name: "First", comparison: "", arguments: 0, onString: false)` == HostSpellingLookup.Found("Head")
+  - `(name: "FirstOrDefault", comparison: "", arguments: 0, onString: false)` == HostSpellingLookup.Found("FirstOrNone")
+  - `(name: "OrderBy", comparison: "", arguments: 1, onString: false)` == HostSpellingLookup.Found("sort")
+  - `(name: "Count", comparison: "", arguments: 0, onString: false)` == HostSpellingLookup.Found("Length")
+  - `(name: "Append", comparison: "", arguments: 1, onString: false)` == HostSpellingLookup.Found("add")
+  - `(name: "Sum", comparison: "", arguments: 1, onString: false)` == HostSpellingLookup.Found("sum")
+  - `(name: "Min", comparison: "", arguments: 1, onString: false)` == HostSpellingLookup.Found("min")
+  - `(name: "MinBy", comparison: "", arguments: 1, onString: false)` == HostSpellingLookup.Found("min")
+  - `(name: "Max", comparison: "", arguments: 1, onString: false)` == HostSpellingLookup.Found("max")
+  - `(name: "MaxBy", comparison: "", arguments: 1, onString: false)` == HostSpellingLookup.Found("max")
+  - `(name: "Replace", comparison: "", arguments: 2, onString: false)` == HostSpellingLookup.Found("replace")
+  - `(name: "Replace", comparison: "Ordinal", arguments: 3, onString: false)` == HostSpellingLookup.Found("replace")
+  - `(name: "Replace", comparison: "OrdinalIgnoreCase", arguments: 3, onString: false)` == HostSpellingLookup.NoTrulicMember
+  - `(name: "Replace", comparison: "CurrentCulture", arguments: 3, onString: false)` == HostSpellingLookup.NoTrulicMember
+  - `(name: "Replace", comparison: "", arguments: 4, onString: false)` == HostSpellingLookup.NoTrulicMember
+  - `(name: "Join", comparison: "", arguments: 2, onString: true)` == HostSpellingLookup.Found("join")
+  - `(name: "Join", comparison: "", arguments: 1, onString: false)` == HostSpellingLookup.Found("join")
+  - `(name: "Join", comparison: "", arguments: 4, onString: false)` == HostSpellingLookup.NoTrulicMember
+  - `(name: "EqualsIgnoreCase", comparison: "", arguments: 1, onString: false)` == HostSpellingLookup.Found("equalsIgnoringCase")
+  - `(name: "Equals", comparison: "OrdinalIgnoreCase", arguments: 2, onString: false)` == HostSpellingLookup.Found("equalsIgnoringCase")
+  - `(name: "Equals", comparison: "Ordinal", arguments: 2, onString: false)` == HostSpellingLookup.Unknown
+  - `(name: "Equals", comparison: "", arguments: 1, onString: false)` == HostSpellingLookup.Unknown
+  - `(name: "Distinct", comparison: "", arguments: 0, onString: false)` == HostSpellingLookup.Unknown
 
 ## Module evidence
 
-**Evidence:** 101 outcomes · 101 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 102
+**Evidence:** 102 outcomes · 102 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 103
 
 **Mutation:** 104 variants · 104 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 ## Trust
 
-**Totals:** 101 outcomes · 101 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 102; mutation: 104 variants · 104 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Totals:** 102 outcomes · 102 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 103; mutation: 104 variants · 104 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 

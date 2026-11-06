@@ -265,8 +265,8 @@ public static class IntrinsicCallPolicyFunctions
             #line default
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(3, "onString", onString);
             #line default
-            __line = 846;
-            #line 846 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+            __line = 851;
+            #line 851 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
             return global::Trulic.Runtime.Verification.VerificationContext.Exited<HostSpellingLookup>(__call, __stage, __line, (name, comparison, arguments, onString) switch
         {
             ("Select", _, _, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 0) ? HostSpellingLookup.Found("map") : default!),

@@ -10471,8 +10471,8 @@
       "Variants": []
     },
     "Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling": {
-      "Logic": "4a15dd674f2fd911",
-      "Rows": "cba6d20c86a3b0e5",
+      "Logic": "b5d8f81fcba15b80",
+      "Rows": "466acfeb8cc05254",
       "Verdicts": {
         "Variants": 4,
         "ByRow": 4,
@@ -10501,9 +10501,9 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 24,
+          "OracleRows": 26,
           "DisqualifiedRows": 0,
-          "ExecutedRows": 24,
+          "ExecutedRows": 26,
           "SiteReached": true,
           "InDenominator": true,
           "RowNote": null
@@ -10523,9 +10523,9 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 24,
+          "OracleRows": 26,
           "DisqualifiedRows": 0,
-          "ExecutedRows": 2,
+          "ExecutedRows": 3,
           "SiteReached": true,
           "InDenominator": true,
           "RowNote": null
@@ -10545,7 +10545,7 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 24,
+          "OracleRows": 26,
           "DisqualifiedRows": 0,
           "ExecutedRows": 1,
           "SiteReached": true,
@@ -10567,7 +10567,7 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 24,
+          "OracleRows": 26,
           "DisqualifiedRows": 0,
           "ExecutedRows": 3,
           "SiteReached": true,
@@ -10578,7 +10578,7 @@
     },
     "Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup": {
       "Logic": "68a99a60d70484de",
-      "Rows": "cba6d20c86a3b0e5",
+      "Rows": "466acfeb8cc05254",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
