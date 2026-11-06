@@ -8,6 +8,33 @@ namespace Trulic.Compiler.Syntax;
 
 public static class Lexer
 {
+    /// <summary>
+    /// The offset each line of <paramref name="source"/> starts at, under the
+    /// lexer's line model: <c>\r\n</c>, a lone <c>\r</c> and <c>\n</c> each
+    /// end a line, as they do for every <see cref="Ast.SourceLocation"/> a
+    /// token carries. A reader that maps a location back to text takes it
+    /// from here rather than splitting the text itself.
+    /// </summary>
+    public static IReadOnlyList<int> LineStarts(string source)
+    {
+        if (source is null) throw new ArgumentNullException(nameof(source));
+        var starts = new List<int> { 0 };
+        for (var i = 0; i < source.Length; i++)
+        {
+            if (source[i] == '\r')
+            {
+                if (i + 1 < source.Length && source[i + 1] == '\n')
+                    i++;
+                starts.Add(i + 1);
+            }
+            else if (source[i] == '\n')
+            {
+                starts.Add(i + 1);
+            }
+        }
+        return starts;
+    }
+
     public static LexResult Tokenize(string source)
     {
         var tokens = new List<Token>();

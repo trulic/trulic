@@ -1933,4 +1933,66 @@ public class RenameEngineTests
         Assert.All(outcome.Edits, edit => Assert.Equal("file:///a.trulic", edit.Uri));
         Assert.Single(outcome.Edits);
     }
+    /// <summary>A union a shape decorates generates no command union of its
+    /// own (the shape's block does), so it may be renamed `Command`; a union
+    /// whose own block generates one may not. The rename is judged by the
+    /// analysis the compiler runs, decoration included.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Rename_OfAUnionToCommand_IsJudgedAsTheCompilerJudgesIt(bool decorated)
+    {
+        var shape = decorated
+            ? "\n\nshape Holder {\n  State: Phase\n  N: Integer\n\n  transitions on State {\n    Finish\n      with { N: 1 }\n  }\n}\n"
+            : "\n";
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(
+            "file:///phase.trulic",
+            "module Test.Phase\n\nunion Phase {\n  Open\n  Done\n\n  transitions {\n    init Open\n    Finish: Open => Done\n  }\n}" + shape);
+
+        var outcome = RenameEngine.Rename(workspace, "file:///phase.trulic", 3, 7, "Command");
+
+        if (decorated)
+        {
+            Assert.Null(outcome.Refusal);
+            Assert.NotNull(outcome.Edits);
+            Assert.NotEmpty(outcome.Edits);
+            return;
+        }
+        Assert.Null(outcome.Edits);
+        Assert.NotNull(outcome.Refusal);
+        Assert.Equal(DiagnosticCodes.HostMemberName, outcome.Refusal.Code);
+        Assert.StartsWith("Cannot rename 'Phase' to 'Command': union `Command` emits as a C# record with a member `Command`",
+            outcome.Refusal.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>A document whose lines end in a lone `\r`, as the lexer
+    /// reads it, or in `\r\n`, is read again with the edits at the places
+    /// the lexer gives them.</summary>
+    [Theory]
+    [InlineData("\r", "Equals", true)]
+    [InlineData("\r", "Total", false)]
+    [InlineData("\r\n", "Equals", true)]
+    [InlineData("\r\n", "Total", false)]
+    public void Rename_InADocumentOfAnyLineEnding_IsJudged(string lineEnding, string newName, bool refused)
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(
+            "file:///item.trulic",
+            "module Test.Rename\n\nshape Item {\n  Count: Integer\n}\n".Replace("\n", lineEnding, StringComparison.Ordinal));
+
+        var outcome = RenameEngine.Rename(workspace, "file:///item.trulic", 4, 3, newName);
+
+        if (!refused)
+        {
+            Assert.Null(outcome.Refusal);
+            Assert.NotNull(outcome.Edits);
+            Assert.Single(outcome.Edits);
+            return;
+        }
+        Assert.Null(outcome.Edits);
+        Assert.NotNull(outcome.Refusal);
+        Assert.StartsWith("Cannot rename 'Count' to 'Equals': the field `Equals` of shape `Item` has the name of a member `Equals`",
+            outcome.Refusal.Message, StringComparison.Ordinal);
+    }
 }

@@ -151,15 +151,16 @@ public static class RenameEngine
     /// <summary>
     /// A rename to a name the host type cannot carry (TRULIC2169) is refused
     /// with the analyzer's own message. Every document is read again with all
-    /// of the rename's edits applied, so a module that a rename elsewhere
-    /// changes (a union a shape there governs) is judged against the program
-    /// the rename leaves. The rename is refused when the result carries a
-    /// refusal the program did not carry before, even where another one goes.
-    /// A refusal is the same one before and after when it is in the same
-    /// document, at the same place once the edits move it, under the same
-    /// rule: what is refused is read as data, never from the message, so an
-    /// unchanged refusal always matches itself. The analyzer is the one
-    /// predicate, so the rename and the build cannot disagree.
+    /// of the rename's edits applied, and both programs, before and after, go
+    /// through the analysis the compiler runs (<see cref="SemanticAnalyzer.Analyze"/>),
+    /// so the rename and the build judge alike: a union a shape decorates, or
+    /// one a shape in another module governs, is read as the compiler reads
+    /// it. The rename is refused when the result carries a refusal the program
+    /// did not carry before, even where another one goes. A refusal is the
+    /// same one before and after when it is in the same document, at the same
+    /// place once the edits move it, under the same rule: what is refused is
+    /// read as data, never from the message, so an unchanged refusal always
+    /// matches itself.
     /// </summary>
     private static RenameRefusal? CheckHostMemberName(
         TrulicWorkspace workspace, IReadOnlyList<RenameEdit> edits, SymbolKey key, string newName,
@@ -184,24 +185,37 @@ public static class RenameEngine
             documents.Add((uri, before, after));
         }
 
-        var governedBefore = TransitionOwnership.Governors([.. documents.Select(d => d.Before)]).Keys.ToList();
-        var governedAfter = TransitionOwnership.Governors([.. documents.Select(d => d.After)]).Keys.ToList();
-        foreach (var (uri, before, after) in documents)
-        {
-            IReadOnlyList<RenameEdit> moved = editsByUri.TryGetValue(uri, out var own) ? own : Array.Empty<RenameEdit>();
-            var carried = HostMemberNameAnalyzer.Refusals(before, governedBefore)
-                .Select(r => (Moved(r.Diagnostic.Location, moved), r.Rule))
-                .ToHashSet();
-            if (HostMemberNameAnalyzer.Refusals(after, governedAfter)
-                    .FirstOrDefault(r => !carried.Contains((r.Diagnostic.Location, r.Rule))) is not { } introduced)
-                continue;
-            var span = occurrence.Span;
-            return new RenameRefusal(
-                DiagnosticCodes.HostMemberName,
-                $"Cannot rename '{key.Name}' to '{newName}': {introduced.Diagnostic.Message}",
-                span.Uri, span.Line, span.Column);
-        }
-        return null;
+        var uriBefore = UrisByModule(documents.Select(d => (d.Before.Name, d.Uri)));
+        var uriAfter = UrisByModule(documents.Select(d => (d.After.Name, d.Uri)));
+        var carried = SemanticAnalyzer.Analyze([.. documents.Select(d => d.Before)]).HostMemberNameRefusals
+            .Where(r => uriBefore.ContainsKey(r.Module))
+            .Select(r =>
+            {
+                var uri = uriBefore[r.Module];
+                IReadOnlyList<RenameEdit> moved = editsByUri.TryGetValue(uri, out var own) ? own : Array.Empty<RenameEdit>();
+                return (uri, Moved(r.Refusal.Diagnostic.Location, moved), r.Refusal.Rule);
+            })
+            .ToHashSet();
+        var introduced = SemanticAnalyzer.Analyze([.. documents.Select(d => d.After)]).HostMemberNameRefusals
+            .FirstOrDefault(r => uriAfter.TryGetValue(r.Module, out var uri)
+                                 && !carried.Contains((uri, r.Refusal.Diagnostic.Location, r.Refusal.Rule)));
+        if (introduced.Refusal is null)
+            return null;
+        var span = occurrence.Span;
+        return new RenameRefusal(
+            DiagnosticCodes.HostMemberName,
+            $"Cannot rename '{key.Name}' to '{newName}': {introduced.Refusal.Diagnostic.Message}",
+            span.Uri, span.Line, span.Column);
+    }
+
+    /// <summary>The document each module name is read from; the first
+    /// document wins where two declare one module.</summary>
+    private static Dictionary<string, string> UrisByModule(IEnumerable<(string Module, string Uri)> documents)
+    {
+        var uris = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (module, uri) in documents)
+            uris.TryAdd(module, uri);
+        return uris;
     }
 
     /// <summary>Where <paramref name="at"/> lands once <paramref name="edits"/>
@@ -213,17 +227,17 @@ public static class RenameEngine
             .Sum(e => e.NewText.Length - e.Length));
 
     /// <summary>The text with the edits applied, each a 1-based line and
-    /// column over the text's lines, applied right to left so an edit does
-    /// not move the next one.</summary>
+    /// column under the lexer's line model (<see cref="Lexer.LineStarts"/>),
+    /// applied right to left so an edit does not move the next one.</summary>
     private static string Applied(string text, IEnumerable<RenameEdit> edits)
     {
-        var lines = text.Split('\n');
-        foreach (var e in edits.OrderByDescending(e => e.Line).ThenByDescending(e => e.Column))
-        {
-            var line = lines[e.Line - 1];
-            lines[e.Line - 1] = line[..(e.Column - 1)] + e.NewText + line[(e.Column - 1 + e.Length)..];
-        }
-        return string.Join('\n', lines);
+        var starts = Lexer.LineStarts(text);
+        var builder = new System.Text.StringBuilder(text);
+        foreach (var (edit, offset) in edits
+                     .Select(e => (Edit: e, Offset: starts[e.Line - 1] + e.Column - 1))
+                     .OrderByDescending(e => e.Offset))
+            builder.Remove(offset, edit.Length).Insert(offset, edit.NewText);
+        return builder.ToString();
     }
 
     /// <summary>

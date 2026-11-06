@@ -22,6 +22,11 @@ public record AnalysisResult(
     /// <summary>The analysis of each rewritten module, the tree every
     /// analyzer reads, with its typed table (<see cref="Binding.Typer"/>).</summary>
     internal ModuleAnalysisSet? Analyses { get; init; }
+
+    /// <summary>The TRULIC2169 refusals this analysis reports, each with its
+    /// module and its rule, so a reader that compares two analyses tells
+    /// refusals apart without reading their messages.</summary>
+    internal IReadOnlyList<(string Module, HostMemberNameAnalyzer.Refusal Refusal)> HostMemberNameRefusals { get; init; } = [];
 }
 
 /// <summary>A semantic diagnostic with the module that produced it, when known.</summary>
@@ -529,8 +534,13 @@ public sealed class SemanticAnalyzer
 
         // Phase 11c: a declaration named after a member of the C# type it
         // emits as, or a field named after its own type (#1241, TRULIC2169).
+        var hostMemberNameRefusals = new List<(string Module, HostMemberNameAnalyzer.Refusal Refusal)>();
         foreach (var module in rewrittenModules)
-            AddModuleDiagnostics(module.Name, HostMemberNameAnalyzer.Analyze(module, governedUnions));
+        {
+            var refusals = HostMemberNameAnalyzer.Refusals(module, governedUnions).ToList();
+            hostMemberNameRefusals.AddRange(refusals.Select(refusal => (module.Name, refusal)));
+            AddModuleDiagnostics(module.Name, refusals.Select(refusal => refusal.Diagnostic));
+        }
 
         // Phase 12: property-based verification — validate forall
         // bindings resolve to a parameter or carry an explicit type annotation
@@ -864,7 +874,11 @@ public sealed class SemanticAnalyzer
                 if (!moduleDiagnostics.Any(d => d.ModuleName == module.Name && d.Diagnostic.Severity == DiagnosticSeverity.Error
                     && string.CompareOrdinal(d.Diagnostic.Code, "TRULIC3000") < 0))
                     AddModuleDiagnostics(module.Name, ComplexityCeilingAnalyzer.Analyze(module, maximum));
-        return new AnalysisResult(primaryTable, diagnostics, moduleDiagnostics, annotated) { Analyses = analyses };
+        return new AnalysisResult(primaryTable, diagnostics, moduleDiagnostics, annotated)
+        {
+            Analyses = analyses,
+            HostMemberNameRefusals = hostMemberNameRefusals,
+        };
     }
 
     /// <summary>
