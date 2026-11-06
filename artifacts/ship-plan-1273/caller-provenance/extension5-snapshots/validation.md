@@ -8,7 +8,7 @@ Both malformed-population controls pass by observing the expected unchanged dead
 
 | Cohort | Cases | Attribution |
 |---|---:|---|
-| LSP |1292|fresh0de3e9c4, native0/collector0|
+| LSP |1292|fresh5eb49691, native0/collector0|
 | Compiler |12842|retained actual20c3|
 | CLI |354|retained actual20c3; colored24 overlap|
 | Verification |2101+1635=3736|retained actual20c3, disjoint complete partitions|
