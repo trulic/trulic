@@ -182,38 +182,61 @@ public class GenericVariantSlotGridTests
         };
     }
 
-    public static TheoryData<string, string, string, string> ModuleCells()
+    /// <summary>The case names the module grid's union declares, composed
+    /// (NFC), and the decomposed spelling (NFD) of each, which names the same
+    /// case: an identifier is read in NFC.</summary>
+    private const string EmptyName = "Émpty";
+    private const string FullName = "Fûll";
+
+    public static readonly string[] Spellings = ["NFC", "NFD"];
+
+    private static string Spelled(string name, string spelling) =>
+        spelling == "NFC" ? name : name.Normalize(System.Text.NormalizationForm.FormD);
+
+    public static TheoryData<string, string, string, string, string> ModuleCells()
     {
-        var cells = new TheoryData<string, string, string, string>();
+        var cells = new TheoryData<string, string, string, string, string>();
         foreach (var module in new[] { "local", "imported" })
             foreach (var shape in Shapes)
                 foreach (var value in Qualifications)
                     foreach (var pattern in Qualifications)
-                        cells.Add(module, shape, value, pattern);
+                        foreach (var spelling in Spellings)
+                            cells.Add(module, shape, value, pattern, spelling);
         return cells;
     }
 
     [Fact]
-    public void TheModuleGrid_CrossesEveryAxis() =>
-        Assert.Equal(2 * Shapes.Length * Qualifications.Length * Qualifications.Length, ModuleCells().Count);
+    public void TheModuleGrid_CrossesEveryAxis()
+    {
+        Assert.Equal(
+            2 * Shapes.Length * Qualifications.Length * Qualifications.Length * Spellings.Length,
+            ModuleCells().Count);
+        Assert.NotEqual(EmptyName.Length, Spelled(EmptyName, "NFD").Length);
+        Assert.NotEqual(FullName.Length, Spelled(FullName, "NFD").Length);
+    }
 
     /// <summary>A variant of a generic union this module or another one
     /// declares, at an annotated <c>let</c> and as the <c>match</c> patterns
-    /// that read it back, each written bare or with its union. The rewrite
-    /// spells another module's union by its global name, in a value and in a
-    /// pattern, and both emit its instance.</summary>
+    /// that read it back, each written bare or with its union, and its name
+    /// spelled composed or decomposed. The rewrite spells another module's
+    /// union by its global name, in a value and in a pattern, and both emit
+    /// its instance. A decomposed name is wider in the source than the name
+    /// it reads as, so the rewrite of a bare one cannot be found by its
+    /// width.</summary>
     [Theory]
     [MemberData(nameof(ModuleCells))]
     public void AVariantOfALocalOrImportedUnion_EmitsTheInstanceInValueAndPattern(
-        string module, string shape, string value, string pattern)
+        string module, string shape, string value, string pattern, string spelling)
     {
-        const string union = """
+        var union = $$"""
             union Box<T> {
-              Full(Item: T)
-              Empty
+              {{FullName}}(Item: T)
+              {{EmptyName}}
             }
             """;
-        var built = (value == "bare" ? "" : "Box.") + (shape == "payload-free" ? "Empty" : "Full(3)");
+        var empty = Spelled(EmptyName, spelling);
+        var full = Spelled(FullName, spelling);
+        var built = (value == "bare" ? "" : "Box.") + (shape == "payload-free" ? empty : $"{full}(3)");
         var head = pattern == "bare" ? "" : "Box.";
         var reading = shape == "payload-free" ? 0 : 4;
         var cell = $$"""
@@ -222,8 +245,8 @@ public class GenericVariantSlotGridTests
             {
               let b: Box<Integer> = {{built}};
               return match b {
-                {{head}}Empty => 0
-                {{head}}Full(v) => v + 1
+                {{head}}{{empty}} => 0
+                {{head}}{{full}}(v) => v + 1
               };
             }
             """;

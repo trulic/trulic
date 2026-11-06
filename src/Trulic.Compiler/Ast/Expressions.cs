@@ -32,6 +32,10 @@ public record QualifiedIdentifierExpr(
     /// are written.</summary>
     public IReadOnlyList<TypeRef> HeadTypeArguments { get; init; } = [];
 
+    /// <summary>Whether a rewrite qualified a bare name into this path. The
+    /// path then keeps that name's location and end.</summary>
+    internal bool QualifiesABareName { get; init; }
+
     /// <summary>The name as written: the parts, with any head type
     /// arguments after the type they apply to.</summary>
     public string Spelling() => HeadTypeArguments.Count == 0

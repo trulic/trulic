@@ -575,8 +575,9 @@ internal sealed class TypedModule
     /// <para>
     /// The rewriter's write-in of a bare variant's union (<c>Empty</c> as
     /// <c>Box.Empty</c>, <see cref="BareVariants"/>) is the place of the name
-    /// it replaces. It spans that name alone, which no written path of two
-    /// parts does.
+    /// it replaces, which the write-in marks
+    /// (<see cref="QualifiedIdentifierExpr.QualifiesABareName"/>) and whose
+    /// location and end it keeps.
     /// </para>
     /// <para>
     /// A dotted path also keys on its segment count: a path the parser
@@ -590,13 +591,10 @@ internal sealed class TypedModule
         {
             MemberAccessExpr { Object: IdentifierExpr { Name: "self", End: null } } =>
                 new(typeof(IdentifierExpr), node.Location, node.End, 0),
-            QualifiedIdentifierExpr { Parts: [_, var name], End: { } end } when SpansOnly(node.Location, end, name) =>
-                new(typeof(IdentifierExpr), node.Location, end, 0),
+            QualifiedIdentifierExpr { QualifiesABareName: true } =>
+                new(typeof(IdentifierExpr), node.Location, node.End, 0),
             _ => new(node.GetType(), node.Location, node.End, node is QualifiedIdentifierExpr path ? path.Parts.Count : 0),
         };
-
-        private static bool SpansOnly(SourceLocation start, SourceLocation end, string name) =>
-            end.Line == start.Line && end.Column - start.Column == name.Length;
     }
 
     private sealed class ByReference : IEqualityComparer<AstNode>
