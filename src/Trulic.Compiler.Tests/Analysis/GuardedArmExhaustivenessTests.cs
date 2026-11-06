@@ -1653,7 +1653,7 @@ public class GuardedArmExhaustivenessTests
         Assert.Equal(
             "Match arm 1 uses a Boolean literal pattern, but 'Some(…)' has type Integer — "
             + "the arm can never match. Use a literal of type Integer, a comparison pattern, "
-            + "a guard (_ when …), or a wildcard (_).",
+            + "a guard (`_ when … < …`), or a wildcard (`_`).",
             diagnostic.Message);
     }
 
@@ -1675,7 +1675,7 @@ public class GuardedArmExhaustivenessTests
         Assert.Equal(
             "Match arm 1 uses a Boolean literal pattern, but 'n' has type Integer — "
             + "the arm can never match. Use a literal of type Integer, a comparison pattern, "
-            + "a guard (_ when …), or a wildcard (_).",
+            + "a guard (`_ when … < …`), or a wildcard (`_`).",
             diagnostic.Message);
     }
 

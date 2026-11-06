@@ -2480,7 +2480,7 @@ public static class TransitionAnalyzer
                         $"{position.Label} uses a literal outside the range of " +
                         $"'{describes ?? subjectText}', which has type {terminal} and holds " +
                         $"{range} — the {position.Branch} can never match. " +
-                        $"Use a value in range, {RemedyTail(siteClass)}",
+                        $"Use a value in range, {RemedyTail(siteClass, terminal)}",
                         DiagnosticSeverity.Error,
                         node.Location));
                 }
@@ -2515,8 +2515,9 @@ public static class TransitionAnalyzer
         MatchPatternPolicy.ScalarClass siteClass, string terminal) =>
         MatchPatternPolicy.MatchPatternPolicyFunctions.RemediesFor(siteClass)
             is MatchPatternPolicy.LiteralRemedy.Variants.NoLiteral
-            ? $"{terminal} has no literal spelling — use a guard (_ when …) or a wildcard (_)."
-            : $"Use a literal of type {terminal}, {RemedyTail(siteClass)}";
+            ? $"{terminal} has no literal spelling — use a guard "
+              + $"(`_ when … {GuardOperator(terminal)} …`) or a wildcard (`_`)."
+            : $"Use a literal of type {terminal}, {RemedyTail(siteClass, terminal)}";
 
     /// <summary>
     /// The tail shared by both messages: the remedies that are not a literal.
@@ -2525,11 +2526,15 @@ public static class TransitionAnalyzer
     /// EveryAdvisedAndUnadvisedRemedy_AgreesWithAnalysisAndEmission re-takes
     /// that measurement.
     /// </summary>
-    private static string RemedyTail(MatchPatternPolicy.ScalarClass siteClass) =>
+    private static string RemedyTail(
+        MatchPatternPolicy.ScalarClass siteClass, string terminal) =>
         MatchPatternPolicy.MatchPatternPolicyFunctions.RemediesFor(siteClass)
             is MatchPatternPolicy.LiteralRemedy.Variants.LiteralOrComparison
-            ? "a comparison pattern, a guard (_ when …), or a wildcard (_)."
-            : "a guard (_ when …), or a wildcard (_).";
+            ? $"a comparison pattern, a guard (`_ when … {GuardOperator(terminal)} …`), or a wildcard (`_`)."
+            : $"a guard (`_ when … {GuardOperator(terminal)} …`), or a wildcard (`_`).";
+
+    private static string GuardOperator(string terminal) =>
+        Binding.ExpressionTypes.Orders(terminal) ? "<" : "==";
 
     /// <summary>
     /// The subject's terminal type name and the scalar class it denotes. A

@@ -2421,6 +2421,30 @@ internal static class ExpressionTypes
     public static bool IsOrderingOperator(string op) =>
         ArithmeticPolicy.ScalarArithmeticPolicyFunctions.IsOrderingOperator(op);
 
+    /// <summary>Whether values of <paramref name="type"/> order through a
+    /// relational operator. The scalar and temporal tables own their names;
+    /// an <c>Option</c> inherits its payload's answer.</summary>
+    internal static bool Orders(BoundType type, ModuleAnalysis analysis)
+    {
+        var resolved = analysis.ResolveBaseType(type)?.Base;
+        if (resolved?.Identity is not BoundTypeIdentity.BuiltIn { Name: var name })
+            return false;
+        if (name == "Option" && resolved.TypeArguments is [var payload])
+            return Orders(payload, analysis);
+        if (resolved.TypeArguments.Count != 0)
+            return false;
+        return Orders(name);
+    }
+
+    /// <summary>Whether the scalar or temporal operator tables define an
+    /// ordering of two values with the built-in <paramref name="name"/>.</summary>
+    internal static bool Orders(string name)
+    {
+        return IsTemporalBase(name)
+            ? ClassifyTemporalArithmetic("<", name, name).Result is not null
+            : ClassifyScalarArithmetic("<", name, name).Result is not null;
+    }
+
     /// <summary>
     /// The type name an arithmetic table row denotes, or null for a refused
     /// pair, which is how both tables above report a refusal.

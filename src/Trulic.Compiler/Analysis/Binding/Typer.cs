@@ -3127,12 +3127,18 @@ internal sealed partial class Typer
             switch (pattern)
             {
                 case BinaryExpr comparison when ComparisonPatterns.AsLeadingOperatorPattern(comparison) is { } leading:
-                    Operand(leading.Operand, subject);
+                    var unsupported = ComparisonIsUnsupported(subject);
+                    Operand(leading.Operand, unsupported ? null : subject);
                     _typed.RecordType(comparison, subject);
-                    if (!_deadArm && ComparisonIsUnsupported(subject))
+                    if (!_deadArm && unsupported)
+                    {
+                        var guardOperator = ExpressionTypes.Orders(subject!, _analysis)
+                            ? comparison.Operator
+                            : "==";
                         Hole(comparison, $"a comparison pattern orders numbers, and the subject is `{subject!.Type.Format()}`: "
-                            + $"compare in a guard instead, `_ when … {comparison.Operator} …`",
+                            + $"use a guard (`_ when … {guardOperator} …`) or a wildcard (`_`)",
                             DiagnosticCodes.LiteralPatternTypeMismatch);
+                    }
                     return;
                 case BinaryExpr or UnaryExpr:
                     Operand(pattern, subject);

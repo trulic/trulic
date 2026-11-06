@@ -161,6 +161,34 @@ public class LiteralPatternRemedyGateTests
     }
 
     [Fact]
+    public void EveryComparisonRefusal_AdvisesACompilingGuardAndWildcard()
+    {
+        foreach (var (name, subject, declaration) in AdviceSubjects())
+        {
+            const string comparisonOperator = ">";
+            var refused = new[] { "1", "\"UTC\"" }
+                .Select(operand => Compile(Program(
+                    subject, $"{comparisonOperator} {operand}", declaration)))
+                .OfType<CompileResult.NotEmitted>()
+                .FirstOrDefault();
+            Assert.NotNull(refused);
+            var diagnostic = Assert.Single(refused.Diagnostics);
+            Assert.True(
+                diagnostic.Code == DiagnosticCodes.LiteralPatternTypeMismatch
+                    && diagnostic.Location.Line > 0,
+                $"{name}: unexpected analysis error {diagnostic.Code}");
+            var guardOperator = AdvisedGuardOperator(
+                diagnostic.Message, comparisonOperator, name);
+            AssertCompiles(
+                Compile(Program(subject, $"_ when value {guardOperator} value", declaration)),
+                $"{name} advised guard");
+            AssertCompiles(
+                Compile(Program(subject, "_", declaration, includeFallback: false)),
+                $"{name} wildcard");
+        }
+    }
+
+    [Fact]
     public void EveryLiteralKind_IsRefusedForEveryNoLiteralSubject()
     {
         Assert.Equal(
@@ -295,7 +323,10 @@ public class LiteralPatternRemedyGateTests
 
     private static CompileResult.Compiled AssertCompiles(CompileResult result, string cell)
     {
-        var compiled = Assert.IsType<CompileResult.Compiled>(result);
+        Assert.True(result is CompileResult.Compiled,
+            $"{cell}: analysis errors: {string.Join(", ", result.AnalysisDiagnostics.Select(
+                diagnostic => $"{diagnostic.Code}: {diagnostic.Message}"))}");
+        var compiled = (CompileResult.Compiled)result;
         var errors = compiled.Diagnostics.Where(diagnostic =>
             diagnostic.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error).ToArray();
         Assert.True(errors.Length == 0,
@@ -334,6 +365,34 @@ public class LiteralPatternRemedyGateTests
                 var arguments = string.Join(", ", Enumerable.Repeat("Integer", arity));
                 return (name, arity == 0 ? name : $"{name}<{arguments}>");
             });
+
+    private static IEnumerable<(string Name, string Subject, string Declaration)> AdviceSubjects()
+    {
+        yield return ("Zone", "Zone", "");
+        foreach (var (name, subject) in BuiltInSubjects())
+        {
+            if (name == "Zone" || ExplicitBuiltInDeclines.ContainsKey(name))
+                continue;
+            yield return (name, subject, "");
+        }
+        yield return ("Option<DayOfWeek>", "Option<DayOfWeek>", "");
+        yield return ("shape", "ComparisonShape", "shape ComparisonShape { Value: Integer }");
+        yield return ("union", "ComparisonUnion", "union ComparisonUnion { A, B }");
+    }
+
+    private static string AdvisedGuardOperator(
+        string message, string comparisonOperator, string cell)
+    {
+        const string prefix = "`_ when … ";
+        const string suffix = " …`";
+        var start = message.IndexOf(prefix, StringComparison.Ordinal);
+        Assert.True(start >= 0,
+            $"{cell}: no exact guard remedy for `{comparisonOperator}` in `{message}`");
+        start += prefix.Length;
+        var end = message.IndexOf(suffix, start, StringComparison.Ordinal);
+        Assert.True(end > start, $"{cell}: incomplete guard remedy in `{message}`");
+        return message[start..end];
+    }
 
     private static CompileResult CompileComparison(
         string subject, ComparisonPosition position, string pattern) => position switch
@@ -382,18 +441,22 @@ public class LiteralPatternRemedyGateTests
         return false;
     }
 
-    private static string Program(string subject, string pattern, string declaration = "") => $$"""
+    private static string Program(
+        string subject, string pattern, string declaration = "", bool includeFallback = true)
+    {
+        var fallback = includeFallback ? "\n    _ => 0" : string.Empty;
+        return $$"""
         module Test.LiteralRemedy
 
         {{declaration}}
 
         pure Pick(value: {{subject}}): Integer {
           return match value {
-            {{pattern}} => 1
-            _ => 0
+            {{pattern}} => 1{{fallback}}
           };
         }
         """.ReplaceLineEndings("\n");
+    }
 
     private static CompileResult CompilePattern(
         string subject, string pattern, bool includeWildcard = true, string? sample = null)

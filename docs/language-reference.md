@@ -6117,7 +6117,7 @@ So "differs" is not the test; *admits* is. A hexadecimal literal fits wherever a
 | `Decimal` | compiles | compiles | compiles | compiles |
 | `Date`, `Time`, `Instant`, `LocalDateTime`, `CalendarDuration`, `Duration`, `Uuid`, `Bytes`, `Zone` | *no constant spelling exists* | **`TRULIC2101`** | compiles | compiles |
 
-The analyzer accepts a comparison pattern only for the two numeric classes. It refuses every other comparison pattern with `TRULIC2101`. A **guard** plus a wildcard compile for every subject. To discriminate on a value with no usable pattern form, guard on ordinary expression code and close the match:
+The analyzer accepts a comparison pattern only for the two numeric classes. It refuses every other comparison pattern with `TRULIC2101`. Its advice uses a relational guard when the subject orders and an equality guard when it does not; the wildcard always closes the match. To discriminate on a value with no usable pattern form, guard on ordinary expression code and close the match:
 
 ```trulic ignore
 match d {                    // d: Date
