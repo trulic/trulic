@@ -1,0 +1,7 @@
+# Pinned4979 native build checkpoint
+
+Actual immutable merge/build/execution head:a0f3a52c1d7198ebc7752343829f7ac4dfb50f12. Three normal Release project builds (CLI/E2E/framework) exit0 with zero warnings/errors. Commands use Windows .NET10 normal analyzers, sampled grids, four xUnit threads and repository settings; MSBuild uses -m:1 -nr:false -p:UseSharedCompilation=false. Commands.json records exact argv/cwd/env/times/immediate native exits. No timeout/heap/concurrency/exclusion policy changes occur.
+
+The later dogfood fixture builds fail inside their normal NuGet restore: Access to PolySharp.SourceGenerators.dll is denied for ExamplesCorpus.csproj and BrokenCorpus.csproj. The complete nine-case class consequently reports0pass/9fail, exit1, before its framework assertions. This is not a passing framework gate. No package/permission/process/source repair or retry occurs; no lock/ACL/owner cause is established. PID17096 remains untouched.
+
+Before/after managed inspection covers37 images. Non-CLI implementations/resources/reference identities match; version/MVID attributes remain explicit. Fifty-one config/project/reference files and all non-CLI source readers are unchanged. No original compiler-child prebuild order or full launch JSON equality is inferred. R1 only establishes the approved four-case loaded Release DLL/PDB retake, with both JSON payloads/hashes and old raw manifests preserved.
