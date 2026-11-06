@@ -1,0 +1,134 @@
+module Examples.CourierDispatch
+
+rationale {
+  Dispatch rules for a courier fleet. A job goes to the nearest free courier
+  within the zone's radius, and of two equally near, to the one listed first.
+  A queued job goes to the first free courier in queue order, however far. A
+  zone is staffed when some courier is free and every courier is inside its
+  radius, and a fleet is mostly free when more than half of it is free. A van
+  is loaded from the parcel list in order, and a parcel that does not fit in
+  the room left stays behind.
+}
+
+/// A courier as the dispatch rules see one.
+shape Courier {
+  Id: String
+  DistanceKm: Integer
+  Free: Boolean
+}
+
+/// The outcome of a dispatch: the courier who gets the job, or none.
+union Dispatch {
+  Assigned(CourierId: String)
+  Unassigned
+}
+
+/// A courier at a distance from the pickup, free or busy.
+private pure CourierAt(id: String, distanceKm: Integer, free: Boolean): Courier
+{
+  return Courier { Id: id, DistanceKm: distanceKm, Free: free };
+}
+
+/// The nearest free courier within the radius; of two equally near, the one
+/// listed first. Nobody qualifying leaves the job unassigned.
+pure Nearest(couriers: List<Courier>, radiusKm: Integer): Dispatch
+  verify "a free courier outside the radius does not qualify" {
+    ([CourierAt("far", 9, true)], 5) == Dispatch.Unassigned
+  }
+  verify "a busy courier does not qualify, however near" {
+    ([CourierAt("busy", 1, false), CourierAt("free", 2, true)], 5) == Dispatch.Assigned("free")
+  }
+  verify "the nearer of two that qualify" {
+    ([CourierAt("b", 4, true), CourierAt("a", 1, true)], 5) == Dispatch.Assigned("a")
+  }
+  verify "a tie goes to the courier listed first" {
+    ([CourierAt("a", 3, true), CourierAt("b", 3, true)], 5) == Dispatch.Assigned("a")
+  }
+  verify "a courier on the radius qualifies" {
+    ([CourierAt("edge", 5, true)], 5) == Dispatch.Assigned("edge")
+  }
+{
+  let candidates = couriers.filter(c => c.Free && c.DistanceKm <= radiusKm);
+  return match candidates.min(c => c.DistanceKm) {
+    Some(c) => Dispatch.Assigned(c.Id)
+    None => Dispatch.Unassigned
+  };
+}
+
+/// A queued job goes to the first free courier in queue order, however far.
+pure FirstInQueue(queue: List<Courier>): Dispatch
+  verify "a busy courier ahead in the queue is passed over" {
+    ([CourierAt("busy", 1, false), CourierAt("free", 9, true)]) == Dispatch.Assigned("free")
+  }
+  verify "queue order wins over distance" {
+    ([CourierAt("far", 9, true), CourierAt("near", 2, true)]) == Dispatch.Assigned("far")
+  }
+  verify "nobody free" {
+    ([CourierAt("busy", 1, false)]) == Dispatch.Unassigned
+  }
+{
+  return match queue.filter(c => c.Free).Head {
+    Some(c) => Dispatch.Assigned(c.Id)
+    None => Dispatch.Unassigned
+  };
+}
+
+/// The ids of the couriers, nearest first, for the dispatcher's screen.
+pure ByDistance(couriers: List<Courier>): List<String>
+  verify "nearest first" {
+    ([CourierAt("b", 7, true), CourierAt("a", 2, false)]) == ["a", "b"]
+  }
+{
+  return couriers.sort(c => c.DistanceKm).map(c => c.Id);
+}
+
+/// The room left in a van after loading the parcels in list order. A parcel
+/// that does not fit in the room left stays behind, and loading goes on with
+/// the next.
+pure RoomLeftKg(capacityKg: Integer, parcelsKg: List<Integer>): Integer
+  verify "every parcel fits" {
+    (10, [3, 4]) == 3
+  }
+  verify "a parcel too heavy for the room left stays behind" {
+    (10, [6, 5, 4]) == 0
+  }
+  verify "a parcel that fills the room exactly fits" {
+    (5, [5]) == 0
+  }
+  verify "no parcels leave the van empty" {
+    (10, []) == 10
+  }
+{
+  return parcelsKg.fold(capacityKg, room => kg => if (kg <= room) { room - kg } else { room });
+}
+
+/// Whether the zone is staffed: some courier is free, and every courier is
+/// within the zone's radius.
+pure Staffed(couriers: List<Courier>, radiusKm: Integer): Boolean
+  verify "a free courier, everyone inside" {
+    ([CourierAt("a", 2, true), CourierAt("b", 4, false)], 5) == true
+  }
+  verify "everyone inside, nobody free" {
+    ([CourierAt("a", 2, false)], 5) == false
+  }
+  verify "a courier on the radius is inside" {
+    ([CourierAt("a", 5, true)], 5) == true
+  }
+  verify "a free courier, one outside" {
+    ([CourierAt("a", 2, true), CourierAt("b", 8, true)], 5) == false
+  }
+{
+  return couriers.any(c => c.Free) && couriers.all(c => c.DistanceKm <= radiusKm);
+}
+
+/// Whether more than half the fleet is free.
+pure MostlyFree(couriers: List<Courier>): Boolean
+  verify "two of three free" {
+    ([CourierAt("a", 1, true), CourierAt("b", 2, true), CourierAt("c", 3, false)]) == true
+  }
+  verify "exactly half is not more than half" {
+    ([CourierAt("a", 1, true), CourierAt("b", 2, false)]) == false
+  }
+{
+  return couriers.count(c => c.Free) * 2 > couriers.Length;
+}

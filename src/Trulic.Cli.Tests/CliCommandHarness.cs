@@ -84,6 +84,28 @@ internal static class CliCommandHarness
     }
 
     /// <summary>
+    /// Every diagnostic a <c>trulic compile</c> output reports, at every
+    /// severity, as its rendered severity (<c>ERR</c>, <c>WRN</c>, <c>INF</c>)
+    /// and code, in output order, with the verdict (the last line). A test
+    /// that asserts this list whole sees a report it did not expect, a
+    /// doubled one included, which a substring check cannot.
+    /// </summary>
+    public static ((string Severity, string Code)[] Diagnostics, string Verdict) AllDiagnosticsAndVerdict(
+        string output)
+    {
+        var lines = output.ReplaceLineEndings("\n").TrimEnd('\n').Split('\n');
+        var diagnostics = new System.Collections.Generic.List<(string, string)>();
+        foreach (var line in lines)
+        {
+            var match = System.Text.RegularExpressions.Regex.Match(
+                line, @"^  (ERR|WRN|INF) (TRULIC\d{4})\b");
+            if (match.Success)
+                diagnostics.Add((match.Groups[1].Value, match.Groups[2].Value));
+        }
+        return ([.. diagnostics], lines[^1]);
+    }
+
+    /// <summary>
     /// Makes <paramref name="directory"/> the root of a system with an empty
     /// <c>trulic.json</c>, unless it already holds one, and returns it.
     /// </summary>
