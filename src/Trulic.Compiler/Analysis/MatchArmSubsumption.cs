@@ -601,6 +601,13 @@ internal static class MatchArmSubsumption
     {
         var live = LiveArms(match);
         if (live.Any(item => item.Arm.Guard is null
+                && match.SubjectIsScalar
+                && ScalarMemberPatterns.MatchesEveryValue(
+                    ExpressionTypes.CaseOf(item.Arm.Pattern))
+                && !ScalarMemberPatterns.ReadsNoMember(
+                    ExpressionTypes.CaseOf(item.Arm.Pattern))))
+            return false;
+        if (live.Any(item => item.Arm.Guard is null
                 && (ExpressionTypes.IsWildcard(item.Arm.Pattern)
                     || ExpressionTypes.TopBinder(item.Arm.Pattern) is not null
                     || match.SubjectIsScalar
