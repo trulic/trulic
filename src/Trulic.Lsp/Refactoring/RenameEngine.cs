@@ -150,40 +150,68 @@ public static class RenameEngine
 
     /// <summary>
     /// A rename to a name the host type cannot carry (TRULIC2169) is refused
-    /// with the analyzer's own message: each edited document is read again
-    /// with the edits applied, and the rename is refused when the module then
-    /// carries more such refusals than before. The analyzer is the one
-    /// predicate, so the rename and the build cannot disagree.
+    /// with the analyzer's own message. Every document is read again with all
+    /// of the rename's edits applied, so a module that a rename elsewhere
+    /// changes (a union a shape there governs) is judged against the program
+    /// the rename leaves. The rename is refused when the result carries a
+    /// refusal the program did not carry before, even where another one goes.
+    /// A refusal is the same one before and after when it sits at the same
+    /// place, the edits moved, and says the same, the old name read as the
+    /// new one. The analyzer is the one predicate, so the rename and the
+    /// build cannot disagree.
     /// </summary>
     private static RenameRefusal? CheckHostMemberName(
         TrulicWorkspace workspace, IReadOnlyList<RenameEdit> edits, SymbolKey key, string newName,
         SymbolOccurrence occurrence)
     {
-        var modules = workspace.GetAllModules();
-        foreach (var document in edits.GroupBy(e => e.Uri))
+        var editsByUri = edits.GroupBy(e => e.Uri).ToDictionary(g => g.Key, g => g.ToList(), StringComparer.Ordinal);
+        var documents = new List<(string Uri, ModuleDecl Before, ModuleDecl After)>();
+        foreach (var uri in workspace.GetAllDocumentUris())
         {
-            if (workspace.GetDocumentContent(document.Key) is not { } text
-                || workspace.GetDocumentModule(document.Key) is not { } before
-                || TrulicParser.TryParse(Applied(text, document)).Module is not { } after)
+            if (workspace.GetDocumentModule(uri) is not { } before)
                 continue;
-            var refusedBefore = HostMemberNameRefusals(before, modules);
-            var refusedAfter = HostMemberNameRefusals(
-                after, [.. modules.Select(m => ReferenceEquals(m, before) ? after : m)]);
-            if (refusedAfter.Count <= refusedBefore.Count)
+            var after = before;
+            if (editsByUri.ContainsKey(uri))
+            {
+                // A document the rename edits but that does not read again
+                // cannot be judged, and the rename's other checks own it.
+                if (workspace.GetDocumentContent(uri) is not { } text
+                    || TrulicParser.TryParse(Applied(text, editsByUri[uri])).Module is not { } parsed)
+                    return null;
+                after = parsed;
+            }
+            documents.Add((uri, before, after));
+        }
+
+        var governedBefore = TransitionOwnership.Governors([.. documents.Select(d => d.Before)]).Keys.ToList();
+        var governedAfter = TransitionOwnership.Governors([.. documents.Select(d => d.After)]).Keys.ToList();
+        var oldSpelling = $"`{key.Name}`";
+        var newSpelling = $"`{newName}`";
+        foreach (var (uri, before, after) in documents)
+        {
+            IReadOnlyList<RenameEdit> moved = editsByUri.TryGetValue(uri, out var own) ? own : Array.Empty<RenameEdit>();
+            var carried = HostMemberNameAnalyzer.Analyze(before, governedBefore)
+                .Select(d => (Moved(d.Location, moved), d.Message.Replace(oldSpelling, newSpelling, StringComparison.Ordinal)))
+                .ToHashSet();
+            if (HostMemberNameAnalyzer.Analyze(after, governedAfter)
+                    .FirstOrDefault(d => !carried.Contains((d.Location, d.Message))) is not { } introduced)
                 continue;
-            var added = refusedAfter.FirstOrDefault(m => !refusedBefore.Contains(m)) ?? refusedAfter[0];
             var span = occurrence.Span;
             return new RenameRefusal(
                 DiagnosticCodes.HostMemberName,
-                $"Cannot rename '{key.Name}' to '{newName}': {added}",
+                $"Cannot rename '{key.Name}' to '{newName}': {introduced.Message}",
                 span.Uri, span.Line, span.Column);
         }
         return null;
     }
 
-    private static List<string> HostMemberNameRefusals(ModuleDecl module, IReadOnlyList<ModuleDecl> modules) =>
-        [.. HostMemberNameAnalyzer.Analyze(module, TransitionOwnership.Governors(modules).Keys.ToList())
-            .Select(d => d.Message)];
+    /// <summary>Where <paramref name="at"/> lands once <paramref name="edits"/>
+    /// are applied: an edit earlier on its line moves it by the change in
+    /// length. A name never spans a line, so no line moves.</summary>
+    private static SourceLocation Moved(SourceLocation at, IReadOnlyList<RenameEdit> edits) =>
+        new(at.Line, at.Column + edits
+            .Where(e => e.Line == at.Line && e.Column < at.Column)
+            .Sum(e => e.NewText.Length - e.Length));
 
     /// <summary>The text with the edits applied, each a 1-based line and
     /// column over the text's lines, applied right to left so an edit does

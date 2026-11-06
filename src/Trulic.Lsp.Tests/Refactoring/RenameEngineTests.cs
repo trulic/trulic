@@ -1855,4 +1855,62 @@ public class RenameEngineTests
         Assert.NotNull(outcome.Edits);
         Assert.NotEmpty(outcome.Edits);
     }
+    private const string SelfNamedShape = "module Test.Rename\n\nshape Alpha {\n  Alpha: String\n  Beta: String\n}\n";
+
+    /// <summary>A rename that clears one refusal and brings another is still
+    /// refused: the field `Alpha` (its shape's own name) becomes `Equals`,
+    /// which the record declares; the shape `Alpha` becomes `Beta`, which the
+    /// field `Beta` then shares.</summary>
+    [Theory]
+    [InlineData(4, 3, "Equals", "the field `Equals` of shape `Alpha` has the name of a member `Equals`")]
+    [InlineData(3, 7, "Beta", "the field `Beta` of shape `Beta` has its owner's name")]
+    public void Rename_ThatTradesOneRefusalForAnother_IsRefused(int line, int column, string newName, string reason)
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///alpha.trulic", SelfNamedShape);
+
+        var outcome = RenameEngine.Rename(workspace, "file:///alpha.trulic", line, column, newName);
+
+        Assert.Null(outcome.Edits);
+        Assert.NotNull(outcome.Refusal);
+        Assert.Equal(DiagnosticCodes.HostMemberName, outcome.Refusal.Code);
+        Assert.StartsWith($"Cannot rename 'Alpha' to '{newName}': {reason}", outcome.Refusal.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>A rename that only clears a refusal is accepted.</summary>
+    [Fact]
+    public void Rename_ThatOnlyClearsARefusal_IsAccepted()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///alpha.trulic", SelfNamedShape);
+
+        var outcome = RenameEngine.Rename(workspace, "file:///alpha.trulic", 4, 3, "Gamma");
+
+        Assert.Null(outcome.Refusal);
+        Assert.NotNull(outcome.Edits);
+        Assert.Single(outcome.Edits);
+    }
+
+    /// <summary>A rename is judged against the whole program it leaves: a
+    /// union another module's shape governs is a status column, and renamed
+    /// to `Name` it would carry the generated member `Name`.</summary>
+    [Fact]
+    public void Rename_ThatAnotherModuleMakesARefusal_IsRefused()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(
+            "file:///states.trulic", "module Test.States\n\nunion Phase {\n  Open\n  Done\n}\n");
+        workspace.OpenDocument(
+            "file:///owner.trulic",
+            "module Test.Owner\n\nimport Test.States { Phase }\n\nshape Ticket {\n  State: Phase\n  N: Integer\n\n"
+            + "  transitions on State {\n    Close: Open => Done\n    Reopen: Done => Open\n  }\n}\n");
+
+        var outcome = RenameEngine.Rename(workspace, "file:///states.trulic", 3, 7, "Name");
+
+        Assert.Null(outcome.Edits);
+        Assert.NotNull(outcome.Refusal);
+        Assert.Equal(DiagnosticCodes.HostMemberName, outcome.Refusal.Code);
+        Assert.StartsWith("Cannot rename 'Phase' to 'Name': union `Name` emits as a C# record with a member `Name`",
+            outcome.Refusal.Message, StringComparison.Ordinal);
+    }
 }
