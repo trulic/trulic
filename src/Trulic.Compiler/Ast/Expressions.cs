@@ -35,6 +35,17 @@ public record QualifiedIdentifierExpr(
     /// <summary>Whether a rewrite qualified a bare name into this path. The
     /// path then keeps that name's location and end.</summary>
     internal bool QualifiesABareName { get; init; }
+    /// <summary>Where each part is written; null for a path no parser wrote.</summary>
+    internal IReadOnlyList<NameSpan>? PartSpans { get; init; }
+
+    /// <summary>Where part <paramref name="index"/> is written, or null.</summary>
+    internal NameSpan? PartSpan(int index) =>
+        PartSpans is { } spans && index < spans.Count ? spans[index] : null;
+
+    /// <summary>The first <paramref name="count"/> parts, which keep their
+    /// places.</summary>
+    internal QualifiedIdentifierExpr Prefix(int count) =>
+        new([.. Parts.Take(count)], Location) { PartSpans = PartSpans is { } spans ? [.. spans.Take(count)] : null };
 
     /// <summary>The name as written: the parts, with any head type
     /// arguments after the type they apply to.</summary>
@@ -93,7 +104,12 @@ public record MemberAccessExpr(
     AstNode Object,
     string MemberName,
     SourceLocation Location
-) : AstNode(Location);
+) : AstNode(Location)
+{
+    /// <summary>Where the member's name is written; null where no parser
+    /// wrote it.</summary>
+    internal NameSpan? MemberSpan { get; init; }
+}
 
 public record IndexExpr(
     AstNode Collection,
@@ -112,6 +128,10 @@ public record FieldAssignment(
     SourceLocation Location
 ) : AstNode(Location)
 {
+    /// <summary>Where each name of <see cref="Path"/> is written; null for an
+    /// assignment no parser wrote.</summary>
+    internal IReadOnlyList<NameSpan>? PartSpans { get; init; }
+
     /// <summary>
     /// The KEY of a map entry, for the map-literal spelling
     /// <c>Map&lt;String, Integer&gt; { "a": 1 }</c> (#729). Non-null exactly

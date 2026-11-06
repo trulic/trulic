@@ -55,33 +55,47 @@ public static class VerifyExpectationAnalyzer
     {
         foreach (var item in PatternItems(module))
         {
-            var (path, start, written) = item switch
+            var (path, start, written, spans) = item switch
             {
-                { Field: { } field } => (field.Path, field.Location, 0),
-                { BoundPath: { } chain } => (chain, item.Location, 0),
-                _ => ((IReadOnlyList<string>?)null, item.Location, 0),
+                { Field: { } field } => (field.Path, field.Location, 0, field.PartSpans),
+                { BoundPath: { } chain } => (chain, item.Location, 0, item.BoundPathSpans),
+                _ => ((IReadOnlyList<string>?)null, item.Location, 0, (IReadOnlyList<NameSpan>?)null),
             };
             if (path is not null)
             {
-                foreach (var diagnostic in OldSpellingsIn(path, start, written))
+                foreach (var diagnostic in OldSpellingsIn(path, start, written, spans))
                     yield return diagnostic;
                 continue;
             }
             if (!item.ColonBound || item.Predicate is null)
                 continue;
-            // A chained entry, `length: > 1 && < 3`, writes its path once.
+            // A chained entry, `length: > 1 && < 3`, writes its path once, and
+            // an outer block's names stand in each of its entries' paths: a
+            // name is reported once, where it is written.
             var reported = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var (entry, at, parent) in NestedEntries(item.Predicate))
-                if (reported.Add(string.Join(".", entry)))
-                    foreach (var diagnostic in OldSpellingsIn(entry, at, parent))
+            var reportedAt = new HashSet<SourceLocation>();
+            foreach (var (entry, at, parent, entrySpans) in NestedEntries(item.Predicate))
+            {
+                if (entrySpans is null)
+                {
+                    if (reported.Add(string.Join(".", entry)))
+                        foreach (var diagnostic in OldSpellingsIn(entry, at, parent, null))
+                            yield return diagnostic;
+                    continue;
+                }
+                foreach (var diagnostic in OldSpellingsIn(entry, at, 0, entrySpans))
+                    if (reportedAt.Add(diagnostic.Location))
                         yield return diagnostic;
+            }
         }
     }
 
     /// <summary>The old spellings among <paramref name="path"/>'s segments
     /// from <paramref name="written"/> on, the first of which is written at
-    /// <paramref name="start"/>.</summary>
-    private static IEnumerable<Diagnostic> OldSpellingsIn(IReadOnlyList<string> path, SourceLocation start, int written)
+    /// <paramref name="start"/>. Where the parser recorded each name's place
+    /// (<paramref name="spans"/>), a name is reported there.</summary>
+    private static IEnumerable<Diagnostic> OldSpellingsIn(
+        IReadOnlyList<string> path, SourceLocation start, int written, IReadOnlyList<NameSpan>? spans)
     {
         for (var i = written; i < path.Count; i++)
         {
@@ -89,7 +103,9 @@ public static class VerifyExpectationAnalyzer
                 continue;
             yield return MemberSpellings.OldSpelling(
                 path[i],
-                new SourceLocation(start.Line, start.Column + path.Skip(written).Take(i - written).Sum(segment => segment.Length + 1)));
+                spans is { } segments && i < segments.Count
+                    ? segments[i].Start
+                    : new SourceLocation(start.Line, start.Column + path.Skip(written).Take(i - written).Sum(segment => segment.Length + 1)));
         }
     }
 
@@ -99,16 +115,18 @@ public static class VerifyExpectationAnalyzer
     /// only its last segment is read. An equality stands at the entry's
     /// start, and a comparison (<c>length: &gt; 1</c>) at its operator, just
     /// after the name and its colon, where the fix finds the name.</summary>
-    private static IEnumerable<(IReadOnlyList<string> Path, SourceLocation At, int Parent)> NestedEntries(
+    private static IEnumerable<(IReadOnlyList<string> Path, SourceLocation At, int Parent, IReadOnlyList<NameSpan>? Spans)> NestedEntries(
         AstNode predicate) => predicate switch
     {
-        BinaryExpr { Operator: "&&" } both => NestedEntries(both.Left).Concat(NestedEntries(both.Right)),
+        // The block's own fold, and an entry's chain under either operator.
+        BinaryExpr chain when ComparisonPatterns.IsChainOperator(chain.Operator)
+            => NestedEntries(chain.Left).Concat(NestedEntries(chain.Right)),
         BinaryExpr { Operator: "==", Left: QualifiedIdentifierExpr { End: null } path } equality
             when path.Location == equality.Location
-            => [(path.Parts, path.Location, path.Parts.Count - 1)],
+            => [(path.Parts, path.Location, path.Parts.Count - 1, path.PartSpans)],
         BinaryExpr { Operator: "<" or "<=" or ">" or ">=" or "!=", Left: QualifiedIdentifierExpr { End: null } path } comparison
             when path.Location == comparison.Location
-            => [(path.Parts, path.Location, path.Parts.Count - 1)],
+            => [(path.Parts, path.Location, path.Parts.Count - 1, path.PartSpans)],
         _ => [],
     };
 

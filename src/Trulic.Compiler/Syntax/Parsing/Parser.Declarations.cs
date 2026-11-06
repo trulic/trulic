@@ -87,22 +87,24 @@ public sealed partial class Parser
         // clause's line — the operand is never picked up across a newline) so
         // the diagnostic's Length spans the whole clause: renderers underline
         // it, and `compile fix` strips exactly that span rather than the line.
+        // Each end is the token's own: a name's value is NFC, so its length is
+        // not its width in the source.
         var clauseLoc = Loc;
-        var endColumn = clauseLoc.Column + Current.Value.Length;
+        var endColumn = Current.EndColumn;
         Advance();
         // Consume the dotted operand if present (namespace Acme.Billing), but
         // do not require one — `namespace` alone is still the removed clause.
         if (IsAnyName(Kind))
         {
-            endColumn = Current.Column + Current.Value.Length;
+            endColumn = Current.EndColumn;
             Advance();
             while (Kind == TokenKind.Dot)
             {
-                endColumn = Current.Column + 1;
+                endColumn = Current.EndColumn;
                 Advance();
                 if (IsAnyName(Kind))
                 {
-                    endColumn = Current.Column + Current.Value.Length;
+                    endColumn = Current.EndColumn;
                     Advance();
                 }
             }
@@ -655,7 +657,8 @@ public sealed partial class Parser
                 Current,
                 help: "parameters are written `name: Type`");
         }
-        var name = Advance().Value;
+        var nameToken = Advance();
+        var name = nameToken.Value;
 
         Expect(TokenKind.Colon, $"after the parameter name `{name}`",
             help: "parameters are written `name: Type`");
@@ -665,7 +668,10 @@ public sealed partial class Parser
             tags.Add(ParseTagApplication());
 
         var type = ParseTypeRefInternal();
-        return Spanned(new ParamDecl(name, type, tags, loc));
+        return Spanned(new ParamDecl(name, type, tags, loc)
+        {
+            NameEnd = new SourceLocation(nameToken.EndLine, nameToken.EndColumn),
+        });
     }
 
     internal IReadOnlyList<ParamDecl> ParseParamListOrEmpty()
@@ -1906,10 +1912,10 @@ public sealed partial class Parser
         var writtenLocation = Loc;
         if (IsAnyName(Kind) && Peek().Kind == TokenKind.Colon)
         {
-            var name = Advance().Value;
+            var label = Advance();
             Advance(); // colon
             var value = ParseExpr();
-            return Spanned(new FieldAssignment([name], value, writtenLocation))
+            return Spanned(new FieldAssignment([label.Value], value, writtenLocation) { PartSpans = [SpanOf(label)] })
                 with { WrittenLocation = writtenLocation };
         }
 
@@ -2059,7 +2065,7 @@ public sealed partial class Parser
         // desugared to a conjunction), or a nested `{ }` block (structural).
         if (LooksLikeFieldPath())
         {
-            var path = ParseDottedNamePath();
+            var path = ParseDottedNamePath(out var pathSpans);
             Expect(TokenKind.Colon, "between the field name and its expectation",
                 help: "colon binds a field expectation: `Total: 42.00`, `Total: > 30.00`, or `Line: { Qty: 2 }`");
             SkipNewlines();
@@ -2067,22 +2073,25 @@ public sealed partial class Parser
             // Comparison / predicate chain: the expectation rooted at the field.
             if (IsPatternComparisonOp(Kind))
             {
-                var predicate = ParseFieldExpectationChain(path);
-                return Spanned(new VerifyPatternItem(null, predicate, loc) { ColonBound = true, BoundPath = path });
+                var predicate = ParseFieldExpectationChain(path, pathSpans);
+                return Spanned(new VerifyPatternItem(null, predicate, loc)
+                {
+                    ColonBound = true, BoundPath = path, BoundPathSpans = pathSpans,
+                });
             }
 
             // Nested structural block: each entry is desugared into a comparison
             // rooted at `Field.<entry>` and folded into one conjunction.
             if (Kind == TokenKind.LBrace)
             {
-                var predicate = ParseNestedFieldExpectation(path);
+                var predicate = ParseNestedFieldExpectation(path, pathSpans);
                 return Spanned(new VerifyPatternItem(null, predicate, loc) { ColonBound = true });
             }
 
             // Plain value: a `Field: value` equality (kept as a FieldAssignment so
             // the emitter's typed equality coercion applies).
             var value = ParseExpr();
-            var field = Spanned(new FieldAssignment(path, value, loc));
+            var field = Spanned(new FieldAssignment(path, value, loc) { PartSpans = pathSpans });
             return Spanned(new VerifyPatternItem(field, null, loc) { ColonBound = true });
         }
 
@@ -2101,37 +2110,39 @@ public sealed partial class Parser
     /// desugared comparison: a bare name is an <see cref="IdentifierExpr"/>, a
     /// dotted path a <see cref="QualifiedIdentifierExpr"/> — both root at the
     /// verify subject through the emitter/verification predicate rewrite.</summary>
-    private static AstNode FieldPathExpr(IReadOnlyList<string> path, SourceLocation loc) =>
+    /// <param name="spans">Where each name of <paramref name="path"/> is
+    /// written, an outer block's names included.</param>
+    private static AstNode FieldPathExpr(IReadOnlyList<string> path, SourceLocation loc, IReadOnlyList<NameSpan> spans) =>
         path.Count == 1
             ? new IdentifierExpr(path[0], loc)
-            : new QualifiedIdentifierExpr(path, loc);
+            : new QualifiedIdentifierExpr(path, loc) { PartSpans = spans.Count == path.Count ? spans : null };
 
     /// <summary>
     /// Parses a field expectation comparison chain (`&gt; 30.00 &amp;&amp; &lt; 100.00`): each
     /// conjunct is a bare comparison whose implicit left operand is the bound
     /// field, desugared to <c>Field &gt; 30.00 &amp;&amp; Field &lt; 100.00</c>.
     /// </summary>
-    private AstNode ParseFieldExpectationChain(IReadOnlyList<string> path)
+    private AstNode ParseFieldExpectationChain(IReadOnlyList<string> path, IReadOnlyList<NameSpan> spans)
     {
-        AstNode result = ParseOneFieldComparison(path);
+        AstNode result = ParseOneFieldComparison(path, spans);
         while (Kind is TokenKind.AndAnd or TokenKind.OrOr)
         {
             var op = Advance();
             SkipNewlines();
             AstNode right = IsPatternComparisonOp(Kind)
-                ? ParseOneFieldComparison(path)
+                ? ParseOneFieldComparison(path, spans)
                 : ParseExpr();
             result = Spanned(new BinaryExpr(result, op.Value, right, result.Location));
         }
         return result;
     }
 
-    private BinaryExpr ParseOneFieldComparison(IReadOnlyList<string> path)
+    private BinaryExpr ParseOneFieldComparison(IReadOnlyList<string> path, IReadOnlyList<NameSpan> spans)
     {
         var loc = Loc;
         var op = Advance(); // comparison operator
         var rhs = ParseAddSub();
-        return Spanned(new BinaryExpr(FieldPathExpr(path, loc), op.Value, rhs, loc));
+        return Spanned(new BinaryExpr(FieldPathExpr(path, loc, spans), op.Value, rhs, loc));
     }
 
     /// <summary>
@@ -2141,13 +2152,13 @@ public sealed partial class Parser
     /// plain value entry becomes an equality (<c>==</c>); a comparison entry
     /// keeps its operator; a further nested block recurses.
     /// </summary>
-    private AstNode ParseNestedFieldExpectation(IReadOnlyList<string> parent)
+    private AstNode ParseNestedFieldExpectation(IReadOnlyList<string> parent, IReadOnlyList<NameSpan> parentSpans)
     {
         var loc = Loc;
         Advance(); // {
         SkipNewlines();
         var entries = InPatternContext(
-            () => ParseCommaSepTrailing(() => ParseNestedEntry(parent), TokenKind.RBrace, out _));
+            () => ParseCommaSepTrailing(() => ParseNestedEntry(parent, parentSpans), TokenKind.RBrace, out _));
         SkipNewlines();
         Expect(TokenKind.RBrace, "to close the nested field expectation");
 
@@ -2163,23 +2174,24 @@ public sealed partial class Parser
         return conjunction;
     }
 
-    private AstNode ParseNestedEntry(IReadOnlyList<string> parent)
+    private AstNode ParseNestedEntry(IReadOnlyList<string> parent, IReadOnlyList<NameSpan> parentSpans)
     {
         var loc = Loc;
-        var sub = ParseDottedNamePath();
+        var sub = ParseDottedNamePath(out var subSpans);
         var fullPath = parent.Concat(sub).ToList();
+        var fullSpans = parentSpans.Concat(subSpans).ToList();
         Expect(TokenKind.Colon, "between the nested field name and its expectation");
         SkipNewlines();
 
         if (IsPatternComparisonOp(Kind))
-            return ParseFieldExpectationChain(fullPath);
+            return ParseFieldExpectationChain(fullPath, fullSpans);
         if (Kind == TokenKind.LBrace)
-            return ParseNestedFieldExpectation(fullPath);
+            return ParseNestedFieldExpectation(fullPath, fullSpans);
 
         // Synthetic equality: anchor the desugared nodes at the entry start, not
         // past the parsed value, so diagnostic / formatting spans stay accurate.
         var value = ParseExpr();
-        return Spanned(new BinaryExpr(FieldPathExpr(fullPath, loc), "==", value, loc));
+        return Spanned(new BinaryExpr(FieldPathExpr(fullPath, loc, fullSpans), "==", value, loc));
     }
 
     /// <summary>
@@ -2331,7 +2343,8 @@ public sealed partial class Parser
                 Current,
                 help: "bindings name function parameters or fresh variables: `forall (n: Integer)`");
         }
-        var name = Advance().Value;
+        var nameToken = Advance();
+        var name = nameToken.Value;
 
         TypeRef? type = null;
         if (Kind == TokenKind.Colon)
@@ -2340,7 +2353,10 @@ public sealed partial class Parser
             type = ParseTypeRefInternal();
         }
 
-        return Spanned(new ForallBinding(name, type, loc));
+        return Spanned(new ForallBinding(name, type, loc)
+        {
+            NameEnd = new SourceLocation(nameToken.EndLine, nameToken.EndColumn),
+        });
     }
 
     // -------------------------------------------------------------------------

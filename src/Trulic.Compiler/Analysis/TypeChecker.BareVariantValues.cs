@@ -371,7 +371,18 @@ public sealed partial class TypeChecker
             DiagnosticSeverity.Error,
             BareVariantNameLocation(value))
         {
-            Length = name.Length,
+            // The name as written, which is wider than its NFC value when it
+            // is spelled decomposed: a call's target, and a construction's
+            // type, never its payload.
+            Length = (value switch
+                     {
+                         CallExpr call => call.Target,
+                         ConstructExpr construct => construct.Type,
+                         _ => value,
+                     }) is { End: { } end } written
+                     && end.Line == written.Location.Line
+                ? end.Column - written.Location.Column
+                : name.Length,
             Help = "a bare variant takes its union from a declared type: a return type, an annotated " +
                 "`let`, a parameter, a field, a variant payload, or the other operand of `==` or `!=`",
         });

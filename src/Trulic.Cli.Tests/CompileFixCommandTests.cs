@@ -1220,6 +1220,22 @@ public sealed class CompileFixCommandTests : IDisposable
         Assert.Contains("shape S", output);
     }
 
+    /// <summary>An operand spelled decomposed (NFD) is wider in the source
+    /// than the name it reads as, and the clause is deleted whole.</summary>
+    [Theory]
+    [InlineData(System.Text.NormalizationForm.FormC)]
+    [InlineData(System.Text.NormalizationForm.FormD)]
+    public void StripNamespaceClauses_OnAnOperandSpelledDecomposed_RemovesTheWholeClause(System.Text.NormalizationForm form)
+    {
+        var operand = "Acme.Bïllïng".Normalize(form);
+
+        var (output, applied) = CompileFixCommand.StripNamespaceClauses(
+            $"module M\nnamespace {operand}\n\nshape S {{\n  Id: String\n}}\n");
+
+        Assert.Equal(1, applied);
+        Assert.Equal("module M\n\nshape S {\n  Id: String\n}\n", output);
+    }
+
     [Fact]
     public void StripNamespaceClauses_MisplacedAndDuplicate_RemovesAll()
     {
