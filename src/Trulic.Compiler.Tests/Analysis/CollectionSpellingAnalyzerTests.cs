@@ -155,4 +155,72 @@ public sealed class CollectionSpellingAnalyzerTests
                 "", "F(xs: List<Integer>): Integer",
                 "  return xs.filter(x => x > 0)[0] + xs.filter(x => x > 1).Length;")
                 .Select(Shape).ToArray());
+
+    /// <summary>
+    /// The host does not decide. A transition arrow's <c>with</c> value is a
+    /// code root as a function body is, whether it reads an arrow parameter
+    /// or a field of the host, bare or through <c>self</c>. The binder
+    /// rewrites a root that reads the host as <c>self</c> before it walks
+    /// it (<c>SelfFieldNormalizer</c>), so the analyzer looks for the shape
+    /// in the tree the binder bound, <c>BoundSite.Root</c>.
+    /// </summary>
+    [Theory]
+    [InlineData("function", "{0}.filter(x => x > 0)[0]", new[] { FirstByIndex })]
+    [InlineData("function", "{0}.filter(x => x > 0).Length", new[] { CountByLength })]
+    [InlineData("function", "{0}.filter(x => x > 0)[1]", new string[0])]
+    [InlineData("function", "{0}.count(x => x > 0)", new string[0])]
+    [InlineData("arrow parameter", "{0}.filter(x => x > 0)[0]", new[] { FirstByIndex })]
+    [InlineData("arrow parameter", "{0}.filter(x => x > 0).Length", new[] { CountByLength })]
+    [InlineData("arrow parameter", "{0}.filter(x => x > 0)[1]", new string[0])]
+    [InlineData("arrow parameter", "{0}.count(x => x > 0)", new string[0])]
+    [InlineData("bare field", "{0}.filter(x => x > 0)[0]", new[] { FirstByIndex })]
+    [InlineData("bare field", "{0}.filter(x => x > 0).Length", new[] { CountByLength })]
+    [InlineData("bare field", "{0}.filter(x => x > 0)[1]", new string[0])]
+    [InlineData("bare field", "{0}.count(x => x > 0)", new string[0])]
+    [InlineData("host self", "{0}.filter(x => x > 0)[0]", new[] { FirstByIndex })]
+    [InlineData("host self", "{0}.filter(x => x > 0).Length", new[] { CountByLength })]
+    [InlineData("host self", "{0}.filter(x => x > 0)[1]", new string[0])]
+    [InlineData("host self", "{0}.count(x => x > 0)", new string[0])]
+    [InlineData("host self", "Scores.filter(x => x > 0).Length + self.Count", new[] { CountByLength })]
+    public void AFunctionAndATransition_AreJudgedAlike(string host, string expression, string[] expected)
+    {
+        var source = host switch
+        {
+            "function" => """
+                module Probe.Spelling
+
+                pure F(xs: List<Integer>): Integer
+                  verify "one" { ([1]) == 1 }
+                {
+                  return {0};
+                }
+                """,
+            _ => """
+                module Probe.Spelling
+
+                union Phase {
+                  Open
+                  Closed
+                }
+
+                shape Tally {
+                  Status: Phase
+                  Scores: List<Integer>
+                  Count: Integer
+
+                  transitions on Status {
+                    {1}: Open => Closed with { Count: {0} }
+                  }
+                }
+                """,
+        };
+        var list = host switch { "bare field" => "Scores", "host self" => "self.Scores", _ => "xs" };
+        var arrow = host is "bare field" or "host self" ? "Close" : "Close(xs: List<Integer>)";
+        var module = source.Replace("{0}", expression.Replace("{0}", list)).Replace("{1}", arrow);
+
+        Assert.Equal(
+            expected,
+            SemanticAnalyzer.Analyze([TrulicParser.Parse(module)]).Diagnostics
+                .Select(d => d.Code).ToArray());
+    }
 }

@@ -234,43 +234,44 @@ public sealed class CompileCommandTests
     /// The #745 collection suggestions go through the same severity policy
     /// as every band-6 code: <c>info</c> with no entry, silent at
     /// <c>none</c>, and at <c>error</c> a failed build. The other code's
-    /// default is unchanged by the entry.
+    /// default is unchanged by the entry. The assertion is the whole
+    /// diagnostic list, so a second report of either code, at any severity,
+    /// fails it.
     /// </summary>
     [Theory]
-    [InlineData("TRULIC6007", null, 0, "INF TRULIC6007")]
-    [InlineData("TRULIC6007", "info", 0, "INF TRULIC6007")]
-    [InlineData("TRULIC6007", "none", 0, null)]
-    [InlineData("TRULIC6007", "error", 1, "ERR TRULIC6007")]
-    [InlineData("TRULIC6008", null, 0, "INF TRULIC6008")]
-    [InlineData("TRULIC6008", "info", 0, "INF TRULIC6008")]
-    [InlineData("TRULIC6008", "none", 0, null)]
-    [InlineData("TRULIC6008", "error", 1, "ERR TRULIC6008")]
+    [InlineData("TRULIC6007", null, 0, "INF TRULIC6007|INF TRULIC6008", "Build passed")]
+    [InlineData("TRULIC6007", "info", 0, "INF TRULIC6007|INF TRULIC6008", "Build passed")]
+    [InlineData("TRULIC6007", "none", 0, "INF TRULIC6008", "Build passed")]
+    [InlineData("TRULIC6007", "error", 1, "ERR TRULIC6007|INF TRULIC6008", "Build failed")]
+    [InlineData("TRULIC6008", null, 0, "INF TRULIC6007|INF TRULIC6008", "Build passed")]
+    [InlineData("TRULIC6008", "info", 0, "INF TRULIC6007|INF TRULIC6008", "Build passed")]
+    [InlineData("TRULIC6008", "none", 0, "INF TRULIC6007", "Build passed")]
+    [InlineData("TRULIC6008", "error", 1, "INF TRULIC6007|ERR TRULIC6008", "Build failed")]
     public void CollectionSpellingSuggestions_RespectConfiguredSeverity(
-        string code, string? severity, int expectedExit, string? rendered)
+        string code, string? severity, int expectedExit, string expected, string verdict)
     {
         InTempWorkspace("""
             module Test.Spelling
 
             pure FirstPlusCount(xs: List<Integer>): Integer
-              verify "row" { ([1, -1, 2]) == 3 }
+                verify "row" {
+                    ([1, -1, 2]) == 3
+                }
             {
-              return xs.filter(x => x > 0)[0] + xs.filter(x => x > 0).Length;
+                return xs.filter(x => x > 0)[0] + xs.filter(x => x > 0).Length;
             }
-            """, dir =>
+            """.ReplaceLineEndings("\n") + "\n", dir =>
         {
             if (severity is not null)
                 File.WriteAllText(Path.Combine(dir, "trulic.json"),
                     $$"""{ "diagnostics": { "{{code}}": "{{severity}}" } }""");
 
             var (exit, output) = RunVerify(dir);
+            var (diagnostics, rendered) = CliCommandHarness.AllDiagnosticsAndVerdict(output);
 
             Assert.Equal(expectedExit, exit);
-            if (rendered is null)
-                Assert.DoesNotContain(code, output, StringComparison.Ordinal);
-            else
-                Assert.Contains(rendered, output, StringComparison.Ordinal);
-            var other = code == "TRULIC6007" ? "TRULIC6008" : "TRULIC6007";
-            Assert.Contains("INF " + other, output, StringComparison.Ordinal);
+            Assert.Equal(expected, string.Join("|", diagnostics.Select(d => $"{d.Severity} {d.Code}")));
+            Assert.StartsWith(verdict, rendered, StringComparison.Ordinal);
         });
     }
 

@@ -15,7 +15,8 @@ namespace Trulic.Compiler.Analysis;
 /// only (<see cref="CodeRootEnumerator"/>), never a <c>verify</c> or
 /// <c>forall</c> row, where the suggestion would put an <c>Option</c> where
 /// the row compares an element. It reads the inner call through the shared
-/// binder and <see cref="IntrinsicOperations.Resolve"/>, and fires only when
+/// binder and <see cref="IntrinsicOperations.Resolve"/>, over the tree the
+/// binder bound (<see cref="BoundSite.Root"/>), and fires only when
 /// that call is the <c>filter</c> intrinsic on a receiver the policy accepts
 /// for it (<c>ListOrMapReceiver</c>: a <c>List</c> or a <c>Map</c>, through
 /// any alias). On both, <c>filter</c> gives a <c>List</c>, so <c>.Head</c>
@@ -53,7 +54,11 @@ internal static class CollectionSpellingAnalyzer
                 sites.Where(site => IsListOrMapFilter(site, analysis)).Select(site => site.Node),
                 ByReference.Instance);
             if (filters.Count == 0) continue;
-            Visit(root.Node, filters, diagnostics);
+            // The sites are nodes of the tree the binder bound, which is not
+            // root.Node when the root reads the host as `self`: the binder
+            // normalizes such a root into a new tree first. Every site of one
+            // collection carries that tree as its Root.
+            Visit(sites[0].Root, filters, diagnostics);
         }
         return diagnostics;
     }
