@@ -16,7 +16,7 @@ using Xunit;
 
 namespace Trulic.Cli.Tests;
 
-public sealed class CallerProvenanceTests
+public sealed class CallerProvenanceTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     private static readonly JsonSerializerOptions ArtifactJson = new() { WriteIndented = true };
     [Fact]
@@ -159,6 +159,71 @@ public sealed class CallerProvenanceTests
         return hash;
     }
 
+    private const string PresentationMessage = "ERR TRULIC3005 lib.trulic(5,13): Clamp: no verify row. Previously reached through Gate.App.Checkout: Checkout \"checkout\" row at 4:22.";
+
+    public static IEnumerable<object[]> PresentationCells()
+    {
+        foreach (var color in new[] { false, true })
+        foreach (var wrap in new[] { false, true })
+        foreach (var state in new[] { "exact", "changed", "missing", "extra" })
+            yield return [color, wrap, state];
+    }
+
+    [Theory]
+    [MemberData(nameof(PresentationCells))]
+    public void Messages_PresentationGrid(bool color, bool wrap, string state)
+    {
+        Assert.Equal(16, PresentationCells().Count());
+        var expected = state switch
+        {
+            "exact" => new[] { PresentationMessage },
+            "changed" => new[] { "ERR TRULIC3005 lib.trulic(5,13): Clamp: changed body." },
+            "missing" => [],
+            "extra" => new[] { PresentationMessage, "ERR TRULIC3005 other.trulic(7,9): Extra: no verify row." },
+            _ => throw new ArgumentOutOfRangeException(nameof(state))
+        };
+        var raw = state switch
+        {
+            "exact" => "ERR TRULIC3005 lib.trulic(5,13): Clamp: no verify row. Previously reached through Gate.App.Checkout: Checkout \"checkout\" row at 4:22.",
+            "changed" => "ERR TRULIC3005 lib.trulic(5,13): Clamp: changed body.",
+            "missing" => "compile complete",
+            "extra" => "ERR TRULIC3005 lib.trulic(5,13): Clamp: no verify row. Previously reached through Gate.App.Checkout: Checkout \"checkout\" row at 4:22.\n  excerpt\nERR TRULIC3005 other.trulic(7,9): Extra: no verify row.",
+            _ => throw new ArgumentOutOfRangeException(nameof(state))
+        };
+        if (wrap) raw = raw.Replace(": ", ":\n", StringComparison.Ordinal);
+        if (color) raw = raw.Replace("ERR TRULIC3005", "\u001b[38;5;9mERR TRULIC3005\u001b[0m", StringComparison.Ordinal);
+        var output = "compile banner\n" + raw + "\n  source excerpt\n";
+        Assert.Equal(expected, Messages(output));
+        Assert.Equal(state == "exact", Messages(output).SequenceEqual(new[] { PresentationMessage }));
+    }
+
+    [Fact]
+    public void Messages_PreservesNonSgrContent()
+    {
+        const string expected = "ERR TRULIC3005 file(1,1): keep \u001b[2K control.";
+        Assert.Equal(new[] { expected }, Messages(expected + "\n  excerpt"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Messages_ActualProcessPresentation(bool color)
+    {
+        var root = Path.Combine(Path.GetTempPath(), "trulic-presentation-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            File.WriteAllText(Path.Combine(root, "trulic.json"), "{}");
+            File.WriteAllText(Path.Combine(root, "lib.trulic"), "module Gate.Lib\npure Clamp(n: Integer): Integer\n verify \"own\" { (5) == 5 }\n{\n if (n < 0) { return 0; }\n return n;\n}\n");
+            var run = await RunWithPresentationAsync(root, color, "compile");
+            Assert.Equal(1, run.Exit);
+            output.WriteLine(JsonSerializer.Serialize(new { color, run.Exit, run.Output }));
+            Assert.Equal(color, run.Output.Contains("\u001b[", StringComparison.Ordinal));
+            Assert.Equal(new[] { "ERR TRULIC3005 lib.trulic(5,13): Clamp: then branch of `if (n < 0)` (line 5) is reached by no verify row. The inputs (n = -1000) reach it: `trulic compile fix` adds the row `(-1000) == ___`, and the expected value is yours to state" }, Messages(run.Output));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
     private static string[] Messages(string output)
     {
         var lines = output.ReplaceLineEndings("\n").Split('\n');
@@ -167,8 +232,25 @@ public sealed class CallerProvenanceTests
     }
 
     private static async Task<(int Exit, string Output)> RunAsync(string root, params string[] args)
+        => await RunWithPresentationAsync(root, null, args);
+
+    private static async Task<(int Exit, string Output)> RunWithPresentationAsync(string root, bool? color, params string[] args)
     {
         var start = new ProcessStartInfo("dotnet") { WorkingDirectory = root, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
+        if (color is { } enabled)
+        {
+            start.Environment["GITHUB_ACTIONS"] = "true";
+            start.Environment["CI"] = "true";
+            start.Environment.Remove("NO_COLOR");
+            if (!enabled)
+            {
+                start.Environment.Remove("GITHUB_ACTIONS");
+                start.Environment.Remove("CI");
+                start.Environment.Remove("FORCE_COLOR");
+                start.Environment.Remove("CLICOLOR_FORCE");
+                start.Environment["NO_COLOR"] = "1";
+            }
+        }
         start.ArgumentList.Add(typeof(CompileCommand).Assembly.Location);
         foreach (var arg in args) start.ArgumentList.Add(arg);
         using var process = Process.Start(start)!;
