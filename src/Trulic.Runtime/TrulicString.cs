@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Text;
 
 namespace Trulic.Runtime;
@@ -88,6 +89,86 @@ public static class TrulicString
         }
         return value.Substring(first, last - first);
     }
+
+    /// <summary>
+    /// Removes the leading and trailing code points of the Unicode
+    /// <c>White_Space</c> property (<see cref="IsWhiteSpace"/>). Every other
+    /// code point stays, so U+200B and U+FEFF are kept.
+    /// </summary>
+    public static string Trim(string value)
+    {
+        if (value is null) throw new ArgumentNullException(nameof(value));
+        var first = 0;
+        while (first < value.Length && IsWhiteSpace(value[first])) first++;
+        var last = value.Length;
+        while (last > first && IsWhiteSpace(value[last - 1])) last--;
+        return value.Substring(first, last - first);
+    }
+
+    /// <summary>
+    /// The 25 code points of the Unicode <c>White_Space</c> property, stated
+    /// here rather than read from the host so a host Unicode version cannot
+    /// move <see cref="Trim"/>. All are in the Basic Multilingual Plane, so a
+    /// surrogate is never one.
+    /// </summary>
+    private static bool IsWhiteSpace(char c) => (int)c switch
+    {
+        >= 0x0009 and <= 0x000D => true,
+        0x0020 or 0x0085 or 0x00A0 or 0x1680 => true,
+        >= 0x2000 and <= 0x200A => true,
+        0x2028 or 0x2029 or 0x202F or 0x205F or 0x3000 => true,
+        _ => false,
+    };
+
+    /// <summary>
+    /// Replaces every non-overlapping ordinal occurrence of
+    /// <paramref name="old"/>, left to right. An empty <paramref name="old"/>
+    /// returns <paramref name="value"/> unchanged, and a match never starts or
+    /// ends inside a surrogate pair.
+    /// </summary>
+    public static string Replace(string value, string old, string replacement)
+    {
+        if (value is null) throw new ArgumentNullException(nameof(value));
+        if (old is null) throw new ArgumentNullException(nameof(old));
+        if (replacement is null) throw new ArgumentNullException(nameof(replacement));
+        if (old.Length == 0) return value;
+        var result = new StringBuilder(value.Length);
+        var copied = 0;
+        var from = 0;
+        while (from <= value.Length - old.Length)
+        {
+            var at = value.IndexOf(old, from, StringComparison.Ordinal);
+            if (at < 0) break;
+            var end = at + old.Length;
+            if ((at > 0 && SplitsPair(value, at)) || (end < value.Length && SplitsPair(value, end)))
+            {
+                from = at + 1;
+                continue;
+            }
+            result.Append(value, copied, at - copied).Append(replacement);
+            copied = from = end;
+        }
+        return copied == 0 ? value : result.Append(value, copied, value.Length - copied).ToString();
+    }
+
+    /// <summary>Concatenates <paramref name="parts"/> in order with
+    /// <paramref name="separator"/> between each two. An empty part keeps its
+    /// place, so <c>["", "b"]</c> joins to <c>"|b"</c>.</summary>
+    public static string Join(IEnumerable<string> parts, string separator)
+    {
+        if (parts is null) throw new ArgumentNullException(nameof(parts));
+        if (separator is null) throw new ArgumentNullException(nameof(separator));
+        return string.Join(separator, parts);
+    }
+
+    /// <summary>Whether <paramref name="value"/> and <paramref name="other"/>
+    /// are equal after the invariant uppercase mapping, by definition
+    /// <c>a.toUpper(Locale.Invariant) == b.toUpper(Locale.Invariant)</c>.</summary>
+    public static bool EqualsIgnoringCase(string value, string other) =>
+        string.Equals(
+            TrulicCase.ToUpper(value, Locale.Invariant),
+            TrulicCase.ToUpper(other, Locale.Invariant),
+            StringComparison.Ordinal);
 
     private static int CodePointWidthAt(string value, int index) =>
         char.IsHighSurrogate(value[index])

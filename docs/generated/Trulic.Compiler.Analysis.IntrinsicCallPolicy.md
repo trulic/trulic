@@ -11,8 +11,12 @@
 
 ### `ReceiverContract`
 
+`StringListReceiver` is a `List` whose element is a `String`, or an alias
+over one.
+
 - **`Exact`(TypeName: String)**
 - **`ListReceiver`**
+- **`StringListReceiver`**
 - **`NestedListReceiver`**
 - **`MapReceiver`**
 
@@ -37,6 +41,8 @@
 - **`ReplaceWithReceiver`**
 - **`ReplaceWithHead`**
 - **`ReverseResult`**
+- **`ReverseReceiver`**
+- **`ReplaceWithEquality`**
 
 ### `SignatureLookup`
 
@@ -97,6 +103,15 @@ for a `Map`.
 - **`Found`(Value: ResultContract)**
 - **`Unknown`**
 
+### `HostSpellingLookup`
+
+`NoTrulicMember` is a host spelling known to do a job no Trulic member
+does, so no member is suggested for it, not even by edit distance.
+
+- **`Found`(Member: String)**
+- **`NoTrulicMember`**
+- **`Unknown`**
+
 ## Shapes
 
 ### `IntrinsicSignature`
@@ -124,16 +139,20 @@ for a `Map`.
 
 ### `pure Lookup(name: String): SignatureLookup`
 
-**Evidence:** 10 outcomes · 10 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 10
+**Evidence:** 14 outcomes · 14 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 14
 
-**Mutation:** 18 variants · 18 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 23 variants · 23 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
 - **all intrinsic contracts** _[verified]_
   - `"startsWith"` == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.Exact("String"), Arguments: [ArgumentContract.Exact("String")], Returns: ResultContract.Exact("Boolean"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("endsWith") })
   - `"endsWith"` == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.Exact("String"), Arguments: [ArgumentContract.Exact("String")], Returns: ResultContract.Exact("Boolean"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("startsWith") })
+  - `"equalsIgnoringCase"` == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.Exact("String"), Arguments: [ArgumentContract.Exact("String")], Returns: ResultContract.Exact("Boolean"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithEquality })
   - `"slice"` == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.Exact("String"), Arguments: [ArgumentContract.Exact("Integer"), ArgumentContract.Exact("Integer")], Returns: ResultContract.Exact("String"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver })
+  - `"Trim"` == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.Exact("String"), Arguments: [], Returns: ResultContract.Exact("String"), AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver })
+  - `"replace"` == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.Exact("String"), Arguments: [ArgumentContract.Exact("String"), ArgumentContract.Exact("String")], Returns: ResultContract.Exact("String"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver })
+  - `"join"` == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.StringListReceiver, Arguments: [ArgumentContract.Exact("String")], Returns: ResultContract.Exact("String"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReverseReceiver })
   - `"Last"` == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.ListReceiver, Arguments: [], Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithHead })
   - `"Head"` == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.ListReceiver, Arguments: [], Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("Last") })
   - `"FirstOrNone"` == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.ListReceiver, Arguments: [], Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("Last") })
@@ -198,7 +217,7 @@ The argument types an intrinsic takes, keyed by the receiver kind and the
 member: every member that takes an argument and no callback. A member a
 kind does not carry, or one whose argument is a callback, is Unknown.
 
-**Evidence:** 26 outcomes · 26 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 26
+**Evidence:** 29 outcomes · 29 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 29
 
 **Mutation:** 9 variants · 9 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
@@ -209,6 +228,8 @@ kind does not carry, or one whose argument is a callback, is Unknown.
   - `(kind: "String", member: "startsWith")` == ArgumentLookup.Found([ArgumentContract.Exact("String")])
   - `(kind: "String", member: "endsWith")` == ArgumentLookup.Found([ArgumentContract.Exact("String")])
   - `(kind: "String", member: "slice")` == ArgumentLookup.Found([ArgumentContract.Exact("Integer"), ArgumentContract.Exact("Integer")])
+  - `(kind: "String", member: "replace")` == ArgumentLookup.Found([ArgumentContract.Exact("String"), ArgumentContract.Exact("String")])
+  - `(kind: "String", member: "equalsIgnoringCase")` == ArgumentLookup.Found([ArgumentContract.Exact("String")])
   - `(kind: "String", member: "split")` == ArgumentLookup.Found([ArgumentContract.Exact("String")])
   - `(kind: "String", member: "take")` == ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
   - `(kind: "String", member: "drop")` == ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
@@ -220,6 +241,7 @@ kind does not carry, or one whose argument is a callback, is Unknown.
   - `(kind: "List", member: "set")` == ArgumentLookup.Found([ArgumentContract.Exact("Integer"), ArgumentContract.Element])
   - `(kind: "List", member: "take")` == ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
   - `(kind: "List", member: "drop")` == ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
+  - `(kind: "List", member: "join")` == ArgumentLookup.Found([ArgumentContract.Exact("String")])
   - `(kind: "Map", member: "containsKey")` == ArgumentLookup.Found([ArgumentContract.MapKey])
   - `(kind: "Map", member: "get")` == ArgumentLookup.Found([ArgumentContract.MapKey])
   - `(kind: "Map", member: "set")` == ArgumentLookup.Found([ArgumentContract.MapKey, ArgumentContract.MapValue])
@@ -261,15 +283,60 @@ collection operation states one. A member a kind does not carry is Unknown.
   - `(kind: "Map", member: "contains")` == ResultLookup.Unknown
   - `(kind: "String", member: "get")` == ResultLookup.Unknown
 
+### `pure HostSpelling(name: String, comparison: String, arguments: Integer, onString: Boolean): HostSpellingLookup`
+
+The Trulic member that does the job of a .NET or LINQ member call, so an
+unknown member call names it: edit distance never bridges `Select` to
+`map`. `comparison` is the `StringComparison` value the call passes, or
+empty when it passes none; `arguments` is how many it passes; `onString`
+says whether it is a static call on the host's `string`. A spelling that
+names another operation in some of its forms maps only the forms that do
+the Trulic member's job: `Replace` is ordinal and case-sensitive, and
+`Join` is the separator join, static or with one argument.
+
+**Evidence:** 22 outcomes · 22 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 22
+
+**Mutation:** 4 variants · 4 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
+**Verified behaviors:**
+
+- **every host spelling** _[verified]_
+  - `(name: "Select", comparison: "", arguments: 1, onString: false)` == HostSpellingLookup.Found("map")
+  - `(name: "Where", comparison: "", arguments: 1, onString: false)` == HostSpellingLookup.Found("filter")
+  - `(name: "Aggregate", comparison: "", arguments: 2, onString: false)` == HostSpellingLookup.Found("fold")
+  - `(name: "First", comparison: "", arguments: 0, onString: false)` == HostSpellingLookup.Found("Head")
+  - `(name: "FirstOrDefault", comparison: "", arguments: 0, onString: false)` == HostSpellingLookup.Found("FirstOrNone")
+  - `(name: "OrderBy", comparison: "", arguments: 1, onString: false)` == HostSpellingLookup.Found("sort")
+  - `(name: "Count", comparison: "", arguments: 0, onString: false)` == HostSpellingLookup.Found("Length")
+  - `(name: "Append", comparison: "", arguments: 1, onString: false)` == HostSpellingLookup.Found("add")
+  - `(name: "Sum", comparison: "", arguments: 1, onString: false)` == HostSpellingLookup.Found("sum")
+  - `(name: "Min", comparison: "", arguments: 1, onString: false)` == HostSpellingLookup.Found("min")
+  - `(name: "MinBy", comparison: "", arguments: 1, onString: false)` == HostSpellingLookup.Found("min")
+  - `(name: "Max", comparison: "", arguments: 1, onString: false)` == HostSpellingLookup.Found("max")
+  - `(name: "MaxBy", comparison: "", arguments: 1, onString: false)` == HostSpellingLookup.Found("max")
+  - `(name: "Replace", comparison: "", arguments: 2, onString: false)` == HostSpellingLookup.Found("replace")
+  - `(name: "Replace", comparison: "Ordinal", arguments: 3, onString: false)` == HostSpellingLookup.Found("replace")
+  - `(name: "Replace", comparison: "OrdinalIgnoreCase", arguments: 3, onString: false)` == HostSpellingLookup.NoTrulicMember
+  - `(name: "Replace", comparison: "CurrentCulture", arguments: 3, onString: false)` == HostSpellingLookup.NoTrulicMember
+  - `(name: "Replace", comparison: "", arguments: 4, onString: false)` == HostSpellingLookup.NoTrulicMember
+  - `(name: "Join", comparison: "", arguments: 2, onString: true)` == HostSpellingLookup.Found("join")
+  - `(name: "Join", comparison: "", arguments: 1, onString: false)` == HostSpellingLookup.Found("join")
+  - `(name: "Join", comparison: "", arguments: 4, onString: false)` == HostSpellingLookup.NoTrulicMember
+  - `(name: "EqualsIgnoreCase", comparison: "", arguments: 1, onString: false)` == HostSpellingLookup.Found("equalsIgnoringCase")
+  - `(name: "Equals", comparison: "OrdinalIgnoreCase", arguments: 2, onString: false)` == HostSpellingLookup.Found("equalsIgnoringCase")
+  - `(name: "Equals", comparison: "Ordinal", arguments: 2, onString: false)` == HostSpellingLookup.Unknown
+  - `(name: "Equals", comparison: "", arguments: 1, onString: false)` == HostSpellingLookup.Unknown
+  - `(name: "Distinct", comparison: "", arguments: 0, onString: false)` == HostSpellingLookup.Unknown
+
 ## Module evidence
 
-**Evidence:** 73 outcomes · 73 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 74
+**Evidence:** 102 outcomes · 102 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 103
 
-**Mutation:** 95 variants · 95 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 104 variants · 104 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 ## Trust
 
-**Totals:** 73 outcomes · 73 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 74; mutation: 95 variants · 95 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Totals:** 102 outcomes · 102 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 103; mutation: 104 variants · 104 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 

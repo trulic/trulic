@@ -1372,6 +1372,98 @@ public class UndefinedReferenceAnalyzerTests
         Assert.Contains($"did you mean '{intrinsic}'?", error.Message);
     }
 
+    /// <summary>
+    /// Every host spelling that <c>IntrinsicCallPolicy.HostSpelling</c> maps,
+    /// read back through the analyzer, and the two <c>Equals</c> calls it must
+    /// not map: an equality that does not ignore case is <c>==</c> (#792).
+    /// </summary>
+    [Fact]
+    public void EveryHostSpelling_SuggestsItsTrulicMember()
+    {
+        var mapped = new (string Call, string Member)[]
+        {
+            ("Select(i => i)", "map"),
+            ("Where(i => true)", "filter"),
+            ("Aggregate(i => i)", "fold"),
+            ("First()", "Head"),
+            ("FirstOrDefault()", "FirstOrNone"),
+            ("OrderBy(i => i)", "sort"),
+            ("Count()", "Length"),
+            ("Append(\"a\")", "add"),
+            ("Sum(i => 1)", "sum"),
+            ("Min(i => 1)", "min"),
+            ("MinBy(i => 1)", "min"),
+            ("Max(i => 1)", "max"),
+            ("MaxBy(i => 1)", "max"),
+            ("Replace(\"a\", \"b\")", "replace"),
+            ("Replace(\"a\", \"b\", StringComparison.Ordinal)", "replace"),
+            ("Join(\",\")", "join"),
+            ("EqualsIgnoreCase(\"a\")", "equalsIgnoringCase"),
+            ("Equals(\"a\", StringComparison.OrdinalIgnoreCase)", "equalsIgnoringCase"),
+        };
+        Assert.Equal(18, mapped.Length);
+        foreach (var (call, member) in mapped)
+        {
+            var name = call[..call.IndexOf('(')];
+            Assert.Equal(
+                $"Member call '{name}' is not a Trulic intrinsic or a known function; did you mean '{member}'?",
+                MemberCallError(call).Message);
+        }
+
+        foreach (var call in new[] { "Equals(\"a\")", "Equals(\"a\", StringComparison.Ordinal)" })
+            Assert.DoesNotContain("equalsIgnoringCase", MemberCallError(call).Message);
+
+        // A host spelling that does another job names no member, not even the
+        // one edit distance would offer: `replace` is ordinal and
+        // case-sensitive, and `join` concatenates text.
+        var otherJobs = new[]
+        {
+            "Replace(\"a\", \"b\", StringComparison.OrdinalIgnoreCase)",
+            "Replace(\"a\", \"b\", StringComparison.CurrentCulture)",
+            "Replace(\"a\", \"b\", StringComparison.InvariantCultureIgnoreCase)",
+            "Replace(\"a\", \"b\", true, CultureInfo.InvariantCulture)",
+            "Join(items, a => a, b => b, a => b => a)",
+            "Join(others, OuterKey, InnerKey, Project)",
+        };
+        foreach (var call in otherJobs)
+        {
+            var name = call[..call.IndexOf('(')];
+            Assert.Equal(
+                $"Member call '{name}' is not a Trulic intrinsic or a known function",
+                MemberCallError(call).Message);
+        }
+    }
+
+    /// <summary>The host's static <c>string.Join</c> reads its head <c>string</c>
+    /// as an unknown value, so it is a member call and names <c>join</c>.</summary>
+    [Fact]
+    public void AStaticStringJoin_SuggestsTheJoinMember()
+    {
+        var diags = Analyze("""
+            module Test.Undef
+            pure Use(items: List<String>): String {
+              return string.Join(",", items);
+            }
+            """);
+        var join = Assert.Single(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol
+            && d.Message.StartsWith("Member call", StringComparison.Ordinal));
+        Assert.Equal("Member call 'Join' is not a Trulic intrinsic or a known function; did you mean 'join'?", join.Message);
+        Assert.Equal((3, 10), (join.Location.Line, join.Location.Column));
+    }
+
+    private static Diagnostic MemberCallError(string call)
+    {
+        var name = call[..call.IndexOf('(')];
+        var diags = Analyze($$"""
+            module Test.Undef
+            pure Use(items: List<String>): Boolean {
+              return items.{{call}};
+            }
+            """);
+        return Assert.Single(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol
+            && d.Message.StartsWith($"Member call '{name}'", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void TypoedIntrinsicMemberCall_SuggestsByEditDistance()
     {

@@ -23,6 +23,7 @@ public sealed class MemberSpellingTests
     {
         "Keys" or "Values" => "Map<String, Integer>",
         "Flatten" => "List<List<Integer>>",
+        "Trim" => "String",
         "StartOfMonth" or "EndOfMonth" or "DaysInMonth" or "Year" or "Month" or "Day" or "DayOfWeek"
             or "DayOfYear" => "Date",
         "StartOfDay" or "Date" or "Time" => "LocalDateTime",

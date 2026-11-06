@@ -117,7 +117,10 @@ public sealed class IntrinsicArgumentTypeE2ETests
     {
         var calls = IntrinsicMemberCalls.All.Order(StringComparer.Ordinal)
             .Select(member => (member, arguments: IntrinsicCallSignatures.ArgumentsOf(kind, member)))
-            .Where(row => row.arguments is not null)
+            // A `List<String>` member is its signature's TRULIC2120 on another element.
+            .Where(row => row.arguments is not null
+                && (!IntrinsicCallSignatures.Named(row.member).Any(s => s.ReceiverKind == IntrinsicReceiverKind.StringList)
+                    || declared == "List<String>"))
             .Select((row, i) =>
                 $"  let x{i} = r.{row.member}({string.Join(", ", row.arguments!.Select(a => Fitting(a, declared, literal)))});")
             .ToList();
