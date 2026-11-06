@@ -24,6 +24,8 @@ file arriving beside them fails until an axis claims it.
 
 ### Pins nothing
 
+A poll must assert the snapshot that satisfied its predicate. Re-evaluating a generation-bound query can replace that snapshot with a correctly rejected stale read. `CallerRowGatingTests.PartialCallbacks_AcceptedSentinelSnapshotSurvivesAStaleRecheck` crosses callee close state with a report admission at the commit seam and retains the whole diagnostic populations.
+
 A drain test that cancels only during Dispose cannot detect prior cancellation dropping unfinished resource users. `SchedulerCancelledDrainTests.RemovalCancellation_DoesNotEndExecutionOwnership` demonstrates that ordering; `SchedulerCancelledDrainTests.PriorCancellation_KeepsAllResourceUsersDrainable` crosses cancellation route, resource ownership and waiting API. Queued-worker and empty-shutdown controls bound the adjacent states. The natural editor timeout causes remain separate, unproven claims.
 
 A literal console prefix can hide a diagnostic behind SGR presentation. `CallerProvenanceTests.Messages_PresentationGrid` crosses color, wrapping and complete changed/missing/extra populations; `CallerProvenanceTests.Messages_ActualProcessPresentation` checks both explicit subprocess modes. Non-SGR content remains significant.

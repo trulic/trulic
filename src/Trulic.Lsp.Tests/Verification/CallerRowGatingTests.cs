@@ -696,9 +696,13 @@ public class CallerRowGatingTests
     private static async Task WaitUntilAsync(System.Func<bool> condition)
     {
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        while (!condition() && clock.Elapsed < System.TimeSpan.FromSeconds(30))
+        var satisfied = condition();
+        while (!satisfied && clock.Elapsed < System.TimeSpan.FromSeconds(30))
+        {
             await Task.Delay(20);
-        Assert.True(condition(), "Timed out waiting for the condition.");
+            satisfied = condition();
+        }
+        Assert.True(satisfied, "Timed out waiting for the condition.");
     }
 
     private static ModuleDecl Parse(string source)
