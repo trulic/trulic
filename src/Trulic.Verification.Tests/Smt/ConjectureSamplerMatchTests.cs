@@ -383,26 +383,18 @@ public class ConjectureSamplerMatchTests : IDisposable
         Assert.Equal(0, r.CasesRun);
     }
 
-    [Fact]
-    public void APatternFormThisTierDoesNotRead_NamesTheForm()
+    [Theory]
+    [InlineData("(n) == if (n == -1) { 5 } else { 7 }", ConjectureSampler.Outcome.Verified)]
+    [InlineData("(n) == 7", ConjectureSampler.Outcome.Failed)]
+    public void ANegativeLiteralPattern_Discharges(string claim, ConjectureSampler.Outcome expected)
     {
-        // A NEGATIVE literal pattern parses as a `UnaryExpr`, not a
-        // `LiteralExpr`, so neither tier reads it: the symbolic tier's
-        // `SmtExprEncoder.PatternPredicate` accepts a `LiteralExpr` and this
-        // one does the same. The row is Unverified with the form named, never a
-        // counter-example, and never a silent match.
-        //
-        // This is the reachable stand-in for a nested pattern. A nested pattern
-        // needs a union payload, and no union value can exist in this
-        // interpreter (see AUnionBinding_IsRefusedBeforeTheInterpreterRuns), so
-        // the sampler cannot be driven to one.
-        var r = Sample("""
+        var r = Sample($$"""
             module Test.UnreadPatternConjecture
 
-            pure Bucket(n: Integer): Integer
-              verify "the wildcard arm" { (0) == 7 }
-              verify "a negative literal pattern" forall (n) where n > -10 && n < 10 {
-                (n) == if (n == 0) { 5 } else { 7 }
+            pure Pick(n: Integer): Integer
+              verify "the negative arm" { (-1) == 5 }
+              verify "a negative literal pattern" forall (n) {
+                {{claim}}
               }
             {
               return match n {
@@ -412,8 +404,32 @@ public class ConjectureSamplerMatchTests : IDisposable
             }
             """);
 
+        Assert.Equal(expected, r.Outcome);
+        Assert.InRange(r.CasesRun, expected == ConjectureSampler.Outcome.Verified ? 50 : 1, 50);
+        Assert.Null(r.Declined);
+    }
+
+    [Fact]
+    public void AComparisonPatternThisTierDoesNotRead_NamesTheForm()
+    {
+        var r = Sample("""
+            module Test.UnreadPatternConjecture
+
+            pure Pick(n: Integer): Integer
+              verify "zero" { (0) == 1 }
+              verify "comparison pattern" forall (n) {
+                (n) == if (n >= 0) { 1 } else { 0 }
+              }
+            {
+              return match n {
+                >= 0 => 1
+                _ => 0
+              };
+            }
+            """);
+
         Assert.Equal(ConjectureSampler.Outcome.Unverified, r.Outcome);
-        Assert.Contains("match arm pattern `UnaryExpr`", r.Detail, StringComparison.Ordinal);
+        Assert.Contains("match arm pattern `BinaryExpr`", r.Detail, StringComparison.Ordinal);
         Assert.Null(r.Declined);
     }
 

@@ -74,6 +74,7 @@ public class ComparisonPatternOperandTests
         "rows[0]",              // indexer
         "rows[0].Qty",          // indexer, then a member
         "(1 + 2)",              // parenthesized expression
+        "(-1)",                 // parenthesized negative expression
         "(1 + 2).Length",       // parenthesized expression, then a member
         "Row { X: 1 }",         // construction — ParseTypeIdentExpr reads the block
     ];

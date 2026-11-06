@@ -242,7 +242,7 @@ public sealed partial class PatternPositionGridTests : IDisposable
         ["Holder.Sample.Count", "Holder.Sample.Label.Length", "Status.Draft", ParameterPath];
 
     /// <summary>The spellings an alias over a number takes, each with a value
-    /// it matches and one it does not. A signed literal is a unary node. A
+    /// it matches and one it does not. A signed literal is one literal node. A
     /// comparison's operand that opens with a sign is a parse error
     /// (`> -2` is TRULIC1001); the language spells it `> (-2)`.</summary>
     private static readonly (string Spelling, string Matching, string Other)[] LiteralSpellings =

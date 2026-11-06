@@ -254,15 +254,14 @@ pure Flag(a: Boolean): Integer {
     }
 
     // ------------------------------------------------------------------
-    // Finding 2 — signed numeric literal thresholds encode (they arrive as a
-    // bare ArithExpr / unary-minus, not IntExpr) rather than being refused.
+    // Finding 2 — signed numeric literal thresholds encode as one literal
+    // rather than being refused.
     // ------------------------------------------------------------------
 
     [Fact]
     public void NegativeEqualityLiteral_Encodes_NotRefused()
     {
-        // A signed literal threshold arrives as a unary-minus ArithExpr (not an
-        // IntExpr subtype), so it must encode rather than be wrongly refused.
+        // A signed literal threshold must encode rather than be wrongly refused.
         var results = RunResults(@"
 module Test.Tables
 
@@ -1954,8 +1953,8 @@ pure NegDec(x: Decimal): String {
   };
 }
 ");
-        // The negative literal encodes as a unary-minus ArithExpr; the int→real
-        // lift must not throw. Coverage is total via the wildcard.
+        // The negative literal's int→real lift must not throw. Coverage is
+        // total via the wildcard.
         var cov = Assert.Single(Coverage(results));
         Assert.Equal(VerificationState.Verified, cov.State);
         Assert.All(Reachability(results), r => Assert.Equal(VerificationState.Verified, r.State));

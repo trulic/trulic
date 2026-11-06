@@ -405,9 +405,8 @@ public class ValueMatchExhaustivenessTests
     [Fact]
     public void NegativeLiteral_IsTypedThroughItsSign()
     {
-        // `-1` parses as a unary over a literal. Not folding the sign would
-        // leave every negative pattern untyped — silent on the fire side and,
-        // worse, unable to certify the silence side.
+        // The sign is part of the literal pattern. Dropping it would leave
+        // every negative pattern untyped on both sides of this test.
         Assert.Empty(TypeMismatches("""
             module Test.Value
             pure Pick(n: Integer): Integer {
@@ -426,6 +425,21 @@ public class ValueMatchExhaustivenessTests
               };
             }
             """));
+    }
+
+    [Fact]
+    public void NegativeLiteralWithoutACatchAll_ProducesTRULIC2102()
+    {
+        var diagnostic = Assert.Single(Unclosed("""
+            module Test.Value
+            pure Pick(n: Integer): Integer {
+              return match n {
+                -1 => 1
+              };
+            }
+            """));
+
+        Assert.Equal(DiagnosticCodes.NonExhaustiveValueMatch, diagnostic.Code);
     }
 
     [Fact]
@@ -564,9 +578,11 @@ public class ValueMatchExhaustivenessTests
     // an off-by-one here refuses a legal program unsuppressably. Digit
     // separators are legal in both languages and must not read as out of range.
     [InlineData("Integer", "9223372036854775807")]
+    [InlineData("Integer", "-9223372036854775808")]
     [InlineData("Integer", "-9223372036854775807")]
     [InlineData("Integer", "1_000")]
     [InlineData("Integer", "0xFF_FF")]
+    [InlineData("Integer", "-0xFF")]
     [InlineData("Integer", "0x7FFF_FFFF_FFFF_FFFF")]
     // An integral literal well inside decimal's range, so the `Integer`
     // bounds must not be the ones consulted for a Fractional subject.
@@ -578,6 +594,7 @@ public class ValueMatchExhaustivenessTests
     [InlineData("Decimal", "0.00000000000000000000000000001")]
     [InlineData("Decimal", "1.5")]
     [InlineData("Decimal", "0xFF")]
+    [InlineData("Decimal", "-0xFF")]
     public void NumericLiteralInsideTheSubjectsHostRange_IsSilent(string subjectType, string literal)
     {
         Assert.Empty(TypeMismatches($$"""
@@ -589,6 +606,24 @@ public class ValueMatchExhaustivenessTests
               };
             }
             """));
+    }
+
+    [Fact]
+    public void ADoubleNegativeLongMinimum_IsRefusedBeforeRangeAnalysis()
+    {
+        var (_, diagnostics) = TrulicParser.TryParse("""
+            module Test.Value
+            pure Pick(v: Integer): Integer {
+              return match v {
+                -(-9223372036854775808) => 1
+                _ => 0
+              };
+            }
+            """);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal(DiagnosticCodes.UnexpectedToken, diagnostic.Code);
+        Assert.Equal(new Trulic.Compiler.Ast.SourceLocation(4, 5), diagnostic.Location);
     }
 
     [Fact]
@@ -635,11 +670,9 @@ public class ValueMatchExhaustivenessTests
     // The suppression is "any diagnostic for this match", not "any totality
     // diagnostic". Each of these is an OPEN domain with nothing closing it, so
     // TRULIC2102 would fire on its own; the collision code takes precedence.
-    // TRULIC2087's own domain is String and Decimal literals, so those are the
-    // two collision rows there are; an INTEGER collision is not refused and the
-    // residual does fire, which the control below asserts rather than leaving
-    // to inference.
+    // TRULIC2087 owns value-equal String, Integer and Decimal literals.
     [InlineData("s: String", "s", "\"a\" => 1\n    \"a\" => 2", "TRULIC2087")]
+    [InlineData("n: Integer", "n", "1 => 1\n    1 => 2", "TRULIC2087")]
     [InlineData("d: Decimal", "d", "1.0 => 1\n    1.0 => 2", "TRULIC2087")]
     public void AReachabilityOrCollisionCode_AlsoSuppressesTheResidual(
         string param, string subject, string arms, string expected)
@@ -655,25 +688,6 @@ public class ValueMatchExhaustivenessTests
 
         Assert.Empty(Unclosed(source));
         Assert.Contains(Analyze(source), d => d.Code == expected);
-    }
-
-    [Fact]
-    public void AnIntegerCollision_IsOutsideTRULIC2087_SoTheResidualStillFires()
-    {
-        // Measured, and worth pinning because it is the boundary of the
-        // suppression: TRULIC2087 admits String and Decimal literals only, so
-        // `match n { 1  1 }` over an Integer produces no collision diagnostic
-        // and the residual is what reports the open domain.
-        var diag = Assert.Single(Unclosed("""
-            module Test.Value
-            pure Pick(n: Integer): Integer {
-              return match n {
-                1 => 1
-                1 => 2
-              };
-            }
-            """));
-        Assert.Equal("TRULIC2102", diag.Code);
     }
 
     [Fact]
