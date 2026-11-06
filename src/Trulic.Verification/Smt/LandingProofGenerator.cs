@@ -663,7 +663,7 @@ internal static partial class LandingProofGenerator
             if (status == Status.SATISFIABLE && answer.Leans)
             {
                 return CannotProve(landing, shown, sourceFile, target,
-                    $"how the host rounds `{Describe(shown)}`",
+                    $"{HostRoundingUnread} `{Describe(shown)}`",
                     VerificationState.Refused, VerificationFailureReason.RefusedOperator);
             }
             switch (status)
@@ -1498,6 +1498,12 @@ internal static partial class LandingProofGenerator
         var help = landing.Type.IsRecord ? RecordRemedies(landing, check) : null;
         return Report(landing, sourceFile, target, VerificationState.Failed, VerificationFailureReason.ProofDisproven, message, help);
     }
+
+    /// <summary>What a landing's refusal says Z3 does not read when a
+    /// counterexample leans on a value the host rounds
+    /// (<see cref="RoundingRefinement.Answer.Leans"/>). The refusal census
+    /// reads it.</summary>
+    internal const string HostRoundingUnread = "how the host rounds";
 
     private static Outcome CannotProve(
         Owed landing, AstNode shown, string sourceFile, string target, string unread,
