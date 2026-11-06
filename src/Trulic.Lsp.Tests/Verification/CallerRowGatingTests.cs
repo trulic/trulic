@@ -294,7 +294,7 @@ public class CallerRowGatingTests
         await coordinator.OnDocumentChangedAsync("app.trulic", edited);
         await WaitUntilAsync(() => Errors().Length == 2);
         var expected = new[] {
-            "TRULIC3005: Item: the false side of check `value < 10` (line 4) is reached by no verify row. "
+            "TRULIC3005: Item: the false side of check `value < 10` (line 4) is reached by no verify row. Previously reached through Gate.CheckApp.Caller: Caller \"all leaves\" row at 7:5. "
                 + "The inputs (value = 10) reach it: `trulic compile fix` adds the row `(10) == ___`, and the expected value is yours to state",
             sentinel,
         };
@@ -364,12 +364,215 @@ public class CallerRowGatingTests
         "TRULIC3005 (8,14): Clamp: then branch of `if (n < 0)` (line 8) is reached by no verify row. "
         + "The inputs (n = -1000) reach it: `trulic compile fix` adds the row `(-1000) == ___`, and the expected value is yours to state";
 
+    private static readonly string LowOwedWithCaller = LowOwed.Replace(". The inputs", ". Previously reached through Gate.App.Price: Price \"price\" row at 7:5. The inputs", System.StringComparison.Ordinal);
+
     private static string[] Owed(LiveVerificationCoordinator coordinator, System.Func<System.Collections.Generic.IReadOnlyList<ModuleDecl>>? closure = null) =>
     [
         .. coordinator.ExtraDiagnosticsForFile("lib.trulic", closure)
             .Where(d => d.Code == "TRULIC3005")
             .Select(d => $"{d.Code} ({d.Location.Line},{d.Location.Column}): {d.Message}"),
     ];
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PartialCallbacks_KeepClosedWorkspaceHistory(bool closeCallee) =>
+        await PartialCallbacksAsync(closeCallee, rejectRecheck: false);
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PartialCallbacks_AcceptedSentinelSnapshotSurvivesAStaleRecheck(bool closeCallee) =>
+        await PartialCallbacksAsync(closeCallee, rejectRecheck: true);
+
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(true, 1)]
+    [InlineData(false, 2)]
+    [InlineData(true, 2)]
+    public async Task PartialCallbacks_FinalSnapshotsRetryGenerationRejection(bool closeCallee, int finalRace) =>
+        await PartialCallbacksAsync(closeCallee, rejectRecheck: true, finalRace);
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task PartialCallbacks_FinalCalleeWaitRejectsMissingOrChangedPopulation(int wrongPopulation) =>
+        await PartialCallbacksAsync(false, rejectRecheck: true, wrongPopulation: wrongPopulation);
+
+    private static async Task PartialCallbacksAsync(bool closeCallee, bool rejectRecheck, int finalRace = 0, int wrongPopulation = 0)
+    {
+        const string dependency = "module Gate.Dependency\npure Normalize(n: Integer): Integer verify \"own\" { (5) == 5 } { return n; }";
+        const string sentinelSource = "module Gate.Sentinel\npure Sentinel(flag: Boolean): Integer verify \"own\" { (false) == 0 } { if (flag) { return 1; } return 0; }";
+        const string sentinelOwed = "TRULIC3005 (2,81): Sentinel: then branch of `if (flag)` (line 2) is reached by no verify row. The inputs (flag = true) reach it: `trulic compile fix` adds the row `(true) == ___`, and the expected value is yours to state";
+        var lib = Parse(Lib.Replace("module Gate.Lib", "module Gate.Lib\nimport Gate.Dependency { Normalize }", System.StringComparison.Ordinal)
+            .Replace("return n;", "return Normalize(n);", System.StringComparison.Ordinal));
+        var app = Parse(App);
+        var dep = Parse(dependency);
+        var sentinel = Parse(sentinelSource);
+        System.Collections.Generic.IReadOnlyList<ModuleDecl> Workspace() => [lib, app, dep, sentinel];
+        Assert.DoesNotContain(Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze(Workspace()).Diagnostics,
+            d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+        using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null);
+        coordinator.Initialize([("lib.trulic", lib), ("app.trulic", app), ("dep.trulic", dep), ("sentinel.trulic", sentinel)]);
+        foreach (var (path, module) in new[] { ("lib.trulic", lib), ("app.trulic", app), ("dep.trulic", dep), ("sentinel.trulic", sentinel) })
+            await coordinator.OnDocumentChangedAsync(path, module);
+        string[] observed = [];
+        await WaitUntilAsync(() => (observed = Owed(coordinator, Workspace)).Length == 2);
+        const string other = "TRULIC3005 (23,14): Other: then branch of `if (n > 9)` (line 23) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested";
+        Assert.True(new[] { "TRULIC3005 (12,16): Clamp: then branch of `if (n > 100)` (line 12) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested", other }.SequenceEqual(observed), string.Join("\n", observed));
+        app = Parse(App.Replace("(-3) == 0", "(500) == 100", System.StringComparison.Ordinal));
+        await coordinator.OnDocumentChangedAsync("app.trulic", app);
+        await WaitUntilAsync(() => (observed = Owed(coordinator, Workspace)).Any(s => s.Contains("if (n < 0)", System.StringComparison.Ordinal)));
+        var expected = new[] { "TRULIC3005 (9,14): Clamp: then branch of `if (n < 0)` (line 9) is reached by no verify row. Previously reached through Gate.App.Price: Price \"price\" row at 7:5. The verifier could not name inputs a row can write that reach it, so no row is suggested", other };
+        Assert.True(expected.SequenceEqual(observed), string.Join("\n", observed));
+        await coordinator.OnDocumentClosedAsync("dep.trulic");
+        if (closeCallee) await coordinator.OnDocumentClosedAsync("lib.trulic");
+        sentinel = Parse(sentinelSource + "\n");
+        await coordinator.OnDocumentChangedAsync("sentinel.trulic", sentinel);
+        string[] Sentinel() => [.. coordinator.ExtraDiagnosticsForFile("sentinel.trulic", Workspace)
+            .Where(d => d.Code == "TRULIC3005").Select(d => $"{d.Code} ({d.Location.Line},{d.Location.Column}): {d.Message}")];
+        string[] sentinelObserved = [];
+        await WaitUntilAsync(() => (sentinelObserved = Sentinel()).Length == 1);
+        Assert.Equal(new[] { sentinelOwed }, sentinelObserved);
+        await coordinator.OnDocumentChangedAsync("dep.trulic", dep);
+        if (closeCallee) await coordinator.OnDocumentChangedAsync("lib.trulic", lib);
+
+        await WaitUntilAsync(() => (observed = Owed(coordinator, Workspace)).Length == 2);
+        Assert.True(expected.SequenceEqual(observed), string.Join("\n", observed));
+        var accepted = false;
+        var readsAfterAcceptance = 0;
+        var admissions = 0;
+        var readingThread = 0;
+        string[] ReadSentinel()
+        {
+            if (accepted) readsAfterAcceptance++;
+            readingThread = System.Environment.CurrentManagedThreadId;
+            try { return Sentinel(); }
+            finally { readingThread = 0; }
+        }
+        if (rejectRecheck)
+            coordinator.BeforeCallerContextCommit = () =>
+            {
+                if (!accepted || readingThread != System.Environment.CurrentManagedThreadId) return;
+                coordinator.BeforeCallerContextCommit = null;
+                typeof(LiveVerificationCoordinator).GetMethod("OnCoverage",
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+                    .Invoke(coordinator, [new Trulic.Verification.DriverRun([], [])]);
+                admissions++;
+            };
+        try
+        {
+            await WaitUntilAsync(() =>
+            {
+                sentinelObserved = ReadSentinel();
+                if (sentinelObserved.Length == 1) accepted = true;
+                return sentinelObserved.Length == 1;
+            });
+            Assert.Equal(new[] { sentinelOwed }, sentinelObserved);
+            if (rejectRecheck)
+            {
+                Assert.Equal(0, readsAfterAcceptance);
+                Assert.Empty(ReadSentinel());
+                Assert.Equal(1, readsAfterAcceptance);
+                Assert.Equal(1, admissions);
+                var finalAdmissions = 0;
+                var finalReadingThread = 0;
+                string[] ReadFinal(System.Func<string[]> read)
+                {
+                    finalReadingThread = System.Environment.CurrentManagedThreadId;
+                    try { return read(); }
+                    finally { finalReadingThread = 0; }
+                }
+                void AdmitDuringNextRead()
+                {
+                    coordinator.BeforeCallerContextCommit = () =>
+                    {
+                        if (System.Environment.CurrentManagedThreadId != finalReadingThread) return;
+                        coordinator.BeforeCallerContextCommit = null;
+                        typeof(LiveVerificationCoordinator).GetMethod("OnCoverage",
+                            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+                            .Invoke(coordinator, [new Trulic.Verification.DriverRun([], [])]);
+                        finalAdmissions++;
+                    };
+                }
+                if (finalRace == 1) AdmitDuringNextRead();
+                await WaitUntilAsync(() => (sentinelObserved = ReadFinal(Sentinel)).SequenceEqual(new[] { sentinelOwed }));
+                Assert.Equal(new[] { sentinelOwed }, sentinelObserved);
+                if (finalRace == 2) AdmitDuringNextRead();
+                bool FinalCalleeMatches()
+                {
+                    observed = ReadFinal(() => Owed(coordinator, Workspace));
+                    if (wrongPopulation == 1) observed = observed.Take(1).ToArray();
+                    if (wrongPopulation == 2 && observed.Length > 0) observed[0] += " changed";
+                    return observed.SequenceEqual(expected);
+                }
+                if (wrongPopulation == 0)
+                {
+                    await WaitUntilAsync(FinalCalleeMatches);
+                    Assert.Equal(expected, observed);
+                }
+                else
+                {
+                    var clock = System.Diagnostics.Stopwatch.StartNew();
+                    var error = await Assert.ThrowsAsync<Xunit.Sdk.TrueException>(() => WaitUntilAsync(FinalCalleeMatches));
+                    Assert.Equal("Timed out waiting for the condition.", error.Message);
+                    Assert.True(clock.Elapsed >= System.TimeSpan.FromSeconds(30));
+                }
+                Assert.Equal(finalRace == 0 ? 0 : 1, finalAdmissions);
+            }
+        }
+        finally { coordinator.BeforeCallerContextCommit = null; }
+    }
+
+    private sealed class HistoryGate : System.IDisposable
+    {
+        private int _remaining = 1;
+        public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly System.Threading.ManualResetEventSlim _release = new();
+        public void HoldOnce()
+        {
+            if (System.Threading.Interlocked.Exchange(ref _remaining, 0) == 0) return;
+            Entered.TrySetResult();
+            Assert.True(_release.Wait(System.TimeSpan.FromSeconds(15)), "History gate was not released");
+        }
+        public void Release() => _release.Set();
+        public void Dispose() => _release.Dispose();
+    }
+
+    [Fact]
+    public async Task OlderDiagnostic_CannotReplaceTheLatestVerifiedCaller()
+    {
+        var lib = Parse(Lib);
+        var app = Parse(App);
+        using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null);
+        coordinator.Initialize([("lib.trulic", lib), ("app.trulic", app)]);
+        await coordinator.OnDocumentChangedAsync("lib.trulic", lib);
+        await coordinator.OnDocumentChangedAsync("app.trulic", app);
+        await WaitUntilAsync(() => Owed(coordinator).Length == 2);
+        Assert.Equal(new[] { HighOwed, OtherOwed }, Owed(coordinator));
+        using var gate = new HistoryGate();
+        coordinator.BeforeCallerContextCommit = gate.HoldOnce;
+        var older = Task.Run(() => Owed(coordinator));
+        try
+        {
+            await gate.Entered.Task.WaitAsync(System.TimeSpan.FromSeconds(5));
+            var fresh = App.Replace("Price", "Checkout", System.StringComparison.Ordinal);
+            await coordinator.OnDocumentChangedAsync("app.trulic", Parse(fresh));
+            await WaitUntilAsync(() => Owed(coordinator).Length == 2);
+            Assert.Equal(new[] { HighOwed, OtherOwed }, Owed(coordinator));
+            await coordinator.OnDocumentChangedAsync("app.trulic", Parse(fresh.Replace("(-3) == 0", "(500) == 100", System.StringComparison.Ordinal)));
+            await WaitUntilAsync(() => Owed(coordinator).Any(s => s.Contains("if (n < 0)", System.StringComparison.Ordinal)));
+            gate.Release();
+            await older.WaitAsync(System.TimeSpan.FromSeconds(5));
+            Assert.Equal(new[] { LowOwed.Replace(". The inputs", ". Previously reached through Gate.App.Checkout: Checkout \"price\" row at 7:5. The inputs", System.StringComparison.Ordinal), OtherOwed }, Owed(coordinator));
+        }
+        finally
+        {
+            gate.Release();
+            await older.WaitAsync(System.TimeSpan.FromSeconds(5));
+            coordinator.BeforeCallerContextCommit = null;
+        }
+    }
 
     [Fact]
     public async Task AnOpenCaller_Credits_AClosedOneKeepsItsReport_AndAStaleOneRunsAgain()
@@ -397,7 +600,7 @@ public class CallerRowGatingTests
         var edited = Parse(App.Replace("(-3) == 0", "(500) == 100", System.StringComparison.Ordinal));
         System.Collections.Generic.IReadOnlyList<ModuleDecl> Edited() => [lib, edited];
         await WaitUntilAsync(() => Owed(coordinator, Edited).Length == 2);
-        Assert.Equal([LowOwed, OtherOwed], Owed(coordinator, Edited));
+        Assert.Equal([LowOwedWithCaller, OtherOwed], Owed(coordinator, Edited));
     }
 
     /// <summary>
@@ -450,7 +653,10 @@ public class CallerRowGatingTests
             "app.trulic", Parse(App.Replace("(-3) == 0", "(500) == 100", System.StringComparison.Ordinal)));
 
         await WaitUntilAsync(() => refreshed.Contains("lib.trulic"));
-        Assert.Equal([LowOwed, OtherOwed], Owed(coordinator));
+        Assert.Equal([LowOwedWithCaller, OtherOwed], Owed(coordinator));
+        Assert.Equal([LowOwedWithCaller, OtherOwed], Owed(coordinator));
+        var suggested = coordinator.ExtraDiagnosticsForFile("lib.trulic").Where(d => d.Code == "TRULIC3005").Select(d => (d.SuggestedRow!.Function, d.SuggestedRow.Row)).ToArray();
+        Assert.Equal(new[] { ("Clamp", "(-1000) == ___"), ("Other", "(10) == ___") }, suggested);
     }
 
     /// <summary>
@@ -535,14 +741,24 @@ public class CallerRowGatingTests
             "TRULIC3005 (11,15): Ok: then branch of `if (n < -5)` (line 11) is reached by no verify row. "
             + "The inputs (n = -1000) reach it: `trulic compile fix` adds the row `(-1000) == ___`, and the expected value is yours to state",
             Assert.Single(Owed(coordinator)));
+        await coordinator.OnDocumentChangedAsync("lib.trulic", Parse(Guarded.Replace("Lock(Closed, 2)", "Lock(Closed, -6)", System.StringComparison.Ordinal)));
+        await WaitUntilAsync(() => Owed(coordinator).Any(s => s.Contains("if (n > 1)", System.StringComparison.Ordinal)));
+        Assert.Equal(
+            "TRULIC3005 (8,14): Ok: then branch of `if (n > 1)` (line 8) is reached by no verify row. Previously reached through Gate.Door.Door: Door \"locking\" row at 29:7. "
+            + "The inputs (n = 2) reach it: `trulic compile fix` adds the row `(2) == ___`, and the expected value is yours to state",
+            Assert.Single(Owed(coordinator)));
     }
 
     private static async Task WaitUntilAsync(System.Func<bool> condition)
     {
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        while (!condition() && clock.Elapsed < System.TimeSpan.FromSeconds(30))
+        var satisfied = condition();
+        while (!satisfied && clock.Elapsed < System.TimeSpan.FromSeconds(30))
+        {
             await Task.Delay(20);
-        Assert.True(condition(), "Timed out waiting for the condition.");
+            satisfied = condition();
+        }
+        Assert.True(satisfied, "Timed out waiting for the condition.");
     }
 
     private static ModuleDecl Parse(string source)

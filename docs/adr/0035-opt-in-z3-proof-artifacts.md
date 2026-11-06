@@ -25,6 +25,9 @@ a successful check.
 query. The verifier captures that query only after the claim and its separate
 defect-freedom check succeed.
 
+The separate [caller diagnostic history contract](../language-reference.md#caller-diagnostic-history)
+still applies when this report is selected.
+
 Each claim gets a unique directory with these files:
 
 - `query.smt2` contains the canonical primary query that Z3 discharged.

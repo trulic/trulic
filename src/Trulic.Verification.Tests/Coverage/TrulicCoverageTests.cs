@@ -1368,7 +1368,8 @@ public class TrulicCoverageTests : IDisposable
         // The entry stores the outcome by its decision's place in the body
         // (the first decision, its else side), not by its line. The whole
         // entry is pinned: the claim it caches and the one outcome it credits.
-        var file = Assert.Single(Directory.GetFiles(cache, "*.json", SearchOption.AllDirectories));
+        Assert.True(File.Exists(Path.Combine(cache, ".trulic", "caller-context.json")));
+        var file = Assert.Single(Directory.GetFiles(Path.Combine(cache, ".trulic", "proof-cache"), "*.json"));
         Assert.Equal("Test.CoverageForall-45eda2ca3f5a4201.json", Path.GetFileName(file));
         using (var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(file)))
         {

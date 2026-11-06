@@ -57,6 +57,9 @@ public sealed class LiveVerificationCoordinator : IDisposable
     // never points at text an edit has moved or changed. A closed file keeps
     // its reports (review r4438957998): its rows still credit the functions
     // they call while the workspace holds the text they ran.
+    private readonly CallerContext _callerContext = new();
+    private long _historyGeneration;
+    private IReadOnlyList<ModuleDecl>? _callerWorkspace;
     private readonly Dictionary<string, Dictionary<string, DeadOutcomeReport>> _deadOutcomesByFile =
         new(StringComparer.Ordinal);
     // The outcomes each proven claim reached when it last ran, by
@@ -81,6 +84,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
     private List<ModuleDecl> _closedClosure = [];
     private IReadOnlyDictionary<string, ulong> _closedHashes = new Dictionary<string, ulong>();
     internal Func<IReadOnlyList<(string FilePath, ModuleDecl Module)>, IIncrementalDriver>? ClosedDriverFactory { get; set; }
+    internal Action? BeforeCallerContextCommit { get; set; }
     private int _disposed;
 
     internal Task ClosedRunsIdle
@@ -172,6 +176,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
     {
         ArgumentNullException.ThrowIfNull(filePath);
         ModuleDecl? target;
+        long generation;
         lock (_gate)
         {
             // The tracked module IS the one the stored results were computed
@@ -180,6 +185,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
             // against it.
             if (!_modules.TryGetValue(filePath, out target))
                 return Array.Empty<CompilerDiagnostic>();
+            generation = _historyGeneration;
         }
         var results = _store.SnapshotForFile(filePath);
         if (results.Count == 0) return Array.Empty<CompilerDiagnostic>();
@@ -222,7 +228,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
             }
         }
 
-        var diagnostics = OutcomeObligation(closure, filePath);
+        var diagnostics = OutcomeObligation(closure, filePath, resolutionClosure is not null, generation);
 
         // A row that threw at a landing (#751, R2.4), by the rule
         // `trulic compile` reads it with: a row input that fails its
@@ -248,6 +254,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
         lock (_gate)
         {
             CancelClosedRunsLocked();
+            _historyGeneration++;
             foreach (var (filePath, module) in modules)
                 _modules[filePath] = module;
             EnsurePoolLocked();
@@ -271,7 +278,10 @@ public sealed class LiveVerificationCoordinator : IDisposable
         IReadOnlyList<(string, ModuleDecl)> snapshot;
         lock (_gate)
         {
+            foreach (var (path, previousModule) in _modules.ToArray())
+                CurrentOutcomeCoverage([previousModule, .. _modules.Values.Where(m => m.Name != previousModule.Name)], path);
             CancelClosedRunsLocked();
+            _historyGeneration++;
             _modules[filePath] = module;
             pool = EnsurePoolLocked();
             snapshot = _modules.Select(kv => (kv.Key, kv.Value)).ToList();
@@ -297,11 +307,12 @@ public sealed class LiveVerificationCoordinator : IDisposable
     public async Task InvalidateFileAsync(string filePath)
     {
         ArgumentNullException.ThrowIfNull(filePath);
-        _store.RemoveFile(filePath);
         DriverPool? pool;
         IReadOnlyList<(string, ModuleDecl)> remaining;
         lock (_gate)
         {
+            _historyGeneration++;
+            _store.RemoveFile(filePath);
             _decorationsByFile.Remove(filePath);
             _runDiagnosticsByFile.Remove(filePath);
             _deadOutcomesByFile.Remove(filePath);
@@ -332,6 +343,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
         lock (_gate)
         {
             if (!_modules.Remove(filePath)) return;
+            _historyGeneration++;
             hadDecorations = _decorationsByFile.Remove(filePath);
             _runDiagnosticsByFile.Remove(filePath);
             // The dead-outcome reports stay: a callee's obligation reads the
@@ -372,7 +384,10 @@ public sealed class LiveVerificationCoordinator : IDisposable
     {
         DriverPool? pool;
         lock (_gate)
+        {
+            _historyGeneration++;
             pool = _pool;
+        }
         if (pool is null) return;
         await pool.ExecuteAllAsync(cancellationToken).ConfigureAwait(false);
         List<string> running;
@@ -409,7 +424,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
             .Select(e => e.Name)
             .ToHashSet(StringComparer.Ordinal);
 
-        var resultsPruned = _store.RetainForFile(filePath, liveNames);
+        bool resultsPruned;
 
         bool decorationsPruned;
         bool repositioned;
@@ -417,6 +432,8 @@ public sealed class LiveVerificationCoordinator : IDisposable
         bool deadOutcomesPruned;
         lock (_gate)
         {
+            _historyGeneration++;
+            resultsPruned = _store.RetainForFile(filePath, liveNames);
             decorationsPruned = PruneDecorationsLocked(filePath, liveNames);
             // A location-only edit (e.g. a comment inserted above a verify)
             // leaves the Logic Hash stable, so nothing re-dispatches — but the
@@ -507,7 +524,6 @@ public sealed class LiveVerificationCoordinator : IDisposable
 
     private void OnResult(VerificationResult result)
     {
-        _store.Update(result);
         // The matching FromResult decoration was already recorded by the
         // scheduler's publishDecoration call immediately before this; flush
         // the file so the resolved row (and any async tier's result) reaches
@@ -515,7 +531,11 @@ public sealed class LiveVerificationCoordinator : IDisposable
         // published: its close published its empty set (pass-8 review B13).
         bool tracked;
         lock (_gate)
+        {
+            _historyGeneration++;
+            _store.Update(result);
             tracked = _modules.ContainsKey(result.SourceFile);
+        }
         if (tracked)
             PublishFile(result.SourceFile);
     }
@@ -567,8 +587,11 @@ public sealed class LiveVerificationCoordinator : IDisposable
     private void OnCoverage(DriverRun run)
     {
         lock (_gate)
+        {
+            _historyGeneration++;
             foreach (var (key, reached) in run.ClaimOutcomes)
                 _claimOutcomes[key] = reached;
+        }
     }
 
     /// <summary>
@@ -645,13 +668,24 @@ public sealed class LiveVerificationCoordinator : IDisposable
     /// </para>
     /// </summary>
 
-    private (IReadOnlyList<FunctionCoverage> Coverage, Dictionary<string, ulong> Hashes)? CurrentOutcomeCoverage(List<ModuleDecl> closure, string filePath)
+    private (IReadOnlyList<FunctionCoverage> Coverage, Dictionary<string, ulong> Hashes)? CurrentOutcomeCoverage(
+        List<ModuleDecl> closure, string filePath, bool completePopulation = false, long? requestGeneration = null)
     {
         DriverPool? pool;
         List<DeadOutcomeReport> reports;
         Dictionary<string, IReadOnlyList<OutcomeKey>> claimOutcomes;
+        long generation;
         lock (_gate)
         {
+            if (_disposed != 0 || requestGeneration is { } requested && requested != _historyGeneration
+                || !_modules.Values.All(open => closure.Any(m => ReferenceEquals(m, open)))) return null;
+            if (completePopulation && (_callerWorkspace is null || !SameModules(_callerWorkspace, closure)))
+            {
+                // Closed workspace text can change without an open-document edit.
+                _callerWorkspace = closure.ToArray();
+                _historyGeneration++;
+            }
+            generation = _historyGeneration;
             pool = _pool;
             reports = [.. _deadOutcomesByFile.Values.SelectMany(byTarget => byTarget.Values)];
             claimOutcomes = new Dictionary<string, IReadOnlyList<OutcomeKey>>(_claimOutcomes, StringComparer.Ordinal);
@@ -667,7 +701,10 @@ public sealed class LiveVerificationCoordinator : IDisposable
         foreach (var report in reports)
             if (deadHashes.TryGetValue(report.TargetFunction, out var hash) && hash == report.LogicHash)
                 current[report.TargetFunction] = report;
-        RunClosedAgain(closure, [.. reports.Where(r => !current.ContainsKey(r.TargetFunction))], deadHashes);
+        if (completePopulation)
+            lock (_gate)
+                if (_historyGeneration == generation)
+                    RunClosedAgain(closure, [.. reports.Where(r => !current.ContainsKey(r.TargetFunction))], deadHashes);
 
         var semanticClosure = TransitionDecoration.Expand(closure).ToList();
         var module = semanticClosure[0];
@@ -766,14 +803,24 @@ public sealed class LiveVerificationCoordinator : IDisposable
         var coverage = TrulicCoverage.Compute(semanticClosure, paths, rows, sites, claims, dead)
             .Where(f => hashes.ContainsKey(f.Target))
             .ToList();
+        BeforeCallerContextCommit?.Invoke();
+        lock (_gate)
+        {
+            if (_disposed != 0 || generation != _historyGeneration || !entries.SequenceEqual(pool.CurrentEntries)) return null;
+            _callerContext.Update(closure, coverage, completePopulation);
+        }
         return (coverage, hashes);
     }
 
-    private List<CompilerDiagnostic> OutcomeObligation(List<ModuleDecl> closure, string filePath)
+    private static bool SameModules(IReadOnlyList<ModuleDecl> first, List<ModuleDecl> second) =>
+        first.Count == second.Count && first.All(module => second.Any(candidate => ReferenceEquals(candidate, module)));
+
+    private List<CompilerDiagnostic> OutcomeObligation(List<ModuleDecl> closure, string filePath,
+        bool completePopulation, long requestGeneration)
     {
-        if (CurrentOutcomeCoverage(closure, filePath) is not { } current) return [];
+        if (CurrentOutcomeCoverage(closure, filePath, completePopulation, requestGeneration) is not { } current) return [];
         return [.. OutcomeObligationRule.Check(closure, current.Coverage, suggest: true,
-                rows: asked => SuggestedRows(closure, asked, current.Hashes), config: _configuredSeverities?.Invoke())
+                rows: asked => SuggestedRows(closure, asked, current.Hashes), config: _configuredSeverities?.Invoke(), callerContext: _callerContext)
             .Select(f => f.Diagnostic.SuggestedRow is { } row && current.Hashes.TryGetValue(f.Target, out var hash)
                 ? f.Diagnostic with { SuggestedRow = row with { Hash = hash } }
                 : f.Diagnostic)];
@@ -784,12 +831,16 @@ public sealed class LiveVerificationCoordinator : IDisposable
     internal IReadOnlyDictionary<string, FunctionObligations> MeasuredObligationsForFile(
         string filePath, ModuleDecl expected, Func<IReadOnlyList<ModuleDecl>> resolutionClosure)
     {
+        long generation;
         lock (_gate)
+        {
             if (!_modules.TryGetValue(filePath, out var target) || !ReferenceEquals(target, expected)) return new Dictionary<string, FunctionObligations>();
+            generation = _historyGeneration;
+        }
         if (_store.SnapshotForFile(filePath).Count == 0) return new Dictionary<string, FunctionObligations>();
         var closure = new List<ModuleDecl> { expected };
         closure.AddRange(resolutionClosure().Where(m => m.Name != expected.Name));
-        return CurrentOutcomeCoverage(closure, filePath) is { } current
+        return CurrentOutcomeCoverage(closure, filePath, completePopulation: true, generation) is { } current
             ? OutcomeObligationRule.PrivateRejectionObligations(closure, current.Coverage, _configuredSeverities?.Invoke())
             : new Dictionary<string, FunctionObligations>();
     }
@@ -974,6 +1025,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
                 if (byTarget.TryGetValue(report.TargetFunction, out var previous))
                     credited.UnionWith(Ran(previous));
                 credited.UnionWith(Ran(report));
+                _historyGeneration++;
                 byTarget[report.TargetFunction] = report;
                 if (open) files.Add(report.SourceFile);
             }
@@ -981,6 +1033,9 @@ public sealed class LiveVerificationCoordinator : IDisposable
                 if (CheckOwners.Functions(module).Any(f => credited.Contains(CheckOwners.Target(module, f))))
                     files.Add(file);
         }
+        lock (_gate)
+            foreach (var (path, module) in _modules.ToArray())
+                CurrentOutcomeCoverage([module, .. _modules.Values.Where(m => m.Name != module.Name)], path);
         foreach (var file in files)
             _onResultsChanged?.Invoke(file);
     }

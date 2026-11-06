@@ -282,5 +282,9 @@ public static class CallerRows
         return null;
     }
 
+    /// <summary>A payload-free former row identity, including its original position.</summary>
+    public static string Identity(IReadOnlyList<ModuleDecl> modules, VerificationResult row) =>
+        $"{row.TargetFunction}: {Label(modules, row)} row at {row.Line}:{row.Column}";
+
     private static string Count(int n, string one, string many) => $"{n} {(n == 1 ? one : many)}";
 }

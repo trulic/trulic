@@ -101,3 +101,5 @@ StrykerOutput/
 # (#524). CI uploads them as artifacts; they never belong in the tree.
 dumps/
 *.dmp
+# Trulic advisory caller context cache - never committed.
+**/.trulic/caller-context.json

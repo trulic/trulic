@@ -66,6 +66,7 @@ internal sealed class DriverPool : IDisposable
     // routing). Tracked so Dispose can drain them before tearing down the
     // shared semaphore their cancelled cycles may still be releasing.
     private readonly List<Task> _pendingDisposals = new();
+    private readonly HashSet<VerificationScheduler> _retiring = [];
     private int _disposed;
 
     public DriverPool(
@@ -131,6 +132,7 @@ internal sealed class DriverPool : IDisposable
         List<VerificationScheduler> superseded;
         lock (_poolLock)
         {
+            ObjectDisposedException.ThrowIf(_disposed != 0, this);
             superseded = Reconcile(allModules);
             scheduler = _shards[_fileToShard[editedFile]].Scheduler;
         }
@@ -156,7 +158,10 @@ internal sealed class DriverPool : IDisposable
     {
         List<VerificationScheduler> live;
         lock (_poolLock)
+        {
+            ObjectDisposedException.ThrowIf(_disposed != 0, this);
             live = _shards.Values.Select(s => s.Scheduler).ToList();
+        }
         return Task.WhenAll(live.Select(scheduler => ExecuteAllOfAsync(scheduler, cancellationToken)));
     }
 
@@ -188,23 +193,20 @@ internal sealed class DriverPool : IDisposable
         VerificationScheduler? owning = null;
         lock (_poolLock)
         {
+            ObjectDisposedException.ThrowIf(_disposed != 0, this);
             if (_fileToShard.TryGetValue(removedFile, out var shardKey)
                 && _shards.TryGetValue(shardKey, out var shard))
                 owning = shard.Scheduler;
         }
 
-        // Drop the module from its shard's driver outside the lock (it awaits the
-        // driver lock and can take a moment). The owning shard can't be disposed
-        // underneath us during this await: a shard is only superseded when its
-        // closure membership changes, and every concurrent edit still sees
-        // removedFile in its module snapshot until this call returns, so the
-        // closure — and thus the shard key — stays stable here.
+        // The scheduler retains admitted driver users through cancellation and disposal.
         if (owning is not null)
             await owning.RemoveModuleAsync(removedFile).ConfigureAwait(false);
 
         List<VerificationScheduler> superseded;
         lock (_poolLock)
         {
+            if (_disposed != 0) return;
             _fileToShard.Remove(removedFile);
             // The removal can split or empty a component; reconcile so the shard
             // map matches the new topology (drops the emptied shard, etc.).
@@ -236,6 +238,7 @@ internal sealed class DriverPool : IDisposable
         foreach (var key in _shards.Keys.Where(k => !desired.ContainsKey(k)).ToList())
         {
             superseded.Add(_shards[key].Scheduler);
+            _retiring.Add(_shards[key].Scheduler);
             _shards.Remove(key);
         }
 
@@ -248,13 +251,17 @@ internal sealed class DriverPool : IDisposable
                 // New or membership-changed component: rebuild the shard so the
                 // driver compiles exactly this component's modules.
                 if (shard is not null)
+                {
                     superseded.Add(shard.Scheduler);
+                    _retiring.Add(shard.Scheduler);
+                }
                 shard = BuildShard(component);
                 _shards[key] = shard;
             }
             foreach (var file in shard.MemberFiles)
                 _fileToShard[file] = key;
         }
+        _retiring.RemoveWhere(scheduler => scheduler.DisposalCompleted.IsCompleted);
         return superseded;
     }
 
@@ -291,10 +298,11 @@ internal sealed class DriverPool : IDisposable
         if (superseded.Count == 0) return;
         foreach (var scheduler in superseded)
         {
-            var task = Task.Run(() =>
+            var task = Task.Run(async () =>
             {
                 try { scheduler.Dispose(); }
                 catch { /* teardown race on an already-unrouted shard; non-fatal */ }
+                try { await scheduler.DisposalCompleted.ConfigureAwait(false); } catch { /* teardown faults remain non-fatal */ }
             });
             lock (_poolLock)
             {
@@ -315,7 +323,8 @@ internal sealed class DriverPool : IDisposable
         Task[] pending;
         lock (_poolLock)
         {
-            schedulers = _shards.Values.Select(s => s.Scheduler).ToList();
+            schedulers = _shards.Values.Select(s => s.Scheduler).Concat(_retiring).Distinct().ToList();
+            _retiring.Clear();
             _shards.Clear();
             _fileToShard.Clear();
             pending = _pendingDisposals.ToArray();
@@ -338,7 +347,10 @@ internal sealed class DriverPool : IDisposable
 #pragma warning restore VSTHRD002
         }
 
-        _smtPool.Dispose();
+        var drained = Task.WhenAll(pending.Concat(schedulers.Select(s => s.DisposalCompleted)));
+        if (drained.IsCompleted) _smtPool.Dispose();
+        else _ = drained.ContinueWith(_ => _smtPool.Dispose(), CancellationToken.None,
+            TaskContinuationOptions.None, TaskScheduler.Default);
     }
 
     private sealed record Shard(VerificationScheduler Scheduler, HashSet<string> MemberFiles);
