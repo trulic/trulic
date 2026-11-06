@@ -89,7 +89,7 @@ internal static class VerifyRowLabelAnalyzer
                     DiagnosticSeverity.Error,
                     named.Location)
                 {
-                    Length = label.Length,
+                    Length = named.PartSpans is [{ } span] ? Width(span, label) : label.Length,
                     Label = "unknown row label",
                 };
                 continue;

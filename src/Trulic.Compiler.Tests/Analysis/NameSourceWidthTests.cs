@@ -154,6 +154,77 @@ public class NameSourceWidthTests
         Assert.Equal(source.Replace(".length", ".Length", StringComparison.Ordinal), MemberSpellingRewriter.Rewrite(source).Output);
     }
 
+    /// <summary>A nested block writes its entries' paths inside the outer
+    /// field's braces, as a plain value and as a chained comparison.</summary>
+    private static string Nested(string spelling, string expectation)
+    {
+        var field = Spelled("Nämë", spelling);
+        return $"module Test.Width\n\nshape Inner {{\n  {field}: String\n}}\n\nshape Tag {{\n  Child: Inner\n}}\n\npure Make(): Tag\n"
+            + $"  verify \"made\" {{ () is {{ Child: {{ {field}.length: {expectation} }} }} }}\n{{\n"
+            + $"  return Tag {{ Child: Inner {{ {field}: \"ab\" }} }};\n}}\n";
+    }
+
+    public static readonly TheoryData<string, string> NestedCells = new()
+    {
+        { "NFC", "2" }, { "NFD", "2" }, { "NFC", "> 1 && < 3" }, { "NFD", "> 1 && < 3" },
+    };
+
+    [Theory]
+    [MemberData(nameof(NestedCells))]
+    public void AnOldSpellingInANestedExpectation_IsReportedAtItsName(string spelling, string expectation)
+    {
+        var source = Nested(spelling, expectation);
+        var reported = Assert.Single(Analyze(source), d => d.Code == DiagnosticCodes.MemberSpelling);
+
+        var (line, column) = Where(source, ".length");
+        Assert.Equal((line, column + 1), (reported.Location.Line, reported.Location.Column));
+    }
+
+    [Theory]
+    [MemberData(nameof(NestedCells))]
+    public void AnOldSpellingInANestedExpectation_IsFixedInPlace(string spelling, string expectation)
+    {
+        var source = Nested(spelling, expectation);
+
+        Assert.Equal(source.Replace(".length", ".Length", StringComparison.Ordinal), MemberSpellingRewriter.Rewrite(source).Output);
+    }
+
+    /// <summary>A <c>forall</c> binding named in PascalCase is underlined
+    /// across its name as written, in a function's claim and in a
+    /// transition block's.</summary>
+    [Theory]
+    [InlineData("NFC", "function")]
+    [InlineData("NFD", "function")]
+    [InlineData("NFC", "transitions")]
+    [InlineData("NFD", "transitions")]
+    public void APascalCaseForallBinding_SpansItsNameAsWritten(string spelling, string owner)
+    {
+        var name = Spelled("Fäcë", spelling);
+        var source = owner == "function"
+            ? $"module Test.Width\n\npure Same(n: Integer): Integer\n  verify \"one\" {{ (1) == 1 }}\n"
+              + $"  verify \"any\" forall ({name}: Integer) {{ ({name}) == {name} }}\n{{\n  return n;\n}}\n"
+            : "module Test.Width\n\nunion Job {\n  Candidate\n  Failed\n\n  transitions {\n    Fail(tries: Integer): Candidate => Failed\n\n"
+              + $"    verify \"fails\" forall (state, {name}: Integer) where {name} > 0 {{\n      Fail(state, {name}) == Failed\n    }}\n  }}\n}}\n";
+        var reported = Assert.Single(Analyze(source), d => d.Code == DiagnosticCodes.PascalCaseValueName);
+
+        var (line, column) = Where(source, name);
+        Assert.Equal((line, column, name.Length), (reported.Location.Line, reported.Location.Column, reported.Length));
+    }
+
+    /// <summary>A row label that names no parameter is underlined across its
+    /// label as written.</summary>
+    [Theory]
+    [MemberData(nameof(Spellings))]
+    public void AnUnknownRowLabel_SpansItsLabelAsWritten(string spelling)
+    {
+        var label = Spelled("fäcë", spelling);
+        var source = $"module Test.Width\n\npure Same(n: Integer): Integer\n  verify \"one\" {{ ({label}: 1) == 1 }}\n{{\n  return n;\n}}\n";
+        var reported = Assert.Single(Analyze(source), d => d.Code == DiagnosticCodes.UnknownRowLabel);
+
+        var (line, column) = Where(source, label);
+        Assert.Equal((line, column, label.Length), (reported.Location.Line, reported.Location.Column, reported.Length));
+    }
+
     /// <summary>A value member the receiver does not carry, written
     /// decomposed, is reported at a place the source holds: the receiver or
     /// the member's name, the same one in either spelling.</summary>

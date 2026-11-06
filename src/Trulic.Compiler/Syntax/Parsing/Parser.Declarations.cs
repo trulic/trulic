@@ -2073,7 +2073,7 @@ public sealed partial class Parser
             // Comparison / predicate chain: the expectation rooted at the field.
             if (IsPatternComparisonOp(Kind))
             {
-                var predicate = ParseFieldExpectationChain(path);
+                var predicate = ParseFieldExpectationChain(path, pathSpans);
                 return Spanned(new VerifyPatternItem(null, predicate, loc)
                 {
                     ColonBound = true, BoundPath = path, BoundPathSpans = pathSpans,
@@ -2084,7 +2084,7 @@ public sealed partial class Parser
             // rooted at `Field.<entry>` and folded into one conjunction.
             if (Kind == TokenKind.LBrace)
             {
-                var predicate = ParseNestedFieldExpectation(path);
+                var predicate = ParseNestedFieldExpectation(path, pathSpans);
                 return Spanned(new VerifyPatternItem(null, predicate, loc) { ColonBound = true });
             }
 
@@ -2110,37 +2110,39 @@ public sealed partial class Parser
     /// desugared comparison: a bare name is an <see cref="IdentifierExpr"/>, a
     /// dotted path a <see cref="QualifiedIdentifierExpr"/> — both root at the
     /// verify subject through the emitter/verification predicate rewrite.</summary>
-    private static AstNode FieldPathExpr(IReadOnlyList<string> path, SourceLocation loc) =>
+    /// <param name="spans">Where each name of <paramref name="path"/> is
+    /// written, an outer block's names included.</param>
+    private static AstNode FieldPathExpr(IReadOnlyList<string> path, SourceLocation loc, IReadOnlyList<NameSpan> spans) =>
         path.Count == 1
             ? new IdentifierExpr(path[0], loc)
-            : new QualifiedIdentifierExpr(path, loc);
+            : new QualifiedIdentifierExpr(path, loc) { PartSpans = spans.Count == path.Count ? spans : null };
 
     /// <summary>
     /// Parses a field expectation comparison chain (`&gt; 30.00 &amp;&amp; &lt; 100.00`): each
     /// conjunct is a bare comparison whose implicit left operand is the bound
     /// field, desugared to <c>Field &gt; 30.00 &amp;&amp; Field &lt; 100.00</c>.
     /// </summary>
-    private AstNode ParseFieldExpectationChain(IReadOnlyList<string> path)
+    private AstNode ParseFieldExpectationChain(IReadOnlyList<string> path, IReadOnlyList<NameSpan> spans)
     {
-        AstNode result = ParseOneFieldComparison(path);
+        AstNode result = ParseOneFieldComparison(path, spans);
         while (Kind is TokenKind.AndAnd or TokenKind.OrOr)
         {
             var op = Advance();
             SkipNewlines();
             AstNode right = IsPatternComparisonOp(Kind)
-                ? ParseOneFieldComparison(path)
+                ? ParseOneFieldComparison(path, spans)
                 : ParseExpr();
             result = Spanned(new BinaryExpr(result, op.Value, right, result.Location));
         }
         return result;
     }
 
-    private BinaryExpr ParseOneFieldComparison(IReadOnlyList<string> path)
+    private BinaryExpr ParseOneFieldComparison(IReadOnlyList<string> path, IReadOnlyList<NameSpan> spans)
     {
         var loc = Loc;
         var op = Advance(); // comparison operator
         var rhs = ParseAddSub();
-        return Spanned(new BinaryExpr(FieldPathExpr(path, loc), op.Value, rhs, loc));
+        return Spanned(new BinaryExpr(FieldPathExpr(path, loc, spans), op.Value, rhs, loc));
     }
 
     /// <summary>
@@ -2150,13 +2152,13 @@ public sealed partial class Parser
     /// plain value entry becomes an equality (<c>==</c>); a comparison entry
     /// keeps its operator; a further nested block recurses.
     /// </summary>
-    private AstNode ParseNestedFieldExpectation(IReadOnlyList<string> parent)
+    private AstNode ParseNestedFieldExpectation(IReadOnlyList<string> parent, IReadOnlyList<NameSpan> parentSpans)
     {
         var loc = Loc;
         Advance(); // {
         SkipNewlines();
         var entries = InPatternContext(
-            () => ParseCommaSepTrailing(() => ParseNestedEntry(parent), TokenKind.RBrace, out _));
+            () => ParseCommaSepTrailing(() => ParseNestedEntry(parent, parentSpans), TokenKind.RBrace, out _));
         SkipNewlines();
         Expect(TokenKind.RBrace, "to close the nested field expectation");
 
@@ -2172,23 +2174,24 @@ public sealed partial class Parser
         return conjunction;
     }
 
-    private AstNode ParseNestedEntry(IReadOnlyList<string> parent)
+    private AstNode ParseNestedEntry(IReadOnlyList<string> parent, IReadOnlyList<NameSpan> parentSpans)
     {
         var loc = Loc;
-        var sub = ParseDottedNamePath();
+        var sub = ParseDottedNamePath(out var subSpans);
         var fullPath = parent.Concat(sub).ToList();
+        var fullSpans = parentSpans.Concat(subSpans).ToList();
         Expect(TokenKind.Colon, "between the nested field name and its expectation");
         SkipNewlines();
 
         if (IsPatternComparisonOp(Kind))
-            return ParseFieldExpectationChain(fullPath);
+            return ParseFieldExpectationChain(fullPath, fullSpans);
         if (Kind == TokenKind.LBrace)
-            return ParseNestedFieldExpectation(fullPath);
+            return ParseNestedFieldExpectation(fullPath, fullSpans);
 
         // Synthetic equality: anchor the desugared nodes at the entry start, not
         // past the parsed value, so diagnostic / formatting spans stay accurate.
         var value = ParseExpr();
-        return Spanned(new BinaryExpr(FieldPathExpr(fullPath, loc), "==", value, loc));
+        return Spanned(new BinaryExpr(FieldPathExpr(fullPath, loc, fullSpans), "==", value, loc));
     }
 
     /// <summary>

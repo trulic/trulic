@@ -155,6 +155,9 @@ public static class ValueNameCase
             foreach (var parameter in transitions?.Entries.SelectMany(entry => entry.Params) ?? [])
                 if (parameter.NameEnd is { } end)
                     yield return (parameter.Location, end);
+            foreach (var binding in transitions?.ForallBlocks.SelectMany(block => block.Bindings) ?? [])
+                if (binding.NameEnd is { } end)
+                    yield return (binding.Location, end);
         }
     }
 
