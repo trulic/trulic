@@ -28,6 +28,10 @@ public static partial class ExpressionEmitter
     /// one.</summary>
     internal static ModuleAnalysis? TypeAnalysis => _typeAnalysis;
 
+    /// <summary><see cref="ModuleAnalysis.StringAliasHops"/> in the module
+    /// being emitted, or null when no analysis is in scope.</summary>
+    internal static int? StringAliasHops(TypeRef type) => _typeAnalysis?.StringAliasHops(type);
+
     /// <summary>
     /// Whether a value of <paramref name="type"/> can hold a shape or an
     /// entity with checks. With <paramref name="typeParametersCarry"/>, a type

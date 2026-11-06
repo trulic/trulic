@@ -283,10 +283,8 @@ public static class VerificationContext
     private static string FormatValue<T>(T value) => value switch
     {
         null => TrulicRender.Absent,
-        // Invariant formatting so a captured trace reads identically regardless
-        // of machine locale (a Decimal/DateTimeOffset would otherwise render
-        // "100,5" under a comma-decimal culture and make output nondeterministic).
-        System.IFormattable f => f.ToString(null, System.Globalization.CultureInfo.InvariantCulture),
-        _ => value.ToString() ?? string.Empty,
+        // The rendering the row's actual uses, so one value reads the same
+        // everywhere in a trace and on every machine (#471, §3.1.2).
+        _ => InvariantFormat.FormatValue(value, null, System.Globalization.CultureInfo.InvariantCulture),
     };
 }

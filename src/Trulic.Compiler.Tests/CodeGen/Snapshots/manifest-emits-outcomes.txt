@@ -197,7 +197,7 @@ internal static class __TrulicVerificationManifest
                     global::Trulic.Runtime.Result<global::Trulic.Runtime.DomainOutcome<string>, global::Snapshot.EmitOutcomes.OrderError> __outcome = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Runtime.Result<global::Trulic.Runtime.DomainOutcome<string>, global::Snapshot.EmitOutcomes.OrderError>>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Snapshot.EmitOutcomes.Confirm"), global::Snapshot.EmitOutcomes.EmitOutcomesFunctions.Confirm("ORD-4", true));
                     if (__outcome.IsError)
                     {
-                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__outcome.Error) ?? "<error>", "<value>");
+                        ctx.Fail("rejects " + (global::Trulic.Runtime.TrulicRender.Describe(__outcome.Error) ?? "<error>"), "<value>");
                         return;
                     }
                     string __actual = __outcome.Value.Result;
@@ -276,7 +276,7 @@ internal static class __TrulicVerificationManifest
                     global::Trulic.Runtime.Result<global::Trulic.Runtime.DomainOutcome<string>, global::Snapshot.EmitOutcomes.OrderError> __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Runtime.Result<global::Trulic.Runtime.DomainOutcome<string>, global::Snapshot.EmitOutcomes.OrderError>>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Snapshot.EmitOutcomes.Confirm"), global::Snapshot.EmitOutcomes.EmitOutcomesFunctions.Confirm("ORD-6", true));
                     if (__result.IsError)
                     {
-                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__result.Error) ?? "<error>", "<value>");
+                        ctx.Fail("rejects " + (global::Trulic.Runtime.TrulicRender.Describe(__result.Error) ?? "<error>"), "<value>");
                         return;
                     }
                     string __actual = __result.Value.Result;

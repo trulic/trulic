@@ -160,6 +160,7 @@ static Trulic.Runtime.TrulicOrdering.ComparerOf<T>() -> System.Collections.Gener
 Trulic.Runtime.TrulicRender
 const Trulic.Runtime.TrulicRender.Absent = "none" -> string!
 static Trulic.Runtime.TrulicRender.Describe(object? value) -> string?
+static Trulic.Runtime.TrulicRender.DescribeString(string! text) -> string!
 Trulic.Runtime.Verification.CanonicalCapabilityDefaults
 static readonly Trulic.Runtime.Verification.CanonicalCapabilityDefaults.CauseId -> System.Guid
 static readonly Trulic.Runtime.Verification.CanonicalCapabilityDefaults.Collation -> Trulic.Runtime.Collation!

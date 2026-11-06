@@ -25,4 +25,11 @@ public static class TrulicRender
     /// </summary>
     public static string? Describe(object? value) =>
         value is null ? null : InvariantFormat.FormatValue(value, null, CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// A <c>String</c> a union's type case holds, as a Trulic string literal
+    /// (§3.1.2): a case that holds <c>"Unknown"</c> must not read as the inline
+    /// case <c>Unknown</c>. Generated code calls it; a host does not.
+    /// </summary>
+    public static string DescribeString(string text) => InvariantFormat.StringLiteral(text ?? string.Empty);
 }

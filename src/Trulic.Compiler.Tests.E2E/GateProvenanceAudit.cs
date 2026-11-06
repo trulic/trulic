@@ -1644,8 +1644,9 @@ internal static class GateProvenanceAudit
                 "round-trip pins over one snapshot fixture"),
             ["UnionTextRenderingE2ETests"] = new(
                 StatedUnowned, "AVariantsText_IsItsNameAndPayloadInConstructorSpelling",
-                "the empty built-in payload cell is derived from the runtime's marker, but the "
-                + "user-declared forms (emitted shape, generic, container) are hand-kept. The "
+                "the runtime's variants with a payload are found by a scan of every Variants "
+                + "holder in the runtime, but the user-declared forms (emitted shape, generic, "
+                + "alias field, string escape, container) are hand-kept. The "
                 + "class states that a form missing from the grid is an emitted record no cell "
                 + "renders"),
             ["ValueMatchExhaustivenessE2ETests"] = new(

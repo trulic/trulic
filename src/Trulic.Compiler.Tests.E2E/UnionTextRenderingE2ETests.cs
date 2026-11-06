@@ -15,14 +15,15 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <para>
 /// The grid crosses payload-free × payload-carrying with three origins: built
 /// in, a declared <c>union</c>, and a declared <c>error</c>. The built-in
-/// payload-carrying cell has no population: no
-/// built-in union carries a payload, which
-/// <see cref="NoBuiltInVariant_CarriesAPayload"/> derives from the runtime so
-/// the cell fails the day one does. The user-declared side is also crossed
-/// over the two emitted forms of a union (a record hierarchy, and the wrapper
-/// of a union with a type case), a generic union, and the containers that
-/// render through the same owner. Those forms are hand-kept, not derived: an
-/// emitted variant record a form missing here produces is one no cell renders.
+/// payload-carrying cell is <c>ExternFault.Unexpected</c>, the one runtime
+/// kind with a payload, which <see cref="EveryRuntimeVariantWithAPayload_CarriesIDeclaredVariant"/>
+/// finds by scanning the runtime. The user-declared side is also crossed over
+/// the two emitted forms of a union (a record hierarchy, and the wrapper of a
+/// union with a type case, including a <c>String</c> case), a generic union,
+/// a field typed by a <c>String</c> alias and by an alias of one, each string
+/// escape, and the containers that render through the same owner. Those forms
+/// are hand-kept, not derived: an emitted variant record a form missing here
+/// produces is one no cell renders.
 /// </para>
 /// </summary>
 public class UnionTextRenderingE2ETests
@@ -58,6 +59,19 @@ public class UnionTextRenderingE2ETests
         union Tender(Card) {
           Cash(Amount: Decimal)
           Voucher
+        }
+
+        union Code(String) {
+          Unknown
+        }
+
+        type Label: String
+
+        type Tag: Label
+
+        union Named {
+          Labelled(L: Label)
+          Tagged(T: Tag)
         }
 
         pure Filled(): Box<Integer>
@@ -100,11 +114,21 @@ public class UnionTextRenderingE2ETests
         ("built-in", "free", "BuiltInFreeLocale", "return Locale.Turkic.Text;", "Turkic"),
         ("built-in", "free", "BuiltInInList", "return [DayOfWeek.Sunday].Text;", "[Sunday]"),
         ("user", "free", "UserFree", "return Status.Active.Text;", "Active"),
-        ("user", "free", "UserNestedFree", "return Outer.Wraps(Status.Active).Text;", "Wraps(Active)"),
         ("user", "free", "GenericFree", "return Emptied().Text;", "Empty"),
         ("user", "free", "TypeUnionFree", "let t: Tender = Voucher; return t.Text;", "Voucher"),
+        ("user", "free", "StringCaseVariant", "return Code.Unknown.Text;", "Unknown"),
+        ("user", "payload", "NestedPayloadFreeValue", "return Outer.Wraps(Status.Active).Text;", "Wraps(Active)"),
         ("user", "payload", "UserPayload", "return Status.Ready(\"a\").Text;", "Ready(\"a\")"),
         ("user", "payload", "UserPayloadEscaped", """return Status.Ready("say \"hi\"\n\\").Text;""", """Ready("say \"hi\"\n\\")"""),
+        ("user", "payload", "EscapedReturn", """return Status.Ready("a\rb").Text;""", """Ready("a\rb")"""),
+        ("user", "payload", "EscapedTab", """return Status.Ready("a\tb").Text;""", """Ready("a\tb")"""),
+        ("user", "payload", "EscapedNul", """return Status.Ready("a\0b").Text;""", """Ready("a\0b")"""),
+        ("user", "payload", "EscapedControl", """return Status.Ready("a\u0001b").Text;""", """Ready("a\u0001b")"""),
+        ("user", "payload", "Supplementary", """return Status.Ready("a😀b").Text;""", """Ready("a😀b")"""),
+        ("user", "payload", "StringCase", """let c: Code = "Unknown"; return c.Text;""", "\"Unknown\""),
+        ("user", "payload", "StringAliasField", """return Named.Labelled("Active").Text;""", """Labelled("Active")"""),
+        ("user", "payload", "EmptyStringAliasField", """return Named.Labelled("").Text;""", """Labelled("")"""),
+        ("user", "payload", "AliasOfStringAliasField", """return Named.Tagged("x").Text;""", """Tagged("x")"""),
         ("user", "payload", "UserTwoFields", "return Status.Sized { Count: -2, Label: \"b\" }.Text;", "Sized { Count: -2, Label: \"b\" }"),
         ("user", "payload", "UserNested", "return Outer.Wraps(Status.Ready(\"a\")).Text;", "Wraps(Ready(\"a\"))"),
         ("user", "payload", "GenericPayload", "return Filled().Text;", "Full(3)"),
@@ -118,12 +142,38 @@ public class UnionTextRenderingE2ETests
         ("error", "payload", "ErrorTwoFields", "return Fault.Limited { Max: 3, Reason: \"y\" }.Text;", "Limited { Max: 3, Reason: \"y\" }"),
     ];
 
+    /// <summary>The built-in payload-carrying cell. <c>ExternFault</c> is the
+    /// one built-in kind with a payload, and only a failing extern produces
+    /// one, so its row runs a compiled extern whose host body throws.</summary>
+    private static readonly (string Origin, string Payload, string Function, string Text)[] ExternRows =
+    [
+        ("built-in", "payload", "ExternFaultUnexpected",
+            "Unexpected { Extern: \"Test.UnionTextExtern.Fail\", ExceptionType: \"System.InvalidOperationException\", Detail: \"boom \\\"x\\\"\" }"),
+    ];
+
+    private const string ExternModule = """
+        extern module Test.UnionTextExtern impl "Fail.impl.cs"
+
+        public extern Fail(n: Integer): Integer
+        """;
+
+    private const string ExternImpl = """
+        using System;
+        namespace Test.UnionTextExtern;
+        public static partial class UnionTextExternFunctions
+        {
+            private static partial long Fail__Impl(long n) => throw new InvalidOperationException("boom \"x\"");
+        }
+        """;
+
     private static readonly Assembly Compiled = Compile(out _);
 
     public static TheoryData<string, string, string, string> Grid()
     {
         var data = new TheoryData<string, string, string, string>();
         foreach (var row in Rows)
+            data.Add(row.Origin, row.Payload, row.Function, row.Text);
+        foreach (var row in ExternRows)
             data.Add(row.Origin, row.Payload, row.Function, row.Text);
         return data;
     }
@@ -134,39 +184,82 @@ public class UnionTextRenderingE2ETests
         string origin, string payload, string function, string expected)
     {
         _ = (origin, payload);
+        if (ExternRows.Any(row => row.Function == function))
+        {
+            Assert.Equal(expected, Trulic.Runtime.TrulicText.Of(ExternFaultOfAFailingCall()));
+            return;
+        }
         var functions = Compiled.GetType("Test.UnionText.UnionTextFunctions")!;
         var text = functions.GetMethod(function, BindingFlags.Public | BindingFlags.Static)!.Invoke(null, null);
         Assert.Equal(expected, text);
     }
 
-    /// <summary>Each populated cell of origin × payload holds rows, and the
-    /// empty one is the built-in payload-carrying cell.</summary>
+    /// <summary>Every cell of origin × payload holds rows, in these exact
+    /// numbers.</summary>
     [Fact]
-    public void TheGrid_PopulatesEveryCellButTheBuiltInPayloadOne()
+    public void TheGrid_PopulatesEveryCell()
     {
         var cells = Grid()
             .Select(row => ((string)row[0], (string)row[1]))
             .GroupBy(cell => cell)
             .ToDictionary(g => $"{g.Key.Item1}×{g.Key.Item2}", g => g.Count());
         Assert.Equal(
-            new Dictionary<string, int> { ["built-in×free"] = 3, ["user×free"] = 4, ["user×payload"] = 10, ["error×free"] = 1, ["error×payload"] = 2 },
+            new Dictionary<string, int>
+            {
+                ["built-in×free"] = 3, ["built-in×payload"] = 1, ["user×free"] = 4, ["user×payload"] = 20,
+                ["error×free"] = 1, ["error×payload"] = 2,
+            },
             cells);
     }
 
-    /// <summary>A built-in variant renders by its name alone, which would
-    /// collapse two values of a payload-carrying one; none carries a payload,
-    /// so the grid's built-in payload cell is empty, not skipped.</summary>
+    /// <summary>A variant marked <c>IBuiltInVariant</c> renders by its name
+    /// alone, which would collapse two values that carry a payload, so none
+    /// may carry one.</summary>
     [Fact]
-    public void NoBuiltInVariant_CarriesAPayload()
+    public void NoIBuiltInVariant_CarriesAPayload()
     {
-        var withPayload = typeof(Trulic.Runtime.Locale).Assembly.GetTypes()
-            .Where(t => t.IsAbstract && t.GetInterface("IBuiltInVariant") is not null)
-            .SelectMany(union => union.GetNestedType("Variants")!.GetNestedTypes())
-            .Where(variant => variant.GetConstructors().Any(c => c.GetParameters().Length > 0
-                && c.GetParameters()[0].ParameterType != variant))
-            .Select(variant => variant.Name)
-            .ToList();
-        Assert.Empty(withPayload);
+        Assert.Empty(RuntimeVariants()
+            .Where(v => v.Union.GetInterface("IBuiltInVariant") is not null && CarriesAPayload(v.Variant))
+            .Select(v => v.Variant.Name));
+    }
+
+    /// <summary>The complement: every variant the runtime declares with a
+    /// payload renders that payload, so it carries <c>IDeclaredVariant</c>.
+    /// The scan reads every <c>Variants</c> holder in the runtime, not only
+    /// the marked unions.</summary>
+    [Fact]
+    public void EveryRuntimeVariantWithAPayload_CarriesIDeclaredVariant()
+    {
+        var withPayload = RuntimeVariants().Where(v => CarriesAPayload(v.Variant)).ToList();
+        Assert.Equal(["Unexpected"], withPayload.Select(v => v.Variant.Name));
+        Assert.All(withPayload, v => Assert.NotNull(v.Variant.GetInterface("IDeclaredVariant")));
+    }
+
+    private static IEnumerable<(Type Union, Type Variant)> RuntimeVariants() =>
+        typeof(Trulic.Runtime.Locale).Assembly.GetTypes()
+            .Where(t => t.IsAbstract && t.GetNestedType("Variants") is not null)
+            .SelectMany(union => union.GetNestedType("Variants")!.GetNestedTypes()
+                .Where(union.IsAssignableFrom)
+                .Select(variant => (union, variant)));
+
+    private static bool CarriesAPayload(Type variant) =>
+        variant.GetConstructors().Any(c => c.GetParameters().Length > 0 && c.GetParameters()[0].ParameterType != variant);
+
+    private static object ExternFaultOfAFailingCall()
+    {
+        var module = TrulicParser.Parse(ExternModule.ReplaceLineEndings("\n"));
+        var emitted = CSharpEmitter.Emit(module).ToList();
+        var trees = emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)).ToList();
+        trees.Add(CSharpSyntaxTree.ParseText(ExternImpl, path: "Fail.impl.cs"));
+        var compilation = CSharpCompilation.Create(
+            "UnionTextExtern_" + Guid.NewGuid().ToString("N"), trees, RoslynReferences.Shared,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        using var pe = new MemoryStream();
+        RoslynCompilationAssert.EmitOrFail(compilation, pe, emitted, "The extern fixture emitted C# that does not compile");
+        var functions = Assembly.Load(pe.ToArray()).GetType("Test.UnionTextExtern.UnionTextExternFunctions")!;
+        var result = functions.GetMethod("Fail", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, [1L])!;
+        Assert.True((bool)result.GetType().GetProperty("IsError")!.GetValue(result)!);
+        return result.GetType().GetProperty("Error")!.GetValue(result)!;
     }
 
     /// <summary>
@@ -178,7 +271,7 @@ public class UnionTextRenderingE2ETests
     [Theory]
     [InlineData("two variants that differ only in payload", "Ready(\"a\")", "Ready(\"b\")")]
     [InlineData("two kinds that differ only in payload", "Blocked(\"a\")", "Blocked(\"b\")")]
-    [InlineData("a rejection where a value was expected", "Blocked(\"a\")", "<value>")]
+    [InlineData("a rejection where a value was expected", "rejects Blocked(\"a\")", "<value>")]
     public void AFailingRow_RendersBothValuesWithTheirPayloads(string block, string actual, string expected)
     {
         Compile(out var entries);

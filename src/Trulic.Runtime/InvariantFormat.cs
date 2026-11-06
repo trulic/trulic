@@ -54,7 +54,7 @@ internal static class InvariantFormat
 
     /// <summary><paramref name="text"/> quoted, with the escapes the Trulic
     /// lexer reads.</summary>
-    private static string StringLiteral(string text)
+    internal static string StringLiteral(string text)
     {
         var sb = new StringBuilder(text.Length + 2).Append('"');
         foreach (var c in text)
