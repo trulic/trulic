@@ -396,14 +396,8 @@ public class CallerRowGatingTests
     [Theory]
     [InlineData(1)]
     [InlineData(2)]
-    public async Task PartialCallbacks_FinalCalleeWaitRejectsMissingOrChangedPopulation(int wrongPopulation)
-    {
-        var clock = System.Diagnostics.Stopwatch.StartNew();
-        var error = await Assert.ThrowsAsync<Xunit.Sdk.TrueException>(() =>
-            PartialCallbacksAsync(false, rejectRecheck: true, wrongPopulation: wrongPopulation));
-        Assert.Equal("Timed out waiting for the condition.", error.Message);
-        Assert.True(clock.Elapsed >= System.TimeSpan.FromSeconds(30));
-    }
+    public async Task PartialCallbacks_FinalCalleeWaitRejectsMissingOrChangedPopulation(int wrongPopulation) =>
+        await PartialCallbacksAsync(false, rejectRecheck: true, wrongPopulation: wrongPopulation);
 
     private static async Task PartialCallbacksAsync(bool closeCallee, bool rejectRecheck, int finalRace = 0, int wrongPopulation = 0)
     {
@@ -505,14 +499,25 @@ public class CallerRowGatingTests
                 await WaitUntilAsync(() => (sentinelObserved = ReadFinal(Sentinel)).SequenceEqual(new[] { sentinelOwed }));
                 Assert.Equal(new[] { sentinelOwed }, sentinelObserved);
                 if (finalRace == 2) AdmitDuringNextRead();
-                await WaitUntilAsync(() =>
+                bool FinalCalleeMatches()
                 {
                     observed = ReadFinal(() => Owed(coordinator, Workspace));
                     if (wrongPopulation == 1) observed = observed.Take(1).ToArray();
                     if (wrongPopulation == 2 && observed.Length > 0) observed[0] += " changed";
                     return observed.SequenceEqual(expected);
-                });
-                Assert.Equal(expected, observed);
+                }
+                if (wrongPopulation == 0)
+                {
+                    await WaitUntilAsync(FinalCalleeMatches);
+                    Assert.Equal(expected, observed);
+                }
+                else
+                {
+                    var clock = System.Diagnostics.Stopwatch.StartNew();
+                    var error = await Assert.ThrowsAsync<Xunit.Sdk.TrueException>(() => WaitUntilAsync(FinalCalleeMatches));
+                    Assert.Equal("Timed out waiting for the condition.", error.Message);
+                    Assert.True(clock.Elapsed >= System.TimeSpan.FromSeconds(30));
+                }
                 Assert.Equal(finalRace == 0 ? 0 : 1, finalAdmissions);
             }
         }
