@@ -3014,27 +3014,20 @@ public static partial class ExpressionEmitter
     };
 
     /// <summary>
-    /// Emits an integer literal. <c>Integer</c> is 64-bit, but C# types a bare
-    /// literal as the narrowest of <c>int</c>/<c>uint</c>/<c>long</c> that
-    /// fits — so a value above <c>int</c> range freezes as <c>uint</c>/<c>long</c>
-    /// and a <c>var</c> binding or <c>checked</c> arithmetic misbehaves against
-    /// <c>long</c> Integer operands (#465). Suffix <c>L</c> once the value
-    /// exceeds <c>int</c> range so it is unambiguously 64-bit. A literal that
-    /// already fits <c>int</c> stays bare: it widens to <c>long</c> implicitly
-    /// in an <c>Integer</c> context, and — unlike an <c>L</c>-suffixed literal —
-    /// still fits the <c>byte</c> element of a <c>Bytes</c> literal.
+    /// Emits an integer literal. The <c>long</c> minimum uses its named host
+    /// constant because C# cannot type its positive magnitude as a
+    /// <c>long</c>. Values outside <c>int</c> range keep the established
+    /// <c>L</c> suffix; a negative value that fits <c>int</c> stays bare.
     /// </summary>
-    private static string EmitIntegerLiteral(string raw) =>
-        long.TryParse(raw, out var v) && (v > int.MaxValue || v < int.MinValue)
+    private static string EmitIntegerLiteral(string raw)
+    {
+        if (string.Equals(raw, "-9223372036854775808", System.StringComparison.Ordinal))
+            return "long.MinValue";
+        return long.TryParse(raw, out var value)
+               && (value > int.MaxValue || value < int.MinValue)
             ? raw + "L"
-            // Past `long` the spelling is the host's: a `ulong` literal, or
-            // past `ulong` no integral literal at all (CS1021). The binder
-            // types every untargeted whole number `Integer`, so no other
-            // width is right here; a `Decimal` slot spells the constant it
-            // fits (EmitCoercedCore, EmitNumericLiteralForTarget). The lexer
-            // strips digit separators and a hex literal is `HexByte`, so the
-            // raw text here is digits only.
             : raw;
+    }
 
     /// <summary>
     /// Emits a dotted name. A leading <b>import qualifier</b> is stripped first
@@ -4126,6 +4119,10 @@ public static partial class ExpressionEmitter
         Slice,
         StartsWith,
         EndsWith,
+        Trim,
+        Replace,
+        Join,
+        EqualsIgnoringCase,
         Flatten,
     }
 
@@ -4183,6 +4180,10 @@ public static partial class ExpressionEmitter
         new(".slice", null, MemberLoweringRoute.Slice, MemberContractOwner.IntrinsicSignature),
         new(".startsWith", null, MemberLoweringRoute.StartsWith, MemberContractOwner.IntrinsicSignature),
         new(".endsWith", null, MemberLoweringRoute.EndsWith, MemberContractOwner.IntrinsicSignature),
+        new(".Trim", null, MemberLoweringRoute.Trim, MemberContractOwner.IntrinsicSignature),
+        new(".replace", null, MemberLoweringRoute.Replace, MemberContractOwner.IntrinsicSignature),
+        new(".join", null, MemberLoweringRoute.Join, MemberContractOwner.IntrinsicSignature),
+        new(".equalsIgnoringCase", null, MemberLoweringRoute.EqualsIgnoringCase, MemberContractOwner.IntrinsicSignature),
         new(".Flatten", null, MemberLoweringRoute.Flatten, MemberContractOwner.IntrinsicSignature),
     ];
 
@@ -4590,6 +4591,14 @@ public static partial class ExpressionEmitter
                     return $"{EmittedTypeNames.TrulicString}.StartsWith((string)({obj}), {args})";
                 case MemberLoweringRoute.EndsWith:
                     return $"{EmittedTypeNames.TrulicString}.EndsWith((string)({obj}), {args})";
+                case MemberLoweringRoute.Trim:
+                    return $"{EmittedTypeNames.TrulicString}.Trim((string)({obj}))";
+                case MemberLoweringRoute.Replace:
+                    return $"{EmittedTypeNames.TrulicString}.Replace((string)({obj}), {args})";
+                case MemberLoweringRoute.Join:
+                    return $"{EmittedTypeNames.TrulicString}.Join({obj}, {args})";
+                case MemberLoweringRoute.EqualsIgnoringCase:
+                    return $"{EmittedTypeNames.TrulicString}.EqualsIgnoringCase((string)({obj}), {args})";
                 case MemberLoweringRoute.Flatten:
                     return types.ResultElement is { } flat
                         ? $"{EmittedTypeNames.TrulicList}.Flatten<{flat}>({obj})"
@@ -4654,6 +4663,10 @@ public static partial class ExpressionEmitter
             "startsWith" => $"{EmittedTypeNames.TrulicString}.StartsWith({value}, {args[0]})",
             "endsWith" => $"{EmittedTypeNames.TrulicString}.EndsWith({value}, {args[0]})",
             "slice" => $"{EmittedTypeNames.TrulicString}.Slice({value}, {args[0]}, {args[1]})",
+            "Trim" => $"{EmittedTypeNames.TrulicString}.Trim({value})",
+            "replace" => $"{EmittedTypeNames.TrulicString}.Replace({value}, {args[0]}, {args[1]})",
+            "equalsIgnoringCase" => $"{EmittedTypeNames.TrulicString}.EqualsIgnoringCase({value}, {args[0]})",
+            "join" => $"{EmittedTypeNames.TrulicString}.Join({EmitTexts(value, operation.ElementAliasHops)}, {args[0]})",
             "Head" or "FirstOrNone" => EmitOptionWrapped(value, "First", types.HostResultElement),
             "Last" => EmitOptionWrapped(value, "Last", types.HostResultElement),
             "Distinct" => $"{value}.Distinct()",
@@ -4915,6 +4928,15 @@ public static partial class ExpressionEmitter
                 + $"? {EmittedTypeNames.Option}.Some(global::System.Linq.Enumerable.{method}({sequence})) : default)";
         return $"({receiver} is {EmittedFrameworkTypeNames.IEnumerable}<{element}> {sequence} && global::System.Linq.Enumerable.Any<{element}>({sequence}) "
             + $"? {EmittedTypeNames.Option}.Some<{element}>(global::System.Linq.Enumerable.{method}<{element}>({sequence})) : default)";
+    }
+
+    /// <summary>The parts a <c>join</c> concatenates: the list itself, or each
+    /// element unwrapped to its <c>String</c> when the element is an alias.</summary>
+    private static string EmitTexts(string receiver, int elementAliasHops)
+    {
+        if (elementAliasHops == 0) return receiver;
+        var item = NextSeqTemp();
+        return $"({receiver}).Select({item} => {UnwrapAlias(item, elementAliasHops)})";
     }
 
     private static string EmitFlatten(string receiver, int elementAliasHops, string? element)
@@ -6486,8 +6508,7 @@ public static partial class ExpressionEmitter
 
     private static bool PatternNeedsPrimitive(AstNode pattern) =>
         ComparisonPatterns.IsLeadingOperatorPattern(pattern)
-        || pattern is LiteralExpr
-        || pattern is UnaryExpr { Operand: LiteralExpr };
+        || pattern is LiteralExpr;
 
     /// <summary>A <c>table</c> whose every row result takes <paramref name="slot"/>.</summary>
     private static string EmitTableAtSlot(TableExpr table, Analysis.BoundType slot)

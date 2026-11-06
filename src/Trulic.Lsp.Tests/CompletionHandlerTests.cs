@@ -145,6 +145,7 @@ public class CompletionHandlerTests
 
     [Theory]
     [InlineData("String", "startsWith()", "endsWith()", "slice()")]
+    [InlineData("List<String>", "join()", "Last", "Distinct")]
     [InlineData("List<Integer>", "Last", "Distinct", null)]
     [InlineData("List<List<Integer>>", "Last", "Flatten", "Distinct")]
     [InlineData("Map<String, Integer>", "remove()", null, null)]
@@ -175,9 +176,18 @@ public class CompletionHandlerTests
         {
             "String" =>
             [
+                new CompletionItem("Trim", CompKind.Field, "String"),
                 new CompletionItem("endsWith()", CompKind.Function, "String"),
+                new CompletionItem("equalsIgnoringCase()", CompKind.Function, "String"),
+                new CompletionItem("replace()", CompKind.Function, "String"),
                 new CompletionItem("slice()", CompKind.Function, "String"),
                 new CompletionItem("startsWith()", CompKind.Function, "String"),
+            ],
+            "List<String>" =>
+            [
+                new CompletionItem("Distinct", CompKind.Field, "List<T>"),
+                new CompletionItem("Last", CompKind.Field, "List<T>"),
+                new CompletionItem("join()", CompKind.Function, "List<String>"),
             ],
             "List<Integer>" =>
             [
@@ -196,7 +206,7 @@ public class CompletionHandlerTests
         };
         var intrinsicLabels = new HashSet<string>(StringComparer.Ordinal)
         {
-            "startsWith()", "endsWith()", "slice()", "Last", "Distinct", "Flatten", "remove()",
+            "startsWith()", "endsWith()", "slice()", "Last", "Distinct", "Flatten", "remove()", "Trim", "replace()", "join()", "equalsIgnoringCase()",
         };
         Assert.Equal(
             expected,
@@ -240,6 +250,42 @@ public class CompletionHandlerTests
             && members.Split(',').Contains(c.Label[..^2]));
     }
 
+    /// <summary>
+    /// Every intrinsic member a <c>String</c> carries completes once, with
+    /// parentheses exactly when it takes an argument. The expected side is
+    /// the §3.12 table's String rows written out by hand, not read from the
+    /// receiver table the handler enumerates.
+    /// </summary>
+    [Fact]
+    public void Handle_AfterDotOnAString_OffersEveryMemberAStringCarries()
+    {
+        const string source = """
+            module Test.StringMembers
+
+            pure Use(value: String): Boolean {
+              return value.Text;
+            }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///string-members.trulic", source);
+
+        var completions = CompletionProvider.GetCompletions(workspace, "file:///string-members.trulic", 4, 16);
+
+        string[] expected =
+        [
+            "Length", "Reverse", "Text", "Trim",
+            "all()", "any()", "contains()", "count()", "drop()", "endsWith()", "equalsIgnoringCase()",
+            "every()", "exists()", "fold()", "forall()", "reduce()", "replace()", "slice()", "some()",
+            "split()", "startsWith()", "sum()", "take()", "toLower()", "toUpper()",
+        ];
+        var intrinsic = completions
+            .Where(c => Trulic.Compiler.Analysis.IntrinsicMemberCalls.IsReserved(c.Label.EndsWith("()", StringComparison.Ordinal) ? c.Label[..^2] : c.Label))
+            .ToList();
+        Assert.Equal(expected, intrinsic.Select(c => c.Label).Order(StringComparer.Ordinal).ToArray());
+        Assert.All(intrinsic, c => Assert.Equal(
+            c.Label.EndsWith("()", StringComparison.Ordinal) ? CompKind.Function : CompKind.Field, c.Kind));
+    }
+
     [Fact]
     public void Handle_AfterDotInsideCollectionLambda_UsesTheElementType()
     {
@@ -258,7 +304,10 @@ public class CompletionHandlerTests
 
         Assert.Equal(
             [
+                new CompletionItem("Trim", CompKind.Field, "String"),
                 new CompletionItem("endsWith()", CompKind.Function, "String"),
+                new CompletionItem("equalsIgnoringCase()", CompKind.Function, "String"),
+                new CompletionItem("replace()", CompKind.Function, "String"),
                 new CompletionItem("slice()", CompKind.Function, "String"),
                 new CompletionItem("startsWith()", CompKind.Function, "String"),
             ],
@@ -319,7 +368,10 @@ public class CompletionHandlerTests
 
         Assert.Equal(
             [
+                new CompletionItem("Trim", CompKind.Field, "String"),
                 new CompletionItem("endsWith()", CompKind.Function, "String"),
+                new CompletionItem("equalsIgnoringCase()", CompKind.Function, "String"),
+                new CompletionItem("replace()", CompKind.Function, "String"),
                 new CompletionItem("slice()", CompKind.Function, "String"),
                 new CompletionItem("startsWith()", CompKind.Function, "String"),
             ],
@@ -348,7 +400,10 @@ public class CompletionHandlerTests
 
         Assert.Equal(
             [
+                new CompletionItem("Trim", CompKind.Field, "String"),
                 new CompletionItem("endsWith()", CompKind.Function, "String"),
+                new CompletionItem("equalsIgnoringCase()", CompKind.Function, "String"),
+                new CompletionItem("replace()", CompKind.Function, "String"),
                 new CompletionItem("slice()", CompKind.Function, "String"),
                 new CompletionItem("startsWith()", CompKind.Function, "String"),
             ],

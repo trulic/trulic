@@ -48,9 +48,10 @@ class. A guard and a wildcard compile for EVERY class and are not
 enumerated here; this is only what a class adds to them.
 
 The remedy is a property of the class, so it lives beside the
-classification rather than as a branch in the analyzer. RemediesFor ends
-in a catch-all, so a class added to ScalarClass inherits NoLiteral
-unmeasured and no gate fails — measured, #688.
+classification rather than as a branch in the analyzer.
+LiteralPatternRemedyGateTests.EveryScalarClass_IsCoveredOrExplicitlyDeclined
+derives the complete class axis and requires each class to be covered or
+explicitly declined.
 
 - **`LiteralOrComparison`**
 - **`LiteralOnly`**
@@ -77,15 +78,15 @@ ExternFault is an error record, not a scalar, and
 CalendarShiftFault is a closed error union of rejection kinds.
 Duration left this block when it gained its row. It emits TimeSpan,
 which has no constant-pattern spelling, so it is Opaque with Date and
-Time, and CalendarDuration joins them for the same reason.
+Time, and CalendarDuration and Zone join them for the same reason.
 
 BuiltInScalarClassTests derives its axis from
 SymbolTable.AllBuiltInTypeNames, so a built-in added later cannot fall
 through unnoticed.
 
-**Evidence:** 13 outcomes · 13 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 13
+**Evidence:** 14 outcomes · 14 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 14
 
-**Mutation:** 13 variants · 13 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 14 variants · 14 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -102,6 +103,7 @@ through unnoticed.
   - `"Bytes"` == ScalarClass.Opaque
   - `"Duration"` == ScalarClass.Opaque
   - `"CalendarDuration"` == ScalarClass.Opaque
+  - `"Zone"` == ScalarClass.Opaque
   - `"Void"` == ScalarClass.Unclassified
   - `"Option"` == ScalarClass.Unclassified
   - `"List"` == ScalarClass.Unclassified
@@ -215,7 +217,7 @@ destructuring arm over the subject's own members, for every Opaque name.
 Emitted, compiled and EXECUTED by
 ValueMatchExhaustivenessE2ETests.OpaqueSubject_ReachesTheSynthesisedThrow.
 
-**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
+**Evidence:** 6 outcomes · 6 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 6
 
 **Mutation:** no variants
 
@@ -232,31 +234,14 @@ ValueMatchExhaustivenessE2ETests.OpaqueSubject_ReachesTheSynthesisedThrow.
 ### `pure RemediesFor(subject: ScalarClass): LiteralRemedy`
 
 The remedies a TRULIC2101 message may name, beyond the guard and the
-wildcard that compile for every class. MEASURED by emitting each
-candidate and asking Roslyn, never inferred from the class's name:
+wildcard that compile for every class. LiteralPatternRemedyGateTests.
+EveryAdvisedAndUnadvisedRemedy_AgreesWithAnalysisAndEmission checks that an
+advised form passes analysis and Roslyn, while an unadvised form stops at
+TRULIC2101, for every built-in subject in each covered class.
 
-  class        same-type literal   comparison pattern
-  Bool         compiles            CS8781
-  Text         compiles            CS8781
-  Integral     compiles            compiles
-  Fractional   compiles            compiles
-  Opaque       no spelling exists  CS9135
+**Evidence:** 6 outcomes · 6 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 6
 
-A relational C# pattern applies only to primitives that order, so `bool`
-and `string` reject one outright and an Opaque host type rejects it as
-non-primitive. Advising a comparison for those three names a remedy the
-emitter cannot lower, on a non-overridable error.
-
-Unclassified reaches NoLiteral but is unreachable in practice:
-ClassifyLiteralPattern answers Undetermined for it, so no diagnostic is
-produced and no advice is asked for.
-
-Nothing re-takes that measurement: no gate compiles the remedy a message
-names, so this table can drift from what Roslyn accepts (#688).
-
-**Evidence:** 5 outcomes · 5 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 5
-
-**Mutation:** 5 variants · 5 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 6 variants · 6 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -270,13 +255,13 @@ names, so this table can drift from what Roslyn accepts (#688).
 
 ## Module evidence
 
-**Evidence:** 34 outcomes · 34 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 34
+**Evidence:** 40 outcomes · 40 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 40
 
-**Mutation:** 33 variants · 33 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 35 variants · 35 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 ## Trust
 
-**Totals:** 34 outcomes · 34 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 34; mutation: 33 variants · 33 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Totals:** 40 outcomes · 40 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 40; mutation: 35 variants · 35 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 

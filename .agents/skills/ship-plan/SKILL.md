@@ -188,6 +188,21 @@ generic flexibility do not justify extra machinery. Use a small local helper
 when it is sufficient; expand the design only when the direct fix cannot meet
 the agreed behavior cleanly.
 
+Write the logic a change adds or rewrites in Trulic whenever Trulic can express
+it, not in the implementation language. Pure decision logic, such as mappings,
+decision tables, precedence folds, and classification rules, goes in a
+`.trulic` module behind a thin adapter, as
+[Dogfooding](../../../docs/agents/compiler.md#dogfooding) defines. Scanning
+loops, hot paths, I/O, and logic that Trulic cannot yet express stay in the
+implementation language; record that reason in the PR description. A shorter
+diff in the implementation language does not make it the smaller fix.
+
+Moving existing implementation-language logic into Trulic is in scope too.
+Trulic gains features continually, so earlier code may predate a feature that
+now expresses it, or an earlier change may have missed it. When the work finds
+such logic, move it in the same PR when it shares the changed code, or add it
+to the plan as its own work item when it is independent.
+
 Before review, remove unused flexibility, redundant wrappers, and indirection
 introduced by the change. Judge simplicity by how much code and how many
 concepts a maintainer must understand. Preserve shared ownership, necessary test

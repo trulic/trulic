@@ -286,6 +286,22 @@ public class GuardedArmExhaustivenessTests
     }
 
     [Fact]
+    public void GuardedFinalArm_AfterANegativeLiteralPattern_ProducesTRULIC2097()
+    {
+        var diag = Assert.Single(GuardedArmErrors("""
+            module Test.Guarded
+            pure Name(n: Integer, p: String): String {
+              return match n {
+                -1 => "negative one"
+                _ when p == "y" => "other"
+              };
+            }
+            """));
+
+        Assert.Equal(DiagnosticCodes.GuardedArmCannotCloseMatch, diag.Code);
+    }
+
+    [Fact]
     public void GuardedArm_StatementPositionMatch_ProducesTRULIC2097()
     {
         // Statement-shaped `match` lowers to a C# switch *statement*. It does
@@ -1637,7 +1653,7 @@ public class GuardedArmExhaustivenessTests
         Assert.Equal(
             "Match arm 1 uses a Boolean literal pattern, but 'Some(…)' has type Integer — "
             + "the arm can never match. Use a literal of type Integer, a comparison pattern, "
-            + "a guard (_ when …), or a wildcard (_).",
+            + "a guard (`_ when … < …`), or a wildcard (`_`).",
             diagnostic.Message);
     }
 
@@ -1659,7 +1675,7 @@ public class GuardedArmExhaustivenessTests
         Assert.Equal(
             "Match arm 1 uses a Boolean literal pattern, but 'n' has type Integer — "
             + "the arm can never match. Use a literal of type Integer, a comparison pattern, "
-            + "a guard (_ when …), or a wildcard (_).",
+            + "a guard (`_ when … < …`), or a wildcard (`_`).",
             diagnostic.Message);
     }
 

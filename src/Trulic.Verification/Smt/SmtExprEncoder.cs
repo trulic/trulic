@@ -1915,6 +1915,16 @@ internal sealed class SmtExprEncoder
             ["slice"] =
                 "`slice` selects `String` code points, but `String` encodes as an "
                 + "uninterpreted sort with no sequence structure (ADR-0028)",
+            ["Trim"] =
+                "`Trim` removes `String` code points, but `String` encodes as an "
+                + "uninterpreted sort with no sequence structure (ADR-0028)",
+            ["replace"] =
+                "`replace` rewrites `String` code points, but `String` encodes as an "
+                + "uninterpreted sort with no sequence structure (ADR-0028)",
+            ["join"] =
+                "`join` concatenates `String` code points, but `String` encodes as an "
+                + "uninterpreted sort with no sequence structure (ADR-0028)",
+            ["equalsIgnoringCase"] = NoCaseAxioms,
             ["Last"] =
                 "`Last` returns an `Option` from a `List`, and the encoder has no term that "
                 + "relates that option to the final sequence element (ADR-0028)",

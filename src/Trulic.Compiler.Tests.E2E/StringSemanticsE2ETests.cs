@@ -583,6 +583,264 @@ public sealed class StringSemanticsE2ETests
         Assert.Equal(new[] { "王", "张", "李", "陈" }, Run(sorted, stroke, "陈", "李", "张", "王"));
     }
 
+    /// <summary>
+    /// The 25 code points of the Unicode <c>White_Space</c> property, as
+    /// §3.1.2 states them. Numbers, so the host's <c>char.IsWhiteSpace</c>
+    /// does not write the expectation it is checked against.
+    /// </summary>
+    private static readonly int[] WhiteSpace =
+    [
+        0x0009, 0x000A, 0x000B, 0x000C, 0x000D, 0x0020, 0x0085, 0x00A0, 0x1680,
+        0x2000, 0x2001, 0x2002, 0x2003, 0x2004, 0x2005, 0x2006, 0x2007, 0x2008, 0x2009, 0x200A,
+        0x2028, 0x2029, 0x202F, 0x205F, 0x3000,
+    ];
+
+    [Fact]
+    public void Trim_RemovesExactlyTheWhiteSpaceProperty_AtBothEnds()
+    {
+        var trim = LoadFunction("""
+            module Test.StrTrim
+
+            pure Trimmed(s: String): String
+              verify "trims both ends" { ("  a b  ") == "a b" }
+            {
+              return s.Trim;
+            }
+            """, "Test.StrTrim.StrTrimFunctions", "Trimmed");
+        string Run(string s) => (string)trim.Invoke(null, [s])!;
+
+        // Every code unit of the Basic Multilingual Plane outside the
+        // surrogate block, alone: exactly the 25 trim to nothing.
+        Assert.Equal(25, WhiteSpace.Length);
+        var removed = Enumerable.Range(0, 0x10000)
+            .Where(c => c is < 0xD800 or > 0xDFFF)
+            .Where(c => Run(((char)c).ToString()).Length == 0)
+            .ToArray();
+        Assert.Equal(WhiteSpace, removed);
+
+        foreach (var space in WhiteSpace.Select(c => ((char)c).ToString()))
+            Assert.Equal("x", Run(space + space + "x" + space));
+        // The near misses: a format character or a former space separator
+        // is not white space, so it stays at either end.
+        foreach (var kept in new[] { 0x200B, 0xFEFF, 0x180E, 0x2060, 0x00AD })
+        {
+            var text = ((char)kept).ToString();
+            Assert.Equal(text + "x" + text, Run(" " + text + "x" + text + " "));
+        }
+        var nbsp = ((char)0x00A0).ToString();
+        Assert.Equal("a" + nbsp + "b", Run(" a" + nbsp + "b\t"));
+        Assert.Equal("", Run(""));
+        Assert.Equal(ThumbsUp, Run(" " + ThumbsUp + " "));
+        var lone = ((char)0xD800).ToString();
+        Assert.Equal(lone, Run(" " + lone + " "));
+    }
+
+    [Fact]
+    public void Replace_IsOrdinalNonOverlappingAndTotal()
+    {
+        var replace = LoadFunction("""
+            module Test.StrReplace
+
+            pure Replaced(s: String, old: String, text: String): String
+              verify "strips a year range" { ("Plan (2025-2026)", " (2025-2026)", "") == "Plan" }
+            {
+              return s.replace(old, text);
+            }
+            """, "Test.StrReplace.StrReplaceFunctions", "Replaced");
+        string Run(string s, string old, string by) => (string)replace.Invoke(null, [s, old, by])!;
+
+        Assert.Equal("a+b+c", Run("a-b-c", "-", "+"));
+        // Left to right, and a match does not overlap the one before it.
+        Assert.Equal("ba", Run("aaa", "aa", "b"));
+        // The inserted text is not searched again.
+        Assert.Equal("aaaa", Run("aa", "a", "aa"));
+        // Total: an empty `old` matches nowhere, where the host throws.
+        Assert.Equal("abc", Run("abc", "", "x"));
+        Assert.Equal("abc", Run("abc", "z", "x"));
+        Assert.Equal("straße", Run("straße", "SS", "x"));
+        Assert.Equal(ThumbsUp, Run("a" + ThumbsUp + "a", "a", ""));
+        // A match never takes half of a surrogate pair.
+        var low = ((char)0xDC4D).ToString();
+        Assert.Equal(ThumbsUp, Run(ThumbsUp, low, "x"));
+        Assert.Equal("x" + ThumbsUp, Run(low + ThumbsUp, low, "x"));
+    }
+
+    [Fact]
+    public void Join_KeepsEveryPartInOrder_EmptyOnesIncluded()
+    {
+        var assembly = LoadAssembly("""
+            module Test.StrJoin
+
+            type Code: String
+
+            pure Joined(parts: List<String>, sep: String): String
+              verify "joins" { (["a", "b", "c"], "|") == "a|b|c" }
+            {
+              return parts.join(sep);
+            }
+
+            pure JoinedCodes(a: String, b: String): String
+              verify "joins codes" { ("x", "y") == "x,y" }
+            {
+              let codes: List<Code> = [Code(a), Code(b)];
+              return codes.join(",");
+            }
+            """);
+        var functions = assembly.GetType("Test.StrJoin.StrJoinFunctions")!;
+        var join = functions.GetMethod("Joined")!;
+        string Run(string sep, params string[] parts) => (string)join.Invoke(null, [TrulicList.Of(parts), sep])!;
+
+        Assert.Equal("a|b|c", Run("|", "a", "b", "c"));
+        Assert.Equal("|b", Run("|", "", "b"));
+        Assert.Equal("a|", Run("|", "a", ""));
+        Assert.Equal("||", Run("|", "", "", ""));
+        Assert.Equal("", Run("|"));
+        Assert.Equal("a", Run("|", "a"));
+        Assert.Equal("ab", Run("", "a", "b"));
+        Assert.Equal("x,y", (string)functions.GetMethod("JoinedCodes")!.Invoke(null, ["x", "y"])!);
+    }
+
+    /// <summary>An empty <c>[]</c> receiver takes <c>join</c>'s
+    /// <c>List&lt;String&gt;</c> contract, so the empty list joins to the
+    /// empty string (§3.1.2).</summary>
+    [Fact]
+    public void Join_OfAnEmptyListLiteral_IsTheEmptyString()
+    {
+        var joined = LoadFunction("""
+            module Test.StrJoinEmpty
+
+            pure Nothing(): String
+              verify "empty" { () == "" }
+            {
+              return [].join("|");
+            }
+            """, "Test.StrJoinEmpty.StrJoinEmptyFunctions", "Nothing");
+
+        Assert.Equal("", (string)joined.Invoke(null, [])!);
+    }
+
+    [Fact]
+    public void EqualsIgnoringCase_IsEqualityOfTheInvariantUppercaseMappings()
+    {
+        var assembly = LoadAssembly("""
+            module Test.StrCase
+
+            pure Same(a: String, b: String): Boolean
+              verify "ignores case" { ("Aftonbladet.se", "AFTONBLADET.SE") == true }
+            {
+              return a.equalsIgnoringCase(b);
+            }
+
+            pure Upper(a: String, b: String): Boolean
+              verify "maps up" { ("a", "A") == true }
+            {
+              return a.toUpper(Locale.Invariant) == b.toUpper(Locale.Invariant);
+            }
+
+            pure Lower(a: String, b: String): Boolean
+              verify "maps down" { ("a", "A") == true }
+            {
+              return a.toLower(Locale.Invariant) == b.toLower(Locale.Invariant);
+            }
+            """);
+        var functions = assembly.GetType("Test.StrCase.StrCaseFunctions")!;
+        bool Run(string name, string a, string b) => (bool)functions.GetMethod(name)!.Invoke(null, [a, b])!;
+
+        var finalSigma = ((char)0x03C2).ToString();
+        var sigma = ((char)0x03C3).ToString();
+        var cases = new (string A, string B, bool Same)[]
+        {
+            ("Aftonbladet.se", "AFTONBLADET.SE", true),
+            ("abc", "abd", false),
+            ("", "", true),
+            // The final sigma and the sigma both map up to the capital sigma,
+            // and their lowercase mappings stay apart.
+            (finalSigma, sigma, true),
+            // A mapping, not a fold: `ß` has no one-code-point uppercase.
+            ("straße", "STRASSE", false),
+            ("ß", "SS", false),
+            ("ß", "ß", true),
+        };
+        foreach (var (a, b, same) in cases)
+        {
+            Assert.Equal(same, Run("Same", a, b));
+            Assert.Equal(Run("Upper", a, b), Run("Same", a, b));
+        }
+        // Where the host's tables decide the answer, the member still agrees
+        // with its definition: the Turkic i forms, a titlecase digraph, and
+        // the Greek final sigma.
+        foreach (var (a, b) in new[] { (0x0131, 0x0069), (0x0130, 0x0069), (0x01C5, 0x01C6), (0x03C2, 0x03A3) }
+                     .Select(pair => (((char)pair.Item1).ToString(), ((char)pair.Item2).ToString())))
+            Assert.Equal(Run("Upper", a, b), Run("Same", a, b));
+        Assert.False(Run("Lower", finalSigma, sigma));
+    }
+
+    /// <summary>
+    /// §3.1.2's example, run from Trulic literals: the lexer keeps the final
+    /// sigma (U+03C2 has no decomposition), both sigmas map up to the capital
+    /// sigma, and their lowercase mappings differ. A Kelvin sign (U+212A) in a
+    /// literal is `K` after NFC, so it equals `k` ignoring case and cannot
+    /// stand for the mapping's direction.
+    /// </summary>
+    [Fact]
+    public void EqualsIgnoringCase_OnLiterals_MatchesTheReferenceExample()
+    {
+        var finalSigma = ((char)0x03C2).ToString();
+        var sigma = ((char)0x03C3).ToString();
+        var kelvin = ((char)0x212A).ToString();
+        var assembly = LoadAssembly($$"""
+            module Test.StrCaseLiterals
+
+            pure FinalSigma(): String
+              verify "kept" { () == "{{finalSigma}}" }
+            {
+              return "{{finalSigma}}";
+            }
+
+            pure Sigmas(): Boolean
+              verify "both map up" { () == true }
+            {
+              return "{{finalSigma}}".equalsIgnoringCase("{{sigma}}");
+            }
+
+            pure LowerSigmas(): Boolean
+              verify "the lowercase mappings differ" { () == false }
+            {
+              return "{{finalSigma}}".toLower(Locale.Invariant) == "{{sigma}}".toLower(Locale.Invariant);
+            }
+
+            pure KelvinLiteral(): Boolean
+              verify "NFC makes it K" { () == true }
+            {
+              return "{{kelvin}}".equalsIgnoringCase("k");
+            }
+            """);
+        var functions = assembly.GetType("Test.StrCaseLiterals.StrCaseLiteralsFunctions")!;
+        object? Run(string name) => functions.GetMethod(name)!.Invoke(null, []);
+
+        Assert.Equal(finalSigma, (string)Run("FinalSigma")!);
+        Assert.True((bool)Run("Sigmas")!);
+        Assert.False((bool)Run("LowerSigmas")!);
+        Assert.True((bool)Run("KelvinLiteral")!);
+    }
+
+    [Fact]
+    public void Issue792Reproducer_JoinsAnEmptyPart_AndStartsWithTestsOnlyThePrefix()
+    {
+        var path = Path.Combine(
+            GoldenFile.RepoRoot(), "src", "Trulic.Compiler.Tests.E2E", "probes",
+            "792-join-and-startswith-replace-split", "Probe.trulic");
+        var functions = LoadAssembly(File.ReadAllText(path)).GetType("Probe.StringBuilding.StringBuildingFunctions")!;
+        var join = functions.GetMethod("Join")!;
+        var startsWith = functions.GetMethod("StartsWith")!;
+
+        Assert.Equal("a|b|c", (string)join.Invoke(null, [TrulicList.Of("a", "b", "c")])!);
+        Assert.Equal("|b", (string)join.Invoke(null, [TrulicList.Of("", "b")])!);
+        Assert.Equal("", (string)join.Invoke(null, [TrulicList.Of<string>()])!);
+        Assert.True((bool)startsWith.Invoke(null, ["IAB21-3", "IAB21-"])!);
+        Assert.False((bool)startsWith.Invoke(null, ["xIAB21-3", "IAB21-"])!);
+    }
+
     /// <summary>Builds a <c>TrulicList&lt;T&gt;</c> for a reflection-only element type.</summary>
     private static object TrulicListOf(Type elementType, params object[] elements)
     {

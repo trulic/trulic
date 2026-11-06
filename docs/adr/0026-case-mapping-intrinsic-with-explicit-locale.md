@@ -1,10 +1,24 @@
 ---
 status: accepted
 date: 2026-08-14
-amended: 2026-09-15
+amended: 2026-11-05
 ---
 
 # Case mapping is an intrinsic with an explicit locale, not a stdlib extern
+
+> **Amendment 2026-11-05 (#792).** "Comparison never folds" stays true of the
+> comparison operators. A rule set measured in #792 compares keys case
+> insensitively at nine decision sites, and every one is ordinal, with no
+> locale. The spelling with this ADR's members, `a.toLower(L) == b.toLower(L)`,
+> is a different predicate: the final sigma `ς` and the sigma `σ` stay two
+> code points when mapped down, so lowercase equality says that they differ,
+> and both map up to `Σ`. `String` therefore gets one named member,
+> `a.equalsIgnoringCase(b)`, with no `Locale`. Its definition is
+> `a.toUpper(Locale.Invariant) == b.toUpper(Locale.Invariant)`, and the
+> runtime computes it through that mapping, so `ς` equals `σ`. It is a case
+> mapping, not a fold, for the reason below: `ß` does not
+> equal `SS`. §3.1.2 states both limits, and the host case tables that all
+> three members read.
 
 > **Amendment 2026-09-03.** The original said comparison is "ordinal", twice,
 > and attributed the word to §3.1.2. ADR-0032 moves the unit to the Unicode
@@ -23,7 +37,8 @@ ADR-0032). Those operators do not perform linguistic collation.
 
 `String` gets two intrinsics, `.toLower(locale)` and `.toUpper(locale)`. Each
 takes a `Locale`, a built-in union with the variants `Invariant`, `Turkic` and
-`Lithuanian`. Comparison never folds. Linguistic comparison stays outside these
+`Lithuanian`. The comparison operators never fold; the one case-insensitive
+comparison is the named member of the 2026-11-05 amendment. Linguistic comparison stays outside these
 operators. [ADR-0034](0034-collation-is-a-capability.md) adds contextual
 `sort(key, Collation)`: the rule selects explicit collation data, and the host
 supplies its comparer.

@@ -79,6 +79,7 @@ public class CollectionIntrinsicReceiverGridTests
             new[]
             {
                 "split", "slice", "startsWith", "endsWith", "toLower", "toUpper",
+                "Trim", "replace", "equalsIgnoringCase",
                 "containsKey", "Keys", "Values", "remove",
             }
                 .Concat(Trulic.Compiler.Analysis.TemporalMembers.CallNames),

@@ -683,7 +683,7 @@ Example C# mapping:
 | `Integer`   | `long`                 | 64-bit signed; the only whole number. Guarded arithmetic — `+`, `-`, `*` are `checked`, so overflow throws rather than wrapping. A narrower range is a `check` clause on an alias (below). |
 | `Decimal`   | `decimal`              | `±c × 10⁻ˢ` with `c < 2⁹⁶` and `s ≤ 28`; overflow throws (§3.1.4). Equality is value-based and scale-insignificant — `1.0 == 1.00` (§3.1.3); scale is presentation-only. In `verify … forall` discharge: encoded as Z3 `Real` under a value bound; non-exact division and rounding-bearing ops are statically refused (see #268). |
 | `Boolean`   | `bool`                 | `true` or `false`.                                 |
-| `String`    | `string`               | Unicode text, canonically NFC at the boundary. `.Length` counts code points and comparison orders by them (§3.1.2). **Cannot be null.** |
+| `String`    | `string`               | Unicode text, NFC where it enters (§3.1.2). `.Length` counts code points and comparison orders by them (§3.1.2). **Cannot be null.** |
 | `Bytes`     | `Trulic.Runtime.TrulicBytes` | A small binary VALUE — a digest, a key, a salt, a signature, a token. Immutable by construction: the host array is copied once at the boundary, and every read gives a read-only view or a fresh copy (§10.1). Equality is by CONTENT at every position, inside a declared type or as a bare operand of `==` (§3.7.5); there is no ordering (TRULIC2117). No length cap — bound one with an alias `check` when the domain needs it. One literal spelling: a list of byte values in a `Bytes` slot, `[0x00, 0xff]`. `0xDEADBEEF` on its own is a hexadecimal *integer* (§3.1.1). |
 | `Date`      | `DateOnly`             | A calendar day. No time, and no zone.              |
 | `Time`      | `TimeOnly`             | A time of day. No date, and no zone.               |
@@ -1619,8 +1619,8 @@ operators, a `verify` row's ordering operators (§6.1.1), a map's key order and
 a `.sort` key all call it, so no two spellings of a text comparison can drift
 apart.
 
-**NFC at the boundary.** String values are canonically NFC, established at the
-two sanctioned ingest seams:
+**NFC at the boundary.** A `String` value is NFC where it enters, at the two
+sanctioned ingest seams:
 
 - The generated boundary parsers (`Parse` / `ParseDraft`, §4.6) normalize every
   incoming string before checks run, so two visually identical inputs parse to
@@ -1634,6 +1634,12 @@ two sanctioned ingest seams:
 implicit conversions bypass normalization. Route untrusted or user-entered text
 through the boundary parsers; host code that constructs values directly is
 responsible for handing over NFC strings.
+
+**Only the seams normalize.** `+`, `replace` and `join` do not normalize their
+result, so they can build a value that is not NFC from parts that are. Removing
+`x` from `e`, `x` and U+0301 (a combining acute accent) with `replace` leaves
+`e` followed by U+0301, the decomposed spelling of `é`, and `==` compares code
+points, so that value is not equal to `"é"`.
 
 **Concatenation joins text with text.** `+` on a `String` requires the other
 operand to be a `String` too. `label + "!"` compiles, and so does `label + code`
@@ -1694,8 +1700,8 @@ language declares all three types and states what they print.
 built-in union's name. The rendering stops there. A change would move `.Text`
 in every existing program, and that is its own decision.
 
-**Case mapping is explicit about its locale: `.toLower` / `.toUpper`.** Comparison
-stays by code point and never folds, but a domain that must treat
+**Case mapping is explicit about its locale: `.toLower` / `.toUpper`.** The comparison
+operators stay by code point and never fold, but a domain that must treat
 `"Aftonbladet.se"` and `"AFTONBLADET.SE"` as one grouping key needs to say so,
 and the fold is inside the rule because it *is* the key. Both members take a
 `Locale` — a built-in union with `Invariant`, `Turkic` and `Lithuanian`, the
@@ -1710,7 +1716,15 @@ row.Media.toLower(Locale.Invariant)   // "aftonbladet.se"
 The locale is an **argument, never ambient**. Trulic bans the machine's current
 culture and permits a named one, exactly as it bans the clock and permits a
 passed timestamp — so the same input under one locale gives one answer on every
-machine.
+machine whose case tables agree.
+
+**The case tables are the host's.** `toLower`, `toUpper` and
+`equalsIgnoringCase` read the host's Unicode case mappings: the invariant
+mapping, or the named culture's tailoring. Trulic ships no case table of its
+own, as NFC reads the host's normalization data. So two hosts on different
+Unicode versions can map a code point that one version does not know, and the
+three members then answer differently there. The locale is never what
+differs.
 
 *These are case mappings, not case folds.* A fold is the stronger operation for
 key equality, and Trulic does not offer one: the host platform exposes no
@@ -1726,6 +1740,47 @@ separator and neither trims nor collapses: adjacent separators produce empty
 parts (`"a,,b".split(",")` is `["a", "", "b"]`), an empty separator returns the
 whole string as the single part, and splitting the empty string yields one
 empty part.
+
+**`Trim`, `replace` and `join`.** `s.Trim` removes the white space at the start
+and at the end of `s`, and keeps every other code point. `Trim` takes no
+argument, so it is a value, as `Length` is (§3.12). White space is the 25 code
+points of the Unicode `White_Space` property: U+0009–U+000D, U+0020, U+0085,
+U+00A0, U+1680, U+2000–U+200A, U+2028, U+2029, U+202F, U+205F and U+3000. The
+language states the set, so a host's Unicode version cannot move it. The zero
+width space (U+200B), the byte order mark (U+FEFF) and the Mongolian vowel
+separator (U+180E) are not white space, and `Trim` keeps them.
+
+`s.replace(old, new)` replaces each ordinal occurrence of `old` from left to
+right and does not search the text it inserts, so occurrences do not overlap:
+`"aaa".replace("aa", "b")` is `"ba"`. It is total. An empty `old` returns `s`
+unchanged, where the host's own replace throws. A match never starts or ends
+inside a surrogate pair.
+
+`xs.join(sep)` on a `List<String>` puts `sep` between each two parts, in list
+order. An empty part keeps its place: `["", "b"].join("|")` is `"|b"`, and an
+empty list joins to `""`. The element must be a `String` or an alias over
+one. Another element type is `TRULIC2120`, and the message names the remedy:
+render each element first, as in `xs.map(e => e.Text).join("|")`.
+
+**Case-insensitive equality: `.equalsIgnoringCase`.** `a.equalsIgnoringCase(b)`
+is `true` exactly when `a.toUpper(Locale.Invariant) == b.toUpper(Locale.Invariant)`.
+That is its definition, and the runtime computes it through the same mapping,
+so it reads the host's case tables as `toUpper` does (above). It takes no
+`Locale`, because it always uses the invariant mapping. The comparison operators
+still never fold: this is a named member, defined by a case mapping.
+
+Because it is a mapping and not a fold, `"straße".equalsIgnoringCase("STRASSE")`
+is `false`. Because the mapping is upward, equality of the lowercase mappings is
+a different predicate. The final sigma `ς` (U+03C2) and the sigma `σ` (U+03C3)
+both map up to `Σ`, so `"ς".equalsIgnoringCase("σ")` is `true`, while
+`"ς".toLower(Locale.Invariant) == "σ".toLower(Locale.Invariant)` is `false`
+([ADR-0026](adr/0026-case-mapping-intrinsic-with-explicit-locale.md)). A
+compatibility character such as the Kelvin sign (U+212A) never reaches the
+comparison: a literal and a boundary-parsed value are NFC (*NFC at the
+boundary*, above), and NFC writes the Kelvin sign as `K`.
+
+The proof tier refuses all four members by name (§6.9.2), as it refuses
+`startsWith` and `slice`: `String` encodes as an uninterpreted sort.
 
 ### 3.1.3 Decimal Equality
 
@@ -4260,9 +4315,11 @@ imported `L.Head(xs)` call the function, and `xs.Head()` beside a function
 `Head` is `TRULIC2175` naming the call `Head(xs)` that reaches it.
 
 The compiler reports `TRULIC2120` when `startsWith`, `endsWith`, `slice`,
-`Last`, `Distinct`, `Flatten`, or `remove` has a wrong arity, call form, or
-element-equality contract, or a wrong receiver SHAPE on a kind that carries the
-member. The diagnostic names the operation and the offending type. A member
+`Trim`, `replace`, `join`, `Last`, `Distinct`, `Flatten`, or `remove` has a
+wrong arity, call form, or element-equality contract, or a wrong receiver SHAPE
+on a kind that carries the member. The diagnostic names the operation and the
+offending type: `join` over a `List<Integer>` requires a `List<String>`, and
+the message names `map(e => e.Text)` as the remedy. A member
 that states its argument types per receiver kind (below) takes its argument
 count from the same statement. A call with another count is `TRULIC2120`, and
 the message names the member, the receiver kind and both counts: `xs.get(0, 1)`
@@ -4434,6 +4491,7 @@ judged over that `Option`.
 | `Length` | Bytes / List / Map / String | Code-point count (String, §3.1.2) / element count (List) / entry count (Map) / byte count (Bytes) → `Integer`; written `x.Length` |
 | `Reverse` | Bytes / List / String | Elements, or bytes, in the opposite order → the receiver's own type (a `String` counted in code points); composes with `sort` for descending rank, which a negated key cannot give a `String` or `Date` |
 | `Text` | Any value | Invariant rendering → `String`, a function of the value alone (§3.1.2); written `x.Text` |
+| `Trim` | String | Remove the Unicode `White_Space` code points at both ends → `String`; the language states the 25-code-point set, not the host (§3.1.2); written `x.Trim` |
 | `Values` | Map | The values, ordered by their keys → `List<V>` |
 | `add` | Duration / Instant / List / LocalDateTime / Time | Append an element to a list, returning a new list — a map inserts with `set`; on a time value or a `Duration`, the same value shifted by a `Duration`, lowered to the host's own `Add`, so what happens at the edge of the host type is the host's and no Trulic rule owns it — a `Time` wraps and the other three throw (§3.1) |
 | `all` | List / Map / String | Every element matches a predicate → `Boolean` |
@@ -4448,6 +4506,7 @@ judged over that `Option`.
 | `daysUntil` | Date | The count of calendar days from the receiver to the argument → `Integer`; total and exact, negative when the argument is earlier, and the proof tier discharges it (ADR-0029) |
 | `drop` | Bytes / List / Map / String | Every element, or byte, after the first `n` → the receiver's own type for a `List`, a `Bytes` and a `String` (counted in code points), a `List` of entries for a `Map`; total — a count past the length keeps none, a non-positive one keeps all |
 | `endsWith` | String | Ordinal suffix test → `Boolean`; an empty suffix matches (§3.1.2) |
+| `equalsIgnoringCase` | String | Equality of the two `toUpper(Locale.Invariant)` mappings → `Boolean`; a case mapping, not a case fold (§3.1.2) |
 | `every` | List / Map / String | Alias of `all` |
 | `exists` | List / Map / String | Alias of `any` |
 | `filter` | List / Map | Keep elements matching a predicate → `List<T>`, or a `List` of entries over a `Map` |
@@ -4455,6 +4514,7 @@ judged over that `Option`.
 | `forall` | List / Map / String | Alias of `all` |
 | `get` | Bytes / List / Map | Look up an index / key / byte position → `Option<T>` / `Option<V>` / `Option<Integer>` (0..255) |
 | `in` | Instant | The civil label an instant carries in an explicit `Zone` → `LocalDateTime`; total, and the components then hang off `Date` and `Time` (ADR-0029) |
+| `join` | List | Concatenate the parts of a `List<String>` with a separator between each two → `String`; an empty part keeps its place, and an empty list joins to `""` (§3.1.2) |
 | `map` | List / Map | Transform each element → `List<R>` of the results |
 | `max` | List / Map | The first element with the highest key → `Option<T>` over a `List`, an `Option` of an entry over a `Map`; `None` when empty, and the key orders as a `sort` key does (§3.12) |
 | `min` | List / Map | The first element with the lowest key → `Option<T>` over a `List`, an `Option` of an entry over a `Map`; `None` when empty, and the key orders as a `sort` key does (§3.12) |
@@ -4462,6 +4522,7 @@ judged over that `Option`.
 | `plusClamping` | Date / LocalDateTime | The same shift with a missing day taken back to the last day the shifted month has → the receiver's own type; total, so 31 January plus one month is 28 or 29 February (ADR-0029) |
 | `reduce` | List / Map / String | Left fold without a seed → an element (an entry over a `Map`) |
 | `remove` | Map | Remove a key from a new map; an absent key returns an equal map and remaining keys keep ascending order |
+| `replace` | String | Replace every ordinal occurrence of `old` with `new`, left to right and without overlap → `String`; an empty `old` returns the receiver unchanged (§3.1.2) |
 | `set` | List / Map | Replace at an index / key, returning a new collection — a List index must exist (out-of-range throws, §3.11); an absent Map key inserts |
 | `slice` | String | At most `count` code points from `start` → `String`; both bounds clamp (§3.1.2) |
 | `some` | List / Map / String | Alias of `any` |
@@ -5719,9 +5780,9 @@ Tables support:
 
 **The operand of a comparison predicate.** The parser reads a **postfix expression**: a literal, a name, a qualified name, a construction (`Row { X: 1 }`), or a parenthesized expression, followed by any number of `.member`, `[index]` and `(args)` suffixes. So `> limits.Heavy`, `> cap(zone)`, `> rows[0].Qty` and `> (base + margin)` are each one operand. An operand that opens with any other form — `-1`, a list literal, `None`, `Some(x)`, an `if`, a `match` or a `table` — is a parse error, and parentheses give it a spelling the parser reads: `> (-1)`.
 
-The operand is a postfix expression and **not** an arithmetic one. An infix operator after it belongs to the *enclosing* expression, so `> limits.Heavy + 1` reads as `(_ > limits.Heavy) + 1` and reaches the host compiler as a reference to the synthetic placeholder (`probes/996-comparison-operand-reassociates-a-trailing-operator`). Parenthesize to keep the arithmetic inside the operand: `> (limits.Heavy + 1)`. That fixes the *association* only — the result is a non-constant operand, which the next paragraph's first limit covers, so it does not yet build either.
+The operand is a postfix expression and **not** an arithmetic one. An infix operator after it belongs to the *enclosing* expression, so `> limits.Heavy + 1` reads as `(_ > limits.Heavy) + 1` and reaches the host compiler as a reference to the synthetic placeholder (`probes/996-comparison-operand-reassociates-a-trailing-operator`). Parenthesize to keep the arithmetic inside the operand: `> (limits.Heavy + 1)`. That fixes the *association* only — the result is a non-constant operand, which the next paragraph covers, so it does not yet build either.
 
-Two limits sit below this grammar, and no rule enforces either. The emitted C# is a relational pattern, which the host compiler requires to be **constant**, so a non-constant operand reaches the host unrefused ([#880](https://github.com/trulic/trulic/issues/880)). A relational pattern also applies to ordered primitives only, so a comparison predicate over a `String` subject reaches the host as well (`probes/996-comparison-pattern-over-a-string-subject`), which is the restriction §4.7.6 states and nothing checks.
+The emitted C# is a relational pattern, which the host compiler requires to be **constant**, so a non-constant operand reaches the host unrefused ([#880](https://github.com/trulic/trulic/issues/880)). Subject typing is enforced separately: a comparison predicate over a resolved nonnumeric subject, including `String`, stops at `TRULIC2101` as §4.7.6 states.
 
 **Input cells are typed against their column.** A cell is a pattern and lowers to a constant or a relational C# pattern, exactly as a `match` arm does, so it answers to the declared type of the column it sits under. Two faults are refused with **`TRULIC2101`** (error, non-overridable): a cell whose literal class the column cannot admit, and an integral cell outside the range of the column host type. It is the same code, the same class table and the same range test §4.7.6's "Literal arms are typed against the subject" states for a `match` arm, with the column in the subject's place. The message names the row, the column and both types:
 
@@ -5852,7 +5913,16 @@ pure DiscountTier(amount: Money): String {
 
 ```text
 pattern := _ | literal | > v | name | Case [name] [payload] | { Field: pattern }
+literal := unsigned-literal | - numeric-literal
 ```
+
+A signed numeric literal is one literal pattern whose value includes the sign.
+The fold applies at the top of a `match` arm or `table` cell and in every nested
+payload or field pattern. Parentheses around the unsigned digits are transparent,
+so `-(1)` is the same literal pattern as `-1`; a second sign, as in `-(-1)`, is
+refused at parse with `TRULIC1001`. A negative number in an expression remains
+unary negation, including `-(-1)`. A comparison-pattern operand is an expression
+operand, so `> -1` remains a parse error and `> (-1)` is its spelling.
 
 - A **lowercase name** binds. At the top of an arm or a `table` cell it binds the whole subject and matches every value, so `n => n + 1` is the arm that closes a match; in a payload position, as in `Circle(r)`, `Some(v)` or `Hold { V: v }`, it binds the value there, at any depth.
 - A **PascalCase name** is always a case: a variant of the position's union or enum, or a type case (§3.5.3). A case may be followed by a lowercase name that binds the value it matches, and by its payload: `Ready r`, `Card c { Number: n }`. A type case binds a value of its type and destructures through that type's fields; a case with type arguments is written with them, as `List<Money> xs`.
@@ -5985,7 +6055,7 @@ A guard is a decision point in its own right: it adds to the function's complexi
 - **Variant matches** must cover every variant of the union. A missing case warns `TRULIC2077` (naming the union and the uncovered variant); codegen still lowers a runtime guard, so an uncovered input throws rather than returning an undefined result. Coverage is read across the **arms that name one variant**, and the two tables below state it per pattern shape and per closure form.
 - **Predicate matches** — dispatch on comparison predicates (`>`, `>=`, `<`, `<=`) over an open numeric or string domain — must end in an unguarded wildcard `_` catch-all. Without one the compiler cannot prove the predicates are total and warns `TRULIC2030`. This is the same catch-all rule `table` uses (`TRULIC2014`), so authors don't learn two.
 - **Value matches** — unguarded literal arms over a scalar subject — must likewise be closed. `match n { 1 => …  2 => … }` over an `Integer` covers two values of an open domain, and every other input reaches the fallback codegen synthesises and throws `InvalidOperationException("Non-exhaustive match")`. That warns `TRULIC2102`, naming the subject and its domain. The rule is *"nothing closes this match"*, not *"the domain is open"*: a `Boolean` subject with only a `true` arm trips it too.
-- **Guarded matches** — a match carrying any `when` guard — must be closed by its **unguarded** arms. A guard is an arbitrary runtime predicate, so a guarded arm may fail to fire; if nothing unguarded covers the domain, every guard being false leaves no arm to run. That is refused with `TRULIC2097` (error, non-overridable), naming the subject and the offending arm. Both totality codes read the same coverage tables below, so the error and the warning cannot disagree about one program. A guarded match that the guard-cover proof of `trulic compile` answers is the exception (#605): `TRULIC2097` leaves it to that proof, which reports it Verified when the guards cover every input and Failed when they do not. The proof answers a match in executable code (a function body, a `check` clause, a transition arrow) whose subject is a name in scope, not a `let`, whose type is `Integer`, `Decimal` or a union (not an enum), directly or through an alias, and whose arms are in the forms the proof states. Each pattern is `_`, a numeric literal in decimal digits (a `Decimal` one of at most 28 digits), or a variant, unqualified or qualified by any spelling that names the subject's union (`Ev.Payload`, `L.Ev.Payload`, `Alpha.Lib.Ev.Payload`, an alias of the union), bare or with payload slots that are each `_` or a binding of a field whose declared type is a built-in number or `Boolean`. Each guard is built from `true`, `false`, integer literals in decimal digits (a hexadecimal one such as `0xFF` keeps `TRULIC2097`) and their negations, decimal literals of at most 28 digits, the subject, the arm's own numeric or `Boolean` bindings, any other name in scope whose type is a number or `Boolean`, the comparisons, `&&`, `||` and `!`. The proof reads each of these names as any value its type holds at run time: the `check` clauses of its alias, the 64-bit range of an `Integer`, and the magnitude of a `Decimal`. So `_ when n <= 9223372036854775807` over an `Integer` is Verified, and so is `match s { 1 => …  2 => …  _ when p => … }` over `s: Small` with `type Small: Integer check value >= 1 && value <= 2` (the repro of #605). A guard holds no arithmetic: the proof reads arithmetic as unbounded and exact, while the run time overflows an integer and rounds a `Decimal`, so a guard over a sum could be proved and then throw. So `match n { _ when n >= 0 => …  _ when n < 0 => … }` over `n: Integer` compiles, and `trulic compile` proves it. `TRULIC2097` keeps every other guarded match, because the proof cannot answer it: an enum subject, a subject or guard name whose alias has a `check` clause outside the guard forms (`check value / 2 >= 0`), a subject or guard name typed by an alias whose chain names, read by name in the module, another type than its author declared (a local `Base` beside an imported `type Public: Base`, or a same-named union beside a hidden one), a guard that reads a name of another type or uses another form (a call, arithmetic, a `String`), a comparison pattern or a literal inside a payload pattern, a match under a path condition or after a `check` clause of its function (in a later clause or the body) that reads the subject or a name a guard reads (`if (n > 5) { match n { … } }`, or the code after `if (n <= 5) { return …; }`, which runs under `!(n <= 5)` as an `else` would; a condition over other names only, such as `if (stop) { return …; }`, constrains nothing the proof reads, so the proof answers the match under it), a subject or guard name the same root reads elsewhere, a `let`-bound subject or guard name, a `verify` row and an `example` value. A match left to the proof does not warn `TRULIC2102`. It still warns `TRULIC2077` for a variant that only guarded arms cover, as that rule reads the unguarded arms, and the proof then says whether the guards cover it. `GuardCoverAgreementTests` holds the two tiers to one population.
+- **Guarded matches** — a match carrying any `when` guard — must be closed by its **unguarded** arms. A guard is an arbitrary runtime predicate, so a guarded arm may fail to fire; if nothing unguarded covers the domain, every guard being false leaves no arm to run. That is refused with `TRULIC2097` (error, non-overridable), naming the subject and the offending arm. Both totality codes read the same coverage tables below, so the error and the warning cannot disagree about one program. A guarded match that the guard-cover proof of `trulic compile` answers is the exception (#605): `TRULIC2097` leaves it to that proof, which reports it Verified when the guards cover every input and Failed when they do not. The proof answers a match in executable code (a function body, a `check` clause, a transition arrow) whose subject is a name in scope, not a `let`, whose type is `Integer`, `Decimal` or a union (not an enum), directly or through an alias, and whose arms are in the forms the proof states. Each pattern is `_`, a signed numeric literal in decimal digits (a `Decimal` one of at most 28 digits), or a variant, unqualified or qualified by any spelling that names the subject's union (`Ev.Payload`, `L.Ev.Payload`, `Alpha.Lib.Ev.Payload`, an alias of the union), bare or with payload slots that are each `_` or a binding of a field whose declared type is a built-in number or `Boolean`. Each guard is built from `true`, `false`, integer literals in decimal digits (a hexadecimal one such as `0xFF` keeps `TRULIC2097`) and their negations, decimal literals of at most 28 digits, the subject, the arm's own numeric or `Boolean` bindings, any other name in scope whose type is a number or `Boolean`, the comparisons, `&&`, `||` and `!`. The proof reads each of these names as any value its type holds at run time: the `check` clauses of its alias, the 64-bit range of an `Integer`, and the magnitude of a `Decimal`. So `_ when n <= 9223372036854775807` over an `Integer` is Verified, and so is `match s { 1 => …  2 => …  _ when p => … }` over `s: Small` with `type Small: Integer check value >= 1 && value <= 2` (the repro of #605). A guard holds no arithmetic: the proof reads arithmetic as unbounded and exact, while the run time overflows an integer and rounds a `Decimal`, so a guard over a sum could be proved and then throw. So `match n { _ when n >= 0 => …  _ when n < 0 => … }` over `n: Integer` compiles, and `trulic compile` proves it. `TRULIC2097` keeps every other guarded match, because the proof cannot answer it: an enum subject, a subject or guard name whose alias has a `check` clause outside the guard forms (`check value / 2 >= 0`), a subject or guard name typed by an alias whose chain names, read by name in the module, another type than its author declared (a local `Base` beside an imported `type Public: Base`, or a same-named union beside a hidden one), a guard that reads a name of another type or uses another form (a call, arithmetic, a `String`), a comparison pattern or a literal inside a payload pattern, a match under a path condition or after a `check` clause of its function (in a later clause or the body) that reads the subject or a name a guard reads (`if (n > 5) { match n { … } }`, or the code after `if (n <= 5) { return …; }`, which runs under `!(n <= 5)` as an `else` would; a condition over other names only, such as `if (stop) { return …; }`, constrains nothing the proof reads, so the proof answers the match under it), a subject or guard name the same root reads elsewhere, a `let`-bound subject or guard name, a `verify` row and an `example` value. A match left to the proof does not warn `TRULIC2102`. It still warns `TRULIC2077` for a variant that only guarded arms cover, as that rule reads the unguarded arms, and the proof then says whether the guards cover it. `GuardCoverAgreementTests` holds the two tiers to one population.
 
 Every shape of the rule reaches every position an emitter lowers, and so do the reachability rules beside it (`TRULIC2049`, `TRULIC2086`, `TRULIC2087`): a function body, a `check` clause, a transition arrow (a fact's among them), a block's `init { … }` record, a `verify` row, and an `example` value. A `forall` row is the exception. The solver encodes it and the sampler interprets it, so it never reaches the host compiler and carries an emitted fallback for a rule to replace (`#600`).
 
@@ -6096,17 +6166,19 @@ The route deciding the verdict is the part to notice: it means giving a subject 
 
 So "differs" is not the test; *admits* is. A hexadecimal literal fits wherever an integer literal does (`0xFF` over an `Integer` or a `Decimal`; over a `Boolean` or a `String` it is refused). `Date`, `Time`, `Instant`, `LocalDateTime`, `Uuid` and `Bytes` have no CONSTANT-pattern spelling. A C# `case` label needs a compile-time constant, and none of those host types has one. So every literal pattern over one is refused. The message asks for a **guard** (`_ when …`) or a wildcard instead. Their literal SPELLINGS (`Instant("…")` and the rest) are values rather than constants. So a spelling writes a guard, never a pattern.
 
+`Duration`, `CalendarDuration` and `Zone` have no CONSTANT-pattern spelling either. Their value constructors and `Zone.Utc` make values, not constants.
+
 **A comparison pattern is a remedy only for the NUMERIC classes.** A relational pattern lowers to a relational C# pattern, which applies to ordered primitives alone, so it compiles over an `Integer` or a `Decimal` and nowhere else. Measured, per class:
 
 | subject class | a same-type literal | a comparison pattern | a guard | a wildcard |
 | :--- | :--- | :--- | :--- | :--- |
-| `Boolean` | compiles | **CS8781** | compiles | compiles |
-| `String` | compiles | **CS8781** | compiles | compiles |
+| `Boolean` | compiles | **`TRULIC2101`** | compiles | compiles |
+| `String` | compiles | **`TRULIC2101`** | compiles | compiles |
 | `Integer` | compiles | compiles | compiles | compiles |
 | `Decimal` | compiles | compiles | compiles | compiles |
-| `Date`, `Time`, `Instant`, `LocalDateTime`, `Uuid`, `Bytes` | *no constant spelling exists* | **CS9135** | compiles | compiles |
+| `Date`, `Time`, `Instant`, `LocalDateTime`, `CalendarDuration`, `Duration`, `Uuid`, `Bytes`, `Zone` | *no constant spelling exists* | **`TRULIC2101`** | compiles | compiles |
 
-So `TRULIC2101` names a comparison pattern only for the two numeric classes, and a **guard** plus a wildcard everywhere — those two compile for every subject. To discriminate on a value with no usable pattern form, guard on ordinary expression code and close the match:
+The analyzer accepts a comparison pattern only for the two numeric classes. It refuses every other comparison pattern with `TRULIC2101`. Its advice uses a relational guard when the subject orders and an equality guard when it does not; the wildcard always closes the match. To discriminate on a value with no usable pattern form, guard on ordinary expression code and close the match:
 
 ```trulic ignore
 match d {                    // d: Date
@@ -6117,7 +6189,7 @@ match d {                    // d: Date
 
 The same holds for a `String` or a `Boolean` subject: `_ when s == "x"` compiles where `>= "x"` does not.
 
-Anything outside that scalar vocabulary is skipped rather than guessed at, exactly as `TRULIC2097` skips a subject it cannot type: a union-typed subject, a generic instantiation such as `Option<T>`, or any user-declared name whose alias chain does not end at a classified scalar. `Money`, `Quantity`, `Sku`, `Email`, `Weight`, `Length` and `Volume` are ordinary domain names and require declarations. A declared alias inherits the class of its terminal base type. `Duration` is a built-in opaque subject like `Date`, so a literal over it is refused rather than skipped. The rule reads the ABI table, because that is the table emission uses.
+Literal typing outside that scalar vocabulary is skipped rather than guessed at, exactly as `TRULIC2097` skips a subject it cannot type: a union-typed subject, a generic instantiation such as `Option<T>`, or any user-declared name whose alias chain does not end at a classified scalar. A comparison over any resolved nonnumeric subject stops at `TRULIC2101`, including a union, shape, container or scalar with no comparison remedy. `Money`, `Quantity`, `Sku`, `Email`, `Weight`, `Length` and `Volume` are ordinary domain names and require declarations. A declared alias inherits the class of its terminal base type. `Duration` and `Zone` are built-in opaque subjects like `Date`, so a literal over either is refused rather than skipped. The rule reads the ABI table, because that is the table emission uses.
 
 A subject's declared type propagates through the constructs that carry one, so all of these are typed and checked:
 
@@ -6242,7 +6314,7 @@ A variant value only fits its own union, so the program cannot build; the mismat
 
 Like its pattern twin it fires only where **both sides pin positively**. The target's declared type must resolve to a union — reached through type-alias chains (an alias renames the union, so it accepts exactly its variants), container element types, generic instantiation, and every segment of a field path. That resolution happens in the module that **declared** the type — a callee's parameter type means whatever *its* module's imports say it means — so a name a selective import hides is still read in the vocabulary it was written in, and a same-named declaration elsewhere in the analysis set is never a candidate. Two unions are the same union when they are the same declaration — declaring module **and** name — so a module's own `Status` is not a dependency's `Status` even where both spellings read alike; when a **symbol** is claimed by two visible declarations — a type, a called function, a module alias, a transition entry — the rule declines rather than choosing one, since the first-wins pick would otherwise make the verdict depend on declaration or import order. The value is a union-qualified or alias-qualified variant reference whose qualifier resolves to a union declaring that variant, or a bare variant name, which takes the slot's union (§3.5.1) — so a bare name the slot's union does not declare is refused in the same words, and a bare name in an operand of `==` / `!=` or on a verify row's expected side answers to the union of the other side. What stays undiagnosed, and still reaches the host compiler, is a target whose type is not a union at all; a variant the named union does not declare; an un-annotated `let` (its type is inferred, not written); and a value whose own type would have to be inferred rather than read — a call result, an indexer read, an arbitrary computed expression. The rule never guesses, and a flow leaf rooted at a name an arm binder rebinds is refused judgement rather than typed.
 
-**Duplicate literal patterns.** Two arms whose `Decimal` or `String` literal patterns denote the same value — `1.0` and `1.00` (Decimal equality is value-based and scale-insignificant, §3.1.3), or two ordinally-equal strings (§3.1.2) — are the *same* pattern, so the later arm can never match. The emitted constant patterns would also collide in the host compiler, so the match is **refused** at analysis with `TRULIC2087` (fail-closed, non-overridable) rather than shipped as uncompilable host code. Remove the duplicate arm, make the literals distinct, or guard the earlier arm if it was meant to be conditional. Guarded value-equal literals coexist (guards keep both reachable) and are exempt.
+**Duplicate literal patterns.** Two arms whose numeric or `String` literal patterns denote the same value are the *same* pattern, so the later arm can never match. This includes `1.0` and `1.00` (Decimal equality is value-based and scale-insignificant, §3.1.3), `-0` and `0`, and two ordinally-equal strings (§3.1.2). The emitted constant patterns would also collide in the host compiler, so the match is **refused** at analysis with `TRULIC2087` (fail-closed, non-overridable) rather than shipped as uncompilable host code. Remove the duplicate arm, make the literals distinct, or guard the earlier arm if it was meant to be conditional. Guarded value-equal literals coexist (guards keep both reachable) and are exempt.
 
 **Verification obligations.** Predicate arms contribute to **CC** exactly like variant arms (`+(arms − 1)`), because the construct is still single-input case analysis (`CyclomaticComplexityTests.CC_MatchWithComparisonPredicates_CountsArmsLikeVariants`), and each is an outcome a verify row must take (`TRULIC3005`).
 
@@ -7830,7 +7902,7 @@ verify "<label>" [ fulfills("<req>", ...) ] forall (<binding>, ...) [ where <con
 
 ### 6.9.2 Discharge
 
-The day-one SMT tier covers linear arithmetic over `Integer`, booleans, equality and ordering, member access (as uninterpreted projections), and conditional expressions. It reads a payload-free variant as a value (`Status.Draft`), and an equality with one as that variant's recogniser over the other side, whatever the union's other variants carry. It builds a case with a payload, written as a call (`Hold(n)`) or as a record literal (`Checking { Rid: 1, Nights: n }`, bare or owner-qualified), as the case's constructor over the field values in field order: its recogniser holds, each payload accessor reads its value back, and an arithmetic value must fit its field as a `with` update must. It builds a shape's or an entity's record literal that names each declared field once (`Room { Count: 0, State: Free }`) as the record whose fields are the literal's values. A field declared as an `Option`, a `List`, a `Map` or a `Set`, or at a type parameter, has no sort this tier builds a value of, so a case or a record literal with one (`Hold(Some(n))`, `Bag([n])`) is `refused` and the sampler answers, and so is one whose field value is a form the tier does not read. It reads a `with` over a shape's or an entity's declared fields as the record whose named fields are the updates and whose other fields are the base's; a nested path or an index in a `with` refuses. An `is { … }` row compares each named field by its declared equality, and a predicate item reads the result's fields by name. A returning guard clause uses the rest of its block as the false branch, so `if (c) { return a; } return b;` encodes like `if (c) { return a; } else { return b; }`. Function calls are inlined for visible in-module functions, in a `check` clause and a decision-table guard or `let` as well as in a body: the callee gets a fresh lexical frame, its arguments and its return answer to their declared slots, and its own `check` clauses are assumed as facts under the path that reaches the call. A callee whose body this module cannot see — imported, or reached through an extern — is refused because its body is opaque under the encoding, and so is a recursive callee, which is a finite unfolding with no fixed point this tier builds. The exact whole-number division `rounded Floor to 0` states over (§6.9.3) encodes in these positions too, on the same shape and sort test the proof tier applies; every other rounding mode refuses. It reads a `match`: the subject is encoded once, the arms fold into a conditional chain in source order, a literal arm compares against the subject, a wildcard or a variant arm matches, a payload binding reads an uninterpreted accessor, and a `when` guard conjoins to its arm. A union subject keeps its uninterpreted sort — a wider reading is not a wider equality (§3.7.5) — and gains two facts the tier asserts about it: it is one of the union's variants, and it is not two of them. Seven forms the tier does not state are `Refused` with the form named: a nested pattern, a payload slot that is itself a pattern, a block-bodied arm, arms naming two unions, arms that do not close the subject's domain, a match over a rejecting call (the handling form, §4.2), whose subject is an outcome this tier has no sort for, and a union whose effective variant list the binder cannot pin. `RefusalCause.UnencodedMatchExpression` in `src/Trulic.Verification/SmtEncodingPolicy.trulic` carries the same list, and the refusal census counts what the corpus reaches of it. It does **not** read a decision table or a lambda anywhere a claim reaches: a claim whose row, `where` clause or inlined body holds one of those is `Unverified` with **TRULIC3007**, whatever the expression is made of. The sampler's interpreter reads the `match` too, so a claim holding one gets the same answer from both tiers. It reads three pattern forms — a literal, the wildcard, and a case named alone over a value of its union — with a `when` guard evaluated after the pattern, and an arm body that is an expression or a block. A guard and a body read the subject by the name its declaration gave it. The one arm-local binding of the subject is the handling form's success binding (§4.2), and neither tier reads that form: the solver refuses it as above, and the interpreter, which reads a rejection as a rejected sample, is `Unverified` with the form named (`RefusalCensusTests.AForallClaimOverTheHandlingForm_RefusesWithTheFormNamed`, `ConjectureSamplerMatchTests.AMatchOverARejectingCall_NamesTheForm`). Neither tier reads a binding arm as a variant arm. It does **not** read a variant pattern that binds a payload, and it does not need to: it draws `Integer`, `Decimal`, `Boolean` and the shapes and entities built from them (§6.10), and no union, so a sampled claim whose binding is a union is refused at the BINDING with the missing generator named (**TRULIC3008**), one step before the match. A pattern form neither tier reads — a comparison predicate, or a negative literal, which parses as a unary expression rather than a literal — is `Unverified` with the form named. A subject no arm takes is `Unverified` too, and it is not a defect: the emitted program throws there, and the defect set is closed (§3.11). It still reads neither a decision table nor a lambda; Z3 reports such a claim `unverified` with **TRULIC3007**, so the sampler is never asked.
+The day-one SMT tier covers linear arithmetic over `Integer`, booleans, equality and ordering, member access (as uninterpreted projections), and conditional expressions. It reads a payload-free variant as a value (`Status.Draft`), and an equality with one as that variant's recogniser over the other side, whatever the union's other variants carry. It builds a case with a payload, written as a call (`Hold(n)`) or as a record literal (`Checking { Rid: 1, Nights: n }`, bare or owner-qualified), as the case's constructor over the field values in field order: its recogniser holds, each payload accessor reads its value back, and an arithmetic value must fit its field as a `with` update must. It builds a shape's or an entity's record literal that names each declared field once (`Room { Count: 0, State: Free }`) as the record whose fields are the literal's values. A field declared as an `Option`, a `List`, a `Map` or a `Set`, or at a type parameter, has no sort this tier builds a value of, so a case or a record literal with one (`Hold(Some(n))`, `Bag([n])`) is `refused` and the sampler answers, and so is one whose field value is a form the tier does not read. It reads a `with` over a shape's or an entity's declared fields as the record whose named fields are the updates and whose other fields are the base's; a nested path or an index in a `with` refuses. An `is { … }` row compares each named field by its declared equality, and a predicate item reads the result's fields by name. A returning guard clause uses the rest of its block as the false branch, so `if (c) { return a; } return b;` encodes like `if (c) { return a; } else { return b; }`. Function calls are inlined for visible in-module functions, in a `check` clause and a decision-table guard or `let` as well as in a body: the callee gets a fresh lexical frame, its arguments and its return answer to their declared slots, and its own `check` clauses are assumed as facts under the path that reaches the call. A callee whose body this module cannot see — imported, or reached through an extern — is refused because its body is opaque under the encoding, and so is a recursive callee, which is a finite unfolding with no fixed point this tier builds. The exact whole-number division `rounded Floor to 0` states over (§6.9.3) encodes in these positions too, on the same shape and sort test the proof tier applies; every other rounding mode refuses. It reads a `match`: the subject is encoded once, the arms fold into a conditional chain in source order, a literal arm compares against the subject, a wildcard or a variant arm matches, a payload binding reads an uninterpreted accessor, and a `when` guard conjoins to its arm. A union subject keeps its uninterpreted sort — a wider reading is not a wider equality (§3.7.5) — and gains two facts the tier asserts about it: it is one of the union's variants, and it is not two of them. Seven forms the tier does not state are `Refused` with the form named: a nested pattern, a payload slot that is itself a pattern, a block-bodied arm, arms naming two unions, arms that do not close the subject's domain, a match over a rejecting call (the handling form, §4.2), whose subject is an outcome this tier has no sort for, and a union whose effective variant list the binder cannot pin. `RefusalCause.UnencodedMatchExpression` in `src/Trulic.Verification/SmtEncodingPolicy.trulic` carries the same list, and the refusal census counts what the corpus reaches of it. It does **not** read a decision table or a lambda anywhere a claim reaches: a claim whose row, `where` clause or inlined body holds one of those is `Unverified` with **TRULIC3007**, whatever the expression is made of. The sampler's interpreter reads the `match` too, so a claim holding one gets the same answer from both tiers. It reads three pattern forms — a literal, the wildcard, and a case named alone over a value of its union — with a `when` guard evaluated after the pattern, and an arm body that is an expression or a block. A guard and a body read the subject by the name its declaration gave it. The one arm-local binding of the subject is the handling form's success binding (§4.2), and neither tier reads that form: the solver refuses it as above, and the interpreter, which reads a rejection as a rejected sample, is `Unverified` with the form named (`RefusalCensusTests.AForallClaimOverTheHandlingForm_RefusesWithTheFormNamed`, `ConjectureSamplerMatchTests.AMatchOverARejectingCall_NamesTheForm`). Neither tier reads a binding arm as a variant arm. It does **not** read a variant pattern that binds a payload, and it does not need to: it draws `Integer`, `Decimal`, `Boolean` and the shapes and entities built from them (§6.10), and no union, so a sampled claim whose binding is a union is refused at the BINDING with the missing generator named (**TRULIC3008**), one step before the match. A comparison-pattern arm is `Unverified` with the form named. Signed literal patterns are ordinary literal patterns and both tiers read them. A subject no arm takes is `Unverified` too, and it is not a defect: the emitted program throws there, and the defect set is closed (§3.11). It still reads neither a decision table nor a lambda; Z3 reports such a claim `unverified` with **TRULIC3007**, so the sampler is never asked.
 
 An inlined callee's `check` preconditions are assumed **under the condition that reaches the call**. A `check` is a fact about the arguments the callee accepts, so it holds wherever the callee's value is used and says nothing about a path the call does not lie on. The tier writes that condition — the *guard* — as it descends, and assumes `guard ⇒ check`:
 
@@ -8096,7 +8168,7 @@ Verify inputs are authored, synthetic data, so values are shown in clear. A bind
 
 ## 6.12 Mutation Analysis
 
-Verification has two instruments beside the contract obligations: the [outcome obligation](#outcome-owners-and-entry-domains) and **mutation analysis**. Mutation analysis measures semantic *sensitivity* — whether the verify surface would notice if the logic changed. The mutation step of `trulic compile` derives **variants** of every executable declaration (one deliberate edit each: relational/arithmetic/boolean operator swaps, negation removal, rounding-mode flips, rounding precision steps (`to N` to `to N-1` and `to N+1`, `by inc` to a tenth and ten times), rejection-kind substitution, variant steps in a decision-table cell, a match arm result or any other value position, guard deletion (an `if` without `else`, or a match arm's `when` guard), transposition of two adjacent same-typed arguments at a call (a receiver call counts its receiver as the first) or parameters in a body, a typed intrinsic replacement through compatible member substitution, receiver replacement, or flattened-result reversal, or collated-sort capability elision from `sort(key, Collation)` to `sort(key)`). A variant step takes the next declared variant whose payload has the same shape, and a transposition the declaration reads symmetrically (`a + b`) is not derived. The step judges each variant against its **oracle**: the verify rows entitled to judge it. An edit the type system rejects, such as `to 0` stepped to `to 1` in an `Integer` slot, leaves the denominator as distinguished by analysis. See [ADR-0019](adr/0019-mutation-analysis-native-model.md).
+Verification has two instruments beside the contract obligations: the [outcome obligation](#outcome-owners-and-entry-domains) and **mutation analysis**. Mutation analysis measures semantic *sensitivity* — whether the verify surface would notice if the logic changed. The mutation step of `trulic compile` derives **variants** of every executable declaration (one deliberate edit each: relational/arithmetic/boolean operator swaps, negation removal, rounding-mode flips, rounding precision steps (`to N` to `to N-1` and `to N+1`, `by inc` to a tenth and ten times), rejection-kind substitution, variant steps in a decision-table cell, a match arm result or any other value position, guard deletion (an `if` without `else`, or a match arm's `when` guard), transposition of two adjacent same-typed arguments at a call (a receiver call counts its receiver as the first) or parameters in a body, a typed intrinsic replacement through compatible member substitution, receiver replacement, result reversal (a flattened list), reversal of the parts a `join` concatenates, or `==` in place of `equalsIgnoringCase`, or collated-sort capability elision from `sort(key, Collation)` to `sort(key)`). A variant step takes the next declared variant whose payload has the same shape, and a transposition the declaration reads symmetrically (`a + b`) is not derived. The step judges each variant against its **oracle**: the verify rows entitled to judge it. An edit the type system rejects, such as `to 0` stepped to `to 1` in an `Integer` slot, leaves the denominator as distinguished by analysis. See [ADR-0019](adr/0019-mutation-analysis-native-model.md).
 
 The claim is deliberately modest: a machine-checked, **empirical lower bound on specification strength**. Mutation analysis detects *under-constraint* — rows that fail to pin behavior — never *wrong-constraint*: a row transcribed from flawed output distinguishes variants perfectly. Only `fulfills` traceability and human review catch that.
 

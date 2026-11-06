@@ -723,7 +723,7 @@ public class CSharpEmitterTests
         // #289: like a table input, a match subject typed by a constrained
         // alias must dispatch on its `.Value` so the comparison patterns
         // (which C# permits only over primitives) compile. The negative-literal
-        // arm (`-10.00`, parsed as a UnaryExpr) exercises the same unwrap path.
+        // arm exercises the same unwrap path.
         var output = EmitCombined("""
             module Test.Match
             type Money: Decimal
@@ -736,6 +736,49 @@ public class CSharpEmitterTests
             }
             """);
         Assert.Contains("amount.Value switch", output);
+    }
+
+    [Fact]
+    public void SignedLiteralPatterns_EmitCompleteOrderedArmLists()
+    {
+        var emitted = EmitAll("""
+            module Test.SignedPatterns
+            pure Whole(n: Integer): Integer {
+              return match n {
+                -1 => 1
+                -9223372036854775808 => 2
+                -0xFF => 3
+                _ => 0
+              };
+            }
+            pure Fraction(d: Decimal): Integer {
+              return match d {
+                -1.5 => 1
+                _ => 0
+              };
+            }
+            """);
+
+        string[] ArmsFor(string methodName)
+        {
+            var method = emitted
+                .SelectMany(file => CSharpSyntaxTree.ParseText(file.SourceText).GetRoot()
+                    .DescendantNodes().OfType<MethodDeclarationSyntax>())
+                .Single(method => method.Identifier.Text == methodName);
+            return method.DescendantNodes().OfType<SwitchExpressionSyntax>().Single().Arms
+                .Select(arm =>
+                {
+                    var instrumented = Assert.IsType<ParenthesizedExpressionSyntax>(arm.Expression);
+                    var branch = Assert.IsType<ConditionalExpressionSyntax>(instrumented.Expression);
+                    return $"{arm.Pattern} => {branch.WhenTrue}";
+                })
+                .ToArray();
+        }
+
+        Assert.Equal(
+            ["-1 => 1", "long.MinValue => 2", "-0xFF => 3", "_ => 0"],
+            ArmsFor("Whole"));
+        Assert.Equal(["-1.5m => 1", "_ => 0"], ArmsFor("Fraction"));
     }
 
     [Fact]

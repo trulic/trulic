@@ -266,6 +266,21 @@ public sealed partial class Parser
             var loc = Loc;
             var op = Advance();
             var operand = ParsePostfixExpr();
+            if (_armPatternDepth > 0
+                && op.Kind == TokenKind.Minus
+                && operand is LiteralExpr { Kind: LiteralKind.Integer or LiteralKind.Decimal or LiteralKind.HexByte } literal)
+            {
+                if (literal.RawValue.StartsWith("-", StringComparison.Ordinal))
+                {
+                    throw Error(
+                        "a signed numeric literal pattern cannot take another `-`",
+                        op,
+                        label: "remove one sign or write the positive literal directly",
+                        location: loc,
+                        length: 1);
+                }
+                return Spanned(new LiteralExpr(literal.Kind, "-" + literal.RawValue, loc));
+            }
             return Spanned(new UnaryExpr(op.Value, operand, loc));
         }
 

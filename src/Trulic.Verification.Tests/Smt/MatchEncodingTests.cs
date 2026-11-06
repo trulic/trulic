@@ -49,6 +49,82 @@ public class MatchEncodingTests
         Assert.Equal(VerificationState.Verified, result.State);
     }
 
+    [Theory]
+    [InlineData("(n) == if (n == -1) { 5 } else { 7 }", VerificationState.Verified)]
+    [InlineData("(n) == 7", VerificationState.Failed)]
+    public void ANegativeLiteralPattern_IsEncodedAsTheValueItNames(
+        string claim, VerificationState expected)
+    {
+        var run = Verify($$"""
+            module Match.NegativeLiteral
+
+            pure Pick(n: Integer): Integer
+              verify "the negative arm" { (-1) == 5 }
+              verify "the literal pattern" forall (n) {
+                {{claim}}
+              }
+            {
+              return match n {
+                -1 => 5
+                _ => 7
+              };
+            }
+            """);
+
+        var result = Assert.Single(run.Results, r =>
+            r.EntryName.StartsWith("forall_", StringComparison.Ordinal));
+        Assert.Equal(expected, result.State);
+    }
+
+    [Fact]
+    public void ADoubleNegativeLiteralPattern_IsRefusedBeforeVerification()
+    {
+        var run = Verify("""
+            module Match.DoubleNegative
+            pure Pick(n: Integer): Integer
+              verify "one" { (1) == 1 }
+              verify "all" forall (n) { (n) == 1 }
+            {
+              return match n {
+                -(-1) => 1
+                _ => 0
+              };
+            }
+            """);
+
+        var diagnostic = Assert.Single(run.Diagnostics);
+        Assert.Equal(DiagnosticCodes.UnexpectedToken, diagnostic.Code);
+        Assert.Contains("signed numeric literal pattern", diagnostic.Message, StringComparison.Ordinal);
+        Assert.Equal(new SourceLocation(7, 5), diagnostic.Location);
+        Assert.Empty(run.Results);
+    }
+
+    [Fact]
+    public void AParenthesizedSignedLiteralPattern_IsEncodedAsTheValueItNames()
+    {
+        var run = Verify("""
+            module Match.ParenthesizedSignedLiteral
+            pure Pick(n: Integer): Integer
+              verify "both arms" {
+                (-1) == 5
+                (0) == 7
+              }
+              verify "the literal pattern" forall (n) {
+                (n) == if (n == -1) { 5 } else { 7 }
+              }
+            {
+              return match n {
+                -(1) => 5
+                _ => 7
+              };
+            }
+            """);
+
+        var result = Assert.Single(run.Results, r =>
+            r.EntryName.StartsWith("forall_", StringComparison.Ordinal));
+        Assert.Equal(VerificationState.Verified, result.State);
+    }
+
     /// <summary>
     /// A match over a union whose arm reads its payload discharges, and the
     /// payload's value is what the arm's body reasons about.
