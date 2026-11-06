@@ -55,7 +55,7 @@ public sealed class SchedulerCancelledDrainTests
             Interlocked.Exchange(ref _active, 1);
             using var registration = token.Register(() => Cancelled.TrySetResult());
             Entered.TrySetResult();
-            try { Release.Wait(); token.ThrowIfCancellationRequested(); return new([], []); }
+            try { Release.Wait(CancellationToken.None); token.ThrowIfCancellationRequested(); return new([], []); }
             finally { Interlocked.Exchange(ref _active, 0); }
         }
         public void Dispose()
@@ -66,3 +66,4 @@ public sealed class SchedulerCancelledDrainTests
         }
     }
 }
+
