@@ -196,8 +196,10 @@ public static class ValueNameCaseRewriter
             if (at.Line < 1 || at.Line > lineStarts.Count || at.Column < 1)
                 continue;
             var start = lineStarts[at.Line - 1] + at.Column - 1;
-            if (WordAt(source, start) == from)
-                starts[start] = (from, to);
+            // The word as written may be decomposed; it names `from` in NFC,
+            // and the edit replaces its own width.
+            if (WordAt(source, start) is { } word && Syntax.TrulicIdentifier.Canonicalize(word) == from)
+                starts[start] = (word, to);
         }
         if (starts.Count == 0)
             return new RewriteResult(source, 0);
@@ -221,5 +223,5 @@ public static class ValueNameCaseRewriter
         return source.Substring(start, end - start);
     }
 
-    private static bool IsWordChar(char c) => char.IsLetterOrDigit(c) || c == '_';
+    private static bool IsWordChar(char c) => Syntax.TrulicIdentifier.IsContinue(c);
 }

@@ -55,15 +55,15 @@ public static class VerifyExpectationAnalyzer
     {
         foreach (var item in PatternItems(module))
         {
-            var (path, start, written) = item switch
+            var (path, start, written, spans) = item switch
             {
-                { Field: { } field } => (field.Path, field.Location, 0),
-                { BoundPath: { } chain } => (chain, item.Location, 0),
-                _ => ((IReadOnlyList<string>?)null, item.Location, 0),
+                { Field: { } field } => (field.Path, field.Location, 0, field.PartSpans),
+                { BoundPath: { } chain } => (chain, item.Location, 0, item.BoundPathSpans),
+                _ => ((IReadOnlyList<string>?)null, item.Location, 0, (IReadOnlyList<NameSpan>?)null),
             };
             if (path is not null)
             {
-                foreach (var diagnostic in OldSpellingsIn(path, start, written))
+                foreach (var diagnostic in OldSpellingsIn(path, start, written, spans))
                     yield return diagnostic;
                 continue;
             }
@@ -73,15 +73,17 @@ public static class VerifyExpectationAnalyzer
             var reported = new HashSet<string>(StringComparer.Ordinal);
             foreach (var (entry, at, parent) in NestedEntries(item.Predicate))
                 if (reported.Add(string.Join(".", entry)))
-                    foreach (var diagnostic in OldSpellingsIn(entry, at, parent))
+                    foreach (var diagnostic in OldSpellingsIn(entry, at, parent, null))
                         yield return diagnostic;
         }
     }
 
     /// <summary>The old spellings among <paramref name="path"/>'s segments
     /// from <paramref name="written"/> on, the first of which is written at
-    /// <paramref name="start"/>.</summary>
-    private static IEnumerable<Diagnostic> OldSpellingsIn(IReadOnlyList<string> path, SourceLocation start, int written)
+    /// <paramref name="start"/>. Where the parser recorded each name's place
+    /// (<paramref name="spans"/>), a name is reported there.</summary>
+    private static IEnumerable<Diagnostic> OldSpellingsIn(
+        IReadOnlyList<string> path, SourceLocation start, int written, IReadOnlyList<NameSpan>? spans)
     {
         for (var i = written; i < path.Count; i++)
         {
@@ -89,7 +91,9 @@ public static class VerifyExpectationAnalyzer
                 continue;
             yield return MemberSpellings.OldSpelling(
                 path[i],
-                new SourceLocation(start.Line, start.Column + path.Skip(written).Take(i - written).Sum(segment => segment.Length + 1)));
+                spans is { } segments && i < segments.Count
+                    ? segments[i].Start
+                    : new SourceLocation(start.Line, start.Column + path.Skip(written).Take(i - written).Sum(segment => segment.Length + 1)));
         }
     }
 

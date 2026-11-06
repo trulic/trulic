@@ -552,8 +552,11 @@ public static class IntrinsicReceivers
         {
             rendered |= IntrinsicMemberCalls.UniversalProjection(path.Parts[i - 1]);
             if (builtIn && !rendered) continue;
-            var receiver = new QualifiedIdentifierExpr([.. path.Parts.Take(i)], path.Location);
-            yield return new MemberAccessExpr(receiver, path.Parts[i], path.Location) { End = path.End };
+            var receiver = path.Prefix(i);
+            yield return new MemberAccessExpr(receiver, path.Parts[i], path.Location)
+            {
+                End = path.End, MemberSpan = path.PartSpan(i),
+            };
         }
     }
 

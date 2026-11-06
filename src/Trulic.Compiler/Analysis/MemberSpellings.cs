@@ -133,13 +133,16 @@ public static class MemberSpellings
     /// parentheses ends before its <c>)</c> and a name may sit on a later
     /// line than its receiver.</summary>
     internal static SourceLocation NameLocation(MemberAccessExpr member) =>
-        member.End is { } end && end.Column > member.MemberName.Length
+        member.MemberSpan is { } span ? span.Start
+        : member.End is { } end && end.Column > member.MemberName.Length
             ? new SourceLocation(end.Line, end.Column - member.MemberName.Length)
             : member.Location;
 
     /// <summary>Where segment <paramref name="index"/> of a dotted name
     /// starts.</summary>
     internal static SourceLocation NameLocation(QualifiedIdentifierExpr path, int index) =>
-        new(path.Location.Line,
-            path.Location.Column + path.Parts.Take(index).Sum(part => part.Length + 1));
+        path.PartSpans is { } spans && index < spans.Count
+            ? spans[index].Start
+            : new(path.Location.Line,
+                path.Location.Column + path.Parts.Take(index).Sum(part => part.Length + 1));
 }

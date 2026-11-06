@@ -74,7 +74,9 @@ public static class HoverProvider
             .SelectMany(block => block?.Handles ?? [])
             .Any(group => group.Union.Location.Line == line
                 && column >= group.Union.Location.Column
-                && column <= group.Union.Location.Column + group.Union.Name.Length);
+                && column <= (group.Union.End is { } end && end.Line == line
+                    ? end.Column
+                    : group.Union.Location.Column + group.Union.Name.Length));
 
     /// <summary>
     /// The hover of an alias's own rejection (#751): its scoped name and the

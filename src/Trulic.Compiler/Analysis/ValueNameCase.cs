@@ -10,7 +10,11 @@ namespace Trulic.Compiler.Analysis;
 
 /// <summary>One place a module declares a value name: what declares it, the
 /// name, and where it is written.</summary>
-public readonly record struct ValueNameSite(string Kind, string Name, SourceLocation Location);
+public readonly record struct ValueNameSite(string Kind, string Name, SourceLocation Location)
+{
+    /// <summary>One past the name as written, where the parser recorded it.</summary>
+    public SourceLocation? NameEnd { get; init; }
+}
 
 /// <summary>
 /// The casing rule for value names (#1241, D16). A value name — a
@@ -73,11 +77,19 @@ public static class ValueNameCase
         if (module is null) throw new ArgumentNullException(nameof(module));
         var sites = new List<ValueNameSite>();
         var seen = new HashSet<(string, int, int)>();
+        // Where a parameter's or a binding's name ends as written, by place.
+        var ends = new Dictionary<SourceLocation, SourceLocation>();
+        foreach (var (at, end) in NameEnds(module))
+            if (!ends.ContainsKey(at))
+                ends[at] = end;
 
         void Add(string kind, string name, SourceLocation location)
         {
             if (name.Length > 0 && name != "_" && seen.Add((name, location.Line, location.Column)))
-                sites.Add(new ValueNameSite(kind, name, location));
+                sites.Add(new ValueNameSite(kind, name, location)
+                {
+                    NameEnd = ends.TryGetValue(location, out var end) ? end : null,
+                });
         }
 
         foreach (var declaration in module.Declarations)
@@ -116,6 +128,34 @@ public static class ValueNameCase
         return sites
             .OrderBy(s => s.Location.Line).ThenBy(s => s.Location.Column)
             .ToList();
+    }
+
+    /// <summary>The names whose end the parser recorded: every parameter and
+    /// every <c>forall</c> binding.</summary>
+    private static IEnumerable<(SourceLocation At, SourceLocation End)> NameEnds(ModuleDecl module)
+    {
+        foreach (var declaration in module.Declarations)
+        {
+            if (declaration is FunctionDecl function)
+            {
+                foreach (var parameter in function.Params)
+                    if (parameter.NameEnd is { } end)
+                        yield return (parameter.Location, end);
+                foreach (var binding in function.ForallBlocks.SelectMany(block => block.Bindings))
+                    if (binding.NameEnd is { } end)
+                        yield return (binding.Location, end);
+            }
+            var transitions = declaration switch
+            {
+                ShapeDecl shape => shape.Transitions,
+                EntityDecl entity => entity.Transitions,
+                UnionDecl union => union.Transitions,
+                _ => null,
+            };
+            foreach (var parameter in transitions?.Entries.SelectMany(entry => entry.Params) ?? [])
+                if (parameter.NameEnd is { } end)
+                    yield return (parameter.Location, end);
+        }
     }
 
     private static void AddTransitionParameters(TransitionsBlock transitions, Action<string, string, SourceLocation> add)

@@ -284,9 +284,9 @@ public static class BytesMembers
     private static MemberAccessExpr Segment(QualifiedIdentifierExpr path, int index) =>
         new(index == 1
                 ? new IdentifierExpr(path.Parts[0], path.Location)
-                : new QualifiedIdentifierExpr([.. path.Parts.Take(index)], path.Location),
+                : path.Prefix(index),
             path.Parts[index],
-            path.Location) { End = path.End };
+            path.Location) { End = path.End, MemberSpan = path.PartSpan(index) };
 
     private static MemberAccessExpr? MemberPath(
         QualifiedIdentifierExpr qualified, IReadOnlyDictionary<string, string> scope) =>

@@ -262,7 +262,12 @@ public record ParamDecl(
     TypeRef Type,
     IReadOnlyList<TagApplication> Tags,
     SourceLocation Location
-) : AstNode(Location);
+) : AstNode(Location)
+{
+    /// <summary>One past the name as written; null for a parameter no parser
+    /// wrote.</summary>
+    internal SourceLocation? NameEnd { get; init; }
+}
 
 // ---------------------------------------------------------------------------
 // Functions
@@ -919,6 +924,9 @@ public record VerifyPatternItem(
     /// as its flattened conjunction).
     /// </summary>
     public IReadOnlyList<string>? BoundPath { get; init; }
+
+    /// <summary>Where each name of <see cref="BoundPath"/> is written.</summary>
+    internal IReadOnlyList<NameSpan>? BoundPathSpans { get; init; }
 }
 
 // ---------------------------------------------------------------------------
@@ -951,7 +959,12 @@ public record ForallBinding(
     string Name,
     TypeRef? Type,
     SourceLocation Location
-) : AstNode(Location);
+) : AstNode(Location)
+{
+    /// <summary>One past the name as written; null for a binding no parser
+    /// wrote.</summary>
+    internal SourceLocation? NameEnd { get; init; }
+}
 
 // ---------------------------------------------------------------------------
 // Check clause

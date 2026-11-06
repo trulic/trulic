@@ -64,14 +64,14 @@ internal static class VerifyRowLabelAnalyzer
                 if (parameter >= 0)
                 {
                     if (!filledParameters.Add(parameter))
-                        yield return Duplicate(label, named.Location);
+                        yield return Duplicate(label, named.Location, named.PartSpans);
                     continue;
                 }
 
                 if (function.Capabilities.Contains(label, StringComparer.Ordinal))
                 {
                     if (!filledCapabilities.Add(label))
-                        yield return Duplicate(label, named.Location);
+                        yield return Duplicate(label, named.Location, named.PartSpans);
                     continue;
                 }
 
@@ -205,15 +205,20 @@ internal static class VerifyRowLabelAnalyzer
         return -1;
     }
 
-    private static Diagnostic Duplicate(string name, SourceLocation location) => new(
+    private static Diagnostic Duplicate(string name, SourceLocation location, IReadOnlyList<NameSpan>? spans = null) => new(
         DiagnosticCodes.DuplicateRowInput,
         $"Verify row supplies '{name}' more than once",
         DiagnosticSeverity.Error,
         location)
     {
-        Length = name.Length,
+        Length = spans is [{ } span] ? Width(span, name) : name.Length,
         Label = "duplicate row input",
     };
+
+    /// <summary>A label's width as written, which is wider than its NFC
+    /// value when it is spelled decomposed.</summary>
+    private static int Width(NameSpan span, string name) =>
+        span.End.Line == span.Start.Line ? span.End.Column - span.Start.Column : name.Length;
 
     private static Diagnostic CapabilityCaseMismatch(
         string label, string capability, SourceLocation location) => new(

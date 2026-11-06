@@ -587,9 +587,9 @@ internal static class ExpressionTypes
     private static MemberAccessExpr? LastSegmentAsMember(QualifiedIdentifierExpr path) =>
         path.Parts.Count >= 3 && path.Parts.Skip(1).Any(IntrinsicMemberCalls.IsReserved)
             ? new MemberAccessExpr(
-                new QualifiedIdentifierExpr([.. path.Parts.Take(path.Parts.Count - 1)], path.Location),
+                path.Prefix(path.Parts.Count - 1),
                 path.Parts[^1],
-                path.Location) { End = path.End }
+                path.Location) { End = path.End, MemberSpan = path.PartSpan(path.Parts.Count - 1) }
             : null;
 
     /// <summary>
@@ -1258,10 +1258,13 @@ internal static class ExpressionTypes
         if (node is not QualifiedIdentifierExpr { Parts.Count: >= 2 } path) return null;
         AstNode receiver = path.Parts.Count == 2
             ? new IdentifierExpr(path.Parts[0], path.Location)
-            : new QualifiedIdentifierExpr([.. path.Parts.Take(path.Parts.Count - 1)], path.Location);
+            : path.Prefix(path.Parts.Count - 1);
         return Read(receiver, scope, types, null, analysis) is null
             ? null
-            : new MemberAccessExpr(receiver, path.Parts[^1], path.Location) { End = path.End };
+            : new MemberAccessExpr(receiver, path.Parts[^1], path.Location)
+            {
+                End = path.End, MemberSpan = path.PartSpan(path.Parts.Count - 1),
+            };
     }
 
     /// <summary>Whether a dotted name ending in <c>Text</c> reads a member a

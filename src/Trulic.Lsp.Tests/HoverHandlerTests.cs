@@ -720,6 +720,30 @@ public class HoverHandlerTests
         Assert.DoesNotContain("Facts:", command?.Markdown ?? "", StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// A group's head spelled decomposed (NFD) is wider in the source than the
+    /// name it reads as: every character of the head, its last included, is
+    /// on the head.
+    /// </summary>
+    [Theory]
+    [InlineData(System.Text.NormalizationForm.FormC)]
+    [InlineData(System.Text.NormalizationForm.FormD)]
+    public void Handle_OnTheLastCharacterOfADecomposedGroupHead_SaysEveryStateTakesEveryVariant(System.Text.NormalizationForm form)
+    {
+        var name = "PäymëntEvent".Normalize(form);
+        var source = HandlesSource.Replace("PaymentEvent {", name + " {", StringComparison.Ordinal);
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///handles.trulic", source);
+        Assert.Equal($"    {name} {{", source.Split('\n')[13]);
+
+        var last = HoverProvider.GetHover(workspace, "file:///handles.trulic", 14, 4 + name.Length);
+
+        Assert.NotNull(last);
+        Assert.Contains(
+            $"Facts: every state takes every variant of `{name.Normalize(System.Text.NormalizationForm.FormC)}`.",
+            last.Markdown, StringComparison.Ordinal);
+    }
+
     private static string WithACommand(string source) =>
         source.Replace("    init Draft\n", "    init Draft\n    Close: Paid => Draft\n", StringComparison.Ordinal);
 

@@ -3,6 +3,11 @@ namespace Trulic.Compiler.Ast;
 /// <summary>Source location for diagnostics.</summary>
 public record SourceLocation(int Line, int Column);
 
+/// <summary>Where one name is written: its first character and one past its
+/// last, as the source spells it. A name reads in NFC, so its length is not its
+/// width in the source; a position or an edit reads the span.</summary>
+public readonly record struct NameSpan(SourceLocation Start, SourceLocation End);
+
 /// <summary>Base for all AST nodes.</summary>
 public abstract record AstNode(SourceLocation Location)
 {
