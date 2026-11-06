@@ -34,6 +34,9 @@ public class MapCallbackVariantPatternTests
     private static List<Diagnostic> Diagnostics(string source) =>
         SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics.ToList();
 
+    private static List<Diagnostic> Errors(string source) =>
+        [.. Diagnostics(source).Where(d => d.Severity == DiagnosticSeverity.Error)];
+
     private const string Header = """
         module Test.MapCallback
 
@@ -57,7 +60,7 @@ public class MapCallbackVariantPatternTests
     [InlineData("map", ".Length > 0")]
     public void AVariantArmOverAMapCallback_IsRefused(string member, string toBoolean)
     {
-        var errors = Diagnostics(Module($$"""
+        var errors = Errors(Module($$"""
             pure Walk(m: Map<String, Status>): Boolean
               verify "walks" { (Map<String, Status> { "a": Status.Online }) == true }
             {

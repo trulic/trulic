@@ -2475,6 +2475,22 @@ public static class DiagnosticCodes
     /// </summary>
     public const string SameTypedRowInputsShouldBeLabelled = "TRULIC6006";
 
+    /// <summary>
+    /// The first match taken by index, <c>xs.filter(p)[0]</c>, throws when no
+    /// element matches; <c>xs.filter(p).Head</c> gives an <c>Option</c> the
+    /// rule can match (#745). Default severity <c>info</c>; overridable via
+    /// <c>trulic.json</c>.
+    /// </summary>
+    public const string FirstMatchByIndex = "TRULIC6007";
+
+    /// <summary>
+    /// A count taken as the length of a filtered list,
+    /// <c>xs.filter(p).Length</c>, builds the list only to count it;
+    /// <c>xs.count(p)</c> counts the matches (#745). Default severity
+    /// <c>info</c>; overridable via <c>trulic.json</c>.
+    /// </summary>
+    public const string CountByFilteredLength = "TRULIC6008";
+
     // Tool-internal errors (TRULIC0xxx) — the generated-code channel, distinct
     // from the encoder channel (8xxx). Reported when the C# the compiler emitted
     // for a module fails to compile: a compiler defect surfaced to the user, not

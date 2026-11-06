@@ -593,6 +593,11 @@ public sealed class SemanticAnalyzer
         foreach (var module in modules)
             AddModuleDiagnostics(module.Name, IfRejectPreconditionAnalyzer.Analyze(module));
 
+        // Phase 13b: advisory collection spellings (#745), also on the
+        // original AST so the suggestion repeats the author's receiver.
+        foreach (var module in modules)
+            AddModuleDiagnostics(module.Name, CollectionSpellingAnalyzer.Analyze(module));
+
         // Phase 14: reject matches used in expression position with a
         // non-expression (block / statement) arm body — code generation cannot
         // lower them, so fail with a located diagnostic rather than a codegen
