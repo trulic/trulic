@@ -1,0 +1,27 @@
+{
+  "ExecutionHead": "0c14aeaeedc0935564dc6d64bedf50fee8dbb08d",
+  "ExecutedCount": 28,
+  "Counters": {
+    "total": 28,
+    "executed": 28,
+    "passed": 28,
+    "failed": 0,
+    "error": 0,
+    "timeout": 0,
+    "aborted": 0,
+    "inconclusive": 0,
+    "passedButRunAborted": 0,
+    "notRunnable": 0,
+    "notExecuted": 0,
+    "disconnected": 0,
+    "warning": 0,
+    "completed": 0,
+    "inProgress": 0,
+    "pending": 0
+  },
+  "Exit": 0,
+  "AllRowsPassed": true,
+  "CompleteSubsetOfFreshE2E": true,
+  "SHA256": "3ad84ac2f4323679b5cfc3437555c66562378076c66de1c596f36bbcd5ae02d5",
+  "Command": "corpus-command.json"
+}

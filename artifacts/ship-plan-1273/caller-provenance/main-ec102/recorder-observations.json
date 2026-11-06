@@ -1,0 +1,17 @@
+{
+  "rows": 9592,
+  "fields": 7,
+  "perHostCap": 32768,
+  "perHost": {
+    "operations.35424.tsv": 9592
+  },
+  "owners": {
+    "RoslynCompilationAssert.EmitOrFail": 4868,
+    "RoslynCompilationAssert.NoErrors": 144,
+    "IntrinsicReceiver.compile": 3230,
+    "PatternPosition.HostRefusals": 1053,
+    "PatternPosition.verify": 297
+  },
+  "allNumericBoundsVerified": true,
+  "scope": "Observed fresh instrumented E2E/workflow rows; separate child budget contracts are isolated"
+}

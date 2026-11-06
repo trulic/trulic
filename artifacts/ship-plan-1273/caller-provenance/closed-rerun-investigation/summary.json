@@ -1,0 +1,39 @@
+{
+  "sourcePin": "f5c8ecef83d0d632a77c83a185816767f2a64806",
+  "scope": "Diagnostic evidence only; no persisted product/test change",
+  "temporaryPatchSHA256": "b3555a509e1a3a0891d8e72fa2d86f2b2e50ba66393c5b082fcac3df5e019f13",
+  "fullLspObservationCount": 1,
+  "executedCount": 1257,
+  "passed": 1257,
+  "failed": 0,
+  "nativeExit": 0,
+  "exactPreviousFullCasePopulationEqual": true,
+  "timeoutReproduced": false,
+  "maxQueueToStartMilliseconds": 0.3832,
+  "maxSignalToResumeMilliseconds": 1.1435,
+  "jobsObserved": 8,
+  "sourceGitBlobsRestored": [
+    {
+      "path": "src/Trulic.Lsp/Verification/LiveVerificationCoordinator.cs",
+      "gitBlob": "d0c53d10b8be4bed7ff1140fc8c83c5229e75f97",
+      "sha256": "0fe850b6ba0e8b259bd8e376c8271567fb92efdc2fa8b70c50a612c255195354"
+    },
+    {
+      "path": "src/Trulic.Lsp.Tests/Verification/ClosedRerunTests.cs",
+      "gitBlob": "75d5248e81e131d7d563543ded01ec8d673981e6",
+      "sha256": "9a8a44b99f4fd092d60c256eb08a2d8ae88f88928586ddbe571f67927842e22f"
+    }
+  ],
+  "savedSourceNormalOutputFilesRestored": 143,
+  "allSavedOutputByteHashesMatch": true,
+  "oldFailureHistoriesPreserved": true,
+  "archiveRecords": 33,
+  "allArchivesRoundTripByteEqual": true,
+  "gateDisposition": "Original full LSP failure remains unresolved; E2E/coverage held pending parent disposition",
+  "confirmedCause": null,
+  "unresolvedQuestion": "For an original failing second Entered wait: no admission, admitted but unstarted job, factory/filter interruption, or signalled fake with a delayed test continuation?",
+  "furtherRun": false,
+  "semanticRepair": false,
+  "budgets": "All prior consumed budgets unchanged; no second extension",
+  "usage": "unavailable"
+}

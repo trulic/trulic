@@ -1,0 +1,29 @@
+{
+  "CurrentHead": "0c14aeaeedc0935564dc6d64bedf50fee8dbb08d",
+  "Execution": "Retained dependency-14207 F3 passing native run; not a new helper execution",
+  "Incoming": "complexity-ceiling/final-native/helper-retention.json traces the exact14207 F3 source and archived result",
+  "Scope": "Entire comparison helper/script/workflow/SDK closure unchanged; caller-only advisory history does not enter helper inputs",
+  "Files": [
+    {
+      "Path": "eng/ci-performance/compare.cs",
+      "Blob": "94997803a67beb7d632fa112fd84937182784543",
+      "SHA256": "c0b3b5468a840237a8057aeb6427afda3792ae5ebfc5dfe680a39f341f13ba99"
+    },
+    {
+      "Path": ".github/ci/test-compare.sh",
+      "Blob": "08fc13cfdf96492fe2f62a491d8b70a9a20cd606",
+      "SHA256": "afbb19d93b401b7b47f8432f9df90e987791ad8041e63471724604ec4039cc57"
+    },
+    {
+      "Path": ".github/workflows/dotnet-tests.yml",
+      "Blob": "c9e8f705733a1cd397e404614dc3b559e5b75afc",
+      "SHA256": "c96fa6e98ec1ff361fd67c78ae8adf9f1ff502a3c0ef5b77f5305189e402d78b"
+    },
+    {
+      "Path": "global.json",
+      "Blob": "1e7fdfa95fd6615c9270c5c82a23b734d4cc8c59",
+      "SHA256": "89f831eb4e82b99606ee35c79582f4db82e719d8fa9f4aeab0a6c20d094ce78e"
+    }
+  ],
+  "Limit": "Full current E2E supplies fresh workflow source checks; inherited helper run is not relabelled"
+}

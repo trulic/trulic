@@ -1,0 +1,16 @@
+{
+  "upper": "8aedd13e4c864a59c4f18c790e010afcbd5c320e",
+  "incoming": "b10aa39d9fc8db9cbcc4755939d17efc0dd1d7d4",
+  "executionHead": "0c14aeaeedc0935564dc6d64bedf50fee8dbb08d",
+  "reference": "8bcb6f6d750240152b02d793b1dc38280850e358",
+  "paths": 4472,
+  "conflicts": 0,
+  "nonArtifactEqualReviewedCaller": true,
+  "advancedIncomingStatusPaths": [
+    "artifacts/ship-plan-1273/complexity-ceiling/build-report.md",
+    "artifacts/ship-plan-1273/complexity-ceiling/pr-body.md",
+    "artifacts/ship-plan-1273/complexity-ceiling/state.md",
+    "artifacts/ship-plan-1273/complexity-ceiling/validation.md"
+  ],
+  "reviewApplies": "correction-14207/review.md APPROVE/no findings"
+}

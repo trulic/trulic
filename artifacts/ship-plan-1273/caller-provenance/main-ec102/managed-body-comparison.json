@@ -1,0 +1,610 @@
+{
+  "oldExecution": "0c14aeaeedc0935564dc6d64bedf50fee8dbb08d",
+  "currentHead": "a9ba756f13fce7f5852be6da714a16e96df7be2b",
+  "images": 30,
+  "methodEntries": 135058,
+  "wholeFilesEqual": 0,
+  "scope": "All emitted methods/signatures, resolved user strings, locals, exception regions, resources and reference identities in independently bounded30normal product images. Version/MVID differences are metadata observations; no whole-binary equality claim when hashes differ.",
+  "rows": [
+    {
+      "path": "src/Trulic.Analyzers/bin/Release/netstandard2.0/Trulic.Analyzers.dll",
+      "methods": 18,
+      "wholeFileEqual": false,
+      "oldSHA256": "8AFCAC5405A16BD2EE80835CFABC37CB4EC920CD6F7CCBCA663F8D8205219FE3",
+      "currentSHA256": "2C2E9D7DE5E03780F06CC80A0C127405E0E29304EDA724B344DE63059543B16A",
+      "oldMVID": "d05c7330-da78-468d-b8a4-11f493db997a",
+      "currentMVID": "c41694b5-324c-4234-af91-1a0d16b1b89f",
+      "oldVersion": "0.0.0.0",
+      "currentVersion": "0.0.0.0",
+      "oldAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.447+0c14aeaeedc0935564dc6d64bedf50fee8dbb08d"
+      },
+      "currentAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.450+a9ba756f13fce7f5852be6da714a16e96df7be2b"
+      },
+      "allManagedBodiesResourcesReferencesEqual": true
+    },
+    {
+      "path": "src/Trulic.BuildTools/bin/Release/net10.0/Trulic.BuildTools.dll",
+      "methods": 191,
+      "wholeFileEqual": false,
+      "oldSHA256": "323EB8EC92CED2C6BA13C1935FD8EC56021F2F1BAC4CE8C4711CF8AC8580EF59",
+      "currentSHA256": "75F1D675C08B9FE62544BA736E62A2423E95FBF0B59F55C1EBA774A06B9A10E7",
+      "oldMVID": "f2169a3e-a52c-4bc2-9656-3c5a70df8e29",
+      "currentMVID": "1870dfef-e611-426d-94d2-79b5b7884d44",
+      "oldVersion": "0.0.0.0",
+      "currentVersion": "0.0.0.0",
+      "oldAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.447+0c14aeaeedc0935564dc6d64bedf50fee8dbb08d"
+      },
+      "currentAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.450+a9ba756f13fce7f5852be6da714a16e96df7be2b"
+      },
+      "allManagedBodiesResourcesReferencesEqual": true
+    },
+    {
+      "path": "src/Trulic.BuildTools/bin/Release/net10.0/Trulic.Runtime.dll",
+      "methods": 993,
+      "wholeFileEqual": false,
+      "oldSHA256": "1744737B3B35ED26BE92180C6170066ABF8AFF5C67D887999CD5CA81C286DD54",
+      "currentSHA256": "F4033EF9F87B39092EACE3673D2BB5505645B8015DFC15654D6AD67B0403A2F6",
+      "oldMVID": "66ce0261-3268-4ada-a42b-36506ecb9ef2",
+      "currentMVID": "cd5e1983-e8b2-4cf3-8765-929defc4efa1",
+      "oldVersion": "0.0.0.0",
+      "currentVersion": "0.0.0.0",
+      "oldAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.447+0c14aeaeedc0935564dc6d64bedf50fee8dbb08d"
+      },
+      "currentAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.450+a9ba756f13fce7f5852be6da714a16e96df7be2b"
+      },
+      "allManagedBodiesResourcesReferencesEqual": true
+    },
+    {
+      "path": "src/Trulic.Cli/bin/Release/net10.0/Trulic.Compiler.dll",
+      "methods": 18420,
+      "wholeFileEqual": false,
+      "oldSHA256": "300D98CEF75E533E26A020A0C93B1C5F7DDF7519956266861E0A1EB5005F7FDA",
+      "currentSHA256": "F9584112595374583F8B31E9A127F460AC8D044F7B7BBB8DAD74BDD9EF5E5AC0",
+      "oldMVID": "3d263c92-44df-43be-956f-f935cd36425d",
+      "currentMVID": "329ea7c4-75e2-4de0-bf3b-aadf5519df9e",
+      "oldVersion": "0.0.0.0",
+      "currentVersion": "0.0.0.0",
+      "oldAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.447+0c14aeaeedc0935564dc6d64bedf50fee8dbb08d"
+      },
+      "currentAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.450+a9ba756f13fce7f5852be6da714a16e96df7be2b"
+      },
+      "allManagedBodiesResourcesReferencesEqual": true
+    },
+    {
+      "path": "src/Trulic.Cli/bin/Release/net10.0/Trulic.Lsp.dll",
+      "methods": 2691,
+      "wholeFileEqual": false,
+      "oldSHA256": "A113AAA59782773648D47F1EB0EC97D940040D893DDB6967F23CDEBC5CEAA77C",
+      "currentSHA256": "3BA027C89A45AFDDFC5791DF1625AA641A664C8AA38B3180DFD4D691FB14D012",
+      "oldMVID": "229e45d1-b583-4423-ad6e-099aaab5ea39",
+      "currentMVID": "cef06b9e-943b-468a-8afc-8255e5ad55ba",
+      "oldVersion": "0.0.0.0",
+      "currentVersion": "0.0.0.0",
+      "oldAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.447+0c14aeaeedc0935564dc6d64bedf50fee8dbb08d"
+      },
+      "currentAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.450+a9ba756f13fce7f5852be6da714a16e96df7be2b"
+      },
+      "allManagedBodiesResourcesReferencesEqual": true
+    },
+    {
+      "path": "src/Trulic.Cli/bin/Release/net10.0/Trulic.Runtime.dll",
+      "methods": 993,
+      "wholeFileEqual": false,
+      "oldSHA256": "1744737B3B35ED26BE92180C6170066ABF8AFF5C67D887999CD5CA81C286DD54",
+      "currentSHA256": "F4033EF9F87B39092EACE3673D2BB5505645B8015DFC15654D6AD67B0403A2F6",
+      "oldMVID": "66ce0261-3268-4ada-a42b-36506ecb9ef2",
+      "currentMVID": "cd5e1983-e8b2-4cf3-8765-929defc4efa1",
+      "oldVersion": "0.0.0.0",
+      "currentVersion": "0.0.0.0",
+      "oldAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.447+0c14aeaeedc0935564dc6d64bedf50fee8dbb08d"
+      },
+      "currentAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.450+a9ba756f13fce7f5852be6da714a16e96df7be2b"
+      },
+      "allManagedBodiesResourcesReferencesEqual": true
+    },
+    {
+      "path": "src/Trulic.Cli/bin/Release/net10.0/Trulic.Verification.Execution.dll",
+      "methods": 1092,
+      "wholeFileEqual": false,
+      "oldSHA256": "5C0C6C9BCC418275E48B94836B283C720C3ED52C91F200C362311CF128083C00",
+      "currentSHA256": "F90FB38ACB6819D4AAF839D3B98C86E9A0F7D8DC49FF2822CEBC67B0DC14D4CE",
+      "oldMVID": "2eb433d7-cbb5-4a1f-8f11-5bcb4890cfad",
+      "currentMVID": "297450ca-304c-4b13-aedc-658e558f8d24",
+      "oldVersion": "0.0.0.0",
+      "currentVersion": "0.0.0.0",
+      "oldAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.447+0c14aeaeedc0935564dc6d64bedf50fee8dbb08d"
+      },
+      "currentAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.450+a9ba756f13fce7f5852be6da714a16e96df7be2b"
+      },
+      "allManagedBodiesResourcesReferencesEqual": true
+    },
+    {
+      "path": "src/Trulic.Cli/bin/Release/net10.0/Trulic.Verification.dll",
+      "methods": 7364,
+      "wholeFileEqual": false,
+      "oldSHA256": "FECA1A67FDBFAFFF81224F8D95E3229FA707894B82EB087E31153EE1D2B68AFE",
+      "currentSHA256": "EF3357E73B88874FD10425895C8693BFCC3D95AD5C051404328EA4B76CAE104F",
+      "oldMVID": "f0eeebb9-fb37-4688-ac45-acdf5e4152e8",
+      "currentMVID": "bb28fce3-76c1-4e34-916f-a3effcafd505",
+      "oldVersion": "0.0.0.0",
+      "currentVersion": "0.0.0.0",
+      "oldAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.447+0c14aeaeedc0935564dc6d64bedf50fee8dbb08d"
+      },
+      "currentAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.450+a9ba756f13fce7f5852be6da714a16e96df7be2b"
+      },
+      "allManagedBodiesResourcesReferencesEqual": true
+    },
+    {
+      "path": "src/Trulic.Cli/bin/Release/net10.0/trulic.dll",
+      "methods": 723,
+      "wholeFileEqual": false,
+      "oldSHA256": "F49A9CD431AD041BD00AAEC4D513A86F01FEC8268488C0F124DDBA767CE57CB6",
+      "currentSHA256": "7E74474060FEA22B8964C956FBD1E667212C76E47A57EDD043DB94C497208824",
+      "oldMVID": "46cccf78-e47d-4703-b711-7355e0d9a267",
+      "currentMVID": "0f0d87a5-dd07-46bc-a2d3-05da9bb95907",
+      "oldVersion": "0.0.0.0",
+      "currentVersion": "0.0.0.0",
+      "oldAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.447+0c14aeaeedc0935564dc6d64bedf50fee8dbb08d"
+      },
+      "currentAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.450+a9ba756f13fce7f5852be6da714a16e96df7be2b"
+      },
+      "allManagedBodiesResourcesReferencesEqual": true
+    },
+    {
+      "path": "src/Trulic.Compiler/bin/Release/netstandard2.0/Trulic.Compiler.dll",
+      "methods": 18420,
+      "wholeFileEqual": false,
+      "oldSHA256": "300D98CEF75E533E26A020A0C93B1C5F7DDF7519956266861E0A1EB5005F7FDA",
+      "currentSHA256": "F9584112595374583F8B31E9A127F460AC8D044F7B7BBB8DAD74BDD9EF5E5AC0",
+      "oldMVID": "3d263c92-44df-43be-956f-f935cd36425d",
+      "currentMVID": "329ea7c4-75e2-4de0-bf3b-aadf5519df9e",
+      "oldVersion": "0.0.0.0",
+      "currentVersion": "0.0.0.0",
+      "oldAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.447+0c14aeaeedc0935564dc6d64bedf50fee8dbb08d"
+      },
+      "currentAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.450+a9ba756f13fce7f5852be6da714a16e96df7be2b"
+      },
+      "allManagedBodiesResourcesReferencesEqual": true
+    },
+    {
+      "path": "src/Trulic.Compiler/bin/Release/netstandard2.0/Trulic.Runtime.dll",
+      "methods": 993,
+      "wholeFileEqual": false,
+      "oldSHA256": "1744737B3B35ED26BE92180C6170066ABF8AFF5C67D887999CD5CA81C286DD54",
+      "currentSHA256": "F4033EF9F87B39092EACE3673D2BB5505645B8015DFC15654D6AD67B0403A2F6",
+      "oldMVID": "66ce0261-3268-4ada-a42b-36506ecb9ef2",
+      "currentMVID": "cd5e1983-e8b2-4cf3-8765-929defc4efa1",
+      "oldVersion": "0.0.0.0",
+      "currentVersion": "0.0.0.0",
+      "oldAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.447+0c14aeaeedc0935564dc6d64bedf50fee8dbb08d"
+      },
+      "currentAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.450+a9ba756f13fce7f5852be6da714a16e96df7be2b"
+      },
+      "allManagedBodiesResourcesReferencesEqual": true
+    },
+    {
+      "path": "src/Trulic.Lsp/bin/Release/net10.0/Trulic.Compiler.dll",
+      "methods": 18420,
+      "wholeFileEqual": false,
+      "oldSHA256": "300D98CEF75E533E26A020A0C93B1C5F7DDF7519956266861E0A1EB5005F7FDA",
+      "currentSHA256": "F9584112595374583F8B31E9A127F460AC8D044F7B7BBB8DAD74BDD9EF5E5AC0",
+      "oldMVID": "3d263c92-44df-43be-956f-f935cd36425d",
+      "currentMVID": "329ea7c4-75e2-4de0-bf3b-aadf5519df9e",
+      "oldVersion": "0.0.0.0",
+      "currentVersion": "0.0.0.0",
+      "oldAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.447+0c14aeaeedc0935564dc6d64bedf50fee8dbb08d"
+      },
+      "currentAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.450+a9ba756f13fce7f5852be6da714a16e96df7be2b"
+      },
+      "allManagedBodiesResourcesReferencesEqual": true
+    },
+    {
+      "path": "src/Trulic.Lsp/bin/Release/net10.0/Trulic.Lsp.dll",
+      "methods": 2691,
+      "wholeFileEqual": false,
+      "oldSHA256": "A113AAA59782773648D47F1EB0EC97D940040D893DDB6967F23CDEBC5CEAA77C",
+      "currentSHA256": "3BA027C89A45AFDDFC5791DF1625AA641A664C8AA38B3180DFD4D691FB14D012",
+      "oldMVID": "229e45d1-b583-4423-ad6e-099aaab5ea39",
+      "currentMVID": "cef06b9e-943b-468a-8afc-8255e5ad55ba",
+      "oldVersion": "0.0.0.0",
+      "currentVersion": "0.0.0.0",
+      "oldAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.447+0c14aeaeedc0935564dc6d64bedf50fee8dbb08d"
+      },
+      "currentAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.450+a9ba756f13fce7f5852be6da714a16e96df7be2b"
+      },
+      "allManagedBodiesResourcesReferencesEqual": true
+    },
+    {
+      "path": "src/Trulic.Lsp/bin/Release/net10.0/Trulic.Runtime.dll",
+      "methods": 993,
+      "wholeFileEqual": false,
+      "oldSHA256": "1744737B3B35ED26BE92180C6170066ABF8AFF5C67D887999CD5CA81C286DD54",
+      "currentSHA256": "F4033EF9F87B39092EACE3673D2BB5505645B8015DFC15654D6AD67B0403A2F6",
+      "oldMVID": "66ce0261-3268-4ada-a42b-36506ecb9ef2",
+      "currentMVID": "cd5e1983-e8b2-4cf3-8765-929defc4efa1",
+      "oldVersion": "0.0.0.0",
+      "currentVersion": "0.0.0.0",
+      "oldAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.447+0c14aeaeedc0935564dc6d64bedf50fee8dbb08d"
+      },
+      "currentAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.450+a9ba756f13fce7f5852be6da714a16e96df7be2b"
+      },
+      "allManagedBodiesResourcesReferencesEqual": true
+    },
+    {
+      "path": "src/Trulic.Lsp/bin/Release/net10.0/Trulic.Verification.Execution.dll",
+      "methods": 1092,
+      "wholeFileEqual": false,
+      "oldSHA256": "5C0C6C9BCC418275E48B94836B283C720C3ED52C91F200C362311CF128083C00",
+      "currentSHA256": "F90FB38ACB6819D4AAF839D3B98C86E9A0F7D8DC49FF2822CEBC67B0DC14D4CE",
+      "oldMVID": "2eb433d7-cbb5-4a1f-8f11-5bcb4890cfad",
+      "currentMVID": "297450ca-304c-4b13-aedc-658e558f8d24",
+      "oldVersion": "0.0.0.0",
+      "currentVersion": "0.0.0.0",
+      "oldAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.447+0c14aeaeedc0935564dc6d64bedf50fee8dbb08d"
+      },
+      "currentAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.450+a9ba756f13fce7f5852be6da714a16e96df7be2b"
+      },
+      "allManagedBodiesResourcesReferencesEqual": true
+    },
+    {
+      "path": "src/Trulic.Lsp/bin/Release/net10.0/Trulic.Verification.dll",
+      "methods": 7364,
+      "wholeFileEqual": false,
+      "oldSHA256": "FECA1A67FDBFAFFF81224F8D95E3229FA707894B82EB087E31153EE1D2B68AFE",
+      "currentSHA256": "EF3357E73B88874FD10425895C8693BFCC3D95AD5C051404328EA4B76CAE104F",
+      "oldMVID": "f0eeebb9-fb37-4688-ac45-acdf5e4152e8",
+      "currentMVID": "bb28fce3-76c1-4e34-916f-a3effcafd505",
+      "oldVersion": "0.0.0.0",
+      "currentVersion": "0.0.0.0",
+      "oldAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.447+0c14aeaeedc0935564dc6d64bedf50fee8dbb08d"
+      },
+      "currentAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.450+a9ba756f13fce7f5852be6da714a16e96df7be2b"
+      },
+      "allManagedBodiesResourcesReferencesEqual": true
+    },
+    {
+      "path": "src/Trulic.Runtime/bin/Release/netstandard2.0/Trulic.Runtime.dll",
+      "methods": 993,
+      "wholeFileEqual": false,
+      "oldSHA256": "1744737B3B35ED26BE92180C6170066ABF8AFF5C67D887999CD5CA81C286DD54",
+      "currentSHA256": "F4033EF9F87B39092EACE3673D2BB5505645B8015DFC15654D6AD67B0403A2F6",
+      "oldMVID": "66ce0261-3268-4ada-a42b-36506ecb9ef2",
+      "currentMVID": "cd5e1983-e8b2-4cf3-8765-929defc4efa1",
+      "oldVersion": "0.0.0.0",
+      "currentVersion": "0.0.0.0",
+      "oldAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.447+0c14aeaeedc0935564dc6d64bedf50fee8dbb08d"
+      },
+      "currentAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.450+a9ba756f13fce7f5852be6da714a16e96df7be2b"
+      },
+      "allManagedBodiesResourcesReferencesEqual": true
+    },
+    {
+      "path": "src/Trulic.SourceGenerator/bin/Release/netstandard2.0/Trulic.Analyzers.dll",
+      "methods": 18,
+      "wholeFileEqual": false,
+      "oldSHA256": "8AFCAC5405A16BD2EE80835CFABC37CB4EC920CD6F7CCBCA663F8D8205219FE3",
+      "currentSHA256": "2C2E9D7DE5E03780F06CC80A0C127405E0E29304EDA724B344DE63059543B16A",
+      "oldMVID": "d05c7330-da78-468d-b8a4-11f493db997a",
+      "currentMVID": "c41694b5-324c-4234-af91-1a0d16b1b89f",
+      "oldVersion": "0.0.0.0",
+      "currentVersion": "0.0.0.0",
+      "oldAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.447+0c14aeaeedc0935564dc6d64bedf50fee8dbb08d"
+      },
+      "currentAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.450+a9ba756f13fce7f5852be6da714a16e96df7be2b"
+      },
+      "allManagedBodiesResourcesReferencesEqual": true
+    },
+    {
+      "path": "src/Trulic.SourceGenerator/bin/Release/netstandard2.0/Trulic.Compiler.dll",
+      "methods": 18420,
+      "wholeFileEqual": false,
+      "oldSHA256": "300D98CEF75E533E26A020A0C93B1C5F7DDF7519956266861E0A1EB5005F7FDA",
+      "currentSHA256": "F9584112595374583F8B31E9A127F460AC8D044F7B7BBB8DAD74BDD9EF5E5AC0",
+      "oldMVID": "3d263c92-44df-43be-956f-f935cd36425d",
+      "currentMVID": "329ea7c4-75e2-4de0-bf3b-aadf5519df9e",
+      "oldVersion": "0.0.0.0",
+      "currentVersion": "0.0.0.0",
+      "oldAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.447+0c14aeaeedc0935564dc6d64bedf50fee8dbb08d"
+      },
+      "currentAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.450+a9ba756f13fce7f5852be6da714a16e96df7be2b"
+      },
+      "allManagedBodiesResourcesReferencesEqual": true
+    },
+    {
+      "path": "src/Trulic.SourceGenerator/bin/Release/netstandard2.0/Trulic.Runtime.dll",
+      "methods": 993,
+      "wholeFileEqual": false,
+      "oldSHA256": "1744737B3B35ED26BE92180C6170066ABF8AFF5C67D887999CD5CA81C286DD54",
+      "currentSHA256": "F4033EF9F87B39092EACE3673D2BB5505645B8015DFC15654D6AD67B0403A2F6",
+      "oldMVID": "66ce0261-3268-4ada-a42b-36506ecb9ef2",
+      "currentMVID": "cd5e1983-e8b2-4cf3-8765-929defc4efa1",
+      "oldVersion": "0.0.0.0",
+      "currentVersion": "0.0.0.0",
+      "oldAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.447+0c14aeaeedc0935564dc6d64bedf50fee8dbb08d"
+      },
+      "currentAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.450+a9ba756f13fce7f5852be6da714a16e96df7be2b"
+      },
+      "allManagedBodiesResourcesReferencesEqual": true
+    },
+    {
+      "path": "src/Trulic.SourceGenerator/bin/Release/netstandard2.0/Trulic.SourceGenerator.dll",
+      "methods": 39,
+      "wholeFileEqual": false,
+      "oldSHA256": "A2BB28D9DF5B4332BBDAF4048141FEBAA083CC9806953023AD5D8CCF6F80B5DE",
+      "currentSHA256": "8DAF769DF5876D3FAE0EC01361C422E87DD55DD6130D02AF4E6C1D243842398E",
+      "oldMVID": "7ba7a5f5-e6f0-4ebf-8516-6b58333a27d4",
+      "currentMVID": "ae2f299f-5df9-485d-8db3-91af03a24ca7",
+      "oldVersion": "0.0.0.0",
+      "currentVersion": "0.0.0.0",
+      "oldAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.447+0c14aeaeedc0935564dc6d64bedf50fee8dbb08d"
+      },
+      "currentAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.450+a9ba756f13fce7f5852be6da714a16e96df7be2b"
+      },
+      "allManagedBodiesResourcesReferencesEqual": true
+    },
+    {
+      "path": "src/Trulic.Testing/bin/Release/net10.0/Trulic.Runtime.dll",
+      "methods": 993,
+      "wholeFileEqual": false,
+      "oldSHA256": "1744737B3B35ED26BE92180C6170066ABF8AFF5C67D887999CD5CA81C286DD54",
+      "currentSHA256": "F4033EF9F87B39092EACE3673D2BB5505645B8015DFC15654D6AD67B0403A2F6",
+      "oldMVID": "66ce0261-3268-4ada-a42b-36506ecb9ef2",
+      "currentMVID": "cd5e1983-e8b2-4cf3-8765-929defc4efa1",
+      "oldVersion": "0.0.0.0",
+      "currentVersion": "0.0.0.0",
+      "oldAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.447+0c14aeaeedc0935564dc6d64bedf50fee8dbb08d"
+      },
+      "currentAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.450+a9ba756f13fce7f5852be6da714a16e96df7be2b"
+      },
+      "allManagedBodiesResourcesReferencesEqual": true
+    },
+    {
+      "path": "src/Trulic.Testing/bin/Release/net10.0/Trulic.Testing.dll",
+      "methods": 98,
+      "wholeFileEqual": false,
+      "oldSHA256": "44A6B0F8B960D655B8712DD0272F28ED09A83A20F74E750AEFB8F3BCD5C58B8A",
+      "currentSHA256": "9B3C48C74CC6F047F8F0B6CFCD9548A289E01BD27DD7EAA736CBB44065636741",
+      "oldMVID": "2ad8e66f-eb4c-4fd0-916c-187fd1fa88b7",
+      "currentMVID": "63a842c6-08b3-4f4f-8f05-67bcbfd60d7a",
+      "oldVersion": "0.0.0.0",
+      "currentVersion": "0.0.0.0",
+      "oldAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.447+0c14aeaeedc0935564dc6d64bedf50fee8dbb08d"
+      },
+      "currentAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.450+a9ba756f13fce7f5852be6da714a16e96df7be2b"
+      },
+      "allManagedBodiesResourcesReferencesEqual": true
+    },
+    {
+      "path": "src/Trulic.Testing/bin/Release/net10.0/Trulic.Verification.Execution.dll",
+      "methods": 1092,
+      "wholeFileEqual": false,
+      "oldSHA256": "5C0C6C9BCC418275E48B94836B283C720C3ED52C91F200C362311CF128083C00",
+      "currentSHA256": "F90FB38ACB6819D4AAF839D3B98C86E9A0F7D8DC49FF2822CEBC67B0DC14D4CE",
+      "oldMVID": "2eb433d7-cbb5-4a1f-8f11-5bcb4890cfad",
+      "currentMVID": "297450ca-304c-4b13-aedc-658e558f8d24",
+      "oldVersion": "0.0.0.0",
+      "currentVersion": "0.0.0.0",
+      "oldAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.447+0c14aeaeedc0935564dc6d64bedf50fee8dbb08d"
+      },
+      "currentAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.450+a9ba756f13fce7f5852be6da714a16e96df7be2b"
+      },
+      "allManagedBodiesResourcesReferencesEqual": true
+    },
+    {
+      "path": "src/Trulic.Verification.Execution/bin/Release/net10.0/Trulic.Runtime.dll",
+      "methods": 993,
+      "wholeFileEqual": false,
+      "oldSHA256": "1744737B3B35ED26BE92180C6170066ABF8AFF5C67D887999CD5CA81C286DD54",
+      "currentSHA256": "F4033EF9F87B39092EACE3673D2BB5505645B8015DFC15654D6AD67B0403A2F6",
+      "oldMVID": "66ce0261-3268-4ada-a42b-36506ecb9ef2",
+      "currentMVID": "cd5e1983-e8b2-4cf3-8765-929defc4efa1",
+      "oldVersion": "0.0.0.0",
+      "currentVersion": "0.0.0.0",
+      "oldAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.447+0c14aeaeedc0935564dc6d64bedf50fee8dbb08d"
+      },
+      "currentAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.450+a9ba756f13fce7f5852be6da714a16e96df7be2b"
+      },
+      "allManagedBodiesResourcesReferencesEqual": true
+    },
+    {
+      "path": "src/Trulic.Verification.Execution/bin/Release/net10.0/Trulic.Verification.Execution.dll",
+      "methods": 1092,
+      "wholeFileEqual": false,
+      "oldSHA256": "5C0C6C9BCC418275E48B94836B283C720C3ED52C91F200C362311CF128083C00",
+      "currentSHA256": "F90FB38ACB6819D4AAF839D3B98C86E9A0F7D8DC49FF2822CEBC67B0DC14D4CE",
+      "oldMVID": "2eb433d7-cbb5-4a1f-8f11-5bcb4890cfad",
+      "currentMVID": "297450ca-304c-4b13-aedc-658e558f8d24",
+      "oldVersion": "0.0.0.0",
+      "currentVersion": "0.0.0.0",
+      "oldAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.447+0c14aeaeedc0935564dc6d64bedf50fee8dbb08d"
+      },
+      "currentAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.450+a9ba756f13fce7f5852be6da714a16e96df7be2b"
+      },
+      "allManagedBodiesResourcesReferencesEqual": true
+    },
+    {
+      "path": "src/Trulic.Verification/bin/Release/net10.0/Trulic.Compiler.dll",
+      "methods": 18420,
+      "wholeFileEqual": false,
+      "oldSHA256": "300D98CEF75E533E26A020A0C93B1C5F7DDF7519956266861E0A1EB5005F7FDA",
+      "currentSHA256": "F9584112595374583F8B31E9A127F460AC8D044F7B7BBB8DAD74BDD9EF5E5AC0",
+      "oldMVID": "3d263c92-44df-43be-956f-f935cd36425d",
+      "currentMVID": "329ea7c4-75e2-4de0-bf3b-aadf5519df9e",
+      "oldVersion": "0.0.0.0",
+      "currentVersion": "0.0.0.0",
+      "oldAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.447+0c14aeaeedc0935564dc6d64bedf50fee8dbb08d"
+      },
+      "currentAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.450+a9ba756f13fce7f5852be6da714a16e96df7be2b"
+      },
+      "allManagedBodiesResourcesReferencesEqual": true
+    },
+    {
+      "path": "src/Trulic.Verification/bin/Release/net10.0/Trulic.Runtime.dll",
+      "methods": 993,
+      "wholeFileEqual": false,
+      "oldSHA256": "1744737B3B35ED26BE92180C6170066ABF8AFF5C67D887999CD5CA81C286DD54",
+      "currentSHA256": "F4033EF9F87B39092EACE3673D2BB5505645B8015DFC15654D6AD67B0403A2F6",
+      "oldMVID": "66ce0261-3268-4ada-a42b-36506ecb9ef2",
+      "currentMVID": "cd5e1983-e8b2-4cf3-8765-929defc4efa1",
+      "oldVersion": "0.0.0.0",
+      "currentVersion": "0.0.0.0",
+      "oldAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.447+0c14aeaeedc0935564dc6d64bedf50fee8dbb08d"
+      },
+      "currentAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.450+a9ba756f13fce7f5852be6da714a16e96df7be2b"
+      },
+      "allManagedBodiesResourcesReferencesEqual": true
+    },
+    {
+      "path": "src/Trulic.Verification/bin/Release/net10.0/Trulic.Verification.Execution.dll",
+      "methods": 1092,
+      "wholeFileEqual": false,
+      "oldSHA256": "5C0C6C9BCC418275E48B94836B283C720C3ED52C91F200C362311CF128083C00",
+      "currentSHA256": "F90FB38ACB6819D4AAF839D3B98C86E9A0F7D8DC49FF2822CEBC67B0DC14D4CE",
+      "oldMVID": "2eb433d7-cbb5-4a1f-8f11-5bcb4890cfad",
+      "currentMVID": "297450ca-304c-4b13-aedc-658e558f8d24",
+      "oldVersion": "0.0.0.0",
+      "currentVersion": "0.0.0.0",
+      "oldAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.447+0c14aeaeedc0935564dc6d64bedf50fee8dbb08d"
+      },
+      "currentAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.450+a9ba756f13fce7f5852be6da714a16e96df7be2b"
+      },
+      "allManagedBodiesResourcesReferencesEqual": true
+    },
+    {
+      "path": "src/Trulic.Verification/bin/Release/net10.0/Trulic.Verification.dll",
+      "methods": 7364,
+      "wholeFileEqual": false,
+      "oldSHA256": "FECA1A67FDBFAFFF81224F8D95E3229FA707894B82EB087E31153EE1D2B68AFE",
+      "currentSHA256": "EF3357E73B88874FD10425895C8693BFCC3D95AD5C051404328EA4B76CAE104F",
+      "oldMVID": "f0eeebb9-fb37-4688-ac45-acdf5e4152e8",
+      "currentMVID": "bb28fce3-76c1-4e34-916f-a3effcafd505",
+      "oldVersion": "0.0.0.0",
+      "currentVersion": "0.0.0.0",
+      "oldAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.447+0c14aeaeedc0935564dc6d64bedf50fee8dbb08d"
+      },
+      "currentAttributes": {
+        "AssemblyFileVersionAttribute": "0.2.1.0",
+        "AssemblyInformationalVersionAttribute": "0.2.1-alpha.0.450+a9ba756f13fce7f5852be6da714a16e96df7be2b"
+      },
+      "allManagedBodiesResourcesReferencesEqual": true
+    }
+  ]
+}

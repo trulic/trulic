@@ -1,0 +1,19 @@
+{
+  "cause": "Only generated advisory cache is untracked; existing .gitignore covers other .trulic outputs but not caller-context.json",
+  "rootNativeExits": {
+    "cold": 0,
+    "warm": 0
+  },
+  "rootCommandsRepeated": false,
+  "trackedChanges": [],
+  "statusBefore": [
+    "?? .trulic/"
+  ],
+  "cachePath": ".trulic/caller-context.json",
+  "bytes": 77,
+  "sha256": "f81489d85dfa473768e499ba49022203e4b9785ed395dff22c3f2caddc6016c0",
+  "archive": "root-generated-caller-context.json.gz.hex",
+  "emptyEntriesVerified": true,
+  "cleanup": "After round-trip verification, relocate only this gate-generated empty advisory snapshot into evidence; no source change",
+  "sourceFollowthrough": "Parent applies exact recursive ignore for the disposable caller-context.json under the existing cache contract; no runtime semantic change"
+}

@@ -1,0 +1,42 @@
+[
+  {
+    "raw": "r1\\collation-child.trx",
+    "archive": "r1-archives\\collation-child.trx.gz.hex",
+    "rawBytes": 7283,
+    "rawSha256": "df5a48b09ca4da182f439ff58c448b0dfd2d198a6cabd5dbd3b9f957ab6bced1",
+    "encodedBytes": 3360,
+    "encodedSha256": "50b9e32180045444262c605c27197095ba97d82d07bbf470eb50fda731442748"
+  },
+  {
+    "raw": "r1\\disposition.md",
+    "archive": "r1-archives\\disposition.md.gz.hex",
+    "rawBytes": 2470,
+    "rawSha256": "20147ff62e9b20586564fc51aad636c9d39e6f4300ba25d2bc4209992f28e974",
+    "encodedBytes": 2526,
+    "encodedSha256": "0e3198f66b538f974337658d6d2039d8e2c72d26359ebfd3517f50e02ad8584c"
+  },
+  {
+    "raw": "r1\\receipt.json",
+    "archive": "r1-archives\\receipt.json.gz.hex",
+    "rawBytes": 9121,
+    "rawSha256": "4c05c1eacf9b0be8393a4e14fc7b52b9487aeb0bc93e179b6283d549fd5327f1",
+    "encodedBytes": 4386,
+    "encodedSha256": "90460b46205a537fb4e16adb3427ec92013eb4c79e22c501cd0c2355fb83b7e2"
+  },
+  {
+    "raw": "r1\\retake.log",
+    "archive": "r1-archives\\retake.log.gz.hex",
+    "rawBytes": 492,
+    "rawSha256": "1b57faed017d2135b77353cbc7b9ac7daf341d3102fec60a6abb755ec2a285c8",
+    "encodedBytes": 624,
+    "encodedSha256": "f1952e54815fee243af41f0fae8314b4a9eabba39e82bcdc491395ec1483628a"
+  },
+  {
+    "raw": "r1-retake.py",
+    "archive": "r1-archives\\r1-retake.py.gz.hex",
+    "rawBytes": 3798,
+    "rawSha256": "4d2af68a87bd3f678ae08edc99f0be3d593af6f3fbdf9d738197cdfc621f160e",
+    "encodedBytes": 3208,
+    "encodedSha256": "e4eb648a9315c8ab70c89e81c3f91998b52d778ec2e1202d3b897a9a34fc401d"
+  }
+]

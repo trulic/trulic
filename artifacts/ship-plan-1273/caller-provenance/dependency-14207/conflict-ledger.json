@@ -1,0 +1,98 @@
+[
+  {
+    "path": "docs/coverage.md",
+    "mode": "100644",
+    "blob": "e8394b983e50e2ed1f1684e8462c8be638d4ec4c",
+    "stage": 1,
+    "resolution": "100644 blob c5cafb8dcae72295494e9d940efc4a9239eef7b0",
+    "reason": "Retain caller history paragraph and incoming metadata-only boundary"
+  },
+  {
+    "path": "docs/coverage.md",
+    "mode": "100644",
+    "blob": "37df12bdc0b9cff61aefece44aff5f25987b8241",
+    "stage": 2,
+    "resolution": "100644 blob c5cafb8dcae72295494e9d940efc4a9239eef7b0",
+    "reason": "Retain caller history paragraph and incoming metadata-only boundary"
+  },
+  {
+    "path": "docs/coverage.md",
+    "mode": "100644",
+    "blob": "001d1fc63523e7c3169abc5823c0583920759fc1",
+    "stage": 3,
+    "resolution": "100644 blob c5cafb8dcae72295494e9d940efc4a9239eef7b0",
+    "reason": "Retain caller history paragraph and incoming metadata-only boundary"
+  },
+  {
+    "path": "docs/generated/README.md",
+    "mode": "100644",
+    "blob": "c1b22cd8045a3610bc3b0af4a7bc12501e25afcb",
+    "stage": 1,
+    "resolution": "100644 blob 01aa5eee634d4ec045bf52c7069259a6905843f9",
+    "reason": "Exact incoming generated output"
+  },
+  {
+    "path": "docs/generated/README.md",
+    "mode": "100644",
+    "blob": "83c1bc69d055729310b9214b248a41c8c6377cf4",
+    "stage": 2,
+    "resolution": "100644 blob 01aa5eee634d4ec045bf52c7069259a6905843f9",
+    "reason": "Exact incoming generated output"
+  },
+  {
+    "path": "docs/generated/README.md",
+    "mode": "100644",
+    "blob": "01aa5eee634d4ec045bf52c7069259a6905843f9",
+    "stage": 3,
+    "resolution": "100644 blob 01aa5eee634d4ec045bf52c7069259a6905843f9",
+    "reason": "Exact incoming generated output"
+  },
+  {
+    "path": "docs/generated/docs.json",
+    "mode": "100644",
+    "blob": "d49a043ba691df1c5f88f056bb4888a8a5216241",
+    "stage": 1,
+    "resolution": "100644 blob 0a48183f09beaa87307536815c248f46b563d6e3",
+    "reason": "Exact incoming generated output"
+  },
+  {
+    "path": "docs/generated/docs.json",
+    "mode": "100644",
+    "blob": "823cab24e579f86a3141f7b7318386fac52dc5a7",
+    "stage": 2,
+    "resolution": "100644 blob 0a48183f09beaa87307536815c248f46b563d6e3",
+    "reason": "Exact incoming generated output"
+  },
+  {
+    "path": "docs/generated/docs.json",
+    "mode": "100644",
+    "blob": "0a48183f09beaa87307536815c248f46b563d6e3",
+    "stage": 3,
+    "resolution": "100644 blob 0a48183f09beaa87307536815c248f46b563d6e3",
+    "reason": "Exact incoming generated output"
+  },
+  {
+    "path": "docs/generated/index.html",
+    "mode": "100644",
+    "blob": "adb32dcdfa786ab078bce1a23d606085a94251b2",
+    "stage": 1,
+    "resolution": "100644 blob 23db0a4b407db86bdf95b2899f879336f81f4ca8",
+    "reason": "Exact incoming generated output"
+  },
+  {
+    "path": "docs/generated/index.html",
+    "mode": "100644",
+    "blob": "8b8c82f202d30dee1bb407fe810823a154633474",
+    "stage": 2,
+    "resolution": "100644 blob 23db0a4b407db86bdf95b2899f879336f81f4ca8",
+    "reason": "Exact incoming generated output"
+  },
+  {
+    "path": "docs/generated/index.html",
+    "mode": "100644",
+    "blob": "23db0a4b407db86bdf95b2899f879336f81f4ca8",
+    "stage": 3,
+    "resolution": "100644 blob 23db0a4b407db86bdf95b2899f879336f81f4ca8",
+    "reason": "Exact incoming generated output"
+  }
+]

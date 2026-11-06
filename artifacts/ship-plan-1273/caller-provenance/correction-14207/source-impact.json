@@ -1,0 +1,13 @@
+{
+  "base": "18b1a3d86f8ee7b1aa11ab958612375ea62235ab",
+  "sourceAndDocsChanged": [
+    "docs/testing/harness-altitude-audit.md",
+    "src/Trulic.Verification.Tests/Coverage/TrulicCoverageTests.cs"
+  ],
+  "productionAndGeneratedBaselineUnchanged": true,
+  "historicalCLIHashMatchesOriginalNativeRecord": true,
+  "historicalCLIRows": 67,
+  "historicalNativeRecordCount": 7,
+  "newSemanticDecision": false,
+  "conflictAudit": "dependency-14207/conflict-ledger.json and audit.md unchanged; four integration conflicts remain in review scope"
+}

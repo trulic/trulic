@@ -1,0 +1,10 @@
+{
+  "ExecutionHead": "0c14aeaeedc0935564dc6d64bedf50fee8dbb08d",
+  "ApprovedCaller": "8aedd13e4c864a59c4f18c790e010afcbd5c320e",
+  "AllNonArtifactBlobsIdentical": true,
+  "NativeSourceInputsVerified": 3435,
+  "NativeNormalInputsVerified": 430,
+  "SourceConfigTestGeneratedEdits": false,
+  "PendingHygiene": "proposed-cache-ignore.patch is unapplied; separate parent disposition required under frozen-source scope",
+  "FullSuiteReruns": false
+}

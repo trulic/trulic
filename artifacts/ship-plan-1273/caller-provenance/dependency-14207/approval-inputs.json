@@ -1,0 +1,51 @@
+[
+  {
+    "id": "caller-review",
+    "path": "artifacts\\ship-plan-1273\\caller-provenance\\dependency-c075\\review-integration.md",
+    "archive": "caller-review.md.gz.hex",
+    "bytes": 8268,
+    "sha256": "a77b454befda6f6ef546fcf5a6119278ea37f5895e09ebf75e09fd10524570a2"
+  },
+  {
+    "id": "cc-review",
+    "path": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\artifacts\\ship-plan-1273\\complexity-ceiling\\dependency-df2\\review.md",
+    "archive": "cc-review.md.gz.hex",
+    "bytes": 7319,
+    "sha256": "a3bb20c8cee4268007373afa4514c6445be5cc8c5cc50d818a0612f13c7aa09b"
+  },
+  {
+    "id": "cc-audit",
+    "path": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\artifacts\\ship-plan-1273\\complexity-ceiling\\dependency-df2\\audit.md",
+    "archive": "cc-audit.md.gz.hex",
+    "bytes": 5027,
+    "sha256": "5bffe6b9002a80deefd3ae8b8cc3b092d7692175f75b24a3ce1e8c0285bda9e1"
+  },
+  {
+    "id": "cc-validation",
+    "path": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\artifacts\\ship-plan-1273\\complexity-ceiling\\dependency-df2\\validation.md",
+    "archive": "cc-validation.md.gz.hex",
+    "bytes": 3650,
+    "sha256": "bcb46962b70b925b9c96882638e5cb0dacfacf9cb0c0c9e62851dff61db45ed7"
+  },
+  {
+    "id": "cc-extension-review",
+    "path": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-fa9c469c\\artifacts\\ship-plan-1273\\complexity-ceiling\\extension1\\review.md",
+    "archive": "cc-extension-review.md.gz.hex",
+    "bytes": 6876,
+    "sha256": "d4ec397c0787274a4ebf9f718472ba0edb96b83726bbc6a1649e59dc770108f1"
+  },
+  {
+    "id": "numeric-review",
+    "path": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-82b4f041\\artifacts\\ship-plan-1273\\dependency-775\\review.md",
+    "archive": "numeric-review.md.gz.hex",
+    "bytes": 7387,
+    "sha256": "f8991a459636e3ab854ed52f27dc8ae62ff0884aeca9b25eb12ad1fe77995421"
+  },
+  {
+    "id": "publication-state",
+    "path": "C:\\Dev\\trulic\\artifacts\\ship-plan-1273\\publication\\state.md",
+    "archive": "publication-state.md.gz.hex",
+    "bytes": 36634,
+    "sha256": "d896fcdf887202a491757a00f0f59c21477d08efe65022ed5d9e6a695686abe2"
+  }
+]

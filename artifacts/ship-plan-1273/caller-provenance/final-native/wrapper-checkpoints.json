@@ -1,0 +1,22 @@
+{
+  "executionHead": "0c14aeaeedc0935564dc6d64bedf50fee8dbb08d",
+  "steps": [
+    {
+      "command": "after-native.ps1",
+      "exit": 1,
+      "cause": "Required Node dependencies not yet installed; tsc missing; normal locked npm ci resolves environment"
+    },
+    {
+      "command": "extension-ready.ps1 then root-run.ps1",
+      "exit": 1,
+      "cause": "Native root exits both0; final cleanliness oracle finds generated empty advisory cache not ignored"
+    },
+    {
+      "command": "audit-root.py after preserving and relocating only generated empty cache",
+      "exit": 0,
+      "rootCommandsRepeated": false
+    }
+  ],
+  "sourceEdits": false,
+  "requiredFollowthrough": "proposed-cache-ignore.patch unapplied"
+}

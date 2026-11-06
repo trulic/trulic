@@ -1,0 +1,8 @@
+{
+  "bytes": 61080,
+  "archive": "e2e-docs.trx.gz.hex",
+  "purpose": "Preserve original TRX without treating encoded negative citation fixtures as authored prose",
+  "source": "e2e-docs.trx",
+  "sha256": "CE30F8289C26CC9FB0CDDF85934FF7A8A418B5C55F48B8CE7EBDDB4E5519DE64",
+  "encoding": "hex(gzip(raw bytes))"
+}

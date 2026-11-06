@@ -1,0 +1,6 @@
+{
+  "Compared": 430,
+  "Changed": [],
+  "Scope": "Direct normal Release core and test project outputs; no auxiliary publish/adopter/probe outputs",
+  "WholeBinaryIdentityImpliesNoManagedBodyOrSignatureChange": true
+}

@@ -1,0 +1,32 @@
+[
+  {
+    "original": "artifacts/ship-plan-1273/caller-provenance/cli-final2.trx",
+    "archive": "artifacts/ship-plan-1273/caller-provenance/cli-final2.trx.gz.hex",
+    "sourceCommit": "18b1a3d86f8ee7b1aa11ab958612375ea62235ab",
+    "gitBlob": "eac2bc7a3af7cd2fe5fb327b7406013265f04a07",
+    "gitBlobSHA256": "d07e25249ef2db881364d5b2e99663c9368de526a4e468d6d60fa5d4026869c5",
+    "checkoutLineEnding": "Native checkout bytes preserved; committed blob differs only by CRLF conversion",
+    "uncompressedBytes": 96012,
+    "uncompressedSHA256": "da1952d13a11a1dee1a8cf758fac2f2eac72e94c619515619700bcd077bafb8e",
+    "gzipBytes": 14323,
+    "gzipSHA256": "5235a1428da5d3f48e7048b358effed942e8b97fc883460856bcc65ea2469692",
+    "encodedBytes": 28646,
+    "encodedSHA256": "fd234f94b0abfbbff1b23dec9d16572b7516c1302728db5a06cf4ed3b2fb85b5",
+    "verifiedBeforeRemoval": true
+  },
+  {
+    "original": "artifacts/ship-plan-1273/caller-provenance/native-counts.json",
+    "archive": "artifacts/ship-plan-1273/caller-provenance/native-counts.json.gz.hex",
+    "sourceCommit": "18b1a3d86f8ee7b1aa11ab958612375ea62235ab",
+    "gitBlob": "de33d82bccc70c464e44baf67f8617166d3abb98",
+    "gitBlobSHA256": "e377f70c7023c8a954ff6cb242a333eb225ab623ddb720424f3ab9c93c7c7d67",
+    "checkoutLineEnding": "Native checkout bytes preserved; committed blob differs only by CRLF conversion",
+    "uncompressedBytes": 63461,
+    "uncompressedSHA256": "86dc23296f103fd3ee3632053885a6f24c981ca852ec8cb37cf57950d51dab56",
+    "gzipBytes": 7150,
+    "gzipSHA256": "1b9269ae69f52ae503cdf14c11bd1f796f69c9eebccea70d26faf287033c49e2",
+    "encodedBytes": 14300,
+    "encodedSHA256": "04582fcc9b118edc5c5a9c805d587572636ea35056a0f9fe4457218140df0daa",
+    "verifiedBeforeRemoval": true
+  }
+]

@@ -1,0 +1,9 @@
+{
+  "initialOracle": "Used the wrong typed spelling EquivalentByProof; source/persisted owner calls it EquivalentProved",
+  "actualCounts": {
+    "EquivalentProved": 2,
+    "EquivalentBySampling": 10
+  },
+  "sourceOrRuntimeImpact": false,
+  "rootCommandsExecuted": false
+}

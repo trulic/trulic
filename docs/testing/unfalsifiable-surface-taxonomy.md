@@ -24,6 +24,18 @@ file arriving beside them fails until an axis claims it.
 
 ### Pins nothing
 
+A successful read does not certify a later generation-bound read. `CallerRowGatingTests.PartialCallbacks_FinalSnapshotsRetryGenerationRejection` gates both final reads across both close states; `CallerRowGatingTests.PartialCallbacks_FinalCalleeWaitRejectsMissingOrChangedPopulation` keeps missing and incorrect whole populations red under the existing deadline.
+
+A poll must assert the snapshot that satisfied its predicate. Re-evaluating a generation-bound query can replace that snapshot with a correctly rejected stale read. `CallerRowGatingTests.PartialCallbacks_AcceptedSentinelSnapshotSurvivesAStaleRecheck` crosses callee close state with a report admission at the commit seam and retains the whole diagnostic populations.
+
+A drain test that cancels only during Dispose cannot detect prior cancellation dropping unfinished resource users. `SchedulerCancelledDrainTests.RemovalCancellation_DoesNotEndExecutionOwnership` demonstrates that ordering; `SchedulerCancelledDrainTests.PriorCancellation_KeepsAllResourceUsersDrainable` crosses cancellation route, resource ownership and waiting API. Queued-worker and empty-shutdown controls bound the adjacent states. The natural editor timeout causes remain separate, unproven claims.
+
+A literal console prefix can hide a diagnostic behind SGR presentation. `CallerProvenanceTests.Messages_PresentationGrid` crosses color, wrapping and complete changed/missing/extra populations; `CallerProvenanceTests.Messages_ActualProcessPresentation` checks both explicit subprocess modes. Non-SGR content remains significant.
+
+Caller refresh alone does not assert former-row wording. `CallerRowGatingTests.AnEditOfTheCallersRow_RefreshesTheCalleesFile` pins both complete populations and the former identity; `CallerProvenanceTests.SeparateProcesses_RetainFormerRows_AndFixOnlyTheCallee` crosses process lifetime and the insertion destination.
+
+A non-null query sink alone does not establish a proof report or its cache isolation. `CallerProvenanceTests.ProofReport_PreservesLatestHistoryAcrossProcesses` checks real proof artifacts across CLI processes; `RunnerHistoryRootTests.OnlyExplicitRootPersistsHistory_QuerySinkBypassesOnlyProofCache` crosses root and history policies with a poisoned proof entry and rechecks each captured SMT query.
+
 Declaration totals do not pin executable-owner identity or a claim reference's
 recorded host. `DocEvidenceIdentityTests` crosses checked declarations with
 same-named functions, transition owners and original claim records.
@@ -119,6 +131,9 @@ fixtures in `.github/ci/test-resource-summary.ps1`. The whole output contract in
 summaries alone do not establish those properties.
 
 ### Wrong altitude
+
+Scheduler cancellation tests do not protect history writes by diagnostic readers. `CallerRowGatingTests.OlderDiagnostic_CannotReplaceTheLatestVerifiedCaller` gates an older diagnostic computation while newer reports arrive; `CallerContextTests.SharedWording_DoesNotReplaceAdmittedCallerContext` checks the shared wording reader separately.
+
 
 A lexeme-only grammar invariant cannot distinguish a built-in type from a variant declared with the same spelling. The extension's declaration-role controls cross union/error/enum heads with payload and signature type uses; a role marker alone does not prove that the grammar assigned the right role. See `grammarInvariants.test.ts` and `grammarScopes.test.ts`.
 

@@ -1,0 +1,94 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TestRun id="a01fc596-b7c0-4eae-a370-18b6dca00c8a" name="ander@XPSAW 2026-11-05 05:46:37" runUser="XPSAW\ander" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Times creation="2026-11-05T05:46:37.3305683+01:00" queuing="2026-11-05T05:46:37.3305686+01:00" start="2026-11-05T05:46:34.0010527+01:00" finish="2026-11-05T05:46:39.3704538+01:00" />
+  <TestSettings name="default" id="edff944d-7977-4042-9f2d-8f4bb9f427b2">
+    <Deployment runDeploymentRoot="ander_XPSAW_2026-11-05_05_46_37" />
+  </TestSettings>
+  <Results>
+    <UnitTestResult executionId="7d6dcfa0-3ff2-4b5e-b2dc-1fb1b826c6d0" testId="eb4c7632-8f95-3d1d-1b8e-fcd2bd3a4a59" testName="Trulic.Verification.Tests.CallerContextTests.InapplicableHistory_LeavesTheWholeGenericOutput(change: &quot;malformed&quot;)" computerName="XPSAW" duration="00:00:00.2182452" startTime="2026-11-05T05:46:37.5313764+01:00" endTime="2026-11-05T05:46:37.5313768+01:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="7d6dcfa0-3ff2-4b5e-b2dc-1fb1b826c6d0" />
+    <UnitTestResult executionId="80efd01a-1cde-421e-93f3-9b1713ce0dac" testId="580d6405-68fa-b5da-e133-c39a8706e760" testName="Trulic.Verification.Tests.CallerContextTests.MultipleFormerCallers_SurviveDeletion_AndFreshCreditReplacesThem" computerName="XPSAW" duration="00:00:00.3720965" startTime="2026-11-05T05:46:38.6298930+01:00" endTime="2026-11-05T05:46:38.6298933+01:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="80efd01a-1cde-421e-93f3-9b1713ce0dac" />
+    <UnitTestResult executionId="ad91b491-6c1b-44ae-92e7-1611cf19339c" testId="237630da-8c09-c546-cc9d-3a211f3c088a" testName="Trulic.Verification.Tests.CallerContextTests.DiskRoundTrip_RetainsOnlyIdentities_AndNeverDischargesCoverage(secret: True)" computerName="XPSAW" duration="00:00:00.3021902" startTime="2026-11-05T05:46:38.9322295+01:00" endTime="2026-11-05T05:46:38.9322297+01:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="ad91b491-6c1b-44ae-92e7-1611cf19339c" />
+    <UnitTestResult executionId="58c36e94-776d-4d33-8124-8ab6ecc3ccde" testId="02b62cea-1b83-cbae-165f-9895e894b08e" testName="Trulic.Verification.Tests.CallerContextTests.InapplicableHistory_LeavesTheWholeGenericOutput(change: &quot;body&quot;)" computerName="XPSAW" duration="00:00:00.2599252" startTime="2026-11-05T05:46:37.7913983+01:00" endTime="2026-11-05T05:46:37.7913988+01:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="58c36e94-776d-4d33-8124-8ab6ecc3ccde" />
+    <UnitTestResult executionId="fb15eb65-3d9c-4775-9d63-f38f4247d882" testId="e7fad355-4407-3ca2-4c17-a5dbfbd28b9a" testName="Trulic.Verification.Tests.CallerContextTests.DiskRoundTrip_RetainsOnlyIdentities_AndNeverDischargesCoverage(secret: False)" computerName="XPSAW" duration="00:00:00.2272913" startTime="2026-11-05T05:46:39.1596127+01:00" endTime="2026-11-05T05:46:39.1596130+01:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="fb15eb65-3d9c-4775-9d63-f38f4247d882" />
+    <UnitTestResult executionId="ea85fe3e-fb39-498a-a72f-1efe12b3db6d" testId="271d7868-4e0d-4d6c-a9c3-910ba61ddfe5" testName="Trulic.Verification.Tests.CallerContextTests.OnlyVerifiedCallerRows_EnterHistory" computerName="XPSAW" duration="00:00:00.1173668" startTime="2026-11-05T05:46:39.2770813+01:00" endTime="2026-11-05T05:46:39.2770816+01:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="ea85fe3e-fb39-498a-a72f-1efe12b3db6d" />
+    <UnitTestResult executionId="be74e333-4a3d-4f1e-bcb3-68aad359cde9" testId="49d75bc9-7bcf-d351-dc8d-28137f4be23a" testName="Trulic.Verification.Tests.CallerContextTests.InapplicableHistory_LeavesTheWholeGenericOutput(change: &quot;rename&quot;)" computerName="XPSAW" duration="00:00:00.2428392" startTime="2026-11-05T05:46:38.0343648+01:00" endTime="2026-11-05T05:46:38.0343653+01:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="be74e333-4a3d-4f1e-bcb3-68aad359cde9" />
+    <UnitTestResult executionId="4c2b30c2-edc7-4747-ae3e-7324673c9bf8" testId="e0cb969d-686e-5d22-48f3-311fe3ff80f7" testName="Trulic.Verification.Tests.CallerContextTests.InapplicableHistory_LeavesTheWholeGenericOutput(change: &quot;delete&quot;)" computerName="XPSAW" duration="00:00:00.1181153" startTime="2026-11-05T05:46:37.3130429+01:00" endTime="2026-11-05T05:46:37.3130431+01:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="4c2b30c2-edc7-4747-ae3e-7324673c9bf8" />
+    <UnitTestResult executionId="1475b29d-6907-4f9a-ab0c-3897ca196de6" testId="c63ac954-c42b-755b-7bb9-dc968d8dc64b" testName="Trulic.Verification.Tests.CallerContextTests.InapplicableHistory_LeavesTheWholeGenericOutput(change: &quot;null&quot;)" computerName="XPSAW" duration="00:00:00.2181431" startTime="2026-11-05T05:46:37.1948724+01:00" endTime="2026-11-05T05:46:37.1948728+01:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="1475b29d-6907-4f9a-ab0c-3897ca196de6" />
+    <UnitTestResult executionId="b2822b9e-4cb7-437c-8955-cf4d666e58cd" testId="a727ebc1-fd31-72aa-7cc5-0393e59f357d" testName="Trulic.Verification.Tests.CallerContextTests.InapplicableHistory_LeavesTheWholeGenericOutput(change: &quot;missing&quot;)" computerName="XPSAW" duration="00:00:00.2229238" startTime="2026-11-05T05:46:38.2573925+01:00" endTime="2026-11-05T05:46:38.2573930+01:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="b2822b9e-4cb7-437c-8955-cf4d666e58cd" />
+    <UnitTestResult executionId="f0b8f37b-bd00-4ba8-990d-f114fc37423f" testId="48733764-1c4c-bd1d-1fba-64fda3f8fe47" testName="Trulic.Verification.Tests.CallerContextTests.InapplicableHistory_LeavesTheWholeGenericOutput(change: &quot;version&quot;)" computerName="XPSAW" duration="00:00:01.9718852" startTime="2026-11-05T05:46:36.9771792+01:00" endTime="2026-11-05T05:46:36.9771992+01:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="f0b8f37b-bd00-4ba8-990d-f114fc37423f" />
+  </Results>
+  <TestDefinitions>
+    <UnitTest name="Trulic.Verification.Tests.CallerContextTests.OnlyVerifiedCallerRows_EnterHistory" storage="c:\users\ander\.t3\worktrees\trulic\t3-0162f727\src\trulic.verification.tests\bin\release\net10.0\trulic.verification.tests.dll" id="271d7868-4e0d-4d6c-a9c3-910ba61ddfe5">
+      <Execution id="ea85fe3e-fb39-498a-a72f-1efe12b3db6d" />
+      <TestMethod codeBase="C:\Users\ander\.t3\worktrees\trulic\t3-0162f727\src\Trulic.Verification.Tests\bin\Release\net10.0\Trulic.Verification.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner2/netcoreapp" className="Trulic.Verification.Tests.CallerContextTests" name="OnlyVerifiedCallerRows_EnterHistory" />
+    </UnitTest>
+    <UnitTest name="Trulic.Verification.Tests.CallerContextTests.InapplicableHistory_LeavesTheWholeGenericOutput(change: &quot;body&quot;)" storage="c:\users\ander\.t3\worktrees\trulic\t3-0162f727\src\trulic.verification.tests\bin\release\net10.0\trulic.verification.tests.dll" id="02b62cea-1b83-cbae-165f-9895e894b08e">
+      <Execution id="58c36e94-776d-4d33-8124-8ab6ecc3ccde" />
+      <TestMethod codeBase="C:\Users\ander\.t3\worktrees\trulic\t3-0162f727\src\Trulic.Verification.Tests\bin\Release\net10.0\Trulic.Verification.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner2/netcoreapp" className="Trulic.Verification.Tests.CallerContextTests" name="InapplicableHistory_LeavesTheWholeGenericOutput" />
+    </UnitTest>
+    <UnitTest name="Trulic.Verification.Tests.CallerContextTests.InapplicableHistory_LeavesTheWholeGenericOutput(change: &quot;missing&quot;)" storage="c:\users\ander\.t3\worktrees\trulic\t3-0162f727\src\trulic.verification.tests\bin\release\net10.0\trulic.verification.tests.dll" id="a727ebc1-fd31-72aa-7cc5-0393e59f357d">
+      <Execution id="b2822b9e-4cb7-437c-8955-cf4d666e58cd" />
+      <TestMethod codeBase="C:\Users\ander\.t3\worktrees\trulic\t3-0162f727\src\Trulic.Verification.Tests\bin\Release\net10.0\Trulic.Verification.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner2/netcoreapp" className="Trulic.Verification.Tests.CallerContextTests" name="InapplicableHistory_LeavesTheWholeGenericOutput" />
+    </UnitTest>
+    <UnitTest name="Trulic.Verification.Tests.CallerContextTests.InapplicableHistory_LeavesTheWholeGenericOutput(change: &quot;malformed&quot;)" storage="c:\users\ander\.t3\worktrees\trulic\t3-0162f727\src\trulic.verification.tests\bin\release\net10.0\trulic.verification.tests.dll" id="eb4c7632-8f95-3d1d-1b8e-fcd2bd3a4a59">
+      <Execution id="7d6dcfa0-3ff2-4b5e-b2dc-1fb1b826c6d0" />
+      <TestMethod codeBase="C:\Users\ander\.t3\worktrees\trulic\t3-0162f727\src\Trulic.Verification.Tests\bin\Release\net10.0\Trulic.Verification.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner2/netcoreapp" className="Trulic.Verification.Tests.CallerContextTests" name="InapplicableHistory_LeavesTheWholeGenericOutput" />
+    </UnitTest>
+    <UnitTest name="Trulic.Verification.Tests.CallerContextTests.InapplicableHistory_LeavesTheWholeGenericOutput(change: &quot;delete&quot;)" storage="c:\users\ander\.t3\worktrees\trulic\t3-0162f727\src\trulic.verification.tests\bin\release\net10.0\trulic.verification.tests.dll" id="e0cb969d-686e-5d22-48f3-311fe3ff80f7">
+      <Execution id="4c2b30c2-edc7-4747-ae3e-7324673c9bf8" />
+      <TestMethod codeBase="C:\Users\ander\.t3\worktrees\trulic\t3-0162f727\src\Trulic.Verification.Tests\bin\Release\net10.0\Trulic.Verification.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner2/netcoreapp" className="Trulic.Verification.Tests.CallerContextTests" name="InapplicableHistory_LeavesTheWholeGenericOutput" />
+    </UnitTest>
+    <UnitTest name="Trulic.Verification.Tests.CallerContextTests.InapplicableHistory_LeavesTheWholeGenericOutput(change: &quot;version&quot;)" storage="c:\users\ander\.t3\worktrees\trulic\t3-0162f727\src\trulic.verification.tests\bin\release\net10.0\trulic.verification.tests.dll" id="48733764-1c4c-bd1d-1fba-64fda3f8fe47">
+      <Execution id="f0b8f37b-bd00-4ba8-990d-f114fc37423f" />
+      <TestMethod codeBase="C:\Users\ander\.t3\worktrees\trulic\t3-0162f727\src\Trulic.Verification.Tests\bin\Release\net10.0\Trulic.Verification.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner2/netcoreapp" className="Trulic.Verification.Tests.CallerContextTests" name="InapplicableHistory_LeavesTheWholeGenericOutput" />
+    </UnitTest>
+    <UnitTest name="Trulic.Verification.Tests.CallerContextTests.InapplicableHistory_LeavesTheWholeGenericOutput(change: &quot;rename&quot;)" storage="c:\users\ander\.t3\worktrees\trulic\t3-0162f727\src\trulic.verification.tests\bin\release\net10.0\trulic.verification.tests.dll" id="49d75bc9-7bcf-d351-dc8d-28137f4be23a">
+      <Execution id="be74e333-4a3d-4f1e-bcb3-68aad359cde9" />
+      <TestMethod codeBase="C:\Users\ander\.t3\worktrees\trulic\t3-0162f727\src\Trulic.Verification.Tests\bin\Release\net10.0\Trulic.Verification.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner2/netcoreapp" className="Trulic.Verification.Tests.CallerContextTests" name="InapplicableHistory_LeavesTheWholeGenericOutput" />
+    </UnitTest>
+    <UnitTest name="Trulic.Verification.Tests.CallerContextTests.InapplicableHistory_LeavesTheWholeGenericOutput(change: &quot;null&quot;)" storage="c:\users\ander\.t3\worktrees\trulic\t3-0162f727\src\trulic.verification.tests\bin\release\net10.0\trulic.verification.tests.dll" id="c63ac954-c42b-755b-7bb9-dc968d8dc64b">
+      <Execution id="1475b29d-6907-4f9a-ab0c-3897ca196de6" />
+      <TestMethod codeBase="C:\Users\ander\.t3\worktrees\trulic\t3-0162f727\src\Trulic.Verification.Tests\bin\Release\net10.0\Trulic.Verification.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner2/netcoreapp" className="Trulic.Verification.Tests.CallerContextTests" name="InapplicableHistory_LeavesTheWholeGenericOutput" />
+    </UnitTest>
+    <UnitTest name="Trulic.Verification.Tests.CallerContextTests.MultipleFormerCallers_SurviveDeletion_AndFreshCreditReplacesThem" storage="c:\users\ander\.t3\worktrees\trulic\t3-0162f727\src\trulic.verification.tests\bin\release\net10.0\trulic.verification.tests.dll" id="580d6405-68fa-b5da-e133-c39a8706e760">
+      <Execution id="80efd01a-1cde-421e-93f3-9b1713ce0dac" />
+      <TestMethod codeBase="C:\Users\ander\.t3\worktrees\trulic\t3-0162f727\src\Trulic.Verification.Tests\bin\Release\net10.0\Trulic.Verification.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner2/netcoreapp" className="Trulic.Verification.Tests.CallerContextTests" name="MultipleFormerCallers_SurviveDeletion_AndFreshCreditReplacesThem" />
+    </UnitTest>
+    <UnitTest name="Trulic.Verification.Tests.CallerContextTests.DiskRoundTrip_RetainsOnlyIdentities_AndNeverDischargesCoverage(secret: False)" storage="c:\users\ander\.t3\worktrees\trulic\t3-0162f727\src\trulic.verification.tests\bin\release\net10.0\trulic.verification.tests.dll" id="e7fad355-4407-3ca2-4c17-a5dbfbd28b9a">
+      <Execution id="fb15eb65-3d9c-4775-9d63-f38f4247d882" />
+      <TestMethod codeBase="C:\Users\ander\.t3\worktrees\trulic\t3-0162f727\src\Trulic.Verification.Tests\bin\Release\net10.0\Trulic.Verification.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner2/netcoreapp" className="Trulic.Verification.Tests.CallerContextTests" name="DiskRoundTrip_RetainsOnlyIdentities_AndNeverDischargesCoverage" />
+    </UnitTest>
+    <UnitTest name="Trulic.Verification.Tests.CallerContextTests.DiskRoundTrip_RetainsOnlyIdentities_AndNeverDischargesCoverage(secret: True)" storage="c:\users\ander\.t3\worktrees\trulic\t3-0162f727\src\trulic.verification.tests\bin\release\net10.0\trulic.verification.tests.dll" id="237630da-8c09-c546-cc9d-3a211f3c088a">
+      <Execution id="ad91b491-6c1b-44ae-92e7-1611cf19339c" />
+      <TestMethod codeBase="C:\Users\ander\.t3\worktrees\trulic\t3-0162f727\src\Trulic.Verification.Tests\bin\Release\net10.0\Trulic.Verification.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner2/netcoreapp" className="Trulic.Verification.Tests.CallerContextTests" name="DiskRoundTrip_RetainsOnlyIdentities_AndNeverDischargesCoverage" />
+    </UnitTest>
+  </TestDefinitions>
+  <TestEntries>
+    <TestEntry testId="eb4c7632-8f95-3d1d-1b8e-fcd2bd3a4a59" executionId="7d6dcfa0-3ff2-4b5e-b2dc-1fb1b826c6d0" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="580d6405-68fa-b5da-e133-c39a8706e760" executionId="80efd01a-1cde-421e-93f3-9b1713ce0dac" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="237630da-8c09-c546-cc9d-3a211f3c088a" executionId="ad91b491-6c1b-44ae-92e7-1611cf19339c" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="02b62cea-1b83-cbae-165f-9895e894b08e" executionId="58c36e94-776d-4d33-8124-8ab6ecc3ccde" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="e7fad355-4407-3ca2-4c17-a5dbfbd28b9a" executionId="fb15eb65-3d9c-4775-9d63-f38f4247d882" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="271d7868-4e0d-4d6c-a9c3-910ba61ddfe5" executionId="ea85fe3e-fb39-498a-a72f-1efe12b3db6d" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="49d75bc9-7bcf-d351-dc8d-28137f4be23a" executionId="be74e333-4a3d-4f1e-bcb3-68aad359cde9" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="e0cb969d-686e-5d22-48f3-311fe3ff80f7" executionId="4c2b30c2-edc7-4747-ae3e-7324673c9bf8" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="c63ac954-c42b-755b-7bb9-dc968d8dc64b" executionId="1475b29d-6907-4f9a-ab0c-3897ca196de6" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="a727ebc1-fd31-72aa-7cc5-0393e59f357d" executionId="b2822b9e-4cb7-437c-8955-cf4d666e58cd" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="48733764-1c4c-bd1d-1fba-64fda3f8fe47" executionId="f0b8f37b-bd00-4ba8-990d-f114fc37423f" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+  </TestEntries>
+  <TestLists>
+    <TestList name="Results Not in a List" id="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestList name="All Loaded Results" id="19431567-8539-422a-85d7-44ee4e166bda" />
+  </TestLists>
+  <ResultSummary outcome="Completed">
+    <Counters total="11" executed="11" passed="11" failed="0" error="0" timeout="0" aborted="0" inconclusive="0" passedButRunAborted="0" notRunnable="0" notExecuted="0" disconnected="0" warning="0" completed="0" inProgress="0" pending="0" />
+    <Output>
+      <StdOut>[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v2.8.2+699d445a1a (64-bit .NET 10.0.14)&#xD;
+[xUnit.net 00:00:00.09]   Discovering: Trulic.Verification.Tests&#xD;
+[xUnit.net 00:00:00.33]   Discovered:  Trulic.Verification.Tests&#xD;
+[xUnit.net 00:00:00.33]   Starting:    Trulic.Verification.Tests&#xD;
+[xUnit.net 00:00:04.64]   Finished:    Trulic.Verification.Tests&#xD;
+</StdOut>
+    </Output>
+  </ResultSummary>
+</TestRun>

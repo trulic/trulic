@@ -1,0 +1,30 @@
+{
+  "base": "CC independently audited full expected populations at09d7b84b",
+  "callerAdditions": {
+    "verification": {
+      "Trulic.Verification.Tests.CallerContextTests.DiskRoundTrip_RetainsOnlyIdentities_AndNeverDischargesCoverage": 2,
+      "Trulic.Verification.Tests.CallerContextTests.InapplicableHistory_LeavesTheWholeGenericOutput": 7,
+      "Trulic.Verification.Tests.CallerContextTests.MultipleFormerCallers_SurviveDeletion_AndFreshCreditReplacesThem": 1,
+      "Trulic.Verification.Tests.CallerContextTests.OnlyVerifiedCallerRows_EnterHistory": 1,
+      "Trulic.Verification.Tests.CallerContextTests.PopulationAuthority_CrossesAbsentUnchangedAndChangedMeasuredOwners": 1,
+      "Trulic.Verification.Tests.CallerContextTests.SharedWording_DoesNotReplaceAdmittedCallerContext": 1
+    },
+    "cli": {
+      "Trulic.Cli.Tests.CallerProvenanceTests.SeparateProcesses_RetainFormerRows_AndFixOnlyTheCallee": 1
+    },
+    "lsp": {
+      "Trulic.Lsp.Tests.Verification.CallerRowGatingTests.PartialCallbacks_KeepClosedWorkspaceHistory": 2,
+      "Trulic.Lsp.Tests.Verification.CallerRowGatingTests.OlderDiagnostic_CannotReplaceTheLatestVerifiedCaller": 1
+    }
+  },
+  "authority": "Reviewed caller source and retained affected method counts; false/true partial closure InlineData and one stale-reader Fact; independent of upcoming full run",
+  "expected": {
+    "unit": 12772,
+    "verification": 3668,
+    "cli": 311,
+    "lsp": 1257,
+    "framework": 412,
+    "analyzers": 69,
+    "e2e": 48214
+  }
+}

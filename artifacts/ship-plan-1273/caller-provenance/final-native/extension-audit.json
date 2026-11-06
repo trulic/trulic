@@ -1,0 +1,12 @@
+{
+  "ExecutionHead": "0c14aeaeedc0935564dc6d64bedf50fee8dbb08d",
+  "Assertions": 463,
+  "SummaryPassed": 463,
+  "SummarySuites": 77,
+  "ResultFiles": 17,
+  "AllAssertionsPassed": true,
+  "SourceLockUnchanged": true,
+  "NormalLintBundlePass": true,
+  "Prerequisite": "Initial lint failure retained; workflow npm ci installs locked dependencies without source edits",
+  "ReportSHA256": "cdcd0b108ff15cb51f47f47e02b512e7d97fd4c6b0841f5f0a76c0b06dddadab"
+}

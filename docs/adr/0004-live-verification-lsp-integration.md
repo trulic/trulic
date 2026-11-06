@@ -6,6 +6,8 @@ amended: 2026-10-21
 
 # Live verification: LSP integration on top of the unified runtime
 
+The scheduler's resource-lifetime contract is defined by `VerificationScheduler.DisposalCompleted` and its class remarks. `SchedulerCancelledDrainTests` checks prior cancellation, admitted waiters and bounded shutdown; the shared-pool consumer waits for that same resource completion.
+
 > **Amendment 2026-10-21 (#922).** The `proof` and `conjecture` keywords are
 > removed. A universal claim has one spelling, `verify "label" forall (…) [where
 > …] { … }`, allowed only on a function's `verify` block. Z3 answers it first.
@@ -118,6 +120,8 @@ rows took (TRULIC3005; once a count of distinct traces, replaced by the
 outcome obligation, #302) — and is not used for targeting. The issue
 body's framing of "#42 provides the verify → function map" is corrected
 here: #207's transitive Logic Hash is the targeting primitive.
+
+Former caller labels follow the [diagnostic history contract](../language-reference.md#caller-diagnostic-history). They explain unmet outcomes without replaying verification evidence.
 
 ### Cancel-by-Logic-Hash-diff on new edits
 

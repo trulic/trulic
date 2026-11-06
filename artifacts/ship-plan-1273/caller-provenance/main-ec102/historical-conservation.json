@@ -1,0 +1,13 @@
+{
+  "callerSource": "65020a08",
+  "preservedCallerArtifactBlobs": 1351,
+  "allExact": true,
+  "helperCommands": 14,
+  "allHelperExitsZero": true,
+  "nativeFallbackCases": 16,
+  "exitDistribution": {
+    "0": 8,
+    "37": 8
+  },
+  "noProductRepair": true
+}

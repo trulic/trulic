@@ -1,0 +1,87 @@
+[
+  {
+    "name": "e2e",
+    "head": "a9ba756f13fce7f5852be6da714a16e96df7be2b",
+    "cwd": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-0162f727",
+    "command": [
+      "dotnet-coverage",
+      "collect",
+      "-f",
+      "cobertura",
+      "-o",
+      "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-0162f727\\artifacts\\ship-plan-1273\\caller-provenance\\main-ec102\\coverage\\e2e.xml",
+      "dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj -c Release --no-build --no-restore --logger trx;LogFileName=e2e.trx --results-directory C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-0162f727\\artifacts\\ship-plan-1273\\caller-provenance\\main-ec102\\TestResults -- RunConfiguration.TreatNoTestsAsError=true xUnit.MaxParallelThreads=4"
+    ],
+    "testArguments": [
+      "dotnet",
+      "test",
+      "src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj",
+      "-c",
+      "Release",
+      "--no-build",
+      "--no-restore",
+      "--logger",
+      "trx;LogFileName=e2e.trx",
+      "--results-directory",
+      "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-0162f727\\artifacts\\ship-plan-1273\\caller-provenance\\main-ec102\\TestResults",
+      "--",
+      "RunConfiguration.TreatNoTestsAsError=true",
+      "xUnit.MaxParallelThreads=4"
+    ],
+    "environment": {
+      "TRULIC_GRIDS": "sampled",
+      "TZ": "UTC",
+      "DOTNET_PROCESSOR_COUNT": "4",
+      "CI_PERF_HELPER_ROOT": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-0162f727\\artifacts\\ship-plan-1273\\caller-provenance\\main-ec102\\helpers"
+    },
+    "exit": 0
+  },
+  {
+    "name": "workflow",
+    "head": "a9ba756f13fce7f5852be6da714a16e96df7be2b",
+    "cwd": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-0162f727",
+    "command": [
+      "dotnet",
+      "test",
+      "src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj",
+      "-c",
+      "Release",
+      "--no-build",
+      "--no-restore",
+      "--filter",
+      "FullyQualifiedName~Trulic.Compiler.Tests.E2E.Workflow",
+      "--logger",
+      "trx;LogFileName=workflow.trx",
+      "--results-directory",
+      "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-0162f727\\artifacts\\ship-plan-1273\\caller-provenance\\main-ec102\\TestResults",
+      "--",
+      "RunConfiguration.TreatNoTestsAsError=true",
+      "xUnit.MaxParallelThreads=4"
+    ],
+    "testArguments": [
+      "dotnet",
+      "test",
+      "src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj",
+      "-c",
+      "Release",
+      "--no-build",
+      "--no-restore",
+      "--filter",
+      "FullyQualifiedName~Trulic.Compiler.Tests.E2E.Workflow",
+      "--logger",
+      "trx;LogFileName=workflow.trx",
+      "--results-directory",
+      "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-0162f727\\artifacts\\ship-plan-1273\\caller-provenance\\main-ec102\\TestResults",
+      "--",
+      "RunConfiguration.TreatNoTestsAsError=true",
+      "xUnit.MaxParallelThreads=4"
+    ],
+    "environment": {
+      "TRULIC_GRIDS": "sampled",
+      "TZ": "UTC",
+      "DOTNET_PROCESSOR_COUNT": "4",
+      "CI_PERF_HELPER_ROOT": "C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-0162f727\\artifacts\\ship-plan-1273\\caller-provenance\\main-ec102\\helpers"
+    },
+    "exit": 0
+  }
+]

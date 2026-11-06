@@ -1,0 +1,15 @@
+{
+  "executionSource": "d3983f276ed3a6d44cec85d3c65284b58d547aef",
+  "publishedParent": "61f009c5513d1fcf06fc1d0b494b87a0d65df505",
+  "allPostExecutionTrackedChangesAreArtifacts": true,
+  "all30ManagedImageHashesStillEqual": true,
+  "completeInputReceipt": "source-hash.json",
+  "corpusAuthoredTree": "03665ac068b85f25175cbbb8056d1d16b47ca4c3",
+  "corpusFinalProseChange": "Replace pending status with76/0 and existing receipt filename; no new test-type/probe/diagnostic-code token",
+  "gate": "BLOCKED by two unexplained full LSP timeouts; full E2E and coverage held",
+  "remoteActions": false,
+  "usage": "unavailable",
+  "completeNonArtifactInputCountRecheckedAfterAllRuns": 3462,
+  "allCompleteNonArtifactByteHashesStillEqual": true,
+  "all43RootRawHashesRemainEqual": true
+}

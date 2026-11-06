@@ -1,0 +1,8 @@
+{
+  "allSourceHashesMatch": true,
+  "currentProductImageHashesMatchInspection": true,
+  "independentDiscoveryMethodsEqualRuntime": true,
+  "discoveryMethodCount": 2460,
+  "sourceRepairs": false,
+  "scope": "No whole current/old binary equality; current snapshots remain unchanged since managed comparison"
+}

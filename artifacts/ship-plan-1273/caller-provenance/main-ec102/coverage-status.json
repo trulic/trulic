@@ -1,0 +1,49 @@
+{
+  "Head": "a9ba756f13fce7f5852be6da714a16e96df7be2b",
+  "Inputs": [
+    "e2e.xml",
+    "lsp.xml",
+    "unit.xml",
+    "verification-rest.xml",
+    "verification-smt.xml"
+  ],
+  "InputComplete": true,
+  "Tool": "ReportGenerator 5.5.11",
+  "Commands": [
+    {
+      "Command": [
+        "reportgenerator",
+        "-reports:C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-0162f727\\artifacts\\ship-plan-1273\\caller-provenance\\main-ec102\\coverage\\*.xml",
+        "-targetdir:C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-0162f727\\artifacts\\ship-plan-1273\\caller-provenance\\main-ec102\\coverage-merged",
+        "-reporttypes:Cobertura"
+      ],
+      "ExitCode": 0,
+      "Log": "coverage-merged.log"
+    },
+    {
+      "Command": [
+        "reportgenerator",
+        "-reports:C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-0162f727\\artifacts\\ship-plan-1273\\caller-provenance\\main-ec102\\coverage\\*.xml",
+        "-targetdir:C:\\Users\\ander\\.t3\\worktrees\\trulic\\t3-0162f727\\artifacts\\ship-plan-1273\\caller-provenance\\main-ec102\\coverage-remerged",
+        "-reporttypes:Cobertura"
+      ],
+      "ExitCode": 0,
+      "Log": "coverage-remerged.log"
+    }
+  ],
+  "Totals": {
+    "line-rate": "0.9769568027389125",
+    "branch-rate": "0.9086662983043824",
+    "lines-covered": "279649",
+    "lines-valid": "286245",
+    "branches-covered": "105249",
+    "branches-valid": "115828"
+  },
+  "RepeatedMergeSame": true,
+  "LinePercent": "97.70",
+  "BranchPercent": "90.87",
+  "MinimumLinePercent": "97",
+  "MinimumBranchPercent": "90.5",
+  "ThresholdPass": true,
+  "OverallGate": "native commands complete when threshold passes; independent parent integration review and unpublished-merge CI remain required"
+}

@@ -1,0 +1,98 @@
+[
+  {
+    "path": "docs/testing/output-validation-inventory.md",
+    "mode": "100644",
+    "blob": "1849d761ed91eb3c2d35f50ad62e5a36678ccb82",
+    "stage": 1,
+    "resolved": "100644 blob 28afb57f5ac5003b530e800b1990335ac81fd4f6",
+    "authority": "Source-aware B10 base: preserve caller and incoming telemetry entries"
+  },
+  {
+    "path": "docs/testing/output-validation-inventory.md",
+    "mode": "100644",
+    "blob": "75d5527e3074fa139d8fda433373d3e8487aaaaf",
+    "stage": 2,
+    "resolved": "100644 blob 28afb57f5ac5003b530e800b1990335ac81fd4f6",
+    "authority": "Source-aware B10 base: preserve caller and incoming telemetry entries"
+  },
+  {
+    "path": "docs/testing/output-validation-inventory.md",
+    "mode": "100644",
+    "blob": "5b18e8f0e33db501e4c86c732762920c7523b9c6",
+    "stage": 3,
+    "resolved": "100644 blob 28afb57f5ac5003b530e800b1990335ac81fd4f6",
+    "authority": "Source-aware B10 base: preserve caller and incoming telemetry entries"
+  },
+  {
+    "path": "docs/testing/unfalsifiable-surface-taxonomy.md",
+    "mode": "100644",
+    "blob": "5d33371f91b05db421296a1a658880b78370e04e",
+    "stage": 1,
+    "resolved": "100644 blob 173d4d77defbc16458c9ad098d20c8c9082fd62c",
+    "authority": "Source-aware B10 base: preserve caller and incoming telemetry entries"
+  },
+  {
+    "path": "docs/testing/unfalsifiable-surface-taxonomy.md",
+    "mode": "100644",
+    "blob": "0d38a9f0821e1f31b1dd129095305e2129cc4754",
+    "stage": 2,
+    "resolved": "100644 blob 173d4d77defbc16458c9ad098d20c8c9082fd62c",
+    "authority": "Source-aware B10 base: preserve caller and incoming telemetry entries"
+  },
+  {
+    "path": "docs/testing/unfalsifiable-surface-taxonomy.md",
+    "mode": "100644",
+    "blob": "259e7993a89abdca22003b476eab1b100c2ea64a",
+    "stage": 3,
+    "resolved": "100644 blob 173d4d77defbc16458c9ad098d20c8c9082fd62c",
+    "authority": "Source-aware B10 base: preserve caller and incoming telemetry entries"
+  },
+  {
+    "path": "src/Trulic.Lsp/Verification/LiveVerificationCoordinator.cs",
+    "mode": "100644",
+    "blob": "f90a0ec38238e91ddd452f26e017df46cc7d6187",
+    "stage": 1,
+    "resolved": "100644 blob d0c53d10b8be4bed7ff1140fc8c83c5229e75f97",
+    "authority": "Whole approved caller blob"
+  },
+  {
+    "path": "src/Trulic.Lsp/Verification/LiveVerificationCoordinator.cs",
+    "mode": "100644",
+    "blob": "d0c53d10b8be4bed7ff1140fc8c83c5229e75f97",
+    "stage": 2,
+    "resolved": "100644 blob d0c53d10b8be4bed7ff1140fc8c83c5229e75f97",
+    "authority": "Whole approved caller blob"
+  },
+  {
+    "path": "src/Trulic.Lsp/Verification/LiveVerificationCoordinator.cs",
+    "mode": "100644",
+    "blob": "39670d79ee7aa0202baa0b6f9d47f473744ab7ff",
+    "stage": 3,
+    "resolved": "100644 blob d0c53d10b8be4bed7ff1140fc8c83c5229e75f97",
+    "authority": "Whole approved caller blob"
+  },
+  {
+    "path": "src/Trulic.Verification/OutcomeObligationRule.cs",
+    "mode": "100644",
+    "blob": "4bf61ff2639827ab4cf43a6849cb36572766bcdd",
+    "stage": 1,
+    "resolved": "100644 blob 36094bf6ed6de40cff7810b5f945ca3c7edc3cd9",
+    "authority": "Whole approved caller blob"
+  },
+  {
+    "path": "src/Trulic.Verification/OutcomeObligationRule.cs",
+    "mode": "100644",
+    "blob": "36094bf6ed6de40cff7810b5f945ca3c7edc3cd9",
+    "stage": 2,
+    "resolved": "100644 blob 36094bf6ed6de40cff7810b5f945ca3c7edc3cd9",
+    "authority": "Whole approved caller blob"
+  },
+  {
+    "path": "src/Trulic.Verification/OutcomeObligationRule.cs",
+    "mode": "100644",
+    "blob": "c7448c263f86119b2a8bb963bb22b634d52f5675",
+    "stage": 3,
+    "resolved": "100644 blob 36094bf6ed6de40cff7810b5f945ca3c7edc3cd9",
+    "authority": "Whole approved caller blob"
+  }
+]
