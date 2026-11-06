@@ -1,0 +1,19 @@
+module Probe.StringBuilding
+
+/// `join` keeps an empty first part, which a guarded fold cannot tell from
+/// its seed.
+pure Join(parts: List<String>): String
+  verify "joins" { (["a", "b", "c"]) == "a|b|c" }
+  verify "an empty part keeps its place" { (["", "b"]) == "|b" }
+  verify "an empty list joins to nothing" { ([]) == "" }
+{
+  return parts.join("|");
+}
+
+/// `startsWith` matches a prefix only, where `split` matched it anywhere.
+pure StartsWith(value: String, prefix: String): Boolean
+  verify "yes" { (value: "IAB21-3", prefix: "IAB21-") == true }
+  verify "no, but it does contain it" { (value: "xIAB21-3", prefix: "IAB21-") == false }
+{
+  return value.startsWith(prefix);
+}

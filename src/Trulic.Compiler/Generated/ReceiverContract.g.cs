@@ -5,6 +5,10 @@ using Trulic.Runtime;
 
 namespace Trulic.Compiler.Analysis.IntrinsicCallPolicy;
 
+/// <summary>
+/// <c>StringListReceiver</c> is a <c>List</c> whose element is a <c>String</c>, or an alias
+/// over one.
+/// </summary>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public abstract record ReceiverContract : global::System.IComparable<ReceiverContract>
 {
@@ -42,6 +46,7 @@ public abstract record ReceiverContract : global::System.IComparable<ReceiverCon
 
         }
         public sealed record ListReceiver() : ReceiverContract;
+        public sealed record StringListReceiver() : ReceiverContract;
         public sealed record NestedListReceiver() : ReceiverContract;
         public sealed record MapReceiver() : ReceiverContract;
     }
@@ -54,16 +59,18 @@ public abstract record ReceiverContract : global::System.IComparable<ReceiverCon
         {
             Variants.Exact _ => 0,
             Variants.ListReceiver _ => 1,
-            Variants.NestedListReceiver _ => 2,
-            Variants.MapReceiver _ => 3,
+            Variants.StringListReceiver _ => 2,
+            Variants.NestedListReceiver _ => 3,
+            Variants.MapReceiver _ => 4,
             _ => throw new global::System.InvalidOperationException()
         };
         int rightRank = other switch
         {
             Variants.Exact _ => 0,
             Variants.ListReceiver _ => 1,
-            Variants.NestedListReceiver _ => 2,
-            Variants.MapReceiver _ => 3,
+            Variants.StringListReceiver _ => 2,
+            Variants.NestedListReceiver _ => 3,
+            Variants.MapReceiver _ => 4,
             _ => throw new global::System.InvalidOperationException()
         };
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
@@ -71,8 +78,9 @@ public abstract record ReceiverContract : global::System.IComparable<ReceiverCon
         {
             (Variants.Exact left, Variants.Exact right) => CompareVariant0(left, right),
             (Variants.ListReceiver left, Variants.ListReceiver right) => CompareVariant1(left, right),
-            (Variants.NestedListReceiver left, Variants.NestedListReceiver right) => CompareVariant2(left, right),
-            (Variants.MapReceiver left, Variants.MapReceiver right) => CompareVariant3(left, right),
+            (Variants.StringListReceiver left, Variants.StringListReceiver right) => CompareVariant2(left, right),
+            (Variants.NestedListReceiver left, Variants.NestedListReceiver right) => CompareVariant3(left, right),
+            (Variants.MapReceiver left, Variants.MapReceiver right) => CompareVariant4(left, right),
             _ => 0
         };
 
@@ -88,12 +96,17 @@ public abstract record ReceiverContract : global::System.IComparable<ReceiverCon
             return 0;
         }
 
-        static int CompareVariant2(Variants.NestedListReceiver left, Variants.NestedListReceiver right)
+        static int CompareVariant2(Variants.StringListReceiver left, Variants.StringListReceiver right)
         {
             return 0;
         }
 
-        static int CompareVariant3(Variants.MapReceiver left, Variants.MapReceiver right)
+        static int CompareVariant3(Variants.NestedListReceiver left, Variants.NestedListReceiver right)
+        {
+            return 0;
+        }
+
+        static int CompareVariant4(Variants.MapReceiver left, Variants.MapReceiver right)
         {
             return 0;
         }
@@ -101,6 +114,7 @@ public abstract record ReceiverContract : global::System.IComparable<ReceiverCon
 
     public static ReceiverContract Exact(string typeName) => new Variants.Exact(typeName);
     public static readonly ReceiverContract ListReceiver = new Variants.ListReceiver();
+    public static readonly ReceiverContract StringListReceiver = new Variants.StringListReceiver();
     public static readonly ReceiverContract NestedListReceiver = new Variants.NestedListReceiver();
     public static readonly ReceiverContract MapReceiver = new Variants.MapReceiver();
 
@@ -112,7 +126,7 @@ public abstract record ReceiverContract : global::System.IComparable<ReceiverCon
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<ReceiverContract>(errors); }
         if (!map.TryGetValue("$type", out object? __tagObj) || __tagObj is not string __tag)
-        { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Exact, ListReceiver, NestedListReceiver, MapReceiver" })); return global::Trulic.Runtime.ParseResult.Failure<ReceiverContract>(errors); }
+        { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Exact, ListReceiver, StringListReceiver, NestedListReceiver, MapReceiver" })); return global::Trulic.Runtime.ParseResult.Failure<ReceiverContract>(errors); }
         switch (__tag)
         {
             case "Exact":
@@ -132,6 +146,10 @@ public abstract record ReceiverContract : global::System.IComparable<ReceiverCon
             {
                 return global::Trulic.Runtime.ParseResult.Success<ReceiverContract>(ReceiverContract.ListReceiver);
             }
+            case "StringListReceiver":
+            {
+                return global::Trulic.Runtime.ParseResult.Success<ReceiverContract>(ReceiverContract.StringListReceiver);
+            }
             case "NestedListReceiver":
             {
                 return global::Trulic.Runtime.ParseResult.Success<ReceiverContract>(ReceiverContract.NestedListReceiver);
@@ -141,7 +159,7 @@ public abstract record ReceiverContract : global::System.IComparable<ReceiverCon
                 return global::Trulic.Runtime.ParseResult.Success<ReceiverContract>(ReceiverContract.MapReceiver);
             }
             default:
-                errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Exact, ListReceiver, NestedListReceiver, MapReceiver" }));
+                errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Exact, ListReceiver, StringListReceiver, NestedListReceiver, MapReceiver" }));
                 return global::Trulic.Runtime.ParseResult.Failure<ReceiverContract>(errors);
         }
     }

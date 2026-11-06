@@ -117,6 +117,9 @@ public sealed class IntrinsicReceiverGridTests
             [("String", "startsWith")] = ("Boolean", "r.startsWith(\"a\")"),
             [("String", "endsWith")] = ("Boolean", "r.endsWith(\"a\")"),
             [("String", "slice")] = ("String", "r.slice(0, 1)"),
+            [("String", "Trim")] = ("String", "r.Trim"),
+            [("String", "replace")] = ("String", "r.replace(\"a\", \"b\")"),
+            [("String", "equalsIgnoringCase")] = ("Boolean", "r.equalsIgnoringCase(\"a\")"),
             [("String", "contains")] = ("Boolean", "r.contains(\"a\")"),
             [("String", "Length")] = ("Integer", "r.Length"),
             [("String", "split")] = ("List<String>", "r.split(\",\")"),
@@ -157,6 +160,8 @@ public sealed class IntrinsicReceiverGridTests
             [("List", "Last")] = ("Option<Integer>", "r.Last"),
             [("List", "Distinct")] = ("List<Integer>", "r.Distinct"),
             [("List", "Flatten")] = ("List<Integer>", "[r].Flatten"),
+            // `join` takes a `List<String>`, and this grid's list holds `Integer`.
+            [("List", "join")] = ("String", "r.map(x => x.Text).join(\",\")"),
             [("List", "add")] = ("List<Integer>", "r.add(1)"),
             [("List", "contains")] = ("Boolean", "r.contains(1)"),
             [("List", "get")] = ("Option<Integer>", "r.get(0)"),
@@ -481,10 +486,10 @@ public sealed class IntrinsicReceiverGridTests
     private static readonly Dictionary<string, string> CarriesClause =
         new(StringComparer.Ordinal)
         {
-            ["String"] = "'String' carries Length, Reverse, all, any, contains, count "
-                + "and 15 more (the reference lists them).",
+            ["String"] = "'String' carries Length, Reverse, Trim, all, any, contains "
+                + "and 18 more (the reference lists them).",
             ["List"] = "'List' carries Distinct, FirstOrNone, Flatten, Head, Last, Length "
-                + "and 22 more (the reference lists them).",
+                + "and 23 more (the reference lists them).",
             ["Map"] = "'Map' carries Keys, Length, Values, all, any, containsKey "
                 + "and 18 more (the reference lists them).",
             ["Date"] = "'Date' carries Day, DayOfWeek, DayOfYear, DaysInMonth, EndOfMonth, Month "
@@ -829,11 +834,13 @@ public sealed class IntrinsicReceiverGridTests
     private static string PathDeclared(string kind, string member) =>
         kind == "Bytes" ? "Bytes"
         : kind == "List" && member == "Flatten" ? "List<List<Integer>>"
+        : kind == "List" && member == "join" ? "List<String>"
         : Declared[kind];
 
     private static string PathExample(string kind, string member) =>
         kind == "Bytes" ? "Bytes.FromHex(\"0102\")"
         : kind == "List" && member == "Flatten" ? "[[1]]"
+        : kind == "List" && member == "join" ? "[\"a\"]"
         : ExampleValue[kind];
 
     /// <summary>The member as the spelling writes it, with its tail.</summary>
@@ -875,14 +882,14 @@ public sealed class IntrinsicReceiverGridTests
 
     /// <summary>The size of the intrinsic vocabulary that the
     /// <c>call-then-keys</c> spelling crosses on each kind.</summary>
-    private const int CallThenKeysMembers = 47;
+    private const int CallThenKeysMembers = 51;
 
     /// <summary>The call-form axis: each kind × each zero-argument member ×
     /// the value and the path, pinned as numbers.</summary>
     [Fact]
     public void TheCallFormAxis_HasEveryCell() =>
         Assert.Equal(
-            (18, 10, 18 * 10 * 2),
+            (18, 11, 18 * 11 * 2),
             (PathKinds.Count(), IntrinsicMemberCalls.All.Count(IntrinsicMemberCalls.ZeroArgument),
                 CallFormCells().Count));
 
@@ -1616,7 +1623,9 @@ public sealed class IntrinsicReceiverGridTests
     public void TheParenlessSpellingOfAnArgumentTakingMember_IsRefusedOnEveryCarrier(
         string kind, string member)
     {
-        var declared = kind == "List" && member == "Flatten" ? "List<List<Integer>>" : Declared[kind];
+        var declared = kind == "List" && member == "Flatten" ? "List<List<Integer>>"
+            : kind == "List" && member == "join" ? "List<String>"
+            : Declared[kind];
         var diagnostics = Analyze($$"""
             module Probe.Parenless
 
@@ -1842,6 +1851,7 @@ public sealed class IntrinsicReceiverGridTests
         // that actually accepts it.
         var declared = kind == "List" && applied.StartsWith("Flatten", StringComparison.Ordinal)
             ? "List<List<Integer>>"
+            : kind == "List" && applied.StartsWith("join", StringComparison.Ordinal) ? "List<String>"
             : Declared[kind];
         // A rejecting time member propagates through a function that declares
         // its channel, so its value is the member's success (#1241).
@@ -2020,18 +2030,18 @@ public sealed class IntrinsicReceiverGridTests
     public void TheAliasLoweringCube_HasEveryCell()
     {
         var cells = AliasLoweringCells();
-        Assert.Equal(4140, cells.Count);
+        Assert.Equal(4284, cells.Count);
         Assert.Equal(204, AliasRefusalCells().Count);
         foreach (var route in new[] { "local", "imported" })
         {
-            Assert.Equal(2070, cells.Count(cell => (string)cell[6] == route));
+            Assert.Equal(2142, cells.Count(cell => (string)cell[6] == route));
             Assert.Equal(102, AliasRefusalCells().Count(cell => (string)cell[3] == route));
         }
         foreach (var context in new[] { "body", "result-field-predicate", "generic-result-field-predicate" })
-            Assert.Equal(1380, cells.Count(cell => (string)cell[7] == context));
+            Assert.Equal(1428, cells.Count(cell => (string)cell[7] == context));
         foreach (var route in new[] { "local", "imported" })
         foreach (var context in new[] { "body", "result-field-predicate", "generic-result-field-predicate" })
-            Assert.Equal(690, cells.Count(cell => (string)cell[6] == route && (string)cell[7] == context));
+            Assert.Equal(714, cells.Count(cell => (string)cell[6] == route && (string)cell[7] == context));
         Assert.Equal(cells.Count, cells.Select(cell => string.Join("/", cell)).Distinct(StringComparer.Ordinal).Count());
     }
 

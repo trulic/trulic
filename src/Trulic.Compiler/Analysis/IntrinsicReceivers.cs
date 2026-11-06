@@ -133,8 +133,12 @@ public static class IntrinsicReceivers
     private static readonly (string Receiver, string[] Members)[] Owned =
     [
         ("String", ["Length", "split", "startsWith", "endsWith", "slice", "toLower", "toUpper",
+            "Trim", "replace", "equalsIgnoringCase",
             .. SequenceMembers.Except(UntypedOnAString)]),
-        ("List", ["add", "get", "set", "Length", "Last", "Distinct", "Flatten", .. SequenceMembers]),
+        // `join` is a `List` member whatever the element, so a `List<Integer>`
+        // receiver meets the policy's `List<String>` contract (TRULIC2120),
+        // whose message names the rendering, rather than TRULIC2122.
+        ("List", ["add", "get", "set", "Length", "Last", "Distinct", "Flatten", "join", .. SequenceMembers]),
         ("Map", ["containsKey", "get", "Keys", "Length", "set", "Values", "remove",
             .. SequenceMembers.Except(UntypedOnAMap)]),
         // A time value shifted by a `Duration`. The lowering reaches the host's
@@ -195,6 +199,10 @@ public static class IntrinsicReceivers
             ["startsWith"] = [new(1, "(\"a\")")],
             ["endsWith"] = [new(1, "(\"a\")")],
             ["slice"] = [new(2, "(0, 1)")],
+            ["Trim"] = [new(0, "()")],
+            ["replace"] = [new(2, "(\"a\", \"b\")")],
+            ["join"] = [new(1, "(\",\")")],
+            ["equalsIgnoringCase"] = [new(1, "(\"a\")")],
             ["Last"] = [new(0, "()")],
             ["Distinct"] = [new(0, "()")],
             ["Flatten"] = [new(0, "()")],

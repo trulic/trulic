@@ -36,7 +36,7 @@ internal static class CollectionIntrinsicReceiverGrid
     [
         "Length", "Text", "contains", "any",
         "index", "return", "arg", "add", "get", "set", "fold", "Head", "FirstOrNone",
-        "take", "drop", "Reverse", "Distinct", "Last",
+        "take", "drop", "Reverse", "Distinct", "Last", "join",
         // The first-class aggregates (#750): two scalar totals and the two
         // Option-returning extrema, each over a selector.
         "sum", "count", "min", "max",
@@ -81,6 +81,8 @@ internal static class CollectionIntrinsicReceiverGrid
         "Reverse" => ("List<Integer>", "{0}.Reverse", "[3, 2, 1]"),
         "Distinct" => ("List<Integer>", "{0}.Distinct", "[1, 2, 3]"),
         "Last" => ("Option<Integer>", "{0}.Last", "Some(3)"),
+        // `join` takes a `List<String>`, so the receiver is rendered first.
+        "join" => ("String", "{0}.map(v => v.Text).join(\",\")", "\"1,2,3\""),
         "sum" => ("Integer", "{0}.sum(v => v)", "6"),
         "count" => ("Integer", "{0}.count(v => v > 1)", "2"),
         "min" => ("Option<Integer>", "{0}.min(v => v)", "Some(1)"),

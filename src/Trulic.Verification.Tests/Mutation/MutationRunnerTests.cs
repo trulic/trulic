@@ -364,6 +364,47 @@ public sealed class MutationRunnerTests : IDisposable
             report.Variants.Select(variant => variant.Variant.Replacement).ToList());
     }
 
+    /// <summary>
+    /// <c>a.equalsIgnoringCase(b)</c> is replaced with <c>a == b</c> over both
+    /// operands' <c>String</c> bases, for every pairing of a <c>String</c>, an
+    /// alias and an alias of an alias. Each replacement analyzes clean and the
+    /// row whose inputs differ in case kills it, so no operand kind drops the
+    /// case check from the denominator (#792 review R10).
+    /// </summary>
+    [Fact]
+    public void EqualsIgnoringCaseReplacement_IsKilledForEveryOperandKind()
+    {
+        var kinds = new[] { ("S", "String", ""), ("L", "Label", ".Value"), ("D", "Deep", ".Value.Value") };
+        var functions = from receiver in kinds
+                        from argument in kinds
+                        select (Name: receiver.Item1 + argument.Item1, receiver, argument);
+        var cells = functions.ToList();
+        var source = "module Probe.EqualityOperandMutation\n\ntype Label: String\ntype Deep: Label\n"
+            + string.Concat(cells.Select(cell => $$"""
+
+                pure {{cell.Name}}(a: {{cell.receiver.Item2}}, b: {{cell.argument.Item2}}): Boolean
+                  verify "case" { (a: "a", b: "A") == true }
+                { return a.equalsIgnoringCase(b); }
+
+                """));
+        using var runner = new MutationRunner();
+
+        var report = runner.Run(Baseline(source));
+
+        var replacements = report.Variants
+            .Where(variant => variant.Variant.Op == MutationOp.IntrinsicCallReplacement)
+            .ToList();
+        Assert.Equal(9, replacements.Count);
+        Assert.Equal(
+            cells.Select(cell => $"a{cell.receiver.Item3} == b{cell.argument.Item3}").ToList(),
+            replacements.Select(variant => variant.Variant.Replacement).ToList());
+        Assert.All(replacements, variant =>
+        {
+            Assert.Equal(MutationVariantOutcome.DistinguishedByRowFailure, variant.Outcome);
+            Assert.True(variant.CountsInDenominator);
+        });
+    }
+
     // ---- (b) oracle closure ---------------------------------------------------
 
     [Fact]
