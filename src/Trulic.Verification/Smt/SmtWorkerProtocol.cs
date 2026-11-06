@@ -351,6 +351,8 @@ internal static class SmtWorkerProtocol
         new Dictionary<string, string>(), Array.Empty<SmtModelBinding>(),
         Array.Empty<string>(), Array.Empty<string>());
 
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
+        Justification = "These expressions belong to the live request/model context; traversal must not dispose shared roots.")]
     private static bool HasRealQuantifier(IEnumerable<Expr> roots)
     {
         var pending = new Stack<Expr>(roots);
@@ -367,6 +369,8 @@ internal static class SmtWorkerProtocol
         return false;
     }
 
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
+        Justification = "These expressions belong to the live request/model context; traversal must not dispose shared roots.")]
     private static bool HasAlgebraic(Model model)
     {
         var values = new Stack<Expr>();

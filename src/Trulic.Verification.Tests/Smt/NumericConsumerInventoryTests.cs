@@ -53,7 +53,7 @@ public class NumericConsumerInventoryTests
         foreach (var pair in expected) Assert.Equal(pair.Value, calls[pair.Key]);
     }
 
-    private static readonly IReadOnlyDictionary<short, OpCode> Codes = typeof(OpCodes).GetFields(BindingFlags.Public | BindingFlags.Static)
+    private static readonly Dictionary<short, OpCode> Codes = typeof(OpCodes).GetFields(BindingFlags.Public | BindingFlags.Static)
         .Where(field => field.FieldType == typeof(OpCode)).Select(field => (OpCode)field.GetValue(null)!).ToDictionary(code => code.Value);
 
     private static IEnumerable<MethodBase> Calls(MethodBase method)

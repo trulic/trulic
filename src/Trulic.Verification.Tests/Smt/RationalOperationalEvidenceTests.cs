@@ -26,6 +26,8 @@ public class RationalOperationalEvidenceTests
         finally { if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true); }
     }
     [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CA2201:Do not raise reserved exception types",
+        Justification = "Controlled allocation-failure injection verifies resource loss without exhausting the host.")]
     public void AbortedCheck_ExpiresThePreviousModel()
     {
         using var context = new Context();
@@ -38,6 +40,8 @@ public class RationalOperationalEvidenceTests
     }
 
     [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CA2201:Do not raise reserved exception types",
+        Justification = "Controlled allocation-failure injection verifies resource loss without exhausting the host.")]
     public void AbortedOptimization_ExpiresThePreviousBound()
     {
         using var context = new Context();
@@ -52,6 +56,8 @@ public class RationalOperationalEvidenceTests
         Assert.Throws<InvalidOperationException>(() => bound.Upper);
     }
     [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CA2201:Do not raise reserved exception types",
+        Justification = "Controlled allocation-failure injection verifies resource loss without exhausting the host.")]
     public void AllocationFailure_IsMeasurementLossNeverAKilledMutant()
     {
         var entry = new VerifyEntry("allocation", "host", 1, 1, "allocation", 1,

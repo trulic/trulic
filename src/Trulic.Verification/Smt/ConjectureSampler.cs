@@ -784,7 +784,7 @@ public sealed partial class ConjectureSampler
         {
             ["Integer"] = WholeNumber(long.MinValue, long.MaxValue),
             ["Rational"] = new Generator(null,
-                rng => new Trulic.Runtime.Rational(rng.Next(-1024, 1025), rng.Next(1, 1000004)),
+                rng => RandomRational(rng),
                 [new Trulic.Runtime.Rational(0), new Trulic.Runtime.Rational(1, 3),
                  new Trulic.Runtime.Rational(-1, 3), new Trulic.Runtime.Rational(1, 1000003),
                  new Trulic.Runtime.Rational(-1, 1000003), new Trulic.Runtime.Rational(BigInteger.Pow(10, 50)),
@@ -811,6 +811,11 @@ public sealed partial class ConjectureSampler
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness",
         Justification = "Conjecture sampling generates property-test inputs to hunt counter-examples; it is not a security context. The seed is reported for reproducibility.")]
     private static object RandomBoolean(Random rng) => rng.Next(0, 2) == 0;
+
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness",
+        Justification = "Seeded finite verification samples must replay; no security material is generated.")]
+    private static Trulic.Runtime.Rational RandomRational(Random rng) =>
+        new Trulic.Runtime.Rational(rng.Next(-1024, 1025), rng.Next(1, 1000004));
 
     private static Generator WholeNumber(decimal min, decimal max) =>
         new(new NumericDomain(min, max, 1m, 1m, Fractional: false), RandomWholeNumber);
@@ -2211,7 +2216,7 @@ public sealed partial class ConjectureSampler
             }
         }
 
-        private object EvalRounded(
+        private Trulic.Runtime.Rational EvalRounded(
             RoundedExpr rounded,
             Dictionary<string, object> env)
         {

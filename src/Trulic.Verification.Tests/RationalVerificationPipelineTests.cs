@@ -88,7 +88,7 @@ public class RationalVerificationPipelineTests
                 { return (amount rounded Floor by 0.01).toDecimalExact(); }
                 """);
             var run = VerifyRunner.Run(directory);
-            Assert.Empty(run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
+            Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
             var executed = run.Results.Where(r => r.EntryName is "Share_third" or "Conserves_third" or "Settle_cent").ToArray();
             Assert.Equal(3, executed.Length);
             Assert.All(executed, row => Assert.Equal(VerificationState.Verified, row.State));

@@ -132,7 +132,7 @@ public class RationalEvidenceConsumerGridTests
         };
         var results = ModuleVcGenerator.Run([module], ["grid.trulic"]).Results;
         var result = Assert.Single(results, r => r.Claim == claim);
-        var algebraic = predicate.StartsWith("x", StringComparison.Ordinal);
+        var algebraic = predicate.StartsWith('x');
         var expected = consumer switch
         {
             "rejection" => algebraic ? VerificationState.Refused : VerificationState.Verified,
