@@ -393,7 +393,19 @@ public class CallerRowGatingTests
     public async Task PartialCallbacks_FinalSnapshotsRetryGenerationRejection(bool closeCallee, int finalRace) =>
         await PartialCallbacksAsync(closeCallee, rejectRecheck: true, finalRace);
 
-    private static async Task PartialCallbacksAsync(bool closeCallee, bool rejectRecheck, int finalRace = 0)
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task PartialCallbacks_FinalCalleeWaitRejectsMissingOrChangedPopulation(int wrongPopulation)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var error = await Assert.ThrowsAsync<Xunit.Sdk.TrueException>(() =>
+            PartialCallbacksAsync(false, rejectRecheck: true, wrongPopulation: wrongPopulation));
+        Assert.Equal("Timed out waiting for the condition.", error.Message);
+        Assert.True(clock.Elapsed >= System.TimeSpan.FromSeconds(30));
+    }
+
+    private static async Task PartialCallbacksAsync(bool closeCallee, bool rejectRecheck, int finalRace = 0, int wrongPopulation = 0)
     {
         const string dependency = "module Gate.Dependency\npure Normalize(n: Integer): Integer verify \"own\" { (5) == 5 } { return n; }";
         const string sentinelSource = "module Gate.Sentinel\npure Sentinel(flag: Boolean): Integer verify \"own\" { (false) == 0 } { if (flag) { return 1; } return 0; }";
@@ -470,12 +482,18 @@ public class CallerRowGatingTests
                 Assert.Equal(1, readsAfterAcceptance);
                 Assert.Equal(1, admissions);
                 var finalAdmissions = 0;
+                var finalReadingThread = 0;
+                string[] ReadFinal(System.Func<string[]> read)
+                {
+                    finalReadingThread = System.Environment.CurrentManagedThreadId;
+                    try { return read(); }
+                    finally { finalReadingThread = 0; }
+                }
                 void AdmitDuringNextRead()
                 {
-                    var thread = System.Environment.CurrentManagedThreadId;
                     coordinator.BeforeCallerContextCommit = () =>
                     {
-                        if (System.Environment.CurrentManagedThreadId != thread) return;
+                        if (System.Environment.CurrentManagedThreadId != finalReadingThread) return;
                         coordinator.BeforeCallerContextCommit = null;
                         typeof(LiveVerificationCoordinator).GetMethod("OnCoverage",
                             System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
@@ -484,9 +502,17 @@ public class CallerRowGatingTests
                     };
                 }
                 if (finalRace == 1) AdmitDuringNextRead();
-                Assert.Equal(new[] { sentinelOwed }, Sentinel());
+                await WaitUntilAsync(() => (sentinelObserved = ReadFinal(Sentinel)).SequenceEqual(new[] { sentinelOwed }));
+                Assert.Equal(new[] { sentinelOwed }, sentinelObserved);
                 if (finalRace == 2) AdmitDuringNextRead();
-                Assert.Equal(expected, Owed(coordinator, Workspace));
+                await WaitUntilAsync(() =>
+                {
+                    observed = ReadFinal(() => Owed(coordinator, Workspace));
+                    if (wrongPopulation == 1) observed = observed.Take(1).ToArray();
+                    if (wrongPopulation == 2 && observed.Length > 0) observed[0] += " changed";
+                    return observed.SequenceEqual(expected);
+                });
+                Assert.Equal(expected, observed);
                 Assert.Equal(finalRace == 0 ? 0 : 1, finalAdmissions);
             }
         }

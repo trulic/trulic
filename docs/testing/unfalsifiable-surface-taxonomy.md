@@ -24,6 +24,8 @@ file arriving beside them fails until an axis claims it.
 
 ### Pins nothing
 
+A successful read does not certify a later generation-bound read. `CallerRowGatingTests.PartialCallbacks_FinalSnapshotsRetryGenerationRejection` gates both final reads across both close states; `CallerRowGatingTests.PartialCallbacks_FinalCalleeWaitRejectsMissingOrChangedPopulation` keeps missing and incorrect whole populations red under the existing deadline.
+
 A poll must assert the snapshot that satisfied its predicate. Re-evaluating a generation-bound query can replace that snapshot with a correctly rejected stale read. `CallerRowGatingTests.PartialCallbacks_AcceptedSentinelSnapshotSurvivesAStaleRecheck` crosses callee close state with a report admission at the commit seam and retains the whole diagnostic populations.
 
 A drain test that cancels only during Dispose cannot detect prior cancellation dropping unfinished resource users. `SchedulerCancelledDrainTests.RemovalCancellation_DoesNotEndExecutionOwnership` demonstrates that ordering; `SchedulerCancelledDrainTests.PriorCancellation_KeepsAllResourceUsersDrainable` crosses cancellation route, resource ownership and waiting API. Queued-worker and empty-shutdown controls bound the adjacent states. The natural editor timeout causes remain separate, unproven claims.
