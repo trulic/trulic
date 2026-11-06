@@ -600,6 +600,33 @@ public class MatchCoverageAgreementGridTests
         AssertVerdict("explicit-fallback/" + id, Verdict.Agree, measured, source);
     }
 
+    [Fact]
+    public void AnOptionClosingPrefix_DropsALaterSomeBinder()
+    {
+        const string source = """
+            module Test.OptionPrefix
+            pure Pick(value: Option<Boolean>): Integer {
+              return match value {
+                None => 0
+                Some(true) => 1
+                Some(false) => 2
+                Some(rest) => 3
+              };
+            }
+            """;
+        var measured = Measure(
+            source,
+            "Test.OptionPrefix.OptionPrefixFunctions",
+            "Pick",
+            method => DriveScalar(method, [
+                Trulic.Runtime.Option.None<bool>(),
+                Trulic.Runtime.Option.Some(true),
+                Trulic.Runtime.Option.Some(false),
+            ]));
+
+        AssertVerdict("option-prefix/dead-some", Verdict.WarnsButTotal, measured, source);
+    }
+
     [Theory]
     [InlineData("> 0.0 => 1\n    >= 0.0 => 2\n    < 0.0 => 3\n    1.0 => 4", "_")]
     [InlineData(">= 0.0 => 1\n    > 0.0 => 2\n    < 0.0 => 3\n    1.0 => 4", "rest")]
@@ -623,6 +650,35 @@ public class MatchCoverageAgreementGridTests
             method => DriveScalar(method, [decimal.MinValue, -1m, 0m, 0.5m, 1m, decimal.MaxValue]));
 
         AssertVerdict("decimal-order/" + fallback, Verdict.WarnsButTotal, measured, source);
+    }
+
+    [Theory]
+    [InlineData("<= 0.0 => 1\n    >= 0.0000000000000000000000000001 => 2", "")]
+    [InlineData(">= 0.0000000000000000000000000001 => 2\n    <= 0.0 => 1", "")]
+    [InlineData("<= 0.5 => 1\n    >= 0.5000000000000000000000000001 => 2", "")]
+    [InlineData(">= 0.5000000000000000000000000001 => 2\n    <= 0.5 => 1", "")]
+    [InlineData("<= 0.0 => 1\n    >= 0.0000000000000000000000000001 => 2", "_")]
+    [InlineData(">= 0.0000000000000000000000000001 => 2\n    <= 0.0 => 1", "rest")]
+    public void AdjacentDecimalEndpoints_CompileWithoutAHostGap(string prefix, string fallback)
+    {
+        var fallbackArm = fallback.Length == 0 ? "" : $"    {fallback} => 3\n";
+        var source = $$"""
+            module Test.DecimalAdjacentEmit
+            pure Pick(value: Decimal): Integer {
+              return match value {
+                {{prefix}}
+            {{fallbackArm}}  };
+            }
+            """;
+        var measured = Measure(
+            source,
+            "Test.DecimalAdjacentEmit.DecimalAdjacentEmitFunctions",
+            "Pick",
+            method => DriveScalar(method, [decimal.MinValue, 0m, 0.0000000000000000000000000001m,
+                0.5m, 0.5000000000000000000000000001m, decimal.MaxValue]));
+
+        AssertVerdict("decimal-adjacent/" + (fallback.Length == 0 ? "plain" : fallback),
+            fallback.Length == 0 ? Verdict.Agree : Verdict.WarnsButTotal, measured, source);
     }
 
     [Fact]
@@ -902,10 +958,12 @@ public class MatchCoverageAgreementGridTests
 
         using var peStream = new MemoryStream();
         var result = compilation.Emit(peStream);
-        if (!result.Success)
+        if (!result.Success || result.Diagnostics.Any(d =>
+                d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Warning))
         {
             var ids = result.Diagnostics
-                .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
+                .Where(d => d.Severity is Microsoft.CodeAnalysis.DiagnosticSeverity.Error
+                    or Microsoft.CodeAnalysis.DiagnosticSeverity.Warning)
                 .Select(d => d.Id).Distinct().OrderBy(i => i, StringComparer.Ordinal);
             return new Measurement(Verdict.EmitRefused, nonExhaustive,
                 "Roslyn refused: " + string.Join(" ", ids));

@@ -10,10 +10,14 @@ ExpressionEmitter.AlwaysExits
       via MatchArmSubsumption.ArmCoverage
       via MatchArmSubsumption.ClosingArmIndex
       via MatchArmSubsumption.ComputeClosingArmIndex
+      via MatchArmSubsumption.EmittedDomain
       via MatchArmSubsumption.FullyCoveredVariant
+      via MatchArmSubsumption.IsRetainedHostFallback
       via MatchArmSubsumption.IsWildcardColumn
       via MatchArmSubsumption.LiveArms
       via MatchArmSubsumption.LiveArmsUnder
+      via MatchArmSubsumption.ParsedNumericArmsOf
+      via MatchArmSubsumption.RedundantNumericArmIndices
       via RejectionSites.ArmOwner
       via RejectionSites.HandlingOf
       via RejectionSites.KindKey

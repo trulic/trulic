@@ -460,6 +460,41 @@ public class BooleanMatchExhaustionTests
     }
 
     [Fact]
+    public void ExhaustsEmittedSwitch_ClosesOptionWithAnOpenBoundPayload()
+    {
+        var source = """
+            module Test.ExhaustOption
+            shape Item { Value: String }
+            pure F(n: Option<Item>): Integer {
+              return match n {
+                Some(item) => 1
+                None => 0
+              };
+            }
+            """;
+
+        Assert.True(MatchArmSubsumption.ExhaustsEmittedSwitch(RewrittenMatch(source)));
+    }
+
+    [Theory]
+    [InlineData("_", true)]
+    [InlineData("length", false)]
+    public void ExhaustsEmittedSwitch_AccountsForScalarMemberGuards(
+        string fieldPattern, bool expected)
+    {
+        var source = $$"""
+            module Test.ExhaustScalar
+            pure F(value: String): Integer {
+              return match value {
+                String { Length: {{fieldPattern}} } => 1
+              };
+            }
+            """;
+
+        Assert.Equal(expected, MatchArmSubsumption.ExhaustsEmittedSwitch(RewrittenMatch(source)));
+    }
+
+    [Fact]
     public void ExhaustsEmittedSwitch_IsFalseForAFullVariantCover()
     {
         // A union cover closes the match in Trulic but NOT in C#: the arms are

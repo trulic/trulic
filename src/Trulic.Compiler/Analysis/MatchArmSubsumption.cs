@@ -28,6 +28,8 @@ namespace Trulic.Compiler.Analysis;
 internal static class MatchArmSubsumption
 {
     private static readonly ConditionalWeakTable<MatchExpr, StrongBox<int>> ClosingIndices = new();
+    private static readonly ConditionalWeakTable<MatchExpr, HashSet<int>> RedundantNumericIndices = new();
+    private static readonly ConditionalWeakTable<MatchExpr, ParsedNumericArms> ParsedNumericRows = new();
     /// <summary>
     /// The subject of <paramref name="match"/> as the verification tier's
     /// <c>MatchExhaustivenessUnderGuards</c> claim models it, or null when the
@@ -360,11 +362,15 @@ internal static class MatchArmSubsumption
             : ComputeClosingArmIndex(match, subjectIsBoolean);
         var handling = RejectionSites.HandlingOf(match);
         var valueClosingIndex = ValueClosingArmIndex(match);
+        var redundantNumeric = RedundantNumericArmIndices(match);
         var coveredVariants = new HashSet<string>(System.StringComparer.Ordinal);
         for (int i = 0; i < match.Arms.Count; i++)
         {
             var arm = match.Arms[i];
-            if (closingIndex >= 0 && i > closingIndex)
+            if (redundantNumeric.Contains(i))
+                continue;
+            if (closingIndex >= 0 && i > closingIndex
+                && !IsRetainedHostFallback(match, i, closingIndex))
                 continue;
 
             // Over the handling form a value arm reads the success value and
@@ -400,10 +406,9 @@ internal static class MatchArmSubsumption
     /// must never drop an arm the analyzer leaves unflagged.
     /// <para>
     /// The boundary is the first unguarded wildcard, top-level binding, total
-    /// scalar member pattern, Boolean pair, or numeric interval cover. A full
-    /// union or Option cover deliberately does not close emission: its host
-    /// switch still needs the reference fallback, so moving the boundary would
-    /// drop an arm the host can reach.
+    /// scalar member pattern, Boolean pair, numeric interval cover, or recursive
+    /// Option cover. A full union cover deliberately does not close emission:
+    /// its host switch still needs the reference fallback.
     /// </para>
     /// <para>
     /// The Boolean closer requires the subject to be POSITIVELY typed
@@ -423,6 +428,40 @@ internal static class MatchArmSubsumption
     public static int ClosingArmIndex(MatchExpr match) =>
         ClosingIndices.GetValue(match, static current =>
             new StrongBox<int>(ComputeClosingArmIndex(current, current.SubjectIsBoolean))).Value;
+
+    public static HashSet<int> RedundantNumericArmIndices(MatchExpr match) =>
+        RedundantNumericIndices.GetValue(match, static current =>
+        {
+            if (ParsedNumericArmsOf(current) is not { } parsed)
+                return [];
+            var ranges = new List<NumericCell>();
+            var redundant = new HashSet<int>();
+            for (var i = 0; i < current.Arms.Count; i++)
+            {
+                var arm = current.Arms[i];
+                if (parsed.Ranges[i] is not { } range)
+                    continue;
+                var containing = FindContainingNumericRange(ranges, range);
+                if (containing >= 0 && !IsExactNumericDuplicate(ranges[containing], range))
+                    redundant.Add(i);
+                else if (arm.Guard is null)
+                    AddNumericRange(ranges, range, parsed.Kind);
+            }
+            return redundant;
+        });
+
+    private static ParsedNumericArms? ParsedNumericArmsOf(MatchExpr match)
+    {
+        if (match.CoverageDomain is not CoverageDomain
+            { Kind: CoverageKind.Integer or CoverageKind.Decimal })
+            return null;
+        return ParsedNumericRows.GetValue(match, static current =>
+        {
+            var kind = ((CoverageDomain)current.CoverageDomain!).Kind;
+            return new ParsedNumericArms(kind, current.Arms
+                .Select(arm => NumericRangeOf(kind, arm.Pattern)).ToArray());
+        });
+    }
 
     /// <summary>
     /// Over the handling form (<see cref="MatchExpr.Handling"/>), the index of
@@ -483,6 +522,9 @@ internal static class MatchArmSubsumption
         if (handled)
             subjectIsBoolean = false;
         var patterns = new List<(AstNode Pattern, int Index)>();
+        var parsedNumeric = !handled ? ParsedNumericArmsOf(match) : null;
+        var numericKind = parsedNumeric?.Kind;
+        var numericCover = numericKind is null ? null : new List<NumericCell>();
         var immediateCloser = -1;
         for (var i = 0; i < match.Arms.Count; i++)
         {
@@ -508,12 +550,21 @@ internal static class MatchArmSubsumption
             }
 
             patterns.Add((arm.Pattern, i));
+            if (numericCover is not null && parsedNumeric is not null
+                && parsedNumeric.Ranges[i] is { } range)
+            {
+                AddNumericRange(numericCover, range, parsedNumeric.Kind);
+                if (CoversNumericDomain(numericCover, parsedNumeric.Kind))
+                    return i;
+            }
         }
 
         var domain = !handled && match.CoverageDomain is CoverageDomain
-            { Kind: CoverageKind.Boolean or CoverageKind.Integer or CoverageKind.Decimal } recorded
+            { Kind: CoverageKind.Boolean or CoverageKind.Integer or CoverageKind.Decimal or CoverageKind.Option } recorded
                 ? recorded
                 : !handled && subjectIsBoolean ? CoverageDomain.Boolean : null;
+        if (numericKind is not null)
+            return immediateCloser;
         if (domain is null || patterns.Count == 0
             || !Covers(domain, patterns.Select(item => item.Pattern).ToList()))
             return immediateCloser;
@@ -546,10 +597,23 @@ internal static class MatchArmSubsumption
     /// an authored fallback stays reachable through an opaque guard.
     /// </para>
     /// </summary>
-    public static bool ExhaustsEmittedSwitch(MatchExpr match) =>
-        ClosedByUnguardedArms(
-            match, subjectVariants: null, subjectIsBoolean: false, emitted: true,
-            subjectDomain: EmittedDomain(match));
+    public static bool ExhaustsEmittedSwitch(MatchExpr match)
+    {
+        var live = LiveArms(match);
+        if (live.Any(item => item.Arm.Guard is null
+                && (ExpressionTypes.IsWildcard(item.Arm.Pattern)
+                    || ExpressionTypes.TopBinder(item.Arm.Pattern) is not null
+                    || match.SubjectIsScalar
+                       && ScalarMemberPatterns.ReadsNoMember(
+                           ExpressionTypes.CaseOf(item.Arm.Pattern)))))
+            return true;
+        if (EmittedDomain(match) is not { } domain)
+            return false;
+        if (domain.Kind is CoverageKind.Integer or CoverageKind.Decimal)
+            return ClosingArmIndex(match) >= 0;
+        return Covers(domain, live.Where(item => item.Arm.Guard is null)
+            .Select(item => item.Arm.Pattern).ToList());
+    }
 
     /// <summary>
     /// The last arm of a prefix that exhausts the host switch before an
@@ -559,12 +623,12 @@ internal static class MatchArmSubsumption
     /// </summary>
     public static int HostExhaustingPrefixBeforeWildcard(MatchExpr match)
     {
-        if (EmittedDomain(match) is not { } domain)
+        if (EmittedDomain(match) is not { Kind: CoverageKind.Option } domain)
             return -1;
+        var live = LiveArms(match);
         var patterns = new List<(AstNode Pattern, int Index)>();
-        for (var i = 0; i < match.Arms.Count; i++)
+        foreach (var (arm, index) in live)
         {
-            var arm = match.Arms[i];
             if (arm.Guard is null
                 && (ExpressionTypes.IsWildcard(arm.Pattern)
                     || ExpressionTypes.TopBinder(arm.Pattern) is not null))
@@ -575,13 +639,34 @@ internal static class MatchArmSubsumption
                         : -1;
             }
             if (arm.Guard is null)
-                patterns.Add((arm.Pattern, i));
+                patterns.Add((arm.Pattern, index));
         }
         return -1;
     }
 
+    public static bool IsRetainedHostFallback(MatchExpr match, int index, int closingIndex)
+    {
+        if (index <= closingIndex || EmittedDomain(match) is not { Kind: CoverageKind.Option })
+            return false;
+        var arm = match.Arms[index];
+        if (arm.Guard is not null
+            || !(ExpressionTypes.IsWildcard(arm.Pattern)
+                || ExpressionTypes.TopBinder(arm.Pattern) is not null))
+            return false;
+        for (var i = closingIndex + 1; i < index; i++)
+        {
+            var earlier = match.Arms[i];
+            if (earlier.Guard is null
+                && (ExpressionTypes.IsWildcard(earlier.Pattern)
+                    || ExpressionTypes.TopBinder(earlier.Pattern) is not null))
+                return false;
+        }
+        return true;
+    }
+
     private static CoverageDomain? EmittedDomain(MatchExpr match) =>
-        match.CoverageDomain as CoverageDomain;
+        match.CoverageDomain as CoverageDomain
+            ?? (match.SubjectIsBoolean ? CoverageDomain.Boolean : null);
 
     /// <summary>
     /// The reachable prefix of a match: every arm up to and <b>including</b> an
@@ -747,11 +832,29 @@ internal static class MatchArmSubsumption
 
     internal sealed record CoverageCase(string Name, IReadOnlyList<CoverageField> Fields);
 
-    internal sealed record CoverageDomain(
-        CoverageKind Kind,
-        CoverageDomain? Payload = null,
-        IReadOnlyList<CoverageCase>? Cases = null)
+    internal sealed class CoverageDomain
     {
+        private readonly System.Lazy<IReadOnlyList<CoverageCase>>? _cases;
+
+        public CoverageDomain(
+            CoverageKind Kind,
+            CoverageDomain? Payload = null,
+            IReadOnlyList<CoverageCase>? Cases = null,
+            System.Func<IReadOnlyList<CoverageCase>>? CasesFactory = null)
+        {
+            this.Kind = Kind;
+            this.Payload = Payload;
+            _cases = CasesFactory is not null
+                ? new System.Lazy<IReadOnlyList<CoverageCase>>(CasesFactory)
+                : Cases is not null
+                    ? new System.Lazy<IReadOnlyList<CoverageCase>>(() => Cases)
+                    : null;
+        }
+
+        public CoverageKind Kind { get; }
+        public CoverageDomain? Payload { get; }
+        public IReadOnlyList<CoverageCase>? Cases => _cases?.Value;
+
         public static CoverageDomain Open { get; } = new(CoverageKind.Open);
         public static CoverageDomain Boolean { get; } = new(CoverageKind.Boolean);
         public static CoverageDomain Integer { get; } = new(CoverageKind.Integer);
@@ -903,7 +1006,7 @@ internal static class MatchArmSubsumption
     }
 
     private static bool CoversColumns(
-        IReadOnlyList<CoverageDomain> domains,
+        List<CoverageDomain> domains,
         List<IReadOnlyList<AstNode?>> rows)
     {
         if (domains.Count == 0) return rows.Count > 0;
@@ -1020,19 +1123,168 @@ internal static class MatchArmSubsumption
     private readonly record struct NumericCell(
         decimal Lower, bool LowerInclusive, decimal Upper, bool UpperInclusive);
 
+    private sealed record ParsedNumericArms(
+        CoverageKind Kind, IReadOnlyList<NumericCell?> Ranges);
+
+    private static NumericCell? NumericRangeOf(CoverageKind kind, AstNode written)
+    {
+        var pattern = UnwrapPattern(written);
+        var minimum = kind == CoverageKind.Integer ? long.MinValue : decimal.MinValue;
+        var maximum = kind == CoverageKind.Integer ? long.MaxValue : decimal.MaxValue;
+        if (pattern is LiteralExpr && NumericConstant(pattern) is { } literal)
+            return literal >= minimum && literal <= maximum
+                ? new NumericCell(literal, true, literal, true)
+                : null;
+        if (ComparisonPatterns.AsLeadingOperatorPattern(pattern) is not { } comparison
+            || NumericConstant(comparison.Operand) is not { } boundary)
+            return null;
+        return comparison.Operator switch
+        {
+            "<" when boundary > minimum => new NumericCell(minimum, true,
+                System.Math.Min(boundary, maximum), boundary > maximum),
+            "<=" when boundary >= minimum => new NumericCell(minimum, true,
+                System.Math.Min(boundary, maximum), true),
+            ">" when boundary < maximum => new NumericCell(
+                System.Math.Max(boundary, minimum), boundary < minimum, maximum, true),
+            ">=" when boundary <= maximum => new NumericCell(
+                System.Math.Max(boundary, minimum), true, maximum, true),
+            _ => null,
+        };
+    }
+
+    private static void AddNumericRange(
+        List<NumericCell> ranges, NumericCell added, CoverageKind kind)
+    {
+        var index = ranges.BinarySearch(added, NumericCellLowerComparer.Instance);
+        if (index < 0) index = ~index;
+        ranges.Insert(index, added);
+        if (index > 0 && NumericRangesJoin(ranges[index - 1], ranges[index], kind))
+        {
+            ranges[index - 1] = MergeNumericRanges(ranges[index - 1], ranges[index]);
+            ranges.RemoveAt(index);
+            index--;
+        }
+        while (index + 1 < ranges.Count
+            && NumericRangesJoin(ranges[index], ranges[index + 1], kind))
+        {
+            ranges[index] = MergeNumericRanges(ranges[index], ranges[index + 1]);
+            ranges.RemoveAt(index + 1);
+        }
+    }
+
+    private static int FindContainingNumericRange(
+        IReadOnlyList<NumericCell> ranges, NumericCell range)
+    {
+        var low = 0;
+        var high = ranges.Count - 1;
+        while (low <= high)
+        {
+            var middle = low + (high - low) / 2;
+            var candidate = ranges[middle];
+            if (candidate.Lower > range.Lower)
+            {
+                high = middle - 1;
+            }
+            else if (candidate.Upper < range.Lower
+                || candidate.Upper == range.Lower
+                    && !candidate.UpperInclusive && range.LowerInclusive)
+            {
+                low = middle + 1;
+            }
+            else
+            {
+                return CoversCell(candidate, range) ? middle : -1;
+            }
+        }
+        return -1;
+    }
+
+    private static bool IsExactNumericDuplicate(NumericCell existing, NumericCell range) =>
+        existing.Lower == existing.Upper
+        && range.Lower == range.Upper
+        && existing.Lower == range.Lower;
+
+    private sealed class NumericCellLowerComparer : IComparer<NumericCell>
+    {
+        public static NumericCellLowerComparer Instance { get; } = new();
+        public int Compare(NumericCell left, NumericCell right) =>
+            left.Lower.CompareTo(right.Lower);
+    }
+
+    private static bool NumericRangesJoin(NumericCell left, NumericCell right, CoverageKind kind)
+    {
+        if (right.Lower < left.Upper) return true;
+        if (right.Lower == left.Upper)
+            return left.UpperInclusive || right.LowerInclusive;
+        if (!left.UpperInclusive || !right.LowerInclusive)
+            return false;
+        return kind == CoverageKind.Integer
+            ? left.Upper < long.MaxValue && left.Upper + 1 >= right.Lower
+            : NextDecimal(left.Upper) is { } next && next >= right.Lower;
+    }
+
+    private static NumericCell MergeNumericRanges(NumericCell left, NumericCell right)
+    {
+        var lowerInclusive = left.Lower == right.Lower
+            ? left.LowerInclusive || right.LowerInclusive
+            : left.LowerInclusive;
+        if (left.Upper > right.Upper)
+            return left with { LowerInclusive = lowerInclusive };
+        if (left.Upper < right.Upper)
+            return new NumericCell(left.Lower, lowerInclusive, right.Upper, right.UpperInclusive);
+        return new NumericCell(
+            left.Lower, lowerInclusive, left.Upper, left.UpperInclusive || right.UpperInclusive);
+    }
+
+    private static bool CoversNumericDomain(List<NumericCell> ranges, CoverageKind kind)
+    {
+        if (ranges.Count != 1) return false;
+        var minimum = kind == CoverageKind.Integer ? long.MinValue : decimal.MinValue;
+        var maximum = kind == CoverageKind.Integer ? long.MaxValue : decimal.MaxValue;
+        return ranges[0] is { LowerInclusive: true, UpperInclusive: true } range
+            && range.Lower == minimum && range.Upper == maximum;
+    }
+
     private static bool CoversNumericColumn(
         CoverageKind kind,
-        IReadOnlyList<CoverageDomain> tails,
+        List<CoverageDomain> tails,
         IReadOnlyList<IReadOnlyList<AstNode?>> rows)
     {
+        var parsed = rows.Select(row => (
+            Row: row,
+            Wildcard: IsWildcardColumn(row[0]),
+            Range: row[0] is { } pattern ? NumericRangeOf(kind, pattern) : null)).ToList();
+        if (tails.Count == 0)
+        {
+            if (parsed.Any(item => item.Wildcard)) return true;
+            var orderedRanges = parsed.Where(item => item.Range is not null)
+                .Select(item => item.Range!.Value)
+                .OrderBy(range => range.Lower)
+                .ThenBy(range => range.LowerInclusive ? 0 : 1)
+                .ToList();
+            if (orderedRanges.Count == 0) return false;
+            var merged = new List<NumericCell> { orderedRanges[0] };
+            for (var i = 1; i < orderedRanges.Count; i++)
+            {
+                var last = merged[^1];
+                if (NumericRangesJoin(last, orderedRanges[i], kind))
+                    merged[^1] = MergeNumericRanges(last, orderedRanges[i]);
+                else
+                    merged.Add(orderedRanges[i]);
+            }
+            return CoversNumericDomain(merged, kind);
+        }
         var points = new SortedSet<decimal>
         {
             kind == CoverageKind.Integer ? long.MinValue : decimal.MinValue,
             kind == CoverageKind.Integer ? long.MaxValue : decimal.MaxValue,
         };
-        foreach (var row in rows)
-            if (row[0] is { } pattern && NumericConstant(pattern) is { } point)
-                points.Add(point);
+        foreach (var item in parsed)
+        {
+            if (item.Range is not { } range) continue;
+            points.Add(range.Lower);
+            points.Add(range.Upper);
+        }
 
         var ordered = points.ToList();
         var cells = new List<NumericCell>();
@@ -1047,7 +1299,7 @@ internal static class MatchArmSubsumption
                 if (left + 1 <= right - 1)
                     cells.Add(new NumericCell(left + 1, true, right - 1, true));
             }
-            else if (left < right)
+            else if (left < right && NextDecimal(left) is { } next && next < right)
             {
                 cells.Add(new NumericCell(left, false, right, false));
             }
@@ -1055,31 +1307,37 @@ internal static class MatchArmSubsumption
 
         foreach (var cell in cells)
         {
-            var matching = rows.Where(row => IsWildcardColumn(row[0])
-                    || row[0] is { } pattern && CoversCell(pattern, cell))
-                .Select(Tail).ToList();
+            var matching = parsed.Where(item => item.Wildcard
+                    || item.Range is { } range && CoversCell(range, cell))
+                .Select(item => Tail(item.Row)).ToList();
             if (!CoversColumns(tails, matching)) return false;
         }
         return true;
     }
 
-    private static bool CoversCell(AstNode written, NumericCell cell)
+    private static bool CoversCell(NumericCell range, NumericCell cell) =>
+        (range.Lower < cell.Lower
+            || range.Lower == cell.Lower && (range.LowerInclusive || !cell.LowerInclusive))
+        && (range.Upper > cell.Upper
+            || range.Upper == cell.Upper && (range.UpperInclusive || !cell.UpperInclusive));
+
+    private static decimal? NextDecimal(decimal value)
     {
-        var pattern = UnwrapPattern(written);
-        if (pattern is LiteralExpr && NumericConstant(pattern) is { } literal)
-            return cell.LowerInclusive && cell.UpperInclusive
-                && cell.Lower == literal && cell.Upper == literal;
-        if (ComparisonPatterns.AsLeadingOperatorPattern(pattern) is not { } comparison
-            || NumericConstant(comparison.Operand) is not { } boundary)
-            return false;
-        return comparison.Operator switch
+        if (value == decimal.MaxValue) return null;
+        var step = 0.0000000000000000000000000001m;
+        while (true)
         {
-            "<" => cell.Upper < boundary || cell.Upper == boundary && !cell.UpperInclusive,
-            "<=" => cell.Upper <= boundary,
-            ">" => cell.Lower > boundary || cell.Lower == boundary && !cell.LowerInclusive,
-            ">=" => cell.Lower >= boundary,
-            _ => false,
-        };
+            try
+            {
+                var candidate = value + step;
+                if (candidate > value) return candidate;
+            }
+            catch (System.OverflowException)
+            {
+                return null;
+            }
+            step *= 10m;
+        }
     }
 
     private static decimal? NumericConstant(AstNode pattern)

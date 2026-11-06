@@ -15,6 +15,26 @@ public static class TransitionAnalyzer
 {
     private static readonly ConditionalWeakTable<ModuleAnalysis,
         ConcurrentDictionary<BoundType, MatchArmSubsumption.CoverageDomain>> CoverageDomains = new();
+
+    private sealed class CoverageTypeComparer : IEqualityComparer<BoundType>
+    {
+        public static CoverageTypeComparer Instance { get; } = new();
+
+        public bool Equals(BoundType? left, BoundType? right) =>
+            ReferenceEquals(left, right)
+            || left is not null && right is not null && ModuleAnalysis.SameType(left, right);
+
+        public int GetHashCode(BoundType type)
+        {
+            unchecked
+            {
+                var hash = type.Identity.GetHashCode();
+                foreach (var argument in type.TypeArguments)
+                    hash = hash * 31 + GetHashCode(argument);
+                return hash;
+            }
+        }
+    }
     /// <summary>
     /// The module set and the module being analysed, for the alias walk's
     /// declaring-scope hand-off. Held in thread-local state rather than threaded
@@ -2489,47 +2509,62 @@ public static class TransitionAnalyzer
         SymbolTable symbols,
         List<Diagnostic> diagnostics)
     {
+        if (LiteralPatternKind(pattern) is not null)
+        {
+            ReportLiteralSite(pattern, domain, null, subjectText, position, diagnostics);
+            return;
+        }
+
         var sites = new List<(AstNode Node, SubjectDomain? Domain, string? Describes)>();
         CollectLiteralSites(pattern, domain, null, analysis, symbols, sites);
 
         foreach (var (node, siteDomain, describes) in sites)
+            ReportLiteralSite(node, siteDomain, describes, subjectText, position, diagnostics);
+    }
+
+    private static void ReportLiteralSite(
+        AstNode node,
+        SubjectDomain? siteDomain,
+        string? describes,
+        string subjectText,
+        PatternPosition position,
+        List<Diagnostic> diagnostics)
+    {
+        if (LiteralPatternKind(node) is not { } kind)
+            return;
+
+        var (terminal, siteClass) = ScalarTerminal(siteDomain);
+        if (siteClass is null)
+            return;
+
+        var fit = MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(
+            MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfLiteral(kind.ToString()), siteClass);
+        if (fit is not MatchPatternPolicy.LiteralPatternFit.Variants.Incompatible)
         {
-            if (LiteralPatternKind(node) is not { } kind)
-                continue;
-
-            var (terminal, siteClass) = ScalarTerminal(siteDomain);
-            if (siteClass is null)
-                continue;
-
-            var fit = MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(
-                MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfLiteral(kind.ToString()), siteClass);
-            if (fit is not MatchPatternPolicy.LiteralPatternFit.Variants.Incompatible)
+            if (fit is MatchPatternPolicy.LiteralPatternFit.Variants.Compatible
+                && LiteralOutsideHostRange(terminal, node, out var range))
             {
-                if (fit is MatchPatternPolicy.LiteralPatternFit.Variants.Compatible
-                    && LiteralOutsideHostRange(terminal, node, out var range))
-                {
-                    diagnostics.Add(new Diagnostic(
-                        DiagnosticCodes.LiteralPatternTypeMismatch,
-                        $"{position.Label} uses a literal outside the range of " +
-                        $"'{describes ?? subjectText}', which has type {terminal} and holds " +
-                        $"{range} — the {position.Branch} can never match. " +
-                        $"Use a value in range, {RemedyTail(siteClass, terminal)}",
-                        DiagnosticSeverity.Error,
-                        node.Location));
-                }
-                continue;
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.LiteralPatternTypeMismatch,
+                    $"{position.Label} uses a literal outside the range of " +
+                    $"'{describes ?? subjectText}', which has type {terminal} and holds " +
+                    $"{range} — the {position.Branch} can never match. " +
+                    $"Use a value in range, {RemedyTail(siteClass, terminal)}",
+                    DiagnosticSeverity.Error,
+                    node.Location));
             }
-
-            var advice = RemedyAdvice(siteClass, terminal);
-            var article = TypeProse.ArticleFor(kind.ToString()) ?? "a";
-            diagnostics.Add(new Diagnostic(
-                DiagnosticCodes.LiteralPatternTypeMismatch,
-                $"{position.Label} uses {article} {kind} literal pattern, but " +
-                $"'{describes ?? subjectText}' has type {terminal} — the {position.Branch} " +
-                $"can never match. {advice}",
-                DiagnosticSeverity.Error,
-                node.Location));
+            return;
         }
+
+        var advice = RemedyAdvice(siteClass, terminal);
+        var article = TypeProse.ArticleFor(kind.ToString()) ?? "a";
+        diagnostics.Add(new Diagnostic(
+            DiagnosticCodes.LiteralPatternTypeMismatch,
+            $"{position.Label} uses {article} {kind} literal pattern, but " +
+            $"'{describes ?? subjectText}' has type {terminal} — the {position.Branch} " +
+            $"can never match. {advice}",
+            DiagnosticSeverity.Error,
+            node.Location));
     }
 
     /// <summary>
@@ -3154,13 +3189,16 @@ public static class TransitionAnalyzer
         BoundType type, ModuleAnalysis analysis)
     {
         var key = analysis.ResolveBaseType(type)?.Base ?? type;
-        var domains = CoverageDomains.GetValue(analysis, static _ => new());
+        var domains = CoverageDomains.GetValue(analysis, static _ =>
+            new ConcurrentDictionary<BoundType, MatchArmSubsumption.CoverageDomain>(
+                CoverageTypeComparer.Instance));
         return domains.GetOrAdd(key, closed =>
-            CoverageDomainOf(closed, analysis, new HashSet<BoundType>(), new Dictionary<BoundType, MatchArmSubsumption.CoverageDomain>()));
+            CoverageDomainOf(closed, analysis,
+                new Dictionary<BoundType, MatchArmSubsumption.CoverageDomain>(CoverageTypeComparer.Instance)));
     }
 
     private static MatchArmSubsumption.CoverageDomain CoverageDomainOf(
-        BoundType type, ModuleAnalysis analysis, HashSet<BoundType> stack,
+        BoundType type, ModuleAnalysis analysis,
         Dictionary<BoundType, MatchArmSubsumption.CoverageDomain> memo)
     {
         if (analysis.ResolveBaseType(type)?.Base is not { } resolved)
@@ -3174,23 +3212,26 @@ public static class TransitionAnalyzer
             if (builtIn == "Option" && resolved.TypeArguments.Count == 1)
                 return new MatchArmSubsumption.CoverageDomain(
                     MatchArmSubsumption.CoverageKind.Option,
-                    CoverageDomainOf(resolved.TypeArguments[0], analysis, stack, memo));
+                    CoverageDomainOf(resolved.TypeArguments[0], analysis, memo));
             return MatchArmSubsumption.CoverageDomain.Open;
         }
         if (resolved.Identity is not BoundTypeIdentity.Declared declared
             || analysis.VariantDomainOf(resolved, analysis.VariantInjectionScope()) is not { } variants)
             return MatchArmSubsumption.CoverageDomain.Open;
-        if (!stack.Add(resolved))
-            return new MatchArmSubsumption.CoverageDomain(
-                MatchArmSubsumption.CoverageKind.Union,
-                Cases: variants.EffectiveVariants.Select(variant =>
-                    new MatchArmSubsumption.CoverageCase(
-                        variant.Name,
-                        (variants.PayloadOf(variant.Name) ?? [])
-                            .Select(field => new MatchArmSubsumption.CoverageField(
-                                field.Name, MatchArmSubsumption.CoverageDomain.Open))
-                            .ToList()))
-                    .ToList());
+        var domain = new MatchArmSubsumption.CoverageDomain(
+            MatchArmSubsumption.CoverageKind.Union,
+            CasesFactory: () => CoverageCasesOf(resolved, declared, variants, analysis, memo));
+        memo[resolved] = domain;
+        return domain;
+    }
+
+    private static List<MatchArmSubsumption.CoverageCase> CoverageCasesOf(
+        BoundType resolved,
+        BoundTypeIdentity.Declared declared,
+        VariantDomain variants,
+        ModuleAnalysis analysis,
+        Dictionary<BoundType, MatchArmSubsumption.CoverageDomain> memo)
+    {
         var cases = new List<MatchArmSubsumption.CoverageCase>();
         foreach (var variant in variants.EffectiveVariants)
         {
@@ -3204,15 +3245,11 @@ public static class TransitionAnalyzer
                     field.Name,
                     fieldType is null
                         ? MatchArmSubsumption.CoverageDomain.Open
-                        : CoverageDomainOf(fieldType, analysis, stack, memo)));
+                        : CoverageDomainOf(fieldType, analysis, memo)));
             }
             cases.Add(new MatchArmSubsumption.CoverageCase(variant.Name, fields));
         }
-        stack.Remove(resolved);
-        var domain = new MatchArmSubsumption.CoverageDomain(
-            MatchArmSubsumption.CoverageKind.Union, Cases: cases);
-        memo[resolved] = domain;
-        return domain;
+        return cases;
     }
 
     internal static MatchArmSubsumption.CoverageDomain? EmissionCoverageDomainOf(
@@ -3224,10 +3261,11 @@ public static class TransitionAnalyzer
         if (builtIn == "Boolean") return MatchArmSubsumption.CoverageDomain.Boolean;
         if (builtIn == "Integer") return MatchArmSubsumption.CoverageDomain.Integer;
         if (builtIn == "Decimal") return MatchArmSubsumption.CoverageDomain.Decimal;
-        if (builtIn == "Option" && resolved.TypeArguments.Count == 1
-            && EmissionCoverageDomainOf(resolved.TypeArguments[0], analysis) is { } payload)
+        if (builtIn == "Option" && resolved.TypeArguments.Count == 1)
             return new MatchArmSubsumption.CoverageDomain(
-                MatchArmSubsumption.CoverageKind.Option, payload);
+                MatchArmSubsumption.CoverageKind.Option,
+                EmissionCoverageDomainOf(resolved.TypeArguments[0], analysis)
+                    ?? MatchArmSubsumption.CoverageDomain.Open);
         return null;
     }
 
@@ -3748,7 +3786,8 @@ public static class TransitionAnalyzer
     private static void CheckMatchReachability(MatchExpr match, List<Diagnostic> diagnostics)
     {
         var closingIndex = MatchArmSubsumption.ClosingArmIndex(match);
-        if (closingIndex < 0)
+        var redundantNumeric = MatchArmSubsumption.RedundantNumericArmIndices(match);
+        if (closingIndex < 0 && redundantNumeric.Count == 0)
             return;
 
         // Name the closer the author wrote, so the warning points at what to
@@ -3774,11 +3813,25 @@ public static class TransitionAnalyzer
             _ when match.CoverageDomain is MatchArmSubsumption.CoverageDomain
                 { Kind: MatchArmSubsumption.CoverageKind.Decimal } =>
                 $"arms 1-{closingIndex + 1} cover every value of 'Decimal'",
+            _ when match.CoverageDomain is MatchArmSubsumption.CoverageDomain
+                { Kind: MatchArmSubsumption.CoverageKind.Option } =>
+                $"arms 1-{closingIndex + 1} cover every value of 'Option'",
             _ => $"arms 1-{closingIndex + 1} already cover both Boolean values (true and false)",
         };
 
-        for (var i = closingIndex + 1; i < match.Arms.Count; i++)
+        foreach (var index in redundantNumeric.Where(index => closingIndex < 0 || index <= closingIndex))
         {
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.UnreachableMatchArm,
+                $"Match arm {index + 1} is unreachable because earlier numeric arms cover every value it matches",
+                DiagnosticSeverity.Warning,
+                match.Arms[index].Location));
+        }
+
+        for (var i = closingIndex + 1; closingIndex >= 0 && i < match.Arms.Count; i++)
+        {
+            if (MatchArmSubsumption.IsRetainedHostFallback(match, i, closingIndex))
+                continue;
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.UnreachableMatchArm,
                 $"Match arm {i + 1} is unreachable because {reason}",
@@ -3868,14 +3921,16 @@ public static class TransitionAnalyzer
         // the first unguarded wildcard) is scanned: a collision in an
         // already-unreachable post-wildcard arm is dead (TRULIC2049) and must not
         // be escalated into a fail-closed error that blocks compilation.
-        var seenUnguarded = new List<(CollidableLiteral Lit, int Index)>();
+        var seenUnguarded = new Dictionary<LiteralCollisionKey, (CollidableLiteral Lit, int Index)>();
         foreach (var (arm, j) in MatchArmSubsumption.ReachablePrefix(match))
         {
             var lit = AsCollidableLiteral(arm.Pattern);
             if (lit is null)
                 continue;
 
-            var partner = seenUnguarded.FirstOrDefault(s => LiteralsCollide(s.Lit, lit));
+            var key = new LiteralCollisionKey(
+                lit.IsString, lit.IsString ? lit.StringValue : "", lit.DecimalValue);
+            seenUnguarded.TryGetValue(key, out var partner);
             if (partner.Lit is not null)
             {
                 var bothDecimal = lit.Kind == LiteralKind.Decimal
@@ -3904,9 +3959,13 @@ public static class TransitionAnalyzer
             }
 
             if (arm.Guard is null)
-                seenUnguarded.Add((lit, j));
+                if (!seenUnguarded.ContainsKey(key))
+                    seenUnguarded[key] = (lit, j);
         }
     }
+
+    private readonly record struct LiteralCollisionKey(
+        bool IsString, string StringValue, decimal DecimalValue);
 
     /// <summary>
     /// A match-arm literal pattern that lowers to a host constant pattern and
@@ -3944,18 +4003,6 @@ public static class TransitionAnalyzer
                 return null;
         }
     }
-
-    /// <summary>
-    /// Whether two literal patterns denote the same value under Trulic's
-    /// equality rules (which the host compiler shares): value-equal numbers
-    /// (with scale-insignificant decimals, #373) or ordinal-equal strings
-    /// (#375). Numeric literal kinds can collide after target typing.
-    /// </summary>
-    private static bool LiteralsCollide(CollidableLiteral a, CollidableLiteral b) =>
-        a.IsString == b.IsString
-        && (a.IsString
-            ? string.Equals(a.StringValue, b.StringValue, StringComparison.Ordinal)
-            : a.DecimalValue == b.DecimalValue);
 
     /// <summary>
     /// Yields every <see cref="TableExpr"/> under <paramref name="node"/>, over

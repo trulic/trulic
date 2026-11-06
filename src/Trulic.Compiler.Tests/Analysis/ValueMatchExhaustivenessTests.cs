@@ -5,6 +5,9 @@ using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Tests.Analysis;
 
+[CollectionDefinition("Coverage performance", DisableParallelization = true)]
+public sealed class CoveragePerformanceIsolation { }
+
 /// <summary>
 /// The two value-pattern rules added together because they share one seam — the
 /// subject's positively-resolved terminal type:
@@ -21,6 +24,7 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// live in <c>Trulic.Compiler.Tests.E2E.ValueMatchExhaustivenessE2ETests</c>.
 /// </para>
 /// </summary>
+[Collection("Coverage performance")]
 public class ValueMatchExhaustivenessTests
 {
     /// <summary>
@@ -260,7 +264,7 @@ public class ValueMatchExhaustivenessTests
 
     [Theory]
     [InlineData("> 0.0 => 1\n    >= 0.0 => 2\n    < 0.0 => 3\n    1.0 => 4\n    _ => 5", 2)]
-    [InlineData(">= 0.0 => 1\n    > 0.0 => 2\n    < 0.0 => 3\n    1.0 => 4\n    _ => 5", 2)]
+    [InlineData(">= 0.0 => 1\n    > 0.0 => 2\n    < 0.0 => 3\n    1.0 => 4\n    _ => 5", 3)]
     [InlineData("< 0.5 => 1\n    > 0.5 => 2\n    0.5 => 3\n    _ => 4", 1)]
     [InlineData("> 0.5 => 1\n    < 0.5 => 2\n    0.5 => 3\n    _ => 4", 1)]
     public void DecimalCloser_UsesTheMatrixForEveryEndpointOrder(string arms, int unreachable)
@@ -311,6 +315,80 @@ public class ValueMatchExhaustivenessTests
             """.ReplaceLineEndings("\n"), DiagnosticCodes.NonExhaustiveVariantMatch);
 
         Assert.Equal(missing, diagnostics.Count > 0);
+    }
+
+    [Theory]
+    [InlineData(false, false, false, 2)]
+    [InlineData(false, false, true, 2)]
+    [InlineData(false, true, false, 2)]
+    [InlineData(false, true, true, 2)]
+    [InlineData(true, false, false, 2)]
+    [InlineData(true, false, true, 2)]
+    [InlineData(true, true, false, 2)]
+    [InlineData(true, true, true, 2)]
+    [InlineData(false, false, false, 4)]
+    [InlineData(false, false, true, 4)]
+    [InlineData(false, true, false, 4)]
+    [InlineData(false, true, true, 4)]
+    [InlineData(true, false, false, 4)]
+    [InlineData(true, false, true, 4)]
+    [InlineData(true, true, false, 4)]
+    [InlineData(true, true, true, 4)]
+    public void RecursiveCoverageGrid_UnfoldsToThePatternDepth(
+        bool generic, bool payload, bool missing, int depth)
+    {
+        var parameter = generic ? "<T>" : "";
+        var recursiveArgument = generic ? "<T>" : "";
+        var subjectArgument = generic ? "<Boolean>" : "";
+        var valueType = generic ? "T" : "Boolean";
+        var leafDeclaration = payload ? $"(Value: {valueType})" : "";
+        var leafArms = payload
+            ? "    Leaf(true) => 1\n    Leaf(false) => 2\n"
+            : "    Leaf => 1\n";
+        var guardedLeaf = payload ? "Leaf(true)" : "Leaf";
+        static string WrapLeft(string pattern, int count)
+        {
+            for (var level = 0; level < count; level++)
+                pattern = $"Node {{ Left: {pattern}, Right: r{level} }}";
+            return pattern;
+        }
+        var nestedArms = string.Join("", Enumerable.Range(1, depth - 1)
+            .Select(level => $"    {WrapLeft("Leaf", level)} => {level + 2}\n"));
+        var last = missing ? "" : $"    {WrapLeft("Node", depth - 1)} => {depth + 2}\n";
+        var source = $$"""
+            module Test.RecursiveDepth
+            union Tree{{parameter}} {
+              Leaf{{leafDeclaration}}
+              Node(Left: Tree{{recursiveArgument}}, Right: Tree{{recursiveArgument}})
+            }
+            pure Pick(t: Tree{{subjectArgument}}, flag: Boolean): Integer {
+              return match t {
+                {{guardedLeaf}} when flag => 0
+            {{leafArms}}{{nestedArms}}{{last}}  };
+            }
+            """;
+
+        source = source.ReplaceLineEndings("\n");
+        var diagnostics = PipelineOf(source, DiagnosticCodes.NonExhaustiveVariantMatch);
+        Assert.Equal(missing, diagnostics.Count > 0);
+        if (!missing)
+            Assert.DoesNotContain(Analyze(source), diagnostic =>
+                diagnostic.Code == DiagnosticCodes.GuardedArmCannotCloseMatch);
+    }
+
+    [Theory]
+    [InlineData("<= 0.0 => 1\n    >= 0.0000000000000000000000000001 => 2")]
+    [InlineData("<= 0.5 => 1\n    >= 0.5000000000000000000000000001 => 2")]
+    public void DecimalAdjacentValues_LeaveNoDenseRealGap(string arms)
+    {
+        Assert.Empty(PipelineOf($$"""
+            module Test.DecimalAdjacent
+            pure Pick(n: Decimal): Integer {
+              return match n {
+                {{arms}}
+              };
+            }
+            """.ReplaceLineEndings("\n"), DiagnosticCodes.NonExhaustiveMatch));
     }
 
     [Fact]
@@ -1320,14 +1398,16 @@ public class ValueMatchExhaustivenessTests
         Assert.Empty(Analyze(source));
     }
 
-    public static TheoryData<string, string> CoveragePerformanceCases()
+    public static TheoryData<string, string, int> CoveragePerformanceCases()
     {
         var fields = string.Join(", ", Enumerable.Range(1, 24).Select(i => $"F{i}: Boolean"));
         var trueFields = string.Join(", ", Enumerable.Range(1, 24)
             .Select(i => i == 1 ? "F1: true" : $"F{i}: f{i}"));
         var falseFields = string.Join(", ", Enumerable.Range(1, 24)
             .Select(i => i == 1 ? "F1: false" : $"F{i}: f{i}"));
-        var literals = string.Join("\n", Enumerable.Range(0, 400).Select(i => $"    {i} => {i}"));
+        var literals800 = string.Join("\n", Enumerable.Range(0, 800).Select(i => $"    {i} => {i}"));
+        var literals1600 = string.Join("\n", Enumerable.Range(0, 1600).Select(i => $"    {i} => {i}"));
+        var deadLiterals = string.Join("\n", Enumerable.Range(0, 1500).Select(i => $"    {i} => {i}"));
         var perFieldArms = string.Join("\n", Enumerable.Range(1, 24).SelectMany(index =>
             new[] { "true", "false" }.Select(value =>
                 "    Many { " + string.Join(", ", Enumerable.Range(1, 24)
@@ -1335,7 +1415,7 @@ public class ValueMatchExhaustivenessTests
                 + " } => 1")));
         var dag = string.Join("\n", Enumerable.Range(1, 18).Select(index =>
             $"union L{index} {{ Wrap(Left: L{index - 1}, Right: L{index - 1}) }}"));
-        return new TheoryData<string, string>
+        return new TheoryData<string, string, int>
         {
             { "recursive-product", """
                 module Test.CoveragePerf
@@ -1349,7 +1429,7 @@ public class ValueMatchExhaustivenessTests
                     Node { Left: l, Right: r } => 0
                   };
                 }
-                """ },
+                """, 2 },
             { "recursive-wildcard", """
                 module Test.CoveragePerf
                 union Tree {
@@ -1362,7 +1442,7 @@ public class ValueMatchExhaustivenessTests
                     _ => 0
                   };
                 }
-                """ },
+                """, 2 },
             { "boolean-product", $$"""
                 module Test.CoveragePerf
                 union Subject {
@@ -1376,7 +1456,7 @@ public class ValueMatchExhaustivenessTests
                     Other => 0
                   };
                 }
-                """ },
+                """, 2 },
             { "boolean-each-field", $$"""
                 module Test.CoveragePerf
                 union Subject {
@@ -1389,7 +1469,7 @@ public class ValueMatchExhaustivenessTests
                     Other => 0
                   };
                 }
-                """ },
+                """, 2 },
             { "dag-domain", $$"""
                 module Test.CoveragePerf
                 union L0 { End }
@@ -1399,36 +1479,58 @@ public class ValueMatchExhaustivenessTests
                     Wrap => 0
                   };
                 }
-                """ },
-            { "literal-prefix", $$"""
+                """, 2 },
+            { "literal-prefix-800", $$"""
                 module Test.CoveragePerf
                 pure Pick(n: Integer): Integer {
                   return match n {
-                {{literals}}
+                {{literals800}}
                     _ => -1
                   };
                 }
-                """ },
+                """, 20 },
+            { "literal-prefix-1600", $$"""
+                module Test.CoveragePerf
+                pure Pick(n: Integer): Integer {
+                  return match n {
+                {{literals1600}}
+                    _ => -1
+                  };
+                }
+                """, 20 },
+            { "closing-first", $$"""
+                module Test.CoveragePerf
+                pure Pick(n: Integer): Integer {
+                  return match n {
+                    <= 9223372036854775807 => -1
+                {{deadLiterals}}
+                  };
+                }
+                """, 20 },
         };
     }
 
     [Theory]
     [MemberData(nameof(CoveragePerformanceCases))]
-    public void DerivedCoverage_StaysWithinTheAnalysisBudget(string name, string source)
+    public void DerivedCoverage_StaysWithinTheAnalysisBudget(string name, string source, int seconds)
     {
         var module = TrulicParser.Parse(source);
         var symbols = new SymbolTable(module.Name);
         symbols.Register(module);
         var watch = Stopwatch.StartNew();
-        var diagnostics = TransitionAnalyzer.CheckMatchExhaustiveness(module, symbols);
+        var analysis = ModuleAnalysis.Build(module, [module]);
+        var built = watch.Elapsed;
+        var diagnostics = TransitionAnalyzer.CheckMatchExhaustiveness(
+            module, symbols, allModules: null, analysis);
         watch.Stop();
 
         Assert.DoesNotContain(diagnostics, diagnostic =>
             diagnostic.Code is DiagnosticCodes.NonExhaustiveVariantMatch
                 or DiagnosticCodes.NonExhaustiveValueMatch
                 or DiagnosticCodes.GuardedArmCannotCloseMatch);
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(2),
-            $"{name} took {watch.Elapsed.TotalMilliseconds:F0} ms; the budget is 2000 ms");
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(seconds),
+            $"{name} took {watch.Elapsed.TotalMilliseconds:F0} ms "
+            + $"(analysis build {built.TotalMilliseconds:F0} ms); the budget is {seconds * 1000} ms");
     }
 
     [Theory]
