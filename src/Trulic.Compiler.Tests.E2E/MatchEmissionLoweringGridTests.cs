@@ -16,6 +16,52 @@ namespace Trulic.Compiler.Tests.E2E;
 public class MatchEmissionLoweringGridTests
 {
     [Fact]
+    public void GenericAggregatePatterns_EmitTheClosedSubjectInstantiation()
+    {
+        const string source = """
+            module Test.GenericAggregateEmission
+
+            shape Pair<T> { Value: T }
+
+            pure Omitted(flag: Boolean): Integer
+              verify "executes" { (false) == 2 }
+            {
+              return match Pair<Boolean> { Value: false } {
+                _ when flag => 9
+                Pair { Value: true } => 1
+                Pair { Value: false } => 2
+              };
+            }
+
+            pure Explicit(flag: Boolean): Integer
+              verify "executes" { (false) == 2 }
+            {
+              return match Pair<Boolean> { Value: false } {
+                _ when flag => 9
+                Pair<Boolean> { Value: true } => 1
+                Pair<Boolean> { Value: false } => 2
+              };
+            }
+            """;
+        var module = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Modules.Single();
+        var emitted = CodeGenPipeline.EmitProject([module], ["GenericAggregateEmission.trulic"], config: null).ToList();
+        var compilation = CSharpCompilation.Create(
+            "GenericAggregateEmission_" + Guid.NewGuid().ToString("N"),
+            emitted.Select(file => CSharpSyntaxTree.ParseText(file.SourceText, path: file.HintName)),
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+
+        using var pe = new MemoryStream();
+        RoslynCompilationAssert.EmitOrFail(compilation, pe, emitted, "Generic aggregate patterns failed to compile");
+        foreach (var entry in EmittedManifest.EntriesIn(Assembly.Load(pe.ToArray())))
+        {
+            var context = new RecordingRunContext();
+            entry.Run(context);
+            Assert.Equal(VerifyOutcome.Pass, context.Outcome);
+        }
+    }
+
+    [Fact]
     public void WholeStatementValueMatches_DoNotAllocate()
     {
         const string source = """
@@ -35,6 +81,14 @@ public class MatchEmissionLoweringGridTests
               };
               return picked;
             }
+
+            pure ShadowParam(n: Integer): Integer {
+              let n = match n {
+                1 => n
+                _ => 0
+              };
+              return n;
+            }
             """;
         var emitted = CodeGenPipeline.EmitProject(
             SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Modules,
@@ -44,7 +98,8 @@ public class MatchEmissionLoweringGridTests
             {
                 public static long ReturnBytes()
                 {
-                    _ = Test.MatchAllocation.MatchAllocationFunctions.ReturnMatch(1);
+                    for (int i = 0; i < 10_000; i++)
+                        _ = Test.MatchAllocation.MatchAllocationFunctions.ReturnMatch(i);
                     long before = global::System.GC.GetAllocatedBytesForCurrentThread();
                     for (int i = 0; i < 10_000; i++)
                         _ = Test.MatchAllocation.MatchAllocationFunctions.ReturnMatch(i);
@@ -53,7 +108,8 @@ public class MatchEmissionLoweringGridTests
 
                 public static long LetBytes()
                 {
-                    _ = Test.MatchAllocation.MatchAllocationFunctions.LetMatch(1);
+                    for (int i = 0; i < 10_000; i++)
+                        _ = Test.MatchAllocation.MatchAllocationFunctions.LetMatch(i);
                     long before = global::System.GC.GetAllocatedBytesForCurrentThread();
                     for (int i = 0; i < 10_000; i++)
                         _ = Test.MatchAllocation.MatchAllocationFunctions.LetMatch(i);
@@ -73,6 +129,8 @@ public class MatchEmissionLoweringGridTests
 
         Assert.Equal(0L, (long)probeType.GetMethod("ReturnBytes")!.Invoke(null, null)!);
         Assert.Equal(0L, (long)probeType.GetMethod("LetBytes")!.Invoke(null, null)!);
+        var functions = probeType.Assembly.GetType("Test.MatchAllocation.MatchAllocationFunctions")!;
+        Assert.Equal(1L, functions.GetMethod("ShadowParam")!.Invoke(null, [1L]));
     }
 
     [AxisWithNoOwner("representative finite, recursive, interval, and product domains selected by the emission contract")]
@@ -90,10 +148,21 @@ public class MatchEmissionLoweringGridTests
     public enum FallbackSpelling { None, Wildcard, Binder }
 
     [AxisWithNoOwner("the executable positions named by the attempt-2 emission contract")]
-    public enum EmissionPosition { Expression, Statement, TransitionArrow, CheckClause, VerifyRow }
+    public enum EmissionPosition
+    {
+        Return,
+        Let,
+        LetShadowing,
+        NestedExpression,
+        Statement,
+        TransitionArrow,
+        CheckClause,
+        VerifyRow,
+    }
 
     private sealed record Fixture(
         string Subject,
+        string SubjectType,
         IReadOnlyList<(string Pattern, int Answer)> Arms,
         int Expected);
 
@@ -176,11 +245,34 @@ public class MatchEmissionLoweringGridTests
         var expression = MatchExpression(fixture, fallback, booleanBodies: false);
         return position switch
         {
-            EmissionPosition.Expression => $$"""
-                pure Expression{{suffix}}(): Integer
+            EmissionPosition.Return => $$"""
+                pure Return{{suffix}}(): Integer
                   verify "executes" { () == {{fixture.Expected}} }
                 {
                   return {{expression}};
+                }
+                """,
+            EmissionPosition.Let => $$"""
+                pure Let{{suffix}}(): Integer
+                  verify "executes" { () == {{fixture.Expected}} }
+                {
+                  let picked = {{expression}};
+                  return picked;
+                }
+                """,
+            EmissionPosition.LetShadowing => $$"""
+                pure LetShadowing{{suffix}}(picked: Integer): Integer
+                  verify "executes" { (0) == {{fixture.Expected}} }
+                {
+                  let picked = {{expression}};
+                  return picked;
+                }
+                """,
+            EmissionPosition.NestedExpression => $$"""
+                pure NestedExpression{{suffix}}(): Integer
+                  verify "executes" { () == {{fixture.Expected + 100}} }
+                {
+                  return 100 + ({{expression}});
                 }
                 """,
             EmissionPosition.Statement => $$"""
@@ -237,14 +329,15 @@ public class MatchEmissionLoweringGridTests
 
     private static Fixture FixtureOf(ClosureFamily family) => family switch
     {
-        ClosureFamily.Boolean => new("false", [("true", 7), ("false", 8)], 8),
+        ClosureFamily.Boolean => new("false", "Boolean", [("true", 7), ("false", 8)], 8),
         ClosureFamily.Option => new(
-            "Some(false)", [("Some(true)", 7), ("Some(false)", 8), ("None", 9)], 8),
-        ClosureFamily.Union => new("Choice.B", [("Choice.A", 7), ("Choice.B", 8)], 8),
-        ClosureFamily.IntegerInterval => new("0", [("> 0", 7), ("<= 0", 8)], 8),
-        ClosureFamily.DecimalInterval => new("0.0", [("> 0.0", 7), ("<= 0.0", 8)], 8),
+            "Some(false)", "Option<Boolean>", [("Some(true)", 7), ("Some(false)", 8), ("None", 9)], 8),
+        ClosureFamily.Union => new("Choice.B", "Choice", [("Choice.A", 7), ("Choice.B", 8)], 8),
+        ClosureFamily.IntegerInterval => new("0", "Integer", [("> 0", 7), ("<= 0", 8)], 8),
+        ClosureFamily.DecimalInterval => new("0.0", "Decimal", [("> 0.0", 7), ("<= 0.0", 8)], 8),
         _ => new(
             "Pair { Left: false, Right: true }",
+            "Pair",
             [("Pair { Left: true, Right: true }", 7),
              ("Pair { Left: true, Right: false }", 8),
              ("Pair { Left: false, Right: true }", 9),
@@ -253,13 +346,13 @@ public class MatchEmissionLoweringGridTests
     };
 
     private static string MatchExpression(
-        Fixture fixture, FallbackSpelling fallback, bool booleanBodies)
+        Fixture fixture, FallbackSpelling fallback, bool booleanBodies, string? subject = null)
     {
         var arms = fixture.Arms.Select(arm =>
             $"    {arm.Pattern} => {(booleanBodies ? "true" : arm.Answer)}").ToList();
         if (Fallback(fallback) is { } catchAll)
             arms.Add($"    {catchAll} => {(booleanBodies ? "false" : 99)}");
-        return "match " + fixture.Subject + " {\n" + string.Join("\n", arms) + "\n  }";
+        return "match " + (subject ?? fixture.Subject) + " {\n" + string.Join("\n", arms) + "\n  }";
     }
 
     private static string StatementArms(Fixture fixture, FallbackSpelling fallback)

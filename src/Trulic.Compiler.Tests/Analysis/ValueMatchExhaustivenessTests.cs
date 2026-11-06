@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
@@ -469,6 +470,84 @@ public class ValueMatchExhaustivenessTests
         if (!missing)
             Assert.DoesNotContain(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics,
                 diagnostic => diagnostic.Code == DiagnosticCodes.GuardedArmCannotCloseMatch);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public void UnguardedAggregateProductGaps_ReportTRULIC2102(
+        bool entity, bool singleBooleanField)
+    {
+        var declaration = entity
+            ? "entity Pt(Id) {\n  Id: Integer\n  X: Integer\n  Y: Boolean\n}"
+            : "shape Pt {\n  X: Integer\n  Y: Boolean\n}";
+        var arms = singleBooleanField
+            ? "    Pt { X: _, Y: true } => 1"
+            : "    Pt { X: < 0, Y: _ } => 1\n"
+              + "    Pt { X: >= 0, Y: true } => 2\n"
+              + "    Pt { X: > 0, Y: false } => 3";
+        var source = $$"""
+            module Test.AggregateResidual
+            {{declaration}}
+            pure Pick(p: Pt): Integer {
+              return match p {
+            {{arms}}
+              };
+            }
+            """.ReplaceLineEndings("\n");
+
+        Assert.Single(PipelineOf(source, DiagnosticCodes.NonExhaustiveValueMatch));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AliasSpelledAggregateHeads_CloseTheirProduct(bool entity)
+    {
+        var declaration = entity
+            ? "entity Pt(Id) {\n  Id: Integer\n  X: Boolean\n}"
+            : "shape Pt {\n  X: Boolean\n}";
+        var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse($$"""
+            module Test.AggregateAlias
+            {{declaration}}
+            type Point: Pt
+            pure Pick(p: Point, flag: Boolean): Integer {
+              return match p {
+                Point { X: true } => 1
+                Point { X: false } => 2
+                _ when flag => 3
+              };
+            }
+            """)]).Diagnostics;
+
+        Assert.DoesNotContain(diagnostics, diagnostic => diagnostic.Code is
+            DiagnosticCodes.GuardedArmCannotCloseMatch or
+            DiagnosticCodes.NonExhaustiveValueMatch or
+            DiagnosticCodes.NonExhaustiveVariantMatch);
+    }
+
+    [Fact]
+    public void GenericAggregatePatternFieldsUseTheClosedSubjectInstantiation()
+    {
+        var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse("""
+            module Test.GenericAggregatePattern
+            shape Box<T> { V: T }
+            pure Wrong(box: Box<Integer>): Integer {
+              return match box {
+                Box { V: true } => 1
+                _ => 0
+              };
+            }
+            pure PickOption(box: Box<Option<Integer>>): Integer {
+              return match box {
+                Box { V: Some(_) } => 1
+                Box { V: None } => 0
+              };
+            }
+            """)]).Diagnostics;
+
+        Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.LiteralPatternTypeMismatch);
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.UnknownVariantPattern);
     }
 
     [Fact]
@@ -1634,6 +1713,73 @@ public class ValueMatchExhaustivenessTests
                 }
                 """, 180 },
         };
+    }
+
+    public static TheoryData<string, string, int> CoverageOwnerPerformanceCases()
+    {
+        var cases = new TheoryData<string, string, int>();
+        foreach (var row in CoveragePerformanceCases())
+        {
+            var ownerBudget = row[0] switch
+            {
+                "dag-domain" => 2,
+                "literal-prefix-800" or "range-prefix-800" => 15,
+                "literal-prefix-1600" or "closing-first" => 25,
+                _ => 1,
+            };
+            cases.Add((string)row[0], (string)row[1], ownerBudget);
+        }
+        return cases;
+    }
+
+    [Theory]
+    [MemberData(nameof(CoverageOwnerPerformanceCases))]
+    public void DerivedCoverageOwner_StaysWithinTheAnalysisBudget(
+        string name, string source, int seconds)
+    {
+        var module = TrulicParser.Parse(source);
+        var symbols = new SymbolTable(module.Name);
+        symbols.Register(module);
+        var watch = Stopwatch.StartNew();
+        var analysis = ModuleAnalysis.Build(module, [module]);
+        var diagnostics = TransitionAnalyzer.CheckMatchExhaustiveness(
+            module, symbols, allModules: null, analysis);
+        watch.Stop();
+
+        Assert.DoesNotContain(diagnostics, diagnostic =>
+            diagnostic.Code is DiagnosticCodes.NonExhaustiveVariantMatch
+                or DiagnosticCodes.NonExhaustiveValueMatch
+                or DiagnosticCodes.GuardedArmCannotCloseMatch);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(seconds),
+            $"{name} owner took {watch.Elapsed.TotalMilliseconds:F0} ms; "
+            + $"the budget is {seconds * 1000} ms");
+    }
+
+    [Fact]
+    public void CoverageConsumers_ReuseTheirPerMatchResults()
+    {
+        var analyzed = SemanticAnalyzer.Analyze([TrulicParser.Parse("""
+            module Test.CoverageCache
+            pure Pick(n: Integer): Integer {
+              return match n {
+                1 => 1
+                2 => 2
+                _ => 0
+              };
+            }
+            """)]);
+        var function = analyzed.Modules.Single().Declarations.OfType<FunctionDecl>().Single();
+        var match = Assert.IsType<MatchExpr>(
+            Assert.IsType<ReturnStatement>(function.Body!.Statements.Single()).Value);
+
+        var firstLive = MatchArmSubsumption.LiveArms(match);
+        var firstRedundant = MatchArmSubsumption.RedundantNumericArmIndices(match);
+        for (var i = 0; i < 10; i++)
+        {
+            Assert.Same(firstLive, MatchArmSubsumption.LiveArms(match));
+            Assert.Same(firstRedundant, MatchArmSubsumption.RedundantNumericArmIndices(match));
+            Assert.Equal(2, MatchArmSubsumption.ClosingArmIndex(match));
+        }
     }
 
     [Theory]

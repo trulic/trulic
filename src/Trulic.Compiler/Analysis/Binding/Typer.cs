@@ -3272,7 +3272,18 @@ internal sealed partial class Typer
                         && _analysis.VariantDomainOf(variantHead.Owner, typer.InjectionScope)?.TypeCaseOf(variantHead.Name) is not null
                             ? _analysis.CaseTypeOf(variantHead.Owner, variantHead.Name, typer.InjectionScope)
                             : null;
-                    var owner = typeCase ?? variantHead?.Owner ?? _analysis.ConstructType(construct.Type) ?? subject;
+                    var writtenOwner = _analysis.ConstructType(construct.Type);
+                    var closedAggregate = typeCase is null && variantHead is null
+                        && subject is not null
+                        && writtenOwner is not null
+                        && construct.Type.TypeArgs.Count == 0
+                        && _analysis.ResolveBaseType(subject)?.Base is { } subjectBase
+                        && _analysis.ResolveBaseType(writtenOwner)?.Base is { } writtenBase
+                        && subjectBase.Identity == writtenBase.Identity
+                        && _analysis.DeclarationOf(subjectBase)?.Declaration is ShapeDecl or EntityDecl
+                            ? subject
+                            : null;
+                    var owner = typeCase ?? variantHead?.Owner ?? closedAggregate ?? writtenOwner ?? subject;
                     var headMisfit = !_deadArm && variantHead is null && HeadMisfit(owner, subject);
                     var fieldsStart = _holes.Count;
                     var fields = typeCase is not null
@@ -3298,6 +3309,11 @@ internal sealed partial class Typer
                                 ? ScalarMemberPatterns.Reads(scalar, name)
                                     ? ScalarMemberPatterns.MemberTypeOf(owner!, name, assignment.Location, _analysis)
                                     : null
+                            : typeCase is null && variantHead is null && owner is not null
+                                && _analysis.DeclarationOf(
+                                    _analysis.ResolveBaseType(owner)?.Base ?? owner)?.Declaration
+                                    is ShapeDecl or EntityDecl
+                                ? _analysis.MemberTypeOf(owner, name)
                             : fields?.FirstOrDefault(f => f.Name == name) is { } field
                                 // A generic union's payload is read at the
                                 // instance the arm matches.

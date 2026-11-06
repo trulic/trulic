@@ -1150,31 +1150,32 @@ public static class MatchArmShadowFunctions
         {
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Shape>(0, "s", s);
             __line = 114;
-            long picked = default!;
+            long @__trulic_m0 = default!;
             global::Test.MatchArmShadow.Shape @__trulic_match_subject9 = s;
             bool @__trulic_match_matched10 = false;
             {
                 if (!@__trulic_match_matched10 && (@__trulic_match_subject9 is Shape.Variants.Circle { Radius: long __arm0_r }))
                 {
                     @__trulic_match_matched10 = true;
-                    picked = (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? __arm0_r : default!);
+                    @__trulic_m0 = (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? __arm0_r : default!);
                 }
             }
             {
                 if (!@__trulic_match_matched10 && (true))
                 {
                     @__trulic_match_matched10 = true;
-                    picked = (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? 0 : default!);
+                    @__trulic_m0 = (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? 0 : default!);
                 }
             }
             if (!@__trulic_match_matched10)
                 throw new global::System.InvalidOperationException("Non-exhaustive match");
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "picked", picked);
+            long @__trulic_l1 = @__trulic_m0;
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "picked", @__trulic_l1);
             __line = 118;
             long r = 10;
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(2, "r", r);
             __line = 119;
-            return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, checked(picked + r));
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, checked(@__trulic_l1 + r));
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
         {

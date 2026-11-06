@@ -3278,6 +3278,21 @@ internal static class UfcsRewriter
             ctor = ctor with { Type = ctor.Type with { Name = aggregate.Type.Name, TypeArgs = aggregate.Type.TypeArgs } };
         if (_moduleAnalysis is not { } analysis)
             return ctor;
+        var namesAggregate = (analysis.BindType(ctor.Type) is { } written
+                              && analysis.ResolveBaseType(written)?.Base is { } writtenBase
+                              && writtenBase.Identity == aggregate.Identity)
+            || string.Equals(
+                analysis.BaseTypeName(ctor.Type), aggregate.Type.Name, StringComparison.Ordinal);
+        if (aggregate.Identity is BoundTypeIdentity.Declared aggregateDeclared
+            && !string.Equals(ctor.Type.Name, aggregateDeclared.Name, StringComparison.Ordinal)
+            && namesAggregate
+            && analysis.DeclarationOf(aggregate)?.Declaration is ShapeDecl or EntityDecl)
+        {
+            ctor = ctor with
+            {
+                Type = ctor.Type with { Name = aggregateDeclared.Name, TypeArgs = aggregate.Type.TypeArgs },
+            };
+        }
         // A field over a built-in scalar is one of its members (#1249).
         var scalar = ScalarMemberPatterns.IsScalarPattern(ctor)
             ? ScalarMemberPatterns.ScalarOf(aggregate, analysis)
@@ -3360,7 +3375,8 @@ internal static class UfcsRewriter
                     || IsCaseName(some.Value)
                     || PatternNeedsPrimitiveSubject(some.Value)) =>
                 some with { Value = QualifySubPattern(some.Value, resolved.Base.TypeArguments[0]) },
-            ConstructExpr ctor when ResolveVariantDomain(resolved) is null =>
+            ConstructExpr ctor when _moduleAnalysis.DeclarationOf(resolved.Base)?.Declaration
+                is ShapeDecl or EntityDecl =>
                 QualifyAggregatePattern(ctor, resolved.Base),
             ConstructExpr or CallExpr or QualifiedIdentifierExpr =>
                 QualifyVariantPattern(subPattern, ResolveVariantDomain(resolved)),

@@ -774,9 +774,11 @@ internal static class MatchArmSubsumption
             CoverageDomain? Payload = null,
             System.Func<CoverageDomain?>? PayloadFactory = null,
             IReadOnlyList<CoverageCase>? Cases = null,
-            System.Func<IReadOnlyList<CoverageCase>>? CasesFactory = null)
+            System.Func<IReadOnlyList<CoverageCase>>? CasesFactory = null,
+            bool IsProduct = false)
         {
             this.Kind = Kind;
+            this.IsProduct = IsProduct;
             _payload = PayloadFactory is not null
                 ? new System.Lazy<CoverageDomain?>(PayloadFactory)
                 : Payload is not null
@@ -790,6 +792,7 @@ internal static class MatchArmSubsumption
         }
 
         public CoverageKind Kind { get; }
+        public bool IsProduct { get; }
         public CoverageDomain? Payload => _payload?.Value;
         public IReadOnlyList<CoverageCase>? Cases => _cases?.Value;
 
@@ -1017,7 +1020,8 @@ internal static class MatchArmSubsumption
             CoverageKind.Boolean => pattern is LiteralExpr { Kind: LiteralKind.Boolean } literal
                 && string.Equals(literal.RawValue, constructor, System.StringComparison.Ordinal),
             CoverageKind.Option => constructor == "Some" ? pattern is SomeExpr : pattern is NoneExpr,
-            CoverageKind.Union => string.Equals(VariantName(pattern), constructor, System.StringComparison.Ordinal),
+            CoverageKind.Union => (domain.IsProduct && pattern is ConstructExpr)
+                || string.Equals(VariantName(pattern), constructor, System.StringComparison.Ordinal),
             _ => false,
         };
     }

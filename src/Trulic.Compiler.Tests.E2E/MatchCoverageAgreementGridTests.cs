@@ -43,9 +43,171 @@ public class MatchCoverageAgreementGridTests
 {
     public enum SignedZeroSite { Scalar, Product, Option }
 
+    [AxisWithNoOwner(
+        "The product fixture supports the two aggregate declaration families; no compiler enum owns that test vocabulary.")]
     public enum AggregateProductKind { Shape, Entity }
 
+    [AxisWithNoOwner(
+        "Direct and union-payload nesting are the two routes this regression introduced; no production enum names fixture routes.")]
     public enum AggregateProductRoute { Direct, Nested }
+
+    [AxisWithNoOwner(
+        "These are authored source spellings for one resolved aggregate; the parser and binder do not expose a spelling enum.")]
+    public enum AggregateHeadSpelling
+    {
+        Declared,
+        Alias,
+        Bare,
+        GenericOmitted,
+        GenericExplicit,
+    }
+
+    private sealed record AggregateHeadCell(
+        string Name, int StartLine, int EndLine, bool Missing, bool Guarded, AggregateProductRoute Route);
+
+    [Fact]
+    public void AggregateProductHeads_AgreeAcrossEverySpellingGuardAndRoute()
+    {
+        var source = new System.Text.StringBuilder("""
+            module Test.AggregateProductHeads
+
+            shape ShapePt {
+              X: Integer
+              Y: Boolean
+            }
+            entity EntityPt(Id) {
+              Id: Integer
+              X: Integer
+              Y: Boolean
+            }
+            type ShapePoint: ShapePt
+            type EntityPoint: EntityPt
+            shape GenericShape<T> {
+              X: Integer
+              Y: T
+            }
+            entity GenericEntity<T>(Id) {
+              Id: Integer
+              X: Integer
+              Y: T
+            }
+            union ShapeBox { Holds(Value: ShapePt), Empty }
+            union EntityBox { Holds(Value: EntityPt), Empty }
+            union GenericShapeBox { Holds(Value: GenericShape<Boolean>), Empty }
+            union GenericEntityBox { Holds(Value: GenericEntity<Boolean>), Empty }
+
+            """.ReplaceLineEndings("\n"));
+        var cells = new List<AggregateHeadCell>();
+        foreach (var kind in Enum.GetValues<AggregateProductKind>())
+        foreach (var spelling in Enum.GetValues<AggregateHeadSpelling>())
+        foreach (var guarded in new[] { false, true })
+        foreach (var route in Enum.GetValues<AggregateProductRoute>())
+        foreach (var missing in new[] { false, true })
+        {
+            var generic = spelling is AggregateHeadSpelling.GenericOmitted or AggregateHeadSpelling.GenericExplicit;
+            var stem = kind == AggregateProductKind.Shape ? "Shape" : "Entity";
+            var declared = generic ? "Generic" + stem : stem + "Pt";
+            var closed = generic ? declared + "<Boolean>" : declared;
+            var head = spelling switch
+            {
+                AggregateHeadSpelling.Alias => stem + "Point",
+                AggregateHeadSpelling.Bare => "",
+                AggregateHeadSpelling.GenericOmitted => declared,
+                AggregateHeadSpelling.GenericExplicit => closed,
+                _ => declared,
+            };
+            var value = kind == AggregateProductKind.Shape
+                ? $"{closed} {{ X: 0, Y: false }}"
+                : $"{closed} {{ Id: 1, X: 0, Y: false }}";
+            var box = generic ? "Generic" + stem + "Box" : stem + "Box";
+            var subject = route == AggregateProductRoute.Direct ? value : $"{box}.Holds({value})";
+            string Pattern(string fields) => head.Length == 0 ? $"{{ {fields} }}" : $"{head} {{ {fields} }}";
+            var wrap = route == AggregateProductRoute.Direct
+                ? (Func<string, string>)(pattern => pattern)
+                : pattern => $"Holds {{ Value: {pattern} }}";
+            var name = $"Cell{kind}{spelling}{(guarded ? "Guarded" : "Unguarded")}{route}{(missing ? "Missing" : "Total")}";
+            var third = missing ? "> 0" : ">= 0";
+            var guard = guarded ? "    _ when flag => 99\n" : "";
+            var empty = route == AggregateProductRoute.Nested ? "    Empty => 0\n" : "";
+            var rendered = $$"""
+                pure {{name}}(flag: Boolean): Integer {
+                  return match {{subject}} {
+                {{guard}}    {{wrap(Pattern("X: < 0, Y: _"))}} => 1
+                    {{wrap(Pattern("X: >= 0, Y: true"))}} => 2
+                    {{wrap(Pattern($"X: {third}, Y: false"))}} => 3
+                {{empty}}  };
+                }
+
+                """.ReplaceLineEndings("\n");
+            var start = source.ToString().Count(ch => ch == '\n') + 1;
+            source.Append(rendered);
+            cells.Add(new AggregateHeadCell(
+                name, start, start + rendered.Count(ch => ch == '\n'), missing, guarded, route));
+        }
+
+        var parsed = TrulicParser.Parse(source.ToString());
+        var analysis = SemanticAnalyzer.Analyze([parsed]);
+        foreach (var cell in cells)
+        {
+            var codes = analysis.Diagnostics
+                .Where(d => d.Location.Line >= cell.StartLine && d.Location.Line <= cell.EndLine)
+                .Select(d => d.Code)
+                .ToList();
+            if (!cell.Missing)
+            {
+                var unexpected = codes.Where(code => code is
+                        DiagnosticCodes.NonExhaustiveValueMatch or
+                        DiagnosticCodes.NonExhaustiveVariantMatch or
+                        DiagnosticCodes.GuardedArmCannotCloseMatch)
+                    .ToList();
+                var function = analysis.Modules.Single().Declarations.OfType<FunctionDecl>()
+                    .Single(declaration => declaration.Name == cell.Name);
+                var rewrittenMatch = Assert.IsType<MatchExpr>(
+                    Assert.IsType<ReturnStatement>(function.Body!.Statements.Single()).Value);
+                Assert.True(unexpected.Count == 0,
+                    $"{cell.Name}: {string.Join(", ", unexpected)}; "
+                    + string.Join(" | ", rewrittenMatch.Arms.Select(arm =>
+                        TrulicExpressionFormatter.Format(arm.Pattern))));
+            }
+            else if (cell.Route == AggregateProductRoute.Nested)
+            {
+                Assert.Contains(DiagnosticCodes.NonExhaustiveVariantMatch, codes);
+            }
+            else
+            {
+                Assert.Contains(
+                    cell.Guarded
+                        ? DiagnosticCodes.GuardedArmCannotCloseMatch
+                        : DiagnosticCodes.NonExhaustiveValueMatch,
+                    codes);
+            }
+        }
+
+        var emitted = CodeGenPipeline.EmitProject(
+            analysis.Modules, ["AggregateProductHeads.trulic"], config: null).ToList();
+        var compilation = CSharpCompilation.Create(
+            "AggregateProductHeads_" + Guid.NewGuid().ToString("N"),
+            emitted.Select(file => CSharpSyntaxTree.ParseText(file.SourceText, path: file.HintName)),
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        using var pe = new MemoryStream();
+        RoslynCompilationAssert.EmitOrFail(compilation, pe, emitted, "Aggregate product head grid failed to compile");
+        var functions = Assembly.Load(pe.ToArray())
+            .GetType("Test.AggregateProductHeads.AggregateProductHeadsFunctions")!;
+        foreach (var cell in cells)
+        {
+            var method = functions.GetMethod(cell.Name)!;
+            if (cell.Missing)
+            {
+                var thrown = Assert.Throws<TargetInvocationException>(() => method.Invoke(null, [false]));
+                Assert.IsType<InvalidOperationException>(thrown.InnerException);
+            }
+            else
+            {
+                Assert.Equal(3L, method.Invoke(null, [false]));
+            }
+        }
+    }
 
     [Theory]
     [InlineData(AggregateProductKind.Shape, AggregateProductRoute.Direct, false)]

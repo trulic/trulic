@@ -2903,9 +2903,14 @@ public static class TransitionAnalyzer
         // A union is TRULIC2077's; a generic instantiation is nobody's.
         // `Option<T>` is closed by arms this rule cannot read
         // (probes/637-option-subject-match).
+        var product = domain.VariantNames is null
+            && domain.Coverage is { IsProduct: true }
+            && match.Arms.Any(arm => arm.Pattern is ConstructExpr
+                or BindingPattern { Case: ConstructExpr });
         var (terminal, subjectClass) = ScalarTerminal(domain);
-        if (subjectClass is null
-            || !MatchPatternPolicy.MatchPatternPolicyFunctions.ClosableByWildcard(subjectClass))
+        if (!product
+            && (subjectClass is null
+                || !MatchPatternPolicy.MatchPatternPolicyFunctions.ClosableByWildcard(subjectClass)))
             return;
 
         if (MatchArmSubsumption.ClosedByUnguardedArms(
@@ -2915,7 +2920,7 @@ public static class TransitionAnalyzer
         diagnostics.Add(new Diagnostic(
             DiagnosticCodes.NonExhaustiveValueMatch,
             $"Non-exhaustive match on '{DescribeSubject(match.Subject)}': the unguarded arms " +
-            $"cover only specific values of {terminal}, and nothing closes the match — " +
+            $"cover only specific values of {terminal ?? domain.TerminalTypeName ?? "the product"}, and nothing closes the match - " +
             "an uncovered value throws InvalidOperationException(\"Non-exhaustive match\") " +
             "at run time. Add an unguarded wildcard (_) catch-all arm.",
             DiagnosticSeverity.Warning,
@@ -3255,7 +3260,8 @@ public static class TransitionAnalyzer
                                 analysis.MemberTypeOf(resolved, field.Name) is { } fieldType
                                     ? CoverageDomainOf(fieldType, analysis, memo)
                                     : MatchArmSubsumption.CoverageDomain.Open)).ToList()),
-                    ]);
+                    ],
+                    IsProduct: true);
                 memo.Domains[resolved] = product;
                 return product;
             }
