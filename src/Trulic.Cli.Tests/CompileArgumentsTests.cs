@@ -12,6 +12,12 @@ namespace Trulic.Cli.Tests;
 /// <see cref="CliApp.Arguments"/> names <c>compile</c>'s default command, so
 /// Spectre never inserts it. These runs use the shipped command tree and the
 /// shipped argument rewrite, as <c>Program</c> does.
+/// <para>
+/// Spectre has no issue for the misplaced insertion. The related upstream issue
+/// is <see href="https://github.com/spectreconsole/spectre.console.cli/issues/82">spectre.console.cli#82</see>:
+/// strict parsing inserts the same name as a missing option value. Remove the
+/// rewrite when a released Spectre passes these tests without it.
+/// </para>
 /// </summary>
 [Collection("CliConsole")]
 public sealed class CompileArgumentsTests : IDisposable
