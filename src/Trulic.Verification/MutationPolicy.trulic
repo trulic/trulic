@@ -353,3 +353,13 @@ pure CountsInDenominator(outcome: MutationOutcome): Boolean
     _ => false
   };
 }
+
+/// Operational failure and missing outcomes carry no mutation evidence.
+pure ExecutedRowReason(noOutcome: Boolean, operationalFailure: Boolean): RowReason
+  verify "all executed row loss states" {
+    (noOutcome: false, operationalFailure: false) == RowReason.Defect
+    (noOutcome: true, operationalFailure: false) == RowReason.Infrastructure
+    (noOutcome: false, operationalFailure: true) == RowReason.Infrastructure
+    (noOutcome: true, operationalFailure: true) == RowReason.Infrastructure
+  }
+{ return if (noOutcome || operationalFailure) { RowReason.Infrastructure } else { RowReason.Defect }; }

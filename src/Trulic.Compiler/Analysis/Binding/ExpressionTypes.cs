@@ -2142,7 +2142,7 @@ internal static class ExpressionTypes
     /// (<c>-7</c> / <c>-1.5</c>). Slots target-type the same way for both —
     /// <c>ANegatedNumericLiteral_TargetTypesOnAVerifyRow</c>.
     /// </summary>
-    private static LiteralExpr? AsNumericLiteral(AstNode node) => node switch
+    internal static LiteralExpr? AsNumericLiteral(AstNode node) => node switch
     {
         LiteralExpr { Kind: LiteralKind.Integer or LiteralKind.Decimal } lit => lit,
         UnaryExpr { Operator: "-", Operand: LiteralExpr { Kind: LiteralKind.Integer or LiteralKind.Decimal } lit } =>

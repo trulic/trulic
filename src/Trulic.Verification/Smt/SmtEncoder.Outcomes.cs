@@ -217,7 +217,7 @@ internal sealed partial class SmtEncoder
                             ?? throw new EncoderUnknownException(
                                 $"row input names no parameter `{parameterInput.Name}`");
                         var value = Encode(parameterInput.Input, env, _analysis.BaseTypeName(parameter.Type));
-                        RefuseSlotMismatch(value, parameter, $"row input `{parameter.Name}`");
+                        RefuseSlotMismatch(value, parameter, $"row input `{parameter.Name}`", parameterInput.Input);
                         BindIntoSlot(value, parameter.Type, parameter.Name);
                         callEnv.Bind(parameter.Name, value);
                         landingChecks.AddRange(EncodeRowSlotLandingChecks(
@@ -258,7 +258,6 @@ internal sealed partial class SmtEncoder
                     // A Decimal result's exactness is no overflow, and is
                     // never assumed (SmtExprEncoder.InRange).
                     var inRange = _exprEncoder.OverflowObligations
-                        .Where(o => !o.Scale)
                         .Select(_exprEncoder.InRange)
                         .ToList();
                     outcomes.Add(new OutcomeReach(key, rowIndex, path, facts, open.Count > 0 ? open[^1].Key : null)
@@ -436,29 +435,11 @@ internal sealed partial class SmtEncoder
     private static bool ReadsBeyond(AstNode condition, IReadOnlyList<FieldDecl> fields) =>
         ModuleAnalysis.ReadsBeyond(condition, [.. fields.Select(f => f.Name)]);
 
-    /// <summary>A check of <paramref name="solver"/> that reads its model
-    /// against the host's rounding, as a discharge does (R2.11).</summary>
-    internal RoundingRefinement.Answer CheckRounded(BoundedSolver solver, Expr[] evaluations) =>
-        RoundingRefinement.Check(_ctx, solver, _exprEncoder, evaluations);
-
-    /// <summary>Whether <paramref name="term"/> reads a value the host rounds
-    /// (an inexact Decimal result the encoder introduced).</summary>
-    internal bool MentionsRounding(Expr term)
-    {
-        if (_exprEncoder.Roundings.Count == 0) return false;
-        var rounded = _exprEncoder.Roundings.Select(r => r.Rounded.Id).ToHashSet();
-        return Mentions(term, rounded, new HashSet<uint>());
-    }
-
     /// <summary>That <paramref name="subject"/>, a value of
     /// <paramref name="union"/>, is its variant <paramref name="variant"/>:
     /// the recogniser a match arm reads.</summary>
     internal BoolExpr Recognises(Expr subject, string union, string variant) =>
         (BoolExpr)_ctx.MkApp(_exprEncoder.RecogniserFor(subject, union, variant), subject);
-
-    /// <summary>Whether <paramref name="axiom"/> states only what a rounded
-    /// value is (<see cref="SmtExprEncoder.StatesRoundingOnly"/>).</summary>
-    internal bool StatesRoundingOnly(BoolExpr axiom) => _exprEncoder.StatesRoundingOnly(axiom);
 
     private static bool Mentions(Expr term, HashSet<uint> ids, HashSet<uint> seen)
     {

@@ -5,14 +5,11 @@ rationale {
   verification surface. It states a claim over a function's
   inputs, and two tiers answer it, in order.
 
-  - Z3 tries it first, under the encoding `Decimal` -> `Real`,
-    `Integer` -> `Int`. The claim is proven, failed (with a
-    counter-example model), or refused. A refusal has two causes:
-    the body holds a non-exact operation (rounded division,
-    division over Decimal, opaque external call), or the engine
-    cannot show the body reaches no defect over the whole domain
-    -- an arithmetic result that leaves the runtime range of its
-    type throws (ADR-0009), for an `Integer` and a `Decimal` alike.
+  - Z3 tries exact typed arithmetic first. Rational uses an
+    overapproximation in Real; Integer and Decimal retain their
+    representation constraints. Concrete failures require exact
+    Rational witnesses. Checked overflow and explicit conversion
+    failures prevent a claim from being proved (ADR-0009).
   - When Z3 refuses, a randomised sampler with a deterministic
     seed tries it. A sampled claim means "no counter-example in
     N seeded cases", never "proven", and the refusal still warns.
@@ -42,19 +39,9 @@ error AmountError {
   OutOfRange
 }
 
-/// A ledger amount. The bound the claims below need lives HERE, on the
-/// type, and not in each claim: the engine assumes a refined alias's
-/// `check` clauses for every binding of that type, so one statement of
-/// the domain answers every claim over it. That is the second of the
-/// two remedies a refusal names, and the one that belongs in a domain
-/// model -- a `where` clause narrows one claim, a `check` constrains
-/// the values themselves.
-///
-/// A `check` constrains the values ENTERING a claim, and not the ones
-/// leaving a body. `Sum` returns `Decimal` for that reason: the sum of
-/// two `Amount`s can leave the `Amount` range, and a function that
-/// declared it returned one would be rejected at the boundary for an
-/// input pair no tier reports.
+/// A ledger input amount. The type check states its accepted range.
+/// Fractional arithmetic returns Rational; a result must prove a new
+/// domain check before it can become another Amount.
 type Amount: Decimal
   check value >= -1000000.0 && value <= 1000000.0 rejects AmountError.OutOfRange
   verify "both bounds belong to the range" {
@@ -64,24 +51,9 @@ type Amount: Decimal
     (1000000.1) rejects AmountError.OutOfRange
   }
 
-/// Decimal addition is commutative. Neither claim carries a `where`
-/// bound, and it is the `Amount` type that pays for the first one:
-/// `a + b` throws when the result leaves the `Decimal` range, so over a
-/// raw `Decimal` the claim is `Refused` for reachable overflow
-/// (ADR-0009 defect-freedom), exactly as the unbounded `Integer` claim
-/// above would be.
-///
-/// The second claim is named for what it states, and not for the law it
-/// cannot state. `== a` would be the additive identity, but the return
-/// is the base type and `a` is an `Amount`: comparing an alias with its
-/// base is `TRULIC2094`, since the base operand has not passed the
-/// alias's validation. Written as `== a + 0.0` the goal side inlines to
-/// itself, so what the claim measures is the OTHER side every claim
-/// carries — that `Sum(a, 0.0)` reaches no defect for any `Amount`.
-/// That is worth stating here, because the first claim needs the alias
-/// to say it and this one does not. A claim named for a law it does not
-/// hold would read as that law in the rendered docs.
-pure Sum(a: Amount, b: Amount): Decimal
+/// Exact addition commutes and preserves every supplied Decimal digit.
+/// The result remains Rational until an explicit representation conversion.
+pure Sum(a: Amount, b: Amount): Rational
   verify "concrete case" {
     (a: 1.50, b: 2.50) == 4.00
   }
@@ -119,7 +91,7 @@ pure Abs(n: Integer): Integer
 /// the sampler would answer instead, with a seed derived from the
 /// module, function, and block name so the same counter-example
 /// surfaces on reruns.
-pure ApplyDiscount(amount: Decimal, rate: Decimal): Decimal
+pure ApplyDiscount(amount: Decimal, rate: Decimal): Rational
   verify "10% off 100" {
     (amount: 100.00, rate: 0.10) == 90.00
   }

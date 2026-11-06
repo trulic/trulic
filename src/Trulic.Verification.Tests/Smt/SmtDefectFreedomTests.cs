@@ -371,12 +371,11 @@ pure Double(a: Decimal): Decimal
     (a) >= 0.0
   }
 {
-  return a * 2;
+  return (a * 2).toDecimalExact();
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
         Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, r.Reason);
-        Assert.Contains("overflow", r.Detail, StringComparison.Ordinal);
         Assert.Contains("Decimal", r.Detail, StringComparison.Ordinal);
         Assert.Contains("where", r.Detail, StringComparison.Ordinal);
     }
@@ -384,14 +383,11 @@ pure Double(a: Decimal): Decimal
     [Fact]
     public void BoundedDecimalProduct_ReachesNoDefect()
     {
-        // The differential for the refusal above: bounding the input proves
-        // defect-freedom, so the bound is what the range obligation was
-        // missing. A 28-digit input doubles past what a Decimal holds, and the
-        // host rounds it, but a rounding keeps the sign (R2.11, #751).
+        // Exact Rational multiplication preserves every supplied Decimal digit.
         var r = Discharge(@"
 module T
 
-pure Double(a: Decimal): Decimal
+pure Double(a: Decimal): Rational
   verify ""a double is never negative"" forall (a) where a >= 0.0 && a <= 1000.0 {
     (a) >= 0.0
   }
@@ -415,7 +411,7 @@ pure Add(a: Decimal, b: Decimal): Decimal
     (a, b) >= a
   }
 {
-  return a + b;
+  return (a + b).toDecimalExact();
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
@@ -461,7 +457,7 @@ pure Total(m: Money): Money
     (m) >= 0.0
   }
 {
-  return m * 2;
+  return (m * 2).toDecimalExact();
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
@@ -477,7 +473,7 @@ pure Total(m: Money): Money
         var r = Discharge(@"
 module T
 
-pure Scale(n: Integer): Decimal
+pure Scale(n: Integer): Rational
   verify ""scaling a non-negative stays non-negative"" forall (n) where n >= 0 {
     (n) >= 0.0
   }
@@ -510,16 +506,13 @@ pure Small(a: Decimal): Boolean
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
     }
 
-    /// <summary>Constant arithmetic runs as its folded value, so an
-    /// intermediate past the 64-bit range is no defect site, and nor is a value
-    /// past it at a <c>Decimal</c> slot; arithmetic over an input beside the
-    /// folded value keeps its own obligation.</summary>
+    /// <summary>Destination widening preserves checked Integer intermediates.</summary>
     [Theory]
-    [InlineData("Integer", "(9223372036854775807 + 1) - 1", "(n) == 9223372036854775807", ProofDischargeEngine.Outcome.Verified)]
-    [InlineData("Integer", "-(0 - 9223372036854775807 - 1) - 1", "(n) == 9223372036854775807", ProofDischargeEngine.Outcome.Verified)]
-    [InlineData("Decimal", "9223372036854775807 + 1", "(n) == 9223372036854775808", ProofDischargeEngine.Outcome.Verified)]
+    [InlineData("Integer", "(9223372036854775807 + 1) - 1", "(n) == 9223372036854775807", ProofDischargeEngine.Outcome.Refused)]
+    [InlineData("Integer", "-(0 - 9223372036854775807 - 1) - 1", "(n) == 9223372036854775807", ProofDischargeEngine.Outcome.Refused)]
+    [InlineData("Decimal", "9223372036854775807 + 1", "(n) == 9223372036854775808", ProofDischargeEngine.Outcome.Refused)]
     [InlineData("Integer", "n + ((9223372036854775807 + 1) - 1)", "(n) >= n", ProofDischargeEngine.Outcome.Refused)]
-    public void ConstantArithmetic_IsItsFoldedValue(
+    public void ConstantArithmetic_ChecksEveryIntermediate(
         string result, string body, string claim, ProofDischargeEngine.Outcome outcome)
     {
         var r = Discharge($@"

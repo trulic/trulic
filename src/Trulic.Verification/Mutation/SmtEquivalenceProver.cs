@@ -251,6 +251,16 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
             proof, enclosing, rewritten, analysis, externTaint,
             resolveRecordWitnesses: true, compareCalleeRejections: true);
 
+        if (result.Outcome == ProofDischargeEngine.Outcome.Failed
+            && original.Params.Any(parameter => ConjectureSampler.UsesFractional(parameter.Type, analysis)))
+        {
+            var replayOriginal = FunctionNamed(rewritten, subjectName)!;
+            var replayCandidate = FunctionNamed(rewritten, candidateName)!;
+            var inputs = EquivalenceWitness.Arguments(replayOriginal, analysis, result.Witness);
+            if (inputs is null || !ConjectureSampler.Distinguishes(replayOriginal, replayCandidate, analysis, inputs))
+                return Refused("the full exact Rational witness did not replay a value or fault-domain difference");
+        }
+
         return result.Outcome switch
         {
             ProofDischargeEngine.Outcome.Verified => EquivalenceAssessment.Proved(),

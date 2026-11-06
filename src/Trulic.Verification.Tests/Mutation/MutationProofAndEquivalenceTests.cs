@@ -125,7 +125,7 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
     private static string RoundingTierSource(string mode, string claim) => $$"""
         module Probe.MutationForallTier
 
-        pure Third(n: Integer): Integer
+        pure Third(n: Integer): Rational
           verify "thirds that both modes agree on" {
             (9) == 3
             (0) == 0
@@ -142,7 +142,7 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         Assert.Single(report.Variants, v => v.Variant.Op == MutationOp.RoundingModeFlip);
 
     [Fact]
-    public void ForallTier_ASampledClaim_JudgesTheVariant()
+    public void ForallTier_ExactCeilingClaim_JudgesTheVariant()
     {
         // `Ceiling` is sampled at baseline, and every third rounds up to at
         // least one. Flipped to `Floor`, a third of one is zero: the sampler
@@ -150,7 +150,7 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         var baseline = Baseline(RoundingTierSource("Ceiling", "(n) >= 1"));
         var claim = Assert.Single(baseline.Results, r => r.EntryName == "forall_Third_the_claim");
         Assert.Equal(VerificationState.Verified, claim.State);
-        Assert.NotNull(claim.SampledCases);
+        Assert.Null(claim.SampledCases);
 
         using var runner = new MutationRunner();
         var withTier = RoundingFlip(runner.Run(baseline, new MutationRunOptions { IncludeProofTier = true }));
@@ -169,12 +169,12 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
     /// derived from anything else would draw other cases.
     /// </summary>
     [Fact]
-    public void ForallTier_ReSamplesUnderTheBaselineSeed()
+    public void ForallTier_RerunsTheExactBaselineClaim()
     {
         var baseline = Baseline(RoundingTierSource("Ceiling", "(n) >= 1"));
         var claim = Assert.Single(baseline.Results, r => r.EntryName == "forall_Third_the_claim");
-        Assert.NotNull(claim.SampledCases);
-        Assert.Contains("seed 0x", claim.Message, StringComparison.Ordinal);
+        Assert.Null(claim.SampledCases);
+        Assert.Null(claim.Message);
 
         var rerun = MutationRunner.RerunForallClaims(
             baseline, baseline.Modules, moduleIndex: 0, "Third", System.Threading.CancellationToken.None);
@@ -186,7 +186,7 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
     }
 
     [Fact]
-    public void ForallTier_AProvenClaimThatZ3NoLongerProves_JudgesTheVariant()
+    public void ForallTier_ExactRoundingPreservesTheValidClaim()
     {
         // `Floor` is proven at baseline. Flipped to `Ceiling`, Z3 refuses, and
         // the sampler would hold the claim. A proven claim is judged by Z3, so
@@ -198,7 +198,7 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
 
         using var runner = new MutationRunner();
         var variant = RoundingFlip(runner.Run(baseline, new MutationRunOptions { IncludeProofTier = true }));
-        Assert.Equal(MutationVariantOutcome.DistinguishedByProof, variant.Outcome);
+        Assert.Equal(MutationVariantOutcome.Indistinguishable, variant.Outcome);
     }
 
     // ---- Equivalence slot -----------------------------------------------------
@@ -1474,10 +1474,10 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
               check value >= 0.0 rejects MrrError.Negative
 
             shape MrrMovement {
-              NewMrr: Decimal
-              ExpansionMrr: Decimal
-              ContractionMrr: Decimal
-              ChurnedMrr: Decimal
+              NewMrr: Rational
+              ExpansionMrr: Rational
+              ContractionMrr: Rational
+              ChurnedMrr: Rational
 
               example NoMovement {
                 NewMrr: 0.0

@@ -477,10 +477,15 @@ public static partial class ExpressionEmitter
         IReadOnlyDictionary<Analysis.Binding.ExpressionTypes.ExpressionSite, Analysis.BoundType>? targets) =>
         _numericListElementTargets = targets;
 
+    [System.ThreadStatic]
+    private static IReadOnlyDictionary<Analysis.Binding.ExpressionTypes.ExpressionSite, Analysis.BoundType>? _patternExpressionTypes;
+
     internal static void SetExpressionTypes(
         Analysis.ModuleAnalysis? analysis,
-        IReadOnlyDictionary<Analysis.Binding.ExpressionTypes.ExpressionSite, Analysis.BoundType>? types)
+        IReadOnlyDictionary<Analysis.Binding.ExpressionTypes.ExpressionSite, Analysis.BoundType>? types,
+        IReadOnlyDictionary<Analysis.Binding.ExpressionTypes.ExpressionSite, Analysis.BoundType>? patternTypes = null)
     {
+        _patternExpressionTypes = patternTypes;
         _typeAnalysis = analysis;
         _expressionTypes = types;
     }
@@ -704,19 +709,15 @@ public static partial class ExpressionEmitter
             : expr;
 
     /// <summary>
-    /// Wraps <paramref name="expr"/> in the INTERMEDIATE hops of
-    /// <paramref name="declaredType"/>'s alias chain, so an explicit cast to
-    /// the chain's terminal primitive compiles: <c>(bool)((Bit)(x))</c> where
-    /// <c>x</c> is a <c>Flag</c>. The mirror of the coercion in
-    /// <see cref="EmitCoerced"/> — one relation, the other direction — and a
-    /// no-op for a non-alias or a one-hop alias, which convert in one step
-    /// (#645).
+    /// Reads <paramref name="expr"/> through every hop of <paramref name="declaredType"/>,
+    /// including its terminal representation. C# cannot chain an alias conversion
+    /// and a numeric widening in one cast.
     /// </summary>
     public static string EmitAliasHopsDown(string expr, TypeRef? declaredType)
     {
         if (declaredType is null) return expr;
         var chain = AliasChain(declaredType);
-        for (var i = 1; i < chain.Count - 1; i++)
+        for (var i = 1; i < chain.Count; i++)
             expr = $"({CommonEmitter.ResolveType(chain[i])})({expr})";
         return expr;
     }
@@ -763,6 +764,7 @@ public static partial class ExpressionEmitter
         _intrinsicOperations = null;
         _numericListElementTargets = null;
         _expressionTypes = null;
+        _patternExpressionTypes = null;
         _typeAnalysis = null;
         _boundTypeNamespaces = null;
         _namesOwnedInCSharp = null;
@@ -771,7 +773,8 @@ public static partial class ExpressionEmitter
 
     /// <summary>Test hook: true when every module-scoped registry is cleared.</summary>
     internal static bool RegistriesCleared =>
-        _constructFieldTypes is null
+        _patternExpressionTypes is null
+        && _constructFieldTypes is null
         && _literalOperandTypes is null
         && _literalSpellings is null
         && _temporalMembers is null
@@ -1804,6 +1807,9 @@ public static partial class ExpressionEmitter
     /// </summary>
     public static string EmitCoerced(AstNode value, TypeRef? targetType, bool typeUntypedNone = false)
     {
+        if (targetType is not null && _typeAnalysis?.BindType(targetType) is { } numericSlot
+            && EmitNumericAliasLiteral(value, _typeAnalysis.ResolveBaseType(numericSlot)) is { } numericLiteral)
+            return numericLiteral;
         if (targetType is not null
             && _typeAnalysis?.BindType(targetType) is { } unionSlot
             && EmitAtTypeUnion(value, unionSlot, typeUntypedNone) is { } atUnion)
@@ -1934,6 +1940,8 @@ public static partial class ExpressionEmitter
     private static string EmitCoerced(
         AstNode value, Analysis.BoundType target, bool typeUntypedNone = false)
     {
+        if (EmitNumericAliasLiteral(value, _typeAnalysis?.ResolveBaseType(target)) is { } numericLiteral)
+            return numericLiteral;
         if (EmitAtTypeUnion(value, target, typeUntypedNone) is { } atUnion)
             return atUnion;
         // A branching value takes a trait slot in each result, as at the
@@ -2032,7 +2040,8 @@ public static partial class ExpressionEmitter
         if (source is not { Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: var from }, TypeArguments.Count: 0 }
             || target is not { Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: var to }, TypeArguments.Count: 0 }
             || !Analysis.Binding.ConversionLattice.IsNumeric(from)
-            || !Analysis.Binding.ConversionLattice.IsNumeric(to))
+            || !Analysis.Binding.ConversionLattice.IsNumeric(to)
+            || !Analysis.Binding.ConversionLattice.Accepts(from, to))
         {
             return null;
         }
@@ -2056,12 +2065,9 @@ public static partial class ExpressionEmitter
 
     private static Analysis.BoundType? PatternSubjectTypeOf(AstNode value)
     {
-        if (_expressionTypes is not { } expressionTypes)
-            return null;
-        return expressionTypes.TryGetValue(
-            new Analysis.Binding.ExpressionTypes.ExpressionSite(value.Location, value.End), out var exact)
-            ? exact
-            : null;
+        var site = new Analysis.Binding.ExpressionTypes.ExpressionSite(value.Location, value.End);
+        if (_patternExpressionTypes?.TryGetValue(site, out var rewritten) == true) return rewritten;
+        return _expressionTypes?.TryGetValue(site, out var original) == true ? original : null;
     }
 
     private static string EmitCoercedCore(
@@ -2081,15 +2087,13 @@ public static partial class ExpressionEmitter
         // resolution this method does not have.
         if (typeUntypedNone && targetType is not null && IsUntypedNone(value))
             return TypedNone(value, CommonEmitter.ResolveType(targetType));
-        if (targetType?.Name == "Rational")
+        if (targetType?.Name is "Rational" or "Decimal"
+            && Analysis.Binding.ExpressionTypes.AsNumericLiteral(value) is { } exactLiteral)
         {
-            if (value is LiteralExpr { Kind: LiteralKind.Integer or LiteralKind.Decimal } rationalLiteral)
-                return $"global::Trulic.Runtime.Rational.ParseExact(\"{rationalLiteral.RawValue}\")";
-            if (value is UnaryExpr { Operator: "-", Operand: LiteralExpr { Kind: LiteralKind.Integer or LiteralKind.Decimal } negativeLiteral })
-                return $"global::Trulic.Runtime.Rational.ParseExact(\"-{negativeLiteral.RawValue}\")";
+            var sign = value is UnaryExpr { Operator: "-" } ? "-" : "";
+            var captured = $"global::Trulic.Runtime.Rational.ParseExact(\"{sign}{exactLiteral.RawValue}\")";
+            return targetType.Name == "Decimal" ? captured + ".ToDecimalExact()" : captured;
         }
-        if (value is LiteralExpr { Kind: LiteralKind.Decimal } exactLiteral && targetType?.Name == "Decimal")
-           return $"global::Trulic.Runtime.Rational.ParseExact(\"{exactLiteral.RawValue}\").ToDecimalExact()";
         if (WideDecimalConstant(value, targetType?.Name) is { } wideDecimal)
             return wideDecimal;
         // `Some(x)` infers its element type from the emitted argument, which
@@ -3718,6 +3722,9 @@ public static partial class ExpressionEmitter
             && Analysis.Binding.ConversionLattice.Spelled(source, target, analysis) is { } conversion)
         {
             var converted = UnwrapAlias(value, conversion.SourceUnwrapHops);
+            if (sourceBase is not null && targetBase is not null
+                && NumericPayloadConversion(converted, sourceBase, targetBase) is { } widened)
+                converted = widened;
             foreach (var landing in conversion.TargetLandings)
                 converted = LandAt(landing, converted);
             // A shape lands at a trait it declares as the trait's interface,
@@ -4028,6 +4035,7 @@ public static partial class ExpressionEmitter
         if (subject is null)
             return EmitPattern(pattern);
         var subjectType = PatternSubjectTypeOf(subject);
+        if (EmitNumericPattern(pattern, subjectType) is { } numeric) return numeric;
         var width = ScalarWidthOf(subject);
         // A leading comparison, `>= (-9223372036854775808)`, compares its
         // operand at the subject's type as a bare literal pattern does.
@@ -4956,10 +4964,22 @@ public static partial class ExpressionEmitter
     {
         var read = conversion.SourceResolution.AliasPath[conversion.SourceUnwrapHops];
         var linkFrom = conversion.TargetResolution.AliasPath[conversion.TargetLandings.Count];
+        var raw = EmitNumericAliasLiteral(value, conversion.SourceResolution) ?? Emit(value);
+        raw = UnwrapAlias(raw, conversion.SourceUnwrapHops);
+        if (!Analysis.ModuleAnalysis.SameType(read, linkFrom)
+            && NumericPayloadConversion(raw, read, linkFrom) is { } widened)
+            return (widened, linkFrom);
         return conversion.SourceUnwrapHops == 0 && !Analysis.ModuleAnalysis.SameType(read, linkFrom)
             ? (EmitCoercedCore(value, linkFrom.Type, typeUntypedNone: true), linkFrom)
-            : (UnwrapAlias(Emit(value), conversion.SourceUnwrapHops), read);
+            : (raw, read);
     }
+
+    private static string? EmitNumericAliasLiteral(AstNode value, Analysis.ResolvedBoundType? target) =>
+        target is { AliasHops: > 0 }
+        && Analysis.Binding.ExpressionTypes.AsNumericLiteral(value) is not null
+        && Analysis.Binding.ConversionLattice.IsNumeric(target.Base.Type.Name)
+            ? LandUpThePath(EmitCoercedCore(value, target.Base.Type, typeUntypedNone: true), target)
+            : null;
 
     private static string UnwrapAlias(string value, int hops)
     {
@@ -5927,6 +5947,7 @@ public static partial class ExpressionEmitter
         // A case of a union with type cases matches the wrapper's tag, then
         // its value (#1241, D7, D8).
         _ when TypeUnionCasePattern(pattern, target) is { } wrapped => wrapped,
+        _ when EmitNumericPattern(pattern, target) is { } numericPattern => numericPattern,
         IdentifierExpr { Name: "_" } => "_",
         // A lowercase name binds the value at its position (#1241, D16).
         IdentifierExpr id when Analysis.Binding.ExpressionTypes.IsBinder(id) =>
@@ -6159,17 +6180,26 @@ public static partial class ExpressionEmitter
         };
     }
 
+    private static string? EmitNumericPattern(AstNode pattern, Analysis.BoundType? target)
+    {
+        if (_armMemberTests is not { } tests || PatternNumericType(target) is null) return null;
+        var comparison = ComparisonPatterns.AsLeadingOperatorPattern(pattern);
+        var operand = comparison?.Operand ?? pattern;
+        if (Analysis.Binding.ExpressionTypes.AsNumericLiteral(operand) is not { } literal) return null;
+        var sign = operand is UnaryExpr { Operator: "-" } ? "-" : "";
+        var name = $"__m{_scalarPatternCounter++}";
+        var hops = target is null ? 0 : _typeAnalysis?.ResolveBaseType(target)?.AliasHops ?? 0;
+        var actual = UnwrapAlias(name, hops);
+        tests.Add($"((global::Trulic.Runtime.Rational)({actual})) {comparison?.Operator ?? "=="} global::Trulic.Runtime.Rational.ParseExact(\"{sign}{literal.RawValue}\")");
+        return "var " + name;
+    }
+
     private static string? PatternNumericType(Analysis.BoundType? target)
     {
         var name = target is null
             ? null
             : _typeAnalysis?.ResolveBaseType(target)?.Base.Type.Name ?? target.Type.Name;
-        return name is not null
-               && Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType(name)
-                  is Analysis.MatchPatternPolicy.ScalarClass.Variants.Integral
-                     or Analysis.MatchPatternPolicy.ScalarClass.Variants.Fractional
-            ? name
-            : null;
+        return name is not null && Analysis.Binding.ConversionLattice.IsNumeric(name) ? name : null;
     }
 
     private static Analysis.BoundType? OptionPayloadTarget(Analysis.BoundType? target) =>

@@ -836,7 +836,7 @@ public static class ManifestEmitter
         sb.AppendLine("                {");
         emitRunBody();
         sb.AppendLine("                }");
-            sb.AppendLine($"                catch ({EmittedFrameworkTypeNames.Exception} __ex)");
+            sb.AppendLine($"                catch ({EmittedFrameworkTypeNames.Exception} __ex) when (!{EmittedTypeNames.VerificationContext}.IsOperationalFailure(__ex))");
         sb.AppendLine("                {");
         sb.AppendLine("                    ctx.Unverified(__ex.Message);");
         sb.AppendLine("                }");
@@ -1678,11 +1678,11 @@ public static class ManifestEmitter
         if (HoldsTypeCases(targetType)) return null;
         return lit.Kind switch
         {
-            LiteralKind.Decimal => "decimal",
-            LiteralKind.Integer => "decimal",
+            LiteralKind.Decimal => CommonEmitter.MapType("Rational"),
+            LiteralKind.Integer => CommonEmitter.MapType("Rational"),
             // A hex literal is a whole number too: boxed, `0xFF` is an `int`
             // and never equals the `long` an Integer result boxes as.
-            LiteralKind.HexByte => "decimal",
+            LiteralKind.HexByte => CommonEmitter.MapType("Rational"),
             LiteralKind.Boolean => "bool",
             // A string literal spells a handful of scalars beside String. The
             // set and each host type come from CommonEmitter, the same table

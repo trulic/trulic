@@ -150,7 +150,7 @@ pure OrEqAnd(a: Boolean, b: Boolean): Boolean
         var r = Sample(@"
 module Test.Conj
 
-pure NegateTwice(x: Decimal): Decimal
+pure NegateTwice(x: Decimal): Rational
   verify ""double negation is identity"" forall (x) {
     (x) == -(-x)
   }
@@ -282,7 +282,7 @@ pure F(n: Integer): Integer
         var r = Sample(@"
 module Test.Conj
 
-pure DoubleHalf(n: Integer): Decimal
+pure DoubleHalf(n: Integer): Rational
   verify ""double-then-halve is identity"" forall (n) where n >= -1000 && n <= 1000 {
     (n) == n
   }
@@ -371,7 +371,7 @@ pure Square(n: Integer): Integer
         var r = Sample(@"
 module T
 
-pure Double(x: Decimal): Decimal
+pure Double(x: Decimal): Rational
   verify ""decimal double"" forall (x) where x >= -1000.0 && x <= 1000.0 {
     (x) == x + x
   }
@@ -572,7 +572,7 @@ pure Inc(n: Integer): Integer
         var r = Sample(@"
 module T
 
-pure Id(x: Decimal): Decimal
+pure Id(x: Decimal): Rational
   verify ""identity is le itself"" forall (x) {
     (x) <= x
   }
@@ -837,7 +837,7 @@ pure PickThird(a: Integer, b: Integer, c: Integer): Integer
         var r = Sample(@"
 module T
 
-pure SubOne(x: Decimal): Decimal
+pure SubOne(x: Decimal): Rational
   verify ""sub one"" forall (x) where x >= -1000.0 && x <= 1000.0 {
     (x) == x - 1.0
   }
@@ -854,7 +854,7 @@ pure SubOne(x: Decimal): Decimal
         var r = Sample(@"
 module T
 
-pure MulTwo(x: Decimal): Decimal
+pure MulTwo(x: Decimal): Rational
   verify ""mul two"" forall (x) where x >= -1000.0 && x <= 1000.0 {
     (x) == x + x
   }
@@ -873,7 +873,7 @@ pure MulTwo(x: Decimal): Decimal
         var r = Sample(@"
 module T
 
-pure Half(x: Decimal): Decimal
+pure Half(x: Decimal): Rational
   verify ""halve is x/2"" forall (x) {
     (x) == x / 2.0
   }
@@ -932,7 +932,7 @@ pure DivIt(a: Integer, b: Integer): Integer
         var r = Sample(@"
 module T
 
-pure DivIt(a: Decimal, b: Decimal): Decimal
+pure DivIt(a: Decimal, b: Decimal): Rational
   verify ""div"" forall (a, b) {
     (a, b) == a + b
   }
@@ -1141,7 +1141,7 @@ pure Double(n: Integer): Integer
         var r = Sample(@"
 module T
 
-pure Sum(n: Integer, x: Decimal): Decimal
+pure Sum(n: Integer, x: Decimal): Rational
   verify ""mixed sum is commutative"" forall (n, x) where n >= -1000 && n <= 1000 && x >= -1000.0 && x <= 1000.0 {
     (n, x) == x + n
   }
@@ -1159,7 +1159,7 @@ pure Sum(n: Integer, x: Decimal): Decimal
         var r = Sample(@"
 module T
 
-pure Sub(n: Integer, x: Decimal): Decimal
+pure Sub(n: Integer, x: Decimal): Rational
   verify ""mixed sub then add"" forall (n, x) where n >= -1000 && n <= 1000 && x >= -1000.0 && x <= 1000.0 {
     (n, x) == n - x
   }
@@ -1176,7 +1176,7 @@ pure Sub(n: Integer, x: Decimal): Decimal
         var r = Sample(@"
 module T
 
-pure Mul(n: Integer, x: Decimal): Decimal
+pure Mul(n: Integer, x: Decimal): Rational
   verify ""mixed mul commutes"" forall (n, x) where n >= -1000 && n <= 1000 && x >= -1000.0 && x <= 1000.0 {
     (n, x) == x * n
   }
@@ -1195,7 +1195,7 @@ pure Mul(n: Integer, x: Decimal): Decimal
         var r = Sample(@"
 module T
 
-pure Div(n: Integer, x: Decimal): Decimal
+pure Div(n: Integer, x: Decimal): Rational
   verify ""mixed div by self"" forall (n, x) where x == 1.0 {
     (n, x) == n
   }
@@ -1240,7 +1240,7 @@ pure IsTrue(n: Integer): Boolean
         var r = Sample(@"
 module T
 
-pure NegD(x: Decimal): Decimal
+pure NegD(x: Decimal): Rational
   verify ""minus is sub-from-zero"" forall (x) {
     (x) == 0.0 - x
   }
@@ -1443,16 +1443,17 @@ pure Or(a: Boolean, b: Boolean): Boolean
     /// </summary>
     [Theory]
     // Decimal `+`, `-`, `*` and `/` all reach GuardDecimal.
-    [InlineData("Decimal", "a + a", "a >= 0.0", "0.0", "result exceeds the Decimal range")]
-    [InlineData("Decimal", "0.0 - a - a", "a <= 0.0", "0.0", "result exceeds the Decimal range")]
-    [InlineData("Decimal", "a * a", "a >= 0.0", "0.0", "result exceeds the Decimal range")]
-    [InlineData("Decimal", "a / 0.0000000000000000000000000001", "a >= 1.0", "0.0", "result exceeds the Decimal range")]
+    [InlineData("Decimal", "a + a", "a >= 0.0", "0.0", "non-representable conversion")]
+    [InlineData("Decimal", "0.0 - a - a", "a <= 0.0", "0.0", "non-representable conversion")]
+    [InlineData("Decimal", "a * a", "a >= 0.0", "0.0", "non-representable conversion")]
+    [InlineData("Decimal", "a / 0.0000000000000000000000000001", "a >= 1.0", "0.0", "non-representable conversion")]
     // Integer `+` and `*` reach GuardOverflow, which names the width.
     [InlineData("Integer", "a + a", "a >= 0", "0", "exceeds the Integer range")]
     [InlineData("Integer", "a * a", "a >= 0", "0", "exceeds the Integer range")]
     public void InterpreterDefectSites_RaiseTheLanguagesOwnDefect_NotTheHosts(
         string typeName, string body, string filter, string zero, string expected)
     {
+        if (typeName == "Decimal") body = "(" + body + ").toDecimalExact()";
         var r = Sample($@"
 module T
 
@@ -1477,7 +1478,7 @@ pure Compute(a: {typeName}): {typeName}
         var r = Sample(@"
 module T
 
-pure Ratio(a: Decimal, b: Decimal): Decimal
+pure Ratio(a: Decimal, b: Decimal): Rational
   verify ""ratio is defined"" forall (a, b) where a >= 0.0 {
     (a, b) >= 0.0
   }
@@ -1552,6 +1553,16 @@ pure Id(n: {typeName}): {typeName}
 }}
 ";
         var sampled = Sample(source);
+        if (typeName == "Decimal")
+        {
+            Assert.Equal(ConjectureSampler.Outcome.Failed, sampled.Outcome);
+            var exactModule = TrulicParser.Parse(source);
+            var exactFunction = exactModule.Declarations.OfType<FunctionDecl>().Single();
+            Assert.Equal(ProofDischargeEngine.Outcome.Failed,
+                ProofDischargeEngine.Discharge(exactFunction.ForallBlocks[0], exactFunction, exactModule).Outcome);
+            Assert.DoesNotContain("the domain filter could not be evaluated", sampled.Detail, StringComparison.Ordinal);
+            return;
+        }
         // A vacuous filter admits nothing, so the sampler declines; otherwise it
         // measures the samples the filter did admit. Neither is a Failed.
         Assert.Equal(

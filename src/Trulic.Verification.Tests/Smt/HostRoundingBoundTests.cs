@@ -11,20 +11,7 @@ using Xunit;
 
 namespace Trulic.Verification.Tests.Smt;
 
-/// <summary>
-/// The bound the Z3 tier assumes for the host's rounding of a <c>Decimal</c>
-/// result (#751, R2.11): <c>|rnd(t) − t| ≤ max(|t|·10^-28, 10^-28)</c>, where
-/// <c>t</c> is the exact result and <c>rnd(t)</c> what <c>System.Decimal</c>
-/// returns. The argument: a result that needs fewer digits is exact; one
-/// rounded at scale 28 moves by at most half of <c>10^-28</c>; one rounded
-/// to fit the 96-bit mantissa keeps a mantissa of at least about
-/// <c>7.9·10^27</c>, so half a unit in its last place is at most about
-/// <c>6.3·10^-29·|t|</c>. This test does not trust the argument: it runs the
-/// host's <c>+ - * /</c> on operands chosen to round, and compares each
-/// result with the exact rational one. The encoder also keeps the older
-/// bound of one whole unit, which is the tighter of the two past
-/// <c>10^28</c>; the test checks it too.
-/// </summary>
+/// <summary>Production Rational arithmetic agrees with independent fraction arithmetic over supplied Decimal values.</summary>
 public class HostRoundingBoundTests
 {
     private static readonly BigInteger Scale28 = BigInteger.Pow(10, 28);
@@ -101,78 +88,33 @@ public class HostRoundingBoundTests
     }
 
     [Fact]
-    public void TheHostsDecimalArithmetic_StaysWithinTheBoundTheZ3TierAssumes()
+    public void ExactRuntimeArithmetic_AgreesAcrossTheWholeOperandCross()
     {
-        var random = new Sample(751);
-        var operands = new List<decimal>(HardOperands(random));
-        var one = new Q(1, 1);
-        var checkedCount = 0;
-        var rounded = 0;
-        var violations = new List<string>();
+        var operands = new List<decimal>(HardOperands(new Sample(751)));
+        var count = 0;
         foreach (var a in operands)
+        foreach (var b in operands)
+        foreach (var op in "+-*/")
         {
-            foreach (var b in operands)
-            {
-                foreach (var op in "+-*/")
-                {
-                    if (op == '/' && b == 0m)
-                        continue;
-                    decimal host;
-                    try
-                    {
-                        host = op switch
-                        {
-                            '+' => a + b,
-                            '-' => a - b,
-                            '*' => a * b,
-                            _ => a / b,
-                        };
-                    }
-                    catch (OverflowException)
-                    {
-                        continue; // past the range the host throws: no result to bound
-                    }
-                    var (qa, qb) = (Q.Of(a), Q.Of(b));
-                    var exact = op switch
-                    {
-                        '+' => qa + qb,
-                        '-' => qa - qb,
-                        '*' => qa * qb,
-                        _ => qa / qb,
-                    };
-                    var error = (Q.Of(host) - exact).Abs();
-                    var magnitude = exact.Abs();
-                    var scaled = Q.AtMost(magnitude, one) ? one : magnitude;
-                    // |rnd(t) − t| · 10^28 ≤ max(|t|, 1)
-                    var bound = new Q(scaled.Num, scaled.Den * Scale28);
-                    checkedCount++;
-                    if (error.Num != 0)
-                        rounded++;
-                    if ((!Q.AtMost(error, bound) || !Q.AtMost(error, one)) && violations.Count < 10)
-                        violations.Add($"{a} {op} {b} = {host}");
-                }
-            }
+            if (op == '/' && b == 0m) continue;
+            var (qa, qb) = (Q.Of(a), Q.Of(b));
+            var exact = op switch { '+' => qa + qb, '-' => qa - qb, '*' => qa * qb, _ => qa / qb };
+            var (ra, rb) = (Trulic.Runtime.Rational.FromDecimal(a), Trulic.Runtime.Rational.FromDecimal(b));
+            var actual = op switch { '+' => ra + rb, '-' => ra - rb, '*' => ra * rb, _ => ra / rb };
+            Assert.Equal(exact.Num * actual.Denominator, actual.Numerator * exact.Den);
+            count++;
         }
-
-        Assert.True(violations.Count == 0, string.Join("; ", violations));
-        // The sample is not vacuous: most of it rounds.
-        Assert.True(checkedCount > 500_000, $"checked {checkedCount}");
-        Assert.True(rounded > checkedCount / 4, $"{rounded} of {checkedCount} rounded");
+        Assert.Equal(operands.Count * operands.Count * 4 - operands.Count * operands.Count(v => v == 0m), count);
+        Assert.True(count > 500000);
     }
 
-    /// <summary>
-    /// The claim the tight bound proves. Each product is at most one in size,
-    /// so the host moves it by at most <c>10^-28</c>, and the gap stays far
-    /// below <c>0.01</c>. With a step of one whole unit, Z3 could not see
-    /// that: each product could move by up to one, and the gap could be large.
-    /// </summary>
     [Fact]
-    public void TheRelativeBound_ProvesASmallGapBetweenTwoRoundedProducts()
+    public void ExactArithmetic_ProvesASmallGapBetweenProducts()
     {
         var module = TrulicParser.Parse(@"
 module T
 
-pure Gap(x: Decimal): Decimal
+pure Gap(x: Decimal): Rational
   verify ""the gap between the two products stays small"" forall (x) where x >= 0.0 && x <= 1.0 {
     (x) <= 0.01
   }

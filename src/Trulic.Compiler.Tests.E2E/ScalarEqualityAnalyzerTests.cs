@@ -35,7 +35,7 @@ public class ScalarEqualityAnalyzerTests
     // equality — widen into one declared base first.
     [InlineData("Integer", "Decimal", "42", "1.50")]
     [InlineData("Decimal", "Integer", "1.50", "42")]
-    public void MismatchedScalarEquality_WasAnalysisCleanAndIsNowRefused(
+    public void MismatchedScalarEquality_RespectsTheExactNumericDomain(
         string left, string right, string leftSample, string rightSample)
     {
         var outcome = InvariantClassifier.ClassifySources([("Cell.trulic", $$"""
@@ -51,7 +51,8 @@ public class ScalarEqualityAnalyzerTests
             """)]);
 
         Assert.Equal(
-            $"rejected [{DiagnosticCodes.MismatchedScalarEquality}]",
+            left is "Integer" or "Decimal" && right is "Integer" or "Decimal"
+                ? "clean" : $"rejected [{DiagnosticCodes.MismatchedScalarEquality}]",
             outcome.Render());
     }
 
@@ -74,18 +75,12 @@ public class ScalarEqualityAnalyzerTests
     }
 
     [Fact]
-    public void CrossNumericRefusal_NamesBothTypesAndPointsAtASlot()
+    public void CrossNumericEquality_UsesExactWidening()
     {
-        var hit = Assert.Single(
-            Diagnostics("""
-                module Test.CrossNumericMessage
-                pure Op(a: Integer, b: Decimal): Boolean { return a == b; }
-                """),
-            d => d.Code == DiagnosticCodes.MismatchedScalarEquality);
-
-        Assert.Contains("Integer", hit.Message, StringComparison.Ordinal);
-        Assert.Contains("Decimal", hit.Message, StringComparison.Ordinal);
-        Assert.Contains("let", hit.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(Diagnostics("""
+            module Test.CrossNumericMessage
+            pure Op(a: Integer, b: Decimal): Boolean { return a == b; }
+            """), diagnostic => diagnostic.Code == DiagnosticCodes.MismatchedScalarEquality);
     }
 
     [Theory]
@@ -604,10 +599,13 @@ public class ScalarEqualityAnalyzerTests
     public static TheoryData<string, string, string> SilenceRows()
     {
         var data = new TheoryData<string, string, string>();
-        // Same-base pairs only. Cross-numeric pairs fire TRULIC2116.
+        // Numeric pairs widen exactly; other scalars retain one declared base.
         data.Add("same-integer", "a: Integer, b: Integer", "a == b");
         data.Add("same-integer-unequal", "a: Integer, b: Integer", "a != b");
         data.Add("same-decimal", "a: Decimal, b: Decimal", "a == b");
+        foreach (var left in new[] { "Integer", "Decimal", "Rational" })
+        foreach (var right in new[] { "Integer", "Decimal", "Rational" })
+            data.Add($"numeric-{left}-{right}", $"a: {left}, b: {right}", "a == b");
         data.Add("same-duration", "a: Duration, b: Duration", "a != b");
         data.Add("same-boolean", "a: Boolean, b: Boolean", "a == b");
         data.Add("same-string", "a: String, b: String", "a == b");
@@ -699,19 +697,20 @@ public class ScalarEqualityAnalyzerTests
     // -------------------------------------------------------------------------
 
     [Fact]
-    public void EqualityAccepts_IsIdentityOfBaseNamesOnly()
+    public void EqualityAccepts_IsIdentityOrExactNumericJoin()
     {
         foreach (var left in ConversionLattice.ScalarNames)
         foreach (var right in ConversionLattice.ScalarNames)
         {
-            var expected = string.Equals(left, right, StringComparison.Ordinal);
+            var numbers = new[] { "Integer", "Decimal", "Rational" };
+            var expected = string.Equals(left, right, StringComparison.Ordinal)
+                || numbers.Contains(left) && numbers.Contains(right);
             Assert.True(
                 ConversionLattice.EqualityAccepts(left, right) == expected,
-                $"EqualityAccepts({left}, {right}) must be identity-only; slot widenings "
-                + "do not apply at ==/!=.");
+                $"EqualityAccepts({left}, {right}) must preserve scalar identity or join exact numeric values.");
         }
 
-        Assert.False(ConversionLattice.EqualityAccepts("Integer", "Decimal"));
+        Assert.True(ConversionLattice.EqualityAccepts("Integer", "Decimal"));
         Assert.True(ConversionLattice.Accepts("Integer", "Decimal"));
     }
 
@@ -733,7 +732,7 @@ public class ScalarEqualityAnalyzerTests
             return type switch
             {
                 "Integer" or "Qty" or "Count" or "Amount" => "42",
-                "Decimal" => "1.50",
+                "Decimal" or "Rational" => "1.50",
                 "Boolean" => "true",
                 "String" => "\"abc\"",
                 "Bytes" => "Bytes.FromHex(\"00ff\")",

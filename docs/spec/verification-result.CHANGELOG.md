@@ -24,6 +24,13 @@ When the shape changes:
 3. Add an entry below describing what changed and why.
 4. Update `VerificationResultSchemaTests` if a new field / enum member is added.
 
+## 0.13 — Operational resource loss
+
+`OperationalResourceFailure` identifies execution stopped by allocation, cancellation
+or time resources. The row stays Unverified and cannot distinguish a mutation.
+Rational arithmetic has no mathematical bit cap. Operational loss provides no
+proof, domain rejection or arithmetic counterexample.
+
 ## 0.12 — Independent check calls and owner namespaces
 
 `CallRecord.CheckClause` names the zero-based independently invoked checked-type

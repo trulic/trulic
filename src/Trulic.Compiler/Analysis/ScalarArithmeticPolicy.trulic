@@ -279,3 +279,58 @@ pure IntegerMethod(op: String): String
     _ => ""
   };
 }
+
+/// Whether a comparison against the bound's exact sign excludes zero.
+pure GuardExcludesZero(op: String, boundSign: Integer): Boolean
+  verify "comparison signs" {
+    (op: "==", boundSign: -1) == true
+    (op: "==", boundSign: 0) == false
+    (op: "==", boundSign: 1) == true
+    (op: "!=", boundSign: -1) == false
+    (op: "!=", boundSign: 0) == true
+    (op: "!=", boundSign: 1) == false
+    (op: "<", boundSign: -1) == true
+    (op: "<", boundSign: 0) == true
+    (op: "<", boundSign: 1) == false
+    (op: "<=", boundSign: -1) == true
+    (op: "<=", boundSign: 0) == false
+    (op: "<=", boundSign: 1) == false
+    (op: ">", boundSign: -1) == false
+    (op: ">", boundSign: 0) == true
+    (op: ">", boundSign: 1) == true
+    (op: ">=", boundSign: -1) == false
+    (op: ">=", boundSign: 0) == false
+    (op: ">=", boundSign: 1) == true
+    (op: "unknown", boundSign: 0) == false
+  }
+{
+  return match op {
+    "!=" => boundSign == 0
+    "==" => boundSign != 0
+    ">" => boundSign >= 0
+    ">=" => boundSign > 0
+    "<" => boundSign <= 0
+    "<=" => boundSign < 0
+    _ => false
+  };
+}
+
+/// The comparison with its operands exchanged.
+pure MirrorComparison(op: String): String
+  verify "mirrored comparisons" {
+    ("<") == ">"
+    (">") == "<"
+    ("<=") == ">="
+    (">=") == "<="
+    ("==") == "=="
+    ("!=") == "!="
+  }
+{
+  return match op {
+    "<" => ">"
+    ">" => "<"
+    "<=" => ">="
+    ">=" => "<="
+    _ => op
+  };
+}

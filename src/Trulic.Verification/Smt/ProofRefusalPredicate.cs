@@ -8,47 +8,16 @@ using Trulic.Compiler.Ast;
 namespace Trulic.Verification.Smt;
 
 /// <summary>
-/// Static AST walk that decides whether the SMT tier can soundly attempt a
-/// <c>verify … forall</c> claim. The walk runs <em>before</em> any Z3 invocation; per #268
-/// this is a soundness gate, not an optimisation. A refused proof is
-/// reported as <c>TRULIC3006</c> (<see cref="Compiler.Diagnostics.DiagnosticCodes.ProofRefusedNonExactOperation"/>)
-/// and produces a <c>refused</c> verification outcome.
-///
-/// <para>The predicate refuses a proof when any subexpression reachable from
-/// the proof body (its assertions, its <c>where</c> clause, the enclosing
-/// function's body, and any function transitively called from those) matches
-/// one of the categories #268 names:</para>
-/// <list type="bullet">
-///   <item>The Trulic <c>/</c> operator over <see cref="LiteralKind.Decimal"/>
-///         operands, which under the <c>Decimal</c>-as-<c>Real</c> encoding
-///         would let the solver accept a model the runtime would round or
-///         reject.</item>
-///   <item>The <see cref="RoundedExpr"/> form, in every mode but the
-///         exact whole-number division <see cref="ExactIntegerDivision"/>
-///         names (#807).</item>
-///   <item>A function call whose target is not resolvable inside the visible
-///         module — extern or imported functions the walk cannot inspect.</item>
-///   <item>An ordering with a <c>Some(…)</c> or <c>None</c> operand, which
-///         orders two <c>Option</c> values (#1148) over a sort with no
-///         order.</item>
-/// </list>
-///
-/// <para>The walk runs before any solver call, and it reads the AST alone.
-/// One question needs a TYPE: whether a <c>rounded</c> term is over whole
-/// numbers (#807). That answer comes from the binder, over the same expression
-/// roots this walk covers. A future widening can relax the predicate without
-/// changing its contract. Interval analysis could close some <c>/</c> cases.
-/// A fixed-point bit-vector tier could accept more <c>rounded</c> cases. The
-/// gate stays solver-free, and only the accept set grows.</para>
+/// Declines unsupported constructs before a quantified proof enters the solver.
+/// Typed arithmetic, quantization and explicit conversions are encoded by
+/// <see cref="SmtExprEncoder"/> with their operational defect obligations.
 /// </summary>
 public static class ProofRefusalPredicate
 {
     /// <summary>What kind of construct blocked the proof.</summary>
     public enum Kind
     {
-        /// <summary>A non-exact Decimal operation (division, <c>rounded</c>) or
-        /// a transitive in-module call into one. Maps to <c>Refused</c> /
-        /// TRULIC3006 — a widenable "can't-yet".</summary>
+        /// <summary>An operator the current typed encoding cannot express.</summary>
         Operator,
 
         /// <summary>A call into a function whose body the module cannot see
@@ -117,10 +86,9 @@ public static class ProofRefusalPredicate
         // Pass 1 — extern taint only. The permanent "can't-ever" classification
         // (Unverified / TRULIC3013) must win over any widenable refusal that the
         // depth-first walk would otherwise hit first.
-        var divisionOperands = DivisionOperands(module, analysis);
         var buildsCase = BuildsPayloadCase(analysis);
         var taintWalker = new Walker(
-            analysis.FunctionsByName, externTaint, module.Name, divisionOperands, buildsCase, taintOnly: true);
+            analysis.FunctionsByName, externTaint, module.Name, buildsCase, taintOnly: true);
         var taintRefusal = Walk(taintWalker, proofWhere, proofAssertions, enclosingFunction);
         if (taintRefusal is not null) return taintRefusal;
 
@@ -149,7 +117,7 @@ public static class ProofRefusalPredicate
 
         // Pass 2 — full walk: first widenable refusal (operator / out-of-module).
         var walker = new Walker(
-            analysis.FunctionsByName, externTaint, module.Name, divisionOperands, buildsCase);
+            analysis.FunctionsByName, externTaint, module.Name, buildsCase);
         return Walk(walker, proofWhere, proofAssertions, enclosingFunction);
     }
 
@@ -217,185 +185,6 @@ public static class ProofRefusalPredicate
         return null;
     }
 
-    /// <summary>A rounded SITE. The node's start alone does not name one,
-    /// because a rounded term shares its operand's start. So the end is part
-    /// of the key.</summary>
-    private readonly record struct DivisionSite(SourceLocation Start, SourceLocation? End);
-
-    private static DivisionSite Key(RoundedExpr rounded) => new(rounded.Location, rounded.End);
-
-    /// <summary>
-    /// The operand base types of every rounded term in the module, keyed by
-    /// site: a division's two operands, or the rounded value alone on the
-    /// left. It is built LAZILY, so a module with no rounding pays
-    /// nothing. It is built over <see cref="ExpressionRootEnumerator"/>, so it
-    /// covers every position this walk reaches: the forall rows, the check
-    /// clauses and every in-module callee body.
-    /// </summary>
-    private static Lazy<IReadOnlyDictionary<DivisionSite, (string? Left, string? Right)>>
-        DivisionOperands(ModuleDecl module, ModuleAnalysis analysis) => new(() =>
-        {
-            var found = new Dictionary<DivisionSite, (string?, string?)>();
-            foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
-            {
-                foreach (var site in BoundSites.Collect(root, analysis, n => n is RoundedExpr))
-                {
-                    var rounded = (RoundedExpr)site.Node;
-                    found[Key(rounded)] = ExactIntegerDivision.DivisionOf(rounded) is { } division
-                        ? (ExpressionTypes.BaseTypeOf(division.Left, site.Scope, analysis),
-                            ExpressionTypes.BaseTypeOf(division.Right, site.Scope, analysis))
-                        : (ExpressionTypes.BaseTypeOf(rounded.Operand, site.Scope, analysis), null);
-                }
-            }
-            return found;
-        });
-
-    /// <summary>The most decimal places a <c>Decimal</c> holds. A result
-    /// whose exact value needs more is rounded by the host (§3.1.4).</summary>
-    internal const int MaxDecimalScale = 28;
-
-    /// <summary>
-    /// The most digits a <c>Decimal</c> whose places nothing bounds can need:
-    /// any value the host holds, 29 whole digits or 28 places. A bound past
-    /// <see cref="HeldDigits"/> is a value the host may round.
-    /// </summary>
-    private static readonly Digits AnyDecimal = new(29, MaxDecimalScale);
-
-    /// <summary>The digits every <c>Decimal</c> holds: a mantissa below
-    /// <c>10²⁸</c> fits the host's 96 bits (<c>2⁹⁶ − 1 ≈ 7.9 × 10²⁸</c>) at
-    /// any scale up to <see cref="MaxDecimalScale"/>.</summary>
-    internal const int HeldDigits = 28;
-
-    /// <summary>The digits a value can need: whole digits before the point
-    /// and places after it. Its mantissa at that scale is below
-    /// <c>10^(Whole + Places)</c>.</summary>
-    private readonly record struct Digits(int Whole, int Places)
-    {
-        public int Total => Whole + Places;
-    }
-
-    /// <summary>
-    /// Which <c>Decimal</c> sums, differences and products in
-    /// <paramref name="module"/> can need more than the host holds by their
-    /// operands' spelling alone: more than <see cref="MaxDecimalScale"/>
-    /// places, or more significant digits than the 96-bit mantissa holds. The
-    /// solver states a <c>Decimal</c> as an exact real and the host rounds such
-    /// a result, so the encoder must PROVE each of these exact before a claim
-    /// over it is <c>Verified</c> (#910, #751). A result whose operands bound
-    /// its digits to <see cref="HeldDigits"/>, such as <c>n * 2.5</c> over an
-    /// <c>Integer</c> <c>n</c>, needs no proof.
-    /// </summary>
-    internal static Func<BinaryExpr, bool> ArithmeticPastPrecision(ModuleDecl module, ModuleAnalysis analysis)
-    {
-        var bounds = ArithmeticDigits(module, analysis);
-        return node => !ExactByConstruction(node)
-                       && bounds.Value.TryGetValue(new DivisionSite(node.Location, node.End), out var digits)
-                       && (digits.Places > MaxDecimalScale || digits.Total > HeldDigits);
-    }
-
-    /// <summary>
-    /// The digits the exact result of every <c>Decimal</c> <c>+</c>, <c>-</c>
-    /// and <c>*</c> in the module can need, keyed by site. A literal needs the
-    /// digits its value has, an <c>Integer</c> its 19 whole digits, and any
-    /// other <c>Decimal</c> value <see cref="AnyDecimal"/>. A sum needs one
-    /// whole digit more than its wider operand and the places of the finer
-    /// one; a product needs the digits of both. Built lazily over the roots
-    /// <see cref="DivisionOperands"/> covers.
-    /// </summary>
-    private static Lazy<IReadOnlyDictionary<DivisionSite, Digits>>
-        ArithmeticDigits(ModuleDecl module, ModuleAnalysis analysis) => new(() =>
-        {
-            var found = new Dictionary<DivisionSite, Digits>();
-            foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
-            {
-                foreach (var site in BoundSites.Collect(root, analysis, n => n is BinaryExpr { Operator: "*" or "+" or "-" }))
-                {
-                    var node = (BinaryExpr)site.Node;
-                    if (ExpressionTypes.BaseTypeOf(node, site.Scope, analysis) != "Decimal")
-                        continue;
-                    found[new DivisionSite(node.Location, node.End)] = DigitBound(node, site, analysis);
-                }
-            }
-            return found;
-        });
-
-    /// <summary>
-    /// A sum with zero, a difference from or by zero, and a product by one or
-    /// zero: the result is the other operand, its negation, or zero, which the
-    /// host holds whenever it holds the operand.
-    /// </summary>
-    private static bool ExactByConstruction(BinaryExpr node) => node.Operator switch
-    {
-        "+" => IsLiteral(node.Left, 0) || IsLiteral(node.Right, 0),
-        "-" => IsLiteral(node.Left, 0) || IsLiteral(node.Right, 0),
-        "*" => IsLiteral(node.Left, 1) || IsLiteral(node.Right, 1) || IsLiteral(node.Left, 0) || IsLiteral(node.Right, 0),
-        _ => false,
-    };
-
-    private static bool IsLiteral(AstNode node, decimal value) =>
-        node is LiteralExpr { Kind: LiteralKind.Integer or LiteralKind.Decimal } literal
-        && decimal.TryParse(literal.RawValue.Replace("_", ""), System.Globalization.NumberStyles.Number,
-            System.Globalization.CultureInfo.InvariantCulture, out var parsed)
-        && parsed == value;
-
-    private static Digits DigitBound(AstNode node, BoundSite site, ModuleAnalysis analysis)
-    {
-        if (node is BinaryExpr { Operator: "+" or "-" or "*" } exact && ExactByConstruction(exact))
-        {
-            var (left, right) = (DigitBound(exact.Left, site, analysis), DigitBound(exact.Right, site, analysis));
-            return left.Total >= right.Total ? left : right;
-        }
-        switch (node)
-        {
-            case LiteralExpr { Kind: LiteralKind.Integer } literal:
-                return new Digits(WholeDigits(literal.RawValue), 0);
-            case LiteralExpr { Kind: LiteralKind.Decimal } literal:
-                return new Digits(WholeDigits(literal.RawValue), DecimalPlaces(literal.RawValue));
-            case UnaryExpr { Operator: "-" } negation:
-                return DigitBound(negation.Operand, site, analysis);
-            // A quotient by one is its dividend.
-            case BinaryExpr { Operator: "/" } quotient when IsLiteral(quotient.Right, 1):
-                return DigitBound(quotient.Left, site, analysis);
-            case BinaryExpr { Operator: "*" } product:
-            {
-                var (left, right) = (DigitBound(product.Left, site, analysis), DigitBound(product.Right, site, analysis));
-                return Capped(new Digits(left.Whole + right.Whole, left.Places + right.Places));
-            }
-            case BinaryExpr { Operator: "+" or "-" } sum:
-            {
-                var (left, right) = (DigitBound(sum.Left, site, analysis), DigitBound(sum.Right, site, analysis));
-                return Capped(new Digits(Math.Max(left.Whole, right.Whole) + 1, Math.Max(left.Places, right.Places)));
-            }
-            default:
-                return ExpressionTypes.BaseTypeOf(node, site.Scope, analysis) == "Integer"
-                    ? new Digits(19, 0)
-                    : AnyDecimal;
-        }
-
-        // A nested result the host holds is again at most AnyDecimal: it is
-        // checked at its own site, so its operands' digits stop there.
-        static Digits Capped(Digits digits) => new(
-            Math.Min(digits.Whole, AnyDecimal.Whole), Math.Min(digits.Places, AnyDecimal.Places));
-    }
-
-    /// <summary>The whole digits a literal's value has: none below one.</summary>
-    private static int WholeDigits(string raw)
-    {
-        var point = raw.IndexOf('.');
-        var whole = (point < 0 ? raw : raw.Substring(0, point)).Where(char.IsDigit).SkipWhile(c => c == '0').Count();
-        return whole;
-    }
-
-    /// <summary>The places a literal's value needs: its digits after the
-    /// point, less the trailing zeros.</summary>
-    private static int DecimalPlaces(string raw)
-    {
-        var point = raw.IndexOf('.');
-        return point < 0 ? 0 : raw.Substring(point + 1).Where(char.IsDigit).ToArray() is var digits
-            ? new string(digits).TrimEnd('0').Length
-            : 0;
-    }
-
     private sealed class Walker
     {
         private readonly IReadOnlyDictionary<string, FunctionDecl> _byName;
@@ -403,8 +192,6 @@ public static class ProofRefusalPredicate
         private readonly string _module;
         private readonly bool _taintOnly;
         private readonly Func<CallExpr, bool> _buildsPayloadCase;
-        private readonly Lazy<IReadOnlyDictionary<DivisionSite, (string? Left, string? Right)>>
-            _divisionOperands;
         private readonly HashSet<string> _visiting = new(StringComparer.Ordinal);
 
         /// <summary>
@@ -418,7 +205,6 @@ public static class ProofRefusalPredicate
             IReadOnlyDictionary<string, FunctionDecl> byName,
             ExternTaintAnalyzer? externTaint,
             string module,
-            Lazy<IReadOnlyDictionary<DivisionSite, (string? Left, string? Right)>> divisionOperands,
             Func<CallExpr, bool> buildsPayloadCase,
             bool taintOnly = false)
         {
@@ -426,7 +212,6 @@ public static class ProofRefusalPredicate
             _byName = byName;
             _externTaint = externTaint;
             _module = module;
-            _divisionOperands = divisionOperands;
             // Taint-only mode: walk past widenable refusals (Decimal operators,
             // out-of-module calls) and report only extern-taint refusals, so
             // the caller can give extern taint precedence.
@@ -441,33 +226,12 @@ public static class ProofRefusalPredicate
             {
                 case RoundedExpr rounded:
                 {
-                    if (_taintOnly)
-                        return WalkExpression(rounded.Operand);
-                    // READ THE OPERAND TYPE. An `Integer` division is exact
-                    // under Z3's `Int` theory. Refusing it named the Decimal
-                    // encoding over a program with no Decimal in it (#807).
-                    var (left, right) = _divisionOperands.Value.TryGetValue(
-                        Key(rounded), out var typed)
-                            ? typed
-                            : (null, null);
-                    if (ExactIntegerDivision.RefusalFor(rounded, left, right) is { } reason)
-                        return new Refusal(reason, rounded.Location);
-                    // The accepted operand is a division the encoder states as
-                    // one `Int` division, so its own `/` is not refused.
-                    var division = ExactIntegerDivision.DivisionOf(rounded)!;
-                    return WalkExpression(division.Left) ?? WalkExpression(division.Right);
+                    return WalkExpression(rounded.Operand)
+                        ?? (rounded.Increment is null ? null : WalkExpression(rounded.Increment));
                 }
 
                 case BinaryExpr b when b.Operator == "/":
-                    if (_taintOnly || IsTriviallyExactDivision(b))
-                    {
-                        var leftR = WalkExpression(b.Left);
-                        if (leftR is not null) return leftR;
-                        return WalkExpression(b.Right);
-                    }
-                    return new Refusal(
-                        "`/` over Decimal is refused unless the operands are statically exact",
-                        b.Location);
+                    return WalkExpression(b.Left) ?? WalkExpression(b.Right);
 
                 // An ordering over `Some(…)` or `None` orders two `Option`
                 // values (#1148). The encoder states no `Option` sort with an

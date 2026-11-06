@@ -447,4 +447,32 @@ public static class ConversionLatticePolicyFunctions
         }
     }
 
+    /// <summary>
+    /// Numeric equality compares exact values at their common numeric representation.
+    /// </summary>
+    public static bool EqualityAccepts(string left, string right)
+    {
+        #line default
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.ConversionLatticePolicy.EqualityAccepts", 0, new object?[] { left, right }) : -1;
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            #line default
+            #line default
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "left", left);
+            #line default
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(1, "right", right);
+            #line default
+            __line = 238;
+            #line 238 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, ((global::Trulic.Runtime.TrulicEquality.AreEqual<string>(left, right)) || ((RankOf(left) > 0) && (RankOf(right) > 0))));
+            #line default
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
+    }
+
 }

@@ -82,7 +82,7 @@ public sealed class SamplerTypeIdentityTests
           return n < 0.0;
         }
 
-        pure Third(a: Account): Decimal
+        pure Third(a: Account): Rational
           verify "thirds" {
             (Account { Amount: 3.0 }) == 1.0
           }
@@ -93,7 +93,7 @@ public sealed class SamplerTypeIdentityTests
           return a.Amount / 3.0;
         }
 
-        pure Share(w: Wallet): Decimal
+        pure Share(w: Wallet): Rational
           verify "shares" {
             (Wallet { Amount: 3.0 }) == 1.0
           }
@@ -104,7 +104,7 @@ public sealed class SamplerTypeIdentityTests
           return w.Amount / 3.0;
         }
 
-        pure Halve(s: Signed): Decimal
+        pure Halve(s: Signed): Rational
           verify "halves" {
             (-4.0) == -2.0
           }

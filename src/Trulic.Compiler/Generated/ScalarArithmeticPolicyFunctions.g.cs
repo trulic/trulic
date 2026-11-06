@@ -511,4 +511,74 @@ public static class ScalarArithmeticPolicyFunctions
         }
     }
 
+    /// <summary>
+    /// Whether a comparison against the bound&apos;s exact sign excludes zero.
+    /// </summary>
+    public static bool GuardExcludesZero(string op, long boundSign)
+    {
+        #line default
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.GuardExcludesZero", 0, new object?[] { op, boundSign }) : -1;
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            #line default
+            #line default
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "op", op);
+            #line default
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "boundSign", boundSign);
+            #line default
+            __line = 307;
+            #line 307 "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic"
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, op switch
+        {
+            "!=" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(46, 0) ? (global::Trulic.Runtime.TrulicEquality.AreEqual<long>(boundSign, 0)) : default!),
+            "==" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(46, 1) ? (!global::Trulic.Runtime.TrulicEquality.AreEqual<long>(boundSign, 0)) : default!),
+            ">" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(46, 2) ? (boundSign >= 0) : default!),
+            ">=" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(46, 3) ? (boundSign > 0) : default!),
+            "<" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(46, 4) ? (boundSign <= 0) : default!),
+            "<=" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(46, 5) ? (boundSign < 0) : default!),
+            _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(46, 6) ? false : default!),
+        });
+            #line default
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// The comparison with its operands exchanged.
+    /// </summary>
+    public static string MirrorComparison(string op)
+    {
+        #line default
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.ScalarArithmeticPolicy.MirrorComparison", 0, new object?[] { op }) : -1;
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            #line default
+            #line default
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "op", op);
+            #line default
+            __line = 329;
+            #line 329 "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic"
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, op switch
+        {
+            "<" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(47, 0) ? ">" : default!),
+            ">" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(47, 1) ? "<" : default!),
+            "<=" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(47, 2) ? ">=" : default!),
+            ">=" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(47, 3) ? "<=" : default!),
+            _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(47, 4) ? op : default!),
+        });
+            #line default
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
+    }
+
 }

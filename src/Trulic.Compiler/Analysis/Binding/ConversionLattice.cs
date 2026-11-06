@@ -265,7 +265,7 @@ internal static partial class ConversionLattice
     /// <see cref="Governs"/> first.
     /// </summary>
     public static bool EqualityAccepts(string leftBase, string rightBase) =>
-        string.Equals(leftBase, rightBase, StringComparison.Ordinal);
+        Policy.ConversionLatticePolicyFunctions.EqualityAccepts(leftBase, rightBase);
 
     /// <summary>Whether the name is one of the numeric scalars, as
     /// <c>ScalarArithmeticPolicy.IsNumeric</c> decides.</summary>

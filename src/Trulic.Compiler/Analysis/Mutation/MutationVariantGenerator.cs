@@ -430,22 +430,10 @@ internal static class MutationVariantGenerator
                 && string.Equals(before.Result, after.Result, StringComparison.Ordinal);
         }
 
-        // `*` ↔ `/` is type-invariant over Decimal operands alone. Trulic's
-        // `/` always produces a Decimal (TRULIC2076 makes the narrowing
-        // explicit). So swapping an Integer `*` in would CHANGE the
-        // expression's type. Anything but Decimal-by-Decimal declines.
-        return op is "*" or "/"
-            ? left == "Decimal" && right == "Decimal"
-            : IsScalarNumeric(left) && IsScalarNumeric(right);
+        var original = ExpressionTypes.ClassifyScalarArithmetic(op, left, right).Result;
+        return original is not null
+            && original == ExpressionTypes.ClassifyScalarArithmetic(replacement, left, right).Result;
     }
-
-    // The base types a `+` ↔ `-` swap accepts: the scalar numerics whose `+`
-    // and `-` type identically. Domain aliases reach this decision through
-    // their declared base type. The timeline names
-    // are not here either. The temporal table above answers for them. That
-    // table reads the PAIR rather than each operand on its own.
-    private static bool IsScalarNumeric(string? baseType) => baseType
-        is "Integer" or "Decimal";
 
     // ---- Decision-table cell flips --------------------------------------------
 
@@ -571,14 +559,10 @@ internal static class MutationVariantGenerator
             return;
         }
 
-        if (rounded.Increment is not LiteralExpr literal || Rounding.IncrementOf(rounded) is not { } increment)
-            return;
-        // A step a Decimal cannot hold, or one that rounds to zero, is not a
-        // program the language can write.
-        foreach (var step in new[] { Stepped(increment, up: false), Stepped(increment, up: true) })
+        if (rounded.Increment is not LiteralExpr literal) return;
+        foreach (var up in new[] { false, true })
         {
-            if (step is not { } next || next <= 0m || next == increment) continue;
-            var stepped = IncrementLiteral(literal, next);
+            var stepped = IncrementLiteral(literal, up);
             Emit(ctx, rounded, rounded with { Increment = stepped }, MutationOp.RoundingDigitStep,
                 targetFqn, $"by {literal.RawValue}", $"by {stepped.RawValue}");
         }
@@ -586,21 +570,16 @@ internal static class MutationVariantGenerator
 
     private const int MaxDecimalPlaces = 28;
 
-    private static decimal? Stepped(decimal increment, bool up)
+    private static LiteralExpr IncrementLiteral(LiteralExpr written, bool up)
     {
-        if (!up) return increment / 10m;
-        return increment > decimal.MaxValue / 10m ? null : increment * 10m;
-    }
-
-    /// <summary>An increment literal of <paramref name="value"/>: whole
-    /// numbers keep the written kind, and a fraction is a Decimal.</summary>
-    private static LiteralExpr IncrementLiteral(LiteralExpr written, decimal value)
-    {
-        var whole = value == decimal.Truncate(value);
-        var text = value.ToString("0.############################", System.Globalization.CultureInfo.InvariantCulture);
-        if (whole && written.Kind == LiteralKind.Integer)
-            return written with { RawValue = text };
-        return written with { Kind = LiteralKind.Decimal, RawValue = whole ? text + ".0" : text };
+        var point = written.RawValue.IndexOf('.');
+        if (point < 0) point = written.RawValue.Length;
+        var digits = written.RawValue.Replace(".", "");
+        point += up ? 1 : -1;
+        var text = point <= 0 ? "0." + new string('0', -point) + digits
+            : point >= digits.Length ? digits + new string('0', point - digits.Length) + ".0"
+            : digits.Insert(point, ".");
+        return written with { Kind = LiteralKind.Decimal, RawValue = text };
     }
 
     // ---- Guard deletion --------------------------------------------------------
@@ -825,7 +804,7 @@ internal static class MutationVariantGenerator
     private static bool Commutes(ModuleAnalysis analysis, BinaryExpr binary) => binary.Operator switch
     {
         "==" or "!=" => CallsNothing(binary),
-        "+" or "*" => analysis.Typed.TypeOf(binary)?.Type.Format() is "Integer" or "Decimal" && CallsNothing(binary),
+        "+" or "*" => analysis.Typed.TypeOf(binary)?.Type.Format() is "Integer" or "Decimal" or "Rational" && CallsNothing(binary),
         _ => false,
     };
 

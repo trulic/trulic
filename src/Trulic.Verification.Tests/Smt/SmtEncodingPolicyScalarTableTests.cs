@@ -38,7 +38,7 @@ public class SmtEncodingPolicyScalarTableTests
         // Carried by a primitive Z3 sort: SortFamily maps these to
         // IntSort / RealSort / BoolSort, and PrimitiveEquality answers ByValue
         // from the sort, so no name-table entry is needed.
-        "Integer", "Decimal", "Boolean",
+        "Integer", "Decimal", "Rational", "Boolean",
         // Stays on the uninterpreted family: an extern fault carries no declared
         // equality the encoder can expand, so it refuses.
         "ExternFault",

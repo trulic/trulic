@@ -804,7 +804,7 @@ public class ProofRowTypeTests : IDisposable
 
         Assert.Equal(ProofDischargeEngine.Outcome.Refused, result.Outcome);
         Assert.Contains(
-            "the value `ToInstant` returns is a `LocalDateTime`", result.Detail, StringComparison.Ordinal);
+            "the value `ToInstant` returns is `LocalDateTime`", result.Detail, StringComparison.Ordinal);
         Assert.Contains("the return of `ToInstant`", result.Detail, StringComparison.Ordinal);
         Assert.Contains("`Instant`", result.Detail, StringComparison.Ordinal);
     }
@@ -1083,8 +1083,8 @@ public class ProofRowTypeTests : IDisposable
 
         var result = RefusedBelowAnalysis(
             source, "a halved box is bounded", DiagnosticCodes.TypeNotInferred);
-        Assert.Equal(ProofDischargeEngine.Outcome.Refused, result.Outcome);
-        Assert.Contains("not whole-number division", result.Detail!, StringComparison.Ordinal);
+        Assert.Equal(ProofDischargeEngine.Outcome.Unverified, result.Outcome);
+        Assert.Contains("arithmetic", result.Detail!, StringComparison.Ordinal);
         Assert.DoesNotContain("Decimal", result.Detail!, StringComparison.Ordinal);
     }
 

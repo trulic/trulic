@@ -168,6 +168,9 @@ public enum VerificationFailureReason
     CallDepthExceeded,
     EncoderError,
 
+    /// <summary>Execution stopped for allocation, cancellation or time resources; no domain outcome was measured.</summary>
+    OperationalResourceFailure,
+
     /// <summary>
     /// A <c>verify … forall</c> claim holds over unbounded ℤ but the engine could not establish
     /// <em>defect-freedom</em> over the quantified domain (ADR-0009): an integer

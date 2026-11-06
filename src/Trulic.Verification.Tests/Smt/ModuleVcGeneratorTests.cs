@@ -409,25 +409,22 @@ shape ImpossibleAmount {
     }
 
     [Fact]
-    public void CheckSatisfiability_RefusedExpression_RoutesToRefused()
+    public void CheckSatisfiability_ExactDivision_ProducesWitness()
     {
-        // A check the SmtExprEncoder doesn't understand (here, indexing
-        // into a list) routes to Refused with reason RefusedOperator.
+        // Exact division admits zero as a complete witness.
         var output = Run(@"
 module Test.CheckSat
 
 type Constrained: Integer check value / 2 == 0 rejects Bad(""odd"")
 ");
         var checkVc = output.Results.Single(r => r.Claim == ModuleVcClaim.CheckSatisfiability);
-        Assert.Equal(VerificationState.Refused, checkVc.State);
-        Assert.Equal(VerificationFailureReason.RefusedOperator, checkVc.Reason);
+        Assert.Equal(VerificationState.Verified, checkVc.State);
     }
 
     [Fact]
-    public void CheckSatisfiability_ShapeRefused_RoutesToRefused()
+    public void CheckSatisfiability_ShapeExactDivision_ProducesWitness()
     {
-        // Mirror the type-alias Refused test for the shape branch
-        // (separate catch block in CheckSatisfiabilityGenerator).
+        // The shape route uses the same exact division.
         var output = Run(@"
 module Test.CheckSat
 
@@ -438,8 +435,7 @@ shape Bad {
 }
 ");
         var checkVc = output.Results.Single(r => r.Claim == ModuleVcClaim.CheckSatisfiability);
-        Assert.Equal(VerificationState.Refused, checkVc.State);
-        Assert.Equal(VerificationFailureReason.RefusedOperator, checkVc.Reason);
+        Assert.Equal(VerificationState.Verified, checkVc.State);
     }
 
     [Fact]
@@ -1114,10 +1110,9 @@ entity Order {
     }
 
     [Fact]
-    public void MatchExhaustiveness_GuardRefusedByEncoder_RoutesToRefused()
+    public void MatchExhaustiveness_ExactDivision_ReportsZeroGap()
     {
-        // A guard the encoder can't translate (here, `n / 2`) routes
-        // to Refused via the EncoderUnknownException catch path.
+        // Exact division leaves zero uncovered.
         var output = Run(@"
 module Test.Match
 
@@ -1129,8 +1124,8 @@ pure Q(n: Integer): Integer {
 }
 ");
         var matchVc = output.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
-        Assert.Equal(VerificationState.Refused, matchVc.State);
-        Assert.Equal(VerificationFailureReason.RefusedOperator, matchVc.Reason);
+        Assert.Equal(VerificationState.Failed, matchVc.State);
+        Assert.Equal(VerificationFailureReason.MatchInputUncovered, matchVc.Reason);
     }
 
     [Fact]

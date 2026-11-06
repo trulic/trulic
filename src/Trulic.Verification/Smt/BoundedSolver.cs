@@ -61,6 +61,7 @@ internal sealed class BoundedSolver : IDisposable
 
     public Status Check(params Expr[] evaluations)
     {
+        _last = null;
         var requests = evaluations
             .Select((expression, index) => new SmtEvaluationRequest(
                 expression.ToString(), $"__trulic_eval_{index}", expression.ToString(), expression.Sort.ToString()))
@@ -147,6 +148,7 @@ internal sealed class BoundedOptimize : IDisposable
 
     public Status Check()
     {
+        _last = null;
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(
             SolverBounds.CancellationToken, _disposeCancellation.Token);
         using var declarationBuilder = _context.MkSolver();

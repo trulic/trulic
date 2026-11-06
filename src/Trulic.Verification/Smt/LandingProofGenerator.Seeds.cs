@@ -122,6 +122,7 @@ internal static partial class LandingProofGenerator
         /// </summary>
         public string? ProveSeed(CheckedType record, IReadOnlyList<FieldAssignment> seed)
         {
+            var definitionMark = _encoder.OverflowObligations.Count;
             var facts = new List<BoolExpr>(_baseFacts);
             var fields = new Dictionary<string, Expr>(StringComparer.Ordinal);
             var unread = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -170,6 +171,9 @@ internal static partial class LandingProofGenerator
                     _encoder.TrimPath(depth);
                     return $"Z3 does not read {Unreadable(check.Condition, ex)}";
                 }
+
+                try { _encoder.EnsureDefined(facts.Concat(StandingAxioms()), definitionMark); }
+                catch (EncoderUnknownException exception) { return "Z3 does not establish operation definedness: " + exception.Message; }
 
                 using var solver = SolverBounds.NewSolver(_ctx, coreFallback: true);
                 foreach (var fact in facts.Concat(StandingAxioms()))

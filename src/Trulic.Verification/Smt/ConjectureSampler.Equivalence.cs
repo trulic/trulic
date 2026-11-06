@@ -126,19 +126,28 @@ public sealed partial class ConjectureSampler
         IReadOnlyList<LiteralExpr>? literals)
     {
         var values = BoundariesFor(type, checks).ToList();
-        if (literals is null || !Generators.TryGetValue(type, out var generator) || generator.Domain is not { } domain)
-            return values;
+        if (literals is null || !Generators.TryGetValue(type, out var generator)) return values;
         foreach (var literal in literals.Where(literal => literal.Kind is LiteralKind.Integer or LiteralKind.Decimal))
         {
-            if (!decimal.TryParse(literal.RawValue, NumberStyles.Float, CultureInfo.InvariantCulture, out var number)) continue;
+            var number = Trulic.Runtime.Rational.ParseExact(literal.RawValue);
             foreach (var signed in new[] { number, -number })
-            foreach (var offset in new[] { -1m, 0m, 1m })
+            foreach (var offset in new[] { -1, 0, 1 })
             {
-                decimal value;
-                try { value = signed + offset; }
+                var value = signed + offset;
+                if (generator.Domain is { } domain && (value < domain.Min || value > domain.Max)) continue;
+                object drawn;
+                try
+                {
+                    drawn = type switch
+                    {
+                        "Integer" => new BigInteger(value.ToIntegerExact()),
+                        "Decimal" => value.ToDecimalExact(),
+                        "Rational" => value,
+                        _ => throw new InterpreterUnknownException("unsupported numeric sampling boundary"),
+                    };
+                }
+                catch (InvalidOperationException) { continue; }
                 catch (OverflowException) { continue; }
-                if (value < domain.Min || value > domain.Max || type == "Integer" && decimal.Truncate(value) != value) continue;
-                object drawn = type == "Integer" ? new BigInteger(value) : value;
                 if (!values.Contains(drawn)) values.Add(drawn);
             }
         }
@@ -278,6 +287,24 @@ public sealed partial class ConjectureSampler
             && interpreter.ChecksHold(record.AliasChecks, ValueEnv(value)),
         _ => false,
     };
+
+    internal static bool Distinguishes(FunctionDecl original, FunctionDecl candidate,
+        ModuleAnalysis analysis, IReadOnlyDictionary<string, object> arguments)
+    {
+        var calls = new EquivalenceCalls(analysis);
+        var interpreter = calls.InterpreterFor(original);
+        foreach (var parameter in original.Params)
+        {
+            if (!arguments.TryGetValue(parameter.Name, out var value)
+                || analysis.BindType(parameter.Type) is not { } type) return false;
+            var generator = GenFor(type, analysis, 0, []);
+            if (generator.Gen is null || !ValidInput(generator.Gen, value, interpreter)) return false;
+        }
+        var left = Observe(original, analysis, calls, arguments);
+        var right = Observe(candidate, analysis, calls, arguments);
+        return left.Kind != ObservationKind.Unknown && right.Kind != ObservationKind.Unknown
+            && (left.Kind != right.Kind || !ValueEquals(left.Value, right.Value));
+    }
 
     private enum ObservationKind { Returned, Rejected, Faulted, Unknown }
     private readonly record struct Observation(ObservationKind Kind, object Value);

@@ -265,6 +265,7 @@ internal sealed partial class Typer
         if (expected.EqualityValue is not null)
         {
             RowSlot(expected.EqualityValue, result);
+            _rowComparisons.Add(expected.EqualityValue);
             Own(expected.EqualityValue);
         }
         if (expected.RejectsValue is not null)
@@ -819,6 +820,7 @@ internal sealed partial class Typer
     }
 
     private readonly HashSet<AstNode> _rowSlots = new(ByReference.Instance);
+    private readonly HashSet<AstNode> _rowComparisons = new(ByReference.Instance);
 
     private LetStatement? _unannotated;
 
@@ -1977,6 +1979,10 @@ internal sealed partial class Typer
             if (node is IdentifierExpr && _typed.SymbolOf(node) is Symbol.LambdaParam { Lambda: var lambdaOf }
                 && _typed.TryGetLambdaParameter(lambdaOf, out var parameterType) && parameterType is not null)
                 return parameterType;
+            if (ExpressionTypes.AsNumericLiteral(node) is { } number && expected is not null
+                && _analysis.ResolveBaseType(expected)?.Base is { Identity: BoundTypeIdentity.BuiltIn { Name: var numeric } } numericType
+                && ExpressionTypes.LiteralSpellsBase(number, numeric))
+                return _analysis.Relocate(numericType, node.Location);
             if (node is LiteralExpr { Kind: LiteralKind.String } text && expected is not null
                 && _analysis.ResolveBaseType(expected) is { AliasHops: 0, Base.Identity: BoundTypeIdentity.BuiltIn { Name: var scalar } }
                 && ExpressionTypes.LiteralSpellsBase(text, scalar)
@@ -3397,10 +3403,16 @@ internal sealed partial class Typer
         /// </summary>
         private (string Code, string Message)? ScalarSlotMisfit(BoundType type, BoundType slot, AstNode node)
         {
-            if (typer._rowSlots.Contains(node) || type.TypeArguments.Count > 0 || slot.TypeArguments.Count > 0
+            if (type.TypeArguments.Count > 0 || slot.TypeArguments.Count > 0
                 || _analysis.ResolveBaseType(type)?.Base is not { Identity: BoundTypeIdentity.BuiltIn value, TypeArguments.Count: 0 } valueBase
                 || _analysis.ResolveBaseType(slot)?.Base is not { Identity: BoundTypeIdentity.BuiltIn held, TypeArguments.Count: 0 } slotBase
                 || !IsScalar(value.Name) || !IsScalar(held.Name))
+                return null;
+            if (typer._rowComparisons.Contains(node)
+                && ConversionLattice.IsNumeric(value.Name) && ConversionLattice.IsNumeric(held.Name))
+                return null;
+            if (typer._rowSlots.Contains(node)
+                && !(ConversionLattice.IsNumeric(value.Name) && ConversionLattice.IsNumeric(held.Name)))
                 return null;
             var spelled = TrulicExpressionFormatter.Format(node);
             if (ConversionLattice.Between(valueBase, slotBase, _analysis) is not null)
@@ -3418,7 +3430,7 @@ internal sealed partial class Typer
             return value.Name == "Decimal" && held.Name == "Integer"
                 ? (DiagnosticCodes.DivisionResultRequiresExplicitRounding,
                     $"`{spelled}` is `Decimal`, and this slot is `{slot.Type.Format()}`, a whole number; "
-                    + "`/` never truncates, so round it: `… rounded Floor to 0`")
+                    + "use `.toIntegerExact()` after selecting any required rounding grid")
                 : (DiagnosticCodes.ScalarSlotTypeMismatch,
                     $"`{spelled}` is `{type.Type.Format()}`, and this slot is `{slot.Type.Format()}`, which it does not convert to");
         }

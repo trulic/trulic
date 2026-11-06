@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Verification.VerificationPolicy;
 
@@ -97,12 +99,23 @@ public static class ProofDischargeEngine
                 Reason: refusal.RefusalKind.ReasonFor());
         }
 
+        var fractional = ConjectureSampler.UsesFractional(enclosingFunction.ReturnType, analysis)
+            || proof.Bindings.Any(binding => ForallBindingTypes.Resolved(binding, analysis.Typed) is { } type
+                && ConjectureSampler.UsesFractional(type, analysis));
+
         using var encoder = new SmtEncoder(enclosingFunction, module, analysis)
         {
-            ResolveRecordWitnesses = resolveRecordWitnesses,
+            ResolveRecordWitnesses = resolveRecordWitnesses || fractional,
             CompareCalleeRejections = compareCalleeRejections,
         };
         var discharge = encoder.Discharge(proof, collectProofEvidence, captureVerifiedQuery);
+
+        if (discharge.Status == SmtEncoder.DischargeStatus.Failed
+            && fractional
+            && !compareCalleeRejections
+            && !ConjectureSampler.ReplayWitness(proof, enclosingFunction, module, analysis, discharge.Witness))
+            return new Result(Outcome.Unverified, "the exact Rational input did not replay the complete counterexample",
+                null, Reason: VerificationFailureReason.SolverIncomplete);
 
         return discharge.Status switch
         {

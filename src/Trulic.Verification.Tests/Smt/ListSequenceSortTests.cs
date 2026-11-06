@@ -195,7 +195,7 @@ pure Rest(xs: List<Integer>): Integer
         // pass. It holds on BOTH sides of the split point — below it, `take`
         // clamps to the whole list and `drop` yields nothing — so no `where`
         // narrows it to the easy case; the bound below is about the Integer range, not
-        // about the law. See `Refuses_ArithmeticOnAnUnboundedLength`.
+        // about the law. See `Verifies_ArithmeticWithinTheHostLengthRange`.
         var r = Discharge(@"
 module Test.Seq
 
@@ -210,24 +210,32 @@ pure SplitSize(xs: List<Integer>): Integer
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
     }
 
-    /// <summary>
-    /// A consequence of the sequence sort that adopters WILL hit, so it is
-    /// pinned rather than left to be rediscovered.
-    /// <para>
-    /// <c>seq.len</c> is a mathematical integer with no upper bound. A length
-    /// is therefore an unbounded integer intermediate, and ADR-0009 requires
-    /// <c>Verified</c> to promise defect-freedom — so the moment a proof does
-    /// ARITHMETIC on a length, the Integer-range obligation cannot be discharged
-    /// and the claim refuses. Comparing lengths is unaffected, which is why the
-    /// <c>&lt;=</c> laws above need no bound and the partition law does.
-    /// </para>
-    /// <para>
-    /// The refusal names its own remedy (a <c>where</c> clause or a
-    /// <c>check</c> precondition), so this is a signpost and not a dead end.
-    /// </para>
-    /// </summary>
+    /// <summary>Host input sizes retain their representation bounds;
+    /// arithmetic retains the type of its operands.</summary>
+    [Theory]
+    [InlineData("2", false, ProofDischargeEngine.Outcome.Verified)]
+    [InlineData("2", true, ProofDischargeEngine.Outcome.Verified)]
+    [InlineData("9223372036854775807", false, ProofDischargeEngine.Outcome.Refused)]
+    [InlineData("9223372036854775807", true, ProofDischargeEngine.Outcome.Verified)]
+    public void LengthArithmetic_UsesItsOperandTypesIndependentlyOfTheDestination(
+        string factor, bool fractionalLiteral, ProofDischargeEngine.Outcome expected)
+    {
+        var literal = factor + (fractionalLiteral ? ".0" : "");
+        var module = TrulicParser.Parse($$"""
+            module HostLengthArithmetic
+            pure Scale(xs: List<Integer>): Rational
+              verify "one" { ([0]) == {{factor}}.0 }
+              verify "nonnegative" forall (xs) { (xs) >= 0.0 }
+            { return xs.Length * {{literal}}; }
+            """);
+        Assert.DoesNotContain(Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([module]).Diagnostics,
+            diagnostic => diagnostic.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+        var function = Assert.Single(module.Declarations.OfType<FunctionDecl>());
+        Assert.Equal(expected, ProofDischargeEngine.Discharge(function.ForallBlocks[0], function, module).Outcome);
+    }
+
     [Fact]
-    public void Refuses_ArithmeticOnAnUnboundedLength()
+    public void Verifies_ArithmeticWithinTheHostLengthRange()
     {
         var r = Discharge(@"
 module Test.Seq
@@ -240,8 +248,7 @@ pure Rest(xs: List<Integer>): Integer
   return xs.drop(2).Length;
 }
 ");
-        AssertRefused(r);
-        Assert.Contains("Integer", r.Detail!, StringComparison.Ordinal);
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
     }
 
     [Fact]

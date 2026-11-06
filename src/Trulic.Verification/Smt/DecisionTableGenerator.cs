@@ -285,10 +285,10 @@ internal static class DecisionTableGenerator
             if (boolCount == columns.Count)
             {
                 solver.Assert(ctx.MkNot(coverage));
-                return solver.Check(columns.Select(c => c.Const!).ToArray()) switch
+                return enc.CheckWitness(solver, columns) switch
                 {
                     Status.UNSATISFIABLE => Verified(subject, ModuleVcClaim.DecisionTableCoverage),
-                    Status.SATISFIABLE => BooleanGap(subject, Encoding.WitnessFrom(solver.Model, columns), context),
+                    Status.SATISFIABLE => BooleanGap(subject, enc.WitnessFrom(solver.Model, columns), context),
                     _ => SolverUnknownResult(subject, ModuleVcClaim.DecisionTableCoverage, solver,
                         "decision-table coverage"),
                 };
@@ -296,7 +296,7 @@ internal static class DecisionTableGenerator
 
             var negCoverage = ctx.MkNot(coverage);
             solver.Assert(negCoverage);
-            switch (solver.Check(columns.Select(c => c.Const!).ToArray()))
+            switch (enc.CheckWitness(solver, columns))
             {
                 case Status.UNSATISFIABLE:
                     return Verified(subject, ModuleVcClaim.DecisionTableCoverage);
@@ -305,7 +305,7 @@ internal static class DecisionTableGenerator
                     // The gap point is the SAT model; classify bounded-vs-open by
                     // optimizing over the SAME asserted set (region = constraints ∧
                     // ¬coverage), not a harvested threshold mirror.
-                    var witness = Encoding.WitnessFrom(solver.Model, columns);
+                    var witness = enc.WitnessFrom(solver.Model, columns);
                     var region = new List<BoolExpr>(constraints) { negCoverage };
                     return ClassifyGap(subject, ctx, region, columns, witness, context);
                 }
@@ -362,7 +362,8 @@ internal static class DecisionTableGenerator
         var boundedness = GapBoundedness.Bounded;
         foreach (var c in columns)
         {
-            if (c.Kind == ColKind.Bool) continue; // finite — can never open a region
+            if (c.Kind is ColKind.Bool or ColKind.Int
+                || SmtEncodingPolicy.SmtEncodingPolicyFunctions.HasDecimalDomain(c.DeclaredType)) continue;
             var lhs = (ArithExpr)c.Const!;
             var above = ColumnBoundedness(ctx, region, lhs, maximize: true);
             if (above != GapBoundedness.Bounded) { boundedness = above; break; }
@@ -542,12 +543,13 @@ internal static class DecisionTableGenerator
             foreach (var c in constraints) solver.Assert(c);
             solver.Assert(row);
             solver.Assert(ctx.MkNot(prior));
-            var status = solver.Check();
+            var status = enc.CheckWitness(solver, columns);
 
             switch (status)
             {
                 case Status.SATISFIABLE:
-                    return Verified(subject, ModuleVcClaim.DecisionTableReachability);
+                    enc.RequireCompleteWitness();
+                    return Verified(subject, ModuleVcClaim.DecisionTableReachability) with { Witness = enc.WitnessFrom(solver.Model, columns).Model };
                 case Status.UNSATISFIABLE:
                     return new VerificationResult(
                         EntryName: subject.EntryName,
@@ -757,6 +759,22 @@ internal static class DecisionTableGenerator
         private readonly Context _ctx;
         private readonly ModuleAnalysis _analysis;
         private readonly SmtExprEncoder _encoder;
+        private bool _completeWitness = true;
+        private readonly List<(Column Column, Expr Value)> _hybridBindings = new();
+        private readonly Dictionary<string, Expr> _witnessTerms = new(System.StringComparer.Ordinal);
+
+        public Expr[] WitnessTerms(IReadOnlyList<Column> columns) =>
+            [.. columns.Select(column => column.Const!), .. _witnessTerms.Values];
+
+        public Status CheckWitness(BoundedSolver solver, IReadOnlyList<Column> columns) =>
+            _encoder.CheckWitness(solver, _encoder.DomainAxioms, WitnessTerms(columns));
+
+        public void RequireCompleteWitness()
+        {
+            if (!NumericEvidencePolicy.NumericEvidencePolicyFunctions.AdmitsModel(false, false, _completeWitness))
+                throw new EncoderUnknownException("a complete witness cannot be validated because a path constraint or definition was not encoded");
+        }
+
 
         private readonly Dictionary<string, Expr> _empty = new();
 
@@ -824,6 +842,7 @@ internal static class DecisionTableGenerator
                     _ => _ctx.IntSort,
                 };
                 c.Const = _ctx.MkConst($"__col{c.Index}", sort);
+                _encoder.NoteInput(c.Const, _analysis.BaseTypeName(c.DeclaredType));
                 byInput[c.Label] = c;
             }
         }
@@ -918,6 +937,18 @@ internal static class DecisionTableGenerator
         /// </remarks>
         public void CollectStringLengthFacts(IReadOnlyList<Column> columns, List<BoolExpr> into)
         {
+            var literals = new Dictionary<string, Expr>(System.StringComparer.Ordinal);
+            foreach (var (column, value) in _hybridBindings)
+                foreach (var literal in column.StringIds)
+                {
+                    if (!literals.TryGetValue(literal.Key, out var text))
+                    {
+                        text = _ctx.MkConst("__table_text_" + literals.Count, value.Sort);
+                        literals.Add(literal.Key, text);
+                    }
+                    into.Add(_ctx.MkIff(_ctx.MkEq(column.Const!, _ctx.MkInt(literal.Value)), _ctx.MkEq(value, text)));
+                }
+            if (literals.Count > 1) into.Add(_ctx.MkDistinct(literals.Values.ToArray()));
             var recorded = new HashSet<uint>();
             foreach (var col in columns)
             {
@@ -1166,6 +1197,8 @@ internal static class DecisionTableGenerator
             foreach (var g in guards)
             {
                 if (g.SubjectVar is null && g.RowPatterns is null) FreeIdentifiers.CollectHeads(g.Node, heads);
+                if (g.SubjectVar is { } subjectName) work.Push(subjectName);
+                foreach (var pair in g.RowPatterns ?? []) work.Push(pair.Var);
                 if (g.CompanionGuard is { } comp) FreeIdentifiers.CollectHeads(comp, heads);
             }
             foreach (var name in heads) work.Push(name);
@@ -1196,6 +1229,7 @@ internal static class DecisionTableGenerator
                 var baseType = _analysis.BaseTypeName(type) ?? type;
                 var bindConst = _ctx.MkConst($"__bind_{name}", SmtTypeMapping.SortFor(_ctx, baseType));
                 bindingEnv[name] = bindConst;
+                _encoder.NoteInput(bindConst, baseType);
                 var checkEnv = new Dictionary<string, Expr> { ["value"] = bindConst };
                 foreach (var clause in _analysis.CollectInheritedChecks(type))
                     into.Add(_encoder.EncodeBool(clause.Condition, checkEnv)); // may throw → Refused
@@ -1230,7 +1264,7 @@ internal static class DecisionTableGenerator
                 var isColumn = byLabel.ContainsKey(name);
                 Expr encoded;
                 try { encoded = _encoder.Encode(initializer, bindingEnv); }
-                catch (EncoderUnknownException) when (!isColumn) { continue; }
+                catch (EncoderUnknownException) when (!isColumn) { _completeWitness = false; continue; }
                 if (encoded.Sort == nameConst.Sort)
                     into.Add(_ctx.MkEq(nameConst, encoded));
                 else if (isColumn)
@@ -1238,8 +1272,11 @@ internal static class DecisionTableGenerator
                         $"decision-table column '{name}' is a let-alias whose initializer encodes to sort " +
                         $"{encoded.Sort} but the column is {nameConst.Sort} (e.g. a String projection vs the " +
                         "id-hybrid): refusing rather than dropping the column's defining equality (:1331)");
+                else _completeWitness = false;
             }
 
+            foreach (var (name, term) in bindingEnv)
+                if (!env.ContainsKey(name)) _witnessTerms[name] = term;
             if (guards.Count == 0) return;
             // A subject or prior-row pattern encodes as a table cell does. One the
             // column cannot be predicated on throws, so the table Refuses rather
@@ -1256,36 +1293,26 @@ internal static class DecisionTableGenerator
                     var drop = false;
                     foreach (var (var, pat) in rowPairs)
                     {
-                        if (!byLabel.TryGetValue(var, out var rcol)) { drop = true; break; }
-                        var pe = EncodePattern(rcol, pat); // may throw → Refused
+                        BoolExpr pe;
+                        try { pe = PathPattern(var, pat, bindingEnv, byLabel, bind: false, out _); }
+                        catch (EncoderUnknownException) { drop = true; break; }
                         conj = conj is null ? pe : _ctx.MkAnd(conj, pe);
                     }
-                    if (drop) continue;
+                    if (drop) { _completeWitness = false; continue; }
                     var rowConj = conj ?? _ctx.MkTrue(); // all-wildcard row matched everything
                     into.Add(g.Negated ? _ctx.MkNot(rowConj) : rowConj);
                     continue;
                 }
                 if (g.SubjectVar is { } v)
                 {
-                    // Same-variable only: narrows a table column that IS the match
-                    // subject; an independent column isn't constrained by it.
-                    if (!byLabel.TryGetValue(v, out var col)) continue;
-                    var pat = EncodePattern(col, g.Node); // may throw → Refused
-                    if (g.CompanionGuard is { } companion)
+                    try
                     {
-                        // Guarded prior arm: exclude only "pattern ∧ guard". The
-                        // guard part must reach a table column to constrain this
-                        // table; if it doesn't, drop the whole exclusion (asserting
-                        // ¬pattern alone would wrongly exclude the pattern ∧ ¬guard
-                        // slice that DOES reach here). A guard that touches
-                        // a column but can't be encoded throws → Refused.
-                        if (!FreeIdentifiers.ReferencesAny(companion, env.ContainsKey)) continue;
-                        var gbool = EncodeGuardBool(companion, bindingEnv, byLabel); // may throw → Refused
-                        var composite = _ctx.MkAnd(pat, gbool);
-                        into.Add(g.Negated ? _ctx.MkNot(composite) : composite);
-                        continue;
+                        var pattern = PathPattern(v, g.Node, bindingEnv, byLabel, !g.Negated, out var patternEnv);
+                        if (g.CompanionGuard is { } companion)
+                            pattern = _ctx.MkAnd(pattern, EncodeGuardBool(companion, patternEnv, byLabel));
+                        into.Add(g.Negated ? _ctx.MkNot(pattern) : pattern);
                     }
-                    into.Add(g.Negated ? _ctx.MkNot(pat) : pat);
+                    catch (EncoderUnknownException) { _completeWitness = false; }
                     continue;
                 }
                 // A boolean guard that references a table column MUST encode or the
@@ -1305,10 +1332,30 @@ internal static class DecisionTableGenerator
                 {
                     BoolExpr pred;
                     try { pred = EncodeGuardBool(g.Node, bindingEnv, byLabel); }
-                    catch (EncoderUnknownException) { continue; } // unrelated / unmodelled — drop
+                    catch (EncoderUnknownException) { _completeWitness = false; continue; }
                     into.Add(g.Negated ? _ctx.MkNot(pred) : pred);
                 }
             }
+        }
+
+        private BoolExpr PathPattern(string name, AstNode pattern, Dictionary<string, Expr> env,
+            Dictionary<string, Column> columns, bool bind, out Dictionary<string, Expr> bindings)
+        {
+            bindings = new Dictionary<string, Expr>(env, System.StringComparer.Ordinal);
+            if (columns.TryGetValue(name, out var column)) return EncodePattern(column, pattern);
+            if (!env.TryGetValue(name, out var subject))
+                throw new EncoderUnknownException($"path subject `{name}` has no encoded input");
+            var predicate = _encoder.PatternPredicate(pattern, subject, bindings);
+            if (bind)
+                foreach (var (binding, value) in bindings)
+                    if (env.TryGetValue(binding, out var known) && !known.Equals(value))
+                    {
+                        if (columns.TryGetValue(binding, out var hybrid) && hybrid.Kind == ColKind.StringHybrid)
+                            _hybridBindings.Add((hybrid, value));
+                        else
+                            predicate = _ctx.MkAnd(predicate, _ctx.MkEq(known, value));
+                    }
+            return predicate;
         }
 
         /// <summary>
@@ -1329,10 +1376,16 @@ internal static class DecisionTableGenerator
         {
             switch (node)
             {
-                case BinaryExpr { Operator: "&&" } b:
-                    return _ctx.MkAnd(EncodeGuardBool(b.Left, env, byLabel), EncodeGuardBool(b.Right, env, byLabel));
-                case BinaryExpr { Operator: "||" } b:
-                    return _ctx.MkOr(EncodeGuardBool(b.Left, env, byLabel), EncodeGuardBool(b.Right, env, byLabel));
+                case BinaryExpr { Operator: "&&" or "||" } b:
+                {
+                    var left = EncodeGuardBool(b.Left, env, byLabel);
+                    var isAnd = b.Operator == "&&";
+                    _encoder.PushPathGuard(isAnd ? left : _ctx.MkNot(left), [b.Left.Location.Line]);
+                    BoolExpr right;
+                    try { right = EncodeGuardBool(b.Right, env, byLabel); }
+                    finally { _encoder.PopPathGuard(); }
+                    return isAnd ? _ctx.MkAnd(left, right) : _ctx.MkOr(left, right);
+                }
                 case UnaryExpr { Operator: "!" } u:
                     return _ctx.MkNot(EncodeGuardBool(u.Operand, env, byLabel));
                 // The same-owner rule: a guard reads `.Length` exactly where a
@@ -1512,10 +1565,13 @@ internal static class DecisionTableGenerator
                 $"`{a.Sort}` term for Decimal column `{col.Label}` is not liftable to Real");
         }
 
-        public static (WitnessModel Model, string Rendered) WitnessFrom(
+        public (WitnessModel Model, string Rendered) WitnessFrom(
             RemoteModel model, IReadOnlyList<Column> columns)
         {
+            RequireCompleteWitness();
             var fields = new Dictionary<string, WitnessModel>(System.StringComparer.Ordinal);
+            foreach (var (name, term) in _witnessTerms)
+                fields[name] = new WitnessModel(WitnessKind.Primitive, PrimitiveValue: model.Eval(term));
             var parts = new List<string>(columns.Count);
             foreach (var c in columns)
             {

@@ -24,6 +24,7 @@ union DefectKind {
   ArithmeticOverflow
   DivisionByZero
   OutOfBoundsIndex
+  NonRepresentableConversion
 }
 
 /// The claim kinds that produce verification result rows. A Forall claim is
@@ -96,12 +97,14 @@ pure DefectLabel(kind: DefectKind): String
     (DefectKind.ArithmeticOverflow) == "arithmetic overflow"
     (DefectKind.DivisionByZero) == "division by zero"
     (DefectKind.OutOfBoundsIndex) == "out-of-bounds indexing"
+    (DefectKind.NonRepresentableConversion) == "non-representable conversion"
   }
 {
   return match kind {
     ArithmeticOverflow => "arithmetic overflow"
     DivisionByZero => "division by zero"
     OutOfBoundsIndex => "out-of-bounds indexing"
+    NonRepresentableConversion => "non-representable conversion"
   };
 }
 

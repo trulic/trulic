@@ -49,7 +49,7 @@ internal static class MatchArmSubsumption
         // must name here the declaration the author's chain names.
         if (declaredTypeName != typeName && !analysis.AliasChainReadsAsDeclared(declaredTypeName))
             return null;
-        return typeName is "Integer" or "Decimal" || variants is not null
+        return typeName is "Integer" or "Decimal" or "Rational" || variants is not null
             ? new GuardCoverSubject(subject.Name, declaredTypeName, typeName, variants)
             : null;
     }
@@ -154,12 +154,12 @@ internal static class MatchArmSubsumption
         {
             inScope[entry.Key] = analysis.BaseTypeName(entry.Value) switch
             {
-                "Integer" or "Decimal" => GuardSort.Number,
+                "Integer" or "Decimal" or "Rational" => GuardSort.Number,
                 "Boolean" => GuardSort.Boolean,
                 _ => GuardSort.None,
             };
         }
-        var numericSubject = subject.TypeName is "Integer" or "Decimal";
+        var numericSubject = subject.TypeName is "Integer" or "Decimal" or "Rational";
         var union = !numericSubject && subject.Variants is { } variants && !analysis.IsVisibleEnum(subject.TypeName)
             ? variants
             : null;
@@ -176,7 +176,7 @@ internal static class MatchArmSubsumption
             };
             foreach (var clause in analysis.CollectInheritedChecks(declared))
             {
-                if (SortOf(clause.Condition, value) != GuardSort.Boolean)
+                if (SortOf(clause.Condition, value, analysis) != GuardSort.Boolean)
                     return $"a `check` clause of `{declared}` is not a form this tier states";
             }
         }
@@ -189,7 +189,7 @@ internal static class MatchArmSubsumption
             bindings[subject.Name] = numericSubject ? GuardSort.Number : GuardSort.None;
             if (!StatedPattern(arm.Pattern, numericSubject, union, subject.TypeName, unionModule, analysis, bindings))
                 return $"the arm pattern `{arm.Pattern.GetType().Name}` is not a form this tier states";
-            if (arm.Guard is not null && SortOf(arm.Guard, bindings) != GuardSort.Boolean)
+            if (arm.Guard is not null && SortOf(arm.Guard, bindings, analysis) != GuardSort.Boolean)
                 return "a guard reads a name or an operator this tier does not state";
         }
         return null;
@@ -274,7 +274,7 @@ internal static class MatchArmSubsumption
             var declared = analysis.VariantNamedFieldTypeName(unionName, variant.Name, field);
             var sort = declared switch
             {
-                "Integer" or "Decimal" => GuardSort.Number,
+                "Integer" or "Decimal" or "Rational" => GuardSort.Number,
                 "Boolean" => GuardSort.Boolean,
                 _ => GuardSort.None,
             };
@@ -284,19 +284,23 @@ internal static class MatchArmSubsumption
         return true;
     }
 
-    private static GuardSort SortOf(AstNode node, IReadOnlyDictionary<string, GuardSort> names) => node switch
+    private static GuardSort SortOf(AstNode node, IReadOnlyDictionary<string, GuardSort> names, ModuleAnalysis analysis) => node switch
     {
         LiteralExpr { Kind: LiteralKind.Boolean } => GuardSort.Boolean,
         LiteralExpr { Kind: LiteralKind.Integer } => GuardSort.Number,
         LiteralExpr { Kind: LiteralKind.Decimal } literal => ExactDecimal(literal.RawValue) ? GuardSort.Number : GuardSort.None,
         IdentifierExpr id => names.TryGetValue(id.Name, out var sort) ? sort : GuardSort.None,
-        UnaryExpr { Operator: "!" } not => SortOf(not.Operand, names) == GuardSort.Boolean ? GuardSort.Boolean : GuardSort.None,
-        UnaryExpr { Operator: "-", Operand: LiteralExpr } neg => SortOf(neg.Operand, names),
+        UnaryExpr { Operator: "!" } not => SortOf(not.Operand, names, analysis) == GuardSort.Boolean ? GuardSort.Boolean : GuardSort.None,
+        UnaryExpr { Operator: "-", Operand: LiteralExpr } neg => SortOf(neg.Operand, names, analysis),
         BinaryExpr { Operator: "&&" or "||" } b =>
-            SortOf(b.Left, names) == GuardSort.Boolean && SortOf(b.Right, names) == GuardSort.Boolean
+            SortOf(b.Left, names, analysis) == GuardSort.Boolean && SortOf(b.Right, names, analysis) == GuardSort.Boolean
                 ? GuardSort.Boolean : GuardSort.None,
+        BinaryExpr { Operator: "+" or "-" or "*" } arithmetic
+            when ExpressionTypes.BuiltInBaseName(analysis.Typed.RecordedTypeOf(arithmetic), analysis) == "Rational"
+                && SortOf(arithmetic.Left, names, analysis) == GuardSort.Number
+                && SortOf(arithmetic.Right, names, analysis) == GuardSort.Number => GuardSort.Number,
         BinaryExpr { Operator: "==" or "!=" or "<" or "<=" or ">" or ">=" } b =>
-            SortOf(b.Left, names) == GuardSort.Number && SortOf(b.Right, names) == GuardSort.Number
+            SortOf(b.Left, names, analysis) == GuardSort.Number && SortOf(b.Right, names, analysis) == GuardSort.Number
                 ? GuardSort.Boolean : GuardSort.None,
         _ => GuardSort.None,
     };

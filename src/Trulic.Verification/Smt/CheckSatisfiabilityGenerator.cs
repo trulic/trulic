@@ -14,12 +14,7 @@ namespace Trulic.Verification.Smt;
 /// UNSAT means the type is uninhabited (<c>Failed</c>); SAT means it is
 /// inhabited (<c>Verified</c>).
 ///
-/// <para>The ADR specifies that SAT outcomes carry a <c>WitnessModel</c>
-/// documenting an example value, but populating the witness from the
-/// Z3 model is implementation-deferred and applies uniformly across all
-/// four claim families — until that slice lands, the <c>Verified</c>
-/// row's <see cref="VerificationResult.Witness"/> is left <c>null</c>.
-/// The four-state outcome contract is unchanged.</para>
+/// <para>SAT evidence includes all encoded input values in an exact witness.</para>
 /// </summary>
 internal static class CheckSatisfiabilityGenerator
 {
@@ -135,6 +130,7 @@ internal static class CheckSatisfiabilityGenerator
             var baseTypeName = analysis.BaseTypeName(alias.BaseType);
             var sort = SmtTypeMapping.SortFor(ctx, baseTypeName);
             var valueConst = ctx.MkConst("value", sort);
+            encoder.NoteInput(valueConst, baseTypeName);
             var env = new Dictionary<string, Expr> { ["value"] = valueConst };
 
             // Conjoin the alias's own checks with everything inherited from
@@ -193,6 +189,7 @@ internal static class CheckSatisfiabilityGenerator
                 var baseTypeName = analysis.BaseTypeName(field.Type);
                 var sort = SmtTypeMapping.SortFor(ctx, baseTypeName);
                 var fieldConst = ctx.MkConst(field.Name, sort);
+                encoder.NoteInput(fieldConst, baseTypeName);
                 env[field.Name] = fieldConst;
                 if (IsUninterpreted(ctx, sort)) anyUninterpreted = true;
 
@@ -282,7 +279,11 @@ internal static class CheckSatisfiabilityGenerator
 
         using var solver = SolverBounds.NewSolver(ctx);
         solver.Assert(conjunction);
-        var status = solver.Check();
+        // An unfiltered UNSAT query already excludes every Real inhabitant.
+        // Otherwise admission requires a defined Rational execution.
+        var status = solver.Check(env.Values.ToArray());
+        if (status != Status.UNSATISFIABLE)
+            status = encoder.CheckWitness(solver, preEncodedConditions, env.Values.ToArray());
 
         var tier = sortIsUninterpreted ? VcTier.Background : VcTier.Fast;
         return status switch
@@ -297,6 +298,8 @@ internal static class CheckSatisfiabilityGenerator
                 Message: null,
                 TargetFunction: target,
                 Claim: ModuleVcClaim.CheckSatisfiability,
+                Witness: new WitnessModel(WitnessKind.Shape, Fields: env.ToDictionary(pair => pair.Key,
+                    pair => new WitnessModel(WitnessKind.Primitive, PrimitiveValue: solver.Model.Eval(pair.Value)))),
                 Tier: tier),
             // UNSAT → uninhabited type. No witness (there is no value).
             Status.UNSATISFIABLE => new VerificationResult(

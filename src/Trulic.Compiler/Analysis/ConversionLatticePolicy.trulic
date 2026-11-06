@@ -224,3 +224,15 @@ pure CaseFitOf(ownType: Integer, converting: Integer): CaseFit
   }
   return CaseFit.Ambiguous;
 }
+
+/// Numeric equality compares exact values at their common numeric representation.
+pure EqualityAccepts(left: String, right: String): Boolean
+  verify "equality domains" {
+    ("Integer", "Integer") == true
+    ("Integer", "Decimal") == true
+    ("Decimal", "Rational") == true
+    ("Rational", "Integer") == true
+    ("Rational", "String") == false
+    ("String", "String") == true
+  }
+{ return left == right || (RankOf(left) > 0 && RankOf(right) > 0); }

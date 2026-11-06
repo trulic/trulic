@@ -188,7 +188,7 @@ internal static class OutcomeReachability
             {
                 var (solver, answer) = Ask(encoder, encoding, reach, reads, assume);
                 using var owned = solver;
-                if (answer is not { Status: Status.SATISFIABLE, Leans: false }) continue;
+                if (answer != Status.SATISFIABLE) continue;
                 var model = solver.Model;
                 // The terms the question asserted: a String input that
                 // appears in them only as a side of an equality between
@@ -277,38 +277,19 @@ internal static class OutcomeReachability
                 .Concat(o.Facts.Select(f => f.Term))
                 .Concat(inRange ? o.InRange : []))));
 
-    /// <summary>
-    /// Asks whether some input satisfies the domain and one of
-    /// <paramref name="conditions"/>, and returns the solver that answered,
-    /// for its model. A question in which a rounded value takes part reads its
-    /// model against the host's rounding (<see cref="SmtEncoder.CheckRounded"/>).
-    /// One that reads no rounded value is asked without the axioms that only
-    /// state what a rounded value is: the host's rounding satisfies them for
-    /// every exact value, so the answer is the same, and Z3 skips the
-    /// refinement rounds a rounded model needs.
-    /// </summary>
-    private static (BoundedSolver Solver, RoundingRefinement.Answer Answer) Ask(
+    /// <summary>Ask the complete typed domain and path query; the worker validates SAT evidence.</summary>
+    private static (BoundedSolver Solver, Status Answer) Ask(
         SmtEncoder encoder, SmtEncoder.OutcomeEncoding encoding, BoolExpr[] conditions, Expr[]? reads = null,
         BoolExpr[]? assume = null)
     {
         var ctx = encoder.Context;
-        var rounded = conditions.Any(encoder.MentionsRounding)
-            || encoding.Aliases.Any(a => encoder.MentionsRounding(a.Term))
-            || encoding.Domain.Any(t => !encoder.StatesRoundingOnly(t) && encoder.MentionsRounding(t));
         var solver = SolverBounds.NewSolver(ctx);
-        foreach (var term in encoding.Domain)
-            if (rounded || !encoder.StatesRoundingOnly(term))
-                solver.Assert(term);
+        foreach (var term in encoding.Domain) solver.Assert(term);
         foreach (var (term, _) in encoding.Aliases) solver.Assert(term);
         foreach (var term in assume ?? []) solver.Assert(term);
         solver.Assert(Or(ctx, conditions));
-        // The model answers the conditions, the Decimal inputs it is read
-        // back by (HoldsDecimals), and any value the caller reads.
         Expr[] evaluations = [.. conditions, .. encoder.DecimalInputs, .. reads ?? []];
-        var answer = rounded
-            ? encoder.CheckRounded(solver, evaluations)
-            : new RoundingRefinement.Answer(solver.Check(evaluations), Leans: false);
-        return (solver, answer);
+        return (solver, solver.Check(evaluations));
     }
 
     /// <summary>Whether some call passes the function's checks over the domain.</summary>
@@ -320,26 +301,18 @@ internal static class OutcomeReachability
             .Select(checks => And(ctx, checks!.Select(c => c.Term))));
         var (solver, answer) = Ask(encoder, encoding, [entered]);
         using (solver)
-            return answer is { Status: Status.SATISFIABLE, Leans: false } && HoldsDecimals(encoder, solver.Model);
+            return answer == Status.SATISFIABLE && HoldsDecimals(encoder, solver.Model);
     }
 
-    /// <summary>
-    /// Whether <paramref name="model"/> gives every <c>Decimal</c> input a
-    /// value a <c>Decimal</c> holds (<see cref="RoundingRefinement.HeldExactly"/>).
-    /// The encoding reads a <c>Decimal</c> as a real bounded in magnitude
-    /// only, so a model can hold 5e-29, which no <c>Decimal</c> can: such a
-    /// model is no input of the program, and what it reaches is not reached
-    /// (Copilot r4439292420). The domain is left as the proof's
-    /// (ReachabilityDomainParityTests); the model is read back instead.
-    /// </summary>
+    /// <summary>Validate Decimal model values through the exact runtime representation check.</summary>
     private static bool HoldsDecimals(SmtEncoder encoder, RemoteModel model)
     {
         foreach (var input in encoder.DecimalInputs)
         {
             if (Z3Values.Rational(model.Eval(input)) is not { } value) return false;
-            var common = System.Numerics.BigInteger.GreatestCommonDivisor(value.Num, value.Den);
-            if (common.IsZero || !RoundingRefinement.HeldExactly((value.Num / common, value.Den / common)))
-                return false;
+            try { _ = new Trulic.Runtime.Rational(value.Num, value.Den).ToDecimalExact(); }
+            catch (InvalidOperationException) { return false; }
+            catch (OverflowException) { return false; }
         }
         return true;
     }
@@ -363,8 +336,8 @@ internal static class OutcomeReachability
             var conditions = rest.Select(k => Reach(ctx, encoding, k)).ToArray();
             var (solver, answer) = Ask(encoder, encoding, conditions);
             using var owned = solver;
-            if (answer.Status == Status.UNSATISFIABLE) return (reached, rest, true);
-            if (answer.Status != Status.SATISFIABLE || answer.Leans) return (reached, rest, false);
+            if (answer == Status.UNSATISFIABLE) return (reached, rest, true);
+            if (answer != Status.SATISFIABLE) return (reached, rest, false);
             var model = solver.Model;
             var newly = rest.Where((_, i) => model.Eval(conditions[i]) == "true").ToList();
             if (newly.Count == 0) return (reached, rest, false);

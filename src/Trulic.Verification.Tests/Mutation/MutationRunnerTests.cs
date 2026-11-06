@@ -157,15 +157,15 @@ public sealed class MutationRunnerTests : IDisposable
         var weak = Baseline(UntakenOutcomesOff, """
             module Probe.WeakRowLabelMutation
 
-            pure Positional(a: Decimal, b: Decimal): Decimal
+            pure Positional(a: Decimal, b: Decimal): Rational
               verify "rows" { (10.0, 2.0) == 10.00 }
             { return a rounded HalfUp to 2; }
 
-            pure Labelled(a: Decimal, b: Decimal): Decimal
+            pure Labelled(a: Decimal, b: Decimal): Rational
               verify "rows" { (a: 10.0, b: 2.0) == 10.00 }
             { return a rounded HalfUp to 2; }
 
-            pure Reordered(a: Decimal, b: Decimal): Decimal
+            pure Reordered(a: Decimal, b: Decimal): Rational
               verify "rows" { (b: 2.0, a: 10.0) == 10.00 }
             { return a rounded HalfUp to 2; }
             """);
@@ -820,7 +820,7 @@ public sealed class MutationRunnerTests : IDisposable
         const string source = """
             module Probe.MutationGuard
 
-            pure Share(n: Decimal): Decimal
+            pure Share(n: Decimal): Rational
               verify "share" {
                 (0.0) == 0.0
                 (4.0) == 25.0
@@ -1154,7 +1154,7 @@ public sealed class MutationRunnerTests : IDisposable
             """
             module Probe.MutationDetA
 
-            pure Share(n: Decimal): Decimal
+            pure Share(n: Decimal): Rational
               verify "share" {
                 (0.0) == 0.0
                 (4.0) == 25.0

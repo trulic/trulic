@@ -53,7 +53,7 @@ internal static partial class LandingProofGenerator
 
     /// <summary>One check's answer on an arrow.</summary>
     internal sealed record ArrowCheckAnswer(
-        VerificationState State, VerificationFailureReason? Reason, string? Message, string? Help);
+        VerificationState State, VerificationFailureReason? Reason, string? Message, string? Help, WitnessModel? Witness = null);
 
     /// <summary>An arrow's answers, by check index, and the one error it
     /// reports: the first check it cannot prove, in the order the guard reads
@@ -271,10 +271,9 @@ internal static partial class LandingProofGenerator
             // Analysis reads a field as `self.Field` in the arrow's code, and
             // the check reads it bare, so both are compared as written.
             var holding = RestatedGuards.HoldingConditions(site.Guards).Select(Written).ToHashSet(StringComparer.Ordinal);
-            if (read.All(field => bindings.ContainsKey(field) || hostFields.Contains(field) && !unbound.Contains(field))
+            var restates = read.All(field => bindings.ContainsKey(field) || hostFields.Contains(field) && !unbound.Contains(field))
                 && RestatedGuards.Spelled(check.Condition, bindings, unbound) is { } restated
-                && holding.Contains(Written(restated)))
-                return new ArrowCheckAnswer(VerificationState.Verified, null, null, null);
+                && holding.Contains(Written(restated));
 
             string Shown() => ShownText(arrow);
             ArrowCheckAnswer CannotProve(string what, VerificationState state, VerificationFailureReason reason) =>
@@ -298,10 +297,25 @@ internal static partial class LandingProofGenerator
                     // A field Z3 has no sort for is read by no check it proves.
                 }
             }
+            var definitionMark = _encoder.OverflowObligations.Count;
             var reading = ReadArrow(site, arrow, hostFields, self.Term, before);
             var facts = new List<BoolExpr>(_baseFacts);
             facts.AddRange(self.Facts);
             facts.AddRange(reading.Facts);
+            try { EnsureGuardsDefined(reading, facts.Concat(StandingAxioms())); }
+            catch (EncoderUnknownException exception)
+            {
+                return CannotProve(exception.Message, VerificationState.Refused, ModuleVcGenerator.RefusalReasonFor(exception));
+            }
+            if (restates)
+            {
+                try { _encoder.EnsureDefined(facts.Concat(StandingAxioms()), definitionMark); }
+                catch (EncoderUnknownException exception)
+                {
+                    return CannotProve(exception.Message, VerificationState.Refused, ModuleVcGenerator.RefusalReasonFor(exception));
+                }
+                return new ArrowCheckAnswer(VerificationState.Verified, null, null, null);
+            }
             foreach (var invariant in host.Checks)
             {
                 var depth = _encoder.PathDepth;
@@ -373,7 +387,6 @@ internal static partial class LandingProofGenerator
                 return CannotProve(Unreadable(check.Condition, ex), VerificationState.Refused, VerificationFailureReason.RefusedOperator);
             }
             facts.AddRange(StandingAxioms());
-
             using var solver = SolverBounds.NewSolver(_ctx, coreFallback: true);
             foreach (var fact in facts)
                 solver.Assert(fact);
@@ -397,11 +410,16 @@ internal static partial class LandingProofGenerator
             var fieldReads = FieldReadTerms(shownNodes, reading.Env);
             var evaluations = new List<Expr> { holds };
             evaluations.AddRange(inputs.Select(i => i.Term));
+            evaluations.AddRange(reading.Env.Values);
+            evaluations.AddRange(after.Values);
             evaluations.AddRange(fieldReads.Select(r => r.Term));
-            var answer = RoundingRefinement.Check(_ctx, solver, _encoder, evaluations);
-            if (answer.Status == Status.SATISFIABLE && answer.Leans)
-                return CannotProve($"{HostRoundingUnread} `{Shown()}`", VerificationState.Refused, VerificationFailureReason.RefusedOperator);
-            switch (answer.Status)
+            Status status;
+            try { status = _encoder.CheckWitness(solver, facts.Concat(reading.Guards), evaluations.ToArray(), definitionMark); }
+            catch (EncoderUnknownException exception)
+            {
+                return CannotProve(exception.Message, VerificationState.Refused, ModuleVcGenerator.RefusalReasonFor(exception));
+            }
+            switch (status)
             {
                 case Status.UNSATISFIABLE:
                     return new ArrowCheckAnswer(VerificationState.Verified, null, null, null);
@@ -430,7 +448,15 @@ internal static partial class LandingProofGenerator
                     var message = $"{Owner(arrow)} `{Shown()}` may not be a valid {host.Name}: "
                         + $"{found2} `{Written(check.Condition)}`"
                         + (rejection is null ? "." : $" ({rejection}).");
-                    return Unproven(arrow, check, message, VerificationState.Failed, VerificationFailureReason.ProofDisproven);
+                    var witness = reading.Env.Where(pair => pair.Key != "self").ToDictionary(pair => pair.Key,
+                        pair => new WitnessModel(WitnessKind.Primitive, PrimitiveValue: model.Eval(pair.Value)));
+                    witness["__state"] = new WitnessModel(WitnessKind.Shape, Fields: before.ToDictionary(pair => pair.Key,
+                        pair => new WitnessModel(WitnessKind.Primitive, PrimitiveValue: model.Eval(pair.Value))));
+                    witness["__after"] = new WitnessModel(WitnessKind.Shape, Fields: after.ToDictionary(pair => pair.Key,
+                        pair => new WitnessModel(WitnessKind.Primitive, PrimitiveValue: model.Eval(pair.Value))));
+                    witness["__condition"] = new WitnessModel(WitnessKind.Primitive, PrimitiveValue: model.Eval(holds));
+                    return Unproven(arrow, check, message, VerificationState.Failed, VerificationFailureReason.ProofDisproven)
+                        with { Witness = new WitnessModel(WitnessKind.Shape, Fields: witness) };
                 }
                 case Status.SATISFIABLE:
                     return CannotProve(reading.Unread[0], VerificationState.Refused, VerificationFailureReason.RefusedOperator);
@@ -506,6 +532,8 @@ internal static partial class LandingProofGenerator
                 foreach (var guard in site.Guards)
                 {
                     var depth = _encoder.PathDepth;
+                    var mark = _encoder.OverflowObligations.Count;
+                    var earlier = reading.Guards.ToArray();
                     try
                     {
                         reading.Guards.Add(ReadGuard(guard, reading.Env));
@@ -515,6 +543,7 @@ internal static partial class LandingProofGenerator
                         _encoder.TrimPath(depth);
                         reading.Unread.Add(GuardUnread(guard, ex));
                     }
+                    reading.GuardDefinitions.Add((mark, _encoder.OverflowObligations.Count, earlier));
                 }
             }
             finally

@@ -268,6 +268,7 @@ internal static class InvariantPreservationGenerator
             TargetFunction: subject.TargetFunction,
             Claim: ModuleVcClaim.InvariantPreservation,
             Reason: check.Reason,
+            Witness: check.Witness,
             Tier: VcTier.Background);
     }
 

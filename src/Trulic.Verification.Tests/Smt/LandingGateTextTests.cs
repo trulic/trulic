@@ -12,7 +12,7 @@ namespace Trulic.Verification.Tests.Smt;
 /// <summary>
 /// The pure parts of the landing gate's text (#751): a Z3 numeral as an
 /// author writes it (<see cref="Z3Values"/>), the host's rounding as the gate
-/// reads it (<see cref="RoundingRefinement"/>), a node as the gate spells it
+/// reads it (<see cref="Rational.Round"/>), a node as the gate spells it
 /// (<see cref="LandingProofGenerator.Describe"/>) and the remedies of a landing
 /// (<see cref="LandingProofGenerator.Remedies"/>). The nodes are built by hand:
 /// each is the shape the parser gives, and these functions read nothing else.
@@ -90,13 +90,13 @@ public class LandingGateTextTests
     {
         var host = TrulicMath.Round(decimal.Parse(value, CultureInfo.InvariantCulture), places, Enum.Parse<TrulicRounding>(mode));
         Assert.Equal(
-            Z3Values.Rational(host.ToString(CultureInfo.InvariantCulture)),
-            RoundingRefinement.RoundTo(Z3Values.Rational(value)!.Value, places, mode));
+            Rational.FromDecimal(host),
+            Rational.ParseExact(value).Round(new Rational(1, BigInteger.Pow(10, places)), Enum.Parse<TrulicRounding>(mode)));
     }
 
     [Fact]
     public void AModeTheHostDoesNotHave_GivesNoValue() =>
-        Assert.Null(RoundingRefinement.RoundTo((1, 3), 2, "Sideways"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new Rational(1, 3).Round(new Rational(1, 100), (TrulicRounding)99));
 
     [Theory]
     [InlineData("0.25", null, true)]
@@ -108,8 +108,22 @@ public class LandingGateTextTests
     [InlineData("79228162514264337593543950336", null, false)]
     [InlineData("79228162514264337593543950335", null, true)]
     [InlineData("x", null, false)]
-    public void ARoundingKeeps_OnlyAValueTheHostHolds(string z3, int? places, bool kept) =>
-        Assert.Equal(kept, RoundingRefinement.Keeps(z3, places));
+    public void ARoundingKeeps_OnlyAValueTheHostHolds(string z3, int? places, bool kept)
+    {
+        var representable = false;
+        if (Z3Values.Rational(z3) is { } fraction)
+        {
+            var value = new Rational(fraction.Num, fraction.Den);
+            try
+            {
+                _ = value.ToDecimalExact();
+                representable = places is null || value.IsOnGrid(new Rational(1, BigInteger.Pow(10, places.Value)));
+            }
+            catch (InvalidOperationException) { }
+            catch (OverflowException) { }
+        }
+        Assert.Equal(kept, representable);
+    }
 
     private static IdentifierExpr Name(string name) => new(name, At);
 

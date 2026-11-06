@@ -1,0 +1,25 @@
+module Trulic.Verification.NumericEvidencePolicy
+
+/// Concrete Rational evidence requires a complete query and rational assignments.
+pure AdmitsModel(algebraic: Boolean, realQuantifier: Boolean, completeQuery: Boolean): Boolean
+  verify "all model evidence states" {
+    (algebraic: false, realQuantifier: false, completeQuery: true) == true
+    (algebraic: true, realQuantifier: false, completeQuery: true) == false
+    (algebraic: false, realQuantifier: true, completeQuery: true) == false
+    (algebraic: true, realQuantifier: true, completeQuery: true) == false
+    (algebraic: false, realQuantifier: false, completeQuery: false) == false
+    (algebraic: true, realQuantifier: false, completeQuery: false) == false
+    (algebraic: false, realQuantifier: true, completeQuery: false) == false
+    (algebraic: true, realQuantifier: true, completeQuery: false) == false
+  }
+{ return !algebraic && !realQuantifier && completeQuery; }
+
+/// An absence query must also prove that excluded operational defects cannot occur.
+pure RequiresUniversalDefinedness(unsatisfiable: Boolean, hasOperations: Boolean): Boolean
+  verify "all absence evidence states" {
+    (unsatisfiable: false, hasOperations: false) == false
+    (unsatisfiable: false, hasOperations: true) == false
+    (unsatisfiable: true, hasOperations: false) == false
+    (unsatisfiable: true, hasOperations: true) == true
+  }
+{ return unsatisfiable && hasOperations; }

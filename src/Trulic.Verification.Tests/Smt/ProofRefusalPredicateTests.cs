@@ -121,7 +121,7 @@ pure IsPositive(n: Integer): Boolean
     // ----------------------------------------------------------------------
 
     [Fact]
-    public void Refuses_DivisionInProofBody()
+    public void Accepts_DivisionInProofBody()
     {
         var r = Check(@"
 module Test.Refuse
@@ -134,12 +134,11 @@ pure Half(x: Decimal): Decimal
   return x;
 }
 ");
-        Assert.NotNull(r);
-        Assert.Contains("/", r!.Reason);
+        Assert.Null(r);
     }
 
     [Fact]
-    public void Refuses_DivisionInEnclosingFunctionBody()
+    public void Accepts_DivisionInEnclosingFunctionBody()
     {
         var r = Check(@"
 module Test.Refuse
@@ -152,12 +151,11 @@ pure Split(total: Decimal, n: Decimal): Decimal
   return total / n;
 }
 ");
-        Assert.NotNull(r);
-        Assert.Contains("/", r!.Reason);
+        Assert.Null(r);
     }
 
     [Fact]
-    public void Refuses_RoundedDivisionInBody()
+    public void Accepts_RoundedDivisionInBody()
     {
         var r = Check(@"
 module Test.Refuse
@@ -170,12 +168,11 @@ pure Split(total: Decimal, n: Decimal): Decimal
   return total / n rounded HalfUp to 2;
 }
 ");
-        Assert.NotNull(r);
-        Assert.Contains("rounded HalfUp", r!.Reason);
+        Assert.Null(r);
     }
 
     [Fact]
-    public void Refuses_RoundedDivisionInsideExpectation()
+    public void Accepts_RoundedDivisionInsideExpectation()
     {
         var r = Check(@"
 module Test.Refuse
@@ -188,12 +185,11 @@ pure Identity(x: Decimal): Decimal
   return x;
 }
 ");
-        Assert.NotNull(r);
-        Assert.Contains("rounded", r!.Reason);
+        Assert.Null(r);
     }
 
     [Fact]
-    public void Refuses_TransitiveCallee_WithRoundedOp()
+    public void Accepts_TransitiveCallee_WithRoundedOp()
     {
         var r = Check(@"
 module Test.Refuse
@@ -211,8 +207,7 @@ pure Outer(x: Decimal): Decimal
   return Round2(x);
 }
 ");
-        Assert.NotNull(r);
-        Assert.Contains("rounded", r!.Reason);
+        Assert.Null(r);
     }
 
     [Fact]
@@ -274,7 +269,7 @@ pure Mixed(n: Decimal): Decimal
     // ----------------------------------------------------------------------
 
     [Fact]
-    public void Refuses_RoundedHiddenInWithExpression()
+    public void Accepts_RoundedHiddenInWithExpression()
     {
         // `with { ... }` is a wrapper around an inner expression; the
         // walker must descend into both the base and each assignment value.
@@ -293,12 +288,11 @@ pure Bump(c: Cart, n: Decimal): Cart
   };
 }
 ");
-        Assert.NotNull(r);
-        Assert.Contains("rounded", r!.Reason);
+        Assert.Null(r);
     }
 
     [Fact]
-    public void Refuses_RoundedHiddenInConstruct()
+    public void Accepts_RoundedHiddenInConstruct()
     {
         // `Shape { field: rounded… }` is a ConstructExpr; walker must
         // recurse into the field assignments.
@@ -315,12 +309,11 @@ pure Build(x: Decimal, n: Decimal): Cart
   return Cart { Total: x / n rounded HalfUp to 2 };
 }
 ");
-        Assert.NotNull(r);
-        Assert.Contains("rounded", r!.Reason);
+        Assert.Null(r);
     }
 
     [Fact]
-    public void Refuses_RoundedInsideIfExpressionThenBranch()
+    public void Accepts_RoundedInsideIfExpressionThenBranch()
     {
         var r = Check(@"
 module Test.Refuse
@@ -333,12 +326,11 @@ pure Pick(x: Decimal, n: Decimal, flag: Boolean): Decimal
   if (flag) { return x / n rounded HalfUp to 2; } else { return x; }
 }
 ");
-        Assert.NotNull(r);
-        Assert.Contains("rounded", r!.Reason);
+        Assert.Null(r);
     }
 
     [Fact]
-    public void Refuses_RoundedInsideListLiteral()
+    public void Accepts_RoundedInsideListLiteral()
     {
         var r = Check(@"
 module Test.Refuse
@@ -351,12 +343,11 @@ pure Tally(x: Decimal, n: Decimal): List<Decimal>
   return [x / n rounded HalfUp to 2];
 }
 ");
-        Assert.NotNull(r);
-        Assert.Contains("rounded", r!.Reason);
+        Assert.Null(r);
     }
 
     [Fact]
-    public void Refuses_RoundedInsideLambdaBody()
+    public void Accepts_RoundedInsideLambdaBody()
     {
         // A lambda's body is walked; a refusing op inside it must surface.
         var r = Check(@"
@@ -370,12 +361,11 @@ pure Apply(xs: List<Decimal>, n: Decimal): List<Decimal>
   return xs.map(x => x / n rounded HalfUp to 2);
 }
 ");
-        Assert.NotNull(r);
-        Assert.Contains("rounded", r!.Reason);
+        Assert.Null(r);
     }
 
     [Fact]
-    public void Refuses_RoundedInsideMemberAccessObject()
+    public void Accepts_RoundedInsideMemberAccessObject()
     {
         // Member access wraps the inner expression. A refusing op upstream
         // of the field-name read must still trigger the refusal.
@@ -392,12 +382,11 @@ pure F(c: Cart, n: Decimal): Decimal
   return (c with { Total: c.Total / n rounded HalfUp to 2 }).Total;
 }
 ");
-        Assert.NotNull(r);
-        Assert.Contains("rounded", r!.Reason);
+        Assert.Null(r);
     }
 
     [Fact]
-    public void Refuses_RoundedInsideUnaryNegation()
+    public void Accepts_RoundedInsideUnaryNegation()
     {
         var r = Check(@"
 module Test.Refuse
@@ -410,12 +399,11 @@ pure F(x: Decimal, n: Decimal): Decimal
   return -(x / n rounded HalfUp to 2);
 }
 ");
-        Assert.NotNull(r);
-        Assert.Contains("rounded", r!.Reason);
+        Assert.Null(r);
     }
 
     [Fact]
-    public void Refuses_RoundedInsideCallArgument()
+    public void Accepts_RoundedInsideCallArgument()
     {
         var r = Check(@"
 module Test.Refuse
@@ -430,8 +418,7 @@ pure F(x: Decimal, n: Decimal): Decimal
   return Identity(x / n rounded HalfUp to 2);
 }
 ");
-        Assert.NotNull(r);
-        Assert.Contains("rounded", r!.Reason);
+        Assert.Null(r);
     }
 
     // ----------------------------------------------------------------------
@@ -440,7 +427,7 @@ pure F(x: Decimal, n: Decimal): Decimal
     // ----------------------------------------------------------------------
 
     [Fact]
-    public void Refuses_DivisionInLetBinding()
+    public void Accepts_DivisionInLetBinding()
     {
         var r = Check(@"
 module Test.Refuse
@@ -454,12 +441,11 @@ pure F(x: Decimal, n: Decimal): Decimal
   return half;
 }
 ");
-        Assert.NotNull(r);
-        Assert.Contains("/", r!.Reason);
+        Assert.Null(r);
     }
 
     [Fact]
-    public void Refuses_DivisionInIfStatementCondition()
+    public void Accepts_DivisionInIfStatementCondition()
     {
         // Walker recurses into the if-condition itself; a refusing op
         // hidden there must surface.
@@ -474,12 +460,11 @@ pure F(x: Decimal, n: Decimal): Decimal
   if (x / n > 0.0) { return x; } else { return x; }
 }
 ");
-        Assert.NotNull(r);
-        Assert.Contains("/", r!.Reason);
+        Assert.Null(r);
     }
 
     [Fact]
-    public void Refuses_DivisionInIfStatementElseBlock()
+    public void Accepts_DivisionInIfStatementElseBlock()
     {
         var r = Check(@"
 module Test.Refuse
@@ -492,12 +477,11 @@ pure F(x: Decimal, n: Decimal): Decimal
   if (x > 0.0) { return x; } else { return x / n; }
 }
 ");
-        Assert.NotNull(r);
-        Assert.Contains("/", r!.Reason);
+        Assert.Null(r);
     }
 
     [Fact]
-    public void Refuses_RoundedInRejectStatementError()
+    public void Accepts_RoundedInRejectStatementError()
     {
         // RejectStatement carries an Error expression that the walker
         // descends into.
@@ -518,8 +502,7 @@ pure F(x: Decimal, n: Decimal): Decimal
   return x;
 }
 ");
-        Assert.NotNull(r);
-        Assert.Contains("rounded", r!.Reason);
+        Assert.Null(r);
     }
 
     // ----------------------------------------------------------------------
@@ -527,7 +510,7 @@ pure F(x: Decimal, n: Decimal): Decimal
     // ----------------------------------------------------------------------
 
     [Fact]
-    public void Refuses_RoundedInWhereClause()
+    public void Accepts_RoundedInWhereClause()
     {
         // The proof's `where` clause is walked first; refusal there short-
         // circuits before the assertions are visited.
@@ -542,8 +525,7 @@ pure F(x: Decimal, n: Decimal): Decimal
   return x;
 }
 ");
-        Assert.NotNull(r);
-        Assert.Contains("rounded", r!.Reason);
+        Assert.Null(r);
     }
 
     // ----------------------------------------------------------------------
@@ -574,7 +556,7 @@ pure Id(n: Integer): Integer
     // ----------------------------------------------------------------------
 
     [Fact]
-    public void Refuses_RoundedHiddenInsideDivisionByOne()
+    public void Accepts_RoundedHiddenInsideDivisionByOne()
     {
         var r = Check(@"
 module Test.Refuse
@@ -587,8 +569,7 @@ pure F(x: Decimal, n: Decimal): Decimal
   return (x / n rounded HalfUp to 2) / 1.0;
 }
 ");
-        Assert.NotNull(r);
-        Assert.Contains("rounded", r!.Reason);
+        Assert.Null(r);
     }
 
     // ----------------------------------------------------------------------
@@ -620,7 +601,7 @@ pure F(x: Decimal): Decimal
     // ----------------------------------------------------------------------
 
     [Fact]
-    public void Refuses_DivisionBy_1_5_LiteralNotOne()
+    public void Accepts_DivisionBy_1_5_LiteralNotOne()
     {
         var r = Check(@"
 module Test.Refuse
@@ -633,8 +614,7 @@ pure F(x: Decimal): Decimal
   return x / 1.5;
 }
 ");
-        Assert.NotNull(r);
-        Assert.Contains("/", r!.Reason);
+        Assert.Null(r);
     }
 
     // ----------------------------------------------------------------------
@@ -799,7 +779,7 @@ pure Outer(n: Integer): Integer
     // ----------------------------------------------------------------------
 
     [Fact]
-    public void Refuses_DivisionInsideMatchSubjectViaLet()
+    public void Accepts_DivisionInsideMatchSubjectViaLet()
     {
         // The match subject is just an identifier here; refusal sourced
         // from the let-binding that flows in. This still walks MatchExpr
@@ -825,12 +805,11 @@ pure F(x: Decimal, n: Decimal, c: Choice): Decimal
   };
 }
 ");
-        Assert.NotNull(r);
-        Assert.Contains("/", r!.Reason);
+        Assert.Null(r);
     }
 
     [Fact]
-    public void Refuses_DivisionInsideSomeWrapper()
+    public void Accepts_DivisionInsideSomeWrapper()
     {
         var r = Check(@"
 module Test.Refuse
@@ -843,12 +822,11 @@ pure F(x: Decimal, n: Decimal): Option<Decimal>
   return Some(x / n);
 }
 ");
-        Assert.NotNull(r);
-        Assert.Contains("/", r!.Reason);
+        Assert.Null(r);
     }
 
     [Fact]
-    public void Refuses_DivisionInsideListElement()
+    public void Accepts_DivisionInsideListElement()
     {
         var r = Check(@"
 module Test.Refuse
@@ -861,12 +839,11 @@ pure F(x: Decimal, n: Decimal): List<Decimal>
   return [x / n];
 }
 ");
-        Assert.NotNull(r);
-        Assert.Contains("/", r!.Reason);
+        Assert.Null(r);
     }
 
     [Fact]
-    public void Refuses_DivisionInsideIfExpression_ElseBranch()
+    public void Accepts_DivisionInsideIfExpression_ElseBranch()
     {
         var r = Check(@"
 module Test.Refuse
@@ -879,8 +856,7 @@ pure F(x: Decimal, n: Decimal, flag: Boolean): Decimal
   if (flag) { return x; } else { return x / n; }
 }
 ");
-        Assert.NotNull(r);
-        Assert.Contains("/", r!.Reason);
+        Assert.Null(r);
     }
 
     // ----------------------------------------------------------------------
@@ -915,7 +891,7 @@ pure F(n: Integer): Integer
     // ----------------------------------------------------------------------
 
     [Fact]
-    public void Refuses_DivisionInsideIndexCollection()
+    public void Accepts_DivisionInsideIndexCollection()
     {
         // The collection sub-expression of an IndexExpr is walked.
         var r = Check(@"
@@ -929,12 +905,11 @@ pure F(items: List<Decimal>, n: Decimal): Decimal
   return [items.first() / n][0];
 }
 ");
-        Assert.NotNull(r);
-        Assert.Contains("/", r!.Reason);
+        Assert.Null(r);
     }
 
     [Fact]
-    public void Refuses_DivisionInsideIndexValue()
+    public void Accepts_DivisionInsideIndexValue()
     {
         var r = Check(@"
 module Test.Refuse
@@ -947,8 +922,7 @@ pure F(items: List<Decimal>, n: Integer): Decimal
   return items[n / 0];
 }
 ");
-        Assert.NotNull(r);
-        Assert.Contains("/", r!.Reason);
+        Assert.Null(r);
     }
 
     // ----------------------------------------------------------------------
@@ -977,7 +951,7 @@ pure First(items: List<Integer>): Integer
     // ----------------------------------------------------------------------
 
     [Fact]
-    public void Refuses_DivisionInsideTableRowResult()
+    public void Accepts_DivisionInsideTableRowResult()
     {
         var r = Check(@"
 module Test.Refuse
@@ -993,8 +967,7 @@ pure Fee(zip: String, x: Decimal, n: Decimal): Decimal
   };
 }
 ");
-        Assert.NotNull(r);
-        Assert.Contains("/", r!.Reason);
+        Assert.Null(r);
     }
 
     [Fact]
@@ -1069,7 +1042,7 @@ pure Fee(zip: String): Decimal
         new IdentifierExpr("n", Loc), "HalfUp", 2, Loc);
 
     [Fact]
-    public void DirectWalk_RefusesRoundedHiddenInMatchSubject()
+    public void DirectWalk_AcceptsRoundedHiddenInMatchSubject()
     {
         // Walks the MatchExpr subject branch — the first inspection in the
         // walker's MatchExpr handler.
@@ -1084,12 +1057,11 @@ pure Fee(zip: String): Decimal
 
         var (proof, fn, module) = MinimalProof(where: match);
         var r = ProofRefusalPredicate.Check(proof.Where, proof.Assertions, fn, module);
-        Assert.NotNull(r);
-        Assert.Contains("rounded", r!.Reason);
+        Assert.Null(r);
     }
 
     [Fact]
-    public void DirectWalk_RefusesRoundedInMatchArmPattern()
+    public void DirectWalk_AcceptsRoundedInMatchArmPattern()
     {
         var match = new MatchExpr(
             Subject: new IdentifierExpr("n", Loc),
@@ -1102,12 +1074,11 @@ pure Fee(zip: String): Decimal
 
         var (proof, fn, module) = MinimalProof(where: match);
         var r = ProofRefusalPredicate.Check(proof.Where, proof.Assertions, fn, module);
-        Assert.NotNull(r);
-        Assert.Contains("rounded", r!.Reason);
+        Assert.Null(r);
     }
 
     [Fact]
-    public void DirectWalk_RefusesRoundedInMatchArmGuard()
+    public void DirectWalk_AcceptsRoundedInMatchArmGuard()
     {
         var match = new MatchExpr(
             Subject: new IdentifierExpr("n", Loc),
@@ -1120,12 +1091,11 @@ pure Fee(zip: String): Decimal
 
         var (proof, fn, module) = MinimalProof(where: match);
         var r = ProofRefusalPredicate.Check(proof.Where, proof.Assertions, fn, module);
-        Assert.NotNull(r);
-        Assert.Contains("rounded", r!.Reason);
+        Assert.Null(r);
     }
 
     [Fact]
-    public void DirectWalk_RefusesRoundedInMatchArmBody()
+    public void DirectWalk_AcceptsRoundedInMatchArmBody()
     {
         var match = new MatchExpr(
             Subject: new IdentifierExpr("n", Loc),
@@ -1137,8 +1107,7 @@ pure Fee(zip: String): Decimal
 
         var (proof, fn, module) = MinimalProof(where: match);
         var r = ProofRefusalPredicate.Check(proof.Where, proof.Assertions, fn, module);
-        Assert.NotNull(r);
-        Assert.Contains("rounded", r!.Reason);
+        Assert.Null(r);
     }
 
     [Fact]
@@ -1159,7 +1128,7 @@ pure Fee(zip: String): Decimal
     }
 
     [Fact]
-    public void DirectWalk_RefusesRoundedInIndexedFieldAssignment_Value()
+    public void DirectWalk_AcceptsRoundedInIndexedFieldAssignment_Value()
     {
         // IndexedFieldAssignment with refusal in the Value.
         var seg = new PathSegment("Items", null, Loc);
@@ -1167,12 +1136,11 @@ pure Fee(zip: String): Decimal
 
         var (proof, fn, module) = MinimalProof(where: ifa);
         var r = ProofRefusalPredicate.Check(proof.Where, proof.Assertions, fn, module);
-        Assert.NotNull(r);
-        Assert.Contains("rounded", r!.Reason);
+        Assert.Null(r);
     }
 
     [Fact]
-    public void DirectWalk_RefusesRoundedInIndexedFieldAssignment_Index()
+    public void DirectWalk_AcceptsRoundedInIndexedFieldAssignment_Index()
     {
         var seg = new PathSegment("Items", Rounded(), Loc);
         var ifa = new IndexedFieldAssignment(
@@ -1181,45 +1149,41 @@ pure Fee(zip: String): Decimal
 
         var (proof, fn, module) = MinimalProof(where: ifa);
         var r = ProofRefusalPredicate.Check(proof.Where, proof.Assertions, fn, module);
-        Assert.NotNull(r);
-        Assert.Contains("rounded", r!.Reason);
+        Assert.Null(r);
     }
 
     [Fact]
-    public void DirectWalk_RefusesRoundedInIfExpression_Condition()
+    public void DirectWalk_AcceptsRoundedInIfExpression_Condition()
     {
         var ife = new IfExpr(Rounded(), new IdentifierExpr("n", Loc),
             new IdentifierExpr("n", Loc), Loc);
         var (proof, fn, module) = MinimalProof(where: ife);
         var r = ProofRefusalPredicate.Check(proof.Where, proof.Assertions, fn, module);
-        Assert.NotNull(r);
-        Assert.Contains("rounded", r!.Reason);
+        Assert.Null(r);
     }
 
     [Fact]
-    public void DirectWalk_RefusesRoundedInIfExpression_ThenBranch()
+    public void DirectWalk_AcceptsRoundedInIfExpression_ThenBranch()
     {
         var ife = new IfExpr(new IdentifierExpr("n", Loc), Rounded(),
             new IdentifierExpr("n", Loc), Loc);
         var (proof, fn, module) = MinimalProof(where: ife);
         var r = ProofRefusalPredicate.Check(proof.Where, proof.Assertions, fn, module);
-        Assert.NotNull(r);
-        Assert.Contains("rounded", r!.Reason);
+        Assert.Null(r);
     }
 
     [Fact]
-    public void DirectWalk_RefusesRoundedInIfExpression_ElseBranch()
+    public void DirectWalk_AcceptsRoundedInIfExpression_ElseBranch()
     {
         var ife = new IfExpr(new IdentifierExpr("n", Loc),
             new IdentifierExpr("n", Loc), Rounded(), Loc);
         var (proof, fn, module) = MinimalProof(where: ife);
         var r = ProofRefusalPredicate.Check(proof.Where, proof.Assertions, fn, module);
-        Assert.NotNull(r);
-        Assert.Contains("rounded", r!.Reason);
+        Assert.Null(r);
     }
 
     [Fact]
-    public void Refuses_RoundedInEmittedUnionPayload()
+    public void Accepts_RoundedInEmittedUnionPayload()
     {
         // EmitStatement.Event is the entire union-variant call expression.
         // Its walker descends into the argument list via CallExpr → arg
@@ -1240,15 +1204,7 @@ pure F(x: Decimal, n: Decimal): Decimal
   return x;
 }
 ");
-        // Either:
-        //   a) the walker catches `/` inside the Computed.Done call arg, OR
-        //   b) the walker treats Computed.Done as an out-of-module ref (the
-        //      union variant isn't a FunctionDecl) and refuses on visibility.
-        // Both cover the EmitStatement → WalkExpression branch, so we
-        // accept either reason text.
-        Assert.NotNull(r);
-        Assert.True(r!.Reason.Contains('/') || r.Reason.Contains("not visible"),
-            $"unexpected reason: {r.Reason}");
+        Assert.Null(r);
     }
 
     // ----------------------------------------------------------------------
@@ -1414,7 +1370,7 @@ pure F(x: Decimal, n: Decimal): Decimal
     private static string MapDivision(string type, string division) => $$"""
 module Test.MapDivision
 
-pure Thirds(m: Map<String, {{type}}>): {{type}}
+pure Thirds(m: Map<String, {{type}}>): Rational
   verify "a third of nine" { (Map<String, {{type}}> { "a": 9 }) == 3 }
   verify "the sum of thirds is not negative" forall (m) {
     (m) >= 0
@@ -1426,11 +1382,8 @@ pure Thirds(m: Map<String, {{type}}>): {{type}}
 
     [Theory]
     [InlineData("Integer", "kv.Value / 3 rounded Floor to 0", null)]
-    [InlineData("Integer", "kv.Value / 3 rounded HalfUp to 0",
-        "`rounded HalfUp to 0` over `Integer` is not encoded. Z3's `Int` theory carries the FLOOR division, "
-        + "so `rounded Floor to 0` is the spelling this tier discharges")]
-    [InlineData("Decimal", "kv.Value / 3 rounded Floor to 0",
-        "`rounded Floor to 0` over `Decimal` is not exact under the Decimal→Real encoding")]
+    [InlineData("Integer", "kv.Value / 3 rounded HalfUp to 0", null)]
+    [InlineData("Decimal", "kv.Value / 3 rounded Floor to 0", null)]
     public void ARoundedDivisionOverAnEntryField_IsJudgedByItsOperandType(
         string type, string division, string? reason)
     {

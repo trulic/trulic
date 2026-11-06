@@ -18,7 +18,7 @@ namespace Trulic.Verification.Tests.Smt;
 /// <c>DefectKind</c>, ADR-0009's closed category — rather than from a list
 /// beside the one under test. The subject side is hand-written host exceptions,
 /// so the two sides do not share a source: a kind the map stops answering for
-/// leaves <see cref="EveryDefectASampleRaises_IsAlsoReachedByAHostException"/>
+/// leaves <see cref="EveryUnambiguousHostDefect_IsReachedByTheBackstop"/>
 /// red instead of shrinking both sides together.
 /// </para>
 /// <para>
@@ -80,7 +80,7 @@ public class ConjectureSamplerTotalityTests
     /// for reddens this rather than shrinking both sides together.</para>
     /// </summary>
     [Fact]
-    public void EveryDefectASampleRaises_IsAlsoReachedByAHostException()
+    public void EveryUnambiguousHostDefect_IsReachedByTheBackstop()
     {
         var reached = HostDefects()
             .Select(row => ConjectureSampler.EscapedSample(
@@ -88,17 +88,16 @@ public class ConjectureSamplerTotalityTests
             .Select(r => r.Detail)
             .ToList();
 
-        var raisable = ReachableKinds.Select(k => k.Label()).ToList();
+        var raisable = BackstopKinds.Select(k => k.Label()).ToList();
         Assert.All(raisable, label =>
             Assert.Contains(reached, detail => detail.Contains(label, StringComparison.Ordinal)));
         Assert.Equal(raisable.Count, reached.Select(LabelIn).Distinct().Count());
     }
 
-    /// <summary>The defects a SAMPLE can raise. Every one of ADR-0009's kinds
-    /// except <see cref="DefectKind.OutOfBoundsIndex"/>, which the sampler's
-    /// interpreter has no site for — it evaluates no indexing intrinsic, so no
-    /// program it runs can reach one.</summary>
-    private static readonly DefectKind[] ReachableKinds =
+    /// <summary>Only exception types that uniquely identify a defect belong to the backstop.
+    /// Exact conversion sites raise their own typed signal because InvalidOperationException
+    /// and OverflowException do not uniquely identify a conversion failure.</summary>
+    private static readonly DefectKind[] BackstopKinds =
         [DefectKind.ArithmeticOverflow, DefectKind.DivisionByZero];
 
     /// <summary>

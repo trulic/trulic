@@ -12,13 +12,13 @@ namespace Trulic.Verification.Mutation;
 /// <summary>The editor projection of the persisted mutation evidence.</summary>
 internal static class MutationResults
 {
-    public const string SchemaVersion = "2";
+    public const string SchemaVersion = "3";
     public static readonly string RelativePath = Path.Combine(".trulic", "mutation-results.json");
     internal sealed record Survivor(string Op, string Edit, int Occurrence, string Verdict,
         string? Witness, string? Row, string? Severity = null, string? Message = null);
     internal sealed record Declaration(string Logic, string Rows, int Variants, int Killed, int Equivalent,
         IReadOnlyList<Survivor> Survivors, DocMutationCounts? Verdicts = null, IReadOnlyList<DocMutationVariant>? Details = null);
-    private sealed record ResultsFile(string SchemaVersion, IReadOnlyDictionary<string, Declaration> Declarations);
+    private sealed record ResultsFile(string SchemaVersion, string Toolchain, int Catalog, IReadOnlyDictionary<string, Declaration> Declarations);
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = true, NewLine = "\n", Converters = { new JsonStringEnumConverter() },
@@ -38,12 +38,13 @@ internal static class MutationResults
             if (File.Exists(path))
             {
                 var file = JsonSerializer.Deserialize<ResultsFile>(File.ReadAllText(path), JsonOptions);
-                if (file is { Declarations: not null } && file.SchemaVersion == SchemaVersion) results = file.Declarations;
+                if (file is { Declarations: not null } && file.SchemaVersion == SchemaVersion
+                    && file.Toolchain == TrulicVersion.ProofCacheKey && file.Catalog == MutationRatchet.CatalogVersion) results = file.Declarations;
             }
             else if (File.Exists(Path.Combine(root, MutationRatchet.FileName)))
             {
                 var (stored, _) = MutationRatchet.Read(File.ReadAllText(Path.Combine(root, MutationRatchet.FileName)));
-                if (stored is not null) results = Project(stored.Entries, new Dictionary<(string, string, string, int), Diagnostic>());
+                if (stored is not null && stored.Catalog == MutationRatchet.CatalogVersion) results = Project(stored.Entries, new Dictionary<(string, string, string, int), Diagnostic>());
             }
             return true;
         }
@@ -81,7 +82,7 @@ internal static class MutationResults
             var path = Path.Combine(root, RelativePath);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-            File.WriteAllText(temp, JsonSerializer.Serialize(new ResultsFile(SchemaVersion, results), JsonOptions) + "\n");
+            File.WriteAllText(temp, JsonSerializer.Serialize(new ResultsFile(SchemaVersion, TrulicVersion.ProofCacheKey, MutationRatchet.CatalogVersion, results), JsonOptions) + "\n");
             File.Move(temp, path, overwrite: true);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)

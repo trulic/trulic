@@ -432,7 +432,7 @@ internal static class TransitionChainGenerator
                 var baseType = analysis.BaseTypeName(typeName);
                 var variants = analysis.EffectiveVariantsOf(baseType);
                 var term = ctx.MkConst($"__input_{name}", SmtTypeMapping.SortFor(ctx, baseType));
-                encoder.SeedBaseType(term, baseType);
+                encoder.NoteInput(term, baseType);
                 env[name] = term;
                 consts.Add((name, baseType, term, variants));
                 var valueEnv = new Dictionary<string, Expr> { ["value"] = term };
@@ -486,18 +486,7 @@ internal static class TransitionChainGenerator
             }
             var guard = current?.Guard;
             foreach (var invariant in host.Invariants)
-            {
-                try
-                {
-                    solver.Assert(Encode(encoder, invariant, env));
-                }
-                catch (System.Exception)
-                {
-                    // An invariant the encoder cannot state, for whatever
-                    // reason, is left out: the search is wider, never
-                    // narrower, and the chain's own guards are judged below.
-                }
-            }
+                solver.Assert(Encode(encoder, invariant, env));
 
             foreach (var prior in priors)
                 solver.Assert(ctx.MkNot(Encode(encoder, prior.Guard!, EnvFor(prior))));
@@ -526,7 +515,7 @@ internal static class TransitionChainGenerator
                     : c.Variants.Select(v => ctx.MkApp(encoder.RecogniserFor(c.Const, c.TypeName, v.Name), c.Const)))
                 .Concat(readings.Values.SelectMany(r => r.Values).SelectMany(r => r.Select(reading => reading.Value)))
                 .ToArray();
-            switch (solver.Check(evaluations))
+            switch (encoder.CheckWitness(solver, encoder.DomainAxioms, evaluations))
             {
                 case Status.SATISFIABLE:
                 {

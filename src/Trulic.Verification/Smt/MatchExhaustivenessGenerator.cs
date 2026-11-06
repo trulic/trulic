@@ -258,12 +258,14 @@ internal static class MatchExhaustivenessGenerator
             // The subject is in scope under its own name for every arm's
             // guard (#601). A name an arm binds at the top is the subject too
             // (#1241, D16); the arm's own pattern predicate binds it.
+            encoder.NoteInput(subjectConst, subjectType);
             var env = new Dictionary<string, Expr> { [subjectName] = subjectConst };
             var otherConsts = new List<(Expr Const, string DeclaredTypeName)>();
             foreach (var (name, otherDeclared) in otherNames)
             {
                 var otherConst = ctx.MkConst(
                     $"__guard_{name}", SmtTypeMapping.SortFor(ctx, analysis.BaseTypeName(otherDeclared)));
+                encoder.NoteInput(otherConst, analysis.BaseTypeName(otherDeclared));
                 env[name] = otherConst;
                 otherConsts.Add((otherConst, otherDeclared));
             }
@@ -314,7 +316,7 @@ internal static class MatchExhaustivenessGenerator
                 : subjectVariants.Select(variant =>
                     (Expr)ctx.MkApp(encoder.RecogniserFor(subjectConst, subjectType, variant.Name), subjectConst))
                     .ToArray();
-            var status = solver.Check(recognisers);
+            var status = encoder.CheckWitness(solver, encoder.DomainAxioms, [.. recognisers, .. env.Values]);
 
             switch (status)
             {
@@ -354,6 +356,8 @@ internal static class MatchExhaustivenessGenerator
                         TargetFunction: target,
                         Claim: ModuleVcClaim.MatchExhaustivenessUnderGuards,
                         Reason: VerificationFailureReason.MatchInputUncovered,
+                        Witness: new WitnessModel(WitnessKind.Shape, Fields: env.ToDictionary(pair => pair.Key,
+                            pair => new WitnessModel(WitnessKind.Primitive, PrimitiveValue: solver.Model.Eval(pair.Value)))),
                         Tier: VcTier.Fast);
                     break;
                 default:

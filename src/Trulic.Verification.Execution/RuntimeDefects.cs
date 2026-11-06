@@ -16,6 +16,7 @@ public enum DefectKind
 
     DivisionByZero,
     OutOfBoundsIndex,
+    NonRepresentableConversion,
 }
 
 /// <summary>
@@ -100,6 +101,7 @@ public static class RuntimeDefects
         DefectKind.ArithmeticOverflow => VerificationPolicy.DefectKind.ArithmeticOverflow,
         DefectKind.DivisionByZero => VerificationPolicy.DefectKind.DivisionByZero,
         DefectKind.OutOfBoundsIndex => VerificationPolicy.DefectKind.OutOfBoundsIndex,
+        DefectKind.NonRepresentableConversion => VerificationPolicy.DefectKind.NonRepresentableConversion,
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "unlabelled defect kind"),
     };
 }

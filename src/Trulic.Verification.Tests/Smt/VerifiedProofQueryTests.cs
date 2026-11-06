@@ -38,7 +38,7 @@ public sealed class VerifiedProofQueryTests : IDisposable
               verify "goal holds but addition can overflow" forall (n) { (n) == n + 1 }
             { return n + 1; }
 
-            pure Rounded(n: Decimal): Decimal
+            pure Rounded(n: Decimal): Rational
               verify "rounded" { (2.0) == 1.00 }
               verify "refused" forall (n) { (n) == n / 2.0 rounded HalfUp to 2 }
             { return n / 2.0 rounded HalfUp to 2; }
@@ -68,9 +68,10 @@ public sealed class VerifiedProofQueryTests : IDisposable
         Assert.Contains("arithmetic overflow", defect.Message, StringComparison.Ordinal);
         var sampled = proofs["forall_Rounded_refused"];
         Assert.Equal(VerificationState.Verified, sampled.State);
-        Assert.NotNull(sampled.SampledCases);
+        Assert.Null(sampled.SampledCases);
 
-        var query = Assert.Single(queries);
+        Assert.Equal(2, queries.Count);
+        var query = Assert.Single(queries, query => query.FunctionName == "Identity");
         Assert.Equal("Test.QueryCapture", query.ModuleName);
         Assert.Equal("Identity", query.FunctionName);
         Assert.Equal("proved", query.ProofName);

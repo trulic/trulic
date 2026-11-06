@@ -160,7 +160,7 @@ public class GuardCoverAgreementTests : IDisposable
               };
             }
             """ },
-        { "decimal-arithmetic", false, """
+        { "decimal-arithmetic", true, """
             pure F(d: Decimal): Integer
               verify "big" { (2.0) == 1 }
             {

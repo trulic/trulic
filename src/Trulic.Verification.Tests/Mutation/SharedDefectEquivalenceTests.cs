@@ -95,17 +95,17 @@ public class SharedDefectEquivalenceTests
     }
 
     [Fact]
-    public void DecimalDivision_StillRefusesRatherThanClaimSharedRounding()
+    public void DecimalDivision_ProducesAnExactRational()
     {
         var module = TrulicParser.Parse("""
             module Probe.SharedPrecision
-            pure Compute(n: Decimal): Decimal
+            pure Compute(n: Decimal): Rational
               verify "zero" { (0.0) == 0.0 }
             { return n / 3.0; }
             """);
         var result = Compare(module, module);
-        Assert.Equal(EquivalenceVerdict.Refused, result.Verdict);
-        Assert.Equal("TRULIC3006", result.DiagnosticCode);
+        Assert.Equal(EquivalenceVerdict.Proved, result.Verdict);
+        Assert.Null(result.DiagnosticCode);
     }
 
     [Fact]

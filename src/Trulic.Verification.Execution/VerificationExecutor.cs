@@ -97,6 +97,7 @@ public static class VerificationExecutor
             recordCalls: recordCalls);
 
         string? exceptionMessage = null;
+        VerificationFailureReason? exceptionReason = null;
         try
         {
             entry.Run(ctx);
@@ -124,8 +125,10 @@ public static class VerificationExecutor
             // dropping the type and stack made it impossible to diagnose
             // generator regressions from CI logs.
             exceptionMessage = ex.ToString();
+            if (VerificationContext.IsOperationalFailure(ex))
+                exceptionReason = VerificationFailureReason.OperationalResourceFailure;
         }
 
-        return ctx.ToResult(entry, exceptionMessage);
+        return ctx.ToResult(entry, exceptionMessage, exceptionReason);
     }
 }

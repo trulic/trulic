@@ -58,6 +58,7 @@ pure SortFamily(typeName: String): SmtSort
     ("Integer") == SmtSort.IntSort
     ("Boolean") == SmtSort.BoolSort
     ("Decimal") == SmtSort.RealSort
+    ("Rational") == SmtSort.RealSort
     ("String") == SmtSort.Uninterpreted
     ("Invoice") == SmtSort.Uninterpreted
     ("List") == SmtSort.SeqSort
@@ -81,6 +82,7 @@ pure SortFamily(typeName: String): SmtSort
     "Integer" => SmtSort.IntSort
     "Boolean" => SmtSort.BoolSort
     "Decimal" => SmtSort.RealSort
+    "Rational" => SmtSort.RealSort
     "List" => SmtSort.SeqSort
     "Instant" => SmtSort.IntSort
     "Duration" => SmtSort.IntSort
@@ -421,3 +423,26 @@ pure RefusalOwnershipOf(cause: RefusalCause): RefusalOwnership
     StringRefinementBeyondEquality => RefusalOwnership.EncoderOwned
   };
 }
+
+/// A runtime Decimal representation carries bounds; Rational arithmetic does not.
+pure HasDecimalDomain(typeName: String): Boolean
+  verify "representation bounds" {
+    ("Decimal") == true
+    ("Rational") == false
+    ("Integer") == false
+  }
+{ return typeName == "Decimal"; }
+
+/// Supplied host collections and text expose an Int32 length.
+pure SizeHasHostWidth(receiver: String, member: String): Boolean
+  verify "size projection ownership" {
+    (receiver: "String", member: "Length") == true
+    (receiver: "Bytes", member: "Length") == true
+    (receiver: "List", member: "Length") == true
+    (receiver: "Map", member: "Length") == true
+    (receiver: "Set", member: "Length") == true
+    (receiver: "Wallet", member: "Length") == false
+    (receiver: "Rational", member: "Length") == false
+    (receiver: "String", member: "Value") == false
+  }
+{ return member == "Length" && (receiver == "String" || receiver == "Bytes" || receiver == "List" || receiver == "Map" || receiver == "Set"); }

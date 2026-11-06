@@ -84,9 +84,9 @@ internal static class MutationOutcomePolicy
     public static Policy.RowReason CategorizeRow(VerificationResult row)
     {
         if (row.State != VerificationState.Unverified) return Policy.RowReason.NotApplicable;
-        return string.Equals(row.Message, CapturingRunContext.NoOutcomeMessage, StringComparison.Ordinal)
-            ? Policy.RowReason.Infrastructure
-            : Policy.RowReason.Defect;
+        return Policy.MutationPolicyFunctions.ExecutedRowReason(
+            string.Equals(row.Message, CapturingRunContext.NoOutcomeMessage, StringComparison.Ordinal),
+            row.Reason == VerificationFailureReason.OperationalResourceFailure);
     }
 
     /// <summary>The fold's identity: zero executed rows agree with the baseline.</summary>
