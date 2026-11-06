@@ -653,6 +653,14 @@ public sealed class SemanticAnalyzer
             AddModuleDiagnostics(module.Name,
                 IntrinsicCallAnalyzer.Analyze(module, analyses.For(module)));
 
+        // Phase 17d1: advisory collection spellings (#745). Typed: a
+        // suggestion fires only where `filter` resolved to the intrinsic on
+        // a List or a Map receiver, on the code roots this analysis was
+        // built over.
+        foreach (var module in rewrittenModules)
+            AddModuleDiagnostics(module.Name,
+                CollectionSpellingAnalyzer.Analyze(module, analyses.For(module)));
+
         // Phase 17d2: a call to a declared function with another argument
         // count (TRULIC2128, #1036). The rewritten program is the one codegen
         // lowers, so a call written on a receiver counts its receiver.

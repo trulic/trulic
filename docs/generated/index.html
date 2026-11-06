@@ -45,6 +45,7 @@ blockquote { margin: 0; padding: 0 16px; border-left: 3px solid var(--line); col
 <li><a href="#m-Examples.CodedDispatch">Examples.CodedDispatch</a></li>
 <li><a href="#m-Examples.Collation">Examples.Collation</a></li>
 <li><a href="#m-Examples.Core">Examples.Core</a></li>
+<li><a href="#m-Examples.CourierDispatch">Examples.CourierDispatch</a></li>
 <li><a href="#m-Examples.EventsAndProjections">Examples.EventsAndProjections</a></li>
 <li><a href="#m-Examples.FunctionImports">Examples.FunctionImports</a></li>
 <li><a href="#m-Examples.Governance">Examples.Governance</a></li>
@@ -100,6 +101,7 @@ blockquote { margin: 0; padding: 0 16px; border-left: 3px solid var(--line); col
 <li><a href="#m-Examples.CodedDispatch"><code>CodedDispatch</code></a> <em>[verified]</em> — Coded dispatch rules validate fixed fields and maintain immutable routing data.</li>
 <li><a href="#m-Examples.Collation"><code>Collation</code></a> <em>[verified]</em> — A contextual rule names the linguistic order it needs.</li>
 <li><a href="#m-Examples.Core"><code>Core</code></a> <em>[verified]</em> — This file groups core Trulic modeling patterns in one place: traits, constrained types, attached examples, declarative state transitions, decision-table logic, deep path immutable updates, and division/rounding strategies.</li>
+<li><a href="#m-Examples.CourierDispatch"><code>CourierDispatch</code></a> <em>[verified]</em> — Dispatch rules for a courier fleet.</li>
 <li><a href="#m-Examples.EventsAndProjections"><code>EventsAndProjections</code></a> <em>[verified]</em> — This file groups event emission and projection patterns in one compact, end-to-end example.</li>
 <li><a href="#m-Examples.FunctionImports"><code>FunctionImports</code></a> <em>[verified]</em> — Demonstrates cross-module function imports and the two call forms available after importing: direct call and UFCS (Uniform Function Call Syntax), which allows calling a function as if it were a method on its first argument.</li>
 <li><a href="#m-Examples.Governance"><code>Governance</code></a> <em>[verified]</em> — This file groups typed tags, governance metadata, and safe boundary transformations.</li>
@@ -152,7 +154,7 @@ blockquote { margin: 0; padding: 0 16px; border-left: 3px solid var(--line); col
 <li><a href="#governance">Tag Governance</a></li>
 </ul>
 <h2>System evidence</h2>
-<p><strong>Evidence:</strong> 686 outcomes · 683 by rows · 1 by proof · 0 sampled · 0 unverified · 0 dead · 2 without evidence (2 plain; no row owed) · CC 677; mutation: 622 variants · 570 by rows · 5 by defect · 28 by analysis · 0 by proof · 9 equivalent (Z3) · 10 equivalent (Sampled)</p>
+<p><strong>Evidence:</strong> 692 outcomes · 689 by rows · 1 by proof · 0 sampled · 0 unverified · 0 dead · 2 without evidence (2 plain; no row owed) · CC 687; mutation: 630 variants · 578 by rows · 5 by defect · 28 by analysis · 0 by proof · 9 equivalent (Z3) · 10 equivalent (Sampled)</p>
 </section>
 <section id="m-Examples.AdvancedPatterns" class="page module">
 <h1>Module: Examples.AdvancedPatterns</h1>
@@ -1076,6 +1078,211 @@ carries the author's chosen error.</p>
 <p><strong>Mutation:</strong> 29 variants · 24 by rows · 0 by defect · 5 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 <h2>Trust</h2>
 <p><strong>Totals:</strong> 31 outcomes · 31 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 30; mutation: 29 variants · 24 by rows · 0 by defect · 5 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
+<p>No trust entries.</p>
+</section>
+<section id="m-Examples.CourierDispatch" class="page module">
+<h1>Module: Examples.CourierDispatch</h1>
+<h2>Rationale</h2>
+<blockquote>
+<p>Dispatch rules for a courier fleet. A job goes to the nearest free courier
+within the zone's radius, and of two equally near, to the one listed first.
+A queued job goes to the first free courier in queue order, however far. A
+zone is staffed when some courier is free and every courier is inside its
+radius, and a fleet is mostly free when more than half of it is free. A van
+is loaded from the parcel list in order, and a parcel that does not fit in
+the room left stays behind.</p>
+</blockquote>
+<h2>Unions</h2>
+<div class="decl" id="d-Examples.CourierDispatch.Dispatch" data-name="dispatch">
+<h3><code>Dispatch</code></h3>
+<p>The outcome of a dispatch: the courier who gets the job, or none.</p>
+<ul>
+<li><strong><code>Assigned</code>(CourierId: String)</strong></li>
+<li><strong><code>Unassigned</code></strong></li>
+</ul>
+</div>
+<h2>Shapes</h2>
+<div class="decl" id="d-Examples.CourierDispatch.Courier" data-name="courier">
+<h3><code>Courier</code></h3>
+<p>A courier as the dispatch rules see one.</p>
+<table>
+<thead>
+<tr><th>Field</th><th>Type</th><th>Tags</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>Id</code></td><td><code>String</code></td><td>—</td><td>—</td></tr>
+<tr><td><code>DistanceKm</code></td><td><code>Integer</code></td><td>—</td><td>—</td></tr>
+<tr><td><code>Free</code></td><td><code>Boolean</code></td><td>—</td><td>—</td></tr>
+</tbody>
+</table>
+</div>
+<h2>Functions</h2>
+<div class="decl" id="d-Examples.CourierDispatch.Nearest" data-name="nearest">
+<h3><code>pure Nearest(couriers: List&lt;Courier&gt;, radiusKm: Integer): Dispatch</code></h3>
+<p>The nearest free courier within the radius; of two equally near, the one
+listed first. Nobody qualifying leaves the job unassigned.</p>
+<p><strong>Evidence:</strong> 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2</p>
+<p><strong>Mutation:</strong> 2 variants · 2 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>a free courier outside the radius does not qualify</strong> <em>[verified]</em>
+<ul>
+<li><code>([CourierAt("far", 9, true)], 5)</code> == Dispatch.Unassigned — inferred: <code>[CourierAt("far", 9, true)]: List&lt;Courier&gt;</code></li>
+</ul>
+</li>
+<li><strong>a busy courier does not qualify, however near</strong> <em>[verified]</em>
+<ul>
+<li><code>([CourierAt("busy", 1, false), CourierAt("free", 2, true)], 5)</code> == Dispatch.Assigned("free") — inferred: <code>[CourierAt("busy", 1, false), CourierAt("free", 2, true)]: List&lt;Courier&gt;</code></li>
+</ul>
+</li>
+<li><strong>the nearer of two that qualify</strong> <em>[verified]</em>
+<ul>
+<li><code>([CourierAt("b", 4, true), CourierAt("a", 1, true)], 5)</code> == Dispatch.Assigned("a") — inferred: <code>[CourierAt("b", 4, true), CourierAt("a", 1, true)]: List&lt;Courier&gt;</code></li>
+</ul>
+</li>
+<li><strong>a tie goes to the courier listed first</strong> <em>[verified]</em>
+<ul>
+<li><code>([CourierAt("a", 3, true), CourierAt("b", 3, true)], 5)</code> == Dispatch.Assigned("a") — inferred: <code>[CourierAt("a", 3, true), CourierAt("b", 3, true)]: List&lt;Courier&gt;</code></li>
+</ul>
+</li>
+<li><strong>a courier on the radius qualifies</strong> <em>[verified]</em>
+<ul>
+<li><code>([CourierAt("edge", 5, true)], 5)</code> == Dispatch.Assigned("edge") — inferred: <code>[CourierAt("edge", 5, true)]: List&lt;Courier&gt;</code></li>
+</ul>
+</li>
+</ul>
+</div>
+<div class="decl" id="d-Examples.CourierDispatch.FirstInQueue" data-name="firstinqueue">
+<h3><code>pure FirstInQueue(queue: List&lt;Courier&gt;): Dispatch</code></h3>
+<p>A queued job goes to the first free courier in queue order, however far.</p>
+<p><strong>Evidence:</strong> 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2</p>
+<p><strong>Mutation:</strong> 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>a busy courier ahead in the queue is passed over</strong> <em>[verified]</em>
+<ul>
+<li><code>[CourierAt("busy", 1, false), CourierAt("free", 9, true)]</code> == Dispatch.Assigned("free") — inferred: <code>[CourierAt("busy", 1, false), CourierAt("free", 9, true)]: List&lt;Courier&gt;</code></li>
+</ul>
+</li>
+<li><strong>queue order wins over distance</strong> <em>[verified]</em>
+<ul>
+<li><code>[CourierAt("far", 9, true), CourierAt("near", 2, true)]</code> == Dispatch.Assigned("far") — inferred: <code>[CourierAt("far", 9, true), CourierAt("near", 2, true)]: List&lt;Courier&gt;</code></li>
+</ul>
+</li>
+<li><strong>nobody free</strong> <em>[verified]</em>
+<ul>
+<li><code>[CourierAt("busy", 1, false)]</code> == Dispatch.Unassigned — inferred: <code>[CourierAt("busy", 1, false)]: List&lt;Courier&gt;</code></li>
+</ul>
+</li>
+</ul>
+</div>
+<div class="decl" id="d-Examples.CourierDispatch.ByDistance" data-name="bydistance">
+<h3><code>pure ByDistance(couriers: List&lt;Courier&gt;): List&lt;String&gt;</code></h3>
+<p>The ids of the couriers, nearest first, for the dispatcher's screen.</p>
+<p><strong>Evidence:</strong> 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1</p>
+<p><strong>Mutation:</strong> no variants</p>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>nearest first</strong> <em>[verified]</em>
+<ul>
+<li><code>[CourierAt("b", 7, true), CourierAt("a", 2, false)]</code> == ["a", "b"] — inferred: <code>[CourierAt("b", 7, true), CourierAt("a", 2, false)]: List&lt;Courier&gt;</code></li>
+</ul>
+</li>
+</ul>
+</div>
+<div class="decl" id="d-Examples.CourierDispatch.RoomLeftKg" data-name="roomleftkg">
+<h3><code>pure RoomLeftKg(capacityKg: Integer, parcelsKg: List&lt;Integer&gt;): Integer</code></h3>
+<p>The room left in a van after loading the parcels in list order. A parcel
+that does not fit in the room left stays behind, and loading goes on with
+the next.</p>
+<p><strong>Evidence:</strong> 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2</p>
+<p><strong>Mutation:</strong> 2 variants · 2 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>every parcel fits</strong> <em>[verified]</em>
+<ul>
+<li><code>(10, [3, 4])</code> == 3</li>
+</ul>
+</li>
+<li><strong>a parcel too heavy for the room left stays behind</strong> <em>[verified]</em>
+<ul>
+<li><code>(10, [6, 5, 4])</code> == 0</li>
+</ul>
+</li>
+<li><strong>a parcel that fills the room exactly fits</strong> <em>[verified]</em>
+<ul>
+<li><code>(5, [5])</code> == 0</li>
+</ul>
+</li>
+<li><strong>no parcels leave the van empty</strong> <em>[verified]</em>
+<ul>
+<li><code>(10, [])</code> == 10 — inferred: <code>[]: List&lt;Integer&gt;</code></li>
+</ul>
+</li>
+</ul>
+</div>
+<div class="decl" id="d-Examples.CourierDispatch.Staffed" data-name="staffed">
+<h3><code>pure Staffed(couriers: List&lt;Courier&gt;, radiusKm: Integer): Boolean</code></h3>
+<p>Whether the zone is staffed: some courier is free, and every courier is
+within the zone's radius.</p>
+<p><strong>Evidence:</strong> 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1</p>
+<p><strong>Mutation:</strong> 2 variants · 2 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>a free courier, everyone inside</strong> <em>[verified]</em>
+<ul>
+<li><code>([CourierAt("a", 2, true), CourierAt("b", 4, false)], 5)</code> == true — inferred: <code>[CourierAt("a", 2, true), CourierAt("b", 4, false)]: List&lt;Courier&gt;</code></li>
+</ul>
+</li>
+<li><strong>everyone inside, nobody free</strong> <em>[verified]</em>
+<ul>
+<li><code>([CourierAt("a", 2, false)], 5)</code> == false — inferred: <code>[CourierAt("a", 2, false)]: List&lt;Courier&gt;</code></li>
+</ul>
+</li>
+<li><strong>a courier on the radius is inside</strong> <em>[verified]</em>
+<ul>
+<li><code>([CourierAt("a", 5, true)], 5)</code> == true — inferred: <code>[CourierAt("a", 5, true)]: List&lt;Courier&gt;</code></li>
+</ul>
+</li>
+<li><strong>a free courier, one outside</strong> <em>[verified]</em>
+<ul>
+<li><code>([CourierAt("a", 2, true), CourierAt("b", 8, true)], 5)</code> == false — inferred: <code>[CourierAt("a", 2, true), CourierAt("b", 8, true)]: List&lt;Courier&gt;</code></li>
+</ul>
+</li>
+</ul>
+</div>
+<div class="decl" id="d-Examples.CourierDispatch.MostlyFree" data-name="mostlyfree">
+<h3><code>pure MostlyFree(couriers: List&lt;Courier&gt;): Boolean</code></h3>
+<p>Whether more than half the fleet is free.</p>
+<p><strong>Evidence:</strong> 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1</p>
+<p><strong>Mutation:</strong> 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>two of three free</strong> <em>[verified]</em>
+<ul>
+<li><code>[CourierAt("a", 1, true), CourierAt("b", 2, true), CourierAt("c", 3, false)]</code> == true — inferred: <code>[CourierAt("a", 1, true), CourierAt("b", 2, true), CourierAt("c", 3, false)]: List&lt;Courier&gt;</code></li>
+</ul>
+</li>
+<li><strong>exactly half is not more than half</strong> <em>[verified]</em>
+<ul>
+<li><code>[CourierAt("a", 1, true), CourierAt("b", 2, false)]</code> == false — inferred: <code>[CourierAt("a", 1, true), CourierAt("b", 2, false)]: List&lt;Courier&gt;</code></li>
+</ul>
+</li>
+</ul>
+</div>
+<h2>Private</h2>
+<p>Only this module uses these declarations: another module cannot import them, and the host cannot call or name them.</p>
+<div class="decl" id="d-Examples.CourierDispatch.CourierAt" data-name="courierat">
+<h3><code>private pure CourierAt(id: String, distanceKm: Integer, free: Boolean): Courier</code></h3>
+<p>A courier at a distance from the pickup, free or busy.</p>
+<p><strong>Evidence:</strong> 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1</p>
+<p><strong>Mutation:</strong> no variants</p>
+</div>
+<h2>Module evidence</h2>
+<p><strong>Evidence:</strong> 6 outcomes · 6 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 10</p>
+<p><strong>Mutation:</strong> 8 variants · 8 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
+<h2>Trust</h2>
+<p><strong>Totals:</strong> 6 outcomes · 6 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 10; mutation: 8 variants · 8 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 <p>No trust entries.</p>
 </section>
 <section id="m-Examples.EventsAndProjections" class="page module">
@@ -6917,6 +7124,7 @@ DO NOT use for new systems. Retained only for legacy integration.</p>
 <tr><td>Examples.CodedDispatch</td><td>0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 6</td><td>8 variants · 8 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
 <tr><td>Examples.Collation</td><td>0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1</td><td>1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
 <tr><td>Examples.Core</td><td>31 outcomes · 31 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 30</td><td>29 variants · 24 by rows · 0 by defect · 5 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
+<tr><td>Examples.CourierDispatch</td><td>6 outcomes · 6 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 10</td><td>8 variants · 8 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
 <tr><td>Examples.EventsAndProjections</td><td>10 outcomes · 8 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 2 without evidence (2 plain; no row owed) · CC 6</td><td>4 variants · 2 by rows · 0 by defect · 2 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
 <tr><td>Examples.FunctionImports</td><td>4 outcomes · 4 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 4</td><td>10 variants · 10 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
 <tr><td>Examples.Governance</td><td>0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 4</td><td>no variants</td></tr>
@@ -6948,7 +7156,7 @@ DO NOT use for new systems. Retained only for legacy integration.</p>
 <tr><td>Trulic.Verification.MutationPolicy</td><td>46 outcomes · 46 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 36</td><td>30 variants · 30 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
 <tr><td>Trulic.Verification.SmtEncodingPolicy</td><td>51 outcomes · 51 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 51</td><td>44 variants · 44 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
 <tr><td>Trulic.Verification.VerificationPolicy</td><td>79 outcomes · 79 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 76</td><td>60 variants · 58 by rows · 0 by defect · 0 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
-<tr><td>Total</td><td>686 outcomes · 683 by rows · 1 by proof · 0 sampled · 0 unverified · 0 dead · 2 without evidence (2 plain; no row owed) · CC 677</td><td>622 variants · 570 by rows · 5 by defect · 28 by analysis · 0 by proof · 9 equivalent (Z3) · 10 equivalent (Sampled)</td></tr>
+<tr><td>Total</td><td>692 outcomes · 689 by rows · 1 by proof · 0 sampled · 0 unverified · 0 dead · 2 without evidence (2 plain; no row owed) · CC 687</td><td>630 variants · 578 by rows · 5 by defect · 28 by analysis · 0 by proof · 9 equivalent (Z3) · 10 equivalent (Sampled)</td></tr>
 </tbody></table>
 <table>
 <thead>

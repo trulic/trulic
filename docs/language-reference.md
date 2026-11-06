@@ -4587,6 +4587,34 @@ both return the first element as an `Option`.
 `Last` has no second alias. `Flatten` removes one level and does not add a
 `flatMap` operation.
 
+**Reaching an element.** `xs.Head`, or its alias `FirstOrNone`, gives the first
+element as an `Option`, so a `match` names the empty case and the expression is
+total; `xs.filter(p).Head` is the first match. `xs.get(i)` gives the element at
+an index the rule computes, also as an `Option`. `xs[i]` is the partial one: an
+index past the end throws, a defect and not an outcome (§3.11), so write it only
+where the rule has already established the length. Where the rule picks by a
+key, `min(k)` or `max(k)` gives the first element with the lowest or highest
+key, ties to the first in sequence order, without sorting the list; `Head`
+after a `filter` is for a rule where the list's own order is the fact. A count
+is `count(p)`, which walks the sequence once; `.Length` is the size of the
+whole list. A total of one selector is `sum`; a running value that each element
+may or may not change is a curried `fold`, `xs.fold(seed, acc => x => …)`.
+`examples/CourierDispatch.trulic` takes the nearest courier with `filter` and
+`min`, the first free one in queue order with `filter` and `Head`, and the room
+left in a van with a `fold`.
+
+Two spellings get an `Info` suggestion, because each has a better one:
+`xs.filter(p)[0]` is `TRULIC6007`, which names `.Head`, because `[0]` throws
+on an empty filtered list, and `xs.filter(p).Length` is `TRULIC6008`, which
+names `.count(p)`. Each is reported only where `filter` is the collection
+intrinsic on a `List` or a `Map`, where it gives a `List`, and never in a
+`verify` or `forall` row, where the row compares an element and an `Option`
+would not fit. The match is over one expression: a filtered list named by a
+`let`, or passed through another member before the index, is not followed.
+`trulic compile fix` applies neither: `.Head` changes the expression's type,
+and no rewrite to `count` is offered yet. Both are band-6 suggestions, whose
+severity rules [docs/diagnostics.md](diagnostics.md#range-contract) states.
+
 **Aggregates.** `sum`, `count`, `min` and `max` each take one selector and
 need no seed. `sum` totals the selector into `Integer` for a whole-number
 selector of any width and into `Decimal` for a decimal one; an alias totals as

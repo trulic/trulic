@@ -119,7 +119,7 @@ public class LoweredRootReferenceSilenceTests
             ([1, -2, 3].filter(x => x > 0)) == [1, 3]
           }
         {
-          return xs.filter(x => x > 0).Length;
+          return xs.count(x => x > 0);
         }
 
         /// Reads the number a box holds.

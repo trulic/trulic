@@ -1,9 +1,9 @@
 {
   "version": "0.32",
   "evidence": {
-    "cc": 677,
+    "cc": 687,
     "coverage": {
-      "byExample": 683,
+      "byExample": 689,
       "byProofOnly": 1,
       "sampledOnly": 0,
       "unverifiedOnly": 0,
@@ -11,8 +11,8 @@
       "none": 2
     },
     "mutation": {
-      "variants": 622,
-      "byRow": 570,
+      "variants": 630,
+      "byRow": 578,
       "byDefect": 5,
       "byAnalysis": 28,
       "byProof": 0,
@@ -819,6 +819,126 @@
           {
             "target": "Examples.Core.DeletionStatus",
             "entry": "DeletionStatus_retries_Case2",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "line": 52,
+        "column": 10,
+        "kind": "Match",
+        "ordinal": 0,
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Examples.CourierDispatch.Nearest",
+            "entry": "Nearest_a_busy_courier_does_not_qualify_however_near",
+            "kind": "row"
+          },
+          {
+            "target": "Examples.CourierDispatch.Nearest",
+            "entry": "Nearest_a_courier_on_the_radius_qualifies",
+            "kind": "row"
+          },
+          {
+            "target": "Examples.CourierDispatch.Nearest",
+            "entry": "Nearest_a_tie_goes_to_the_courier_listed_first",
+            "kind": "row"
+          },
+          {
+            "target": "Examples.CourierDispatch.Nearest",
+            "entry": "Nearest_the_nearer_of_two_that_qualify",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "line": 52,
+        "column": 10,
+        "kind": "Match",
+        "ordinal": 1,
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Examples.CourierDispatch.Nearest",
+            "entry": "Nearest_a_free_courier_outside_the_radius_does_not_qualify",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "line": 70,
+        "column": 10,
+        "kind": "Match",
+        "ordinal": 0,
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Examples.CourierDispatch.FirstInQueue",
+            "entry": "FirstInQueue_a_busy_courier_ahead_in_the_queue_is_passed_over",
+            "kind": "row"
+          },
+          {
+            "target": "Examples.CourierDispatch.FirstInQueue",
+            "entry": "FirstInQueue_queue_order_wins_over_distance",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "line": 70,
+        "column": 10,
+        "kind": "Match",
+        "ordinal": 1,
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Examples.CourierDispatch.FirstInQueue",
+            "entry": "FirstInQueue_nobody_free",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "line": 102,
+        "column": 51,
+        "kind": "If",
+        "ordinal": 1,
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Examples.CourierDispatch.RoomLeftKg",
+            "entry": "RoomLeftKg_a_parcel_that_fills_the_room_exactly_fits",
+            "kind": "row"
+          },
+          {
+            "target": "Examples.CourierDispatch.RoomLeftKg",
+            "entry": "RoomLeftKg_a_parcel_too_heavy_for_the_room_left_stays_behind",
+            "kind": "row"
+          },
+          {
+            "target": "Examples.CourierDispatch.RoomLeftKg",
+            "entry": "RoomLeftKg_every_parcel_fits",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "line": 102,
+        "column": 51,
+        "kind": "If",
+        "ordinal": 0,
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Examples.CourierDispatch.RoomLeftKg",
+            "entry": "RoomLeftKg_a_parcel_too_heavy_for_the_room_left_stays_behind",
             "kind": "row"
           }
         ]
@@ -15137,6 +15257,182 @@
         "oracleRows": 2,
         "disqualifiedRows": 0,
         "executedRows": 2,
+        "siteReached": true,
+        "inDenominator": true,
+        "rowNote": null
+      },
+      {
+        "subject": "Examples.CourierDispatch.FirstInQueue",
+        "owners": [
+          "Examples.CourierDispatch.FirstInQueue"
+        ],
+        "op": "IntrinsicCallReplacement",
+        "edit": "queue.filter(c => c.Free).Head -> queue.filter(c => c.Free).Last",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 3,
+        "disqualifiedRows": 0,
+        "executedRows": 3,
+        "siteReached": true,
+        "inDenominator": true,
+        "rowNote": null
+      },
+      {
+        "subject": "Examples.CourierDispatch.MostlyFree",
+        "owners": [
+          "Examples.CourierDispatch.MostlyFree"
+        ],
+        "op": "RelationalSwap",
+        "edit": "> -> >=",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 2,
+        "disqualifiedRows": 0,
+        "executedRows": 2,
+        "siteReached": true,
+        "inDenominator": true,
+        "rowNote": null
+      },
+      {
+        "subject": "Examples.CourierDispatch.Nearest",
+        "owners": [
+          "Examples.CourierDispatch.Nearest"
+        ],
+        "op": "BooleanConnectiveSwap",
+        "edit": "&& -> ||",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 5,
+        "disqualifiedRows": 0,
+        "executedRows": 5,
+        "siteReached": true,
+        "inDenominator": true,
+        "rowNote": null
+      },
+      {
+        "subject": "Examples.CourierDispatch.Nearest",
+        "owners": [
+          "Examples.CourierDispatch.Nearest"
+        ],
+        "op": "RelationalSwap",
+        "edit": "<= -> <",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 5,
+        "disqualifiedRows": 0,
+        "executedRows": 5,
+        "siteReached": true,
+        "inDenominator": true,
+        "rowNote": null
+      },
+      {
+        "subject": "Examples.CourierDispatch.RoomLeftKg",
+        "owners": [
+          "Examples.CourierDispatch.RoomLeftKg"
+        ],
+        "op": "RelationalSwap",
+        "edit": "<= -> <",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 4,
+        "disqualifiedRows": 0,
+        "executedRows": 4,
+        "siteReached": true,
+        "inDenominator": true,
+        "rowNote": null
+      },
+      {
+        "subject": "Examples.CourierDispatch.RoomLeftKg",
+        "owners": [
+          "Examples.CourierDispatch.RoomLeftKg"
+        ],
+        "op": "ArithmeticSwap",
+        "edit": "- -> +",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 4,
+        "disqualifiedRows": 0,
+        "executedRows": 3,
+        "siteReached": true,
+        "inDenominator": true,
+        "rowNote": null
+      },
+      {
+        "subject": "Examples.CourierDispatch.Staffed",
+        "owners": [
+          "Examples.CourierDispatch.Staffed"
+        ],
+        "op": "BooleanConnectiveSwap",
+        "edit": "&& -> ||",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 4,
+        "disqualifiedRows": 0,
+        "executedRows": 4,
+        "siteReached": true,
+        "inDenominator": true,
+        "rowNote": null
+      },
+      {
+        "subject": "Examples.CourierDispatch.Staffed",
+        "owners": [
+          "Examples.CourierDispatch.Staffed"
+        ],
+        "op": "RelationalSwap",
+        "edit": "<= -> <",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 4,
+        "disqualifiedRows": 0,
+        "executedRows": 4,
         "siteReached": true,
         "inDenominator": true,
         "rowNote": null
@@ -35050,6 +35346,1494 @@
                     "kind": "equality",
                     "value": "10.00",
                     "valueType": "Decimal"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "trust": []
+    },
+    {
+      "name": "Examples.CourierDispatch",
+      "isExtern": false,
+      "evidence": {
+        "cc": 10,
+        "coverage": {
+          "byExample": 6,
+          "byProofOnly": 0,
+          "sampledOnly": 0,
+          "unverifiedOnly": 0,
+          "dead": 0,
+          "none": 0
+        },
+        "mutation": {
+          "variants": 8,
+          "byRow": 8,
+          "byDefect": 0,
+          "byAnalysis": 0,
+          "byProof": 0,
+          "equivalentZ3": 0,
+          "equivalentSampled": 0,
+          "survivors": 0,
+          "noIndependentOracle": 0,
+          "unassessed": 0
+        },
+        "outcomes": [
+          {
+            "line": 52,
+            "column": 10,
+            "kind": "Match",
+            "ordinal": 0,
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Examples.CourierDispatch.Nearest",
+                "entry": "Nearest_a_busy_courier_does_not_qualify_however_near",
+                "kind": "row"
+              },
+              {
+                "target": "Examples.CourierDispatch.Nearest",
+                "entry": "Nearest_a_courier_on_the_radius_qualifies",
+                "kind": "row"
+              },
+              {
+                "target": "Examples.CourierDispatch.Nearest",
+                "entry": "Nearest_a_tie_goes_to_the_courier_listed_first",
+                "kind": "row"
+              },
+              {
+                "target": "Examples.CourierDispatch.Nearest",
+                "entry": "Nearest_the_nearer_of_two_that_qualify",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "line": 52,
+            "column": 10,
+            "kind": "Match",
+            "ordinal": 1,
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Examples.CourierDispatch.Nearest",
+                "entry": "Nearest_a_free_courier_outside_the_radius_does_not_qualify",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "line": 70,
+            "column": 10,
+            "kind": "Match",
+            "ordinal": 0,
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Examples.CourierDispatch.FirstInQueue",
+                "entry": "FirstInQueue_a_busy_courier_ahead_in_the_queue_is_passed_over",
+                "kind": "row"
+              },
+              {
+                "target": "Examples.CourierDispatch.FirstInQueue",
+                "entry": "FirstInQueue_queue_order_wins_over_distance",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "line": 70,
+            "column": 10,
+            "kind": "Match",
+            "ordinal": 1,
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Examples.CourierDispatch.FirstInQueue",
+                "entry": "FirstInQueue_nobody_free",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "line": 102,
+            "column": 51,
+            "kind": "If",
+            "ordinal": 1,
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Examples.CourierDispatch.RoomLeftKg",
+                "entry": "RoomLeftKg_a_parcel_that_fills_the_room_exactly_fits",
+                "kind": "row"
+              },
+              {
+                "target": "Examples.CourierDispatch.RoomLeftKg",
+                "entry": "RoomLeftKg_a_parcel_too_heavy_for_the_room_left_stays_behind",
+                "kind": "row"
+              },
+              {
+                "target": "Examples.CourierDispatch.RoomLeftKg",
+                "entry": "RoomLeftKg_every_parcel_fits",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "line": 102,
+            "column": 51,
+            "kind": "If",
+            "ordinal": 0,
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Examples.CourierDispatch.RoomLeftKg",
+                "entry": "RoomLeftKg_a_parcel_too_heavy_for_the_room_left_stays_behind",
+                "kind": "row"
+              }
+            ]
+          }
+        ],
+        "variants": [
+          {
+            "subject": "Examples.CourierDispatch.FirstInQueue",
+            "owners": [
+              "Examples.CourierDispatch.FirstInQueue"
+            ],
+            "op": "IntrinsicCallReplacement",
+            "edit": "queue.filter(c => c.Free).Head -> queue.filter(c => c.Free).Last",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 3,
+            "disqualifiedRows": 0,
+            "executedRows": 3,
+            "siteReached": true,
+            "inDenominator": true,
+            "rowNote": null
+          },
+          {
+            "subject": "Examples.CourierDispatch.MostlyFree",
+            "owners": [
+              "Examples.CourierDispatch.MostlyFree"
+            ],
+            "op": "RelationalSwap",
+            "edit": "> -> >=",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 2,
+            "disqualifiedRows": 0,
+            "executedRows": 2,
+            "siteReached": true,
+            "inDenominator": true,
+            "rowNote": null
+          },
+          {
+            "subject": "Examples.CourierDispatch.Nearest",
+            "owners": [
+              "Examples.CourierDispatch.Nearest"
+            ],
+            "op": "BooleanConnectiveSwap",
+            "edit": "&& -> ||",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 5,
+            "disqualifiedRows": 0,
+            "executedRows": 5,
+            "siteReached": true,
+            "inDenominator": true,
+            "rowNote": null
+          },
+          {
+            "subject": "Examples.CourierDispatch.Nearest",
+            "owners": [
+              "Examples.CourierDispatch.Nearest"
+            ],
+            "op": "RelationalSwap",
+            "edit": "<= -> <",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 5,
+            "disqualifiedRows": 0,
+            "executedRows": 5,
+            "siteReached": true,
+            "inDenominator": true,
+            "rowNote": null
+          },
+          {
+            "subject": "Examples.CourierDispatch.RoomLeftKg",
+            "owners": [
+              "Examples.CourierDispatch.RoomLeftKg"
+            ],
+            "op": "RelationalSwap",
+            "edit": "<= -> <",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 4,
+            "disqualifiedRows": 0,
+            "executedRows": 4,
+            "siteReached": true,
+            "inDenominator": true,
+            "rowNote": null
+          },
+          {
+            "subject": "Examples.CourierDispatch.RoomLeftKg",
+            "owners": [
+              "Examples.CourierDispatch.RoomLeftKg"
+            ],
+            "op": "ArithmeticSwap",
+            "edit": "- -> +",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 4,
+            "disqualifiedRows": 0,
+            "executedRows": 3,
+            "siteReached": true,
+            "inDenominator": true,
+            "rowNote": null
+          },
+          {
+            "subject": "Examples.CourierDispatch.Staffed",
+            "owners": [
+              "Examples.CourierDispatch.Staffed"
+            ],
+            "op": "BooleanConnectiveSwap",
+            "edit": "&& -> ||",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 4,
+            "disqualifiedRows": 0,
+            "executedRows": 4,
+            "siteReached": true,
+            "inDenominator": true,
+            "rowNote": null
+          },
+          {
+            "subject": "Examples.CourierDispatch.Staffed",
+            "owners": [
+              "Examples.CourierDispatch.Staffed"
+            ],
+            "op": "RelationalSwap",
+            "edit": "<= -> <",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 4,
+            "disqualifiedRows": 0,
+            "executedRows": 4,
+            "siteReached": true,
+            "inDenominator": true,
+            "rowNote": null
+          }
+        ]
+      },
+      "outcomeOwners": [
+        {
+          "target": "Examples.CourierDispatch.CourierAt",
+          "kind": "function",
+          "cc": 1,
+          "evidence": {
+            "cc": 1,
+            "coverage": {
+              "byExample": 0,
+              "byProofOnly": 0,
+              "sampledOnly": 0,
+              "unverifiedOnly": 0,
+              "dead": 0,
+              "none": 0
+            },
+            "mutation": {
+              "variants": 0,
+              "byRow": 0,
+              "byDefect": 0,
+              "byAnalysis": 0,
+              "byProof": 0,
+              "equivalentZ3": 0,
+              "equivalentSampled": 0,
+              "survivors": 0,
+              "noIndependentOracle": 0,
+              "unassessed": 0
+            },
+            "outcomes": [],
+            "variants": []
+          },
+          "lines": 1,
+          "outcomes": 0
+        },
+        {
+          "target": "Examples.CourierDispatch.Nearest",
+          "kind": "function",
+          "cc": 2,
+          "evidence": {
+            "cc": 2,
+            "coverage": {
+              "byExample": 2,
+              "byProofOnly": 0,
+              "sampledOnly": 0,
+              "unverifiedOnly": 0,
+              "dead": 0,
+              "none": 0
+            },
+            "mutation": {
+              "variants": 2,
+              "byRow": 2,
+              "byDefect": 0,
+              "byAnalysis": 0,
+              "byProof": 0,
+              "equivalentZ3": 0,
+              "equivalentSampled": 0,
+              "survivors": 0,
+              "noIndependentOracle": 0,
+              "unassessed": 0
+            },
+            "outcomes": [
+              {
+                "line": 52,
+                "column": 10,
+                "kind": "Match",
+                "ordinal": 0,
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Examples.CourierDispatch.Nearest",
+                    "entry": "Nearest_a_busy_courier_does_not_qualify_however_near",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Examples.CourierDispatch.Nearest",
+                    "entry": "Nearest_a_courier_on_the_radius_qualifies",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Examples.CourierDispatch.Nearest",
+                    "entry": "Nearest_a_tie_goes_to_the_courier_listed_first",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Examples.CourierDispatch.Nearest",
+                    "entry": "Nearest_the_nearer_of_two_that_qualify",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "line": 52,
+                "column": 10,
+                "kind": "Match",
+                "ordinal": 1,
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Examples.CourierDispatch.Nearest",
+                    "entry": "Nearest_a_free_courier_outside_the_radius_does_not_qualify",
+                    "kind": "row"
+                  }
+                ]
+              }
+            ],
+            "variants": [
+              {
+                "subject": "Examples.CourierDispatch.Nearest",
+                "owners": [
+                  "Examples.CourierDispatch.Nearest"
+                ],
+                "op": "BooleanConnectiveSwap",
+                "edit": "&& -> ||",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 5,
+                "disqualifiedRows": 0,
+                "executedRows": 5,
+                "siteReached": true,
+                "inDenominator": true,
+                "rowNote": null
+              },
+              {
+                "subject": "Examples.CourierDispatch.Nearest",
+                "owners": [
+                  "Examples.CourierDispatch.Nearest"
+                ],
+                "op": "RelationalSwap",
+                "edit": "<= -> <",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 5,
+                "disqualifiedRows": 0,
+                "executedRows": 5,
+                "siteReached": true,
+                "inDenominator": true,
+                "rowNote": null
+              }
+            ]
+          },
+          "lines": 4,
+          "outcomes": 2
+        },
+        {
+          "target": "Examples.CourierDispatch.FirstInQueue",
+          "kind": "function",
+          "cc": 2,
+          "evidence": {
+            "cc": 2,
+            "coverage": {
+              "byExample": 2,
+              "byProofOnly": 0,
+              "sampledOnly": 0,
+              "unverifiedOnly": 0,
+              "dead": 0,
+              "none": 0
+            },
+            "mutation": {
+              "variants": 1,
+              "byRow": 1,
+              "byDefect": 0,
+              "byAnalysis": 0,
+              "byProof": 0,
+              "equivalentZ3": 0,
+              "equivalentSampled": 0,
+              "survivors": 0,
+              "noIndependentOracle": 0,
+              "unassessed": 0
+            },
+            "outcomes": [
+              {
+                "line": 70,
+                "column": 10,
+                "kind": "Match",
+                "ordinal": 0,
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Examples.CourierDispatch.FirstInQueue",
+                    "entry": "FirstInQueue_a_busy_courier_ahead_in_the_queue_is_passed_over",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Examples.CourierDispatch.FirstInQueue",
+                    "entry": "FirstInQueue_queue_order_wins_over_distance",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "line": 70,
+                "column": 10,
+                "kind": "Match",
+                "ordinal": 1,
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Examples.CourierDispatch.FirstInQueue",
+                    "entry": "FirstInQueue_nobody_free",
+                    "kind": "row"
+                  }
+                ]
+              }
+            ],
+            "variants": [
+              {
+                "subject": "Examples.CourierDispatch.FirstInQueue",
+                "owners": [
+                  "Examples.CourierDispatch.FirstInQueue"
+                ],
+                "op": "IntrinsicCallReplacement",
+                "edit": "queue.filter(c => c.Free).Head -> queue.filter(c => c.Free).Last",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 3,
+                "disqualifiedRows": 0,
+                "executedRows": 3,
+                "siteReached": true,
+                "inDenominator": true,
+                "rowNote": null
+              }
+            ]
+          },
+          "lines": 3,
+          "outcomes": 2
+        },
+        {
+          "target": "Examples.CourierDispatch.ByDistance",
+          "kind": "function",
+          "cc": 1,
+          "evidence": {
+            "cc": 1,
+            "coverage": {
+              "byExample": 0,
+              "byProofOnly": 0,
+              "sampledOnly": 0,
+              "unverifiedOnly": 0,
+              "dead": 0,
+              "none": 0
+            },
+            "mutation": {
+              "variants": 0,
+              "byRow": 0,
+              "byDefect": 0,
+              "byAnalysis": 0,
+              "byProof": 0,
+              "equivalentZ3": 0,
+              "equivalentSampled": 0,
+              "survivors": 0,
+              "noIndependentOracle": 0,
+              "unassessed": 0
+            },
+            "outcomes": [],
+            "variants": []
+          },
+          "lines": 1,
+          "outcomes": 0
+        },
+        {
+          "target": "Examples.CourierDispatch.RoomLeftKg",
+          "kind": "function",
+          "cc": 2,
+          "evidence": {
+            "cc": 2,
+            "coverage": {
+              "byExample": 2,
+              "byProofOnly": 0,
+              "sampledOnly": 0,
+              "unverifiedOnly": 0,
+              "dead": 0,
+              "none": 0
+            },
+            "mutation": {
+              "variants": 2,
+              "byRow": 2,
+              "byDefect": 0,
+              "byAnalysis": 0,
+              "byProof": 0,
+              "equivalentZ3": 0,
+              "equivalentSampled": 0,
+              "survivors": 0,
+              "noIndependentOracle": 0,
+              "unassessed": 0
+            },
+            "outcomes": [
+              {
+                "line": 102,
+                "column": 51,
+                "kind": "If",
+                "ordinal": 1,
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Examples.CourierDispatch.RoomLeftKg",
+                    "entry": "RoomLeftKg_a_parcel_that_fills_the_room_exactly_fits",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Examples.CourierDispatch.RoomLeftKg",
+                    "entry": "RoomLeftKg_a_parcel_too_heavy_for_the_room_left_stays_behind",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Examples.CourierDispatch.RoomLeftKg",
+                    "entry": "RoomLeftKg_every_parcel_fits",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "line": 102,
+                "column": 51,
+                "kind": "If",
+                "ordinal": 0,
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Examples.CourierDispatch.RoomLeftKg",
+                    "entry": "RoomLeftKg_a_parcel_too_heavy_for_the_room_left_stays_behind",
+                    "kind": "row"
+                  }
+                ]
+              }
+            ],
+            "variants": [
+              {
+                "subject": "Examples.CourierDispatch.RoomLeftKg",
+                "owners": [
+                  "Examples.CourierDispatch.RoomLeftKg"
+                ],
+                "op": "RelationalSwap",
+                "edit": "<= -> <",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 4,
+                "disqualifiedRows": 0,
+                "executedRows": 4,
+                "siteReached": true,
+                "inDenominator": true,
+                "rowNote": null
+              },
+              {
+                "subject": "Examples.CourierDispatch.RoomLeftKg",
+                "owners": [
+                  "Examples.CourierDispatch.RoomLeftKg"
+                ],
+                "op": "ArithmeticSwap",
+                "edit": "- -> +",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 4,
+                "disqualifiedRows": 0,
+                "executedRows": 3,
+                "siteReached": true,
+                "inDenominator": true,
+                "rowNote": null
+              }
+            ]
+          },
+          "lines": 1,
+          "outcomes": 2
+        },
+        {
+          "target": "Examples.CourierDispatch.Staffed",
+          "kind": "function",
+          "cc": 1,
+          "evidence": {
+            "cc": 1,
+            "coverage": {
+              "byExample": 0,
+              "byProofOnly": 0,
+              "sampledOnly": 0,
+              "unverifiedOnly": 0,
+              "dead": 0,
+              "none": 0
+            },
+            "mutation": {
+              "variants": 2,
+              "byRow": 2,
+              "byDefect": 0,
+              "byAnalysis": 0,
+              "byProof": 0,
+              "equivalentZ3": 0,
+              "equivalentSampled": 0,
+              "survivors": 0,
+              "noIndependentOracle": 0,
+              "unassessed": 0
+            },
+            "outcomes": [],
+            "variants": [
+              {
+                "subject": "Examples.CourierDispatch.Staffed",
+                "owners": [
+                  "Examples.CourierDispatch.Staffed"
+                ],
+                "op": "BooleanConnectiveSwap",
+                "edit": "&& -> ||",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 4,
+                "disqualifiedRows": 0,
+                "executedRows": 4,
+                "siteReached": true,
+                "inDenominator": true,
+                "rowNote": null
+              },
+              {
+                "subject": "Examples.CourierDispatch.Staffed",
+                "owners": [
+                  "Examples.CourierDispatch.Staffed"
+                ],
+                "op": "RelationalSwap",
+                "edit": "<= -> <",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 4,
+                "disqualifiedRows": 0,
+                "executedRows": 4,
+                "siteReached": true,
+                "inDenominator": true,
+                "rowNote": null
+              }
+            ]
+          },
+          "lines": 1,
+          "outcomes": 0
+        },
+        {
+          "target": "Examples.CourierDispatch.MostlyFree",
+          "kind": "function",
+          "cc": 1,
+          "evidence": {
+            "cc": 1,
+            "coverage": {
+              "byExample": 0,
+              "byProofOnly": 0,
+              "sampledOnly": 0,
+              "unverifiedOnly": 0,
+              "dead": 0,
+              "none": 0
+            },
+            "mutation": {
+              "variants": 1,
+              "byRow": 1,
+              "byDefect": 0,
+              "byAnalysis": 0,
+              "byProof": 0,
+              "equivalentZ3": 0,
+              "equivalentSampled": 0,
+              "survivors": 0,
+              "noIndependentOracle": 0,
+              "unassessed": 0
+            },
+            "outcomes": [],
+            "variants": [
+              {
+                "subject": "Examples.CourierDispatch.MostlyFree",
+                "owners": [
+                  "Examples.CourierDispatch.MostlyFree"
+                ],
+                "op": "RelationalSwap",
+                "edit": "> -> >=",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 2,
+                "disqualifiedRows": 0,
+                "executedRows": 2,
+                "siteReached": true,
+                "inDenominator": true,
+                "rowNote": null
+              }
+            ]
+          },
+          "lines": 1,
+          "outcomes": 0
+        }
+      ],
+      "rationale": "Dispatch rules for a courier fleet. A job goes to the nearest free courier\nwithin the zone's radius, and of two equally near, to the one listed first.\nA queued job goes to the first free courier in queue order, however far. A\nzone is staffed when some courier is free and every courier is inside its\nradius, and a fleet is mostly free when more than half of it is free. A van\nis loaded from the parcel list in order, and a parcel that does not fit in\nthe room left stays behind.",
+      "imports": [],
+      "tags": [],
+      "types": [],
+      "traits": [],
+      "unions": [
+        {
+          "name": "Dispatch",
+          "visibility": "public",
+          "docs": "The outcome of a dispatch: the courier who gets the job, or none.",
+          "variants": [
+            {
+              "name": "Assigned",
+              "fields": [
+                {
+                  "name": "CourierId",
+                  "type": "String"
+                }
+              ]
+            },
+            {
+              "name": "Unassigned"
+            }
+          ],
+          "cases": [
+            {
+              "name": "Assigned",
+              "kind": "inline",
+              "fields": [
+                {
+                  "name": "CourierId",
+                  "type": "String"
+                }
+              ]
+            },
+            {
+              "name": "Unassigned",
+              "kind": "inline"
+            }
+          ]
+        }
+      ],
+      "enums": [],
+      "errors": [],
+      "shapes": [
+        {
+          "name": "Courier",
+          "visibility": "public",
+          "docs": "A courier as the dispatch rules see one.",
+          "fields": [
+            {
+              "name": "Id",
+              "type": "String"
+            },
+            {
+              "name": "DistanceKm",
+              "type": "Integer"
+            },
+            {
+              "name": "Free",
+              "type": "Boolean"
+            }
+          ],
+          "examples": [],
+          "transitionGraph": null
+        }
+      ],
+      "entities": [],
+      "functions": [
+        {
+          "name": "CourierAt",
+          "docs": "A courier at a distance from the pickup, free or busy.",
+          "kind": "pure",
+          "visibility": "private",
+          "returns": "Courier",
+          "obligations": {
+            "summary": "",
+            "happyPaths": 0,
+            "requiredHappyPaths": 0,
+            "rejections": [],
+            "missing": []
+          },
+          "params": [
+            {
+              "name": "id",
+              "type": "String"
+            },
+            {
+              "name": "distanceKm",
+              "type": "Integer"
+            },
+            {
+              "name": "free",
+              "type": "Boolean"
+            }
+          ],
+          "verifications": []
+        },
+        {
+          "name": "Nearest",
+          "docs": "The nearest free courier within the radius; of two equally near, the one\nlisted first. Nobody qualifying leaves the job unassigned.",
+          "kind": "pure",
+          "visibility": "public",
+          "returns": "Dispatch",
+          "obligations": {
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
+          "params": [
+            {
+              "name": "couriers",
+              "type": "List<Courier>"
+            },
+            {
+              "name": "radiusKm",
+              "type": "Integer"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "a free courier outside the radius does not qualify",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "[CourierAt(\"far\", 9, true)]",
+                    "5"
+                  ],
+                  "inputTypes": [
+                    "List<Courier>",
+                    "Integer"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "Dispatch.Unassigned",
+                    "valueType": "Dispatch"
+                  }
+                }
+              ]
+            },
+            {
+              "name": "a busy courier does not qualify, however near",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "[CourierAt(\"busy\", 1, false), CourierAt(\"free\", 2, true)]",
+                    "5"
+                  ],
+                  "inputTypes": [
+                    "List<Courier>",
+                    "Integer"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "Dispatch.Assigned(\"free\")",
+                    "valueType": "Dispatch"
+                  }
+                }
+              ]
+            },
+            {
+              "name": "the nearer of two that qualify",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "[CourierAt(\"b\", 4, true), CourierAt(\"a\", 1, true)]",
+                    "5"
+                  ],
+                  "inputTypes": [
+                    "List<Courier>",
+                    "Integer"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "Dispatch.Assigned(\"a\")",
+                    "valueType": "Dispatch"
+                  }
+                }
+              ]
+            },
+            {
+              "name": "a tie goes to the courier listed first",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "[CourierAt(\"a\", 3, true), CourierAt(\"b\", 3, true)]",
+                    "5"
+                  ],
+                  "inputTypes": [
+                    "List<Courier>",
+                    "Integer"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "Dispatch.Assigned(\"a\")",
+                    "valueType": "Dispatch"
+                  }
+                }
+              ]
+            },
+            {
+              "name": "a courier on the radius qualifies",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "[CourierAt(\"edge\", 5, true)]",
+                    "5"
+                  ],
+                  "inputTypes": [
+                    "List<Courier>",
+                    "Integer"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "Dispatch.Assigned(\"edge\")",
+                    "valueType": "Dispatch"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "FirstInQueue",
+          "docs": "A queued job goes to the first free courier in queue order, however far.",
+          "kind": "pure",
+          "visibility": "public",
+          "returns": "Dispatch",
+          "obligations": {
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
+          "params": [
+            {
+              "name": "queue",
+              "type": "List<Courier>"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "a busy courier ahead in the queue is passed over",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "[CourierAt(\"busy\", 1, false), CourierAt(\"free\", 9, true)]"
+                  ],
+                  "inputTypes": [
+                    "List<Courier>"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "Dispatch.Assigned(\"free\")",
+                    "valueType": "Dispatch"
+                  }
+                }
+              ]
+            },
+            {
+              "name": "queue order wins over distance",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "[CourierAt(\"far\", 9, true), CourierAt(\"near\", 2, true)]"
+                  ],
+                  "inputTypes": [
+                    "List<Courier>"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "Dispatch.Assigned(\"far\")",
+                    "valueType": "Dispatch"
+                  }
+                }
+              ]
+            },
+            {
+              "name": "nobody free",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "[CourierAt(\"busy\", 1, false)]"
+                  ],
+                  "inputTypes": [
+                    "List<Courier>"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "Dispatch.Unassigned",
+                    "valueType": "Dispatch"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "ByDistance",
+          "docs": "The ids of the couriers, nearest first, for the dispatcher's screen.",
+          "kind": "pure",
+          "visibility": "public",
+          "returns": "List<String>",
+          "obligations": {
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
+          "params": [
+            {
+              "name": "couriers",
+              "type": "List<Courier>"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "nearest first",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "[CourierAt(\"b\", 7, true), CourierAt(\"a\", 2, false)]"
+                  ],
+                  "inputTypes": [
+                    "List<Courier>"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "[\"a\", \"b\"]",
+                    "valueType": "List<String>"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "RoomLeftKg",
+          "docs": "The room left in a van after loading the parcels in list order. A parcel\nthat does not fit in the room left stays behind, and loading goes on with\nthe next.",
+          "kind": "pure",
+          "visibility": "public",
+          "returns": "Integer",
+          "obligations": {
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
+          "params": [
+            {
+              "name": "capacityKg",
+              "type": "Integer"
+            },
+            {
+              "name": "parcelsKg",
+              "type": "List<Integer>"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "every parcel fits",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "10",
+                    "[3, 4]"
+                  ],
+                  "inputTypes": [
+                    "Integer",
+                    "List<Integer>"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "3",
+                    "valueType": "Integer"
+                  }
+                }
+              ]
+            },
+            {
+              "name": "a parcel too heavy for the room left stays behind",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "10",
+                    "[6, 5, 4]"
+                  ],
+                  "inputTypes": [
+                    "Integer",
+                    "List<Integer>"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "0",
+                    "valueType": "Integer"
+                  }
+                }
+              ]
+            },
+            {
+              "name": "a parcel that fills the room exactly fits",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "5",
+                    "[5]"
+                  ],
+                  "inputTypes": [
+                    "Integer",
+                    "List<Integer>"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "0",
+                    "valueType": "Integer"
+                  }
+                }
+              ]
+            },
+            {
+              "name": "no parcels leave the van empty",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "10",
+                    "[]"
+                  ],
+                  "inputTypes": [
+                    "Integer",
+                    "List<Integer>"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "10",
+                    "valueType": "Integer"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Staffed",
+          "docs": "Whether the zone is staffed: some courier is free, and every courier is\nwithin the zone's radius.",
+          "kind": "pure",
+          "visibility": "public",
+          "returns": "Boolean",
+          "obligations": {
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
+          "params": [
+            {
+              "name": "couriers",
+              "type": "List<Courier>"
+            },
+            {
+              "name": "radiusKm",
+              "type": "Integer"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "a free courier, everyone inside",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "[CourierAt(\"a\", 2, true), CourierAt(\"b\", 4, false)]",
+                    "5"
+                  ],
+                  "inputTypes": [
+                    "List<Courier>",
+                    "Integer"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true",
+                    "valueType": "Boolean"
+                  }
+                }
+              ]
+            },
+            {
+              "name": "everyone inside, nobody free",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "[CourierAt(\"a\", 2, false)]",
+                    "5"
+                  ],
+                  "inputTypes": [
+                    "List<Courier>",
+                    "Integer"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false",
+                    "valueType": "Boolean"
+                  }
+                }
+              ]
+            },
+            {
+              "name": "a courier on the radius is inside",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "[CourierAt(\"a\", 5, true)]",
+                    "5"
+                  ],
+                  "inputTypes": [
+                    "List<Courier>",
+                    "Integer"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true",
+                    "valueType": "Boolean"
+                  }
+                }
+              ]
+            },
+            {
+              "name": "a free courier, one outside",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "[CourierAt(\"a\", 2, true), CourierAt(\"b\", 8, true)]",
+                    "5"
+                  ],
+                  "inputTypes": [
+                    "List<Courier>",
+                    "Integer"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false",
+                    "valueType": "Boolean"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "MostlyFree",
+          "docs": "Whether more than half the fleet is free.",
+          "kind": "pure",
+          "visibility": "public",
+          "returns": "Boolean",
+          "obligations": {
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
+          "params": [
+            {
+              "name": "couriers",
+              "type": "List<Courier>"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "two of three free",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "[CourierAt(\"a\", 1, true), CourierAt(\"b\", 2, true), CourierAt(\"c\", 3, false)]"
+                  ],
+                  "inputTypes": [
+                    "List<Courier>"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true",
+                    "valueType": "Boolean"
+                  }
+                }
+              ]
+            },
+            {
+              "name": "exactly half is not more than half",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "[CourierAt(\"a\", 1, true), CourierAt(\"b\", 2, false)]"
+                  ],
+                  "inputTypes": [
+                    "List<Courier>"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false",
+                    "valueType": "Boolean"
                   }
                 }
               ]

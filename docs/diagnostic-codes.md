@@ -279,6 +279,8 @@
 | TRULIC6004 | IfRejectChainShouldBePreconditions |
 | TRULIC6005 | FilenameDoesNotMatchModuleLeaf |
 | TRULIC6006 | SameTypedRowInputsShouldBeLabelled |
+| TRULIC6007 | FirstMatchByIndex |
+| TRULIC6008 | CountByFilteredLength |
 
 ## 8xxx — Tool-internal errors
 
