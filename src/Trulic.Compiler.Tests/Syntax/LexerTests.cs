@@ -1530,26 +1530,4 @@ public class LexerTests
         var moduleToken = tokens.Single(t => t.Kind == TokenKind.Module);
         Assert.Equal(5, moduleToken.Line);
     }
-    /// <summary>
-    /// <see cref="Lexer.LineStarts"/> is the lexer's own line model: every
-    /// name token's line and column, read through it, finds the name in the
-    /// text, whether the lines end in `\n`, `\r\n` or a lone `\r`.
-    /// </summary>
-    [Theory]
-    [InlineData("\n")]
-    [InlineData("\r\n")]
-    [InlineData("\r")]
-    public void LineStarts_PlaceEveryTokenWhereTheLexerReadsIt(string lineEnding)
-    {
-        var source = "module Test.Lines\n\nshape Item {\n  Count: Integer\n  Total: Integer\n}\n".Replace("\n", lineEnding, StringComparison.Ordinal);
-        var starts = Lexer.LineStarts(source);
-        var names = Lexer.Tokenize(source).Tokens
-            .Where(token => token.Kind is TokenKind.Identifier or TokenKind.TypeIdentifier)
-            .ToList();
-
-        Assert.Equal(6, starts.Count - (source.EndsWith(lineEnding, StringComparison.Ordinal) ? 1 : 0));
-        Assert.NotEmpty(names);
-        Assert.All(names, token => Assert.Equal(
-            token.Value, source.Substring(starts[token.Line - 1] + token.Column - 1, token.EndColumn - token.Column)));
-    }
 }

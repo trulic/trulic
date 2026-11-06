@@ -39,10 +39,6 @@ public sealed class TrulicWorkspace
 
     private Trulic.Compiler.Config.TrulicProjectConfig? _projectConfig;
 
-    /// <summary>The TRULIC2169 refusals the current analysis reports, by
-    /// document.</summary>
-    private IReadOnlyList<(string Uri, HostMemberNameAnalyzer.Refusal Refusal)> _hostMemberNameRefusals = [];
-
     /// <summary>
     /// The workspace's <c>trulic.json</c> settings (#306). Discovered once at
     /// LSP initialization and fed into semantic analysis so config-dependent
@@ -317,24 +313,6 @@ public sealed class TrulicWorkspace
         }
     }
 
-    /// <summary>
-    /// One consistent view for a rename's TRULIC2169 check: each document that
-    /// parsed, with its text and module, the refusals the current analysis
-    /// reports by document, and the project settings that analysis read.
-    /// </summary>
-    internal (IReadOnlyList<(string Uri, ModuleDecl Module, string Content)> Documents,
-        IReadOnlyList<(string Uri, HostMemberNameAnalyzer.Refusal Refusal)> Refusals,
-        Trulic.Compiler.Config.TrulicProjectConfig? Config) HostMemberNameSnapshot()
-    {
-        lock (_gate)
-        {
-            return ([.. _documents
-                    .Where(d => d.Value.Module is not null)
-                    .Select(d => (d.Key, d.Value.Module!, d.Value.Content))],
-                _hostMemberNameRefusals, _projectConfig);
-        }
-    }
-
     public ModuleDecl? GetDocumentModule(string uri)
     {
         lock (_gate)
@@ -467,7 +445,6 @@ public sealed class TrulicWorkspace
         if (modules.Count == 0)
         {
             _analyzedModules = [];
-            _hostMemberNameRefusals = [];
             return;
         }
         var moduleUris = _documents.Where(d => d.Value.Module is not null).Select(d => d.Key).ToList();
@@ -501,9 +478,6 @@ public sealed class TrulicWorkspace
         // just in CI.
         var analysisResult = SemanticAnalyzer.Analyze(modules, _projectConfig);
         _analyzedModules = analysisResult.Modules;
-        _hostMemberNameRefusals = [.. analysisResult.HostMemberNameRefusals
-            .Where(r => r.Input < moduleUris.Count)
-            .Select(r => (moduleUris[r.Input], r.Refusal))];
         var typedByUri = new Dictionary<string, (ModuleDecl, ModuleAnalysis)>(StringComparer.Ordinal);
         if (analysisResult.Analyses is { } analyses && analyses.Modules.Count == moduleUris.Count)
             for (var i = 0; i < moduleUris.Count; i++)

@@ -22,13 +22,6 @@ public record AnalysisResult(
     /// <summary>The analysis of each rewritten module, the tree every
     /// analyzer reads, with its typed table (<see cref="Binding.Typer"/>).</summary>
     internal ModuleAnalysisSet? Analyses { get; init; }
-
-    /// <summary>The TRULIC2169 refusals this analysis reports, each with its
-    /// rule and the index of the input module it is in (the analysis keeps
-    /// the input's order), so a reader that compares two analyses tells
-    /// refusals, and two documents that declare one module, apart without
-    /// reading a message or a name.</summary>
-    internal IReadOnlyList<(int Input, HostMemberNameAnalyzer.Refusal Refusal)> HostMemberNameRefusals { get; init; } = [];
 }
 
 /// <summary>A semantic diagnostic with the module that produced it, when known.</summary>
@@ -536,15 +529,8 @@ public sealed class SemanticAnalyzer
 
         // Phase 11c: a declaration named after a member of the C# type it
         // emits as, or a field named after its own type (#1241, TRULIC2169).
-        var hostMemberNameRefusals = new List<(int Input, HostMemberNameAnalyzer.Refusal Refusal)>();
-        for (var input = 0; input < rewrittenModules.Count; input++)
-        {
-            var module = rewrittenModules[input];
-            var refusals = HostMemberNameAnalyzer.Refusals(module, governedUnions).ToList();
-            var at = input;
-            hostMemberNameRefusals.AddRange(refusals.Select(refusal => (at, refusal)));
-            AddModuleDiagnostics(module.Name, refusals.Select(refusal => refusal.Diagnostic));
-        }
+        foreach (var module in rewrittenModules)
+            AddModuleDiagnostics(module.Name, HostMemberNameAnalyzer.Analyze(module, governedUnions));
 
         // Phase 12: property-based verification — validate forall
         // bindings resolve to a parameter or carry an explicit type annotation
@@ -878,11 +864,7 @@ public sealed class SemanticAnalyzer
                 if (!moduleDiagnostics.Any(d => d.ModuleName == module.Name && d.Diagnostic.Severity == DiagnosticSeverity.Error
                     && string.CompareOrdinal(d.Diagnostic.Code, "TRULIC3000") < 0))
                     AddModuleDiagnostics(module.Name, ComplexityCeilingAnalyzer.Analyze(module, maximum));
-        return new AnalysisResult(primaryTable, diagnostics, moduleDiagnostics, annotated)
-        {
-            Analyses = analyses,
-            HostMemberNameRefusals = hostMemberNameRefusals,
-        };
+        return new AnalysisResult(primaryTable, diagnostics, moduleDiagnostics, annotated) { Analyses = analyses };
     }
 
     /// <summary>

@@ -27,35 +27,11 @@ namespace Trulic.Compiler.Analysis;
 /// </summary>
 internal static class HostMemberNameAnalyzer
 {
-    /// <summary>The rule a refusal applies, as data, so a reader tells two
-    /// refusals apart without reading their messages.</summary>
-    internal enum Rule
-    {
-        /// <summary>A declaration named after a member of its own type.</summary>
-        DeclarationName,
-
-        /// <summary>A field named after its own shape, entity or case.</summary>
-        SelfNamedField,
-
-        /// <summary>A field named after a member its record declares.</summary>
-        DeclaredMember,
-
-        /// <summary>A field named after a reserved member of <c>object</c>.</summary>
-        ReservedMember,
-    }
-
-    /// <summary>One TRULIC2169 refusal and the rule it applies.</summary>
-    internal sealed record Refusal(Rule Rule, Diagnostic Diagnostic);
-
     /// <param name="module">The module whose declarations are read.</param>
     /// <param name="governedUnions">The key (<see cref="TransitionOwnership.Key"/>)
     /// of every union a shape's or an entity's block governs, across the
     /// compilation: such a union with no payload is a status column.</param>
-    public static IEnumerable<Diagnostic> Analyze(ModuleDecl module, IReadOnlyCollection<string> governedUnions) =>
-        Refusals(module, governedUnions).Select(refusal => refusal.Diagnostic);
-
-    /// <summary>The refusals <see cref="Analyze"/> reports, each with its rule.</summary>
-    internal static IEnumerable<Refusal> Refusals(ModuleDecl module, IReadOnlyCollection<string> governedUnions)
+    public static IEnumerable<Diagnostic> Analyze(ModuleDecl module, IReadOnlyCollection<string> governedUnions)
     {
         foreach (var declaration in module.Declarations)
         {
@@ -74,12 +50,12 @@ internal static class HostMemberNameAnalyzer
             if (kind is null || name is null || reserved is null)
                 continue;
             if (reserved.Contains(name) || GeneratedByTransitions(module, declaration, governedUnions).Contains(name))
-                yield return new Refusal(Rule.DeclarationName, new Diagnostic(
+                yield return new Diagnostic(
                     DiagnosticCodes.HostMemberName,
                     $"{kind} `{name}` emits as a C# {form} with a member `{name}` it declares or inherits, and inside "
                     + $"that type the member would hide the type's own name. Rename the {kind}.",
                     DiagnosticSeverity.Error,
-                    declaration.Location));
+                    declaration.Location);
             foreach (var field in fields ?? [])
             {
                 if (string.Equals(field.Name, name, StringComparison.Ordinal))
@@ -137,24 +113,24 @@ internal static class HostMemberNameAnalyzer
     /// (<see cref="CommonEmitter.ReservedObjectMembers"/>) is reserved. Null
     /// for any other name.
     /// </summary>
-    private static Refusal? RecordFieldRefusal(
+    private static Diagnostic? RecordFieldRefusal(
         string field, string subject, string noun, string record, IReadOnlyCollection<string> declared,
         SourceLocation at)
     {
         if (declared.Contains(field))
-            return new Refusal(Rule.DeclaredMember, new Diagnostic(
+            return new Diagnostic(
                 DiagnosticCodes.HostMemberName,
                 $"{subject} has the name of a member `{field}` the {record} declares, and a type cannot hold "
                 + $"both. Rename the {noun}.",
                 DiagnosticSeverity.Error,
-                at));
+                at);
         if (CommonEmitter.ReservedObjectMembers.Contains(field))
-            return new Refusal(Rule.ReservedMember, new Diagnostic(
+            return new Diagnostic(
                 DiagnosticCodes.HostMemberName,
                 $"{subject} has the name `{field}`, which is reserved: the {record} inherits `{field}` from "
                 + $"`object`, and a field of that name would hide it from the host's code. Rename the {noun}.",
                 DiagnosticSeverity.Error,
-                at));
+                at);
         return null;
     }
 
@@ -182,11 +158,11 @@ internal static class HostMemberNameAnalyzer
         return generated;
     }
 
-    private static Refusal SelfNamedField(FieldDecl field, string owner) =>
-        new(Rule.SelfNamedField, new Diagnostic(
+    private static Diagnostic SelfNamedField(FieldDecl field, string owner) =>
+        new(
             DiagnosticCodes.HostMemberName,
             $"the field `{field.Name}` of {owner} has its owner's name, and on the host a member may not share "
             + "its type's name. Rename the field.",
             DiagnosticSeverity.Error,
-            field.Location));
+            field.Location);
 }

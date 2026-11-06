@@ -74,8 +74,7 @@ public static class RenameEngine
     /// <paramref name="newName"/>, or a refusal.
     /// </summary>
     public static RenameOutcome Rename(
-        TrulicWorkspace workspace, string uri, int line, int column, string newName,
-        CancellationToken cancellationToken = default)
+        TrulicWorkspace workspace, string uri, int line, int column, string newName)
     {
         var graph = workspace.GetSymbolGraph();
         var occurrence = graph.FindOccurrenceAt(uri, line, column);
@@ -135,9 +134,6 @@ public static class RenameEngine
             .OrderBy(e => e.Uri).ThenBy(e => e.Line).ThenBy(e => e.Column)
             .ToList();
 
-        if (CheckHostMemberName(workspace, edits, key, newName, occurrence, cancellationToken) is { } hostRefusal)
-            return RenameOutcome.Refused(hostRefusal);
-
         var versions = edits
             .Select(e => e.Uri)
             .Distinct()
@@ -147,87 +143,6 @@ public static class RenameEngine
         {
             FileRenames = ComputeFileRenames(graph, key, newName),
         };
-    }
-
-    /// <summary>
-    /// A rename to a name the host type cannot carry (TRULIC2169) is refused
-    /// with the analyzer's own message. Every document is read again with all
-    /// of the rename's edits applied, and the program the rename leaves goes
-    /// through the analysis the compiler runs (<see cref="SemanticAnalyzer.Analyze"/>),
-    /// so the rename and the build judge alike: a union a shape decorates, or
-    /// one a shape in another module governs, is read as the compiler reads
-    /// it. The program before the rename is the workspace's own analysis,
-    /// whose refusals it keeps by document. The rename is refused when the
-    /// result carries a refusal the program did not carry before, even where
-    /// another one goes. A refusal is the same one before and after when it
-    /// is in the same document, at the same place once the edits move it,
-    /// under the same rule: what is refused is read as data, never from the
-    /// message or the module's name, so an unchanged refusal always matches
-    /// itself. A cancelled request stops before and after the analysis.
-    /// </summary>
-    private static RenameRefusal? CheckHostMemberName(
-        TrulicWorkspace workspace, IReadOnlyList<RenameEdit> edits, SymbolKey key, string newName,
-        SymbolOccurrence occurrence, CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        var snapshot = workspace.HostMemberNameSnapshot();
-        var editsByUri = edits.GroupBy(e => e.Uri).ToDictionary(g => g.Key, g => (IReadOnlyList<RenameEdit>)g.ToList(), StringComparer.Ordinal);
-        var uris = new List<string>();
-        var after = new List<ModuleDecl>();
-        foreach (var (uri, module, content) in snapshot.Documents)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var parsed = module;
-            // A document the rename edits but that does not read again
-            // cannot be judged, and the rename's other checks own it.
-            if (editsByUri.TryGetValue(uri, out var own))
-            {
-                if (TrulicParser.TryParse(Applied(content, own)).Module is not { } edited)
-                    return null;
-                parsed = edited;
-            }
-            uris.Add(uri);
-            after.Add(parsed);
-        }
-
-        var carried = snapshot.Refusals
-            .Select(r => (r.Uri, Moved(r.Refusal.Diagnostic.Location,
-                editsByUri.TryGetValue(r.Uri, out var own) ? own : Array.Empty<RenameEdit>()), r.Refusal.Rule))
-            .ToHashSet();
-        cancellationToken.ThrowIfCancellationRequested();
-        var refusals = SemanticAnalyzer.Analyze(after, snapshot.Config).HostMemberNameRefusals;
-        cancellationToken.ThrowIfCancellationRequested();
-        var introduced = refusals.FirstOrDefault(r => r.Input < uris.Count
-                                                      && !carried.Contains((uris[r.Input], r.Refusal.Diagnostic.Location, r.Refusal.Rule)));
-        if (introduced.Refusal is null)
-            return null;
-        var span = occurrence.Span;
-        return new RenameRefusal(
-            DiagnosticCodes.HostMemberName,
-            $"Cannot rename '{key.Name}' to '{newName}': {introduced.Refusal.Diagnostic.Message}",
-            span.Uri, span.Line, span.Column);
-    }
-
-    /// <summary>Where <paramref name="at"/> lands once <paramref name="edits"/>
-    /// are applied: an edit earlier on its line moves it by the change in
-    /// length. A name never spans a line, so no line moves.</summary>
-    private static SourceLocation Moved(SourceLocation at, IReadOnlyList<RenameEdit> edits) =>
-        new(at.Line, at.Column + edits
-            .Where(e => e.Line == at.Line && e.Column < at.Column)
-            .Sum(e => e.NewText.Length - e.Length));
-
-    /// <summary>The text with the edits applied, each a 1-based line and
-    /// column under the lexer's line model (<see cref="Lexer.LineStarts"/>),
-    /// applied right to left so an edit does not move the next one.</summary>
-    private static string Applied(string text, IEnumerable<RenameEdit> edits)
-    {
-        var starts = Lexer.LineStarts(text);
-        var builder = new System.Text.StringBuilder(text);
-        foreach (var (edit, offset) in edits
-                     .Select(e => (Edit: e, Offset: starts[e.Line - 1] + e.Column - 1))
-                     .OrderByDescending(e => e.Offset))
-            builder.Remove(offset, edit.Length).Insert(offset, edit.NewText);
-        return builder.ToString();
     }
 
     /// <summary>
