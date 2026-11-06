@@ -4587,6 +4587,20 @@ both return the first element as an `Option`.
 `Last` has no second alias. `Flatten` removes one level and does not add a
 `flatMap` operation.
 
+**Reaching an element.** `xs.Head`, or its alias `FirstOrNone`, gives the first
+element as an `Option`, so a `match` names the empty case and the expression is
+total; `xs.filter(p).Head` is the first match. `xs.get(i)` gives the element at
+an index the rule computes, also as an `Option`. `xs[i]` is the partial one: an
+index past the end throws, a defect and not an outcome (§3.11), so write it only
+where the rule has already established the length. `examples/CourierDispatch.trulic`
+takes its nearest courier with `filter`, `sort` and `Head`.
+
+Two spellings get an `Info` suggestion, because each has a better one:
+`xs.filter(p)[0]` is `TRULIC6007`, which names `xs.filter(p).Head`, and
+`xs.filter(p).Length` is `TRULIC6008`, which names `xs.count(p)`. Both are
+band-6 suggestions, so they never gate the build, and `trulic.json` can raise
+or silence either one.
+
 **Aggregates.** `sum`, `count`, `min` and `max` each take one selector and
 need no seed. `sum` totals the selector into `Integer` for a whole-number
 selector of any width and into `Decimal` for a decimal one; an alias totals as
