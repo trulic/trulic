@@ -28,8 +28,20 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </summary>
 public class UnionTextRenderingE2ETests
 {
+    /// <summary>A module the grid imports a two-hop <c>String</c> alias
+    /// from.</summary>
+    private const string SharedModule = """
+        module Test.UnionTextShared
+
+        type Code0: String
+
+        type Code1: Code0
+        """;
+
     private const string Module = """
         module Test.UnionText
+
+        import Test.UnionTextShared
 
         union Status {
           Active
@@ -72,6 +84,7 @@ public class UnionTextRenderingE2ETests
         union Named {
           Labelled(L: Label)
           Tagged(T: Tag)
+          Held(C: Code1)
         }
 
         pure Filled(): Box<Integer>
@@ -129,6 +142,11 @@ public class UnionTextRenderingE2ETests
         ("user", "payload", "StringAliasField", """return Named.Labelled("Active").Text;""", """Labelled("Active")"""),
         ("user", "payload", "EmptyStringAliasField", """return Named.Labelled("").Text;""", """Labelled("")"""),
         ("user", "payload", "AliasOfStringAliasField", """return Named.Tagged("x").Text;""", """Tagged("x")"""),
+        ("user", "payload", "ImportedAliasField", """return Named.Held("x").Text;""", """Held("x")"""),
+        ("user", "payload", "GenericOfString", """let s: String = "a"; let b: Box<String> = Box.Full(s); return b.Text;""", """Full("a")"""),
+        ("user", "payload", "GenericOfAlias", """let s: Label = "a"; let b: Box<Label> = Box.Full(s); return b.Text;""", """Full("a")"""),
+        ("user", "payload", "GenericOfImportedAlias", """let s: Code1 = "a"; let b: Box<Code1> = Box.Full(s); return b.Text;""", """Full("a")"""),
+        ("user", "payload", "NestedGenericOfAlias", """let s: Label = "a"; let inner: Box<Label> = Box.Full(s); let b: Box<Box<Label>> = Box.Full(inner); return b.Text;""", """Full(Full("a"))"""),
         ("user", "payload", "UserTwoFields", "return Status.Sized { Count: -2, Label: \"b\" }.Text;", "Sized { Count: -2, Label: \"b\" }"),
         ("user", "payload", "UserNested", "return Outer.Wraps(Status.Ready(\"a\")).Text;", "Wraps(Ready(\"a\"))"),
         ("user", "payload", "GenericPayload", "return Filled().Text;", "Full(3)"),
@@ -206,7 +224,7 @@ public class UnionTextRenderingE2ETests
         Assert.Equal(
             new Dictionary<string, int>
             {
-                ["built-in×free"] = 3, ["built-in×payload"] = 1, ["user×free"] = 4, ["user×payload"] = 20,
+                ["built-in×free"] = 3, ["built-in×payload"] = 1, ["user×free"] = 4, ["user×payload"] = 25,
                 ["error×free"] = 1, ["error×payload"] = 2,
             },
             cells);
@@ -292,14 +310,15 @@ public class UnionTextRenderingE2ETests
               verify "{{row.Function}}" { () == "{{row.Text.Replace("\\", "\\\\").Replace("\"", "\\\"")}}" }
             { {{row.Body}} }
             """));
+        var shared = TrulicParser.Parse(SharedModule.ReplaceLineEndings("\n"));
         var module = TrulicParser.Parse((Module + functions).ReplaceLineEndings("\n"));
-        var errors = SemanticAnalyzer.Analyze([module]).Diagnostics
+        var errors = SemanticAnalyzer.Analyze([shared, module]).Diagnostics
             .Where(d => d.Severity == DiagnosticSeverity.Error)
             .ToList();
         Assert.True(errors.Count == 0,
             "fixture failed analysis:\n" + string.Join("\n", errors.Select(d => $"  {d.Code}: {d.Message}")));
 
-        var emitted = CSharpEmitter.Emit(module).Concat(ManifestEmitter.Emit(module)).ToList();
+        var emitted = CodeGenPipeline.EmitProject([shared, module], ["Shared.trulic", "UnionText.trulic"]).ToList();
         var compilation = CSharpCompilation.Create(
             "UnionText_" + Guid.NewGuid().ToString("N"),
             emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),

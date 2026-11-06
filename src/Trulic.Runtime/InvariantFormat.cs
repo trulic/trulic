@@ -47,14 +47,19 @@ internal static class InvariantFormat
         return $"{name} {{ {string.Join(", ", fields)} }}";
     }
 
-    /// <summary>A payload field: a <c>String</c> as Trulic writes its literal,
-    /// anything else as this formatter renders it.</summary>
-    private static string Field(object? value, string? format, IFormatProvider? provider) =>
-        value is string text ? StringLiteral(text) : FormatValue(value, format, provider);
+    /// <summary>A payload field or a type case's value: a <c>String</c>, or an
+    /// alias whose chain ends at one, as Trulic writes its literal; anything
+    /// else as this formatter renders it.</summary>
+    internal static string Field(object? value, string? format, IFormatProvider? provider) => value switch
+    {
+        string text => StringLiteral(text),
+        IStringAlias alias => StringLiteral(alias.Text),
+        _ => FormatValue(value, format, provider),
+    };
 
     /// <summary><paramref name="text"/> quoted, with the escapes the Trulic
     /// lexer reads.</summary>
-    internal static string StringLiteral(string text)
+    private static string StringLiteral(string text)
     {
         var sb = new StringBuilder(text.Length + 2).Append('"');
         foreach (var c in text)

@@ -9,7 +9,7 @@ using Trulic.Runtime;
 namespace Snapshot.Parsers;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public readonly record struct Code : global::System.IComparable<Code>
+public readonly record struct Code : global::System.IComparable<Code>, global::Trulic.Runtime.IStringAlias
 {
     private static bool __Check0(string value)
     {
@@ -34,6 +34,8 @@ public readonly record struct Code : global::System.IComparable<Code>
     public string Value { get => __value; init => __value = Checked(value).__value; }
 
     public void Deconstruct(out string Value) => Value = __value;
+
+    string global::Trulic.Runtime.IStringAlias.Text => this.Value;
 
     /// <summary>The rejections Code's checks name.</summary>
     public abstract record Rejection : global::System.IComparable<Rejection>

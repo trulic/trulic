@@ -694,6 +694,7 @@ runtime/IDomainEvent | clean
 runtime/IDomainIntent | clean
 runtime/IRechecked | clean
 runtime/IRejectionUnion | clean
+runtime/IStringAlias | clean
 runtime/IVerificationCheckRecorder | clean
 runtime/IVerificationRunContext | clean
 runtime/IVerificationSubjectRecorder | clean

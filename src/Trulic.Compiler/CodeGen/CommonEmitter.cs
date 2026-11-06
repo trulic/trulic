@@ -769,26 +769,16 @@ public static class CommonEmitter
     /// <summary>
     /// The payload a declared union's variant record hands the runtime's
     /// rendering through <c>IDeclaredVariant</c> (#825, §3.1.2): each field by
-    /// name, in declaration order. A field whose alias chain ends at
-    /// <c>String</c> hands its string, so it renders as a <c>String</c> field
-    /// does.
+    /// name, in declaration order.
     /// </summary>
     internal static void EmitDeclaredVariantPayload(StringBuilder sb, IReadOnlyList<FieldDecl> fields, string indent)
     {
         var pair = $"{EmittedFrameworkTypeNames.KeyValuePair}<string, object?>";
         var payload = fields.Count == 0
             ? $"{EmittedFrameworkTypeNames.Array}.Empty<{pair}>()"
-            : $"new {pair}[] {{ {string.Join(", ", fields.Select(f => $"new {pair}(\"{f.Name}\", {StringOf($"this.{f.Name}", f.Type)})"))} }}";
+            : $"new {pair}[] {{ {string.Join(", ", fields.Select(f => $"new {pair}(\"{f.Name}\", this.{f.Name})"))} }}";
         sb.AppendLine($"{indent}{EmittedFrameworkTypeNames.IReadOnlyList}<{pair}> {EmittedTypeNames.IDeclaredVariant}.Payload => {payload};");
     }
-
-    /// <summary><paramref name="value"/> of <paramref name="type"/>, read
-    /// down to its string when the type is an alias whose chain ends at
-    /// <c>String</c>; unchanged otherwise.</summary>
-    internal static string StringOf(string value, TypeRef type) =>
-        ExpressionEmitter.StringAliasHops(type) is int hops and > 0
-            ? value + string.Concat(Enumerable.Repeat(".Value", hops))
-            : value;
 
     // -----------------------------------------------------------------------
     // Instant normalization at a generated ingress

@@ -1702,7 +1702,8 @@ prints the field in parentheses, `Ready("a")`. A variant with two or more fields
 prints each field by name, in declaration order and separated by commas:
 `Sized { Count: -2, Label: "b" }`. A `String` field prints as a string literal,
 quoted and escaped as §3.1 writes one, and so does a field whose alias chain
-ends at `String`. A union's type case that holds a `String` prints it the same
+ends at `String`, also where a generic union takes that alias as its type
+argument (`Box<Label>` prints `Full("a")`). A union's type case that holds a `String` prints it the same
 way, so the case holding `"Unknown"` and the inline case `Unknown` read apart.
 Every other field prints as the same value prints inside `Some(…)` or a list, so
 a variant in a payload recurses: `Wraps(Ready("a"))`. The same text appears in

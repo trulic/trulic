@@ -239,25 +239,7 @@ public static class UnionEmitter
         sb.AppendLine("        };");
         sb.AppendLine("    }");
         sb.AppendLine();
-        // A case that holds a String renders it as a literal (§3.1.2), so the
-        // case's "Unknown" and an inline case Unknown read apart.
-        var textCases = decl.TypeCases
-            .Select((typeCase, i) => (Index: i, Text: CommonEmitter.StringOf($"(({cases[i].Type})_value!)", typeCase), Hops: ExpressionEmitter.StringAliasHops(typeCase)))
-            .Where(c => c.Hops is not null)
-            .ToList();
-        if (textCases.Count == 0)
-        {
-            sb.AppendLine($"    public override string ToString() => {CommonEmitter.RuntimeRender}.Describe(_value) ?? \"\";");
-        }
-        else
-        {
-            sb.AppendLine("    public override string ToString() => _case switch");
-            sb.AppendLine("    {");
-            foreach (var (index, text, _) in textCases)
-                sb.AppendLine($"        {index} => {CommonEmitter.RuntimeRender}.DescribeString({text}),");
-            sb.AppendLine($"        _ => {CommonEmitter.RuntimeRender}.Describe(_value) ?? \"\",");
-            sb.AppendLine("    };");
-        }
+        sb.AppendLine($"    public override string ToString() => {CommonEmitter.RuntimeRender}.DescribeCase(_value) ?? \"\";");
 
         if (parsers is not null)
         {
