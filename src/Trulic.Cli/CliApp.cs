@@ -30,6 +30,36 @@ public sealed record CommandRegistration(IReadOnlyList<string> Path, Type Comman
 /// </summary>
 public static class CliApp
 {
+    private const string CompileBranch = "compile";
+    private const string CompileFix = "fix";
+
+    /// <summary>
+    /// Spectre's internal name for a branch's default command. Spectre 0.55 finds
+    /// <c>compile</c>'s default by inserting this name into the arguments, and
+    /// misplaces it after a repeated option: <c>compile --report a --report b</c>
+    /// fails with <c>Unknown command 'a'</c>. <c>CompileArgumentsTests</c> fails
+    /// if Spectre renames it.
+    /// </summary>
+    private const string SpectreDefaultCommand = "__default_command";
+
+    private static readonly string[] HelpOptions = ["-h", "--help", "-?"];
+
+    /// <summary>
+    /// The command line Spectre parses: a build (<c>compile</c> without
+    /// <c>fix</c>) names <c>compile</c>'s default command explicitly, so Spectre
+    /// never inserts it itself. A help request stays unchanged, so it renders
+    /// the branch page.
+    /// </summary>
+    public static string[] Arguments(IReadOnlyList<string> args)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+
+        var isBuild = args.Count > 0 && args[0] == CompileBranch
+            && (args.Count == 1 || (args[1] != CompileFix && args[1] != SpectreDefaultCommand))
+            && !args.Any(HelpOptions.Contains);
+        return isBuild ? [CompileBranch, SpectreDefaultCommand, .. args.Skip(1)] : [.. args];
+    }
+
     /// <summary>Registers every command and branch on <paramref name="config"/>.</summary>
     public static void Configure(IConfigurator config) => Configure(config, null);
 
@@ -77,7 +107,6 @@ public static class CliApp
             .WithExample("init")
             .WithExample("init", "my-domain", "--name", "Acme.Billing");
 
-        const string CompileBranch = "compile";
         string[] compilePath = [CompileBranch];
 
         config.AddBranch(CompileBranch, compile =>
@@ -90,7 +119,7 @@ public static class CliApp
             compile.AddExample("compile");
             compile.AddExample("compile", "--report", "junit=results.xml", "--report", "cobertura=coverage.xml");
 
-            AddUnder<CompileFixCommand>(compile, compilePath, "fix")
+            AddUnder<CompileFixCommand>(compile, compilePath, CompileFix)
                 .WithDescription("Apply the automatic fixes and reprint every source in the canonical format")
                 .WithExample("compile", "fix")
                 .WithExample("compile", "fix", "--check");
