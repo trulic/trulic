@@ -171,16 +171,6 @@ public partial class CoLoweredKindConvergenceTests
             [("EntityIdentityAnalyzer", "BinaryExpr")] = (
                 "binder",
                 "entity Product {\n  ProductId: Uuid\n  Content: Box\n  check (match Content { Box.Holds(productId) => true, _ => false }) == true\n    rejects E.Bad(1)\n}"),
-            // The rule reads a member off a filter call; a first match taken
-            // by index under an operator is still read there (#745).
-            [("CollectionSpellingAnalyzer", "BinaryExpr")] = (
-                DiagnosticCodes.FirstMatchByIndex,
-                "pure F(xs: List<Integer>): Integer {\n  return xs.filter(x => x > 0)[0] + 1;\n}"),
-            // A bare name reads no member; the filter call holding one, the
-            // predicate's `x`, is still a site.
-            [("CollectionSpellingAnalyzer", "IdentifierExpr")] = (
-                DiagnosticCodes.CountByFilteredLength,
-                "pure F(xs: List<Integer>): Integer {\n  return xs.filter(x => x > 0).Length;\n}"),
             [("VerifyRowLabelAnalyzer", "BinaryExpr")] = (
                 DiagnosticCodes.ExtraPositionalRowInput,
                 "pure F(): Integer\n  verify \"extra expression\" { (1 + 2) == 0 }\n{ return 0; }"),

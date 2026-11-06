@@ -2412,11 +2412,12 @@ public static class DiagnosticCodes
     public const string RenameAmbiguousSymbol = "TRULIC5010";
 
     // Refactoring suggestions (TRULIC6xxx) — advisory lints that point existing
-    // code at a cleaner declarative form. They never gate the build: default
-    // severity is at most `warning`, and every code is overridable (and
-    // silenceable) via the `diagnostics` section of `trulic.json` (#212). Each
-    // carries the rewritten form in its `Help` so the LSP code action and
-    // `trulic fix` can apply it mechanically.
+    // code at a cleaner form. They do not gate the build by default: default
+    // severity is at most `warning`. Every code is overridable via the
+    // `diagnostics` section of `trulic.json` (#212), which can silence one or
+    // raise it to `error`, and an `error` fails the build like any other. Not
+    // every code has a mechanical rewrite: each code's summary says whether
+    // `trulic compile fix` applies it.
 
     /// <summary>
     /// A top-of-function <c>if (cond) { reject E; }</c> guard whose condition
@@ -2471,23 +2472,29 @@ public static class DiagnosticCodes
     /// <summary>
     /// A function row passes two parameters with the same declared type
     /// positionally. Labels make the specification readable at the call site.
+    /// Auto-applicable (<c>trulic compile fix</c> labels the row's inputs).
     /// Default severity <c>warning</c>; overridable via <c>trulic.json</c>.
     /// </summary>
     public const string SameTypedRowInputsShouldBeLabelled = "TRULIC6006";
 
     /// <summary>
-    /// The first match taken by index, <c>xs.filter(p)[0]</c>, throws when no
-    /// element matches; <c>xs.filter(p).Head</c> gives an <c>Option</c> the
-    /// rule can match (#745). Default severity <c>info</c>; overridable via
-    /// <c>trulic.json</c>.
+    /// The first match taken by index, <c>xs.filter(p)[0]</c>, throws when the
+    /// filtered list is empty; <c>xs.filter(p).Head</c> gives an <c>Option</c>
+    /// a <c>match</c> handles (#745). Reported only where <c>filter</c> is the
+    /// intrinsic on a <c>List</c> or a <c>Map</c>, and never in a <c>verify</c>
+    /// or <c>forall</c> row. Advisory only (not auto-applied: <c>.Head</c>
+    /// changes the expression's type to an <c>Option</c>, so the code that
+    /// reads it changes too). Default severity <c>info</c>.
     /// </summary>
     public const string FirstMatchByIndex = "TRULIC6007";
 
     /// <summary>
     /// A count taken as the length of a filtered list,
     /// <c>xs.filter(p).Length</c>, builds the list only to count it;
-    /// <c>xs.count(p)</c> counts the matches (#745). Default severity
-    /// <c>info</c>; overridable via <c>trulic.json</c>.
+    /// <c>xs.count(p)</c> counts the matches (#745). Reported where
+    /// <see cref="FirstMatchByIndex"/> is. Advisory only (not auto-applied;
+    /// no rewrite is offered yet, though the type is unchanged). Default
+    /// severity <c>info</c>.
     /// </summary>
     public const string CountByFilteredLength = "TRULIC6008";
 

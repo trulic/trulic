@@ -2045,93 +2045,9 @@
       },
       "Variants": []
     },
-    "Examples.CourierDispatch.Assign": {
-      "Logic": "c24666b2b272fc5b",
-      "Rows": "30196e46b9f0720b",
-      "Verdicts": {
-        "Variants": 3,
-        "ByRow": 3,
-        "ByDefect": 0,
-        "ByAnalysis": 0,
-        "ByProof": 0,
-        "EquivalentZ3": 0,
-        "EquivalentSampled": 0,
-        "Survivors": 0,
-        "NoIndependentOracle": 0,
-        "Unassessed": 0
-      },
-      "Variants": [
-        {
-          "Subject": "Examples.CourierDispatch.Assign",
-          "Owners": [
-            "Examples.CourierDispatch.Assign"
-          ],
-          "Op": "BooleanConnectiveSwap",
-          "Edit": "&& -> ||",
-          "Occurrence": 1,
-          "Verdict": "DistinguishedByRowFailure",
-          "Equivalence": null,
-          "DiagnosticCode": null,
-          "Cause": null,
-          "Witness": null,
-          "Row": null,
-          "Sampling": null,
-          "OracleRows": 5,
-          "DisqualifiedRows": 0,
-          "ExecutedRows": 5,
-          "SiteReached": true,
-          "InDenominator": true,
-          "RowNote": null
-        },
-        {
-          "Subject": "Examples.CourierDispatch.Assign",
-          "Owners": [
-            "Examples.CourierDispatch.Assign"
-          ],
-          "Op": "RelationalSwap",
-          "Edit": "<= -> <",
-          "Occurrence": 1,
-          "Verdict": "DistinguishedByRowFailure",
-          "Equivalence": null,
-          "DiagnosticCode": null,
-          "Cause": null,
-          "Witness": null,
-          "Row": null,
-          "Sampling": null,
-          "OracleRows": 5,
-          "DisqualifiedRows": 0,
-          "ExecutedRows": 5,
-          "SiteReached": true,
-          "InDenominator": true,
-          "RowNote": null
-        },
-        {
-          "Subject": "Examples.CourierDispatch.Assign",
-          "Owners": [
-            "Examples.CourierDispatch.Assign"
-          ],
-          "Op": "IntrinsicCallReplacement",
-          "Edit": "candidates.sort(c => c.DistanceKm).Head -> candidates.sort(c => c.DistanceKm).Last",
-          "Occurrence": 1,
-          "Verdict": "DistinguishedByRowFailure",
-          "Equivalence": null,
-          "DiagnosticCode": null,
-          "Cause": null,
-          "Witness": null,
-          "Row": null,
-          "Sampling": null,
-          "OracleRows": 5,
-          "DisqualifiedRows": 0,
-          "ExecutedRows": 5,
-          "SiteReached": true,
-          "InDenominator": true,
-          "RowNote": null
-        }
-      ]
-    },
     "Examples.CourierDispatch.ByDistance": {
       "Logic": "b6b46885ad256049",
-      "Rows": "cb8a1c7b997348cc",
+      "Rows": "779f423e1c2fab89",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -2148,7 +2064,24 @@
     },
     "Examples.CourierDispatch.Courier": {
       "Logic": "144c23bb5e520cc8",
-      "Rows": "002e18f5cc898ceb",
+      "Rows": "e14168608ef85a57",
+      "Verdicts": {
+        "Variants": 0,
+        "ByRow": 0,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentSampled": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": []
+    },
+    "Examples.CourierDispatch.CourierAt": {
+      "Logic": "db89052cf7aefe0b",
+      "Rows": "bd0a747c92e5cdcc",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -2165,7 +2098,7 @@
     },
     "Examples.CourierDispatch.Dispatch": {
       "Logic": "4c611ded4433c739",
-      "Rows": "30196e46b9f0720b",
+      "Rows": "c95a28c3c454f985",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -2180,9 +2113,9 @@
       },
       "Variants": []
     },
-    "Examples.CourierDispatch.FleetDistanceKm": {
-      "Logic": "e72cd13a1df88e9d",
-      "Rows": "338909349dea67e9",
+    "Examples.CourierDispatch.FirstInQueue": {
+      "Logic": "090a64d0fd8f05c7",
+      "Rows": "d0910b7e30cc0918",
       "Verdicts": {
         "Variants": 1,
         "ByRow": 1,
@@ -2197,12 +2130,12 @@
       },
       "Variants": [
         {
-          "Subject": "Examples.CourierDispatch.FleetDistanceKm",
+          "Subject": "Examples.CourierDispatch.FirstInQueue",
           "Owners": [
-            "Examples.CourierDispatch.FleetDistanceKm"
+            "Examples.CourierDispatch.FirstInQueue"
           ],
-          "Op": "ArithmeticSwap",
-          "Edit": "+ -> -",
+          "Op": "IntrinsicCallReplacement",
+          "Edit": "queue.filter(c => c.Free).Head -> queue.filter(c => c.Free).Last",
           "Occurrence": 1,
           "Verdict": "DistinguishedByRowFailure",
           "Equivalence": null,
@@ -2211,9 +2144,9 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 2,
+          "OracleRows": 3,
           "DisqualifiedRows": 0,
-          "ExecutedRows": 2,
+          "ExecutedRows": 3,
           "SiteReached": true,
           "InDenominator": true,
           "RowNote": null
@@ -2222,7 +2155,7 @@
     },
     "Examples.CourierDispatch.MostlyFree": {
       "Logic": "5741b6dd28e4ef40",
-      "Rows": "781d7994a55f4e51",
+      "Rows": "956b1751f45b7a1f",
       "Verdicts": {
         "Variants": 1,
         "ByRow": 1,
@@ -2260,12 +2193,12 @@
         }
       ]
     },
-    "Examples.CourierDispatch.Rider": {
-      "Logic": "85bb9c7e34f69e3b",
-      "Rows": "017542f45dfcd5b8",
+    "Examples.CourierDispatch.Nearest": {
+      "Logic": "a035d9351bc18225",
+      "Rows": "612d639e78154a4c",
       "Verdicts": {
-        "Variants": 0,
-        "ByRow": 0,
+        "Variants": 2,
+        "ByRow": 2,
         "ByDefect": 0,
         "ByAnalysis": 0,
         "ByProof": 0,
@@ -2275,11 +2208,118 @@
         "NoIndependentOracle": 0,
         "Unassessed": 0
       },
-      "Variants": []
+      "Variants": [
+        {
+          "Subject": "Examples.CourierDispatch.Nearest",
+          "Owners": [
+            "Examples.CourierDispatch.Nearest"
+          ],
+          "Op": "BooleanConnectiveSwap",
+          "Edit": "&& -> ||",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 5,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 5,
+          "SiteReached": true,
+          "InDenominator": true,
+          "RowNote": null
+        },
+        {
+          "Subject": "Examples.CourierDispatch.Nearest",
+          "Owners": [
+            "Examples.CourierDispatch.Nearest"
+          ],
+          "Op": "RelationalSwap",
+          "Edit": "<= -> <",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 5,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 5,
+          "SiteReached": true,
+          "InDenominator": true,
+          "RowNote": null
+        }
+      ]
+    },
+    "Examples.CourierDispatch.RoomLeftKg": {
+      "Logic": "a7a86a9a15521429",
+      "Rows": "71cc9c9eb9fc0ec4",
+      "Verdicts": {
+        "Variants": 2,
+        "ByRow": 2,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentSampled": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": [
+        {
+          "Subject": "Examples.CourierDispatch.RoomLeftKg",
+          "Owners": [
+            "Examples.CourierDispatch.RoomLeftKg"
+          ],
+          "Op": "RelationalSwap",
+          "Edit": "<= -> <",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 4,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 4,
+          "SiteReached": true,
+          "InDenominator": true,
+          "RowNote": null
+        },
+        {
+          "Subject": "Examples.CourierDispatch.RoomLeftKg",
+          "Owners": [
+            "Examples.CourierDispatch.RoomLeftKg"
+          ],
+          "Op": "ArithmeticSwap",
+          "Edit": "- -> +",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 4,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 3,
+          "SiteReached": true,
+          "InDenominator": true,
+          "RowNote": null
+        }
+      ]
     },
     "Examples.CourierDispatch.Staffed": {
       "Logic": "47a00f6326cc8da3",
-      "Rows": "08a53a52b60e0f1b",
+      "Rows": "6bf11c2817dddd08",
       "Verdicts": {
         "Variants": 2,
         "ByRow": 2,

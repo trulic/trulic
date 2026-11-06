@@ -2,14 +2,13 @@
 
 ## Rationale
 
-> Collection work as rule code: pick the nearest free courier, total the
-> fleet's distance, and decide whether a zone is staffed.
-> 
-> Each function uses the member that says what the rule means. The first
-> match is `filter`, then `sort`, then `Head`, and the `Option` is matched,
-> so an empty list is a case the rule names instead of an index that
-> throws. A count is `count(p)`, not `filter(p).Length`. A total is a
-> curried `fold` with a seed of the result's type.
+> Dispatch rules for a courier fleet. A job goes to the nearest free courier
+> within the zone's radius, and of two equally near, to the one listed first.
+> A queued job goes to the first free courier in queue order, however far. A
+> zone is staffed when some courier is free and every courier is inside its
+> radius, and a fleet is mostly free when more than half of it is free. A van
+> is loaded from the parcel list in order, and a parcel that does not fit in
+> the room left stays behind.
 
 ## Unions
 
@@ -24,7 +23,7 @@ The outcome of a dispatch: the courier who gets the job, or none.
 
 ### `Courier`
 
-A courier as the dispatch rule sees one.
+A courier as the dispatch rules see one.
 
 | Field | Type | Tags | Description |
 |-------|------|------|-------------|
@@ -34,44 +33,44 @@ A courier as the dispatch rule sees one.
 
 ## Functions
 
-### `pure Rider(id: String, distanceKm: Integer, free: Boolean): Courier`
+### `pure Nearest(couriers: List<Courier>, radiusKm: Integer): Dispatch`
 
-A courier, built from the three fields the rules read. Keeps the verify
-rows below short enough to read as claims.
-
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
-
-**Mutation:** no variants
-
-**Verified behaviors:**
-
-- **carries its fields** _[verified]_
-  - `(id: "c1", distanceKm: 3, free: true)` == Courier { Id: "c1", DistanceKm: 3, Free: true }
-
-### `pure Assign(couriers: List<Courier>, radiusKm: Integer): Dispatch`
-
-The nearest free courier within the radius, or `Unassigned`.
-
-`Head` gives an `Option`, so the empty case is an arm of the `match`.
-`[0]` on the same list throws when nothing qualifies (§3.11), and
-`get(0)` gives the same `Option` as `Head` with an index nobody needs.
+The nearest free courier within the radius; of two equally near, the one
+listed first. Nobody qualifying leaves the job unassigned.
 
 **Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
 
-**Mutation:** 3 variants · 3 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 2 variants · 2 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
-- **a free courier outside the radius is skipped** _[verified]_
-  - `([Rider("far", 9, true), Rider("near", 2, true)], 5)` == Dispatch.Assigned("near") — inferred: `[Rider("far", 9, true), Rider("near", 2, true)]: List<Courier>`
-- **a busy courier inside the radius is skipped** _[verified]_
-  - `([Rider("busy", 1, false), Rider("near", 2, true)], 5)` == Dispatch.Assigned("near") — inferred: `[Rider("busy", 1, false), Rider("near", 2, true)]: List<Courier>`
-- **the nearest of two that qualify** _[verified]_
-  - `([Rider("b", 4, true), Rider("a", 1, true)], 5)` == Dispatch.Assigned("a") — inferred: `[Rider("b", 4, true), Rider("a", 1, true)]: List<Courier>`
+- **a free courier outside the radius does not qualify** _[verified]_
+  - `([CourierAt("far", 9, true)], 5)` == Dispatch.Unassigned — inferred: `[CourierAt("far", 9, true)]: List<Courier>`
+- **a busy courier does not qualify, however near** _[verified]_
+  - `([CourierAt("busy", 1, false), CourierAt("free", 2, true)], 5)` == Dispatch.Assigned("free") — inferred: `[CourierAt("busy", 1, false), CourierAt("free", 2, true)]: List<Courier>`
+- **the nearer of two that qualify** _[verified]_
+  - `([CourierAt("b", 4, true), CourierAt("a", 1, true)], 5)` == Dispatch.Assigned("a") — inferred: `[CourierAt("b", 4, true), CourierAt("a", 1, true)]: List<Courier>`
+- **a tie goes to the courier listed first** _[verified]_
+  - `([CourierAt("a", 3, true), CourierAt("b", 3, true)], 5)` == Dispatch.Assigned("a") — inferred: `[CourierAt("a", 3, true), CourierAt("b", 3, true)]: List<Courier>`
 - **a courier on the radius qualifies** _[verified]_
-  - `([Rider("edge", 5, true)], 5)` == Dispatch.Assigned("edge") — inferred: `[Rider("edge", 5, true)]: List<Courier>`
-- **nobody free inside the radius** _[verified]_
-  - `([Rider("far", 9, true), Rider("busy", 1, false)], 5)` == Dispatch.Unassigned — inferred: `[Rider("far", 9, true), Rider("busy", 1, false)]: List<Courier>`
+  - `([CourierAt("edge", 5, true)], 5)` == Dispatch.Assigned("edge") — inferred: `[CourierAt("edge", 5, true)]: List<Courier>`
+
+### `pure FirstInQueue(queue: List<Courier>): Dispatch`
+
+A queued job goes to the first free courier in queue order, however far.
+
+**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
+
+**Mutation:** 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
+**Verified behaviors:**
+
+- **a busy courier ahead in the queue is passed over** _[verified]_
+  - `[CourierAt("busy", 1, false), CourierAt("free", 9, true)]` == Dispatch.Assigned("free") — inferred: `[CourierAt("busy", 1, false), CourierAt("free", 9, true)]: List<Courier>`
+- **queue order wins over distance** _[verified]_
+  - `[CourierAt("far", 9, true), CourierAt("near", 2, true)]` == Dispatch.Assigned("far") — inferred: `[CourierAt("far", 9, true), CourierAt("near", 2, true)]: List<Courier>`
+- **nobody free** _[verified]_
+  - `[CourierAt("busy", 1, false)]` == Dispatch.Unassigned — inferred: `[CourierAt("busy", 1, false)]: List<Courier>`
 
 ### `pure ByDistance(couriers: List<Courier>): List<String>`
 
@@ -84,26 +83,28 @@ The ids of the couriers, nearest first, for the dispatcher's screen.
 **Verified behaviors:**
 
 - **nearest first** _[verified]_
-  - `[Rider("b", 7, true), Rider("a", 2, false)]` == ["a", "b"] — inferred: `[Rider("b", 7, true), Rider("a", 2, false)]: List<Courier>`
+  - `[CourierAt("b", 7, true), CourierAt("a", 2, false)]` == ["a", "b"] — inferred: `[CourierAt("b", 7, true), CourierAt("a", 2, false)]: List<Courier>`
 
-### `pure FleetDistanceKm(couriers: List<Courier>): Integer`
+### `pure RoomLeftKg(capacityKg: Integer, parcelsKg: List<Integer>): Integer`
 
-The distance the whole fleet would drive to the pickup, in kilometres.
+The room left in a van after loading the parcels in list order. A parcel
+that does not fit in the room left stays behind, and loading goes on with
+the next.
 
-`fold` takes the seed and then a curried step, `acc => c => …`: the
-accumulator first, then the element. The seed `0` takes the result's
-type, so the total is an `Integer` from the first step.
+**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
 
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
-
-**Mutation:** 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 2 variants · 2 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
-- **sums every distance** _[verified]_
-  - `[Rider("a", 2, true), Rider("b", 7, false)]` == 9 — inferred: `[Rider("a", 2, true), Rider("b", 7, false)]: List<Courier>`
-- **an empty fleet drives nowhere** _[verified]_
-  - `[]` == 0 — inferred: `[]: List<Courier>`
+- **every parcel fits** _[verified]_
+  - `(10, [3, 4])` == 3
+- **a parcel too heavy for the room left stays behind** _[verified]_
+  - `(10, [6, 5, 4])` == 0
+- **a parcel that fills the room exactly fits** _[verified]_
+  - `(5, [5])` == 0
+- **no parcels leave the van empty** _[verified]_
+  - `(10, [])` == 10 — inferred: `[]: List<Integer>`
 
 ### `pure Staffed(couriers: List<Courier>, radiusKm: Integer): Boolean`
 
@@ -117,20 +118,17 @@ within the zone's radius.
 **Verified behaviors:**
 
 - **a free courier, everyone inside** _[verified]_
-  - `([Rider("a", 2, true), Rider("b", 4, false)], 5)` == true — inferred: `[Rider("a", 2, true), Rider("b", 4, false)]: List<Courier>`
+  - `([CourierAt("a", 2, true), CourierAt("b", 4, false)], 5)` == true — inferred: `[CourierAt("a", 2, true), CourierAt("b", 4, false)]: List<Courier>`
 - **everyone inside, nobody free** _[verified]_
-  - `([Rider("a", 2, false)], 5)` == false — inferred: `[Rider("a", 2, false)]: List<Courier>`
+  - `([CourierAt("a", 2, false)], 5)` == false — inferred: `[CourierAt("a", 2, false)]: List<Courier>`
 - **a courier on the radius is inside** _[verified]_
-  - `([Rider("a", 5, true)], 5)` == true — inferred: `[Rider("a", 5, true)]: List<Courier>`
+  - `([CourierAt("a", 5, true)], 5)` == true — inferred: `[CourierAt("a", 5, true)]: List<Courier>`
 - **a free courier, one outside** _[verified]_
-  - `([Rider("a", 2, true), Rider("b", 8, true)], 5)` == false — inferred: `[Rider("a", 2, true), Rider("b", 8, true)]: List<Courier>`
+  - `([CourierAt("a", 2, true), CourierAt("b", 8, true)], 5)` == false — inferred: `[CourierAt("a", 2, true), CourierAt("b", 8, true)]: List<Courier>`
 
 ### `pure MostlyFree(couriers: List<Courier>): Boolean`
 
 Whether more than half the fleet is free.
-
-`count(p)` counts the couriers a predicate holds for, in one pass;
-`.Length` is the size of the whole list.
 
 **Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
 
@@ -139,19 +137,31 @@ Whether more than half the fleet is free.
 **Verified behaviors:**
 
 - **two of three free** _[verified]_
-  - `[Rider("a", 1, true), Rider("b", 2, true), Rider("c", 3, false)]` == true — inferred: `[Rider("a", 1, true), Rider("b", 2, true), Rider("c", 3, false)]: List<Courier>`
+  - `[CourierAt("a", 1, true), CourierAt("b", 2, true), CourierAt("c", 3, false)]` == true — inferred: `[CourierAt("a", 1, true), CourierAt("b", 2, true), CourierAt("c", 3, false)]: List<Courier>`
 - **exactly half is not more than half** _[verified]_
-  - `[Rider("a", 1, true), Rider("b", 2, false)]` == false — inferred: `[Rider("a", 1, true), Rider("b", 2, false)]: List<Courier>`
+  - `[CourierAt("a", 1, true), CourierAt("b", 2, false)]` == false — inferred: `[CourierAt("a", 1, true), CourierAt("b", 2, false)]: List<Courier>`
+
+## Private
+
+Only this module uses these declarations: another module cannot import them, and the host cannot call or name them.
+
+### `private pure CourierAt(id: String, distanceKm: Integer, free: Boolean): Courier`
+
+A courier at a distance from the pickup, free or busy.
+
+**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+
+**Mutation:** no variants
 
 ## Module evidence
 
-**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 7
+**Evidence:** 6 outcomes · 6 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 10
 
-**Mutation:** 7 variants · 7 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 8 variants · 8 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 ## Trust
 
-**Totals:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 7; mutation: 7 variants · 7 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Totals:** 6 outcomes · 6 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 10; mutation: 8 variants · 8 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 

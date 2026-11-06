@@ -231,6 +231,50 @@ public sealed class CompileCommandTests
     }
 
     /// <summary>
+    /// The #745 collection suggestions go through the same severity policy
+    /// as every band-6 code: <c>info</c> with no entry, silent at
+    /// <c>none</c>, and at <c>error</c> a failed build. The other code's
+    /// default is unchanged by the entry.
+    /// </summary>
+    [Theory]
+    [InlineData("TRULIC6007", null, 0, "INF TRULIC6007")]
+    [InlineData("TRULIC6007", "info", 0, "INF TRULIC6007")]
+    [InlineData("TRULIC6007", "none", 0, null)]
+    [InlineData("TRULIC6007", "error", 1, "ERR TRULIC6007")]
+    [InlineData("TRULIC6008", null, 0, "INF TRULIC6008")]
+    [InlineData("TRULIC6008", "info", 0, "INF TRULIC6008")]
+    [InlineData("TRULIC6008", "none", 0, null)]
+    [InlineData("TRULIC6008", "error", 1, "ERR TRULIC6008")]
+    public void CollectionSpellingSuggestions_RespectConfiguredSeverity(
+        string code, string? severity, int expectedExit, string? rendered)
+    {
+        InTempWorkspace("""
+            module Test.Spelling
+
+            pure FirstPlusCount(xs: List<Integer>): Integer
+              verify "row" { ([1, -1, 2]) == 3 }
+            {
+              return xs.filter(x => x > 0)[0] + xs.filter(x => x > 0).Length;
+            }
+            """, dir =>
+        {
+            if (severity is not null)
+                File.WriteAllText(Path.Combine(dir, "trulic.json"),
+                    $$"""{ "diagnostics": { "{{code}}": "{{severity}}" } }""");
+
+            var (exit, output) = RunVerify(dir);
+
+            Assert.Equal(expectedExit, exit);
+            if (rendered is null)
+                Assert.DoesNotContain(code, output, StringComparison.Ordinal);
+            else
+                Assert.Contains(rendered, output, StringComparison.Ordinal);
+            var other = code == "TRULIC6007" ? "TRULIC6008" : "TRULIC6007";
+            Assert.Contains("INF " + other, output, StringComparison.Ordinal);
+        });
+    }
+
+    /// <summary>
     /// Two verify blocks on one type alias with one label once ran as two rows
     /// under one entry name, `type_Small_bounds`, and both printed PASS. The
     /// label scope is the declaration (TRULIC2156, #922), so the run now stops

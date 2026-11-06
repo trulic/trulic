@@ -16,8 +16,6 @@ BuiltInConstructorAnalyzer | SiblingCallQualifier.Rewrite | MatchExpr TableExpr 
 BytesConstructorAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr | BuiltInHeadedQualifiedNames reads a match only for the scope of its arm patterns; an arm-body wrapper holds no pattern
 BytesConstructorAnalyzer | ExpressionEmitter.Emit | IfExpr MatchExpr | BuiltInHeadedQualifiedNames reads a match only for the scope of its arm patterns; an if holds no pattern
 BytesConstructorAnalyzer | SiblingCallQualifier.Rewrite | MatchExpr TableExpr | the binder visits a table row's patterns, so a path in one is already a site of its own
-CollectionSpellingAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | the rule judges a member read off a filter call; an operator is no such read, and the evaluated walk enters its operands
-CollectionSpellingAnalyzer | ManifestEmitter.RootSubjectMembers | IdentifierExpr QualifiedIdentifierExpr | the rule judges a member read off a filter call; a bare name reads no member
 ComplexityCeilingAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr | an arm-body wrapper adds no decision; the evaluated walk counts decisions in its expression
 ComplexityCeilingAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | a member access adds no decision; the evaluated walk counts decisions in its receiver
 ComplexityCeilingAnalyzer | ExpressionEmitter.Emit | MemberAccessExpr QualifiedIdentifierExpr | a member access adds no decision; the evaluated walk counts decisions in its receiver

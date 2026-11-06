@@ -2,225 +2,247 @@
     | "module"→keyword.declaration.module.trulic  "Examples.CourierDispatch"→entity.name.namespace.trulic
   3 | rationale {
     | "rationale"→keyword.declaration.rationale.trulic  " {"→meta.rationale.trulic
-  4 |   Collection work as rule code: pick the nearest free courier, total the
-    | "  Collection work as rule code: pick the nearest free courier, total the"→string.unquoted.rationale.trulic
-  5 |   fleet's distance, and decide whether a zone is staffed.
-    | "  fleet's distance, and decide whether a zone is staffed."→string.unquoted.rationale.trulic
-  7 |   Each function uses the member that says what the rule means. The first
-    | "  Each function uses the member that says what the rule means. The first"→string.unquoted.rationale.trulic
-  8 |   match is `filter`, then `sort`, then `Head`, and the `Option` is matched,
-    | "  match is `filter`, then `sort`, then `Head`, and the `Option` is matched,"→string.unquoted.rationale.trulic
-  9 |   so an empty list is a case the rule names instead of an index that
-    | "  so an empty list is a case the rule names instead of an index that"→string.unquoted.rationale.trulic
- 10 |   throws. A count is `count(p)`, not `filter(p).Length`. A total is a
-    | "  throws. A count is `count(p)`, not `filter(p).Length`. A total is a"→string.unquoted.rationale.trulic
- 11 |   curried `fold` with a seed of the result's type.
-    | "  curried `fold` with a seed of the result's type."→string.unquoted.rationale.trulic
- 12 | }
+  4 |   Dispatch rules for a courier fleet. A job goes to the nearest free courier
+    | "  Dispatch rules for a courier fleet. A job goes to the nearest free courier"→string.unquoted.rationale.trulic
+  5 |   within the zone's radius, and of two equally near, to the one listed first.
+    | "  within the zone's radius, and of two equally near, to the one listed first."→string.unquoted.rationale.trulic
+  6 |   A queued job goes to the first free courier in queue order, however far. A
+    | "  A queued job goes to the first free courier in queue order, however far. A"→string.unquoted.rationale.trulic
+  7 |   zone is staffed when some courier is free and every courier is inside its
+    | "  zone is staffed when some courier is free and every courier is inside its"→string.unquoted.rationale.trulic
+  8 |   radius, and a fleet is mostly free when more than half of it is free. A van
+    | "  radius, and a fleet is mostly free when more than half of it is free. A van"→string.unquoted.rationale.trulic
+  9 |   is loaded from the parcel list in order, and a parcel that does not fit in
+    | "  is loaded from the parcel list in order, and a parcel that does not fit in"→string.unquoted.rationale.trulic
+ 10 |   the room left stays behind.
+    | "  the room left stays behind."→string.unquoted.rationale.trulic
+ 11 | }
     | "}"→punctuation.section.block.end.trulic
- 14 | /// A courier as the dispatch rule sees one.
-    | "/// A courier as the dispatch rule sees one."→comment.line.documentation.trulic
- 15 | shape Courier {
+ 13 | /// A courier as the dispatch rules see one.
+    | "/// A courier as the dispatch rules see one."→comment.line.documentation.trulic
+ 14 | shape Courier {
     | "shape"→storage.type.shape.trulic  "Courier"→entity.name.struct.trulic  "{"→punctuation.section.block.begin.trulic
- 16 |   Id: String
+ 15 |   Id: String
     | "Id: "→variable.other.field.trulic  "String"→support.type.primitive.trulic
- 17 |   DistanceKm: Integer
+ 16 |   DistanceKm: Integer
     | "DistanceKm: "→variable.other.field.trulic  "Integer"→support.type.primitive.trulic
- 18 |   Free: Boolean
+ 17 |   Free: Boolean
     | "Free: "→variable.other.field.trulic  "Boolean"→support.type.primitive.trulic
- 19 | }
+ 18 | }
     | "}"→punctuation.section.block.end.trulic
- 21 | /// The outcome of a dispatch: the courier who gets the job, or none.
+ 20 | /// The outcome of a dispatch: the courier who gets the job, or none.
     | "/// The outcome of a dispatch: the courier who gets the job, or none."→comment.line.documentation.trulic
- 22 | union Dispatch {
+ 21 | union Dispatch {
     | "union"→storage.type.union.trulic  "Dispatch"→entity.name.union.trulic  "{"→punctuation.section.block.begin.trulic
- 23 |   Assigned(CourierId: String)
+ 22 |   Assigned(CourierId: String)
     | "Assigned"→variable.other.variant.trulic  "("→meta.union.trulic  "CourierId"→variable.other.field.trulic  ": "→meta.union.trulic  "String"→support.type.primitive.trulic  ")"→meta.union.trulic
- 24 |   Unassigned
+ 23 |   Unassigned
     | "Unassigned"→variable.other.variant.trulic
- 25 | }
+ 24 | }
     | "}"→punctuation.section.block.end.trulic
- 27 | /// A courier, built from the three fields the rules read. Keeps the verify
-    | "/// A courier, built from the three fields the rules read. Keeps the verify"→comment.line.documentation.trulic
- 28 | /// rows below short enough to read as claims.
-    | "/// rows below short enough to read as claims."→comment.line.documentation.trulic
- 29 | pure Rider(id: String, distanceKm: Integer, free: Boolean): Courier
-    | "pure"→storage.type.function.trulic  "Rider"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "id"→variable.parameter.trulic  ": "→meta.function.trulic  "String"→support.type.primitive.trulic  ","→punctuation.separator.parameter.trulic  "distanceKm"→variable.parameter.trulic  ": "→meta.function.trulic  "Integer"→support.type.primitive.trulic  ","→punctuation.separator.parameter.trulic  "free"→variable.parameter.trulic  ": "→meta.function.trulic  "Boolean"→support.type.primitive.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "Courier"→entity.name.type.custom.trulic
- 30 |   verify "carries its fields" {
-    | "verify"→keyword.declaration.verify.trulic  "\"carries its fields\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
- 31 |     (id: "c1", distanceKm: 3, free: true) == Courier { Id: "c1", DistanceKm: 3, Free: true }
-    | "    (id"→meta.verify.attached.trulic  ":"→punctuation.separator.keyvalue.trulic  "\""→punctuation.definition.string.begin.trulic  "c1"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", distanceKm"→meta.verify.attached.trulic  ":"→punctuation.separator.keyvalue.trulic  "3"→constant.numeric.decimal.trulic  ", free"→meta.verify.attached.trulic  ":"→punctuation.separator.keyvalue.trulic  "true"→constant.language.boolean.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "Courier"→entity.name.type.custom.trulic  "{"→punctuation.section.block.begin.trulic  "Id"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "\""→punctuation.definition.string.begin.trulic  "c1"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.block.trulic  "DistanceKm"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "3"→constant.numeric.decimal.trulic  ", "→meta.block.trulic  "Free"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "true"→constant.language.boolean.trulic  "}"→punctuation.section.block.end.trulic
- 32 |   }
-    | "}"→punctuation.section.block.end.trulic
- 33 | {
+ 26 | /// A courier at a distance from the pickup, free or busy.
+    | "/// A courier at a distance from the pickup, free or busy."→comment.line.documentation.trulic
+ 27 | private pure CourierAt(id: String, distanceKm: Integer, free: Boolean): Courier
+    | "private"→storage.modifier.trulic  "pure"→storage.type.function.trulic  "CourierAt"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "id"→variable.parameter.trulic  ": "→meta.function.trulic  "String"→support.type.primitive.trulic  ","→punctuation.separator.parameter.trulic  "distanceKm"→variable.parameter.trulic  ": "→meta.function.trulic  "Integer"→support.type.primitive.trulic  ","→punctuation.separator.parameter.trulic  "free"→variable.parameter.trulic  ": "→meta.function.trulic  "Boolean"→support.type.primitive.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "Courier"→entity.name.type.custom.trulic
+ 28 | {
     | "{"→-
- 34 |   return Courier { Id: id, DistanceKm: distanceKm, Free: free };
+ 29 |   return Courier { Id: id, DistanceKm: distanceKm, Free: free };
     | "return"→keyword.control.trulic  "Courier"→entity.name.type.custom.trulic  " { "→-  "Id"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  " id, "→-  "DistanceKm"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  " distanceKm, "→-  "Free"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  " free }"→-  ";"→punctuation.terminator.statement.trulic
- 35 | }
+ 30 | }
     | "}"→-
- 37 | /// The nearest free courier within the radius, or `Unassigned`.
-    | "/// The nearest free courier within the radius, or `Unassigned`."→comment.line.documentation.trulic
- 38 | ///
-    | "///"→comment.line.documentation.trulic
- 39 | /// `Head` gives an `Option`, so the empty case is an arm of the `match`.
-    | "/// `Head` gives an `Option`, so the empty case is an arm of the `match`."→comment.line.documentation.trulic
- 40 | /// `[0]` on the same list throws when nothing qualifies (§3.11), and
-    | "/// `[0]` on the same list throws when nothing qualifies (§3.11), and"→comment.line.documentation.trulic
- 41 | /// `get(0)` gives the same `Option` as `Head` with an index nobody needs.
-    | "/// `get(0)` gives the same `Option` as `Head` with an index nobody needs."→comment.line.documentation.trulic
- 42 | pure Assign(couriers: List<Courier>, radiusKm: Integer): Dispatch
-    | "pure"→storage.type.function.trulic  "Assign"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "couriers"→variable.parameter.trulic  ": "→meta.function.trulic  "List"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "Courier"→entity.name.type.custom.trulic  ">"→meta.type.generic.trulic  ","→punctuation.separator.parameter.trulic  "radiusKm"→variable.parameter.trulic  ": "→meta.function.trulic  "Integer"→support.type.primitive.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "Dispatch"→entity.name.type.custom.trulic
- 43 |   verify "a free courier outside the radius is skipped" {
-    | "verify"→keyword.declaration.verify.trulic  "\"a free courier outside the radius is skipped\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
- 44 |     ([Rider("far", 9, true), Rider("near", 2, true)], 5) == Dispatch.Assigned("near")
-    | "    (["→meta.verify.attached.trulic  "Rider"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "far"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "9"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "true"→constant.language.boolean.trulic  "), "→meta.verify.attached.trulic  "Rider"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "near"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "2"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "true"→constant.language.boolean.trulic  ")], "→meta.verify.attached.trulic  "5"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "Dispatch"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Assigned"→variable.other.member.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "near"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ")"→meta.verify.attached.trulic
- 45 |   }
+ 32 | /// The nearest free courier within the radius; of two equally near, the one
+    | "/// The nearest free courier within the radius; of two equally near, the one"→comment.line.documentation.trulic
+ 33 | /// listed first. Nobody qualifying leaves the job unassigned.
+    | "/// listed first. Nobody qualifying leaves the job unassigned."→comment.line.documentation.trulic
+ 34 | pure Nearest(couriers: List<Courier>, radiusKm: Integer): Dispatch
+    | "pure"→storage.type.function.trulic  "Nearest"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "couriers"→variable.parameter.trulic  ": "→meta.function.trulic  "List"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "Courier"→entity.name.type.custom.trulic  ">"→meta.type.generic.trulic  ","→punctuation.separator.parameter.trulic  "radiusKm"→variable.parameter.trulic  ": "→meta.function.trulic  "Integer"→support.type.primitive.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "Dispatch"→entity.name.type.custom.trulic
+ 35 |   verify "a free courier outside the radius does not qualify" {
+    | "verify"→keyword.declaration.verify.trulic  "\"a free courier outside the radius does not qualify\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
+ 36 |     ([CourierAt("far", 9, true)], 5) == Dispatch.Unassigned
+    | "    (["→meta.verify.attached.trulic  "CourierAt"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "far"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "9"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "true"→constant.language.boolean.trulic  ")], "→meta.verify.attached.trulic  "5"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "Dispatch"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Unassigned"→variable.other.member.trulic
+ 37 |   }
     | "}"→punctuation.section.block.end.trulic
- 46 |   verify "a busy courier inside the radius is skipped" {
-    | "verify"→keyword.declaration.verify.trulic  "\"a busy courier inside the radius is skipped\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
- 47 |     ([Rider("busy", 1, false), Rider("near", 2, true)], 5) == Dispatch.Assigned("near")
-    | "    (["→meta.verify.attached.trulic  "Rider"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "busy"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "1"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "false"→constant.language.boolean.trulic  "), "→meta.verify.attached.trulic  "Rider"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "near"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "2"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "true"→constant.language.boolean.trulic  ")], "→meta.verify.attached.trulic  "5"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "Dispatch"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Assigned"→variable.other.member.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "near"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ")"→meta.verify.attached.trulic
- 48 |   }
+ 38 |   verify "a busy courier does not qualify, however near" {
+    | "verify"→keyword.declaration.verify.trulic  "\"a busy courier does not qualify, however near\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
+ 39 |     ([CourierAt("busy", 1, false), CourierAt("free", 2, true)], 5) == Dispatch.Assigned("free")
+    | "    (["→meta.verify.attached.trulic  "CourierAt"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "busy"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "1"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "false"→constant.language.boolean.trulic  "), "→meta.verify.attached.trulic  "CourierAt"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "free"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "2"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "true"→constant.language.boolean.trulic  ")], "→meta.verify.attached.trulic  "5"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "Dispatch"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Assigned"→variable.other.member.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "free"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ")"→meta.verify.attached.trulic
+ 40 |   }
     | "}"→punctuation.section.block.end.trulic
- 49 |   verify "the nearest of two that qualify" {
-    | "verify"→keyword.declaration.verify.trulic  "\"the nearest of two that qualify\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
- 50 |     ([Rider("b", 4, true), Rider("a", 1, true)], 5) == Dispatch.Assigned("a")
-    | "    (["→meta.verify.attached.trulic  "Rider"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "b"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "4"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "true"→constant.language.boolean.trulic  "), "→meta.verify.attached.trulic  "Rider"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "a"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "1"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "true"→constant.language.boolean.trulic  ")], "→meta.verify.attached.trulic  "5"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "Dispatch"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Assigned"→variable.other.member.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "a"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ")"→meta.verify.attached.trulic
- 51 |   }
+ 41 |   verify "the nearer of two that qualify" {
+    | "verify"→keyword.declaration.verify.trulic  "\"the nearer of two that qualify\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
+ 42 |     ([CourierAt("b", 4, true), CourierAt("a", 1, true)], 5) == Dispatch.Assigned("a")
+    | "    (["→meta.verify.attached.trulic  "CourierAt"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "b"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "4"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "true"→constant.language.boolean.trulic  "), "→meta.verify.attached.trulic  "CourierAt"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "a"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "1"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "true"→constant.language.boolean.trulic  ")], "→meta.verify.attached.trulic  "5"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "Dispatch"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Assigned"→variable.other.member.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "a"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ")"→meta.verify.attached.trulic
+ 43 |   }
     | "}"→punctuation.section.block.end.trulic
- 52 |   verify "a courier on the radius qualifies" {
+ 44 |   verify "a tie goes to the courier listed first" {
+    | "verify"→keyword.declaration.verify.trulic  "\"a tie goes to the courier listed first\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
+ 45 |     ([CourierAt("a", 3, true), CourierAt("b", 3, true)], 5) == Dispatch.Assigned("a")
+    | "    (["→meta.verify.attached.trulic  "CourierAt"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "a"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "3"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "true"→constant.language.boolean.trulic  "), "→meta.verify.attached.trulic  "CourierAt"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "b"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "3"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "true"→constant.language.boolean.trulic  ")], "→meta.verify.attached.trulic  "5"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "Dispatch"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Assigned"→variable.other.member.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "a"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ")"→meta.verify.attached.trulic
+ 46 |   }
+    | "}"→punctuation.section.block.end.trulic
+ 47 |   verify "a courier on the radius qualifies" {
     | "verify"→keyword.declaration.verify.trulic  "\"a courier on the radius qualifies\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
- 53 |     ([Rider("edge", 5, true)], 5) == Dispatch.Assigned("edge")
-    | "    (["→meta.verify.attached.trulic  "Rider"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "edge"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "5"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "true"→constant.language.boolean.trulic  ")], "→meta.verify.attached.trulic  "5"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "Dispatch"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Assigned"→variable.other.member.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "edge"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ")"→meta.verify.attached.trulic
- 54 |   }
+ 48 |     ([CourierAt("edge", 5, true)], 5) == Dispatch.Assigned("edge")
+    | "    (["→meta.verify.attached.trulic  "CourierAt"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "edge"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "5"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "true"→constant.language.boolean.trulic  ")], "→meta.verify.attached.trulic  "5"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "Dispatch"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Assigned"→variable.other.member.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "edge"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ")"→meta.verify.attached.trulic
+ 49 |   }
     | "}"→punctuation.section.block.end.trulic
- 55 |   verify "nobody free inside the radius" {
-    | "verify"→keyword.declaration.verify.trulic  "\"nobody free inside the radius\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
- 56 |     ([Rider("far", 9, true), Rider("busy", 1, false)], 5) == Dispatch.Unassigned
-    | "    (["→meta.verify.attached.trulic  "Rider"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "far"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "9"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "true"→constant.language.boolean.trulic  "), "→meta.verify.attached.trulic  "Rider"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "busy"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "1"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "false"→constant.language.boolean.trulic  ")], "→meta.verify.attached.trulic  "5"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "Dispatch"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Unassigned"→variable.other.member.trulic
- 57 |   }
-    | "}"→punctuation.section.block.end.trulic
- 58 | {
+ 50 | {
     | "{"→-
- 59 |   let candidates = couriers.filter(c => c.Free && c.DistanceKm <= radiusKm);
+ 51 |   let candidates = couriers.filter(c => c.Free && c.DistanceKm <= radiusKm);
     | "let"→keyword.other.trulic  " candidates "→-  "="→keyword.operator.assignment.trulic  " couriers"→-  "."→punctuation.accessor.trulic  "filter"→variable.other.member.trulic  "(c "→-  "=>"→keyword.operator.arrow.trulic  " c"→-  "."→punctuation.accessor.trulic  "Free"→variable.other.member.trulic  "&&"→keyword.operator.logical.trulic  " c"→-  "."→punctuation.accessor.trulic  "DistanceKm"→variable.other.member.trulic  "<="→keyword.operator.comparison.trulic  " radiusKm)"→-  ";"→punctuation.terminator.statement.trulic
- 60 |   return match candidates.sort(c => c.DistanceKm).Head {
-    | "return"→keyword.control.trulic  "match"→keyword.control.trulic  " candidates"→-  "."→punctuation.accessor.trulic  "sort"→variable.other.member.trulic  "(c "→-  "=>"→keyword.operator.arrow.trulic  " c"→-  "."→punctuation.accessor.trulic  "DistanceKm"→variable.other.member.trulic  ")"→-  "."→punctuation.accessor.trulic  "Head"→variable.other.member.trulic  " {"→-
- 61 |     Some(c) => Dispatch.Assigned(c.Id)
+ 52 |   return match candidates.min(c => c.DistanceKm) {
+    | "return"→keyword.control.trulic  "match"→keyword.control.trulic  " candidates"→-  "."→punctuation.accessor.trulic  "min"→variable.other.member.trulic  "(c "→-  "=>"→keyword.operator.arrow.trulic  " c"→-  "."→punctuation.accessor.trulic  "DistanceKm"→variable.other.member.trulic  ") {"→-
+ 53 |     Some(c) => Dispatch.Assigned(c.Id)
     | "Some"→constant.language.option.trulic  "(c) "→-  "=>"→keyword.operator.arrow.trulic  "Dispatch"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Assigned"→variable.other.member.trulic  "(c"→-  "."→punctuation.accessor.trulic  "Id"→variable.other.member.trulic  ")"→-
- 62 |     None => Dispatch.Unassigned
+ 54 |     None => Dispatch.Unassigned
     | "None"→constant.language.option.trulic  "=>"→keyword.operator.arrow.trulic  "Dispatch"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Unassigned"→variable.other.member.trulic
- 63 |   };
+ 55 |   };
     | "  }"→-  ";"→punctuation.terminator.statement.trulic
- 64 | }
+ 56 | }
     | "}"→-
- 66 | /// The ids of the couriers, nearest first, for the dispatcher's screen.
+ 58 | /// A queued job goes to the first free courier in queue order, however far.
+    | "/// A queued job goes to the first free courier in queue order, however far."→comment.line.documentation.trulic
+ 59 | pure FirstInQueue(queue: List<Courier>): Dispatch
+    | "pure"→storage.type.function.trulic  "FirstInQueue"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "queue"→variable.parameter.trulic  ": "→meta.function.trulic  "List"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "Courier"→entity.name.type.custom.trulic  ">"→meta.type.generic.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "Dispatch"→entity.name.type.custom.trulic
+ 60 |   verify "a busy courier ahead in the queue is passed over" {
+    | "verify"→keyword.declaration.verify.trulic  "\"a busy courier ahead in the queue is passed over\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
+ 61 |     ([CourierAt("busy", 1, false), CourierAt("free", 9, true)]) == Dispatch.Assigned("free")
+    | "    (["→meta.verify.attached.trulic  "CourierAt"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "busy"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "1"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "false"→constant.language.boolean.trulic  "), "→meta.verify.attached.trulic  "CourierAt"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "free"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "9"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "true"→constant.language.boolean.trulic  ")]) "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "Dispatch"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Assigned"→variable.other.member.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "free"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ")"→meta.verify.attached.trulic
+ 62 |   }
+    | "}"→punctuation.section.block.end.trulic
+ 63 |   verify "queue order wins over distance" {
+    | "verify"→keyword.declaration.verify.trulic  "\"queue order wins over distance\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
+ 64 |     ([CourierAt("far", 9, true), CourierAt("near", 2, true)]) == Dispatch.Assigned("far")
+    | "    (["→meta.verify.attached.trulic  "CourierAt"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "far"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "9"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "true"→constant.language.boolean.trulic  "), "→meta.verify.attached.trulic  "CourierAt"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "near"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "2"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "true"→constant.language.boolean.trulic  ")]) "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "Dispatch"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Assigned"→variable.other.member.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "far"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ")"→meta.verify.attached.trulic
+ 65 |   }
+    | "}"→punctuation.section.block.end.trulic
+ 66 |   verify "nobody free" {
+    | "verify"→keyword.declaration.verify.trulic  "\"nobody free\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
+ 67 |     ([CourierAt("busy", 1, false)]) == Dispatch.Unassigned
+    | "    (["→meta.verify.attached.trulic  "CourierAt"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "busy"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "1"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "false"→constant.language.boolean.trulic  ")]) "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "Dispatch"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Unassigned"→variable.other.member.trulic
+ 68 |   }
+    | "}"→punctuation.section.block.end.trulic
+ 69 | {
+    | "{"→-
+ 70 |   return match queue.filter(c => c.Free).Head {
+    | "return"→keyword.control.trulic  "match"→keyword.control.trulic  " queue"→-  "."→punctuation.accessor.trulic  "filter"→variable.other.member.trulic  "(c "→-  "=>"→keyword.operator.arrow.trulic  " c"→-  "."→punctuation.accessor.trulic  "Free"→variable.other.member.trulic  ")"→-  "."→punctuation.accessor.trulic  "Head"→variable.other.member.trulic  " {"→-
+ 71 |     Some(c) => Dispatch.Assigned(c.Id)
+    | "Some"→constant.language.option.trulic  "(c) "→-  "=>"→keyword.operator.arrow.trulic  "Dispatch"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Assigned"→variable.other.member.trulic  "(c"→-  "."→punctuation.accessor.trulic  "Id"→variable.other.member.trulic  ")"→-
+ 72 |     None => Dispatch.Unassigned
+    | "None"→constant.language.option.trulic  "=>"→keyword.operator.arrow.trulic  "Dispatch"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Unassigned"→variable.other.member.trulic
+ 73 |   };
+    | "  }"→-  ";"→punctuation.terminator.statement.trulic
+ 74 | }
+    | "}"→-
+ 76 | /// The ids of the couriers, nearest first, for the dispatcher's screen.
     | "/// The ids of the couriers, nearest first, for the dispatcher's screen."→comment.line.documentation.trulic
- 67 | pure ByDistance(couriers: List<Courier>): List<String>
+ 77 | pure ByDistance(couriers: List<Courier>): List<String>
     | "pure"→storage.type.function.trulic  "ByDistance"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "couriers"→variable.parameter.trulic  ": "→meta.function.trulic  "List"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "Courier"→entity.name.type.custom.trulic  ">"→meta.type.generic.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "List"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "String"→support.type.primitive.trulic  ">"→meta.type.generic.trulic
- 68 |   verify "nearest first" {
+ 78 |   verify "nearest first" {
     | "verify"→keyword.declaration.verify.trulic  "\"nearest first\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
- 69 |     ([Rider("b", 7, true), Rider("a", 2, false)]) == ["a", "b"]
-    | "    (["→meta.verify.attached.trulic  "Rider"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "b"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "7"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "true"→constant.language.boolean.trulic  "), "→meta.verify.attached.trulic  "Rider"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "a"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "2"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "false"→constant.language.boolean.trulic  ")]) "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  " ["→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "a"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "b"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  "]"→meta.verify.attached.trulic
- 70 |   }
+ 79 |     ([CourierAt("b", 7, true), CourierAt("a", 2, false)]) == ["a", "b"]
+    | "    (["→meta.verify.attached.trulic  "CourierAt"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "b"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "7"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "true"→constant.language.boolean.trulic  "), "→meta.verify.attached.trulic  "CourierAt"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "a"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "2"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "false"→constant.language.boolean.trulic  ")]) "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  " ["→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "a"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "b"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  "]"→meta.verify.attached.trulic
+ 80 |   }
     | "}"→punctuation.section.block.end.trulic
- 71 | {
+ 81 | {
     | "{"→-
- 72 |   return couriers.sort(c => c.DistanceKm).map(c => c.Id);
+ 82 |   return couriers.sort(c => c.DistanceKm).map(c => c.Id);
     | "return"→keyword.control.trulic  " couriers"→-  "."→punctuation.accessor.trulic  "sort"→variable.other.member.trulic  "(c "→-  "=>"→keyword.operator.arrow.trulic  " c"→-  "."→punctuation.accessor.trulic  "DistanceKm"→variable.other.member.trulic  ")"→-  "."→punctuation.accessor.trulic  "map"→variable.other.member.trulic  "(c "→-  "=>"→keyword.operator.arrow.trulic  " c"→-  "."→punctuation.accessor.trulic  "Id"→variable.other.member.trulic  ")"→-  ";"→punctuation.terminator.statement.trulic
- 73 | }
+ 83 | }
     | "}"→-
- 75 | /// The distance the whole fleet would drive to the pickup, in kilometres.
-    | "/// The distance the whole fleet would drive to the pickup, in kilometres."→comment.line.documentation.trulic
- 76 | ///
-    | "///"→comment.line.documentation.trulic
- 77 | /// `fold` takes the seed and then a curried step, `acc => c => …`: the
-    | "/// `fold` takes the seed and then a curried step, `acc => c => …`: the"→comment.line.documentation.trulic
- 78 | /// accumulator first, then the element. The seed `0` takes the result's
-    | "/// accumulator first, then the element. The seed `0` takes the result's"→comment.line.documentation.trulic
- 79 | /// type, so the total is an `Integer` from the first step.
-    | "/// type, so the total is an `Integer` from the first step."→comment.line.documentation.trulic
- 80 | pure FleetDistanceKm(couriers: List<Courier>): Integer
-    | "pure"→storage.type.function.trulic  "FleetDistanceKm"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "couriers"→variable.parameter.trulic  ": "→meta.function.trulic  "List"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "Courier"→entity.name.type.custom.trulic  ">"→meta.type.generic.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "Integer"→support.type.primitive.trulic
- 81 |   verify "sums every distance" {
-    | "verify"→keyword.declaration.verify.trulic  "\"sums every distance\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
- 82 |     ([Rider("a", 2, true), Rider("b", 7, false)]) == 9
-    | "    (["→meta.verify.attached.trulic  "Rider"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "a"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "2"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "true"→constant.language.boolean.trulic  "), "→meta.verify.attached.trulic  "Rider"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "b"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "7"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "false"→constant.language.boolean.trulic  ")]) "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "9"→constant.numeric.decimal.trulic
- 83 |   }
+ 85 | /// The room left in a van after loading the parcels in list order. A parcel
+    | "/// The room left in a van after loading the parcels in list order. A parcel"→comment.line.documentation.trulic
+ 86 | /// that does not fit in the room left stays behind, and loading goes on with
+    | "/// that does not fit in the room left stays behind, and loading goes on with"→comment.line.documentation.trulic
+ 87 | /// the next.
+    | "/// the next."→comment.line.documentation.trulic
+ 88 | pure RoomLeftKg(capacityKg: Integer, parcelsKg: List<Integer>): Integer
+    | "pure"→storage.type.function.trulic  "RoomLeftKg"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "capacityKg"→variable.parameter.trulic  ": "→meta.function.trulic  "Integer"→support.type.primitive.trulic  ","→punctuation.separator.parameter.trulic  "parcelsKg"→variable.parameter.trulic  ": "→meta.function.trulic  "List"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "Integer"→support.type.primitive.trulic  ">"→meta.type.generic.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "Integer"→support.type.primitive.trulic
+ 89 |   verify "every parcel fits" {
+    | "verify"→keyword.declaration.verify.trulic  "\"every parcel fits\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
+ 90 |     (10, [3, 4]) == 3
+    | "    ("→meta.verify.attached.trulic  "10"→constant.numeric.decimal.trulic  ", ["→meta.verify.attached.trulic  "3"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "4"→constant.numeric.decimal.trulic  "]) "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "3"→constant.numeric.decimal.trulic
+ 91 |   }
     | "}"→punctuation.section.block.end.trulic
- 84 |   verify "an empty fleet drives nowhere" {
-    | "verify"→keyword.declaration.verify.trulic  "\"an empty fleet drives nowhere\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
- 85 |     ([]) == 0
-    | "    ([]) "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "0"→constant.numeric.decimal.trulic
- 86 |   }
+ 92 |   verify "a parcel too heavy for the room left stays behind" {
+    | "verify"→keyword.declaration.verify.trulic  "\"a parcel too heavy for the room left stays behind\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
+ 93 |     (10, [6, 5, 4]) == 0
+    | "    ("→meta.verify.attached.trulic  "10"→constant.numeric.decimal.trulic  ", ["→meta.verify.attached.trulic  "6"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "5"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "4"→constant.numeric.decimal.trulic  "]) "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "0"→constant.numeric.decimal.trulic
+ 94 |   }
     | "}"→punctuation.section.block.end.trulic
- 87 | {
+ 95 |   verify "a parcel that fills the room exactly fits" {
+    | "verify"→keyword.declaration.verify.trulic  "\"a parcel that fills the room exactly fits\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
+ 96 |     (5, [5]) == 0
+    | "    ("→meta.verify.attached.trulic  "5"→constant.numeric.decimal.trulic  ", ["→meta.verify.attached.trulic  "5"→constant.numeric.decimal.trulic  "]) "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "0"→constant.numeric.decimal.trulic
+ 97 |   }
+    | "}"→punctuation.section.block.end.trulic
+ 98 |   verify "no parcels leave the van empty" {
+    | "verify"→keyword.declaration.verify.trulic  "\"no parcels leave the van empty\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
+ 99 |     (10, []) == 10
+    | "    ("→meta.verify.attached.trulic  "10"→constant.numeric.decimal.trulic  ", []) "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "10"→constant.numeric.decimal.trulic
+100 |   }
+    | "}"→punctuation.section.block.end.trulic
+101 | {
     | "{"→-
- 88 |   return couriers.fold(0, acc => c => acc + c.DistanceKm);
-    | "return"→keyword.control.trulic  " couriers"→-  "."→punctuation.accessor.trulic  "fold"→variable.other.member.trulic  "("→-  "0"→constant.numeric.decimal.trulic  ", acc "→-  "=>"→keyword.operator.arrow.trulic  " c "→-  "=>"→keyword.operator.arrow.trulic  " acc "→-  "+"→keyword.operator.arithmetic.trulic  " c"→-  "."→punctuation.accessor.trulic  "DistanceKm"→variable.other.member.trulic  ")"→-  ";"→punctuation.terminator.statement.trulic
- 89 | }
+102 |   return parcelsKg.fold(capacityKg, room => kg => if (kg <= room) { room - kg } else { room });
+    | "return"→keyword.control.trulic  " parcelsKg"→-  "."→punctuation.accessor.trulic  "fold"→variable.other.member.trulic  "(capacityKg, room "→-  "=>"→keyword.operator.arrow.trulic  " kg "→-  "=>"→keyword.operator.arrow.trulic  "if"→keyword.control.trulic  " (kg "→-  "<="→keyword.operator.comparison.trulic  " room) { room "→-  "-"→keyword.operator.arithmetic.trulic  " kg } "→-  "else"→keyword.control.trulic  " { room })"→-  ";"→punctuation.terminator.statement.trulic
+103 | }
     | "}"→-
- 91 | /// Whether the zone is staffed: some courier is free, and every courier is
+105 | /// Whether the zone is staffed: some courier is free, and every courier is
     | "/// Whether the zone is staffed: some courier is free, and every courier is"→comment.line.documentation.trulic
- 92 | /// within the zone's radius.
+106 | /// within the zone's radius.
     | "/// within the zone's radius."→comment.line.documentation.trulic
- 93 | pure Staffed(couriers: List<Courier>, radiusKm: Integer): Boolean
+107 | pure Staffed(couriers: List<Courier>, radiusKm: Integer): Boolean
     | "pure"→storage.type.function.trulic  "Staffed"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "couriers"→variable.parameter.trulic  ": "→meta.function.trulic  "List"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "Courier"→entity.name.type.custom.trulic  ">"→meta.type.generic.trulic  ","→punctuation.separator.parameter.trulic  "radiusKm"→variable.parameter.trulic  ": "→meta.function.trulic  "Integer"→support.type.primitive.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "Boolean"→support.type.primitive.trulic
- 94 |   verify "a free courier, everyone inside" {
+108 |   verify "a free courier, everyone inside" {
     | "verify"→keyword.declaration.verify.trulic  "\"a free courier, everyone inside\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
- 95 |     ([Rider("a", 2, true), Rider("b", 4, false)], 5) == true
-    | "    (["→meta.verify.attached.trulic  "Rider"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "a"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "2"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "true"→constant.language.boolean.trulic  "), "→meta.verify.attached.trulic  "Rider"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "b"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "4"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "false"→constant.language.boolean.trulic  ")], "→meta.verify.attached.trulic  "5"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "true"→constant.language.boolean.trulic
- 96 |   }
+109 |     ([CourierAt("a", 2, true), CourierAt("b", 4, false)], 5) == true
+    | "    (["→meta.verify.attached.trulic  "CourierAt"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "a"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "2"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "true"→constant.language.boolean.trulic  "), "→meta.verify.attached.trulic  "CourierAt"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "b"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "4"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "false"→constant.language.boolean.trulic  ")], "→meta.verify.attached.trulic  "5"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "true"→constant.language.boolean.trulic
+110 |   }
     | "}"→punctuation.section.block.end.trulic
- 97 |   verify "everyone inside, nobody free" {
+111 |   verify "everyone inside, nobody free" {
     | "verify"→keyword.declaration.verify.trulic  "\"everyone inside, nobody free\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
- 98 |     ([Rider("a", 2, false)], 5) == false
-    | "    (["→meta.verify.attached.trulic  "Rider"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "a"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "2"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "false"→constant.language.boolean.trulic  ")], "→meta.verify.attached.trulic  "5"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "false"→constant.language.boolean.trulic
- 99 |   }
+112 |     ([CourierAt("a", 2, false)], 5) == false
+    | "    (["→meta.verify.attached.trulic  "CourierAt"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "a"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "2"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "false"→constant.language.boolean.trulic  ")], "→meta.verify.attached.trulic  "5"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "false"→constant.language.boolean.trulic
+113 |   }
     | "}"→punctuation.section.block.end.trulic
-100 |   verify "a courier on the radius is inside" {
+114 |   verify "a courier on the radius is inside" {
     | "verify"→keyword.declaration.verify.trulic  "\"a courier on the radius is inside\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
-101 |     ([Rider("a", 5, true)], 5) == true
-    | "    (["→meta.verify.attached.trulic  "Rider"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "a"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "5"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "true"→constant.language.boolean.trulic  ")], "→meta.verify.attached.trulic  "5"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "true"→constant.language.boolean.trulic
-102 |   }
+115 |     ([CourierAt("a", 5, true)], 5) == true
+    | "    (["→meta.verify.attached.trulic  "CourierAt"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "a"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "5"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "true"→constant.language.boolean.trulic  ")], "→meta.verify.attached.trulic  "5"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "true"→constant.language.boolean.trulic
+116 |   }
     | "}"→punctuation.section.block.end.trulic
-103 |   verify "a free courier, one outside" {
+117 |   verify "a free courier, one outside" {
     | "verify"→keyword.declaration.verify.trulic  "\"a free courier, one outside\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
-104 |     ([Rider("a", 2, true), Rider("b", 8, true)], 5) == false
-    | "    (["→meta.verify.attached.trulic  "Rider"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "a"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "2"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "true"→constant.language.boolean.trulic  "), "→meta.verify.attached.trulic  "Rider"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "b"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "8"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "true"→constant.language.boolean.trulic  ")], "→meta.verify.attached.trulic  "5"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "false"→constant.language.boolean.trulic
-105 |   }
+118 |     ([CourierAt("a", 2, true), CourierAt("b", 8, true)], 5) == false
+    | "    (["→meta.verify.attached.trulic  "CourierAt"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "a"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "2"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "true"→constant.language.boolean.trulic  "), "→meta.verify.attached.trulic  "CourierAt"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "b"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "8"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "true"→constant.language.boolean.trulic  ")], "→meta.verify.attached.trulic  "5"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "false"→constant.language.boolean.trulic
+119 |   }
     | "}"→punctuation.section.block.end.trulic
-106 | {
+120 | {
     | "{"→-
-107 |   return couriers.any(c => c.Free) && couriers.all(c => c.DistanceKm <= radiusKm);
+121 |   return couriers.any(c => c.Free) && couriers.all(c => c.DistanceKm <= radiusKm);
     | "return"→keyword.control.trulic  " couriers"→-  "."→punctuation.accessor.trulic  "any"→variable.other.member.trulic  "(c "→-  "=>"→keyword.operator.arrow.trulic  " c"→-  "."→punctuation.accessor.trulic  "Free"→variable.other.member.trulic  ") "→-  "&&"→keyword.operator.logical.trulic  " couriers"→-  "."→punctuation.accessor.trulic  "all"→variable.other.member.trulic  "(c "→-  "=>"→keyword.operator.arrow.trulic  " c"→-  "."→punctuation.accessor.trulic  "DistanceKm"→variable.other.member.trulic  "<="→keyword.operator.comparison.trulic  " radiusKm)"→-  ";"→punctuation.terminator.statement.trulic
-108 | }
+122 | }
     | "}"→-
-110 | /// Whether more than half the fleet is free.
+124 | /// Whether more than half the fleet is free.
     | "/// Whether more than half the fleet is free."→comment.line.documentation.trulic
-111 | ///
-    | "///"→comment.line.documentation.trulic
-112 | /// `count(p)` counts the couriers a predicate holds for, in one pass;
-    | "/// `count(p)` counts the couriers a predicate holds for, in one pass;"→comment.line.documentation.trulic
-113 | /// `.Length` is the size of the whole list.
-    | "/// `.Length` is the size of the whole list."→comment.line.documentation.trulic
-114 | pure MostlyFree(couriers: List<Courier>): Boolean
+125 | pure MostlyFree(couriers: List<Courier>): Boolean
     | "pure"→storage.type.function.trulic  "MostlyFree"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "couriers"→variable.parameter.trulic  ": "→meta.function.trulic  "List"→support.type.generic.trulic  "<"→meta.type.generic.trulic  "Courier"→entity.name.type.custom.trulic  ">"→meta.type.generic.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "Boolean"→support.type.primitive.trulic
-115 |   verify "two of three free" {
+126 |   verify "two of three free" {
     | "verify"→keyword.declaration.verify.trulic  "\"two of three free\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
-116 |     ([Rider("a", 1, true), Rider("b", 2, true), Rider("c", 3, false)]) == true
-    | "    (["→meta.verify.attached.trulic  "Rider"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "a"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "1"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "true"→constant.language.boolean.trulic  "), "→meta.verify.attached.trulic  "Rider"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "b"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "2"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "true"→constant.language.boolean.trulic  "), "→meta.verify.attached.trulic  "Rider"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "c"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "3"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "false"→constant.language.boolean.trulic  ")]) "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "true"→constant.language.boolean.trulic
-117 |   }
+127 |     ([CourierAt("a", 1, true), CourierAt("b", 2, true), CourierAt("c", 3, false)]) == true
+    | "    (["→meta.verify.attached.trulic  "CourierAt"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "a"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "1"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "true"→constant.language.boolean.trulic  "), "→meta.verify.attached.trulic  "CourierAt"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "b"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "2"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "true"→constant.language.boolean.trulic  "), "→meta.verify.attached.trulic  "CourierAt"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "c"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "3"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "false"→constant.language.boolean.trulic  ")]) "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "true"→constant.language.boolean.trulic
+128 |   }
     | "}"→punctuation.section.block.end.trulic
-118 |   verify "exactly half is not more than half" {
+129 |   verify "exactly half is not more than half" {
     | "verify"→keyword.declaration.verify.trulic  "\"exactly half is not more than half\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
-119 |     ([Rider("a", 1, true), Rider("b", 2, false)]) == false
-    | "    (["→meta.verify.attached.trulic  "Rider"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "a"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "1"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "true"→constant.language.boolean.trulic  "), "→meta.verify.attached.trulic  "Rider"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "b"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "2"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "false"→constant.language.boolean.trulic  ")]) "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "false"→constant.language.boolean.trulic
-120 |   }
+130 |     ([CourierAt("a", 1, true), CourierAt("b", 2, false)]) == false
+    | "    (["→meta.verify.attached.trulic  "CourierAt"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "a"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "1"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "true"→constant.language.boolean.trulic  "), "→meta.verify.attached.trulic  "CourierAt"→entity.name.type.custom.trulic  "("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "b"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "2"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "false"→constant.language.boolean.trulic  ")]) "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "false"→constant.language.boolean.trulic
+131 |   }
     | "}"→punctuation.section.block.end.trulic
-121 | {
+132 | {
     | "{"→-
-122 |   return couriers.count(c => c.Free) * 2 > couriers.Length;
+133 |   return couriers.count(c => c.Free) * 2 > couriers.Length;
     | "return"→keyword.control.trulic  " couriers"→-  "."→punctuation.accessor.trulic  "count"→variable.other.member.trulic  "(c "→-  "=>"→keyword.operator.arrow.trulic  " c"→-  "."→punctuation.accessor.trulic  "Free"→variable.other.member.trulic  ") "→-  "*"→keyword.operator.arithmetic.trulic  "2"→constant.numeric.decimal.trulic  ">"→keyword.operator.comparison.trulic  " couriers"→-  "."→punctuation.accessor.trulic  "Length"→variable.other.member.trulic  ";"→punctuation.terminator.statement.trulic
-123 | }
+134 | }
     | "}"→-

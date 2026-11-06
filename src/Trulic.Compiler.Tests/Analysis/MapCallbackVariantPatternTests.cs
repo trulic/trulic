@@ -34,9 +34,6 @@ public class MapCallbackVariantPatternTests
     private static List<Diagnostic> Diagnostics(string source) =>
         SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics.ToList();
 
-    private static List<Diagnostic> Errors(string source) =>
-        [.. Diagnostics(source).Where(d => d.Severity == DiagnosticSeverity.Error)];
-
     private const string Header = """
         module Test.MapCallback
 
@@ -52,7 +49,9 @@ public class MapCallbackVariantPatternTests
     // ---- fire ---------------------------------------------------------------
 
     /// <summary>Every walk a `Map` offers a callback hands the lambda an entry,
-    /// and an entry declares no variants.</summary>
+    /// and an entry declares no variants. The `filter` row reads its
+    /// result's `.Length`, which also earns the #745 suggestion to write `count`
+    /// (TRULIC6008, Info): that is the only other report, and only on that row.</summary>
     [Theory]
     [InlineData("any", "")]
     [InlineData("all", "")]
@@ -60,7 +59,7 @@ public class MapCallbackVariantPatternTests
     [InlineData("map", ".Length > 0")]
     public void AVariantArmOverAMapCallback_IsRefused(string member, string toBoolean)
     {
-        var errors = Errors(Module($$"""
+        var diagnostics = Diagnostics(Module($$"""
             pure Walk(m: Map<String, Status>): Boolean
               verify "walks" { (Map<String, Status> { "a": Status.Online }) == true }
             {
@@ -71,8 +70,11 @@ public class MapCallbackVariantPatternTests
             }
             """));
 
-        Assert.All(errors, d => Assert.Equal(DiagnosticCodes.ForeignUnionVariantPattern, d.Code));
-        Assert.Equal(2, errors.Count);
+        string[] expected = member == "filter"
+            ? [DiagnosticCodes.ForeignUnionVariantPattern, DiagnosticCodes.ForeignUnionVariantPattern, DiagnosticCodes.CountByFilteredLength]
+            : [DiagnosticCodes.ForeignUnionVariantPattern, DiagnosticCodes.ForeignUnionVariantPattern];
+        Assert.Equal(expected, diagnostics.Select(d => d.Code).ToArray());
+        var errors = diagnostics.Where(d => d.Code == DiagnosticCodes.ForeignUnionVariantPattern).ToList();
         Assert.Equal(
             "Pattern 'Online' is a variant of 'Status', and match subject 'kv' is an entry of a "
             + "'Map<String, Status>', which declares no variants. The arm can never match; write `_`, a "

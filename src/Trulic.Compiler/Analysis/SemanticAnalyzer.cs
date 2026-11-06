@@ -593,11 +593,6 @@ public sealed class SemanticAnalyzer
         foreach (var module in modules)
             AddModuleDiagnostics(module.Name, IfRejectPreconditionAnalyzer.Analyze(module));
 
-        // Phase 13b: advisory collection spellings (#745), also on the
-        // original AST so the suggestion repeats the author's receiver.
-        foreach (var module in modules)
-            AddModuleDiagnostics(module.Name, CollectionSpellingAnalyzer.Analyze(module));
-
         // Phase 14: reject matches used in expression position with a
         // non-expression (block / statement) arm body — code generation cannot
         // lower them, so fail with a located diagnostic rather than a codegen
@@ -657,6 +652,14 @@ public sealed class SemanticAnalyzer
         foreach (var module in rewrittenModules)
             AddModuleDiagnostics(module.Name,
                 IntrinsicCallAnalyzer.Analyze(module, analyses.For(module)));
+
+        // Phase 17d1: advisory collection spellings (#745). Typed: a
+        // suggestion fires only where `filter` resolved to the intrinsic on
+        // a List or a Map receiver, on the code roots this analysis was
+        // built over.
+        foreach (var module in rewrittenModules)
+            AddModuleDiagnostics(module.Name,
+                CollectionSpellingAnalyzer.Analyze(module, analyses.For(module)));
 
         // Phase 17d2: a call to a declared function with another argument
         // count (TRULIC2128, #1036). The rewritten program is the one codegen

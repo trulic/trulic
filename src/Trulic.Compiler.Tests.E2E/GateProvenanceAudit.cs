@@ -814,6 +814,11 @@ internal static class GateProvenanceAudit
             ["CollectionMapIntrinsicsE2ETests"] = new(
                 NoClaim, "",
                 "one intrinsic per test, each asserting the value it returns"),
+            ["CollectionSpellingE2ETests"] = new(
+                NoClaim, "",
+                "the silence half of TRULIC6007/6008: each fixture one spelling, analyzed clean "
+                + "at every severity and run end to end. The receiver kinds are a grid in "
+                + "CollectionSpellingAnalyzerTests; a spelling here is one shape, not a member of a set"),
             ["ConstructMatrixTests"] = new(
                 Unowned, "Matrix_MismatchesMatchCommittedBaseline",
                 "the axis values live in MatrixCells, hand-written, and the baseline turnstile "
