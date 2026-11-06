@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using Trulic.Compiler.Analysis.MatchPatternPolicy;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
@@ -3105,19 +3106,39 @@ internal sealed partial class Typer
         /// pattern there that cannot match has no host error to replace.</summary>
         private bool _deadArm;
 
+        private bool ComparisonIsUnsupported(BoundType? subject)
+        {
+            var resolved = subject is null ? null : _analysis.ResolveBaseType(subject)?.Base;
+            return resolved?.Identity switch
+            {
+                BoundTypeIdentity.BuiltIn builtIn =>
+                    MatchPatternPolicyFunctions.RemediesFor(
+                        MatchPatternPolicyFunctions.ClassOfType(builtIn.Name))
+                        is not LiteralRemedy.Variants.LiteralOrComparison,
+                BoundTypeIdentity.TypeParameter => false,
+                null => false,
+                _ => true,
+            };
+        }
+
         private void Pattern(AstNode pattern, BoundType? subject, ISet<AstNode> binders, BoundSite? bodySite)
         {
             _typed.RecordPatternSlot(pattern, subject);
             switch (pattern)
             {
                 case BinaryExpr comparison when ComparisonPatterns.AsLeadingOperatorPattern(comparison) is { } leading:
-                    Operand(leading.Operand, subject);
+                    var unsupported = ComparisonIsUnsupported(subject);
+                    Operand(leading.Operand, unsupported ? null : subject);
                     _typed.RecordType(comparison, subject);
-                    if (!_deadArm && subject is not null
-                        && _analysis.ResolveBaseType(subject)?.Base is { Identity: BoundTypeIdentity.BuiltIn { Name: "String" or "Boolean" } })
-                        Hole(comparison, $"a comparison pattern orders numbers, and the subject is `{subject.Type.Format()}`: "
-                            + $"compare in a guard instead, `_ when … {comparison.Operator} …`",
+                    if (!_deadArm && unsupported)
+                    {
+                        var guardOperator = ExpressionTypes.Orders(subject!, _analysis)
+                            ? comparison.Operator
+                            : "==";
+                        Hole(comparison, $"a comparison pattern orders numbers, and the subject is `{subject!.Type.Format()}`: "
+                            + $"use a guard (`_ when … {guardOperator} …`) or a wildcard (`_`)",
                             DiagnosticCodes.LiteralPatternTypeMismatch);
+                    }
                     return;
                 case BinaryExpr or UnaryExpr:
                     Operand(pattern, subject);

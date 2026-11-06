@@ -111,7 +111,7 @@ internal static class OptionOrdering
             return "the payload types differ";
         if (Payload(leftPayload, analysis) is not null)
             return Refusal(leftPayload, rightPayload, analysis);
-        return Orders(leftPayload, analysis)
+        return ExpressionTypes.Orders(leftPayload, analysis)
             ? null
             : $"{MapEntry.Spell(leftPayload)} has no order";
     }
@@ -136,25 +136,6 @@ internal static class OptionOrdering
                    TypeArguments.Count: 0,
                }
                && NumericNarrowingAnalyzer.ConstantSpellsSlot(some.Value, name);
-    }
-
-    /// <summary>
-    /// Whether a payload orders: its base is a built-in scalar over which
-    /// <c>a &lt; b</c> is defined, by the tables the bare operator reads.
-    /// </summary>
-    private static bool Orders(BoundType payload, ModuleAnalysis analysis)
-    {
-        if (analysis.ResolveBaseType(payload)?.Base is not
-            {
-                Identity: BoundTypeIdentity.BuiltIn { Name: var name },
-                TypeArguments.Count: 0,
-            })
-        {
-            return false;
-        }
-        return ExpressionTypes.IsTemporalBase(name)
-            ? ExpressionTypes.ClassifyTemporalArithmetic("<", name, name).Result is not null
-            : ExpressionTypes.ClassifyScalarArithmetic("<", name, name).Result is not null;
     }
 
     private static BoundType? Payload(BoundType type, ModuleAnalysis analysis) =>

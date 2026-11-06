@@ -2480,7 +2480,7 @@ public static class TransitionAnalyzer
                         $"{position.Label} uses a literal outside the range of " +
                         $"'{describes ?? subjectText}', which has type {terminal} and holds " +
                         $"{range} — the {position.Branch} can never match. " +
-                        $"Use a value in range, {RemedyTail(siteClass)}",
+                        $"Use a value in range, {RemedyTail(siteClass, terminal)}",
                         DiagnosticSeverity.Error,
                         node.Location));
                 }
@@ -2488,9 +2488,10 @@ public static class TransitionAnalyzer
             }
 
             var advice = RemedyAdvice(siteClass, terminal);
+            var article = TypeProse.ArticleFor(kind.ToString()) ?? "a";
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.LiteralPatternTypeMismatch,
-                $"{position.Label} uses a {kind} literal pattern, but " +
+                $"{position.Label} uses {article} {kind} literal pattern, but " +
                 $"'{describes ?? subjectText}' has type {terminal} — the {position.Branch} " +
                 $"can never match. {advice}",
                 DiagnosticSeverity.Error,
@@ -2514,24 +2515,31 @@ public static class TransitionAnalyzer
         MatchPatternPolicy.ScalarClass siteClass, string terminal) =>
         MatchPatternPolicy.MatchPatternPolicyFunctions.RemediesFor(siteClass)
             is MatchPatternPolicy.LiteralRemedy.Variants.NoLiteral
-            ? $"{terminal} has no literal spelling — use a guard (_ when …) or a wildcard (_)."
-            : $"Use a literal of type {terminal}, {RemedyTail(siteClass)}";
+            ? $"{terminal} has no literal spelling — use a guard "
+              + $"(`_ when … {GuardOperator(terminal)} …`) or a wildcard (`_`)."
+            : $"Use a literal of type {terminal}, {RemedyTail(siteClass, terminal)}";
 
     /// <summary>
     /// The tail shared by both messages: the remedies that are not a literal.
     /// A guard and a wildcard compile for every class; a comparison pattern
-    /// only where the policy says so, because a relational C# pattern applies
-    /// to ordered primitives alone (CS8781 over <c>bool</c>/<c>string</c>,
-    /// CS9135 over an Opaque host type).
+    /// only where the policy says so. LiteralPatternRemedyGateTests.
+    /// EveryAdvisedAndUnadvisedRemedy_AgreesWithAnalysisAndEmission re-takes
+    /// that measurement.
     /// </summary>
-    private static string RemedyTail(MatchPatternPolicy.ScalarClass siteClass) =>
+    private static string RemedyTail(
+        MatchPatternPolicy.ScalarClass siteClass, string terminal) =>
         MatchPatternPolicy.MatchPatternPolicyFunctions.RemediesFor(siteClass)
             is MatchPatternPolicy.LiteralRemedy.Variants.LiteralOrComparison
-            ? "a comparison pattern, a guard (_ when …), or a wildcard (_)."
-            : "a guard (_ when …), or a wildcard (_).";
+            ? $"a comparison pattern, a guard (`_ when … {GuardOperator(terminal)} …`), or a wildcard (`_`)."
+            : $"a guard (`_ when … {GuardOperator(terminal)} …`), or a wildcard (`_`).";
+
+    private static string GuardOperator(string terminal) =>
+        Binding.ExpressionTypes.Orders(terminal) ? "<" : "==";
 
     /// <summary>
-    /// The subject's terminal type name and the scalar class it denotes.
+    /// The subject's terminal type name and the scalar class it denotes. A
+    /// built-in union keeps its resolved union identity instead of a terminal
+    /// name, so that identity supplies the same built-in classification.
     /// <para>
     /// Makes no decline of its own: <c>Unclassified</c> is an answer, and each
     /// consumer asks the policy what to do with it. A duplicate guard here
@@ -2547,13 +2555,22 @@ public static class TransitionAnalyzer
     private static (string Terminal, MatchPatternPolicy.ScalarClass? Class) ScalarTerminal(
         SubjectDomain? domain)
     {
-        if (domain?.TerminalTypeName is not { } terminal)
+        var terminal = domain?.TerminalTypeName;
+        var terminalIsBuiltIn = domain?.TerminalIsBuiltIn ?? false;
+        if (terminal is null
+            && string.Equals(domain?.UnionDeclaringModule,
+                VariantDomains.BuiltInModule, StringComparison.Ordinal))
+        {
+            terminal = domain!.UnionName;
+            terminalIsBuiltIn = terminal is not null;
+        }
+        if (terminal is null)
             return (string.Empty, null);
 
         // PROVENANCE, not spelling. Money is an ordinary domain name, while
         // Date is reserved. The resolver already answered which terminal this
         // site denotes; this code must not reinterpret that answer by name.
-        if (!domain.TerminalIsBuiltIn)
+        if (!terminalIsBuiltIn)
             return (terminal, null);
 
         return (terminal, MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType(terminal));
