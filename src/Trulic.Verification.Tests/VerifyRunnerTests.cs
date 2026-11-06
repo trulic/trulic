@@ -1148,6 +1148,41 @@ public class VerifyRunnerTests : IDisposable
         Assert.Equal("10", byName["shortfall"]);
     }
 
+    /// <summary>
+    /// A captured binding of a declared variant renders as the row's actual
+    /// does (§3.1.2, #825): one rendering per value in one trace.
+    /// </summary>
+    [Fact]
+    public void Failing_Verify_Trace_RendersADeclaredVariantBinding_AsTheRowsActual()
+    {
+        WriteSource("trace.trulic", """
+            module Test.TraceVariant
+
+            union Status {
+              Active
+              Ready(Label: String)
+            }
+
+            pure Relabel(s: Status): Status
+              verify "a variant binding renders as the row does" {
+                (Status.Ready("a")) == Status.Active
+              }
+            {
+              let next = s;
+              return next;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        var result = Assert.Single(run.Results);
+        Assert.Equal(VerificationState.Failed, result.State);
+        Assert.Equal("Ready(\"a\")", result.Actual);
+        Assert.Equal(
+            new[] { "values:", "  s = Ready(\"a\")", "  next = Ready(\"a\")" },
+            ExecutionTraceRenderer.Render(result.Trace));
+    }
+
     private static string DescribeRun(VerifyRun run) =>
         "Diagnostics:\n" + string.Join("\n", run.Diagnostics.Select(d => $"  {d}")) +
         "\nResults:\n" + string.Join("\n", run.Results.Select(r =>

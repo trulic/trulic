@@ -7,7 +7,7 @@ namespace Trulic.Runtime;
 /// records under <c>Variants</c>, and static readonly members under the
 /// declared name. So nothing about the SHAPE tells the two apart. This marker
 /// does. One consumer needs it. <c>.Text</c> renders a built-in variant by its
-/// name, and a declared union by the host default (§3.1.2).
+/// name, and a declared one through <see cref="IDeclaredVariant"/> (§3.1.2).
 /// </para>
 /// <para>
 /// A marker rather than a written-down list of type names. A list drifted as

@@ -217,14 +217,18 @@ public static class CallerRows
     }
 
     /// <summary>The payload keeps its rendering; the channel's semantic
-    /// owner and runtime identity supply the qualified rejection name.</summary>
+    /// owner and runtime identity supply the qualified rejection name. A kind
+    /// renders as §3.1.2 states: its name, then <c>(…)</c> for one field or
+    /// <c> { … }</c> for two or more.</summary>
     private static string QualifiedRejection(
         string rendered, string? runtimeType, IReadOnlyList<RejectionKind> channels, IReadOnlyList<ModuleDecl> modules,
         Trulic.Compiler.Config.TrulicProjectConfig? config)
     {
+        var paren = rendered.IndexOf('(', StringComparison.Ordinal);
         var brace = rendered.IndexOf(" {", StringComparison.Ordinal);
-        var kind = brace < 0 ? rendered : rendered[..brace];
-        var payload = brace < 0 ? "" : rendered[brace..];
+        var split = paren < 0 ? brace : brace < 0 ? paren : Math.Min(paren, brace);
+        var kind = split < 0 ? rendered : rendered[..split];
+        var payload = split < 0 ? "" : rendered[split..];
         if (payload.Replace(" ", "", StringComparison.Ordinal) == "{}") payload = "";
         var selected = channels.FirstOrDefault(k => OutcomeObligationRule.RuntimeRejectionType(k, modules, config) == runtimeType);
         if (selected is null && runtimeType is null)

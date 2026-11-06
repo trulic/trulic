@@ -24,9 +24,11 @@ public static class EmittedTypeNames
     public const string DaylightSavingFault = RuntimeNamespace + "DaylightSavingFault";
     public const string DomainOutcome = RuntimeNamespace + "DomainOutcome";
     public const string ExternFault = RuntimeNamespace + "ExternFault";
+    public const string IDeclaredVariant = RuntimeNamespace + "IDeclaredVariant";
     public const string IDomainEvent = RuntimeNamespace + "IDomainEvent";
     public const string IDomainIntent = RuntimeNamespace + "IDomainIntent";
     public const string IRejectionUnion = RuntimeNamespace + "IRejectionUnion";
+    public const string IStringAlias = RuntimeNamespace + "IStringAlias";
     public const string IRechecked = RuntimeNamespace + "IRechecked";
     public const string EntryVerify = RuntimeNamespace + "EntryVerify";
     public const string Landing = RuntimeNamespace + "Landing";

@@ -21,8 +21,11 @@ public abstract record OverrideEffect : global::System.IComparable<OverrideEffec
     /// </summary>
     public static class Variants
     {
-        public sealed record Dropped() : OverrideEffect;
-        public sealed record Adjusted(RenderedSeverity Severity) : OverrideEffect
+        public sealed record Dropped() : OverrideEffect, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
+        public sealed record Adjusted(RenderedSeverity Severity) : OverrideEffect, global::Trulic.Runtime.IDeclaredVariant
         {
             public bool Equals(Adjusted? other)
             {
@@ -45,6 +48,7 @@ public abstract record OverrideEffect : global::System.IComparable<OverrideEffec
                 return true;
             }
 
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Severity", this.Severity) };
         }
     }
 

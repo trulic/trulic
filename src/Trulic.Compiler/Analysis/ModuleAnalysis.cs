@@ -1826,6 +1826,15 @@ internal sealed class ModuleAnalysis
     public string? CallReturnTypeName(AstNode target) =>
         CallReturnTypeRef(target) is { TypeArgs.Count: 0 } type ? type.Name : null;
 
+    /// <summary>The alias hops between <paramref name="type"/> and the
+    /// <c>String</c> it resolves to, or null when it resolves to no
+    /// <c>String</c>.</summary>
+    internal int? StringAliasHops(TypeRef type) =>
+        BindType(type) is { } bound
+        && ResolveBaseType(bound) is { Base.Identity: BoundTypeIdentity.BuiltIn { Name: "String" } } resolved
+            ? resolved.AliasHops
+            : null;
+
     public BoundType? BindType(TypeRef type) =>
         _boundTypes.TryGetValue(type, out var bound)
             ? bound

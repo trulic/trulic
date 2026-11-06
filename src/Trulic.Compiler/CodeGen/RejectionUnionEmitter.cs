@@ -62,7 +62,7 @@ internal static class RejectionUnionEmitter
         sb.AppendLine($"{i2}_ => throw new {EmittedFrameworkTypeNames.ArgumentException}(\"The rejection is not one {name} carries.\", nameof(kind)),");
         sb.AppendLine($"{i1}}};");
         sb.AppendLine();
-        sb.AppendLine($"{i1}public override string ToString() => Kind.ToString() ?? \"\";");
+        sb.AppendLine($"{i1}public override string ToString() => {CommonEmitter.RuntimeRender}.Describe(Kind) ?? \"\";");
         sb.AppendLine($"{indent}}}");
         return sb.ToString();
     }

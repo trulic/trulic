@@ -23,8 +23,14 @@ public abstract record Grade : global::System.IComparable<Grade>
     /// </summary>
     public static class Variants
     {
-        public sealed record Pass() : Grade;
-        public sealed record Fail() : Grade;
+        public sealed record Pass() : Grade, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
+        public sealed record Fail() : Grade, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
     }
 
 
@@ -119,8 +125,14 @@ public abstract record Phase : global::System.IComparable<Phase>
     /// </summary>
     public static class Variants
     {
-        public sealed record Open() : Phase;
-        public sealed record Closed() : Phase;
+        public sealed record Open() : Phase, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
+        public sealed record Closed() : Phase, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
     }
 
 
@@ -212,7 +224,7 @@ public abstract record ReviewEvent : global::System.IComparable<ReviewEvent>
     /// </summary>
     public static class Variants
     {
-        public sealed record Scored(Grade G) : ReviewEvent
+        public sealed record Scored(Grade G) : ReviewEvent, global::Trulic.Runtime.IDeclaredVariant
         {
             public bool Equals(Scored? other)
             {
@@ -235,8 +247,9 @@ public abstract record ReviewEvent : global::System.IComparable<ReviewEvent>
                 return true;
             }
 
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("G", this.G) };
         }
-        public sealed record Weighted(Grade G, long Weight) : ReviewEvent
+        public sealed record Weighted(Grade G, long Weight) : ReviewEvent, global::Trulic.Runtime.IDeclaredVariant
         {
             public bool Equals(Weighted? other)
             {
@@ -262,8 +275,9 @@ public abstract record ReviewEvent : global::System.IComparable<ReviewEvent>
                 return true;
             }
 
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("G", this.G), new global::System.Collections.Generic.KeyValuePair<string, object?>("Weight", this.Weight) };
         }
-        public sealed record Tabled(Grade G) : ReviewEvent
+        public sealed record Tabled(Grade G) : ReviewEvent, global::Trulic.Runtime.IDeclaredVariant
         {
             public bool Equals(Tabled? other)
             {
@@ -286,8 +300,9 @@ public abstract record ReviewEvent : global::System.IComparable<ReviewEvent>
                 return true;
             }
 
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("G", this.G) };
         }
-        public sealed record Bound(Grade G) : ReviewEvent
+        public sealed record Bound(Grade G) : ReviewEvent, global::Trulic.Runtime.IDeclaredVariant
         {
             public bool Equals(Bound? other)
             {
@@ -310,8 +325,12 @@ public abstract record ReviewEvent : global::System.IComparable<ReviewEvent>
                 return true;
             }
 
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("G", this.G) };
         }
-        public sealed record Closed() : ReviewEvent;
+        public sealed record Closed() : ReviewEvent, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
     }
 
 

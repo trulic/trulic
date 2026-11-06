@@ -17,7 +17,7 @@ public abstract record MutationContract : global::System.IComparable<MutationCon
     /// </summary>
     public static class Variants
     {
-        public sealed record ReplaceMember(string Name) : MutationContract
+        public sealed record ReplaceMember(string Name) : MutationContract, global::Trulic.Runtime.IDeclaredVariant
         {
             public bool Equals(ReplaceMember? other)
             {
@@ -40,12 +40,28 @@ public abstract record MutationContract : global::System.IComparable<MutationCon
                 return true;
             }
 
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Name", this.Name) };
         }
-        public sealed record ReplaceWithReceiver() : MutationContract;
-        public sealed record ReplaceWithHead() : MutationContract;
-        public sealed record ReverseResult() : MutationContract;
-        public sealed record ReverseReceiver() : MutationContract;
-        public sealed record ReplaceWithEquality() : MutationContract;
+        public sealed record ReplaceWithReceiver() : MutationContract, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
+        public sealed record ReplaceWithHead() : MutationContract, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
+        public sealed record ReverseResult() : MutationContract, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
+        public sealed record ReverseReceiver() : MutationContract, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
+        public sealed record ReplaceWithEquality() : MutationContract, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
     }
 
 

@@ -17,7 +17,7 @@ public abstract record SignatureLookup : global::System.IComparable<SignatureLoo
     /// </summary>
     public static class Variants
     {
-        public sealed record Found(IntrinsicSignature Value) : SignatureLookup
+        public sealed record Found(IntrinsicSignature Value) : SignatureLookup, global::Trulic.Runtime.IDeclaredVariant
         {
             public bool Equals(Found? other)
             {
@@ -40,8 +40,12 @@ public abstract record SignatureLookup : global::System.IComparable<SignatureLoo
                 return true;
             }
 
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Value", this.Value) };
         }
-        public sealed record Unknown() : SignatureLookup;
+        public sealed record Unknown() : SignatureLookup, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
     }
 
 

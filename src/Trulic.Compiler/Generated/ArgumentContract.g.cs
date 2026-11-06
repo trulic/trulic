@@ -17,7 +17,7 @@ public abstract record ArgumentContract : global::System.IComparable<ArgumentCon
     /// </summary>
     public static class Variants
     {
-        public sealed record Exact(string TypeName) : ArgumentContract
+        public sealed record Exact(string TypeName) : ArgumentContract, global::Trulic.Runtime.IDeclaredVariant
         {
             public bool Equals(Exact? other)
             {
@@ -40,10 +40,20 @@ public abstract record ArgumentContract : global::System.IComparable<ArgumentCon
                 return true;
             }
 
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("TypeName", this.TypeName) };
         }
-        public sealed record MapKey() : ArgumentContract;
-        public sealed record MapValue() : ArgumentContract;
-        public sealed record Element() : ArgumentContract;
+        public sealed record MapKey() : ArgumentContract, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
+        public sealed record MapValue() : ArgumentContract, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
+        public sealed record Element() : ArgumentContract, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
     }
 
 
