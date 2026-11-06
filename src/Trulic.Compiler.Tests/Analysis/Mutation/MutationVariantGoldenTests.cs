@@ -306,23 +306,69 @@ public class MutationVariantGoldenTests
         type Label: String
         """;
 
+    /// <summary>
+    /// The golden fixtures, each named by its snapshot file under
+    /// <c>Snapshots/</c>, with the number of intrinsic replacements it derives.
+    /// The count is checked before the golden, so a golden regenerated to
+    /// fewer replacements cannot pass.
+    /// </summary>
+    public static TheoryData<string, string, int> GoldenFixtures => new()
+    {
+        { "operators", OperatorsFixture, 0 },
+        { "rounding", RoundingFixture, 0 },
+        { "rejects", RejectsFixture, 0 },
+        { "table", TableFixture, 0 },
+        { "transitions", TransitionsFixture, 0 },
+        { "guarded", GuardedFixture, 0 },
+        { "intrinsics", IntrinsicsFixture, 12 },
+    };
+
+    /// <summary>
+    /// A fixture's variants match its golden, and every intrinsic replacement
+    /// among them analyzes clean. The runner counts a replacement that does not
+    /// as distinguished by analysis and runs no row against it, so an invalid
+    /// one hides the check it was derived for (#792 review R10, R11).
+    /// </summary>
     [Theory]
-    [InlineData("operators", OperatorsFixture)]
-    [InlineData("rounding", RoundingFixture)]
-    [InlineData("rejects", RejectsFixture)]
-    [InlineData("table", TableFixture)]
-    [InlineData("transitions", TransitionsFixture)]
-    [InlineData("guarded", GuardedFixture)]
-    [InlineData("intrinsics", IntrinsicsFixture)]
-    public void Variants_MatchGolden(string fixture, string source)
+    [MemberData(nameof(GoldenFixtures))]
+    public void Variants_MatchGolden(string fixture, string source, int intrinsicReplacements)
     {
         var module = ParseAnalysisClean(source);
         var variants = MutationVariantGenerator.Generate(module);
+
+        var replacements = variants.Where(variant => variant.Op == MutationOp.IntrinsicCallReplacement).ToList();
+        Assert.Equal(intrinsicReplacements, replacements.Count);
+        foreach (var variant in replacements)
+        {
+            var errors = SemanticAnalyzer.Analyze([variant.Module]).Diagnostics
+                .Where(d => d.Severity == DiagnosticSeverity.Error && d.Code != DiagnosticCodes.MissingHappyPathVerification)
+                .Select(d => $"{d.Code}: {d.Message}")
+                .ToList();
+            Assert.True(errors.Count == 0,
+                $"`{variant.Original}` -> `{variant.Replacement}` does not analyze clean:\n  " + string.Join("\n  ", errors));
+        }
 
         GoldenFile.AssertMatches(
             Path.Combine(SnapshotsDir, fixture + ".variants.txt"),
             Render(variants),
             $"Mutation variant drift for fixture '{fixture}'.");
+    }
+
+    /// <summary>
+    /// The golden fixtures are exactly the snapshot files on disk, so a fixture
+    /// dropped from <see cref="GoldenFixtures"/> fails here rather than leaving
+    /// its golden and its replacement checks unread.
+    /// </summary>
+    [Fact]
+    public void GoldenFixtures_AreTheSnapshotFilesOnDisk()
+    {
+        const string suffix = ".variants.txt";
+        var onDisk = Directory.GetFiles(SnapshotsDir, "*" + suffix)
+            .Select(path => Path.GetFileName(path)[..^suffix.Length])
+            .Order(StringComparer.Ordinal)
+            .ToList();
+        var selected = GoldenFixtures.Select(row => (string)row[0]).Order(StringComparer.Ordinal).ToList();
+        Assert.Equal(onDisk, selected);
     }
 
     /// <summary>
@@ -356,34 +402,6 @@ public class MutationVariantGoldenTests
         Assert.Equal(originalDump, AstDump.Render(module));
     }
 
-    /// <summary>
-    /// Every intrinsic replacement the catalog derives analyzes clean. The
-    /// runner counts one that does not as distinguished by analysis and never
-    /// runs a row against it, so an invalid replacement hides the check it
-    /// was derived for (#792 review R10, R11).
-    /// </summary>
-    [Theory]
-    [InlineData(OperatorsFixture)]
-    [InlineData(RoundingFixture)]
-    [InlineData(RejectsFixture)]
-    [InlineData(TableFixture)]
-    [InlineData(TransitionsFixture)]
-    [InlineData(GuardedFixture)]
-    [InlineData(IntrinsicsFixture)]
-    public void EveryIntrinsicReplacement_AnalyzesClean(string source)
-    {
-        var module = ParseAnalysisClean(source);
-        foreach (var variant in MutationVariantGenerator.Generate(module)
-                     .Where(variant => variant.Op == MutationOp.IntrinsicCallReplacement))
-        {
-            var errors = SemanticAnalyzer.Analyze([variant.Module]).Diagnostics
-                .Where(d => d.Severity == DiagnosticSeverity.Error && d.Code != DiagnosticCodes.MissingHappyPathVerification)
-                .Select(d => $"{d.Code}: {d.Message}")
-                .ToList();
-            Assert.True(errors.Count == 0,
-                $"`{variant.Original}` -> `{variant.Replacement}` does not analyze clean:\n  " + string.Join("\n  ", errors));
-        }
-    }
 
     [Theory]
     [InlineData(OperatorsFixture)]
