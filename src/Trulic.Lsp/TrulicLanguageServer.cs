@@ -1096,7 +1096,7 @@ internal sealed class TrulicRenameHandler : RenameHandlerBase
         var uri = request.TextDocument.Uri.ToString();
         var (line, col) = LspPositionConverter.ToTrulic((int)request.Position.Line, (int)request.Position.Character);
 
-        var outcome = Refactoring.RenameEngine.Rename(_workspace, uri, line, col, request.NewName);
+        var outcome = Refactoring.RenameEngine.Rename(_workspace, uri, line, col, request.NewName, cancellationToken);
 
         if (outcome.Refusal is { } refusal)
             // Refusals never partial-apply: surface the TRULIC code + message as

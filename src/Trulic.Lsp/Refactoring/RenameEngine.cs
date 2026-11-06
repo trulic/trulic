@@ -74,7 +74,8 @@ public static class RenameEngine
     /// <paramref name="newName"/>, or a refusal.
     /// </summary>
     public static RenameOutcome Rename(
-        TrulicWorkspace workspace, string uri, int line, int column, string newName)
+        TrulicWorkspace workspace, string uri, int line, int column, string newName,
+        CancellationToken cancellationToken = default)
     {
         var graph = workspace.GetSymbolGraph();
         var occurrence = graph.FindOccurrenceAt(uri, line, column);
@@ -134,7 +135,7 @@ public static class RenameEngine
             .OrderBy(e => e.Uri).ThenBy(e => e.Line).ThenBy(e => e.Column)
             .ToList();
 
-        if (CheckHostMemberName(workspace, edits, key, newName, occurrence) is { } hostRefusal)
+        if (CheckHostMemberName(workspace, edits, key, newName, occurrence, cancellationToken) is { } hostRefusal)
             return RenameOutcome.Refused(hostRefusal);
 
         var versions = edits
@@ -151,54 +152,53 @@ public static class RenameEngine
     /// <summary>
     /// A rename to a name the host type cannot carry (TRULIC2169) is refused
     /// with the analyzer's own message. Every document is read again with all
-    /// of the rename's edits applied, and both programs, before and after, go
+    /// of the rename's edits applied, and the program the rename leaves goes
     /// through the analysis the compiler runs (<see cref="SemanticAnalyzer.Analyze"/>),
     /// so the rename and the build judge alike: a union a shape decorates, or
     /// one a shape in another module governs, is read as the compiler reads
-    /// it. The rename is refused when the result carries a refusal the program
-    /// did not carry before, even where another one goes. A refusal is the
-    /// same one before and after when it is in the same document, at the same
-    /// place once the edits move it, under the same rule: what is refused is
-    /// read as data, never from the message, so an unchanged refusal always
-    /// matches itself.
+    /// it. The program before the rename is the workspace's own analysis,
+    /// whose refusals it keeps by document. The rename is refused when the
+    /// result carries a refusal the program did not carry before, even where
+    /// another one goes. A refusal is the same one before and after when it
+    /// is in the same document, at the same place once the edits move it,
+    /// under the same rule: what is refused is read as data, never from the
+    /// message or the module's name, so an unchanged refusal always matches
+    /// itself. A cancelled request stops before and after the analysis.
     /// </summary>
     private static RenameRefusal? CheckHostMemberName(
         TrulicWorkspace workspace, IReadOnlyList<RenameEdit> edits, SymbolKey key, string newName,
-        SymbolOccurrence occurrence)
+        SymbolOccurrence occurrence, CancellationToken cancellationToken)
     {
-        var editsByUri = edits.GroupBy(e => e.Uri).ToDictionary(g => g.Key, g => g.ToList(), StringComparer.Ordinal);
-        var documents = new List<(string Uri, ModuleDecl Before, ModuleDecl After)>();
-        foreach (var uri in workspace.GetAllDocumentUris())
+        cancellationToken.ThrowIfCancellationRequested();
+        var snapshot = workspace.HostMemberNameSnapshot();
+        var editsByUri = edits.GroupBy(e => e.Uri).ToDictionary(g => g.Key, g => (IReadOnlyList<RenameEdit>)g.ToList(), StringComparer.Ordinal);
+        var uris = new List<string>();
+        var after = new List<ModuleDecl>();
+        foreach (var (uri, module, content) in snapshot.Documents)
         {
-            if (workspace.GetDocumentModule(uri) is not { } before)
-                continue;
-            var after = before;
-            if (editsByUri.ContainsKey(uri))
+            cancellationToken.ThrowIfCancellationRequested();
+            var parsed = module;
+            // A document the rename edits but that does not read again
+            // cannot be judged, and the rename's other checks own it.
+            if (editsByUri.TryGetValue(uri, out var own))
             {
-                // A document the rename edits but that does not read again
-                // cannot be judged, and the rename's other checks own it.
-                if (workspace.GetDocumentContent(uri) is not { } text
-                    || TrulicParser.TryParse(Applied(text, editsByUri[uri])).Module is not { } parsed)
+                if (TrulicParser.TryParse(Applied(content, own)).Module is not { } edited)
                     return null;
-                after = parsed;
+                parsed = edited;
             }
-            documents.Add((uri, before, after));
+            uris.Add(uri);
+            after.Add(parsed);
         }
 
-        var uriBefore = UrisByModule(documents.Select(d => (d.Before.Name, d.Uri)));
-        var uriAfter = UrisByModule(documents.Select(d => (d.After.Name, d.Uri)));
-        var carried = SemanticAnalyzer.Analyze([.. documents.Select(d => d.Before)]).HostMemberNameRefusals
-            .Where(r => uriBefore.ContainsKey(r.Module))
-            .Select(r =>
-            {
-                var uri = uriBefore[r.Module];
-                IReadOnlyList<RenameEdit> moved = editsByUri.TryGetValue(uri, out var own) ? own : Array.Empty<RenameEdit>();
-                return (uri, Moved(r.Refusal.Diagnostic.Location, moved), r.Refusal.Rule);
-            })
+        var carried = snapshot.Refusals
+            .Select(r => (r.Uri, Moved(r.Refusal.Diagnostic.Location,
+                editsByUri.TryGetValue(r.Uri, out var own) ? own : Array.Empty<RenameEdit>()), r.Refusal.Rule))
             .ToHashSet();
-        var introduced = SemanticAnalyzer.Analyze([.. documents.Select(d => d.After)]).HostMemberNameRefusals
-            .FirstOrDefault(r => uriAfter.TryGetValue(r.Module, out var uri)
-                                 && !carried.Contains((uri, r.Refusal.Diagnostic.Location, r.Refusal.Rule)));
+        cancellationToken.ThrowIfCancellationRequested();
+        var refusals = SemanticAnalyzer.Analyze(after, snapshot.Config).HostMemberNameRefusals;
+        cancellationToken.ThrowIfCancellationRequested();
+        var introduced = refusals.FirstOrDefault(r => r.Input < uris.Count
+                                                      && !carried.Contains((uris[r.Input], r.Refusal.Diagnostic.Location, r.Refusal.Rule)));
         if (introduced.Refusal is null)
             return null;
         var span = occurrence.Span;
@@ -206,16 +206,6 @@ public static class RenameEngine
             DiagnosticCodes.HostMemberName,
             $"Cannot rename '{key.Name}' to '{newName}': {introduced.Refusal.Diagnostic.Message}",
             span.Uri, span.Line, span.Column);
-    }
-
-    /// <summary>The document each module name is read from; the first
-    /// document wins where two declare one module.</summary>
-    private static Dictionary<string, string> UrisByModule(IEnumerable<(string Module, string Uri)> documents)
-    {
-        var uris = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var (module, uri) in documents)
-            uris.TryAdd(module, uri);
-        return uris;
     }
 
     /// <summary>Where <paramref name="at"/> lands once <paramref name="edits"/>

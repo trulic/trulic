@@ -24,9 +24,11 @@ public record AnalysisResult(
     internal ModuleAnalysisSet? Analyses { get; init; }
 
     /// <summary>The TRULIC2169 refusals this analysis reports, each with its
-    /// module and its rule, so a reader that compares two analyses tells
-    /// refusals apart without reading their messages.</summary>
-    internal IReadOnlyList<(string Module, HostMemberNameAnalyzer.Refusal Refusal)> HostMemberNameRefusals { get; init; } = [];
+    /// rule and the index of the input module it is in (the analysis keeps
+    /// the input's order), so a reader that compares two analyses tells
+    /// refusals, and two documents that declare one module, apart without
+    /// reading a message or a name.</summary>
+    internal IReadOnlyList<(int Input, HostMemberNameAnalyzer.Refusal Refusal)> HostMemberNameRefusals { get; init; } = [];
 }
 
 /// <summary>A semantic diagnostic with the module that produced it, when known.</summary>
@@ -534,11 +536,13 @@ public sealed class SemanticAnalyzer
 
         // Phase 11c: a declaration named after a member of the C# type it
         // emits as, or a field named after its own type (#1241, TRULIC2169).
-        var hostMemberNameRefusals = new List<(string Module, HostMemberNameAnalyzer.Refusal Refusal)>();
-        foreach (var module in rewrittenModules)
+        var hostMemberNameRefusals = new List<(int Input, HostMemberNameAnalyzer.Refusal Refusal)>();
+        for (var input = 0; input < rewrittenModules.Count; input++)
         {
+            var module = rewrittenModules[input];
             var refusals = HostMemberNameAnalyzer.Refusals(module, governedUnions).ToList();
-            hostMemberNameRefusals.AddRange(refusals.Select(refusal => (module.Name, refusal)));
+            var at = input;
+            hostMemberNameRefusals.AddRange(refusals.Select(refusal => (at, refusal)));
             AddModuleDiagnostics(module.Name, refusals.Select(refusal => refusal.Diagnostic));
         }
 

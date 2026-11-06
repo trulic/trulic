@@ -1995,4 +1995,35 @@ public class RenameEngineTests
         Assert.StartsWith("Cannot rename 'Count' to 'Equals': the field `Equals` of shape `Item` has the name of a member `Equals`",
             outcome.Refusal.Message, StringComparison.Ordinal);
     }
+    /// <summary>A rename the client has cancelled stops without edits: the
+    /// check honours the request's token before it analyses the program the
+    /// rename would leave.</summary>
+    [Fact]
+    public void Rename_OfACancelledRequest_StopsWithoutEdits()
+    {
+        var workspace = CreateWorkspace();
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+
+        Assert.ThrowsAny<OperationCanceledException>(
+            () => RenameEngine.Rename(workspace, "file:///lib.trulic", 7, 3, "Quantity", cancelled.Token));
+    }
+
+    /// <summary>Two documents that declare one module are two documents: a
+    /// refusal in one, at the same place a rename would make one in the
+    /// other, does not hide the new one.</summary>
+    [Fact]
+    public void Rename_InADocumentSharingItsModuleName_IsJudgedByItsOwnRefusals()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///a.trulic", "module Test.Dup\n\nshape A {\n  Equals: Integer\n}\n");
+        workspace.OpenDocument("file:///b.trulic", "module Test.Dup\n\nshape B {\n  Count: Integer\n}\n");
+
+        var outcome = RenameEngine.Rename(workspace, "file:///b.trulic", 4, 3, "Equals");
+
+        Assert.Null(outcome.Edits);
+        Assert.NotNull(outcome.Refusal);
+        Assert.StartsWith("Cannot rename 'Count' to 'Equals': the field `Equals` of shape `B` has the name of a member `Equals`",
+            outcome.Refusal.Message, StringComparison.Ordinal);
+    }
 }
