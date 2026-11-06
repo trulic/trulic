@@ -2655,8 +2655,7 @@ internal sealed partial class Typer
         /// them, so a wrong element stays the signature's TRULIC2120.
         /// </summary>
         private BoundType? EmptyListAtItsContract(MemberAccessExpr member) =>
-            ResultFlow.Leaves(member.Object).ToList() is { Count: > 0 } leaves
-            && leaves.All(leaf => leaf is ListExpr { Elements.Count: 0 })
+            ListBuilders.AlwaysEmpty(member.Object)
             && IntrinsicCallSignatures.Named(member.MemberName)
                 .Any(signature => signature.ReceiverKind == IntrinsicReceiverKind.StringList)
                 ? typer._analysis.BuiltInType(

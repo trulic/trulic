@@ -47,4 +47,10 @@ internal static class ListBuilders
     /// a value that builds no list on any path.</summary>
     public static IEnumerable<AstNode> Leaves(AstNode value) =>
         ResultFlow.Leaves(value).Where(Builds);
+
+    /// <summary>Whether every result of a value is an empty <c>[]</c>: a list
+    /// that holds nothing and that no element of its own types.</summary>
+    public static bool AlwaysEmpty(AstNode value) =>
+        ResultFlow.Leaves(value).ToList() is { Count: > 0 } leaves
+        && leaves.All(leaf => leaf is ListExpr { Elements.Count: 0 });
 }

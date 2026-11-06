@@ -290,6 +290,20 @@ public class MutationVariantGoldenTests
         {
           return value.equalsIgnoringCase(other);
         }
+
+        pure SameLabel(value: String, other: Label): Boolean
+          verify "same label" { (value: "a", other: "A") == true }
+        {
+          return value.equalsIgnoringCase(other);
+        }
+
+        pure GluedNothing(): String
+          verify "nothing" { () == "" }
+        {
+          return [].join(",");
+        }
+
+        type Label: String
         """;
 
     [Theory]
@@ -340,6 +354,35 @@ public class MutationVariantGoldenTests
         // And generation itself never mutated the input: the original module
         // still dumps identically.
         Assert.Equal(originalDump, AstDump.Render(module));
+    }
+
+    /// <summary>
+    /// Every intrinsic replacement the catalog derives analyzes clean. The
+    /// runner counts one that does not as distinguished by analysis and never
+    /// runs a row against it, so an invalid replacement hides the check it
+    /// was derived for (#792 review R10, R11).
+    /// </summary>
+    [Theory]
+    [InlineData(OperatorsFixture)]
+    [InlineData(RoundingFixture)]
+    [InlineData(RejectsFixture)]
+    [InlineData(TableFixture)]
+    [InlineData(TransitionsFixture)]
+    [InlineData(GuardedFixture)]
+    [InlineData(IntrinsicsFixture)]
+    public void EveryIntrinsicReplacement_AnalyzesClean(string source)
+    {
+        var module = ParseAnalysisClean(source);
+        foreach (var variant in MutationVariantGenerator.Generate(module)
+                     .Where(variant => variant.Op == MutationOp.IntrinsicCallReplacement))
+        {
+            var errors = SemanticAnalyzer.Analyze([variant.Module]).Diagnostics
+                .Where(d => d.Severity == DiagnosticSeverity.Error && d.Code != DiagnosticCodes.MissingHappyPathVerification)
+                .Select(d => $"{d.Code}: {d.Message}")
+                .ToList();
+            Assert.True(errors.Count == 0,
+                $"`{variant.Original}` -> `{variant.Replacement}` does not analyze clean:\n  " + string.Join("\n  ", errors));
+        }
     }
 
     [Theory]

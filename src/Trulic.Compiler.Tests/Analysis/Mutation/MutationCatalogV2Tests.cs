@@ -218,6 +218,33 @@ public class MutationCatalogV2Tests
         Assert.All(variants.Where(v => v.Op == MutationOp.IntrinsicCallReplacement), v => Assert.Empty(Errors(v)));
     }
 
+    /// <summary>A join over a receiver whose every result is an empty
+    /// <c>[]</c> has no order to reverse, and the reversed receiver loses the
+    /// contract that types the literal, so the reversal declines; a receiver
+    /// that holds parts still reverses.</summary>
+    [Theory]
+    [InlineData("[]", "\"\"", null)]
+    [InlineData("(if (flag) { [] } else { [] })", "\"\"", null)]
+    [InlineData("parts", "\"a|b\"", "parts.Reverse.join(\"|\")")]
+    public void AJoinReversal_DeclinesOnAStaticallyEmptyReceiver(string receiver, string expected, string? reversed)
+    {
+        var variants = Generate($$"""
+            module Probe.JoinReversal
+
+            pure Glue(flag: Boolean, parts: List<String>): String
+              verify "glued" {
+                (flag: true, parts: ["a", "b"]) == {{expected}}
+              }
+            {
+              return {{receiver}}.join("|");
+            }
+            """);
+
+        var replacements = variants.Where(v => v.Op == MutationOp.IntrinsicCallReplacement).ToList();
+        Assert.Equal(reversed is null ? Array.Empty<string>() : new[] { reversed }, replacements.Select(v => v.Replacement).ToArray());
+        Assert.All(replacements, v => Assert.Empty(Errors(v)));
+    }
+
     [Fact]
     public void AParameterTheBodyDoesNotRead_StillSwapsWhenItsPartnerIsRead()
     {

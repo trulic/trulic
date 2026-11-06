@@ -321,18 +321,27 @@ internal static class MutationVariantGenerator
             IntrinsicMutationKind.ReverseResult =>
                 new MemberAccessExpr(site.Node, "Reverse", site.Node.Location),
             // `xs.join(sep)` → `xs.Reverse.join(sep)`: the parts in the other
-            // order, so a row with two different parts tells them apart.
-            IntrinsicMutationKind.ReverseReceiver when site.Node is CallExpr joined =>
+            // order, so a row with two different parts tells them apart. A
+            // receiver that is always `[]` has no order, and reversing it
+            // loses the contract that types the literal.
+            IntrinsicMutationKind.ReverseReceiver
+                when site.Node is CallExpr joined && !ListBuilders.AlwaysEmpty(member.Object) =>
                 joined with
                 {
                     Target = new MemberAccessExpr(
                         new MemberAccessExpr(member.Object, "Reverse", member.Object.Location),
                         member.MemberName, member.Location),
                 },
-            // `a.equalsIgnoringCase(b)` → `a == b`: a row set whose inputs never
-            // differ in case cannot tell the two apart.
-            IntrinsicMutationKind.ReplaceWithEquality when site.Node is CallExpr { Arguments: [var other] } =>
-                new BinaryExpr(UnwrapReceiver(member.Object, operation.AliasHops), "==", other, site.Node.Location),
+            // `a.equalsIgnoringCase(b)` → `a == b` over both operands' `String`
+            // bases, since `==` keeps an alias apart from its base (TRULIC2094):
+            // a row set whose inputs never differ in case cannot tell them apart.
+            IntrinsicMutationKind.ReplaceWithEquality
+                when site.Node is CallExpr { Arguments: [var other] }
+                     && operation.ArgumentTypes[0] is { } otherType
+                     && ctx.Analysis.ResolveBaseType(otherType) is { } otherBase =>
+                new BinaryExpr(
+                    UnwrapReceiver(member.Object, operation.AliasHops), "==",
+                    UnwrapReceiver(other, otherBase.AliasHops), site.Node.Location),
             _ => null,
         };
         if (replacement is null) return;
