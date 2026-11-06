@@ -119,6 +119,118 @@ public class HostMemberNameAnalyzerTests
         Assert.Equal(line, error.Location.Line);
     }
 
+    /// <summary>Every name TRULIC2169 refuses for a field of a positional
+    /// record, with whether the record declares it (it cannot hold both) or
+    /// <c>object</c> gives it (reserved).</summary>
+    public static TheoryData<string, bool> RecordFieldNames()
+    {
+        var data = new TheoryData<string, bool>();
+        foreach (var name in CommonEmitter.PositionalRecordMembers.Order(StringComparer.Ordinal))
+            data.Add(name, false);
+        foreach (var name in CommonEmitter.ReservedObjectMembers.Order(StringComparer.Ordinal))
+            data.Add(name, true);
+        return data;
+    }
+
+    private static string RecordFieldMessage(string subject, string name, string record, string noun, bool reserved) =>
+        reserved
+            ? $"{subject} has the name `{name}`, which is reserved: the {record} inherits `{name}` from `object`, "
+              + $"and a field of that name would hide it from the host's code. Rename the {noun}."
+            : $"{subject} has the name of a member `{name}` the {record} declares, and a type cannot hold both. "
+              + $"Rename the {noun}.";
+
+    /// <summary>A payload field named after a member its case's record
+    /// declares, or after a reserved member of <c>object</c>, is refused at
+    /// the field, in a union and in an error.</summary>
+    [Theory]
+    [MemberData(nameof(RecordFieldNames))]
+    public void ACaseFieldNamedAfterAMemberOfItsRecord_IsRefusedAtTheField(string field, bool reserved)
+    {
+        foreach (var kind in new[] { "union", "error" })
+        {
+            var error = Assert.Single(Errors($"{kind} Mark {{\n  Spot(Note: String, {field}: String)\n  Other\n}}\n"));
+
+            Assert.Equal(DiagnosticCodes.HostMemberName, error.Code);
+            Assert.Equal(
+                RecordFieldMessage(
+                    $"the field `{field}` of the case `Spot` of {kind} `Mark`", field, "C# record the case emits as",
+                    "field", reserved),
+                error.Message);
+            Assert.Equal((8, 22), (error.Location.Line, error.Location.Column));
+        }
+    }
+
+    /// <summary>A shape's or an entity's field named after a reserved member
+    /// of <c>object</c> is refused at the field, as a case's is.</summary>
+    [Theory]
+    [InlineData("shape", "GetType")]
+    [InlineData("shape", "MemberwiseClone")]
+    [InlineData("shape", "ReferenceEquals")]
+    [InlineData("entity", "GetType")]
+    [InlineData("entity", "ReferenceEquals")]
+    public void ARecordFieldNamedAfterAReservedMember_IsRefusedAtTheField(string kind, string field)
+    {
+        var identity = kind == "entity" ? "  Id: Uuid\n" : "";
+        var error = Assert.Single(Errors($"{kind} Label {{\n{identity}  {field}: String\n}}\n"));
+
+        Assert.Equal(DiagnosticCodes.HostMemberName, error.Code);
+        Assert.Equal(
+            RecordFieldMessage($"the field `{field}` of {kind} `Label`", field, "C# record it emits as", "field", true),
+            error.Message);
+        Assert.Equal((kind == "entity" ? 9 : 8, 3), (error.Location.Line, error.Location.Column));
+    }
+
+    /// <summary>A transition parameter is the field of its <c>Command</c>
+    /// record named in PascalCase, so it is refused as that field would be,
+    /// at the parameter.</summary>
+    [Theory]
+    [MemberData(nameof(RecordFieldNames))]
+    public void ATransitionParameterNamedAfterAMemberOfItsCommand_IsRefusedAtTheParameter(string field, bool reserved)
+    {
+        var parameter = char.ToLowerInvariant(field[0]) + field[1..];
+        var error = Assert.Single(Errors(
+            "union Phase {\n  Open\n  Done\n}\n\nshape Ticket {\n  State: Phase\n  N: Integer\n\n"
+            + $"  transitions on State {{\n    Close({parameter}: Integer): Open => Done\n    Reopen: Done => Open\n  }}\n}}\n"));
+
+        Assert.Equal(DiagnosticCodes.HostMemberName, error.Code);
+        Assert.Equal(
+            RecordFieldMessage(
+                $"the parameter `{parameter}` of transition `Close`, the field `{field}` of its `Command` record,",
+                field, "C# record", "parameter", reserved),
+            error.Message);
+        Assert.Equal((17, 11), (error.Location.Line, error.Location.Column));
+    }
+
+    /// <summary>A parameter named after another transition is accepted: its
+    /// field hides the other transition's record.</summary>
+    [Fact]
+    public void ATransitionParameterNamedAfterAnotherTransition_IsAccepted()
+    {
+        var errors = Errors(
+            "union Phase {\n  Open\n  Done\n}\n\nshape Ticket {\n  State: Phase\n  N: Integer\n\n"
+            + "  transitions on State {\n    Close(reopen: Integer): Open => Done\n      with { N: reopen }\n"
+            + "    Reopen: Done => Open\n  }\n}\n");
+
+        Assert.True(errors.Count == 0, string.Join("\n", errors.Select(e => $"{e.Code}: {e.Message}")));
+    }
+
+    /// <summary>A payload field named after another case, <c>Variants</c>,
+    /// a parser or the <c>Command</c> union is accepted: its property hides
+    /// the union's member (<c>VariantFieldNameTests</c> compiles each).</summary>
+    [Theory]
+    [InlineData("Other")]
+    [InlineData("Variants")]
+    [InlineData("Parse")]
+    [InlineData("ParseAt")]
+    [InlineData("Command")]
+    public void ACaseFieldNamedAfterAMemberOfItsUnion_IsAccepted(string field)
+    {
+        var errors = Errors(
+            $"union Mark {{\n  Spot(Note: String, {field}: String)\n  Other\n\n  transitions {{\n    Finish: Spot => Other\n  }}\n}}\n");
+
+        Assert.True(errors.Count == 0, string.Join("\n", errors.Select(e => $"{e.Code}: {e.Message}")));
+    }
+
     private const string Phase = "union Phase {\n  Open\n  Done\n}\n";
 
     /// <summary>A union whose own block generates commands (#744).</summary>

@@ -19,6 +19,13 @@ public static class UnionEmitter
     {
         var parsers = parserRegistry is not null ? ParserEmitter.EmitMembers(decl, parserRegistry) : null;
         var variants = decl.Variants;
+        // The members besides the cases' factories that the union's record
+        // declares by name, which a case's record inherits.
+        var declared = new List<string> { "Variants" };
+        if (parserRegistry is not null)
+            declared.AddRange(["Parse", "ParseDraft", "ParseAt"]);
+        if (decl.Transitions is { } block && Analysis.TransitionOwnership.GeneratesCommands(block, decl.TypeParams))
+            declared.AddRange(TransitionEmitter.ReservedCommandNames);
         // The walk an entry point re-checks a host's value with (Q1 = B).
         if (ExpressionEmitter.EmittingModuleName is { } module)
         {
@@ -41,7 +48,7 @@ public static class UnionEmitter
             return EmitTypeUnion(decl, isDomainEvent, parsers, write, docCrefs, isTrait ?? (_ => false));
         }
         return EmitAbstractUnion(decl.Name, decl.TypeParams, variants, decl.Doc, isDomainEvent, parsers, docCrefs,
-            rechecked: ExpressionEmitter.DeclarationVerifies(decl), visibility: decl.Visibility, declaredVariants: true);
+            declared, rechecked: ExpressionEmitter.DeclarationVerifies(decl), visibility: decl.Visibility, declaredVariants: true);
     }
 
     /// <summary>
@@ -375,7 +382,7 @@ public static class UnionEmitter
         // never carried in DomainOutcome.Intents.
         return EmitAbstractUnion(
             decl.Name, [], decl.Variants, decl.Doc, isDomainEvent: false, extraMembers: null, docCrefs,
-            visibility: decl.Visibility, declaredVariants: true);
+            ["Variants"], visibility: decl.Visibility, declaredVariants: true);
     }
 
     private static string EmitAbstractUnion(
@@ -386,6 +393,7 @@ public static class UnionEmitter
         bool isDomainEvent,
         string? extraMembers,
         IReadOnlyDictionary<string, string>? docCrefs,
+        IReadOnlyCollection<string> declared,
         bool rechecked = false,
         Visibility visibility = Visibility.Public,
         bool declaredVariants = false)
@@ -437,7 +445,16 @@ public static class UnionEmitter
                     $"{CommonEmitter.ResolveType(f.Type)} {f.Name}"));
                 sb.AppendLine($"        public sealed record {variant.Name}({fields}) : {name}{typeParamStr}{marker}");
                 sb.AppendLine("        {");
-                CommonEmitter.EmitInstantNormalization(sb, variant.Fields, indent: "            ");
+                // A field named after a member the union's record declares (a
+                // sibling case's factory, `Variants`, a parser) would bind the
+                // positional parameter to that member (CS8866), so the field
+                // declares its property and hides the member.
+                bool Hides(string field) =>
+                    declared.Contains(field) || variants.Any(other => !ReferenceEquals(other, variant) && other.Name == field);
+                CommonEmitter.EmitInstantNormalization(sb, variant.Fields, indent: "            ", hides: Hides);
+                foreach (var field in variant.Fields.Where(f => Hides(f.Name)
+                             && CommonEmitter.NormalizeInstantExpr(f.Type, f.Name) is null))
+                    sb.AppendLine($"            public new {CommonEmitter.ResolveType(field.Type)} {field.Name} {{ get; init; }} = {field.Name};");
                 var variantFields = variant.Fields.Select(f => f.Name).ToList();
                 var members = variant.Fields.Select(f => (f.Name, CommonEmitter.ResolveType(f.Type))).ToList();
                 CommonEmitter.EmitValueEquality(
