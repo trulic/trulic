@@ -9,7 +9,9 @@ ExpressionEmitter.AlwaysExits
       via ExpressionEmitter.MatchAlwaysExits
       via MatchArmSubsumption.ArmCoverage
       via MatchArmSubsumption.ClosingArmIndex
+      via MatchArmSubsumption.ComputeClosingArmIndex
       via MatchArmSubsumption.FullyCoveredVariant
+      via MatchArmSubsumption.IsWildcardColumn
       via MatchArmSubsumption.LiveArms
       via MatchArmSubsumption.LiveArmsUnder
       via RejectionSites.ArmOwner

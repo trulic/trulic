@@ -197,13 +197,11 @@ public record MatchExpr(
     /// the one pass that already types a match subject (it needs the type to
     /// qualify bare variant patterns), so no consumer has to re-derive it.
     /// <para>
-    /// Boolean is the only Trulic domain a C# <c>switch</c> can EXHAUST: two
-    /// unguarded literal arms close it, at which point both the arms after them
-    /// and the emitter's synthesised <c>_ =&gt; throw</c> fallback are patterns
-    /// Roslyn refuses as unreachable (CS8510 / CS8120). A union cover does not
-    /// close a C# switch — its arms are type patterns, and <c>_</c> still
-    /// catches null — so the fallback stays load-bearing there and no annotation
-    /// is needed.
+    /// Two unguarded literal arms close Boolean. The general emitted-domain
+    /// annotation records the other domains whose patterns can exhaust a C#
+    /// <c>switch</c>. A union cover does not close a C# switch - its arms are
+    /// type patterns, and <c>_</c> still catches null - so the fallback stays
+    /// load-bearing there.
     /// </para>
     /// <para>
     /// <c>false</c> means "not determined", never "determined not Boolean":

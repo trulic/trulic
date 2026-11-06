@@ -1,5 +1,7 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
@@ -11,6 +13,8 @@ namespace Trulic.Compiler.Analysis;
 /// </summary>
 public static class TransitionAnalyzer
 {
+    private static readonly ConditionalWeakTable<ModuleAnalysis,
+        ConcurrentDictionary<BoundType, MatchArmSubsumption.CoverageDomain>> CoverageDomains = new();
     /// <summary>
     /// The module set and the module being analysed, for the alias walk's
     /// declaring-scope hand-off. Held in thread-local state rather than threaded
@@ -1684,11 +1688,18 @@ public static class TransitionAnalyzer
     /// </summary>
     private static bool LeftToGuardCoverProof(
         MatchExpr match, Binding.BoundSite site, ModuleAnalysis analysis, Binding.CodeRoot root)
-        => root.InitialGuards.Count == 0
+    {
+        var candidate = match.Arms.Any(arm => arm.Guard is not null)
+            || match.Arms.All(arm => arm.Guard is null
+                && ExpressionTypes.CaseOf(arm.Pattern) is LiteralExpr
+                    { Kind: LiteralKind.Integer or LiteralKind.Decimal });
+        return candidate
+           && root.InitialGuards.Count == 0
            && MatchArmSubsumption.GuardCoverSubjectOf(match, site, analysis) is { } subject
            && MatchArmSubsumption.GuardCoverOwns(match, subject, analysis)
            && MatchArmSubsumption.GuardCoverContextDecline(match, subject, site, root.ContextName) is null
            && MatchArmSubsumption.GuardCoverFormDecline(match, subject, site, analysis) is null;
+    }
 
     /// <summary>Reference identity for AST match nodes. <see cref="MatchExpr"/>
     /// is a record, so the default comparer is deep structural equality: it
@@ -2763,7 +2774,7 @@ public static class TransitionAnalyzer
 
     /// <summary>Digit separators are removed by the lexer, so no spelling
     /// reaching here carries one.</summary>
-    private static BigInteger? IntegerLiteralValue(LiteralExpr lit, bool negative, string raw)
+    internal static BigInteger? IntegerLiteralValue(LiteralExpr lit, bool negative, string raw)
     {
         BigInteger value;
         if (lit.Kind == LiteralKind.HexByte)
@@ -3140,14 +3151,21 @@ public static class TransitionAnalyzer
     }
 
     internal static MatchArmSubsumption.CoverageDomain CoverageDomainOf(
-        BoundType type, ModuleAnalysis analysis) =>
-        CoverageDomainOf(type, analysis, new HashSet<string>(StringComparer.Ordinal));
+        BoundType type, ModuleAnalysis analysis)
+    {
+        var key = analysis.ResolveBaseType(type)?.Base ?? type;
+        var domains = CoverageDomains.GetValue(analysis, static _ => new());
+        return domains.GetOrAdd(key, closed =>
+            CoverageDomainOf(closed, analysis, new HashSet<BoundType>(), new Dictionary<BoundType, MatchArmSubsumption.CoverageDomain>()));
+    }
 
     private static MatchArmSubsumption.CoverageDomain CoverageDomainOf(
-        BoundType type, ModuleAnalysis analysis, HashSet<string> stack)
+        BoundType type, ModuleAnalysis analysis, HashSet<BoundType> stack,
+        Dictionary<BoundType, MatchArmSubsumption.CoverageDomain> memo)
     {
         if (analysis.ResolveBaseType(type)?.Base is not { } resolved)
             return MatchArmSubsumption.CoverageDomain.Open;
+        if (memo.TryGetValue(resolved, out var known)) return known;
         if (resolved.Identity is BoundTypeIdentity.BuiltIn { Name: var builtIn })
         {
             if (builtIn == "Boolean") return MatchArmSubsumption.CoverageDomain.Boolean;
@@ -3156,14 +3174,23 @@ public static class TransitionAnalyzer
             if (builtIn == "Option" && resolved.TypeArguments.Count == 1)
                 return new MatchArmSubsumption.CoverageDomain(
                     MatchArmSubsumption.CoverageKind.Option,
-                    CoverageDomainOf(resolved.TypeArguments[0], analysis, stack));
+                    CoverageDomainOf(resolved.TypeArguments[0], analysis, stack, memo));
             return MatchArmSubsumption.CoverageDomain.Open;
         }
         if (resolved.Identity is not BoundTypeIdentity.Declared declared
             || analysis.VariantDomainOf(resolved, analysis.VariantInjectionScope()) is not { } variants)
             return MatchArmSubsumption.CoverageDomain.Open;
-        var key = $"{declared.ModuleName}.{declared.Name}<{string.Join(",", resolved.TypeArguments.Select(argument => argument.Type.Name))}>";
-        if (!stack.Add(key)) return MatchArmSubsumption.CoverageDomain.Open;
+        if (!stack.Add(resolved))
+            return new MatchArmSubsumption.CoverageDomain(
+                MatchArmSubsumption.CoverageKind.Union,
+                Cases: variants.EffectiveVariants.Select(variant =>
+                    new MatchArmSubsumption.CoverageCase(
+                        variant.Name,
+                        (variants.PayloadOf(variant.Name) ?? [])
+                            .Select(field => new MatchArmSubsumption.CoverageField(
+                                field.Name, MatchArmSubsumption.CoverageDomain.Open))
+                            .ToList()))
+                    .ToList());
         var cases = new List<MatchArmSubsumption.CoverageCase>();
         foreach (var variant in variants.EffectiveVariants)
         {
@@ -3177,12 +3204,15 @@ public static class TransitionAnalyzer
                     field.Name,
                     fieldType is null
                         ? MatchArmSubsumption.CoverageDomain.Open
-                        : CoverageDomainOf(fieldType, analysis, stack)));
+                        : CoverageDomainOf(fieldType, analysis, stack, memo)));
             }
             cases.Add(new MatchArmSubsumption.CoverageCase(variant.Name, fields));
         }
-        stack.Remove(key);
-        return new MatchArmSubsumption.CoverageDomain(MatchArmSubsumption.CoverageKind.Union, Cases: cases);
+        stack.Remove(resolved);
+        var domain = new MatchArmSubsumption.CoverageDomain(
+            MatchArmSubsumption.CoverageKind.Union, Cases: cases);
+        memo[resolved] = domain;
+        return domain;
     }
 
     internal static MatchArmSubsumption.CoverageDomain? EmissionCoverageDomainOf(

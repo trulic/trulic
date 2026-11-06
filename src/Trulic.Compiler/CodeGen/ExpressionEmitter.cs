@@ -5926,10 +5926,8 @@ public static partial class ExpressionEmitter
         // Only synthesise the non-exhaustive fallback when the emitted arms do
         // not already EXHAUST the scrutinee — otherwise C# refuses the extra
         // pattern as unreachable (CS8510) and the whole program fails to
-        // compile. An unguarded `_` is one way to exhaust it; an unguarded
-        // `true`/`false` pair over a Boolean subject is the other (#602). The
-        // question belongs to the owner of "what closes a match", not to a
-        // syntactic test here.
+        // compile. The coverage owner derives this from the subject domain;
+        // the emitter does not infer it from arm spellings.
         if (!Analysis.MatchArmSubsumption.ExhaustsEmittedSwitch(match))
         {
             sb.Append($"            _ => throw new {EmittedFrameworkTypeNames.InvalidOperationException}(\"Non-exhaustive match\")\n");
@@ -5941,10 +5939,8 @@ public static partial class ExpressionEmitter
     private static (string Pattern, string Guard) PreserveExplicitHostFallback(
         int armIndex, int opaqueArm, string pattern, string guard)
     {
-        if (armIndex != opaqueArm) return (pattern, guard);
-        var name = $"__trulicHostCoverage{armIndex}";
-        pattern = $"({pattern}) and var {name}";
-        var test = $"global::Trulic.Runtime.TrulicEquality.AreEqual({name}, {name})";
+        if (opaqueArm < 0 || armIndex > opaqueArm) return (pattern, guard);
+        var test = "global::Trulic.Runtime.TrulicEquality.OpaqueTrue()";
         guard = guard.Length == 0 ? $" when {test}" : $"{guard} && {test}";
         return (pattern, guard);
     }

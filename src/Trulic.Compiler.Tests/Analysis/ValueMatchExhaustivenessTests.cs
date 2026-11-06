@@ -258,6 +258,61 @@ public class ValueMatchExhaustivenessTests
             source.ReplaceLineEndings("\n"), DiagnosticCodes.NonExhaustiveMatch).Count > 0);
     }
 
+    [Theory]
+    [InlineData("> 0.0 => 1\n    >= 0.0 => 2\n    < 0.0 => 3\n    1.0 => 4\n    _ => 5", 2)]
+    [InlineData(">= 0.0 => 1\n    > 0.0 => 2\n    < 0.0 => 3\n    1.0 => 4\n    _ => 5", 2)]
+    [InlineData("< 0.5 => 1\n    > 0.5 => 2\n    0.5 => 3\n    _ => 4", 1)]
+    [InlineData("> 0.5 => 1\n    < 0.5 => 2\n    0.5 => 3\n    _ => 4", 1)]
+    public void DecimalCloser_UsesTheMatrixForEveryEndpointOrder(string arms, int unreachable)
+    {
+        var diagnostics = PipelineOf($$"""
+            module Test.DecimalCloser
+            pure Pick(n: Decimal): Integer {
+              return match n {
+                {{arms}}
+              };
+            }
+            """.ReplaceLineEndings("\n"), DiagnosticCodes.UnreachableMatchArm);
+
+        Assert.Equal(unreachable, diagnostics.Count);
+    }
+
+    [Theory]
+    [InlineData(">= (-9223372036854775808) => 1")]
+    [InlineData("<= 0x7FFFFFFFFFFFFFFF => 1")]
+    public void IntegerBoundaryComparisons_ReadEveryIntegerLiteralSpelling(string arm)
+    {
+        Assert.Empty(PipelineOf($$"""
+            module Test.IntegerBoundary
+            pure Pick(n: Integer): Integer {
+              return match n {
+                {{arm}}
+              };
+            }
+            """.ReplaceLineEndings("\n"), DiagnosticCodes.NonExhaustiveMatch));
+    }
+
+    [Theory]
+    [InlineData("Leaf => 1\n    Node { Left: Leaf, Right: r } => 2\n    Node { Left: Node, Right: r } => 3", false)]
+    [InlineData("Leaf => 1\n    Node { Left: Leaf, Right: r } => 2", true)]
+    public void RecursiveUnion_ReentryKeepsItsConstructors(string arms, bool missing)
+    {
+        var diagnostics = PipelineOf($$"""
+            module Test.RecursiveCoverage
+            union Tree {
+              Leaf
+              Node(Left: Tree, Right: Tree)
+            }
+            pure Pick(t: Tree): Integer {
+              return match t {
+                {{arms}}
+              };
+            }
+            """.ReplaceLineEndings("\n"), DiagnosticCodes.NonExhaustiveVariantMatch);
+
+        Assert.Equal(missing, diagnostics.Count > 0);
+    }
+
     [Fact]
     public void GuardedNonTotalMatch_IsTRULIC2097sAlone()
     {
@@ -1273,6 +1328,13 @@ public class ValueMatchExhaustivenessTests
         var falseFields = string.Join(", ", Enumerable.Range(1, 24)
             .Select(i => i == 1 ? "F1: false" : $"F{i}: f{i}"));
         var literals = string.Join("\n", Enumerable.Range(0, 400).Select(i => $"    {i} => {i}"));
+        var perFieldArms = string.Join("\n", Enumerable.Range(1, 24).SelectMany(index =>
+            new[] { "true", "false" }.Select(value =>
+                "    Many { " + string.Join(", ", Enumerable.Range(1, 24)
+                    .Select(field => field == index ? $"F{field}: {value}" : $"F{field}: f{field}"))
+                + " } => 1")));
+        var dag = string.Join("\n", Enumerable.Range(1, 18).Select(index =>
+            $"union L{index} {{ Wrap(Left: L{index - 1}, Right: L{index - 1}) }}"));
         return new TheoryData<string, string>
         {
             { "recursive-product", """
@@ -1312,6 +1374,29 @@ public class ValueMatchExhaustivenessTests
                     Many { {{trueFields}} } => 1
                     Many { {{falseFields}} } => 2
                     Other => 0
+                  };
+                }
+                """ },
+            { "boolean-each-field", $$"""
+                module Test.CoveragePerf
+                union Subject {
+                  Many({{fields}})
+                  Other
+                }
+                pure Pick(s: Subject): Integer {
+                  return match s {
+                {{perFieldArms}}
+                    Other => 0
+                  };
+                }
+                """ },
+            { "dag-domain", $$"""
+                module Test.CoveragePerf
+                union L0 { End }
+                {{dag}}
+                pure Pick(s: L18): Integer {
+                  return match s {
+                    Wrap => 0
                   };
                 }
                 """ },

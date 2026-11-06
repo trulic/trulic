@@ -365,6 +365,9 @@ internal static class MatchCoverageGrid
 
         /// <summary>A refined alias stays an Integer coverage column.</summary>
         RefinedInteger,
+
+        /// <summary>A recursive union keeps its constructors at the recursive field.</summary>
+        RecursiveUnion,
     }
 
     /// <summary>How the constrained field's declared type reaches its domain.</summary>
@@ -470,6 +473,9 @@ internal static class MatchCoverageGrid
             ClosureForm.NestedUnionPayload => [("A", "n"), ("B", "n")],
             ClosureForm.GenericBoolean => [("Holds(true)", "n"), ("Holds(false)", "n"), ("Empty", "n")],
             ClosureForm.RefinedInteger => [("> 0", "n"), ("<= 0", "n")],
+            ClosureForm.RecursiveUnion =>
+                [("Leaf", "n"), ("Node { Left: Leaf, Right: r }", "n"),
+                 ("Node { Left: Node, Right: r }", "n")],
             _ => [("true", "true"), ("true", "false"), ("false", "true"), ("false", "false")],
         };
 
@@ -499,9 +505,13 @@ internal static class MatchCoverageGrid
         };
 
         return "module Test.CoverageClosure\n\n"
-            + (cell.Form == ClosureForm.NestedUnionPayload
-                ? "union Inner {\n  A(N: Integer)\n  B\n}\n\n"
-                : "union Inner {\n  X\n  Y\n}\n\n")
+            + (cell.Form switch
+            {
+                ClosureForm.NestedUnionPayload => "union Inner {\n  A(N: Integer)\n  B\n}\n\n",
+                ClosureForm.RecursiveUnion =>
+                    "union Inner {\n  Leaf\n  Node(Left: Inner, Right: Inner)\n}\n\n",
+                _ => "union Inner {\n  X\n  Y\n}\n\n",
+            })
             + declarations
             + alias
             + "union Subject {\n"
@@ -541,6 +551,8 @@ internal static class MatchCoverageGrid
             ClosureForm.NestedUnionPayload => [("A", "0"), ("B", "0")],
             ClosureForm.GenericBoolean => [("holds-true", "0"), ("holds-false", "0"), ("box-empty", "0")],
             ClosureForm.RefinedInteger => [("1", "0"), ("0", "0")],
+            ClosureForm.RecursiveUnion =>
+                [("tree-leaf", "0"), ("tree-node-leaf", "0"), ("tree-node-node", "0")],
             ClosureForm.Cross =>
                 [("true", "true"), ("true", "false"), ("false", "true"), ("false", "false")],
             _ => [("X", "0"), ("Y", "0")],

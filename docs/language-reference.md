@@ -6182,7 +6182,7 @@ The matrix derives every nested domain recursively. Products cover any number of
 
 > **A bare PascalCase name in a field position is a case.** `A { P: X }` constrains `P` to the variant `X` of the field's union, as `A { P: Inner.X }` does, and a lowercase name (`A { P: x }`) binds the payload (§4.7.6, #1241). Before D16 the bare spelling bound, so `A { P: X }` matched every `A`; it no longer can. Arms for every nested case close that field.
 
-An arm that covers nothing still names its variant, so `TRULIC2077` says *"does not cover variant `Rect`"* beside an arm that plainly reads `Rect`. The diagnostic's `help:` line distinguishes an arm that constrains a field from a missing arm and asks for an unguarded wildcard. A full union or `Option` cover does not move the emission closer because the host fallback still covers reference values such as `null`. `AFullUnionCover_KeepsTheExplicitWildcardForTheHostNullCase` pins that boundary. **No command prints the `help:` line today** — analysis and `trulic compile` print the message alone — so it reaches a reader through the rendered form the message snapshots pin.
+An arm that covers nothing still names its variant, so `TRULIC2077` says *"does not cover variant `Rect`"* beside an arm that plainly reads `Rect`. The diagnostic's `help:` line distinguishes an arm that constrains a field from a missing arm and asks for an unguarded wildcard. A full union cover does not move the emission closer because the host fallback still covers reference values such as `null`. A recursively total `Option` cover exhausts the host switch. When the source includes a final `_` or binding, the emitter preserves that authored fallback behind an opaque constant guard. `AFullUnionCover_KeepsTheExplicitWildcardForTheHostNullCase` and `AnOptionCover_KeepsEitherFallbackSpelling` pin those boundaries. **No command prints the `help:` line today** — analysis and `trulic compile` print the message alone — so it reaches a reader through the rendered form the message snapshots pin.
 
 `TRULIC2097` is a hard error while `TRULIC2077` stays a warning, because they answer different questions: `TRULIC2077` reports *which* variant is missing and applies only where a variant list exists; `TRULIC2097` is the totality verdict and holds for primitive subjects too. A guarded variant match trips both.
 
@@ -6198,7 +6198,7 @@ Only an expression form outside the binder's modeled result set can fall back to
 | :--- | :--- |
 | a union or error union — including an alias of one, `type Doc: DocStatus` | an unguarded **total** arm for every variant (an error union's *effective* variants, so an extern's injected `Unexpected` must be covered too), or a payload pattern matrix that covers every field product |
 | `Boolean` (including an alias of it, `type Flag: Boolean`) | unguarded `true` **and** `false` |
-| `Option<T>` (including an alias of it, `type Maybe: Option<Integer>`) | an unguarded `Some` whose payload binds, **and** a `None`. This pair needs no positive typing at all — a `Some`/`None` pattern can only stand over an `Option`, so seeing both unguarded IS the evidence, where the `Boolean` pair needs the subject typed |
+| `Option<T>` (including an alias of it, `type Maybe: Option<Integer>`) | an unguarded `None` plus `Some` arms whose payload patterns recursively cover `T` |
 | `Integer` or `Decimal`, directly or through an alias | literal points and comparison intervals whose union covers the host range |
 | `String`, a shape, an entity, or another open scalar | an unguarded binding or `_` |
 

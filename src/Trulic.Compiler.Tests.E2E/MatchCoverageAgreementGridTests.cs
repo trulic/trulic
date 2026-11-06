@@ -182,8 +182,8 @@ public class MatchCoverageAgreementGridTests
         Assert.Equal((3 * 1 + 1 * 3) * 3, byArity[2]);
         Assert.Equal(54, MatchCoverageGrid.Cells.Count);
 
-        // Twelve closure forms, two declared-type routes, both directions.
-        Assert.Equal(12 * 2 * 2, MatchCoverageGrid.ClosureCells.Count);
+        // Thirteen closure forms, two declared-type routes, both directions.
+        Assert.Equal(13 * 2 * 2, MatchCoverageGrid.ClosureCells.Count);
 
         // Nine hand-listed controls retain their constrained-pattern meaning.
         // The total-pattern axis derives two forms from every scalar member
@@ -226,6 +226,7 @@ public class MatchCoverageAgreementGridTests
             .Concat(MatchCoverageGrid.ClosureCells
                 .Select(c => TrulicParser.Parse(MatchCoverageGrid.Source(c))))
             .Concat(TypeCaseSources.Values.Select(TrulicParser.Parse))
+            .Append(TrulicParser.Parse(IntegerBoundarySource))
             .SelectMany(m => PatternsOf(m).Select(p => p.GetType().Name))
             .ToHashSet(StringComparer.Ordinal);
 
@@ -570,6 +571,60 @@ public class MatchCoverageAgreementGridTests
         AssertVerdict("reference-fallback/full-cover", Verdict.Agree, measured, source);
     }
 
+    [Theory]
+    [InlineData("_", "Option/wildcard")]
+    [InlineData("rest", "Option/binder")]
+    public void AnOptionCover_KeepsEitherFallbackSpelling(string fallback, string id)
+    {
+        var source = $$"""
+            module Test.OptionFallback
+            pure Pick(value: Option<Boolean>): Integer {
+              return match value {
+                Some(true) => 1
+                Some(false) => 2
+                None => 3
+                {{fallback}} => 4
+              };
+            }
+            """;
+        var measured = Measure(
+            source,
+            "Test.OptionFallback.OptionFallbackFunctions",
+            "Pick",
+            method => DriveScalar(method, [
+                Trulic.Runtime.Option.Some(true),
+                Trulic.Runtime.Option.Some(false),
+                Trulic.Runtime.Option.None<bool>(),
+            ]));
+
+        AssertVerdict("explicit-fallback/" + id, Verdict.Agree, measured, source);
+    }
+
+    [Theory]
+    [InlineData("> 0.0 => 1\n    >= 0.0 => 2\n    < 0.0 => 3\n    1.0 => 4", "_")]
+    [InlineData(">= 0.0 => 1\n    > 0.0 => 2\n    < 0.0 => 3\n    1.0 => 4", "rest")]
+    [InlineData("< 0.5 => 1\n    > 0.5 => 2\n    0.5 => 3", "_")]
+    [InlineData("> 0.5 => 1\n    < 0.5 => 2\n    0.5 => 3", "rest")]
+    public void DecimalEndpointOrder_CrossesTheFallbackSpelling(string prefix, string fallback)
+    {
+        var source = $$"""
+            module Test.DecimalFallback
+            pure Pick(value: Decimal): Integer {
+              return match value {
+                {{prefix}}
+                {{fallback}} => 5
+              };
+            }
+            """;
+        var measured = Measure(
+            source,
+            "Test.DecimalFallback.DecimalFallbackFunctions",
+            "Pick",
+            method => DriveScalar(method, [decimal.MinValue, -1m, 0m, 0.5m, 1m, decimal.MaxValue]));
+
+        AssertVerdict("decimal-order/" + fallback, Verdict.WarnsButTotal, measured, source);
+    }
+
     [Fact]
     public void AHandlingMatch_KeepsTheFallbackDespiteNumericSuccessArms()
     {
@@ -665,6 +720,28 @@ public class MatchCoverageAgreementGridTests
                 }
                 """,
         };
+
+    private const string IntegerBoundarySource = """
+        module Test.IntegerBoundaryCoverage
+
+        pure Pick(n: Integer): Integer {
+          return match n {
+            >= (-9223372036854775808) => 1
+          };
+        }
+        """;
+
+    [Fact]
+    public void AnIntegerBoundaryWithUnaryMinus_ClosesAndCompiles()
+    {
+        var measured = Measure(
+            IntegerBoundarySource,
+            "Test.IntegerBoundaryCoverage.IntegerBoundaryCoverageFunctions",
+            "Pick",
+            method => DriveScalar(method, [long.MinValue, 0L, long.MaxValue]));
+
+        AssertVerdict("integer-boundary/unary-minus", Verdict.Agree, measured, IntegerBoundarySource);
+    }
 
     [Theory]
     [MemberData(nameof(TypeCaseCells))]
@@ -949,6 +1026,13 @@ public class MatchCoverageAgreementGridTests
     /// </summary>
     private static object Fit(Assembly assembly, string spelling, Type declared)
     {
+        if (spelling.StartsWith("tree-", StringComparison.Ordinal))
+        {
+            var tree = TreeValue(assembly, spelling);
+            if (declared.IsInstanceOfType(tree)) return tree;
+            var payload = declared.GetConstructors().Single().GetParameters().Single().ParameterType;
+            return Activator.CreateInstance(declared, Fit(assembly, spelling, payload))!;
+        }
         if (spelling.StartsWith("some", StringComparison.Ordinal) || spelling == "none")
             return OptionValue(declared, spelling);
         if (spelling.StartsWith("holds-", StringComparison.Ordinal) || spelling == "box-empty")
@@ -969,6 +1053,17 @@ public class MatchCoverageAgreementGridTests
         if (declared.IsInstanceOfType(raw)) return raw;
         var parameter = declared.GetConstructors().Single().GetParameters().Single().ParameterType;
         return Activator.CreateInstance(declared, Fit(assembly, spelling, parameter))!;
+    }
+
+    private static object TreeValue(Assembly assembly, string spelling)
+    {
+        var leaf = Singleton(assembly.GetTypes().Single(type => type.Name == "Leaf"));
+        if (spelling == "tree-leaf") return leaf;
+        var node = assembly.GetTypes().Single(type => type.Name == "Node");
+        var left = spelling == "tree-node-node"
+            ? Activator.CreateInstance(node, leaf, leaf)!
+            : leaf;
+        return Activator.CreateInstance(node, left, leaf)!;
     }
 
     private static object OptionValue(Type declared, string spelling)
