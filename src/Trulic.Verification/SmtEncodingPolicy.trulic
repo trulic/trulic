@@ -353,7 +353,10 @@ union RefusalCause {
   /// `+`, `-` or `*` over `Decimal` whose exact result can need more than a
   /// `Decimal` holds: more than 28 decimal places, or more digits than its
   /// 96-bit mantissa. The solver states the exact real and the host rounds
-  /// it, so a claim could hold in one and fail in the other.
+  /// it, so a claim could hold in one and fail in the other. The landing gate
+  /// also reads `/` and `rounded … to N` as the host's rounding; a
+  /// counterexample there that leans on a value the host rounds past what a
+  /// `Decimal` holds is this cause too.
   InexactDecimalArithmetic
   /// Reading a civil component off a temporal value. Civil conversion reads a
   /// table of calendar and zone rules, which is not linear integer arithmetic,

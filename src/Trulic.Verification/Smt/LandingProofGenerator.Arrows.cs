@@ -400,7 +400,7 @@ internal static partial class LandingProofGenerator
             evaluations.AddRange(fieldReads.Select(r => r.Term));
             var answer = RoundingRefinement.Check(_ctx, solver, _encoder, evaluations);
             if (answer.Status == Status.SATISFIABLE && answer.Leans)
-                return CannotProve($"how the host rounds `{Shown()}`", VerificationState.Refused, VerificationFailureReason.RefusedOperator);
+                return CannotProve($"{HostRoundingUnread} `{Shown()}`", VerificationState.Refused, VerificationFailureReason.RefusedOperator);
             switch (answer.Status)
             {
                 case Status.UNSATISFIABLE:

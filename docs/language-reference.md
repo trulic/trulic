@@ -2056,7 +2056,11 @@ that the value passes every check of the alias, the build fails with
   toward zero, so the counterexample is the nearest failing value it finds.
 - Z3 cannot decide, because it does not read a fact the proof needs:
   `` cannot prove that `x` is a valid WireId: Z3 does not read what
-  `xs.filter(x => x >= 0)` holds beyond its element type. ``
+  `xs.filter(x => x >= 0)` holds beyond its element type. `` A
+  counterexample that leans on a value the host rounds past what a
+  `Decimal` holds reads `Z3 does not read how the host rounds …`; the
+  refusal census counts it, as it counts the proof tier's refusal of the
+  same model, under `RefusalCause.InexactDecimalArithmetic`.
 
 The help line gives the remedies in the order the language prefers them: take
 the value as an alias-typed parameter, so the caller lands it; guard the
