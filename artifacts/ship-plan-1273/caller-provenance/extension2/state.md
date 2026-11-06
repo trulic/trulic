@@ -1,0 +1,7 @@
+# Extension2 authorization and bound
+
+The user explicitly authorizes the second bounded extension on2026-11-06. Extension2 is CONSUMED before source edits. Correction and extension1 remain CONSUMED; no third extension. Base de2b827d5f80767da2d3a0a74619bbde2d907a15, source f5/d398. CP-PROOFS-1 stays independently APPROVED. The proposal authorization append and publication/state.md are read; publication/lateststate.md does not exist.
+
+Investigate the two failed observables only. Static trace establishes that the proof-test failure at line200 is the INITIAL proof wait, before ApplyEditAsync at205; it is not evidence that the edited proof was selected incorrectly. CodeLens has verified instant rows but awaits background dead-outcome measurements after ReverifyAllAsync. Shared candidate boundary is asynchronous execution/publication or a fault before publication. No cause is confirmed.
+
+At most one temporary instrumented full LSP observation is allowed, with unchanged assertions,5/15/20second deadlines, four threads and all1257 cases. Capture queue/lock/driver/cancellation/fault/publication and measurement state. Restore exact sources and saved normal binaries before handoff. No localized repair unless one cause has deterministic red proof. No broad redesign, global-pool/settings change, unmodified retry or external action. If unreproduced, report the precise unresolved boundary and stop; E2E/coverage remain held. Usage unavailable.
