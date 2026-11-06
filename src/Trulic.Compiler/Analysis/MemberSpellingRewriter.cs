@@ -222,5 +222,5 @@ public static class MemberSpellingRewriter
         return source.Substring(start, end - start);
     }
 
-    private static bool IsWordChar(char c) => char.IsLetterOrDigit(c) || c == '_';
+    private static bool IsWordChar(char c) => Syntax.TrulicIdentifier.IsContinue(c);
 }

@@ -303,7 +303,7 @@ public sealed partial class Parser
             {
                 Advance();
                 var member = ParseMemberName();
-                expr = Spanned(new MemberAccessExpr(expr, member, expr.Location));
+                expr = Spanned(new MemberAccessExpr(expr, member, expr.Location) { MemberSpan = SpanOf(Previous) });
             }
             else if (Kind == TokenKind.LBracket)
             {
@@ -691,13 +691,16 @@ public sealed partial class Parser
         var loc = Loc;
         var firstName = Advance();
         var parts = new List<string> { firstName.Value };
+        var spans = new List<NameSpan> { SpanOf(firstName) };
 
         // Dotted segments — only consume the dot when a plain name follows, so
         // intrinsic member calls (`.map(...)`) are left for the postfix chain.
         while (Kind == TokenKind.Dot && IsAnyName(Peek().Kind))
         {
             Advance();
-            parts.Add(Advance().Value);
+            var part = Advance();
+            parts.Add(part.Value);
+            spans.Add(SpanOf(part));
         }
 
         // End of the (dotted) name itself, before any generic args — the tight
@@ -739,9 +742,14 @@ public sealed partial class Parser
         if (typeArgs.Count > 0 && LooksLikeVariantAfterTypeArguments())
         {
             Advance(); // .
-            parts.Add(Advance().Value);
+            var variantName = Advance();
+            parts.Add(variantName.Value);
+            spans.Add(SpanOf(variantName));
             var variantEnd = PrevEnd;
-            var variant = new QualifiedIdentifierExpr(parts, loc) { HeadTypeArguments = typeArgs, End = variantEnd };
+            var variant = new QualifiedIdentifierExpr(parts, loc)
+            {
+                HeadTypeArguments = typeArgs, End = variantEnd, PartSpans = spans,
+            };
             if (Kind != TokenKind.LParen)
                 return variant;
             Advance();
@@ -784,11 +792,11 @@ public sealed partial class Parser
             Expect(TokenKind.RParen, "to close the argument list");
             // The callee spans just the name (ending before `(` / any generic args),
             // not the whole call that `Spanned` would give it.
-            var callee = MakeQualifiedOrIdent(parts, loc) with { End = nameEnd };
+            var callee = MakeQualifiedOrIdent(parts, spans, loc) with { End = nameEnd };
             return Spanned(new CallExpr(callee, args, loc));
         }
 
-        return MakeQualifiedOrIdent(parts, loc) with { End = nameEnd };
+        return MakeQualifiedOrIdent(parts, spans, loc) with { End = nameEnd };
     }
 
     /// <summary>Whether the <c>{</c> at the cursor opens a construction that
@@ -942,10 +950,15 @@ public sealed partial class Parser
     private Token TokenAt(int index) =>
         index < _tokens.Count ? _tokens[index] : _tokens[_tokens.Count - 1];
 
-    private static AstNode MakeQualifiedOrIdent(List<string> parts, SourceLocation loc) =>
+    private static AstNode MakeQualifiedOrIdent(List<string> parts, List<NameSpan> spans, SourceLocation loc) =>
         parts.Count == 1
             ? new IdentifierExpr(parts[0], loc)
-            : new QualifiedIdentifierExpr(parts, loc);
+            : new QualifiedIdentifierExpr(parts, loc) { PartSpans = spans };
+
+    /// <summary>Where <paramref name="token"/> is written, from its own span:
+    /// a name's value is NFC, so its length is not its width.</summary>
+    private static NameSpan SpanOf(Token token) =>
+        new(new SourceLocation(token.Line, token.Column), new SourceLocation(token.EndLine, token.EndColumn));
 
     /// <summary>Speculative production for generic args in expression position.</summary>
     private List<TypeRef> ParseGenericArgList()
@@ -1151,10 +1164,10 @@ public sealed partial class Parser
             return Spanned(new FieldAssignment([], entryValue, loc) { Key = key });
         }
 
-        var path = ParseDottedNamePath();
+        var path = ParseDottedNamePath(out var spans);
         Expect(TokenKind.Colon, "between the field name and its value");
         var value = ParseExpr();
-        return Spanned(new FieldAssignment(path, value, loc));
+        return Spanned(new FieldAssignment(path, value, loc) { PartSpans = spans });
     }
 
     /// <summary>
@@ -1210,9 +1223,13 @@ public sealed partial class Parser
         return Spanned(new PathSegment(name, index, loc));
     }
 
-    private List<string> ParseDottedNamePath()
+    private List<string> ParseDottedNamePath() => ParseDottedNamePath(out _);
+
+    /// <param name="spans">Where each name is written.</param>
+    private List<string> ParseDottedNamePath(out List<NameSpan> spans)
     {
         var parts = new List<string>();
+        spans = [];
         if (!IsAnyName(Kind))
         {
             throw Error(
@@ -1220,7 +1237,9 @@ public sealed partial class Parser
                 Current,
                 expected: ["Identifier"]);
         }
-        parts.Add(Advance().Value);
+        var first = Advance();
+        parts.Add(first.Value);
+        spans.Add(SpanOf(first));
 
         while (Kind == TokenKind.Dot)
         {
@@ -1231,7 +1250,9 @@ public sealed partial class Parser
                     $"expected a field name after `.`, found {DescribeActual(Current)}",
                     Current);
             }
-            parts.Add(Advance().Value);
+            var next = Advance();
+            parts.Add(next.Value);
+            spans.Add(SpanOf(next));
         }
 
         return parts;

@@ -43,7 +43,7 @@ public static class ValueNameCaseAnalyzer
                     DiagnosticSeverity.Error,
                     site.Location)
                 {
-                    Length = site.Name.Length,
+                    Length = Width(site),
                     Label = "double underscore is reserved",
                     Help = "use a single leading underscore (`_name`) or rename the binding",
                 });
@@ -57,11 +57,18 @@ public static class ValueNameCaseAnalyzer
                 DiagnosticSeverity.Error,
                 site.Location)
             {
-                Length = site.Name.Length,
+                Length = Width(site),
             });
         }
         return diagnostics;
     }
+
+    /// <summary>The name's width as written, which is wider than its NFC
+    /// value when it is spelled decomposed.</summary>
+    private static int Width(ValueNameSite site) =>
+        site.NameEnd is { } end && end.Line == site.Location.Line
+            ? end.Column - site.Location.Column
+            : site.Name.Length;
 
     private static string Message(ValueNameSite site) =>
         ValueNameCase.Suggest(site.Name) is { } suggestion
