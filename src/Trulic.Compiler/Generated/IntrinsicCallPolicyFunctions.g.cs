@@ -241,15 +241,16 @@ public static class IntrinsicCallPolicyFunctions
     /// The Trulic member that does the job of a .NET or LINQ member call, so an
     /// unknown member call names it: edit distance never bridges <c>Select</c> to
     /// <c>map</c>. <c>comparison</c> is the <c>StringComparison</c> value the call passes, or
-    /// empty when it passes none, and <c>callback</c> says whether an argument is a
-    /// lambda. A spelling that names another operation in some of its forms maps
-    /// only the forms that do the Trulic member&apos;s job: <c>Replace</c> is ordinal and
-    /// case-sensitive, and <c>Join</c> with key selectors is the relational join.
+    /// empty when it passes none; <c>arguments</c> is how many it passes; <c>onString</c>
+    /// says whether it is a static call on the host&apos;s <c>string</c>. A spelling that
+    /// names another operation in some of its forms maps only the forms that do
+    /// the Trulic member&apos;s job: <c>Replace</c> is ordinal and case-sensitive, and
+    /// <c>Join</c> is the separator join, static or with one argument.
     /// </summary>
-    public static HostSpellingLookup HostSpelling(string name, string comparison, bool callback)
+    public static HostSpellingLookup HostSpelling(string name, string comparison, long arguments, bool onString)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling", 0, new object?[] { name, comparison, callback }) : -1;
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling", 0, new object?[] { name, comparison, arguments, onString }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -260,33 +261,36 @@ public static class IntrinsicCallPolicyFunctions
             #line default
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(1, "comparison", comparison);
             #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(2, "callback", callback);
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(2, "arguments", arguments);
             #line default
-            __line = 843;
-            #line 843 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
-            return global::Trulic.Runtime.Verification.VerificationContext.Exited<HostSpellingLookup>(__call, __stage, __line, (name, comparison, callback) switch
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(3, "onString", onString);
+            #line default
+            __line = 846;
+            #line 846 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<HostSpellingLookup>(__call, __stage, __line, (name, comparison, arguments, onString) switch
         {
-            ("Select", _, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 0) ? HostSpellingLookup.Found("map") : default!),
-            ("Where", _, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 1) ? HostSpellingLookup.Found("filter") : default!),
-            ("Aggregate", _, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 2) ? HostSpellingLookup.Found("fold") : default!),
-            ("First", _, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 3) ? HostSpellingLookup.Found("Head") : default!),
-            ("FirstOrDefault", _, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 4) ? HostSpellingLookup.Found("FirstOrNone") : default!),
-            ("OrderBy", _, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 5) ? HostSpellingLookup.Found("sort") : default!),
-            ("Count", _, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 6) ? HostSpellingLookup.Found("Length") : default!),
-            ("Append", _, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 7) ? HostSpellingLookup.Found("add") : default!),
-            ("Sum", _, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 8) ? HostSpellingLookup.Found("sum") : default!),
-            ("Min", _, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 9) ? HostSpellingLookup.Found("min") : default!),
-            ("MinBy", _, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 10) ? HostSpellingLookup.Found("min") : default!),
-            ("Max", _, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 11) ? HostSpellingLookup.Found("max") : default!),
-            ("MaxBy", _, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 12) ? HostSpellingLookup.Found("max") : default!),
-            ("Replace", "", _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 13) ? HostSpellingLookup.Found("replace") : default!),
-            ("Replace", "Ordinal", _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 14) ? HostSpellingLookup.Found("replace") : default!),
-            ("Replace", _, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 15) ? HostSpellingLookup.NoTrulicMember : default!),
-            ("Join", _, false) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 16) ? HostSpellingLookup.Found("join") : default!),
-            ("Join", _, true) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 17) ? HostSpellingLookup.NoTrulicMember : default!),
-            ("EqualsIgnoreCase", _, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 18) ? HostSpellingLookup.Found("equalsIgnoringCase") : default!),
-            ("Equals", "OrdinalIgnoreCase", _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 19) ? HostSpellingLookup.Found("equalsIgnoringCase") : default!),
-            (_, _, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 20) ? HostSpellingLookup.Unknown : default!),
+            ("Select", _, _, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 0) ? HostSpellingLookup.Found("map") : default!),
+            ("Where", _, _, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 1) ? HostSpellingLookup.Found("filter") : default!),
+            ("Aggregate", _, _, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 2) ? HostSpellingLookup.Found("fold") : default!),
+            ("First", _, _, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 3) ? HostSpellingLookup.Found("Head") : default!),
+            ("FirstOrDefault", _, _, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 4) ? HostSpellingLookup.Found("FirstOrNone") : default!),
+            ("OrderBy", _, _, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 5) ? HostSpellingLookup.Found("sort") : default!),
+            ("Count", _, _, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 6) ? HostSpellingLookup.Found("Length") : default!),
+            ("Append", _, _, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 7) ? HostSpellingLookup.Found("add") : default!),
+            ("Sum", _, _, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 8) ? HostSpellingLookup.Found("sum") : default!),
+            ("Min", _, _, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 9) ? HostSpellingLookup.Found("min") : default!),
+            ("MinBy", _, _, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 10) ? HostSpellingLookup.Found("min") : default!),
+            ("Max", _, _, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 11) ? HostSpellingLookup.Found("max") : default!),
+            ("MaxBy", _, _, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 12) ? HostSpellingLookup.Found("max") : default!),
+            ("Replace", "", 2, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 13) ? HostSpellingLookup.Found("replace") : default!),
+            ("Replace", "Ordinal", 3, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 14) ? HostSpellingLookup.Found("replace") : default!),
+            ("Replace", _, _, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 15) ? HostSpellingLookup.NoTrulicMember : default!),
+            ("Join", _, _, true) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 16) ? HostSpellingLookup.Found("join") : default!),
+            ("Join", _, 1, false) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 17) ? HostSpellingLookup.Found("join") : default!),
+            ("Join", _, _, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 18) ? HostSpellingLookup.NoTrulicMember : default!),
+            ("EqualsIgnoreCase", _, _, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 19) ? HostSpellingLookup.Found("equalsIgnoringCase") : default!),
+            ("Equals", "OrdinalIgnoreCase", _, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 20) ? HostSpellingLookup.Found("equalsIgnoringCase") : default!),
+            (_, _, _, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 21) ? HostSpellingLookup.Unknown : default!),
         });
             #line default
         }

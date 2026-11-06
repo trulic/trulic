@@ -2598,16 +2598,16 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "HostSpelling_every_host_spelling_Case1",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 817,
+            Line: 818,
             Column: 5,
             Block: "every host spelling",
-            LogicHash: 5338416369097496849UL,
+            LogicHash: 13103495931278482304UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("Select", "", true));
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("Select", "", 1, false));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Found("map");
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -2628,16 +2628,16 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "HostSpelling_every_host_spelling_Case2",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 818,
+            Line: 819,
             Column: 5,
             Block: "every host spelling",
-            LogicHash: 5338416369097496849UL,
+            LogicHash: 13103495931278482304UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("Where", "", true));
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("Where", "", 1, false));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Found("filter");
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -2658,16 +2658,16 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "HostSpelling_every_host_spelling_Case3",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 819,
+            Line: 820,
             Column: 5,
             Block: "every host spelling",
-            LogicHash: 5338416369097496849UL,
+            LogicHash: 13103495931278482304UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("Aggregate", "", true));
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("Aggregate", "", 2, false));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Found("fold");
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -2688,16 +2688,16 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "HostSpelling_every_host_spelling_Case4",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 820,
+            Line: 821,
             Column: 5,
             Block: "every host spelling",
-            LogicHash: 5338416369097496849UL,
+            LogicHash: 13103495931278482304UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("First", "", false));
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("First", "", 0, false));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Found("Head");
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -2718,16 +2718,16 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "HostSpelling_every_host_spelling_Case5",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 821,
+            Line: 822,
             Column: 5,
             Block: "every host spelling",
-            LogicHash: 5338416369097496849UL,
+            LogicHash: 13103495931278482304UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("FirstOrDefault", "", false));
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("FirstOrDefault", "", 0, false));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Found("FirstOrNone");
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -2748,16 +2748,16 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "HostSpelling_every_host_spelling_Case6",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 822,
+            Line: 823,
             Column: 5,
             Block: "every host spelling",
-            LogicHash: 5338416369097496849UL,
+            LogicHash: 13103495931278482304UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("OrderBy", "", true));
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("OrderBy", "", 1, false));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Found("sort");
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -2778,16 +2778,16 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "HostSpelling_every_host_spelling_Case7",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 823,
+            Line: 824,
             Column: 5,
             Block: "every host spelling",
-            LogicHash: 5338416369097496849UL,
+            LogicHash: 13103495931278482304UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("Count", "", false));
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("Count", "", 0, false));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Found("Length");
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -2808,16 +2808,16 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "HostSpelling_every_host_spelling_Case8",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 824,
+            Line: 825,
             Column: 5,
             Block: "every host spelling",
-            LogicHash: 5338416369097496849UL,
+            LogicHash: 13103495931278482304UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("Append", "", false));
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("Append", "", 1, false));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Found("add");
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -2838,16 +2838,16 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "HostSpelling_every_host_spelling_Case9",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 825,
+            Line: 826,
             Column: 5,
             Block: "every host spelling",
-            LogicHash: 5338416369097496849UL,
+            LogicHash: 13103495931278482304UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("Sum", "", true));
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("Sum", "", 1, false));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Found("sum");
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -2868,16 +2868,16 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "HostSpelling_every_host_spelling_Case10",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 826,
+            Line: 827,
             Column: 5,
             Block: "every host spelling",
-            LogicHash: 5338416369097496849UL,
+            LogicHash: 13103495931278482304UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("Min", "", true));
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("Min", "", 1, false));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Found("min");
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -2898,16 +2898,16 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "HostSpelling_every_host_spelling_Case11",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 827,
+            Line: 828,
             Column: 5,
             Block: "every host spelling",
-            LogicHash: 5338416369097496849UL,
+            LogicHash: 13103495931278482304UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("MinBy", "", true));
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("MinBy", "", 1, false));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Found("min");
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -2928,16 +2928,16 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "HostSpelling_every_host_spelling_Case12",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 828,
+            Line: 829,
             Column: 5,
             Block: "every host spelling",
-            LogicHash: 5338416369097496849UL,
+            LogicHash: 13103495931278482304UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("Max", "", true));
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("Max", "", 1, false));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Found("max");
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -2958,16 +2958,16 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "HostSpelling_every_host_spelling_Case13",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 829,
+            Line: 830,
             Column: 5,
             Block: "every host spelling",
-            LogicHash: 5338416369097496849UL,
+            LogicHash: 13103495931278482304UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("MaxBy", "", true));
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("MaxBy", "", 1, false));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Found("max");
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -2988,16 +2988,16 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "HostSpelling_every_host_spelling_Case14",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 830,
+            Line: 831,
             Column: 5,
             Block: "every host spelling",
-            LogicHash: 5338416369097496849UL,
+            LogicHash: 13103495931278482304UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("Replace", "", false));
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("Replace", "", 2, false));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Found("replace");
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -3018,16 +3018,16 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "HostSpelling_every_host_spelling_Case15",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 831,
+            Line: 832,
             Column: 5,
             Block: "every host spelling",
-            LogicHash: 5338416369097496849UL,
+            LogicHash: 13103495931278482304UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("Replace", "Ordinal", false));
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("Replace", "Ordinal", 3, false));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Found("replace");
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -3048,16 +3048,16 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "HostSpelling_every_host_spelling_Case16",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 832,
+            Line: 833,
             Column: 5,
             Block: "every host spelling",
-            LogicHash: 5338416369097496849UL,
+            LogicHash: 13103495931278482304UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("Replace", "OrdinalIgnoreCase", false));
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("Replace", "OrdinalIgnoreCase", 3, false));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.NoTrulicMember;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -3078,16 +3078,16 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "HostSpelling_every_host_spelling_Case17",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 833,
+            Line: 834,
             Column: 5,
             Block: "every host spelling",
-            LogicHash: 5338416369097496849UL,
+            LogicHash: 13103495931278482304UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("Replace", "CurrentCulture", false));
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("Replace", "CurrentCulture", 3, false));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.NoTrulicMember;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -3108,46 +3108,16 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "HostSpelling_every_host_spelling_Case18",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 834,
-            Column: 5,
-            Block: "every host spelling",
-            LogicHash: 5338416369097496849UL,
-            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
-            {
-                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("Join", "", false));
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __actual = __result;
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Found("join");
-                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
-                }
-                catch (global::System.Exception __ex)
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"),
-        new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "HostSpelling_every_host_spelling_Case19",
-            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
             Line: 835,
             Column: 5,
             Block: "every host spelling",
-            LogicHash: 5338416369097496849UL,
+            LogicHash: 13103495931278482304UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("Join", "", true));
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("Replace", "", 4, false));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.NoTrulicMember;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -3166,20 +3136,50 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "HostSpelling_every_host_spelling_Case20",
+            Name: "HostSpelling_every_host_spelling_Case19",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
             Line: 836,
             Column: 5,
             Block: "every host spelling",
-            LogicHash: 5338416369097496849UL,
+            LogicHash: 13103495931278482304UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("EqualsIgnoreCase", "", false));
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("Join", "", 2, true));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __actual = __result;
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Found("equalsIgnoringCase");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Found("join");
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "HostSpelling_every_host_spelling_Case20",
+            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
+            Line: 837,
+            Column: 5,
+            Block: "every host spelling",
+            LogicHash: 13103495931278482304UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("Join", "", 1, false));
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __actual = __result;
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Found("join");
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -3198,18 +3198,18 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "HostSpelling_every_host_spelling_Case21",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 837,
+            Line: 838,
             Column: 5,
             Block: "every host spelling",
-            LogicHash: 5338416369097496849UL,
+            LogicHash: 13103495931278482304UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("Equals", "OrdinalIgnoreCase", false));
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("Join", "", 4, false));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __actual = __result;
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Found("equalsIgnoringCase");
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.NoTrulicMember;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -3228,18 +3228,18 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "HostSpelling_every_host_spelling_Case22",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 838,
+            Line: 839,
             Column: 5,
             Block: "every host spelling",
-            LogicHash: 5338416369097496849UL,
+            LogicHash: 13103495931278482304UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("Equals", "Ordinal", false));
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("EqualsIgnoreCase", "", 1, false));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __actual = __result;
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Unknown;
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Found("equalsIgnoringCase");
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -3258,18 +3258,18 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "HostSpelling_every_host_spelling_Case23",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 839,
+            Line: 840,
             Column: 5,
             Block: "every host spelling",
-            LogicHash: 5338416369097496849UL,
+            LogicHash: 13103495931278482304UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("Equals", "", false));
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("Equals", "OrdinalIgnoreCase", 2, false));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __actual = __result;
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Unknown;
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Found("equalsIgnoringCase");
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -3288,16 +3288,76 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "HostSpelling_every_host_spelling_Case24",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 840,
+            Line: 841,
             Column: 5,
             Block: "every host spelling",
-            LogicHash: 5338416369097496849UL,
+            LogicHash: 13103495931278482304UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("Distinct", "", false));
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("Equals", "Ordinal", 2, false));
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __actual = __result;
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Unknown;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "HostSpelling_every_host_spelling_Case25",
+            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
+            Line: 842,
+            Column: 5,
+            Block: "every host spelling",
+            LogicHash: 13103495931278482304UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("Equals", "", 1, false));
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __actual = __result;
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Unknown;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "HostSpelling_every_host_spelling_Case26",
+            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
+            Line: 843,
+            Column: 5,
+            Block: "every host spelling",
+            LogicHash: 13103495931278482304UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling("Distinct", "", 0, false));
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __actual = __result;
                     global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpellingLookup.Unknown;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))

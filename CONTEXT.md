@@ -44,7 +44,7 @@ The `toLower` / `toUpper` operation on a `String`, which takes an **explicit loc
 _Avoid_: case folding, case-insensitive comparison (that is **case-insensitive equality**), lowercasing.
 
 **Case-insensitive equality**:
-The `a.equalsIgnoringCase(b)` operation on two `String` values. It is defined as `a.toUpper(Locale.Invariant) == b.toUpper(Locale.Invariant)`, so it is a **case mapping** compared by code point, not a case fold: `ß` does not equal `SS`, and the Kelvin sign does not equal `k`. It takes no locale. The comparison operators never fold; this named member is the one case-insensitive comparison. [§3.1.2](docs/language-reference.md#312-string-semantics) states its limits and the host case tables it reads; see ADR-0026.
+The `a.equalsIgnoringCase(b)` operation on two `String` values. It is defined as `a.toUpper(Locale.Invariant) == b.toUpper(Locale.Invariant)`, so it is a **case mapping** compared by code point, not a case fold: `ß` does not equal `SS`, and `ς` (the final sigma) equals `σ`, since both map up to `Σ`. It takes no locale. The comparison operators never fold; this named member is the one case-insensitive comparison. [§3.1.2](docs/language-reference.md#312-string-semantics) states its limits and the host case tables it reads; see ADR-0026.
 _Avoid_: ignore-case equals, case fold.
 
 ### Types

@@ -746,16 +746,16 @@ public sealed class StringSemanticsE2ETests
         var functions = assembly.GetType("Test.StrCase.StrCaseFunctions")!;
         bool Run(string name, string a, string b) => (bool)functions.GetMethod(name)!.Invoke(null, [a, b])!;
 
-        var kelvin = ((char)0x212A).ToString();
+        var finalSigma = ((char)0x03C2).ToString();
+        var sigma = ((char)0x03C3).ToString();
         var cases = new (string A, string B, bool Same)[]
         {
             ("Aftonbladet.se", "AFTONBLADET.SE", true),
             ("abc", "abd", false),
             ("", "", true),
-            // The Kelvin sign is already uppercase, so it is not `K`: the
-            // lowercase mappings merge the pair and the uppercase ones do not.
-            (kelvin, "k", false),
-            (kelvin, "K", false),
+            // The final sigma and the sigma both map up to the capital sigma,
+            // and their lowercase mappings stay apart.
+            (finalSigma, sigma, true),
             // A mapping, not a fold: `ß` has no one-code-point uppercase.
             ("straße", "STRASSE", false),
             ("ß", "SS", false),
@@ -772,7 +772,56 @@ public sealed class StringSemanticsE2ETests
         foreach (var (a, b) in new[] { (0x0131, 0x0069), (0x0130, 0x0069), (0x01C5, 0x01C6), (0x03C2, 0x03A3) }
                      .Select(pair => (((char)pair.Item1).ToString(), ((char)pair.Item2).ToString())))
             Assert.Equal(Run("Upper", a, b), Run("Same", a, b));
-        Assert.True(Run("Lower", kelvin, "k"));
+        Assert.False(Run("Lower", finalSigma, sigma));
+    }
+
+    /// <summary>
+    /// §3.1.2's example, run from Trulic literals: the lexer keeps the final
+    /// sigma (U+03C2 has no decomposition), both sigmas map up to the capital
+    /// sigma, and their lowercase mappings differ. A Kelvin sign (U+212A) in a
+    /// literal is `K` after NFC, so it equals `k` ignoring case and cannot
+    /// stand for the mapping's direction.
+    /// </summary>
+    [Fact]
+    public void EqualsIgnoringCase_OnLiterals_MatchesTheReferenceExample()
+    {
+        var finalSigma = ((char)0x03C2).ToString();
+        var sigma = ((char)0x03C3).ToString();
+        var kelvin = ((char)0x212A).ToString();
+        var assembly = LoadAssembly($$"""
+            module Test.StrCaseLiterals
+
+            pure FinalSigma(): String
+              verify "kept" { () == "{{finalSigma}}" }
+            {
+              return "{{finalSigma}}";
+            }
+
+            pure Sigmas(): Boolean
+              verify "both map up" { () == true }
+            {
+              return "{{finalSigma}}".equalsIgnoringCase("{{sigma}}");
+            }
+
+            pure LowerSigmas(): Boolean
+              verify "the lowercase mappings differ" { () == false }
+            {
+              return "{{finalSigma}}".toLower(Locale.Invariant) == "{{sigma}}".toLower(Locale.Invariant);
+            }
+
+            pure KelvinLiteral(): Boolean
+              verify "NFC makes it K" { () == true }
+            {
+              return "{{kelvin}}".equalsIgnoringCase("k");
+            }
+            """);
+        var functions = assembly.GetType("Test.StrCaseLiterals.StrCaseLiteralsFunctions")!;
+        object? Run(string name) => functions.GetMethod(name)!.Invoke(null, []);
+
+        Assert.Equal(finalSigma, (string)Run("FinalSigma")!);
+        Assert.True((bool)Run("Sigmas")!);
+        Assert.False((bool)Run("LowerSigmas")!);
+        Assert.True((bool)Run("KelvinLiteral")!);
     }
 
     [Fact]

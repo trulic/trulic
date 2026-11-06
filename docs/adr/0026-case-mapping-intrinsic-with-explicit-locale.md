@@ -10,12 +10,13 @@ amended: 2026-11-05
 > comparison operators. A rule set measured in #792 compares keys case
 > insensitively at nine decision sites, and every one is ordinal, with no
 > locale. The spelling with this ADR's members, `a.toLower(L) == b.toLower(L)`,
-> is a different predicate: the Kelvin sign (U+212A) maps down to `k`, so
-> lowercase equality says that the two are equal. `String` therefore gets one
-> named member, `a.equalsIgnoringCase(b)`, with no `Locale`. Its definition is
+> is a different predicate: the final sigma `ς` and the sigma `σ` stay two
+> code points when mapped down, so lowercase equality says that they differ,
+> and both map up to `Σ`. `String` therefore gets one named member,
+> `a.equalsIgnoringCase(b)`, with no `Locale`. Its definition is
 > `a.toUpper(Locale.Invariant) == b.toUpper(Locale.Invariant)`, and the
-> runtime computes it through that mapping, so the Kelvin sign does not equal
-> `k`. It is a case mapping, not a fold, for the reason below: `ß` does not
+> runtime computes it through that mapping, so `ς` equals `σ`. It is a case
+> mapping, not a fold, for the reason below: `ß` does not
 > equal `SS`. §3.1.2 states both limits, and the host case tables that all
 > three members read.
 

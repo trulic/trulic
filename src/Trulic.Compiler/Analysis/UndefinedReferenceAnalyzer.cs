@@ -1400,14 +1400,17 @@ public static class UndefinedReferenceAnalyzer
     }
 
     private static void CheckMemberCall(MemberAccessExpr member, Context context, IReadOnlyList<AstNode> arguments) =>
-        CheckMemberCall(member.MemberName, member.Location, MemberSpellings.NameLocation(member), context, arguments);
+        CheckMemberCall(member.MemberName, member.Location, MemberSpellings.NameLocation(member), context, arguments,
+            onString: member.Object is IdentifierExpr { Name: "string" });
 
     /// <param name="callArguments">The arguments the call passes. A value
     /// member's fix cannot drop one, and a <c>StringComparison</c> value among
     /// them selects the host spelling's Trulic member.</param>
+    /// <param name="onString">Whether the call is a static call on the host's
+    /// <c>string</c>, such as <c>string.Join(",", parts)</c>.</param>
     private static void CheckMemberCall(
         string memberName, SourceLocation location, SourceLocation nameAt, Context context,
-        IReadOnlyList<AstNode> callArguments)
+        IReadOnlyList<AstNode> callArguments, bool onString = false)
     {
         var arguments = callArguments.Count > 0;
         // Intrinsic member calls and UFCS calls to known functions (which may
@@ -1433,7 +1436,7 @@ public static class UndefinedReferenceAnalyzer
 
         string? suggestion;
         var host = IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling(
-            memberName, ComparisonOf(callArguments), callArguments.Any(argument => argument is LambdaExpr));
+            memberName, ComparisonOf(callArguments), callArguments.Count, onString);
         if (host is IntrinsicCallPolicy.HostSpellingLookup.Variants.Found synonym)
         {
             suggestion = synonym.Member;

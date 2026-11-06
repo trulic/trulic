@@ -1770,11 +1770,14 @@ so it reads the host's case tables as `toUpper` does (above). It takes no
 still never fold: this is a named member, defined by a case mapping.
 
 Because it is a mapping and not a fold, `"straße".equalsIgnoringCase("STRASSE")`
-is `false`. Because the mapping is upward, equality of the lowercase mappings
-can disagree with it. The Kelvin sign `K` (U+212A) maps down to `k`, but it is already
-uppercase and is not `K` (U+004B), so `"K".equalsIgnoringCase("k")` is `false`, while
-`"K".toLower(Locale.Invariant) == "k".toLower(Locale.Invariant)` is `true`
-([ADR-0026](adr/0026-case-mapping-intrinsic-with-explicit-locale.md)).
+is `false`. Because the mapping is upward, equality of the lowercase mappings is
+a different predicate. The final sigma `ς` (U+03C2) and the sigma `σ` (U+03C3)
+both map up to `Σ`, so `"ς".equalsIgnoringCase("σ")` is `true`, while
+`"ς".toLower(Locale.Invariant) == "σ".toLower(Locale.Invariant)` is `false`
+([ADR-0026](adr/0026-case-mapping-intrinsic-with-explicit-locale.md)). A
+compatibility character such as the Kelvin sign (U+212A) never reaches the
+comparison: a literal and a boundary-parsed value are NFC (*NFC at the
+boundary*, above), and NFC writes the Kelvin sign as `K`.
 
 The proof tier refuses all four members by name (§6.9.2), as it refuses
 `startsWith` and `slice`: `String` encodes as an uninterpreted sort.
