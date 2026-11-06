@@ -37,29 +37,20 @@ public static class ScalarArithmeticPolicyFunctions
             #line default
             __line = 46;
             #line 46 "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic"
-            return global::Trulic.Runtime.Verification.VerificationContext.Exited<NumericWidth>(__call, __stage, __line, ((global::System.Func<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth>)(() =>
-        {
             string @__trulic_match_subject0 = name;
             {
                 if (@__trulic_match_subject0 is "Integer")
-                {
-                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(31, 0) ? NumericWidth.Whole : default!);
-                }
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<NumericWidth>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(31, 0) ? NumericWidth.Whole : default!));
             }
             {
                 if (@__trulic_match_subject0 is "Decimal")
-                {
-                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(31, 1) ? NumericWidth.Real : default!);
-                }
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<NumericWidth>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(31, 1) ? NumericWidth.Real : default!));
             }
             {
                 if (true)
-                {
-                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(31, 2) ? NumericWidth.NotNumeric : default!);
-                }
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<NumericWidth>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(31, 2) ? NumericWidth.NotNumeric : default!));
             }
             throw new global::System.InvalidOperationException("Non-exhaustive match");
-        }))());
             #line default
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
@@ -85,23 +76,16 @@ public static class ScalarArithmeticPolicyFunctions
             #line default
             __line = 61;
             #line 61 "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic"
-            return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, ((global::System.Func<bool>)(() =>
-        {
             global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth @__trulic_match_subject1 = WidthOf(name);
             {
                 if (@__trulic_match_subject1 is NumericWidth.Variants.NotNumeric)
-                {
-                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(32, 0) ? false : default!);
-                }
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(32, 0) ? false : default!));
             }
             {
                 if (true)
-                {
-                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(32, 1) ? true : default!);
-                }
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(32, 1) ? true : default!));
             }
             throw new global::System.InvalidOperationException("Non-exhaustive match");
-        }))());
             #line default
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
@@ -128,41 +112,28 @@ public static class ScalarArithmeticPolicyFunctions
             #line default
             __line = 79;
             #line 79 "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic"
-            return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, ((global::System.Func<bool>)(() =>
-        {
             string @__trulic_match_subject2 = op;
             {
                 if (@__trulic_match_subject2 is "<")
-                {
-                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(33, 0) ? true : default!);
-                }
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(33, 0) ? true : default!));
             }
             {
                 if (@__trulic_match_subject2 is "<=")
-                {
-                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(33, 1) ? true : default!);
-                }
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(33, 1) ? true : default!));
             }
             {
                 if (@__trulic_match_subject2 is ">")
-                {
-                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(33, 2) ? true : default!);
-                }
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(33, 2) ? true : default!));
             }
             {
                 if (@__trulic_match_subject2 is ">=")
-                {
-                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(33, 3) ? true : default!);
-                }
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(33, 3) ? true : default!));
             }
             {
                 if (true)
-                {
-                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(33, 4) ? false : default!);
-                }
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(33, 4) ? false : default!));
             }
             throw new global::System.InvalidOperationException("Non-exhaustive match");
-        }))());
             #line default
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
@@ -196,41 +167,28 @@ public static class ScalarArithmeticPolicyFunctions
             #line default
             __line = 107;
             #line 107 "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic"
-            return global::Trulic.Runtime.Verification.VerificationContext.Exited<ArithmeticResult>(__call, __stage, __line, ((global::System.Func<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>)(() =>
-        {
             string @__trulic_match_subject3 = op;
             {
                 if (@__trulic_match_subject3 is "/")
-                {
-                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(34, 0) ? ArithmeticResult.Denotes("Decimal") : default!);
-                }
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ArithmeticResult>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(34, 0) ? ArithmeticResult.Denotes("Decimal") : default!));
             }
             {
                 if (@__trulic_match_subject3 is "+")
-                {
-                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(34, 1) ? SumResult(left, right) : default!);
-                }
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ArithmeticResult>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(34, 1) ? SumResult(left, right) : default!));
             }
             {
                 if (@__trulic_match_subject3 is "-")
-                {
-                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(34, 2) ? SumResult(left, right) : default!);
-                }
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ArithmeticResult>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(34, 2) ? SumResult(left, right) : default!));
             }
             {
                 if (@__trulic_match_subject3 is "*")
-                {
-                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(34, 3) ? SumResult(left, right) : default!);
-                }
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ArithmeticResult>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(34, 3) ? SumResult(left, right) : default!));
             }
             {
                 if (true)
-                {
-                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(34, 4) ? OrderingResult(op) : default!);
-                }
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ArithmeticResult>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(34, 4) ? OrderingResult(op) : default!));
             }
             throw new global::System.InvalidOperationException("Non-exhaustive match");
-        }))());
             #line default
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
@@ -391,47 +349,32 @@ public static class ScalarArithmeticPolicyFunctions
             #line default
             __line = 175;
             #line 175 "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic"
-            return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, ((global::System.Func<bool>)(() =>
-        {
             string @__trulic_match_subject4 = name;
             {
                 if (@__trulic_match_subject4 is "Instant")
-                {
-                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(39, 0) ? true : default!);
-                }
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(39, 0) ? true : default!));
             }
             {
                 if (@__trulic_match_subject4 is "Duration")
-                {
-                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(39, 1) ? true : default!);
-                }
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(39, 1) ? true : default!));
             }
             {
                 if (@__trulic_match_subject4 is "Date")
-                {
-                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(39, 2) ? true : default!);
-                }
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(39, 2) ? true : default!));
             }
             {
                 if (@__trulic_match_subject4 is "Time")
-                {
-                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(39, 3) ? true : default!);
-                }
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(39, 3) ? true : default!));
             }
             {
                 if (@__trulic_match_subject4 is "LocalDateTime")
-                {
-                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(39, 4) ? true : default!);
-                }
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(39, 4) ? true : default!));
             }
             {
                 if (true)
-                {
-                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(39, 5) ? false : default!);
-                }
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(39, 5) ? false : default!));
             }
             throw new global::System.InvalidOperationException("Non-exhaustive match");
-        }))());
             #line default
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
@@ -580,23 +523,16 @@ public static class ScalarArithmeticPolicyFunctions
             #line default
             __line = 258;
             #line 258 "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic"
-            return global::Trulic.Runtime.Verification.VerificationContext.Exited<ArithmeticResult>(__call, __stage, __line, ((global::System.Func<global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult>)(() =>
-        {
             global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth @__trulic_match_subject5 = WidthOf(factor);
             {
                 if (@__trulic_match_subject5 is NumericWidth.Variants.Whole)
-                {
-                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(44, 0) ? ArithmeticResult.Denotes("Duration") : default!);
-                }
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ArithmeticResult>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(44, 0) ? ArithmeticResult.Denotes("Duration") : default!));
             }
             {
                 if (true)
-                {
-                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(44, 1) ? ArithmeticResult.Refused : default!);
-                }
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ArithmeticResult>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(44, 1) ? ArithmeticResult.Refused : default!));
             }
             throw new global::System.InvalidOperationException("Non-exhaustive match");
-        }))());
             #line default
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))

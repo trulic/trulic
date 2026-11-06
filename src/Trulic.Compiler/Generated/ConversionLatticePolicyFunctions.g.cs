@@ -36,29 +36,20 @@ public static class ConversionLatticePolicyFunctions
             #line default
             __line = 63;
             #line 63 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
-            return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, ((global::System.Func<long>)(() =>
-        {
             string @__trulic_match_subject0 = name;
             {
                 if (@__trulic_match_subject0 is "Integer")
-                {
-                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(2, 0) ? 1 : default!);
-                }
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(2, 0) ? 1 : default!));
             }
             {
                 if (@__trulic_match_subject0 is "Decimal")
-                {
-                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(2, 1) ? 2 : default!);
-                }
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(2, 1) ? 2 : default!));
             }
             {
                 if (true)
-                {
-                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(2, 2) ? 0 : default!);
-                }
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(2, 2) ? 0 : default!));
             }
             throw new global::System.InvalidOperationException("Non-exhaustive match");
-        }))());
             #line default
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
@@ -176,53 +167,36 @@ public static class ConversionLatticePolicyFunctions
             #line default
             __line = 111;
             #line 111 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
-            return global::Trulic.Runtime.Verification.VerificationContext.Exited<Step>(__call, __stage, __line, ((global::System.Func<global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step>)(() =>
-        {
             global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation @__trulic_match_subject1 = relation;
             {
                 if (@__trulic_match_subject1 is Relation.Variants.SameType)
-                {
-                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(7, 0) ? Step.Identity : default!);
-                }
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<Step>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(7, 0) ? Step.Identity : default!));
             }
             {
                 if (@__trulic_match_subject1 is Relation.Variants.Scalars { Value: string value, Slot: string slot })
-                {
-                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(7, 1) ? ScalarStep(value, slot) : default!);
-                }
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<Step>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(7, 1) ? ScalarStep(value, slot) : default!));
             }
             {
                 if (@__trulic_match_subject1 is Relation.Variants.AlongAliasChain)
-                {
-                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(7, 2) ? Step.ToBase : default!);
-                }
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<Step>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(7, 2) ? Step.ToBase : default!));
             }
             {
                 if (@__trulic_match_subject1 is Relation.Variants.IntoAliasChain)
-                {
-                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(7, 3) ? Step.ToAlias : default!);
-                }
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<Step>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(7, 3) ? Step.ToAlias : default!));
             }
             {
                 if (@__trulic_match_subject1 is Relation.Variants.DeclaredTrait)
-                {
-                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(7, 4) ? Step.ToTrait : default!);
-                }
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<Step>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(7, 4) ? Step.ToTrait : default!));
             }
             {
                 if (@__trulic_match_subject1 is Relation.Variants.CaseOfUnion)
-                {
-                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(7, 5) ? Step.ToCase : default!);
-                }
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<Step>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(7, 5) ? Step.ToCase : default!));
             }
             {
                 if (@__trulic_match_subject1 is Relation.Variants.Unrelated)
-                {
-                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(7, 6) ? Step.Refused : default!);
-                }
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<Step>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(7, 6) ? Step.Refused : default!));
             }
             throw new global::System.InvalidOperationException("Non-exhaustive match");
-        }))());
             #line default
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
@@ -248,23 +222,16 @@ public static class ConversionLatticePolicyFunctions
             #line default
             __line = 134;
             #line 134 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
-            return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, ((global::System.Func<bool>)(() =>
-        {
             global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step @__trulic_match_subject2 = step;
             {
                 if (@__trulic_match_subject2 is Step.Variants.Refused)
-                {
-                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(8, 0) ? false : default!);
-                }
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(8, 0) ? false : default!));
             }
             {
                 if (true)
-                {
-                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(8, 1) ? true : default!);
-                }
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(8, 1) ? true : default!));
             }
             throw new global::System.InvalidOperationException("Non-exhaustive match");
-        }))());
             #line default
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))

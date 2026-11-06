@@ -37,23 +37,16 @@ public static class BranchInstrumentationFunctions
                 global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(0, 0);
             }
             __line = 18;
-            return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, ((global::System.Func<string>)(() =>
-        {
             long @__trulic_match_subject0 = n;
             {
                 if (@__trulic_match_subject0 >= 10)
-                {
-                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(1, 0) ? "big" : default!);
-                }
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(1, 0) ? "big" : default!));
             }
             {
                 if (true)
-                {
-                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(1, 1) ? "small" : default!);
-                }
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(1, 1) ? "small" : default!));
             }
             throw new global::System.InvalidOperationException("Non-exhaustive match");
-        }))());
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
         {

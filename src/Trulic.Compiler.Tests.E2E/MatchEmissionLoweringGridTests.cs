@@ -15,6 +15,66 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </summary>
 public class MatchEmissionLoweringGridTests
 {
+    [Fact]
+    public void WholeStatementValueMatches_DoNotAllocate()
+    {
+        const string source = """
+            module Test.MatchAllocation
+
+            pure ReturnMatch(n: Integer): Integer {
+              return match n {
+                1 => 10
+                _ => 20
+              };
+            }
+
+            pure LetMatch(n: Integer): Integer {
+              let picked = match n {
+                1 => 10
+                _ => 20
+              };
+              return picked;
+            }
+            """;
+        var emitted = CodeGenPipeline.EmitProject(
+            SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Modules,
+            ["Allocation.trulic"], config: null).ToList();
+        const string probe = """
+            public static class AllocationProbe
+            {
+                public static long ReturnBytes()
+                {
+                    _ = Test.MatchAllocation.MatchAllocationFunctions.ReturnMatch(1);
+                    long before = global::System.GC.GetAllocatedBytesForCurrentThread();
+                    for (int i = 0; i < 10_000; i++)
+                        _ = Test.MatchAllocation.MatchAllocationFunctions.ReturnMatch(i);
+                    return global::System.GC.GetAllocatedBytesForCurrentThread() - before;
+                }
+
+                public static long LetBytes()
+                {
+                    _ = Test.MatchAllocation.MatchAllocationFunctions.LetMatch(1);
+                    long before = global::System.GC.GetAllocatedBytesForCurrentThread();
+                    for (int i = 0; i < 10_000; i++)
+                        _ = Test.MatchAllocation.MatchAllocationFunctions.LetMatch(i);
+                    return global::System.GC.GetAllocatedBytesForCurrentThread() - before;
+                }
+            }
+            """;
+        var compilation = CSharpCompilation.Create(
+            "MatchAllocation_" + Guid.NewGuid().ToString("N"),
+            emitted.Select(file => CSharpSyntaxTree.ParseText(file.SourceText, path: file.HintName))
+                .Append(CSharpSyntaxTree.ParseText(probe, path: "AllocationProbe.cs")),
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, optimizationLevel: OptimizationLevel.Release));
+        using var pe = new MemoryStream();
+        RoslynCompilationAssert.EmitOrFail(compilation, pe, emitted, "Allocation probe failed to compile");
+        var probeType = Assembly.Load(pe.ToArray()).GetType("AllocationProbe")!;
+
+        Assert.Equal(0L, (long)probeType.GetMethod("ReturnBytes")!.Invoke(null, null)!);
+        Assert.Equal(0L, (long)probeType.GetMethod("LetBytes")!.Invoke(null, null)!);
+    }
+
     [AxisWithNoOwner("representative finite, recursive, interval, and product domains selected by the emission contract")]
     public enum ClosureFamily
     {

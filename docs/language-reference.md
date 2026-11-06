@@ -6182,7 +6182,9 @@ The matrix derives every nested domain recursively. Products cover any number of
 
 > **A bare PascalCase name in a field position is a case.** `A { P: X }` constrains `P` to the variant `X` of the field's union, as `A { P: Inner.X }` does, and a lowercase name (`A { P: x }`) binds the payload (§4.7.6, #1241). Before D16 the bare spelling bound, so `A { P: X }` matched every `A`; it no longer can. Arms for every nested case close that field.
 
-An arm that covers nothing still names its variant, so `TRULIC2077` says *"does not cover variant `Rect`"* beside an arm that plainly reads `Rect`. The diagnostic's `help:` line distinguishes an arm that constrains a field from a missing arm and asks for an unguarded wildcard. The emitter does not use this coverage result to prove a C# switch exhaustive. It stages the subject once, tests live arms independently in source order, and ends with the non-exhaustive throw. Only an exact unguarded Boolean pair emits as a direct switch because that emitted syntax is exhaustive by construction. This replaces the host-exhaustiveness boundary recorded in #671. **No command prints the `help:` line today** — analysis and `trulic compile` print the message alone — so it reaches a reader through the rendered form the message snapshots pin.
+An arm that covers nothing still names its variant, so `TRULIC2077` says *"does not cover variant `Rect`"* beside an arm that plainly reads `Rect`. The diagnostic's `help:` line distinguishes an arm that constrains a field from a missing arm and asks for an unguarded wildcard. The emitter does not use this coverage result to prove a C# switch exhaustive. It stages the subject once, tests live arms independently in source order, and ends with the non-exhaustive throw. Only an exact unguarded Boolean pair emits as a direct switch because that emitted syntax is exhaustive by construction. A match that is the whole value of a `return` or `let` uses statement lowering and allocates no delegate. A match nested in a larger expression uses an immediately invoked delegate and can allocate a delegate and a closure for captured values. This replaces the host-exhaustiveness boundary recorded in #671. **No command prints the `help:` line today** — analysis and `trulic compile` print the message alone — so it reaches a reader through the rendered form the message snapshots pin.
+
+Coverage ranges only over Trulic values. A host `null` nested in an `Option` or a union payload, such as `Some(null)`, is outside that domain and reaches the terminal non-exhaustive throw even when the nested Trulic cover is total.
 
 `TRULIC2097` is a hard error while `TRULIC2077` stays a warning, because they answer different questions: `TRULIC2077` reports *which* variant is missing and applies only where a variant list exists; `TRULIC2097` is the totality verdict and holds for primitive subjects too. A guarded variant match trips both.
 
@@ -6200,7 +6202,8 @@ Only an expression form outside the binder's modeled result set can fall back to
 | `Boolean` (including an alias of it, `type Flag: Boolean`) | unguarded `true` **and** `false` |
 | `Option<T>` (including an alias of it, `type Maybe: Option<Integer>`) | an unguarded `None` plus `Some` arms whose payload patterns recursively cover `T` |
 | `Integer` or `Decimal`, directly or through an alias | literal points and comparison intervals whose union covers the host range |
-| `String`, a shape, an entity, or another open scalar | an unguarded binding or `_` |
+| a shape or entity | a pattern matrix over its declared field product; an unguarded binding or `_` also closes it |
+| `String` or another open scalar | an unguarded binding or `_` |
 
 Subject and payload positions use the same derived rule. The wildcard remains the fast path and closes every domain without constructing a matrix.
 
@@ -6242,7 +6245,7 @@ So "differs" is not the test; *admits* is. A hexadecimal literal fits wherever a
 
 `Duration`, `CalendarDuration` and `Zone` have no CONSTANT-pattern spelling either. Their value constructors and `Zone.Utc` make values, not constants.
 
-**A comparison pattern is a remedy only for the NUMERIC classes.** A relational pattern lowers to a relational C# pattern, which applies to ordered primitives alone, so it compiles over an `Integer` or a `Decimal` and nowhere else. Measured, per class:
+**A comparison pattern is a remedy only for the NUMERIC classes.** The ordered arm test emits a comparison expression for a top-level comparison pattern; a nested comparison can use a relational host pattern. Both forms apply to ordered primitives alone, so they compile over an `Integer` or a `Decimal` and nowhere else. Measured, per class:
 
 | subject class | a same-type literal | a comparison pattern | a guard | a wildcard |
 | :--- | :--- | :--- | :--- | :--- |
@@ -6297,28 +6300,28 @@ match StatusOf(n) {
 
 No rule over inferred candidates can accept the first and reject the second, and which one it accepted could be flipped by an unrelated declaration elsewhere in the module. Reading `StatusOf`'s declared return type separates them for the only reason that can: the type is determined, never chosen.
 
-**TRULIC2077 vs TRULIC2030: two codes, one escalatable.** Both of *these* are warnings by default (unlike `TRULIC2097` above), and they sit on opposite sides of a **decidability boundary**, which is why they are separate codes:
+**TRULIC2077 vs TRULIC2030: two codes, one escalatable.** Both are warnings by default (unlike `TRULIC2097` above), but they report different domains:
 
-- `TRULIC2077` (variant) is **decidable** — the union enumerates its cases — so the diagnostic is never a false positive. It stays a locked, non-overridable semantic code: a missing union case can't be silenced away.
-- `TRULIC2030` (predicate) is **not** decidable by the analyzer today; forcing an error there would demand a dead `_ =>` arm even on matches whose predicates provably cover (e.g. `>= 0` / `< 0`). So it defaults to a warning that strict teams escalate per-project:
+- `TRULIC2077` (variant) reports a missing union case and stays locked and non-overridable.
+- `TRULIC2030` (predicate) derives numeric intervals over the host range. It warns only when a representable gap remains; `>= 0` beside `< 0` is total, while `> 0` beside `< 0` leaves zero. It defaults to a warning that strict teams can escalate per project:
 
 ```json
 // trulic.json — treat every incomplete predicate match as a build break
 { "diagnostics": { "TRULIC2030": "error" } }
 ```
 
-`TRULIC2102` (value) sits on `TRULIC2030`'s side of that boundary and carries the same shape — a default warning, escalatable — for the same reason: the catch-all it asks for is genuinely dead code when an upstream `check` has already narrowed the domain, and Trulic has no way to say so. `TRULIC2101`, by contrast, is decidable on both sides and is a hard error.
+`TRULIC2102` (value) is also a default warning and escalatable. A refined subject is left to the guard-cover proof, which states its inherited `check` clauses. `TRULIC2101`, by contrast, is a hard error.
 
-`TRULIC2030` is one of the four deliberately overridable band-2 codes (the others are `TRULIC2051`, `TRULIC2086` and `TRULIC2102`); the `diagnostics` section also accepts `warning`, `info`, or `none`. Escalating it never affects `TRULIC2077` — a raised predicate severity cannot mask a missing variant. When SMT-backed coverage proof lands, *provably*-incomplete predicate matches can be promoted to a hard error without revisiting this default — at that point there are no false positives to force dead arms.
+`TRULIC2030` is one of the four deliberately overridable band-2 codes (the others are `TRULIC2051`, `TRULIC2086` and `TRULIC2102`); the `diagnostics` section also accepts `warning`, `info`, or `none`. Escalating it never affects `TRULIC2077` — a raised predicate severity cannot mask a missing variant.
 
 **Reachability.** Ordered first-match makes some arms provably dead:
 
-- Any arm **after an unguarded wildcard**, or after an unguarded lowercase name at the top of an arm (`m =>`, which binds the whole value, §4.7.6), is unreachable and warns `TRULIC2049` — the arm-level analogue of decision-table row shadowing (`TRULIC2013`). The warning names the closer: `arm 2 binds 'm', which matches all values`. The same code covers an arm after a **Boolean subject's `true`/`false` pair**: those two arms cover the whole domain, so nothing after them can fire. The pair closes the match only when the subject is positively typed as `Boolean` — a literal pair over any other subject covers nothing, and is left alone.
+- Any arm after an unguarded wildcard or top-level lowercase binding is unreachable and warns `TRULIC2049`. The same code follows a prefix that covers a positively typed Boolean, Option, Integer, or Decimal domain. Numeric redundancy also uses `TRULIC2049`. The warning names the actual closer, such as `arms 1-2 cover every value of 'Integer'`.
 - An arm naming a **variant already matched by an earlier unguarded arm** is a redundant duplicate and warns `TRULIC2086`. It is deliberately overridable (as `TRULIC2030` and `TRULIC2102` are) — strict teams escalate it to an error via `trulic.json` (`{ "diagnostics": { "TRULIC2086": "error" } }`). Guarded duplicates are **exempt**: two arms on the same variant with distinct guards are not redundant (a guarded arm never subsumes).
 
 A guarded wildcard (`_ when c`) can fail to fire, so it neither satisfies exhaustiveness nor shadows later arms — a missing variant after one still warns, and a match nothing else closes is refused with `TRULIC2097`.
 
-Codegen omits these statically dead arms, so emitted behavior and branch IDs follow the same reachable prefix. The warning tells the author to remove the dead source.
+Codegen omits these statically dead arms, so emitted behavior and branch IDs follow `LiveArms`, the same arm set the diagnostic owner computes. The warning tells the author to remove the dead source.
 
 **A pattern from the wrong union.** An arm — or a `table` row pattern — may name a variant that is real and resolvable but belongs to a *different* union than the subject:
 

@@ -3238,8 +3238,28 @@ public static class TransitionAnalyzer
                 }
                 return MatchArmSubsumption.CoverageDomain.Open;
             }
-            if (resolved.Identity is not BoundTypeIdentity.Declared declared
-                || analysis.VariantDomainOf(resolved, analysis.VariantInjectionScope()) is not { } variants)
+            if (resolved.Identity is not BoundTypeIdentity.Declared declared)
+                return MatchArmSubsumption.CoverageDomain.Open;
+            var declaration = analysis.DeclarationOf(resolved)?.Declaration;
+            if (declaration is ShapeDecl or EntityDecl)
+            {
+                var fields = declaration is ShapeDecl shape ? shape.Fields : ((EntityDecl)declaration).Fields;
+                var product = new MatchArmSubsumption.CoverageDomain(
+                    MatchArmSubsumption.CoverageKind.Union,
+                    CasesFactory: () =>
+                    [
+                        new MatchArmSubsumption.CoverageCase(
+                            declared.Name,
+                            fields.Select(field => new MatchArmSubsumption.CoverageField(
+                                field.Name,
+                                analysis.MemberTypeOf(resolved, field.Name) is { } fieldType
+                                    ? CoverageDomainOf(fieldType, analysis, memo)
+                                    : MatchArmSubsumption.CoverageDomain.Open)).ToList()),
+                    ]);
+                memo.Domains[resolved] = product;
+                return product;
+            }
+            if (analysis.VariantDomainOf(resolved, analysis.VariantInjectionScope()) is not { } variants)
                 return MatchArmSubsumption.CoverageDomain.Open;
             var domain = new MatchArmSubsumption.CoverageDomain(
                 MatchArmSubsumption.CoverageKind.Union,

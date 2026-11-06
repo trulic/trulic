@@ -26,8 +26,10 @@ namespace Trulic.Compiler.Analysis;
 internal static class MatchArmSubsumption
 {
     private static readonly ConditionalWeakTable<MatchExpr, StrongBox<int>> ClosingIndices = new();
+    private static readonly ConditionalWeakTable<MatchExpr, StrongBox<int>> ValueClosingIndices = new();
     private static readonly ConditionalWeakTable<MatchExpr, HashSet<int>> RedundantNumericIndices = new();
     private static readonly ConditionalWeakTable<MatchExpr, ParsedNumericArms> ParsedNumericRows = new();
+    private static readonly ConditionalWeakTable<MatchExpr, List<(MatchArm Arm, int Index)>> LiveArmRows = new();
     /// <summary>
     /// The subject of <paramref name="match"/> as the verification tier's
     /// <c>MatchExhaustivenessUnderGuards</c> claim models it, or null when the
@@ -334,7 +336,8 @@ internal static class MatchArmSubsumption
     /// all — its boundary is the unguarded wildcard.
     /// </summary>
     public static List<(MatchArm Arm, int Index)> LiveArms(MatchExpr match) =>
-        LiveArmsUnder(match, match.SubjectIsBoolean);
+        LiveArmRows.GetValue(match, static current =>
+            LiveArmsUnder(current, current.SubjectIsBoolean));
 
     /// <summary>
     /// The same arm set for a caller that has POSITIVELY typed the subject
@@ -347,7 +350,10 @@ internal static class MatchArmSubsumption
     public static List<(MatchArm Arm, int Index)> LiveArms(MatchExpr match, bool subjectIsBoolean)
     {
         if (match is null) throw new System.ArgumentNullException(nameof(match));
-        return LiveArmsUnder(match, subjectIsBoolean || match.SubjectIsBoolean);
+        var effective = subjectIsBoolean || match.SubjectIsBoolean;
+        return effective == match.SubjectIsBoolean
+            ? LiveArms(match)
+            : LiveArmsUnder(match, effective);
     }
 
     /// <summary>The arm set under <paramref name="subjectIsBoolean"/> taken
@@ -479,7 +485,11 @@ internal static class MatchArmSubsumption
     /// <c>-1</c> for any other match or when no arm closes it. Kind arms after
     /// it stay reachable.
     /// </summary>
-    public static int ValueClosingArmIndex(MatchExpr match)
+    public static int ValueClosingArmIndex(MatchExpr match) =>
+        ValueClosingIndices.GetValue(match, static current =>
+            new StrongBox<int>(ComputeValueClosingArmIndex(current))).Value;
+
+    private static int ComputeValueClosingArmIndex(MatchExpr match)
     {
         var handling = RejectionSites.HandlingOf(match);
         if (handling is null) return -1;
@@ -1256,7 +1266,7 @@ internal static class MatchArmSubsumption
             | new System.Numerics.BigInteger((uint)bits[1]) << 32
             | new System.Numerics.BigInteger((uint)bits[2]) << 64;
         var sourceScale = (bits[3] >> 16) & 0x7F;
-        var negative = (bits[3] & int.MinValue) != 0;
+        var negative = (bits[3] & int.MinValue) != 0 && !coefficient.IsZero;
         var sourceDenominator = System.Numerics.BigInteger.Pow(10, sourceScale);
         var maximumCoefficient = (System.Numerics.BigInteger.One << 96) - 1;
         decimal? best = null;
@@ -1307,10 +1317,10 @@ internal static class MatchArmSubsumption
         pattern = UnwrapPattern(pattern);
         if (pattern is UnaryExpr { Operator: "-", Operand: var operand }
             && NumericConstant(operand) is { } unsigned)
-            return -unsigned;
+            return CanonicalNumericZero(-unsigned);
         if (pattern is LiteralExpr { Kind: LiteralKind.Decimal } decimalLiteral
             && decimal.TryParse(decimalLiteral.RawValue.Replace("_", ""), NumberStyles.Number, CultureInfo.InvariantCulture, out var decimalValue))
-            return decimalValue;
+            return CanonicalNumericZero(decimalValue);
         if (pattern is LiteralExpr { Kind: LiteralKind.Integer or LiteralKind.HexByte } integerLiteral
             && TransitionAnalyzer.IntegerLiteralValue(integerLiteral, negative: false, integerLiteral.RawValue) is { } integer
             && integer >= new System.Numerics.BigInteger(decimal.MinValue)
@@ -1320,6 +1330,8 @@ internal static class MatchArmSubsumption
             ? NumericConstant(comparisonOperand)
             : null;
     }
+
+    private static decimal CanonicalNumericZero(decimal value) => value == 0m ? 0m : value;
 
     private static AstNode UnwrapPattern(AstNode pattern) =>
         pattern is BindingPattern binding ? UnwrapPattern(binding.Case) : ExpressionTypes.CaseOf(pattern);

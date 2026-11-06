@@ -11,18 +11,25 @@
 # Format: analyzer | dispatch method | class | reason
 AliasMixingAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr | the arm-body wrapper is reached only through NumericNarrowingAnalyzer's constant test; the rule judges an equality, and the walk enters a match through its arms
 AliasMixingAnalyzer | ExpressionEmitter.EmitStatementCore | ExprStatement MatchExpr | the arm-body wrapper is reached only through NumericNarrowingAnalyzer's constant test; the rule judges an equality, and the walk enters a match through its arms
+AliasMixingAnalyzer | ExpressionEmitter.EmitStatementCore | ExprStatement MatchExpr ReturnStatement | a return wrapper adds no equality; the walk enters its value
 BuiltInConstructorAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr | a match is a site only because an arm pattern is no binder site; an arm-body wrapper holds no pattern
 BuiltInConstructorAnalyzer | ExpressionEmitter.Emit | IfExpr MatchExpr | a match is a site only because an arm pattern is no binder site; an if holds no pattern
 BuiltInConstructorAnalyzer | ExpressionEmitter.EmitStatementCore | ExprStatement MatchExpr | a match is a site only because an arm pattern is no binder site; an arm-body wrapper holds no pattern
+BuiltInConstructorAnalyzer | ExpressionEmitter.EmitStatementCore | ExprStatement MatchExpr ReturnStatement | a return wrapper adds no constructor; the walk enters its value
+BuiltInConstructorAnalyzer | ExpressionEmitter.EmitStatementCore | MatchExpr ReturnStatement | a return wrapper adds no constructor; the walk enters its value
 BuiltInConstructorAnalyzer | SiblingCallQualifier.Rewrite | MatchExpr TableExpr | the binder visits a table row's patterns, so a path in one is already a site of its own
 BytesConstructorAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr | BuiltInHeadedQualifiedNames reads a match only for the scope of its arm patterns; an arm-body wrapper holds no pattern
 BytesConstructorAnalyzer | ExpressionEmitter.Emit | IfExpr MatchExpr | BuiltInHeadedQualifiedNames reads a match only for the scope of its arm patterns; an if holds no pattern
 BytesConstructorAnalyzer | ExpressionEmitter.EmitStatementCore | ExprStatement MatchExpr | BuiltInHeadedQualifiedNames reads a match only for the scope of its arm patterns; an arm-body wrapper holds no pattern
+BytesConstructorAnalyzer | ExpressionEmitter.EmitStatementCore | ExprStatement MatchExpr ReturnStatement | a return wrapper adds no bytes constructor; the walk enters its value
+BytesConstructorAnalyzer | ExpressionEmitter.EmitStatementCore | MatchExpr ReturnStatement | a return wrapper adds no bytes constructor; the walk enters its value
 BytesConstructorAnalyzer | SiblingCallQualifier.Rewrite | MatchExpr TableExpr | the binder visits a table row's patterns, so a path in one is already a site of its own
 ComplexityCeilingAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr | an arm-body wrapper adds no decision; the evaluated walk counts decisions in its expression
 ComplexityCeilingAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | a member access adds no decision; the evaluated walk counts decisions in its receiver
 ComplexityCeilingAnalyzer | ExpressionEmitter.Emit | MemberAccessExpr QualifiedIdentifierExpr | a member access adds no decision; the evaluated walk counts decisions in its receiver
 ComplexityCeilingAnalyzer | ExpressionEmitter.EmitStatementCore | ExprStatement MatchExpr | an arm-body wrapper adds no decision; the evaluated walk counts decisions in its expression
+ComplexityCeilingAnalyzer | ExpressionEmitter.EmitStatementCore | ExprStatement MatchExpr ReturnStatement | a return wrapper adds no decision; the evaluated walk counts decisions in its value
+ComplexityCeilingAnalyzer | ExpressionEmitter.EmitStatementCore | MatchExpr ReturnStatement | a return wrapper adds no decision; the evaluated walk counts decisions in its value
 EntityIdentityAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | reached only inside ModuleAnalysis.Build, which the binder needs; the rule reads binder names, never an operator
 ExpressionPositionMatchAnalyzer | ExpressionEmitter.Emit | IfExpr MatchExpr | an if branch parses as an expression, never a block, so only a match arm can hold a non-expression body
 ExpressionPositionMatchAnalyzer | SiblingCallQualifier.Rewrite | MatchExpr TableExpr | a table row result parses as an expression, never a block, so only a match arm can hold a non-expression body
@@ -30,10 +37,17 @@ GuardCapabilityAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExp
 GuardCapabilityAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | the read is the head of a reference; a comparison holds the head as a child
 GuardCapabilityAnalyzer | ExpressionEmitter.Emit | IfExpr MatchExpr | the rule judges a match arm's when guard; an if has none
 GuardCapabilityAnalyzer | ExpressionEmitter.EmitStatementCore | ExprStatement MatchExpr | the rule judges a match arm's when guard; an arm-body wrapper has none
+GuardCapabilityAnalyzer | ExpressionEmitter.EmitStatementCore | ExprStatement MatchExpr ReturnStatement | a return wrapper has no guard; the walk enters its value
+GuardCapabilityAnalyzer | ExpressionEmitter.EmitStatementCore | MatchExpr ReturnStatement | a return wrapper has no guard; the walk enters its value
 GuardCapabilityAnalyzer | SiblingCallQualifier.Rewrite | MatchExpr TableExpr | a table row has no when guard; #880 owns a non-constant cell operand
 ValueNameCaseAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr | the rule reads every name a match's arm patterns bind, by position and by field too (#1241 D16); an arm-body wrapper binds none, and the walk enters the expression it wraps
 ValueNameCaseAnalyzer | ExpressionEmitter.Emit | IfExpr MatchExpr | the rule reads every name a match's arm patterns bind (#1241 D16); an if binds none, and the walk enters its branches
 ValueNameCaseAnalyzer | ExpressionEmitter.EmitStatementCore | ExprStatement MatchExpr | the rule reads every name a match's arm patterns bind, by position and by field too (#1241 D16); an arm-body wrapper binds none, and the walk enters the expression it wraps
-ValueNameCaseAnalyzer | ExpressionEmitter.EmitStatementCore | LetStatement RejectStatement | the rule judges the spelling of a name a let declares; a reject statement declares none
+IntegerRangeAnalyzer | ExpressionEmitter.EmitStatementCore | ExprStatement MatchExpr ReturnStatement | a return wrapper adds no integer operation; the walk enters its value
+IntegerRangeAnalyzer | ExpressionEmitter.EmitStatementCore | MatchExpr ReturnStatement | a return wrapper adds no integer operation; the walk enters its value
+ScalarArithmeticAnalyzer | ExpressionEmitter.EmitStatementCore | ExprStatement MatchExpr ReturnStatement | a return wrapper adds no arithmetic; the walk enters its value
+ScalarArithmeticAnalyzer | ExpressionEmitter.EmitStatementCore | MatchExpr ReturnStatement | a return wrapper adds no arithmetic; the walk enters its value
+ValueNameCaseAnalyzer | ExpressionEmitter.EmitStatementCore | ExprStatement MatchExpr ReturnStatement | a return wrapper declares no name; the walk enters its value
+ValueNameCaseAnalyzer | ExpressionEmitter.EmitStatementCore | MatchExpr ReturnStatement | a return wrapper declares no name; the walk enters its value
 ValueNameCaseAnalyzer | ManifestEmitter.RootSubjectMembers | IdentifierExpr QualifiedIdentifierExpr | the rule reads the names a pattern binds, each an identifier (#1241 D16); a dotted name binds none, and a value name around one is still a site
 VerifyRowLabelAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | the rule judges whether a row input has a declared slot, independent of the expression kind that fills it; a binary extra input is still rejected

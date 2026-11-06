@@ -1885,13 +1885,7 @@ internal static class UfcsRewriter
                         && _moduleAnalysis is { } scalarAnalysis
                         && ScalarMemberPatterns.ScalarOf(subjectBase, scalarAnalysis) is not null,
                     CoverageDomain = handling is null
-                        && subjectResolution?.Base is
-                        {
-                            Identity: BoundTypeIdentity.BuiltIn
-                            {
-                                Name: "Boolean" or "Integer" or "Decimal" or "Option",
-                            },
-                        } coverageBase
+                        && subjectResolution?.Base is { } coverageBase
                         && _moduleAnalysis is { } coverageAnalysis
                             ? TransitionAnalyzer.CoverageDomainOf(coverageBase, coverageAnalysis)
                             : null,

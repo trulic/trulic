@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 
@@ -389,6 +390,85 @@ public class ValueMatchExhaustivenessTests
               };
             }
             """.ReplaceLineEndings("\n"), DiagnosticCodes.NonExhaustiveMatch));
+    }
+
+    [Fact]
+    public void NegativeZero_LeavesTheDecimalGapBeforeOneOpen()
+    {
+        var diagnostics = PipelineOf("""
+            module Test.NegativeZeroProduct
+            union U { P(X: Decimal, Y: Boolean) }
+            pure Pick(u: U): Integer {
+              return match u {
+                P { X: <= (-0.0), Y: _ } => 1
+                P { X: >= 1.0, Y: _ } => 2
+              };
+            }
+            """, DiagnosticCodes.NonExhaustiveVariantMatch);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Contains("P", diagnostic.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void NegativeZero_AndItsAdjacentSuccessor_CloseDecimal()
+    {
+        Assert.Empty(PipelineOf($$"""
+            module Test.NegativeZeroAdjacent
+            pure Pick(n: Decimal): Integer {
+              return match n {
+                <= (-0.0) => 1
+                >= 0.0000000000000000000000000001 => 2
+              };
+            }
+            """, DiagnosticCodes.NonExhaustiveMatch));
+    }
+
+    public enum AggregateCoverageKind { Shape, Entity }
+
+    public enum AggregateCoverageRoute { Direct, Nested }
+
+    [Theory]
+    [InlineData(AggregateCoverageKind.Shape, AggregateCoverageRoute.Direct, false)]
+    [InlineData(AggregateCoverageKind.Shape, AggregateCoverageRoute.Direct, true)]
+    [InlineData(AggregateCoverageKind.Shape, AggregateCoverageRoute.Nested, false)]
+    [InlineData(AggregateCoverageKind.Shape, AggregateCoverageRoute.Nested, true)]
+    [InlineData(AggregateCoverageKind.Entity, AggregateCoverageRoute.Direct, false)]
+    [InlineData(AggregateCoverageKind.Entity, AggregateCoverageRoute.Direct, true)]
+    [InlineData(AggregateCoverageKind.Entity, AggregateCoverageRoute.Nested, false)]
+    [InlineData(AggregateCoverageKind.Entity, AggregateCoverageRoute.Nested, true)]
+    public void AggregateProducts_DeriveCoverageFromTheirFields(
+        AggregateCoverageKind kind, AggregateCoverageRoute route, bool missing)
+    {
+        var declaration = kind == AggregateCoverageKind.Shape
+            ? "shape Pt {\n  X: Integer\n  Y: Boolean\n}"
+            : "entity Pt(Id) {\n  Id: Integer\n  X: Integer\n  Y: Boolean\n}";
+        var parameter = route == AggregateCoverageRoute.Direct ? "p: Pt" : "p: Box";
+        var head = route == AggregateCoverageRoute.Direct ? "Pt" : "Holds { Value: Pt";
+        var tail = route == AggregateCoverageRoute.Direct ? "" : " }";
+        var third = missing ? "> 0" : ">= 0";
+        var other = route == AggregateCoverageRoute.Direct ? "" : "    Empty => 0\n";
+        var guarded = route == AggregateCoverageRoute.Direct ? "    _ when flag => 9\n" : "";
+        var source = $$"""
+            module Test.AggregateCoverage
+            {{declaration}}
+            union Box { Holds(Value: Pt), Empty }
+            pure Pick({{parameter}}, flag: Boolean): Integer {
+              return match p {
+                {{head}} { X: < 0, Y: _ }{{tail}} => 1
+                {{head}} { X: >= 0, Y: true }{{tail}} => 2
+                {{head}} { X: {{third}}, Y: false }{{tail}} => 3
+            {{other}}{{guarded}}  };
+            }
+            """.ReplaceLineEndings("\n");
+
+        var code = route == AggregateCoverageRoute.Direct
+            ? DiagnosticCodes.GuardedArmCannotCloseMatch
+            : DiagnosticCodes.NonExhaustiveVariantMatch;
+        Assert.Equal(missing, PipelineOf(source, code).Count > 0);
+        if (!missing)
+            Assert.DoesNotContain(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics,
+                diagnostic => diagnostic.Code == DiagnosticCodes.GuardedArmCannotCloseMatch);
     }
 
     [Fact]
@@ -1443,6 +1523,7 @@ public class ValueMatchExhaustivenessTests
             .Select(i => i == 1 ? "F1: false" : $"F{i}: f{i}"));
         var literals800 = string.Join("\n", Enumerable.Range(0, 800).Select(i => $"    {i} => {i}"));
         var literals1600 = string.Join("\n", Enumerable.Range(0, 1600).Select(i => $"    {i} => {i}"));
+        var ranges800 = string.Join("\n", Enumerable.Range(0, 800).Select(i => $"    >= {i} => {i}"));
         var deadLiterals = string.Join("\n", Enumerable.Range(0, 1500).Select(i => $"    {i} => {i}"));
         var perFieldArms = string.Join("\n", Enumerable.Range(1, 24).SelectMany(index =>
             new[] { "true", "false" }.Select(value =>
@@ -1515,7 +1596,7 @@ public class ValueMatchExhaustivenessTests
                     Wrap => 0
                   };
                 }
-                """, 2 },
+                """, 10 },
             { "literal-prefix-800", $$"""
                 module Test.CoveragePerf
                 pure Pick(n: Integer): Integer {
@@ -1524,7 +1605,7 @@ public class ValueMatchExhaustivenessTests
                     _ => -1
                   };
                 }
-                """, 20 },
+                """, 60 },
             { "literal-prefix-1600", $$"""
                 module Test.CoveragePerf
                 pure Pick(n: Integer): Integer {
@@ -1533,7 +1614,16 @@ public class ValueMatchExhaustivenessTests
                     _ => -1
                   };
                 }
-                """, 20 },
+                """, 180 },
+            { "range-prefix-800", $$"""
+                module Test.CoveragePerf
+                pure Pick(n: Integer): Integer {
+                  return match n {
+                {{ranges800}}
+                    _ => -1
+                  };
+                }
+                """, 60 },
             { "closing-first", $$"""
                 module Test.CoveragePerf
                 pure Pick(n: Integer): Integer {
@@ -1542,7 +1632,7 @@ public class ValueMatchExhaustivenessTests
                 {{deadLiterals}}
                   };
                 }
-                """, 20 },
+                """, 180 },
         };
     }
 
@@ -1551,22 +1641,23 @@ public class ValueMatchExhaustivenessTests
     public void DerivedCoverage_StaysWithinTheAnalysisBudget(string name, string source, int seconds)
     {
         var module = TrulicParser.Parse(source);
-        var symbols = new SymbolTable(module.Name);
-        symbols.Register(module);
         var watch = Stopwatch.StartNew();
-        var analysis = ModuleAnalysis.Build(module, [module]);
-        var built = watch.Elapsed;
-        var diagnostics = TransitionAnalyzer.CheckMatchExhaustiveness(
-            module, symbols, allModules: null, analysis);
+        var analysis = SemanticAnalyzer.Analyze([module]);
+        var analyzed = watch.Elapsed;
+        var emitted = CodeGenPipeline.EmitProject(
+            analysis.Modules, ["CoveragePerf.trulic"], config: null).ToList();
         watch.Stop();
 
-        Assert.DoesNotContain(diagnostics, diagnostic =>
+        Assert.NotEmpty(emitted);
+        Assert.DoesNotContain(analysis.Diagnostics, diagnostic =>
             diagnostic.Code is DiagnosticCodes.NonExhaustiveVariantMatch
                 or DiagnosticCodes.NonExhaustiveValueMatch
                 or DiagnosticCodes.GuardedArmCannotCloseMatch);
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(seconds),
             $"{name} took {watch.Elapsed.TotalMilliseconds:F0} ms "
-            + $"(analysis build {built.TotalMilliseconds:F0} ms); the budget is {seconds * 1000} ms");
+            + $"(semantic analysis {analyzed.TotalMilliseconds:F0} ms, "
+            + $"emission {(watch.Elapsed - analyzed).TotalMilliseconds:F0} ms); "
+            + $"the budget is {seconds * 1000} ms");
     }
 
     [Theory]

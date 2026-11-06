@@ -178,29 +178,20 @@ public static class EnumsFunctions
         {
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Order>(0, "order", order);
             __line = 24;
-            return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, ((global::System.Func<string>)(() =>
-        {
             global::Snapshot.Enums.Channel @__trulic_match_subject0 = order.Channel;
             {
                 if (@__trulic_match_subject0 is Channel.Web)
-                {
-                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? "online" : default!);
-                }
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? "online" : default!));
             }
             {
                 if (@__trulic_match_subject0 is Channel.Store)
-                {
-                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? "in store" : default!);
-                }
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? "in store" : default!));
             }
             {
                 if (@__trulic_match_subject0 is Channel.Phone)
-                {
-                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 2) ? global::Trulic.Runtime.TrulicText.OfEnum<Channel>(order.Channel) : default!);
-                }
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 2) ? global::Trulic.Runtime.TrulicText.OfEnum<Channel>(order.Channel) : default!));
             }
             throw new global::System.InvalidOperationException("Non-exhaustive match");
-        }))());
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
         {

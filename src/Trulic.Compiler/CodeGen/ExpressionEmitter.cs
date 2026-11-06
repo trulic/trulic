@@ -95,8 +95,8 @@ public static partial class ExpressionEmitter
             [.. liveArms.Select(a => new BranchOutcome(a.Index, a.Arm.Body.Location, a.Arm.Body.End))]));
 
     /// <summary>
-    /// The match arms actually emitted, dropping statically-unreachable ones so
-    /// the emitted <c>switch</c> compiles. Delegates to the shared
+    /// The match arms actually emitted, dropping statically-unreachable ones.
+    /// Delegates to the shared
     /// <see cref="Analysis.MatchArmSubsumption.LiveArms"/> so emission, the
     /// TRULIC2086 analyzer, and the verification-obligation counters all reason
     /// over the same arm set.
@@ -2671,6 +2671,8 @@ public static partial class ExpressionEmitter
             {
                 if (block.TrailingExpr is MatchExpr trailingMatch && BlockReturnSemantics.IsStatementShaped(trailingMatch))
                     sb.Append(EmitMatchStatement(trailingMatch, indent, resultReturnType, resultErrorType, rejectingFunctions, ref tempCounter));
+                else if (block.TrailingExpr is MatchExpr valueMatch && !propagated)
+                    sb.Append(EmitMatchReturn(valueMatch, indent, resultReturnType, resultErrorType));
                 else if (propagated)
                     sb.AppendLine($"{indent}return {ReturnOperand(Emit(block.TrailingExpr))};");
                 else
@@ -2758,7 +2760,22 @@ public static partial class ExpressionEmitter
                     // a return value (#502), so a whole rounded result takes the
                     // annotated width (#359). An unannotated one is the binder's
                     // `Integer` (#749, the typed table).
-                    sb.AppendLine($"{indent}{letType} {letName} = {EmitCoerced(let.Value, let.TypeAnnotation)};");
+                    if (let.Value is MatchExpr letMatch && !CanEmitDirectBooleanSwitch(letMatch, LiveArms(letMatch)))
+                    {
+                        sb.AppendLine($"{indent}{letType} {letName} = default!;");
+                        var join = let.TypeAnnotation is null ? UntargetedJoinOf(letMatch) : null;
+                        sb.Append(EmitMatchAssignment(letMatch, letName, indent, arm =>
+                        {
+                            var value = arm is ExprStatement { Expression: var expression } ? expression : arm;
+                            return let.TypeAnnotation is not null
+                                ? EmitCoerced(value, let.TypeAnnotation)
+                                : EmitBranchValue(value, join);
+                        }));
+                    }
+                    else
+                    {
+                        sb.AppendLine($"{indent}{letType} {letName} = {EmitCoerced(let.Value, let.TypeAnnotation)};");
+                    }
                 }
                 // #344: capture the binding's value for the failure trace.
                 // Cleartext: `let`-flow PII tainting is deferred (#344 follow-up),
@@ -2767,7 +2784,13 @@ public static partial class ExpressionEmitter
                 break;
 
             case ReturnStatement ret:
-                if (StatementRulePropagates(ret.Value, resultErrorType, rejectingFunctions))
+                if (ret.Value is MatchExpr returnMatch
+                    && !StatementRulePropagates(ret.Value, resultErrorType, rejectingFunctions)
+                    && !CanEmitDirectBooleanSwitch(returnMatch, LiveArms(returnMatch)))
+                {
+                    sb.Append(EmitMatchReturn(returnMatch, indent, resultReturnType, resultErrorType));
+                }
+                else if (StatementRulePropagates(ret.Value, resultErrorType, rejectingFunctions))
                 {
                     // Both return Result<T, E> — pass through directly
                     sb.AppendLine($"{indent}return {ReturnOperand(Emit(ret.Value))};");
@@ -5713,6 +5736,61 @@ public static partial class ExpressionEmitter
             sb.AppendLine($"{indent}if (!{matchedName})");
             sb.AppendLine($"{indent}    throw new {EmittedFrameworkTypeNames.InvalidOperationException}(\"Non-exhaustive match\");");
         }
+        return sb.ToString();
+    }
+
+    private static string EmitMatchReturn(
+        MatchExpr match, string indent, string? resultReturnType, string? resultErrorType)
+    {
+        var matchBranchId = _emitBranchTracking ? NextBranchId() : 0;
+        var liveArms = LiveArms(match);
+        if (_emitBranchTracking) RecordMatchSite(matchBranchId, match, liveArms);
+        var subjectName = NextMatchTemp("subject");
+        var sb = new StringBuilder();
+        sb.AppendLine($"{indent}{MatchSubjectType(match)} {subjectName} = {EmitMatchSubject(match)};");
+        foreach (var (arm, armIndex) in liveArms)
+        {
+            var (pattern, guard) = EmitArm(() => EmitArmPattern(match, arm.Pattern), arm.Guard);
+            var test = IndependentArmTest(match, arm.Pattern, subjectName, pattern, guard);
+            var result = EmitRecordedOutcome(matchBranchId, armIndex, arm.Body,
+                body => EmitResultOk(
+                    body is ExprStatement { Expression: var expression } ? expression : body,
+                    resultReturnType, resultErrorType));
+            sb.AppendLine($"{indent}{{");
+            sb.AppendLine($"{indent}    if ({test})");
+            sb.AppendLine($"{indent}        return {ReturnOperand(result)};");
+            sb.AppendLine($"{indent}}}");
+        }
+        sb.AppendLine($"{indent}throw new {EmittedFrameworkTypeNames.InvalidOperationException}(\"Non-exhaustive match\");");
+        return sb.ToString();
+    }
+
+    private static string EmitMatchAssignment(
+        MatchExpr match, string target, string indent, Func<AstNode, string> emitArm)
+    {
+        var matchBranchId = _emitBranchTracking ? NextBranchId() : 0;
+        var liveArms = LiveArms(match);
+        if (_emitBranchTracking) RecordMatchSite(matchBranchId, match, liveArms);
+        var subjectName = NextMatchTemp("subject");
+        var matchedName = NextMatchTemp("matched");
+        var sb = new StringBuilder();
+        sb.AppendLine($"{indent}{MatchSubjectType(match)} {subjectName} = {EmitMatchSubject(match)};");
+        sb.AppendLine($"{indent}bool {matchedName} = false;");
+        foreach (var (arm, armIndex) in liveArms)
+        {
+            var (pattern, guard) = EmitArm(() => EmitArmPattern(match, arm.Pattern), arm.Guard);
+            var test = IndependentArmTest(match, arm.Pattern, subjectName, pattern, guard);
+            var result = EmitRecordedOutcome(matchBranchId, armIndex, arm.Body, emitArm);
+            sb.AppendLine($"{indent}{{");
+            sb.AppendLine($"{indent}    if (!{matchedName} && ({test}))");
+            sb.AppendLine($"{indent}    {{");
+            sb.AppendLine($"{indent}        {matchedName} = true;");
+            sb.AppendLine($"{indent}        {target} = {result};");
+            sb.AppendLine($"{indent}    }}");
+            sb.AppendLine($"{indent}}}");
+        }
+        sb.AppendLine($"{indent}if (!{matchedName})");
+        sb.AppendLine($"{indent}    throw new {EmittedFrameworkTypeNames.InvalidOperationException}(\"Non-exhaustive match\");");
         return sb.ToString();
     }
 

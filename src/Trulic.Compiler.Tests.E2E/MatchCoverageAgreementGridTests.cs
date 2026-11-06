@@ -41,6 +41,155 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </summary>
 public class MatchCoverageAgreementGridTests
 {
+    public enum SignedZeroSite { Scalar, Product, Option }
+
+    public enum AggregateProductKind { Shape, Entity }
+
+    public enum AggregateProductRoute { Direct, Nested }
+
+    [Theory]
+    [InlineData(AggregateProductKind.Shape, AggregateProductRoute.Direct, false)]
+    [InlineData(AggregateProductKind.Shape, AggregateProductRoute.Direct, true)]
+    [InlineData(AggregateProductKind.Shape, AggregateProductRoute.Nested, false)]
+    [InlineData(AggregateProductKind.Shape, AggregateProductRoute.Nested, true)]
+    [InlineData(AggregateProductKind.Entity, AggregateProductRoute.Direct, false)]
+    [InlineData(AggregateProductKind.Entity, AggregateProductRoute.Direct, true)]
+    [InlineData(AggregateProductKind.Entity, AggregateProductRoute.Nested, false)]
+    [InlineData(AggregateProductKind.Entity, AggregateProductRoute.Nested, true)]
+    public void AggregateProducts_AgreeAtDirectAndNestedSites(
+        AggregateProductKind kind, AggregateProductRoute route, bool missing)
+    {
+        var declaration = kind == AggregateProductKind.Shape
+            ? "shape Pt {\n  X: Integer\n  Y: Boolean\n}"
+            : "entity Pt(Id) {\n  Id: Integer\n  X: Integer\n  Y: Boolean\n}";
+        var parameter = route == AggregateProductRoute.Direct ? "p: Pt" : "p: Box";
+        var head = route == AggregateProductRoute.Direct ? "Pt" : "Holds { Value: Pt";
+        var tail = route == AggregateProductRoute.Direct ? "" : " }";
+        var third = missing ? "> 0" : ">= 0";
+        var empty = route == AggregateProductRoute.Nested ? "    Empty => 0\n" : "";
+        var guarded = route == AggregateProductRoute.Direct ? "    _ when p.X == 5 => 9\n" : "";
+        var source = $$"""
+            module Test.AggregateProduct
+            {{declaration}}
+            union Box { Holds(Value: Pt), Empty }
+            pure Pick({{parameter}}): Integer {
+              return match p {
+                {{head}} { X: < 0, Y: _ }{{tail}} => 1
+                {{head}} { X: >= 0, Y: true }{{tail}} => 2
+                {{head}} { X: {{third}}, Y: false }{{tail}} => 3
+            {{empty}}{{guarded}}  };
+            }
+            """;
+        var measured = Measure(
+            source,
+            "Test.AggregateProduct.AggregateProductFunctions",
+            "Pick",
+            method =>
+            {
+                var assembly = method.DeclaringType!.Assembly;
+                var point = assembly.GetTypes().Single(type => type.Name == "Pt");
+                object Point(long x, bool y) => kind == AggregateProductKind.Shape
+                    ? Activator.CreateInstance(point, x, y)!
+                    : Activator.CreateInstance(point, 1L, x, y)!;
+                object Wrap(object value)
+                {
+                    if (route == AggregateProductRoute.Direct) return value;
+                    var holds = assembly.GetTypes().Single(type => type.Name == "Holds");
+                    return Activator.CreateInstance(holds, value)!;
+                }
+                return DriveScalar(method,
+                [
+                    Wrap(Point(-1, false)),
+                    Wrap(Point(0, true)),
+                    Wrap(Point(0, false)),
+                    Wrap(Point(1, false)),
+                ]);
+            });
+
+        var expected = route == AggregateProductRoute.Direct && missing
+            ? Verdict.Refused
+            : Verdict.Agree;
+        AssertVerdict($"aggregate-product/{kind}/{route}/{(missing ? "missing" : "total")}",
+            expected, measured, source);
+    }
+
+    [Theory]
+    [InlineData(SignedZeroSite.Scalar, false)]
+    [InlineData(SignedZeroSite.Scalar, true)]
+    [InlineData(SignedZeroSite.Product, false)]
+    [InlineData(SignedZeroSite.Product, true)]
+    [InlineData(SignedZeroSite.Option, false)]
+    [InlineData(SignedZeroSite.Option, true)]
+    public void SignedZeroEndpoints_PreserveEveryRepresentableCell(
+        SignedZeroSite site, bool adjacent)
+    {
+        var upper = adjacent ? "0.0000000000000000000000000001" : "1.0";
+        var source = site switch
+        {
+            SignedZeroSite.Scalar => $$"""
+                module Test.SignedZero
+                pure Pick(value: Decimal): Integer {
+                  return match value {
+                    <= (-0.0) => 1
+                    >= {{upper}} => 2
+                  };
+                }
+                """,
+            SignedZeroSite.Product => $$"""
+                module Test.SignedZero
+                union U { P(X: Decimal, Y: Boolean) }
+                pure Pick(value: U): Integer {
+                  return match value {
+                    P { X: <= (-0.0), Y: _ } => 1
+                    P { X: >= {{upper}}, Y: _ } => 2
+                  };
+                }
+                """,
+            _ => $$"""
+                module Test.SignedZero
+                pure Pick(value: Option<Decimal>): Integer {
+                  return match value {
+                    Some(<= (-0.0)) => 1
+                    Some(>= {{upper}}) => 2
+                    None => 0
+                    {{(adjacent ? "" : "_ => 3")}}
+                  };
+                }
+                """,
+        };
+        var measured = Measure(
+            source,
+            "Test.SignedZero.SignedZeroFunctions",
+            "Pick",
+            method =>
+            {
+                IReadOnlyList<object> values = site switch
+                {
+                    SignedZeroSite.Scalar => [-1m, 0m, 0.5m, 1m],
+                    SignedZeroSite.Product =>
+                    [
+                        Activator.CreateInstance(method.DeclaringType!.Assembly.GetTypes()
+                            .Single(type => type.Name == "P"), -1m, true)!,
+                        Activator.CreateInstance(method.DeclaringType!.Assembly.GetTypes()
+                            .Single(type => type.Name == "P"), 0.5m, false)!,
+                        Activator.CreateInstance(method.DeclaringType!.Assembly.GetTypes()
+                            .Single(type => type.Name == "P"), 1m, true)!,
+                    ],
+                    _ =>
+                    [
+                        Trulic.Runtime.Option.None<decimal>(),
+                        Trulic.Runtime.Option.Some(-1m),
+                        Trulic.Runtime.Option.Some(0.5m),
+                        Trulic.Runtime.Option.Some(1m),
+                    ],
+                };
+                return DriveScalar(method, values);
+            });
+
+        AssertVerdict($"decimal-signed-zero/{site}/{(adjacent ? "adjacent" : "gap")}",
+            Verdict.Agree, measured, source);
+    }
+
     /// <summary>How the check side and the run-time side line up for one cell.</summary>
     public enum Verdict
     {
