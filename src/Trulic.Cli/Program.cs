@@ -17,4 +17,4 @@ var app = new CommandApp();
 
 app.Configure(CliApp.Configure);
 
-return await app.RunAsync(args).ConfigureAwait(false);
+return await app.RunAsync(CliApp.Arguments(args)).ConfigureAwait(false);
