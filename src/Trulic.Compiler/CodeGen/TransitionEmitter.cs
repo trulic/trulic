@@ -655,7 +655,7 @@ public static class TransitionEmitter
     /// parameter's name in Pascal case, or as written when that would take
     /// the record's own name (CS0542).
     /// </summary>
-    private static string CommandField(TransitionEntry entry, ParamDecl parameter)
+    internal static string CommandField(TransitionEntry entry, ParamDecl parameter)
     {
         var pascal = CommonEmitter.ToPascalCase(parameter.Name);
         return string.Equals(pascal, entry.Name, StringComparison.Ordinal)

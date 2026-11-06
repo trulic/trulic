@@ -684,6 +684,28 @@ public static class CommonEmitter
         $"{RuntimeOrdering}.ComparerOf<{type}>()";
 
     /// <summary>
+    /// The members every positional record the emitter writes declares itself
+    /// (TRULIC2169). A field of one of these names cannot sit beside it: a
+    /// second member of that name is CS0102, and a positional parameter binds
+    /// to the member it meets (CS8866).
+    /// </summary>
+    internal static readonly IReadOnlyCollection<string> PositionalRecordMembers = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "Equals", "GetHashCode", "ToString", "PrintMembers", "EqualityContract", "Deconstruct",
+    };
+
+    /// <summary>
+    /// The members of <c>object</c> that a record field is not allowed to take
+    /// (TRULIC2169). C# would let a field's property hide them, but hiding
+    /// <c>GetType</c> breaks <c>x.GetType()</c> in the host's code and the
+    /// runtime's reading of a value's type, so the names are reserved.
+    /// </summary>
+    internal static readonly IReadOnlyCollection<string> ReservedObjectMembers = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "GetType", "MemberwiseClone", "ReferenceEquals",
+    };
+
+    /// <summary>
     /// Emits <c>Equals</c> and <c>GetHashCode</c> comparing <paramref name="members"/>
     /// by VALUE, for a record type named <paramref name="fullName"/>.
     ///

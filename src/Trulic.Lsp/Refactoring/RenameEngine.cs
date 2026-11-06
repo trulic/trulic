@@ -134,6 +134,9 @@ public static class RenameEngine
             .OrderBy(e => e.Uri).ThenBy(e => e.Line).ThenBy(e => e.Column)
             .ToList();
 
+        if (CheckHostMemberName(workspace, edits, key, newName, occurrence) is { } hostRefusal)
+            return RenameOutcome.Refused(hostRefusal);
+
         var versions = edits
             .Select(e => e.Uri)
             .Distinct()
@@ -143,6 +146,57 @@ public static class RenameEngine
         {
             FileRenames = ComputeFileRenames(graph, key, newName),
         };
+    }
+
+    /// <summary>
+    /// A rename to a name the host type cannot carry (TRULIC2169) is refused
+    /// with the analyzer's own message: each edited document is read again
+    /// with the edits applied, and the rename is refused when the module then
+    /// carries more such refusals than before. The analyzer is the one
+    /// predicate, so the rename and the build cannot disagree.
+    /// </summary>
+    private static RenameRefusal? CheckHostMemberName(
+        TrulicWorkspace workspace, IReadOnlyList<RenameEdit> edits, SymbolKey key, string newName,
+        SymbolOccurrence occurrence)
+    {
+        var modules = workspace.GetAllModules();
+        foreach (var document in edits.GroupBy(e => e.Uri))
+        {
+            if (workspace.GetDocumentContent(document.Key) is not { } text
+                || workspace.GetDocumentModule(document.Key) is not { } before
+                || TrulicParser.TryParse(Applied(text, document)).Module is not { } after)
+                continue;
+            var refusedBefore = HostMemberNameRefusals(before, modules);
+            var refusedAfter = HostMemberNameRefusals(
+                after, [.. modules.Select(m => ReferenceEquals(m, before) ? after : m)]);
+            if (refusedAfter.Count <= refusedBefore.Count)
+                continue;
+            var added = refusedAfter.FirstOrDefault(m => !refusedBefore.Contains(m)) ?? refusedAfter[0];
+            var span = occurrence.Span;
+            return new RenameRefusal(
+                DiagnosticCodes.HostMemberName,
+                $"Cannot rename '{key.Name}' to '{newName}': {added}",
+                span.Uri, span.Line, span.Column);
+        }
+        return null;
+    }
+
+    private static List<string> HostMemberNameRefusals(ModuleDecl module, IReadOnlyList<ModuleDecl> modules) =>
+        [.. HostMemberNameAnalyzer.Analyze(module, TransitionOwnership.Governors(modules).Keys.ToList())
+            .Select(d => d.Message)];
+
+    /// <summary>The text with the edits applied, each a 1-based line and
+    /// column over the text's lines, applied right to left so an edit does
+    /// not move the next one.</summary>
+    private static string Applied(string text, IEnumerable<RenameEdit> edits)
+    {
+        var lines = text.Split('\n');
+        foreach (var e in edits.OrderByDescending(e => e.Line).ThenByDescending(e => e.Column))
+        {
+            var line = lines[e.Line - 1];
+            lines[e.Line - 1] = line[..(e.Column - 1)] + e.NewText + line[(e.Column - 1 + e.Length)..];
+        }
+        return string.Join('\n', lines);
     }
 
     /// <summary>

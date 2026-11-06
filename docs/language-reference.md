@@ -657,21 +657,33 @@ declaration that generates one may not take its name either, also
 column (a payload-free union a graph governs, its own or a shape's) may not be
 named `Name` or `Parse`. Without the member the name is free: `union Command { … }`
 with no block, or a union a shape decorates, whose `Command` is the
-shape's. A field may not take the name of its own shape or
-entity (`shape Code { Code: String }`), nor the name of a member of the
-record it emits as (`Create`, `Parse`, `ToString` and the others), nor a
-payload field the name of its inline case (`Spot(Spot: String)`) or of a
-member the case's record declares or inherits from `object` (`Equals`,
-`GetHashCode`, `ToString`, `PrintMembers`, `EqualityContract`,
-`Deconstruct`, `GetType`, `MemberwiseClone`, `ReferenceEquals`); each is
-`TRULIC2169` at the field. A payload field may take the name of another
-case of its union (`Carry(Payload: String)` beside `Payload(Value: Integer)`),
-of `Variants`, of a parser or of `Command`, and a transition parameter the
-name of another transition: the field's property hides the union's member
-of that name. Each
-table sits beside the emitter of its kind, and a test compiles every name in
-it against that emitter's output, so the table and the generated type cannot
-drift apart.
+shape's.
+
+A shape's or an entity's field, a case's payload field, and a transition
+parameter (a field of its `Command` record, named in PascalCase: `toString`
+is the field `ToString`) are fields of a positional record, and one rule
+names them. Each refusal is `TRULIC2169` at the field or the parameter:
+
+- A field may not take the name of its own shape, entity or case
+  (`shape Code { Code: String }`, `Spot(Spot: String)`).
+- A field may not take a name its record declares: `Equals`,
+  `GetHashCode`, `ToString`, `PrintMembers`, `EqualityContract` and
+  `Deconstruct`, and for a shape or an entity also `Parse`, `ParseDraft`,
+  `ParseAt` and `Create`. A type cannot hold both members.
+- `GetType`, `MemberwiseClone` and `ReferenceEquals` are reserved. C# would
+  let the field hide the member `object` gives the record, but host code
+  calls `x.GetType()`, so Trulic does not give the name to a field.
+
+A payload field may take the name of another case of its union
+(`Carry(Payload: String)` beside `Payload(Value: Integer)`), of `Variants`,
+of a parser or of `Command`, and a transition parameter the name of another
+transition: the field's property hides the union's member of that name.
+
+Each table sits beside the emitter of its kind. `HostMemberNameTests`
+compiles every name of a table against that emitter's output, and
+`VariantFieldNameTests` names a field after every member of each emitted
+record, so a member the emitter adds that a field cannot take fails a test
+until the rule refuses it.
 
 ## 3. Type System & Host Mapping (Illustrative)
 
@@ -2422,8 +2434,8 @@ mix both.
 - **Naming**: Union payload field names are PascalCase (C#-style properties).
   A type case is named by its type as written, less a module qualifier:
   `Card`, `List<Money>`. A union may not take the name of a member of the
-  type it emits as (`union Equals { … }`), nor a payload field its case's
-  name (`TRULIC2169`, §2.3).
+  type it emits as (`union Equals { … }`), and a payload field follows the
+  rule for a field of a positional record (`TRULIC2169`, §2.3).
 - **State machine**: a union may declare a `transitions { … }` block after its inline cases. The whole union value is then the state (§3.6.1).
 - **Host Mapping**: a union of inline cases emits as a closed record
   hierarchy; a union with a type case emits as a wrapper (§3.5.3).
@@ -2842,7 +2854,7 @@ The typing pass ([§3.15](#315-type-inference)) types every shape value; a shape
 
 - **Equality**: Structural — two shapes are equal when all fields are equal, each field compared by its own declared equality (an entity-typed field by identity; see §3.7.5 for the full composition algebra).
 - **Fail-Fast Validation**: Checks execute in order and stop at the first failure. Only one error is reported. This design choice reflects that domain types answer "is this valid?" rather than "what are all the things wrong with it?" Accumulating multiple failures is a UX concern for form validation, not a domain guarantee.
-- **Naming**: Shape property names are PascalCase (C#-style properties). A shape may not take the name of a member of the record it emits as (`Equals`, `GetHashCode`, `ToString`, `PrintMembers`, `EqualityContract`, `Deconstruct`, `Parse`, `ParseDraft`, `ParseAt`, `Create`), nor may one of its fields, nor a field the shape's own name, nor `Command` when its `transitions` block generates the nested `Command` union; each is `TRULIC2169` (§2.3). The same holds for an entity (§3.7).
+- **Naming**: Shape property names are PascalCase (C#-style properties). A shape may not take the name of a member of the record it emits as (`Equals`, `GetHashCode`, `ToString`, `PrintMembers`, `EqualityContract`, `Deconstruct`, `Parse`, `ParseDraft`, `ParseAt`, `Create`), nor may one of its fields (whose whole rule is in §2.3), nor a field the shape's own name, nor `Command` when its `transitions` block generates the nested `Command` union; each is `TRULIC2169` (§2.3). The same holds for an entity (§3.7).
 - **Host Mapping (Proposed)**: Map to host-language record/struct types. A field whose type holds a `Map` carries a JSON converter, so the host's `JsonSerializer` writes and reads it in the form `Parse` reads (§3.9.6) rather than as the host's array of `{ "Key": …, "Value": … }` objects.
 - **Validation**: Tooling is expected to provide deep recursive validation and optional accumulated validation helpers for host UX.
 - **The run-time guard**: The record a shape or an entity with checks emits as runs them, fail-fast. Its positional constructor throws `Trulic.Runtime.RecordValidationException` naming the first check that fails, with that check's typed rejection (`Rejection`) and identity (`RejectionKind`), so a Trulic record literal, an example, a host `new` and System.Text.Json each build only a valid value. `Create` takes the same fields and returns the record or the first failing check's rejection, as an alias's `Create` does. A Trulic `with`, in a body or in a `transitions` arrow, re-runs every check. `Parse` still reports every failure, and `ParseDraft` still builds a draft whose cross-field checks have not run. A host C# `with` copies the record without running a check, so every generated entry re-checks the records it receives: each public function and each transition entry (`Name`, `Can<Name>`, `Apply`, `Replay`, `IsTerminal`) runs the checks of every record argument, the state included, before it runs, fail-fast and deep (a field's record, an `Option`, a `Result`, each item of a `List`, a `Set` or a `Map`, a union case's payload, a generic record's type argument). A generic owner's entries (`BoxTransitions.Clear<Account>`) walk what its type argument holds as the host's instantiation has it: each generated value whose type holds a record with checks implements `Trulic.Runtime.IRechecked`, and the entry walks the state and each argument of the type parameter through it at run time. A function whose `rejects` clause carries the failing check's rejection returns it; any other entry throws `RecordValidationException`. An extern's result is a host entry too: the host body may build it with a C# `with`, so the extern's wrapper re-checks every record the result holds, as deep, before Trulic reads it, and a failed check is the extern's `ExternFault.Unexpected` (§4.1). A call from Trulic skips the re-check, since every record Trulic builds passed the guard. The record has no `Validate()`.

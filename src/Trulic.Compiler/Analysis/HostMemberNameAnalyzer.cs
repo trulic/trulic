@@ -10,10 +10,12 @@ namespace Trulic.Compiler.Analysis;
 /// (CS0542), and a member a type inherits from <c>object</c> hides the type
 /// where the generated code names it (CS0119), so a declaration named after
 /// a member of the type it emits as, or a field named after its own shape,
-/// entity or inline case, passed check and failed C#; so did a shape's or an
-/// entity's field named after a member of its record, and a case's payload
-/// field named after a member its case's record declares or inherits from
-/// <c>object</c> (<see cref="UnionEmitter.ReservedCaseFieldNames"/>). Each kind's table
+/// entity or inline case, passed check and failed C#; so did a field of a
+/// positional record (a shape's, an entity's, a case's, or a transition
+/// parameter in its <c>Command</c> record) named after a member its record
+/// declares (<see cref="CommonEmitter.PositionalRecordMembers"/>). A member of
+/// <c>object</c> is reserved for such a field
+/// (<see cref="CommonEmitter.ReservedObjectMembers"/>). Each kind's table
 /// sits beside its emitter, and <c>HostMemberNameTests</c> compiles every name in it against
 /// that emitter's output, so a member the emitter adds is a test failure
 /// until its table holds it. A <c>transitions</c> block adds members of its
@@ -59,17 +61,13 @@ internal static class HostMemberNameAnalyzer
                 if (string.Equals(field.Name, name, StringComparison.Ordinal))
                     yield return SelfNamedField(field, $"{kind} `{name}`");
                 // A field is a member of the record too, so it may not take a
-                // name the record declares or inherits (review N2: a field
-                // `Create` beside a check). The table holds `Create` for a
-                // record without a check, so a check added later cannot break
-                // the field.
-                else if (reserved.Contains(field.Name))
-                    yield return new Diagnostic(
-                        DiagnosticCodes.HostMemberName,
-                        $"the field `{field.Name}` of {kind} `{name}` has the name of a member `{field.Name}` the C# "
-                        + $"{form} it emits as declares or inherits, and a type cannot hold both. Rename the field.",
-                        DiagnosticSeverity.Error,
-                        field.Location);
+                // name the record declares (review N2: a field `Create` beside
+                // a check). The table holds `Create` for a record without a
+                // check, so a check added later cannot break the field.
+                else if (RecordFieldRefusal(
+                             field.Name, $"the field `{field.Name}` of {kind} `{name}`", "field", $"C# {form} it emits as",
+                             reserved, field.Location) is { } refusal)
+                    yield return refusal;
             }
             // An inline case emits as a record of its own, whose payload
             // fields are its members.
@@ -84,30 +82,73 @@ internal static class HostMemberNameAnalyzer
                 {
                     if (string.Equals(field.Name, @case.Name, StringComparison.Ordinal))
                         yield return SelfNamedField(field, $"the case `{@case.Name}` of {kind} `{name}`");
-                    else if (UnionEmitter.ReservedCaseFieldNames.Contains(field.Name))
-                        yield return new Diagnostic(
-                            DiagnosticCodes.HostMemberName,
-                            $"the field `{field.Name}` of the case `{@case.Name}` of {kind} `{name}` has the name of a "
-                            + $"member `{field.Name}` the C# record the case emits as declares or inherits, and a type "
-                            + "cannot hold both. Rename the field.",
-                            DiagnosticSeverity.Error,
-                            field.Location);
+                    else if (RecordFieldRefusal(
+                                 field.Name, $"the field `{field.Name}` of the case `{@case.Name}` of {kind} `{name}`",
+                                 "field", "C# record the case emits as", CommonEmitter.PositionalRecordMembers,
+                                 field.Location) is { } refusal)
+                        yield return refusal;
+                }
+            // A transition's parameter is a field of its `Command` record.
+            var (typeParams, block) = TransitionsOf(declaration);
+            if (block is null || !TransitionOwnership.GeneratesCommands(block, typeParams))
+                continue;
+            foreach (var entry in block.Entries)
+                foreach (var parameter in entry.Params)
+                {
+                    var field = TransitionEmitter.CommandField(entry, parameter);
+                    if (RecordFieldRefusal(
+                            field,
+                            $"the parameter `{parameter.Name}` of transition `{entry.Name}`, the field `{field}` of its "
+                            + "`Command` record,",
+                            "parameter", "C# record", CommonEmitter.PositionalRecordMembers, parameter.Location)
+                        is { } refusal)
+                        yield return refusal;
                 }
         }
     }
+
+    /// <summary>
+    /// The refusal of a field of a positional record (TRULIC2169): a name the
+    /// record declares cannot sit beside it, and a member of <c>object</c>
+    /// (<see cref="CommonEmitter.ReservedObjectMembers"/>) is reserved. Null
+    /// for any other name.
+    /// </summary>
+    private static Diagnostic? RecordFieldRefusal(
+        string field, string subject, string noun, string record, IReadOnlyCollection<string> declared,
+        SourceLocation at)
+    {
+        if (declared.Contains(field))
+            return new Diagnostic(
+                DiagnosticCodes.HostMemberName,
+                $"{subject} has the name of a member `{field}` the {record} declares, and a type cannot hold "
+                + $"both. Rename the {noun}.",
+                DiagnosticSeverity.Error,
+                at);
+        if (CommonEmitter.ReservedObjectMembers.Contains(field))
+            return new Diagnostic(
+                DiagnosticCodes.HostMemberName,
+                $"{subject} has the name `{field}`, which is reserved: the {record} inherits `{field}` from "
+                + $"`object`, and a field of that name would hide it from the host's code. Rename the {noun}.",
+                DiagnosticSeverity.Error,
+                at);
+        return null;
+    }
+
+    private static (IReadOnlyList<string> TypeParams, TransitionsBlock? Block) TransitionsOf(AstNode declaration) =>
+        declaration switch
+        {
+            ShapeDecl shape => (shape.TypeParams, shape.Transitions),
+            EntityDecl entity => (entity.TypeParams, entity.Transitions),
+            UnionDecl union => (union.TypeParams, union.Transitions),
+            _ => ([], null),
+        };
 
     /// <summary>The members a declaration's <c>transitions</c> block, or a
     /// block that governs it, adds to the type it emits as.</summary>
     private static List<string> GeneratedByTransitions(
         ModuleDecl module, AstNode declaration, IReadOnlyCollection<string> governedUnions)
     {
-        var (typeParams, block) = declaration switch
-        {
-            ShapeDecl shape => (shape.TypeParams, shape.Transitions),
-            EntityDecl entity => (entity.TypeParams, entity.Transitions),
-            UnionDecl union => (union.TypeParams, union.Transitions),
-            _ => ((IReadOnlyList<string>)[], null),
-        };
+        var (typeParams, block) = TransitionsOf(declaration);
         var generated = new List<string>();
         if (block is not null && TransitionOwnership.GeneratesCommands(block, typeParams))
             generated.AddRange(TransitionEmitter.ReservedCommandNames);

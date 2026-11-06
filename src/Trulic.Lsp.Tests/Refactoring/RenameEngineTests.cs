@@ -1824,4 +1824,35 @@ public class RenameEngineTests
         Assert.True(outcome.Edits is not null, outcome.Refusal?.Message);
         Assert.Equal(function, outcome.Edits.Select(e => (e.Line, e.Column)).Order());
     }
+    /// <summary>A rename to a name the analyzer refuses for the renamed
+    /// field (TRULIC2169) is refused with the analyzer's message, and no edit
+    /// is made; another new name is not.</summary>
+    [Theory]
+    [InlineData("Equals", "the field `Equals` of shape `Item` has the name of a member `Equals` the C# record it emits as declares")]
+    [InlineData("GetType", "the field `GetType` of shape `Item` has the name `GetType`, which is reserved")]
+    [InlineData("Item", "the field `Item` of shape `Item` has its owner's name")]
+    public void Rename_ToANameTheHostTypeCannotCarry_IsRefusedWithTheAnalyzersMessage(string newName, string reason)
+    {
+        var workspace = CreateWorkspace();
+
+        var outcome = RenameEngine.Rename(workspace, "file:///lib.trulic", 7, 3, newName);
+
+        Assert.Null(outcome.Edits);
+        Assert.NotNull(outcome.Refusal);
+        Assert.Equal(DiagnosticCodes.HostMemberName, outcome.Refusal.Code);
+        Assert.StartsWith($"Cannot rename 'Count' to '{newName}': {reason}", outcome.Refusal.Message, StringComparison.Ordinal);
+        Assert.Equal(("file:///lib.trulic", 7, 3), (outcome.Refusal.Uri, outcome.Refusal.Line, outcome.Refusal.Column));
+    }
+
+    [Fact]
+    public void Rename_ToANameTheHostTypeCarries_IsNotRefused()
+    {
+        var workspace = CreateWorkspace();
+
+        var outcome = RenameEngine.Rename(workspace, "file:///lib.trulic", 7, 3, "Quantity");
+
+        Assert.Null(outcome.Refusal);
+        Assert.NotNull(outcome.Edits);
+        Assert.NotEmpty(outcome.Edits);
+    }
 }
