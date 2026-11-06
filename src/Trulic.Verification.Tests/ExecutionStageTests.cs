@@ -382,7 +382,7 @@ public sealed class ExecutionStageTests : IDisposable
             ["Test.StageHeld.Wrap(1) Returned Box { Value = 1 }",
              "Test.StageHeld.Unwrap(Box { Value = 2 }) Returned 2",
              "Test.StageHeld.Check(1) Returned 1",
-             "Test.StageHeld.Check(-1) Rejected Negative { }",
+             "Test.StageHeld.Check(-1) Rejected Negative",
              "Test.StageHeld.Square(5000000000) Threw Arithmetic operation resulted in an overflow."],
             fragment.Results.OrderBy(r => r.Line).Select(r => string.Join("; ", (r.Calls ?? []).Select(c =>
                 $"{c.Function}({string.Join(", ", c.Arguments)}) {c.Exit} {c.Result}"))));

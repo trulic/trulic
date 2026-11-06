@@ -208,9 +208,10 @@ public class AliasWalkConvergenceTests
                     + "and the same domain of a shape's or an entity's own rejections, read off the "
                     + "record's checks by its own name"),
             ["src/Trulic.Compiler/CodeGen/TypeEmitter.cs"] =
-                (6, 1, "keeps no walk to a domain. Its BaseType mentions spell the alias struct over "
-                    + "its base; its one domain lookup is AliasRejectionKinds.DomainOf, the alias's "
-                    + "OWN inline rejections read off its own checks, with no chain (#751)"),
+                (7, 1, "keeps no walk to a domain. Its BaseType mentions spell the alias struct over "
+                    + "its base, and one asks ModuleAnalysis.StringAliasHops, the owner, whether the "
+                    + "chain ends at String (#825); its one domain lookup is AliasRejectionKinds.DomainOf, "
+                    + "the alias's OWN inline rejections read off its own checks, with no chain (#751)"),
             ["src/Trulic.Compiler/Analysis/TypeChecker.ForeignVariantValues.cs"] =
                 (5, 2, "routes the target and value-owner walks through ResolveUnionEntry; the "
                     + "value side no longer performs a separate direct domain lookup. The added alias mention "

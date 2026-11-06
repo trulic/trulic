@@ -20,10 +20,22 @@ public abstract record ConfigSeverity : global::System.IComparable<ConfigSeverit
     /// </summary>
     public static class Variants
     {
-        public sealed record Error() : ConfigSeverity;
-        public sealed record Warning() : ConfigSeverity;
-        public sealed record Info() : ConfigSeverity;
-        public sealed record Suppressed() : ConfigSeverity;
+        public sealed record Error() : ConfigSeverity, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
+        public sealed record Warning() : ConfigSeverity, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
+        public sealed record Info() : ConfigSeverity, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
+        public sealed record Suppressed() : ConfigSeverity, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
     }
 
 

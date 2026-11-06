@@ -22,9 +22,15 @@ public abstract record CollectionResultContract : global::System.IComparable<Col
     /// </summary>
     public static class Variants
     {
-        public sealed record ReceiverResult() : CollectionResultContract;
-        public sealed record WalkResult() : CollectionResultContract;
-        public sealed record LambdaList(long ArgumentIndex) : CollectionResultContract
+        public sealed record ReceiverResult() : CollectionResultContract, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
+        public sealed record WalkResult() : CollectionResultContract, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
+        public sealed record LambdaList(long ArgumentIndex) : CollectionResultContract, global::Trulic.Runtime.IDeclaredVariant
         {
             public bool Equals(LambdaList? other)
             {
@@ -47,11 +53,21 @@ public abstract record CollectionResultContract : global::System.IComparable<Col
                 return true;
             }
 
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("ArgumentIndex", this.ArgumentIndex) };
         }
-        public sealed record StringList() : CollectionResultContract;
-        public sealed record MapKeys() : CollectionResultContract;
-        public sealed record MapValues() : CollectionResultContract;
-        public sealed record FoldSeed(long ArgumentIndex) : CollectionResultContract
+        public sealed record StringList() : CollectionResultContract, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
+        public sealed record MapKeys() : CollectionResultContract, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
+        public sealed record MapValues() : CollectionResultContract, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
+        public sealed record FoldSeed(long ArgumentIndex) : CollectionResultContract, global::Trulic.Runtime.IDeclaredVariant
         {
             public bool Equals(FoldSeed? other)
             {
@@ -74,11 +90,21 @@ public abstract record CollectionResultContract : global::System.IComparable<Col
                 return true;
             }
 
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("ArgumentIndex", this.ArgumentIndex) };
         }
-        public sealed record ReduceElement() : CollectionResultContract;
-        public sealed record BooleanResult() : CollectionResultContract;
-        public sealed record IntegerResult() : CollectionResultContract;
-        public sealed record NumericSelector(long ArgumentIndex) : CollectionResultContract
+        public sealed record ReduceElement() : CollectionResultContract, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
+        public sealed record BooleanResult() : CollectionResultContract, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
+        public sealed record IntegerResult() : CollectionResultContract, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
+        public sealed record NumericSelector(long ArgumentIndex) : CollectionResultContract, global::Trulic.Runtime.IDeclaredVariant
         {
             public bool Equals(NumericSelector? other)
             {
@@ -101,8 +127,12 @@ public abstract record CollectionResultContract : global::System.IComparable<Col
                 return true;
             }
 
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("ArgumentIndex", this.ArgumentIndex) };
         }
-        public sealed record ElementOption() : CollectionResultContract;
+        public sealed record ElementOption() : CollectionResultContract, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
     }
 
 

@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+
 namespace Trulic.Runtime;
 
 public abstract record ExternFault
@@ -12,7 +14,15 @@ public abstract record ExternFault
     /// </summary>
     public static class Variants
     {
-        public sealed record Unexpected(string Extern, string ExceptionType, string Detail) : ExternFault;
+        public sealed record Unexpected(string Extern, string ExceptionType, string Detail) : ExternFault, IDeclaredVariant
+        {
+            IReadOnlyList<KeyValuePair<string, object?>> IDeclaredVariant.Payload => new KeyValuePair<string, object?>[]
+            {
+                new(nameof(Extern), Extern),
+                new(nameof(ExceptionType), ExceptionType),
+                new(nameof(Detail), Detail),
+            };
+        }
     }
 
     public static ExternFault Unexpected(string externName, string exceptionType, string detail) =>

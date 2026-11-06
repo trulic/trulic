@@ -1695,10 +1695,32 @@ literal spelling. A `Zone` is built by a constructor. A weekday and a locale are
 named by a variant reference. Each rendering is still a decision, because the
 language declares all three types and states what they print.
 
-**A user-declared union renders through the host default**, and prints
-`Active { }` rather than `Active`. So does a module's OWN union that takes a
-built-in union's name. The rendering stops there. A change would move `.Text`
-in every existing program, and that is its own decision.
+**A user-declared union or error renders in Trulic's construction spelling.**
+A variant of a `union`, and a kind of an `error`, prints as §3.5.1 constructs
+it. A payload-free variant prints its name, `Active`. A variant with one field
+prints the field in parentheses, `Ready("a")`. A variant with two or more fields
+prints each field by name, in declaration order and separated by commas:
+`Sized { Count: -2, Label: "b" }`. A `String` field prints as a string literal,
+quoted and escaped as §3.1 writes one, and so does a field whose alias chain
+ends at `String`, also where a generic union takes that alias as its type
+argument (`Box<Label>` prints `Full("a")`). A union's type case that holds a `String` prints it the same
+way, so the case holding `"Unknown"` and the inline case `Unknown` read apart.
+Every other field prints as the same value prints inside `Some(…)` or a list, so
+a variant in a payload recurses: `Wraps(Ready("a"))`. The same text appears in
+`.Text`, inside a container, in a captured trace, and where a failing verify row
+renders a value. A module's OWN union that takes a built-in union's name renders
+the same way, and so does `ExternFault`'s `Unexpected`, whose payload tells two
+faults apart.
+
+The rule stops at two boundaries. A string inside a container prints unquoted,
+as the container prints it: `Ready(Some("a"))` prints `Ready(Some(a))`. A shape
+or an entity keeps the host spelling, `Card { Number = 4111 }`, also inside a
+variant's payload.
+
+**That rendering is one way.** `Ready("a")` looks like a construction, and
+nothing parses it back. A union or an error has no literal spelling, so the
+round trip above does not apply to it. Do not read such a value back from its
+`.Text`.
 
 **Case mapping is explicit about its locale: `.toLower` / `.toUpper`.** The comparison
 operators stay by code point and never fold, but a domain that must treat

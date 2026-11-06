@@ -21,7 +21,7 @@ public abstract record HostSpellingLookup : global::System.IComparable<HostSpell
     /// </summary>
     public static class Variants
     {
-        public sealed record Found(string Member) : HostSpellingLookup
+        public sealed record Found(string Member) : HostSpellingLookup, global::Trulic.Runtime.IDeclaredVariant
         {
             public bool Equals(Found? other)
             {
@@ -44,9 +44,16 @@ public abstract record HostSpellingLookup : global::System.IComparable<HostSpell
                 return true;
             }
 
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Member", this.Member) };
         }
-        public sealed record NoTrulicMember() : HostSpellingLookup;
-        public sealed record Unknown() : HostSpellingLookup;
+        public sealed record NoTrulicMember() : HostSpellingLookup, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
+        public sealed record Unknown() : HostSpellingLookup, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
     }
 
 

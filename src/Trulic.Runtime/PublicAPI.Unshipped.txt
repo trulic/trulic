@@ -160,6 +160,7 @@ static Trulic.Runtime.TrulicOrdering.ComparerOf<T>() -> System.Collections.Gener
 Trulic.Runtime.TrulicRender
 const Trulic.Runtime.TrulicRender.Absent = "none" -> string!
 static Trulic.Runtime.TrulicRender.Describe(object? value) -> string?
+static Trulic.Runtime.TrulicRender.DescribeCase(object? value) -> string?
 Trulic.Runtime.Verification.CanonicalCapabilityDefaults
 static readonly Trulic.Runtime.Verification.CanonicalCapabilityDefaults.CauseId -> System.Guid
 static readonly Trulic.Runtime.Verification.CanonicalCapabilityDefaults.Collation -> Trulic.Runtime.Collation!
@@ -392,7 +393,11 @@ Trulic.Runtime.RecordValidationException.CheckLabel.get -> string?
 Trulic.Runtime.RecordValidationException.Error.get -> Trulic.Runtime.ValidationError!
 Trulic.Runtime.RecordValidationException.RejectionKind.get -> string!
 Trulic.Runtime.RecordValidationException.Rejection.get -> object?
+Trulic.Runtime.IDeclaredVariant
+Trulic.Runtime.IDeclaredVariant.Payload.get -> System.Collections.Generic.IReadOnlyList<System.Collections.Generic.KeyValuePair<string!, object?>>!
 Trulic.Runtime.IRechecked
+Trulic.Runtime.IStringAlias
+Trulic.Runtime.IStringAlias.Text.get -> string!
 Trulic.Runtime.IRechecked.Recheck() -> void
 Trulic.Runtime.EntryVerify
 static Trulic.Runtime.EntryVerify.For<T>() -> System.Action<T>?

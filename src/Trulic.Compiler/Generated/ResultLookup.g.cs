@@ -17,7 +17,7 @@ public abstract record ResultLookup : global::System.IComparable<ResultLookup>
     /// </summary>
     public static class Variants
     {
-        public sealed record Found(ResultContract Value) : ResultLookup
+        public sealed record Found(ResultContract Value) : ResultLookup, global::Trulic.Runtime.IDeclaredVariant
         {
             public bool Equals(Found? other)
             {
@@ -40,8 +40,12 @@ public abstract record ResultLookup : global::System.IComparable<ResultLookup>
                 return true;
             }
 
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Value", this.Value) };
         }
-        public sealed record Unknown() : ResultLookup;
+        public sealed record Unknown() : ResultLookup, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
     }
 
 

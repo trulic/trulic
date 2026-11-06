@@ -134,7 +134,7 @@ public abstract record Shape : global::System.IComparable<Shape>
         /// <summary>
         /// A circle with a radius.
         /// </summary>
-        public sealed record Circle(long Radius) : Shape
+        public sealed record Circle(long Radius) : Shape, global::Trulic.Runtime.IDeclaredVariant
         {
             public bool Equals(Circle? other)
             {
@@ -157,11 +157,12 @@ public abstract record Shape : global::System.IComparable<Shape>
                 return true;
             }
 
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Radius", this.Radius) };
         }
         /// <summary>
         /// A rectangle destructured by name (ADR-0013).
         /// </summary>
-        public sealed record Rect(long Width, long Height) : Shape
+        public sealed record Rect(long Width, long Height) : Shape, global::Trulic.Runtime.IDeclaredVariant
         {
             public bool Equals(Rect? other)
             {
@@ -187,11 +188,15 @@ public abstract record Shape : global::System.IComparable<Shape>
                 return true;
             }
 
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Width", this.Width), new global::System.Collections.Generic.KeyValuePair<string, object?>("Height", this.Height) };
         }
         /// <summary>
         /// No payload.
         /// </summary>
-        public sealed record Point() : Shape;
+        public sealed record Point() : Shape, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
     }
 
 
@@ -331,7 +336,7 @@ public abstract record Pairing : global::System.IComparable<Pairing>
         /// <summary>
         /// Two same-typed sides, so a swap is observable.
         /// </summary>
-        public sealed record Both(long Left, long Right) : Pairing
+        public sealed record Both(long Left, long Right) : Pairing, global::Trulic.Runtime.IDeclaredVariant
         {
             public bool Equals(Both? other)
             {
@@ -357,11 +362,15 @@ public abstract record Pairing : global::System.IComparable<Pairing>
                 return true;
             }
 
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Left", this.Left), new global::System.Collections.Generic.KeyValuePair<string, object?>("Right", this.Right) };
         }
         /// <summary>
         /// No payload.
         /// </summary>
-        public sealed record Neither() : Pairing;
+        public sealed record Neither() : Pairing, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
     }
 
 
@@ -477,7 +486,7 @@ public abstract record Cell : global::System.IComparable<Cell>
         /// <summary>
         /// One value, so the nested pattern can destructure positionally.
         /// </summary>
-        public sealed record One(long Value) : Cell
+        public sealed record One(long Value) : Cell, global::Trulic.Runtime.IDeclaredVariant
         {
             public bool Equals(One? other)
             {
@@ -500,11 +509,15 @@ public abstract record Cell : global::System.IComparable<Cell>
                 return true;
             }
 
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Value", this.Value) };
         }
         /// <summary>
         /// No payload.
         /// </summary>
-        public sealed record Empty() : Cell;
+        public sealed record Empty() : Cell, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
     }
 
 
@@ -610,7 +623,7 @@ public abstract record Wrapper : global::System.IComparable<Wrapper>
         /// <summary>
         /// Carries a cell, so a pattern can nest one level.
         /// </summary>
-        public sealed record Holds(Cell Slot) : Wrapper
+        public sealed record Holds(Cell Slot) : Wrapper, global::Trulic.Runtime.IDeclaredVariant
         {
             public bool Equals(Holds? other)
             {
@@ -633,11 +646,15 @@ public abstract record Wrapper : global::System.IComparable<Wrapper>
                 return true;
             }
 
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Slot", this.Slot) };
         }
         /// <summary>
         /// No payload.
         /// </summary>
-        public sealed record Nothing() : Wrapper;
+        public sealed record Nothing() : Wrapper, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
     }
 
 

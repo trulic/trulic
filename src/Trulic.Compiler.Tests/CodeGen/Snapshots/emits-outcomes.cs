@@ -142,7 +142,7 @@ public abstract record OrderEvent : global::Trulic.Runtime.IDomainEvent, global:
     /// </summary>
     public static class Variants
     {
-        public sealed record Submitted(string OrderId, long Total) : OrderEvent
+        public sealed record Submitted(string OrderId, long Total) : OrderEvent, global::Trulic.Runtime.IDeclaredVariant
         {
             public bool Equals(Submitted? other)
             {
@@ -168,8 +168,9 @@ public abstract record OrderEvent : global::Trulic.Runtime.IDomainEvent, global:
                 return true;
             }
 
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("OrderId", this.OrderId), new global::System.Collections.Generic.KeyValuePair<string, object?>("Total", this.Total) };
         }
-        public sealed record Reserved(string OrderId) : OrderEvent
+        public sealed record Reserved(string OrderId) : OrderEvent, global::Trulic.Runtime.IDeclaredVariant
         {
             public bool Equals(Reserved? other)
             {
@@ -192,6 +193,7 @@ public abstract record OrderEvent : global::Trulic.Runtime.IDomainEvent, global:
                 return true;
             }
 
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("OrderId", this.OrderId) };
         }
     }
 
@@ -313,7 +315,10 @@ public abstract record OrderError : global::System.IComparable<OrderError>
     /// </summary>
     public static class Variants
     {
-        public sealed record NotDraft() : OrderError;
+        public sealed record NotDraft() : OrderError, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
     }
 
 

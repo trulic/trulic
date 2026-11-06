@@ -20,7 +20,7 @@ public abstract record DivisionError : global::System.IComparable<DivisionError>
     /// </summary>
     public static class Variants
     {
-        public sealed record DivideByZero(long Attempted) : DivisionError
+        public sealed record DivideByZero(long Attempted) : DivisionError, global::Trulic.Runtime.IDeclaredVariant
         {
             public bool Equals(DivideByZero? other)
             {
@@ -43,6 +43,7 @@ public abstract record DivisionError : global::System.IComparable<DivisionError>
                 return true;
             }
 
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Attempted", this.Attempted) };
         }
     }
 

@@ -83,15 +83,24 @@ internal sealed class DocTaggedFields
     public HashSet<int>? PositionsOf(string variant) => _positions.TryGetValue(variant, out var at) ? at : null;
 
     /// <summary>Whether <paramref name="rendered"/>, a value as a run renders
-    /// it (<c>User { Pin = 987654, N = 20 }</c>), shows a tagged field: a
-    /// record renders each member as <c>Name = value</c>. The value of a
-    /// string member is unquoted and may hold any text, so a reader redacts
-    /// such a rendering whole rather than look for where the field ends.</summary>
+    /// it, may show a tagged field: a shape's member as <c>Name = value</c>
+    /// (<c>User { Pin = 987654, N = 20 }</c>), a variant's field by name as
+    /// <c>Name: value</c> (<c>Both { Pin: 987654, N: 2 }</c>), or any variant
+    /// with a tagged field written by position or by name (<c>Card(987654)</c>,
+    /// <c>Credential.Card(…)</c>, §3.1.2). A string can hold any text, so a
+    /// reader redacts such a rendering whole rather than look for where the
+    /// field ends; a rendering that only looks like one is redacted too.</summary>
     public bool Renders(string rendered)
     {
         foreach (var name in _names)
             if (rendered.Contains("{ " + name + " = ", StringComparison.Ordinal)
-                || rendered.Contains(", " + name + " = ", StringComparison.Ordinal))
+                || rendered.Contains(", " + name + " = ", StringComparison.Ordinal)
+                || rendered.Contains("{ " + name + ": ", StringComparison.Ordinal)
+                || rendered.Contains(", " + name + ": ", StringComparison.Ordinal))
+                return true;
+        foreach (var variant in _positions.Keys)
+            if (rendered.Contains(variant + "(", StringComparison.Ordinal)
+                || rendered.Contains(variant + " {", StringComparison.Ordinal))
                 return true;
         return false;
     }

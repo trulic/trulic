@@ -9,7 +9,7 @@ using Trulic.Runtime;
 namespace Snapshot.Types;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public readonly record struct Currency : global::System.IComparable<Currency>
+public readonly record struct Currency : global::System.IComparable<Currency>, global::Trulic.Runtime.IStringAlias
 {
     private readonly string __value;
 
@@ -24,6 +24,8 @@ public readonly record struct Currency : global::System.IComparable<Currency>
     public string Value { get => __value; init => __value = value; }
 
     public void Deconstruct(out string Value) => Value = __value;
+
+    string global::Trulic.Runtime.IStringAlias.Text => this.Value;
 
     public static Currency Create(string value)
     {

@@ -20,7 +20,7 @@ public abstract record OrderEvent : global::Trulic.Runtime.IDomainEvent, global:
     /// </summary>
     public static class Variants
     {
-        public sealed record ItemAdded(string Sku, long Quantity) : OrderEvent
+        public sealed record ItemAdded(string Sku, long Quantity) : OrderEvent, global::Trulic.Runtime.IDeclaredVariant
         {
             public bool Equals(ItemAdded? other)
             {
@@ -46,6 +46,7 @@ public abstract record OrderEvent : global::Trulic.Runtime.IDomainEvent, global:
                 return true;
             }
 
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Sku", this.Sku), new global::System.Collections.Generic.KeyValuePair<string, object?>("Quantity", this.Quantity) };
         }
     }
 

@@ -29,7 +29,7 @@ public abstract record Shape : global::System.IComparable<Shape>
         /// <summary>
         /// A circle with a radius.
         /// </summary>
-        public sealed record Circle(long Radius) : Shape
+        public sealed record Circle(long Radius) : Shape, global::Trulic.Runtime.IDeclaredVariant
         {
             public bool Equals(Circle? other)
             {
@@ -52,11 +52,12 @@ public abstract record Shape : global::System.IComparable<Shape>
                 return true;
             }
 
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Radius", this.Radius) };
         }
         /// <summary>
         /// A rectangle with two sides — destructured by name (ADR-0013).
         /// </summary>
-        public sealed record Rect(long Width, long Height) : Shape
+        public sealed record Rect(long Width, long Height) : Shape, global::Trulic.Runtime.IDeclaredVariant
         {
             public bool Equals(Rect? other)
             {
@@ -82,11 +83,15 @@ public abstract record Shape : global::System.IComparable<Shape>
                 return true;
             }
 
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Width", this.Width), new global::System.Collections.Generic.KeyValuePair<string, object?>("Height", this.Height) };
         }
         /// <summary>
         /// The degenerate shape, no payload.
         /// </summary>
-        public sealed record Point() : Shape;
+        public sealed record Point() : Shape, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
     }
 
 
@@ -230,7 +235,7 @@ public abstract record Blob : global::System.IComparable<Blob>
         /// <summary>
         /// Same name and payload as <c>Shape.Circle</c>, different owner.
         /// </summary>
-        public sealed record Circle(long Radius) : Blob
+        public sealed record Circle(long Radius) : Blob, global::Trulic.Runtime.IDeclaredVariant
         {
             public bool Equals(Circle? other)
             {
@@ -253,11 +258,15 @@ public abstract record Blob : global::System.IComparable<Blob>
                 return true;
             }
 
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Radius", this.Radius) };
         }
         /// <summary>
         /// Same shape as <c>Shape.Point</c>, different owner.
         /// </summary>
-        public sealed record Blank() : Blob;
+        public sealed record Blank() : Blob, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
     }
 
 

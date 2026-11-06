@@ -76,9 +76,9 @@ public class BuiltInVariantRenderingTests
     }
 
     /// <summary>
-    /// The rendering STOPS at the built-in unions, and §3.1.2 says so. A record
-    /// without the marker keeps the host default, which is what makes changing
-    /// it a separate decision rather than a detail.
+    /// A record that carries neither this marker nor <c>IDeclaredVariant</c>
+    /// keeps the host default. A declared union's rendering is pinned by
+    /// executing one (<c>UnionTextRenderingE2ETests</c>).
     /// </summary>
     [Fact]
     public void ARecordWithoutTheMarker_KeepsTheHostDefault()
@@ -87,6 +87,20 @@ public class BuiltInVariantRenderingTests
     }
 
     private sealed record Active;
+
+    /// <summary>
+    /// <c>ExternFault</c> is a built-in error union whose one kind carries a
+    /// payload, so it renders as a declared variant does (§3.1.2) rather than
+    /// by its name alone: two faults of different externs must not read the
+    /// same.
+    /// </summary>
+    [Fact]
+    public void ExternFault_RendersAsItIsConstructed()
+    {
+        Assert.Equal(
+            "Unexpected { Extern: \"Lookup\", ExceptionType: \"System.IO.IOException\", Detail: \"disk \\\"full\\\"\" }",
+            TrulicText.Of(ExternFault.Unexpected("Lookup", "System.IO.IOException", "disk \"full\"")));
+    }
 
     private static IEnumerable<Type> BuiltInUnions() =>
         Runtime.GetTypes()
