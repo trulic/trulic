@@ -155,10 +155,11 @@ public static class RenameEngine
     /// changes (a union a shape there governs) is judged against the program
     /// the rename leaves. The rename is refused when the result carries a
     /// refusal the program did not carry before, even where another one goes.
-    /// A refusal is the same one before and after when it sits at the same
-    /// place, the edits moved, and says the same, the old name read as the
-    /// new one. The analyzer is the one predicate, so the rename and the
-    /// build cannot disagree.
+    /// A refusal is the same one before and after when it is in the same
+    /// document, at the same place once the edits move it, under the same
+    /// rule: what is refused is read as data, never from the message, so an
+    /// unchanged refusal always matches itself. The analyzer is the one
+    /// predicate, so the rename and the build cannot disagree.
     /// </summary>
     private static RenameRefusal? CheckHostMemberName(
         TrulicWorkspace workspace, IReadOnlyList<RenameEdit> edits, SymbolKey key, string newName,
@@ -185,21 +186,19 @@ public static class RenameEngine
 
         var governedBefore = TransitionOwnership.Governors([.. documents.Select(d => d.Before)]).Keys.ToList();
         var governedAfter = TransitionOwnership.Governors([.. documents.Select(d => d.After)]).Keys.ToList();
-        var oldSpelling = $"`{key.Name}`";
-        var newSpelling = $"`{newName}`";
         foreach (var (uri, before, after) in documents)
         {
             IReadOnlyList<RenameEdit> moved = editsByUri.TryGetValue(uri, out var own) ? own : Array.Empty<RenameEdit>();
-            var carried = HostMemberNameAnalyzer.Analyze(before, governedBefore)
-                .Select(d => (Moved(d.Location, moved), d.Message.Replace(oldSpelling, newSpelling, StringComparison.Ordinal)))
+            var carried = HostMemberNameAnalyzer.Refusals(before, governedBefore)
+                .Select(r => (Moved(r.Diagnostic.Location, moved), r.Rule))
                 .ToHashSet();
-            if (HostMemberNameAnalyzer.Analyze(after, governedAfter)
-                    .FirstOrDefault(d => !carried.Contains((d.Location, d.Message))) is not { } introduced)
+            if (HostMemberNameAnalyzer.Refusals(after, governedAfter)
+                    .FirstOrDefault(r => !carried.Contains((r.Diagnostic.Location, r.Rule))) is not { } introduced)
                 continue;
             var span = occurrence.Span;
             return new RenameRefusal(
                 DiagnosticCodes.HostMemberName,
-                $"Cannot rename '{key.Name}' to '{newName}': {introduced.Message}",
+                $"Cannot rename '{key.Name}' to '{newName}': {introduced.Diagnostic.Message}",
                 span.Uri, span.Line, span.Column);
         }
         return null;

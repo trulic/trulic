@@ -1913,4 +1913,24 @@ public class RenameEngineTests
         Assert.StartsWith("Cannot rename 'Phase' to 'Name': union `Name` emits as a C# record with a member `Name`",
             outcome.Refusal.Message, StringComparison.Ordinal);
     }
+    /// <summary>A refusal the rename does not touch is the same refusal
+    /// after it, whatever its message spells: another module's shape
+    /// `Alpha`, whose field `Equals` is refused, does not make a rename of
+    /// this module's `Alpha` (its field, or the shape) a new refusal.</summary>
+    [Theory]
+    [InlineData("module Test.One\n\nshape Alpha {\n  Alpha: String\n}\n", 4, 3, "Gamma")]
+    [InlineData("module Test.One\n\nshape Alpha {\n  Count: Integer\n}\n", 3, 7, "Omega")]
+    public void Rename_BesideAnUntouchedRefusalOfTheSameSpelling_IsAccepted(string renamed, int line, int column, string newName)
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///a.trulic", renamed);
+        workspace.OpenDocument("file:///b.trulic", "module Test.Two\n\nshape Alpha {\n  Equals: String\n}\n");
+
+        var outcome = RenameEngine.Rename(workspace, "file:///a.trulic", line, column, newName);
+
+        Assert.Null(outcome.Refusal);
+        Assert.NotNull(outcome.Edits);
+        Assert.All(outcome.Edits, edit => Assert.Equal("file:///a.trulic", edit.Uri));
+        Assert.Single(outcome.Edits);
+    }
 }
