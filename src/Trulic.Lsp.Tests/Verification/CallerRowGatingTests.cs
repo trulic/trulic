@@ -376,7 +376,16 @@ public class CallerRowGatingTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task PartialCallbacks_KeepClosedWorkspaceHistory(bool closeCallee)
+    public async Task PartialCallbacks_KeepClosedWorkspaceHistory(bool closeCallee) =>
+        await PartialCallbacksAsync(closeCallee, rejectRecheck: false);
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PartialCallbacks_AcceptedSentinelSnapshotSurvivesAStaleRecheck(bool closeCallee) =>
+        await PartialCallbacksAsync(closeCallee, rejectRecheck: true);
+
+    private static async Task PartialCallbacksAsync(bool closeCallee, bool rejectRecheck)
     {
         const string dependency = "module Gate.Dependency\npure Normalize(n: Integer): Integer verify \"own\" { (5) == 5 } { return n; }";
         const string sentinelSource = "module Gate.Sentinel\npure Sentinel(flag: Boolean): Integer verify \"own\" { (false) == 0 } { if (flag) { return 1; } return 0; }";
@@ -416,8 +425,47 @@ public class CallerRowGatingTests
 
         await WaitUntilAsync(() => (observed = Owed(coordinator, Workspace)).Length == 2);
         Assert.True(expected.SequenceEqual(observed), string.Join("\n", observed));
-        await WaitUntilAsync(() => (sentinelObserved = Sentinel()).Length == 1);
-        Assert.Equal(new[] { sentinelOwed }, sentinelObserved);
+        var accepted = false;
+        var readsAfterAcceptance = 0;
+        var admissions = 0;
+        var readingThread = 0;
+        string[] ReadSentinel()
+        {
+            if (accepted) readsAfterAcceptance++;
+            readingThread = System.Environment.CurrentManagedThreadId;
+            try { return Sentinel(); }
+            finally { readingThread = 0; }
+        }
+        if (rejectRecheck)
+            coordinator.BeforeCallerContextCommit = () =>
+            {
+                if (!accepted || readingThread != System.Environment.CurrentManagedThreadId) return;
+                coordinator.BeforeCallerContextCommit = null;
+                typeof(LiveVerificationCoordinator).GetMethod("OnCoverage",
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+                    .Invoke(coordinator, [new Trulic.Verification.DriverRun([], [])]);
+                admissions++;
+            };
+        try
+        {
+            await WaitUntilAsync(() =>
+            {
+                sentinelObserved = ReadSentinel();
+                if (sentinelObserved.Length == 1) accepted = true;
+                return sentinelObserved.Length == 1;
+            });
+            Assert.Equal(new[] { sentinelOwed }, sentinelObserved);
+            if (rejectRecheck)
+            {
+                Assert.Equal(0, readsAfterAcceptance);
+                Assert.Empty(ReadSentinel());
+                Assert.Equal(1, readsAfterAcceptance);
+                Assert.Equal(1, admissions);
+                Assert.Equal(new[] { sentinelOwed }, Sentinel());
+                Assert.Equal(expected, Owed(coordinator, Workspace));
+            }
+        }
+        finally { coordinator.BeforeCallerContextCommit = null; }
     }
 
     private sealed class HistoryGate : System.IDisposable
