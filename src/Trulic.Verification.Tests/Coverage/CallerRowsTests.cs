@@ -617,6 +617,101 @@ public sealed class CallerRowsTests : IDisposable
     /// rendering holds a tagged field reads `[redacted]` whole. It was quoted
     /// as `Check(User { Pin = 987654, N = 20 })`.
     /// </summary>
+    private const string TaggedPayloads = """
+        module Probe
+
+        tag Secret propagates blocks [Logging]
+
+        union Credential { Card(@Secret Pin: Integer) }
+
+        union Pair { Both(@Secret Pin: Integer, N: Integer) }
+
+        error AuthError { Denied(@Secret Pin: Integer) }
+
+        shape User {
+          @Secret
+          Pin: Integer
+          N: Integer
+        }
+
+        """;
+
+    /// <summary>
+    /// A caller's quote redacts a rendered value that may show a tagged field
+    /// (ADR-0017), whatever spelling renders it: a variant by position
+    /// (<c>Card(987651)</c>), a variant by name, an error kind a call
+    /// rejected with, a variant inside a list, and a shape
+    /// (<c>User { Pin = … }</c>). The rendering is redacted whole.
+    /// </summary>
+    [Theory]
+    [InlineData("positional variant", "c: Credential", "Credential.Card(1)", "Credential.Card(987651)", "987651",
+        "Check([redacted], 20) → 10 (via Login \"login\": (Credential.Card([redacted]), 20) == 10)")]
+    [InlineData("named variant", "c: Pair", "Pair.Both { Pin: 1, N: 2 }", "Pair.Both { Pin: 987652, N: 2 }", "987652",
+        "Check([redacted], 20) → 10 (via Login \"login\": (Pair.Both { Pin: [redacted], N: 2 }, 20) == 10)")]
+    [InlineData("variant in a list", "c: List<Credential>", "[Credential.Card(1)]", "[Credential.Card(987654)]", "987654",
+        "Check([redacted], 20) → 10 (via Login \"login\": ([Credential.Card([redacted])], 20) == 10)")]
+    [InlineData("shape", "c: User", "User { Pin: 1, N: 2 }", "User { Pin: 987655, N: 2 }", "987655",
+        "Check([redacted], 20) → 10 (via Login \"login\": (User { Pin: [redacted], N: 2 }, 20) == 10)")]
+    public void TheQuotes_RedactAnArgumentWhoseRenderingMayShowATaggedField(
+        string shape, string parameter, string own, string callers, string secret, string expected)
+    {
+        _ = shape;
+        var run = Run(TaggedPayloads + $$"""
+            pure Check({{parameter}}, n: Integer): Integer
+              verify "check" { ({{own}}, 5) == 5 }
+            {
+              if (n > 10) {
+                return 10;
+              }
+              return n;
+            }
+
+            pure Login({{parameter}}, n: Integer): Integer
+              verify "login" { ({{callers}}, 20) == 10 }
+            {
+              return Check(c, n);
+            }
+            """);
+        var check = TrulicCoverage.Compute(run).Single(f => f.Target == "Probe.Check");
+
+        Assert.Empty(Errors(run));
+        var quotes = CallerRows.Quotes(check, run.Modules);
+        Assert.Equal([expected], quotes);
+        Assert.DoesNotContain(quotes, quote => quote.Contains(secret, StringComparison.Ordinal));
+    }
+
+    /// <summary>An error kind a call gave renders by position
+    /// (<c>Denied(987653)</c>); its tagged field redacts the result. A call
+    /// that rejects with the kind is read through the same check
+    /// (<c>CallerRows</c> redacts <c>call.Result</c> before it qualifies a
+    /// rejection).</summary>
+    [Fact]
+    public void TheQuotes_RedactAnErrorKindWhoseFieldIsTagged()
+    {
+        var run = Run(TaggedPayloads + """
+            pure Deny(pin: Integer, n: Integer): AuthError
+              verify "deny" { (1, 5) == AuthError.Denied(0) }
+            {
+              if (n > 10) {
+                return AuthError.Denied(pin);
+              }
+              return AuthError.Denied(0);
+            }
+
+            pure Login(pin: @Secret Integer, n: Integer): AuthError
+              verify "login" { (987653, 20) == AuthError.Denied(987653) }
+            {
+              return Deny(pin, n);
+            }
+            """);
+        var deny = TrulicCoverage.Compute(run).Single(f => f.Target == "Probe.Deny");
+
+        Assert.Empty(Errors(run));
+        var quotes = CallerRows.Quotes(deny, run.Modules);
+        Assert.Equal(["Deny([redacted], 20) → [redacted] (via Login \"login\": ([redacted], 20) == AuthError.Denied([redacted]))"], quotes);
+        Assert.DoesNotContain(quotes, quote => quote.Contains("987653", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void TheQuotes_RedactARecordPassedWhole_ThatHoldsATaggedField()
     {

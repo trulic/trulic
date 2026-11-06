@@ -83,6 +83,120 @@ public sealed class DocsCallerCreditTests : IDisposable
 
         """;
 
+    private const string TaggedPayloadSource = """
+        module Test.Docs.Payloads
+
+        tag Secret propagates blocks [Logging]
+
+        union Credential { Card(@Secret Pin: Integer) }
+
+        union Pair { Both(@Secret Pin: Integer, N: Integer) }
+
+        error AuthError { Denied(@Secret Pin: Integer) }
+
+        shape User {
+            @Secret
+            Pin: Integer
+            N: Integer
+        }
+
+        pure CheckCard(c: Credential, n: Integer): Integer
+            verify "card" { (Credential.Card(1), 5) == 5 }
+        {
+            if (n > 10) {
+                return 10;
+            }
+            return n;
+        }
+
+        pure CheckPair(c: Pair, n: Integer): Integer
+            verify "pair" { (Pair.Both { Pin: 1, N: 2 }, 5) == 5 }
+        {
+            if (n > 10) {
+                return 10;
+            }
+            return n;
+        }
+
+        pure CheckCards(c: List<Credential>, n: Integer): Integer
+            verify "cards" { ([Credential.Card(1)], 5) == 5 }
+        {
+            if (n > 10) {
+                return 10;
+            }
+            return n;
+        }
+
+        pure CheckUser(c: User, n: Integer): Integer
+            verify "user" { (User { Pin: 1, N: 2 }, 5) == 5 }
+        {
+            if (n > 10) {
+                return 10;
+            }
+            return n;
+        }
+
+        pure Deny(pin: Integer, n: Integer): AuthError
+            verify "deny" { (1, 5) == AuthError.Denied(0) }
+        {
+            if (n > 10) {
+                return AuthError.Denied(pin);
+            }
+            return AuthError.Denied(0);
+        }
+
+        pure Login(card: Credential, pair: Pair, cards: List<Credential>, user: User, pin: @Secret Integer, n: Integer): AuthError
+            verify "login" {
+                (Credential.Card(987651), Pair.Both { Pin: 987652, N: 2 }, [Credential.Card(987654)], User { Pin: 987655, N: 2 }, 987653, 20) == AuthError.Denied(987653)
+            }
+        {
+            let a = CheckCard(card, n);
+            let b = CheckPair(pair, n);
+            let c = CheckCards(cards, n);
+            let d = CheckUser(user, n);
+            return Deny(pin, n);
+        }
+
+        """;
+
+    /// <summary>
+    /// A page quotes no secret a variant, an error kind, a list of variants or
+    /// a shape carries in a caller's call (ADR-0017): each rendering that may
+    /// show a tagged field reads <c>[redacted]</c>, on the Markdown page and in
+    /// the JSON artifact.
+    /// </summary>
+    [Fact]
+    public void ThePages_RedactATaggedFieldInEveryRenderingOfACallersCall()
+    {
+        var input = Path.Combine(_dir, "root");
+        CliCommandHarness.MakeRoot(input);
+        File.WriteAllText(Path.Combine(input, "Module.trulic"), TaggedPayloadSource);
+        File.WriteAllText(Path.Combine(input, "trulic.json"), """{ "docs": { "formats": ["markdown", "json"] } }""");
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(input, "compile");
+
+        Assert.True(exit == 0, output);
+        var generated = Path.Combine(input, "docs", "generated");
+        var page = File.ReadAllText(Path.Combine(generated, "Test.Docs.Payloads.md"));
+        var row = "(via Login \"login\": (Credential.Card([redacted]), Pair.Both { Pin: [redacted], N: 2 }, "
+            + "[Credential.Card([redacted])], User { Pin: [redacted], N: 2 }, [redacted], 20) == AuthError.Denied([redacted]))";
+        Assert.Equal(
+            [
+                $"- `CheckCard([redacted], 20) → 10 {row}`",
+                $"- `CheckPair([redacted], 20) → 10 {row}`",
+                $"- `CheckCards([redacted], 20) → 10 {row}`",
+                $"- `CheckUser([redacted], 20) → 10 {row}`",
+                $"- `Deny([redacted], 20) → [redacted] {row}`",
+            ],
+            page.ReplaceLineEndings("\n").Split('\n').Where(line => line.StartsWith("- `", StringComparison.Ordinal) && line.Contains(" → ", StringComparison.Ordinal)).ToArray());
+        var artifacts = Directory.GetFiles(generated, "*", SearchOption.AllDirectories)
+            .Where(path => path.EndsWith(".md", StringComparison.Ordinal) || path.EndsWith(".json", StringComparison.Ordinal))
+            .ToList();
+        Assert.Contains(artifacts, path => path.EndsWith(".json", StringComparison.Ordinal));
+        foreach (var secret in new[] { "987651", "987652", "987653", "987654", "987655" })
+            Assert.All(artifacts, path => Assert.DoesNotContain(secret, File.ReadAllText(path), StringComparison.Ordinal));
+    }
+
     /// <summary>The page section of one function: its heading up to the next.</summary>
     private static string Section(string page, string heading)
     {
