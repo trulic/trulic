@@ -1,0 +1,7 @@
+# Native build report
+
+Actual compiled/executed head:ad712e91e8b129d77cd519cda582bdb568ead6fa. The final descendant must retain that attribution. red/green/full command records bind exact argv, cwd, UTC timestamps, environment, immediate exit and dirty patches. full-input-conservation.json records all3467 actual inputs, unchanged after the refresh.
+
+Red builds, green CLI build, normal solution build and per-project compiler Release closure all exit0 with zero warnings/errors. Native Windows .NET10 Release, normal analyzers, sampled grids, four xUnit threads and repository runsettings remain. MSBuild arguments use -m:1 -nr:false -p:UseSharedCompilation=false. No heap/deadline/timeout/concurrency/exclusion/global-pool change occurs. The separate Release-child prebuild finishes before unit discovery/execution. Both build processes and their actual times are preserved, rather than claiming an unexecuted inserted pipeline step.
+
+The final testing docs are a three-line/two-file follow-through captured in green-tests.patch and full-source.patch. No compiled source changes afterad712; no fresh build of the eventual documentation/evidence SHA is claimed. Five new coverage files come from this current compiler/runtime dependency. No old collector or failed/diagnostic report is reused. Source and current normal runtime hashes support final input conservation; MinVer/MVID metadata stays attributed to actual builds. Root generated/baseline blobs remain pinned-main-exact without regeneration.

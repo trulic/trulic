@@ -26,6 +26,8 @@ file arriving beside them fails until an axis claims it.
 
 A drain test that cancels only during Dispose cannot detect prior cancellation dropping unfinished resource users. `SchedulerCancelledDrainTests.RemovalCancellation_DoesNotEndExecutionOwnership` demonstrates that ordering; `SchedulerCancelledDrainTests.PriorCancellation_KeepsAllResourceUsersDrainable` crosses cancellation route, resource ownership and waiting API. Queued-worker and empty-shutdown controls bound the adjacent states. The natural editor timeout causes remain separate, unproven claims.
 
+A literal console prefix can hide a diagnostic behind SGR presentation. `CallerProvenanceTests.Messages_PresentationGrid` crosses color, wrapping and complete changed/missing/extra populations; `CallerProvenanceTests.Messages_ActualProcessPresentation` checks both explicit subprocess modes. Non-SGR content remains significant.
+
 Caller refresh alone does not assert former-row wording. `CallerRowGatingTests.AnEditOfTheCallersRow_RefreshesTheCalleesFile` pins both complete populations and the former identity; `CallerProvenanceTests.SeparateProcesses_RetainFormerRows_AndFixOnlyTheCallee` crosses process lifetime and the insertion destination.
 
 A non-null query sink alone does not establish a proof report or its cache isolation. `CallerProvenanceTests.ProofReport_PreservesLatestHistoryAcrossProcesses` checks real proof artifacts across CLI processes; `RunnerHistoryRootTests.OnlyExplicitRootPersistsHistory_QuerySinkBypassesOnlyProofCache` crosses root and history policies with a poisoned proof entry and rechecks each captured SMT query.
