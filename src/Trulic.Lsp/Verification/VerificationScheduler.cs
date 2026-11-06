@@ -34,6 +34,9 @@ namespace Trulic.Lsp.Verification;
 /// that lock per execution, so an edit that lands while a background batch
 /// is running cannot mutate the driver concurrently with it.</para>
 /// </summary>
+/// <remarks>Cancellation ends active selection, not resource ownership. Dispose waits at most five seconds;
+/// unfinished cycles and admitted driver operations retain resources until they finish.
+/// <see cref="DisposalCompleted"/> signals resource release.</remarks>
 public sealed class VerificationScheduler : IDisposable
 {
     private readonly IIncrementalDriver _driver;
@@ -50,6 +53,32 @@ public sealed class VerificationScheduler : IDisposable
     private readonly SemaphoreSlim _driverLock = new(1, 1);
     private readonly object _cyclesLock = new();
     private readonly List<InFlightCycle> _cycles = new();
+    private readonly HashSet<ResourceUse> _unfinished = [];
+    private readonly TaskCompletionSource _disposalCompleted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    /// <summary>Completes after all admitted resource users finish and owned resources are released.</summary>
+    internal Task DisposalCompleted => _disposalCompleted.Task;
+    private ResourceUse BeginUse()
+    {
+        lock (_cyclesLock)
+        {
+            ObjectDisposedException.ThrowIf(_disposed != 0, this);
+            var use = new ResourceUse(this);
+            _unfinished.Add(use);
+            return use;
+        }
+    }
+    private sealed class ResourceUse(VerificationScheduler owner) : IDisposable
+    {
+        internal TaskCompletionSource Completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public void Dispose()
+        {
+            lock (owner._cyclesLock)
+            {
+                owner._unfinished.Remove(this);
+                Completion.TrySetResult();
+            }
+        }
+    }
     private readonly CancellationTokenSource _disposeCts = new();
     private readonly Action<LiveDecoration> _publishDecoration;
     private readonly Action<VerificationResult> _publishResult;
@@ -215,6 +244,7 @@ public sealed class VerificationScheduler : IDisposable
         // Signalling first lets the discharge observe the token between claims,
         // unwind, and release the lock promptly. Their descriptors are salvaged
         // below once we know which targets the edit actually changed.
+        using var use = BeginUse();
         var preempted = CancelCyclesTouchingFile(filePath);
 
         await _driverLock.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -307,6 +337,7 @@ public sealed class VerificationScheduler : IDisposable
         // A full refresh supersedes everything currently in flight. Cancel
         // before awaiting the lock so a background discharge holding it
         // unwinds and releases it promptly instead of blocking the refresh.
+        using var use = BeginUse();
         CancelAllCycles();
         await _driverLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -362,6 +393,7 @@ public sealed class VerificationScheduler : IDisposable
         // the file *after* it was removed, so OnDocumentClosedAsync's empty-set
         // publish would race against re-added stale rows. Signalling first makes
         // the discharge unwind without publishing.
+        using var use = BeginUse();
         CancelCyclesTouchingFile(filePath);
         await _driverLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -482,17 +514,21 @@ public sealed class VerificationScheduler : IDisposable
         // Linking to the debounced edit token would let the next edit
         // (even an unaffected one) cancel this cycle, defeating the
         // cancel-by-Logic-Hash-diff policy.
-        var cts = CancellationTokenSource.CreateLinkedTokenSource(_disposeCts.Token);
-        var cycle = new InFlightCycle(
-            cts,
-            new HashSet<string>(async.Select(d => d.TargetFunction), StringComparer.Ordinal),
-            async,
-            originatingFile);
-
         lock (_cyclesLock)
+        {
+            if (_disposed != 0) return;
+            var use = BeginUse();
+            var cts = CancellationTokenSource.CreateLinkedTokenSource(_disposeCts.Token);
+            var cycle = new InFlightCycle(
+                cts,
+                new HashSet<string>(async.Select(d => d.TargetFunction), StringComparer.Ordinal),
+                async,
+                originatingFile, use);
+
             _cycles.Add(cycle);
 
-        cycle.Task = Task.Run(() => RunAsyncCycleAsync(cycle), CancellationToken.None);
+            _ = Task.Run(() => RunAsyncCycleAsync(cycle), CancellationToken.None);
+        }
     }
 
     private async Task RunAsyncCycleAsync(InFlightCycle cycle)
@@ -547,6 +583,7 @@ public sealed class VerificationScheduler : IDisposable
             lock (_cyclesLock)
                 _cycles.Remove(cycle);
             cycle.Cts.Dispose();
+            cycle.Use.Dispose();
         }
     }
 
@@ -654,34 +691,36 @@ public sealed class VerificationScheduler : IDisposable
         // release _driverLock / _workerPool. Disposing those underneath it
         // throws ObjectDisposedException (or worse, tears down the ALC mid
         // discharge), so wait for the tasks to unwind first.
-        List<Task> tasks;
+        Task drained;
         lock (_cyclesLock)
         {
-            tasks = _cycles.Where(c => c.Task is not null).Select(c => c.Task!).ToList();
+            drained = Task.WhenAll(_unfinished.Select(use => use.Completion.Task));
             foreach (var cycle in _cycles)
             {
                 try { cycle.Cts.Cancel(); } catch (ObjectDisposedException) { }
             }
             _cycles.Clear();
         }
-
-        if (tasks.Count > 0)
-        {
-            // Bounded wait: cancelled discharges should unwind promptly, but a
-            // cold SMT call already in flight may run to its own timeout. Cap
-            // the shutdown stall rather than block indefinitely. Synchronous by
-            // necessity — Dispose can't be async.
-#pragma warning disable VSTHRD002 // synchronous drain in Dispose; no async Dispose available
-            try { Task.WaitAll(tasks.ToArray(), TimeSpan.FromSeconds(5)); }
-            catch (AggregateException) { /* cancellation/faults during shutdown are expected */ }
+#pragma warning disable VSTHRD002 // Keep the bounded synchronous shutdown; release resources only after all users finish.
+        try { drained.Wait(TimeSpan.FromSeconds(5)); }
+        catch (AggregateException) { }
 #pragma warning restore VSTHRD002
-        }
+        if (drained.IsCompleted) ReleaseResources();
+        else _ = drained.ContinueWith(_ => ReleaseResources(), CancellationToken.None,
+            TaskContinuationOptions.None, TaskScheduler.Default);
+    }
 
-        _disposeCts.Dispose();
-        _driverLock.Dispose();
-        if (_ownsWorkerPool)
-            _workerPool.Dispose();
-        _driver.Dispose();
+    private void ReleaseResources()
+    {
+        try
+        {
+            _disposeCts.Dispose();
+            _driverLock.Dispose();
+            if (_ownsWorkerPool) _workerPool.Dispose();
+            _driver.Dispose();
+            _disposalCompleted.TrySetResult();
+        }
+        catch (Exception ex) { _disposalCompleted.TrySetException(ex); throw; }
     }
 
     private sealed class InFlightCycle
@@ -690,18 +729,19 @@ public sealed class VerificationScheduler : IDisposable
             CancellationTokenSource cts,
             HashSet<string> targets,
             IReadOnlyList<EntryDescriptor> descriptors,
-            string? originatingFile)
+            string? originatingFile, ResourceUse use)
         {
             Cts = cts;
             Targets = targets;
             Descriptors = descriptors;
             OriginatingFile = originatingFile;
+            Use = use;
         }
 
         public CancellationTokenSource Cts { get; }
         public HashSet<string> Targets { get; }
         public IReadOnlyList<EntryDescriptor> Descriptors { get; }
         public string? OriginatingFile { get; }
-        public Task? Task { get; set; }
+        public ResourceUse Use { get; }
     }
 }

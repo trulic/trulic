@@ -6,6 +6,8 @@ amended: 2026-10-21
 
 # Live verification: LSP integration on top of the unified runtime
 
+The scheduler's resource-lifetime contract is defined by `VerificationScheduler.DisposalCompleted` and its class remarks. `SchedulerCancelledDrainTests` checks prior cancellation, admitted waiters and bounded shutdown; the shared-pool consumer waits for that same resource completion.
+
 > **Amendment 2026-10-21 (#922).** The `proof` and `conjecture` keywords are
 > removed. A universal claim has one spelling, `verify "label" forall (…) [where
 > …] { … }`, allowed only on a function's `verify` block. Z3 answers it first.
