@@ -44,6 +44,8 @@ public abstract record MutationContract : global::System.IComparable<MutationCon
         public sealed record ReplaceWithReceiver() : MutationContract;
         public sealed record ReplaceWithHead() : MutationContract;
         public sealed record ReverseResult() : MutationContract;
+        public sealed record ReverseReceiver() : MutationContract;
+        public sealed record ReplaceWithEquality() : MutationContract;
     }
 
 
@@ -56,6 +58,8 @@ public abstract record MutationContract : global::System.IComparable<MutationCon
             Variants.ReplaceWithReceiver _ => 1,
             Variants.ReplaceWithHead _ => 2,
             Variants.ReverseResult _ => 3,
+            Variants.ReverseReceiver _ => 4,
+            Variants.ReplaceWithEquality _ => 5,
             _ => throw new global::System.InvalidOperationException()
         };
         int rightRank = other switch
@@ -64,6 +68,8 @@ public abstract record MutationContract : global::System.IComparable<MutationCon
             Variants.ReplaceWithReceiver _ => 1,
             Variants.ReplaceWithHead _ => 2,
             Variants.ReverseResult _ => 3,
+            Variants.ReverseReceiver _ => 4,
+            Variants.ReplaceWithEquality _ => 5,
             _ => throw new global::System.InvalidOperationException()
         };
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
@@ -73,6 +79,8 @@ public abstract record MutationContract : global::System.IComparable<MutationCon
             (Variants.ReplaceWithReceiver left, Variants.ReplaceWithReceiver right) => CompareVariant1(left, right),
             (Variants.ReplaceWithHead left, Variants.ReplaceWithHead right) => CompareVariant2(left, right),
             (Variants.ReverseResult left, Variants.ReverseResult right) => CompareVariant3(left, right),
+            (Variants.ReverseReceiver left, Variants.ReverseReceiver right) => CompareVariant4(left, right),
+            (Variants.ReplaceWithEquality left, Variants.ReplaceWithEquality right) => CompareVariant5(left, right),
             _ => 0
         };
 
@@ -97,12 +105,24 @@ public abstract record MutationContract : global::System.IComparable<MutationCon
         {
             return 0;
         }
+
+        static int CompareVariant4(Variants.ReverseReceiver left, Variants.ReverseReceiver right)
+        {
+            return 0;
+        }
+
+        static int CompareVariant5(Variants.ReplaceWithEquality left, Variants.ReplaceWithEquality right)
+        {
+            return 0;
+        }
     }
 
     public static MutationContract ReplaceMember(string name) => new Variants.ReplaceMember(name);
     public static readonly MutationContract ReplaceWithReceiver = new Variants.ReplaceWithReceiver();
     public static readonly MutationContract ReplaceWithHead = new Variants.ReplaceWithHead();
     public static readonly MutationContract ReverseResult = new Variants.ReverseResult();
+    public static readonly MutationContract ReverseReceiver = new Variants.ReverseReceiver();
+    public static readonly MutationContract ReplaceWithEquality = new Variants.ReplaceWithEquality();
 
     public static global::Trulic.Runtime.ParseResult<MutationContract> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
     public static global::Trulic.Runtime.ParseResult<MutationContract> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
@@ -112,7 +132,7 @@ public abstract record MutationContract : global::System.IComparable<MutationCon
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<MutationContract>(errors); }
         if (!map.TryGetValue("$type", out object? __tagObj) || __tagObj is not string __tag)
-        { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "ReplaceMember, ReplaceWithReceiver, ReplaceWithHead, ReverseResult" })); return global::Trulic.Runtime.ParseResult.Failure<MutationContract>(errors); }
+        { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "ReplaceMember, ReplaceWithReceiver, ReplaceWithHead, ReverseResult, ReverseReceiver, ReplaceWithEquality" })); return global::Trulic.Runtime.ParseResult.Failure<MutationContract>(errors); }
         switch (__tag)
         {
             case "ReplaceMember":
@@ -140,8 +160,16 @@ public abstract record MutationContract : global::System.IComparable<MutationCon
             {
                 return global::Trulic.Runtime.ParseResult.Success<MutationContract>(MutationContract.ReverseResult);
             }
+            case "ReverseReceiver":
+            {
+                return global::Trulic.Runtime.ParseResult.Success<MutationContract>(MutationContract.ReverseReceiver);
+            }
+            case "ReplaceWithEquality":
+            {
+                return global::Trulic.Runtime.ParseResult.Success<MutationContract>(MutationContract.ReplaceWithEquality);
+            }
             default:
-                errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "ReplaceMember, ReplaceWithReceiver, ReplaceWithHead, ReverseResult" }));
+                errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "ReplaceMember, ReplaceWithReceiver, ReplaceWithHead, ReverseResult, ReverseReceiver, ReplaceWithEquality" }));
                 return global::Trulic.Runtime.ParseResult.Failure<MutationContract>(errors);
         }
     }

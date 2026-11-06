@@ -27,23 +27,24 @@ public static class IntrinsicCallPolicyFunctions
             #line default
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "name", name);
             #line default
-            __line = 157;
-            #line 157 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+            __line = 167;
+            #line 167 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
             return global::Trulic.Runtime.Verification.VerificationContext.Exited<SignatureLookup>(__call, __stage, __line, name switch
         {
             "startsWith" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(19, 0) ? SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.Exact("String"), Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("String")), Returns: ResultContract.Exact("Boolean"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("endsWith"))) : default!),
             "endsWith" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(19, 1) ? SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.Exact("String"), Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("String")), Returns: ResultContract.Exact("Boolean"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("startsWith"))) : default!),
-            "slice" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(19, 2) ? SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.Exact("String"), Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("Integer"), ArgumentContract.Exact("Integer")), Returns: ResultContract.Exact("String"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver)) : default!),
-            "Trim" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(19, 3) ? SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.Exact("String"), Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(), Returns: ResultContract.Exact("String"), AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver)) : default!),
-            "replace" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(19, 4) ? SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.Exact("String"), Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("String"), ArgumentContract.Exact("String")), Returns: ResultContract.Exact("String"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver)) : default!),
-            "join" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(19, 5) ? SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.StringListReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("String")), Returns: ResultContract.Exact("String"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReverseResult)) : default!),
-            "Last" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(19, 6) ? SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.ListReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(), Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithHead)) : default!),
-            "Head" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(19, 7) ? SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.ListReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(), Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("Last"))) : default!),
-            "FirstOrNone" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(19, 8) ? SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.ListReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(), Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("Last"))) : default!),
-            "Distinct" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(19, 9) ? SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.ListReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(), Returns: ResultContract.ReceiverResult, AllowsProperty: true, RequiresDeclaredEquality: true, Mutation: MutationContract.ReplaceWithReceiver)) : default!),
-            "Flatten" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(19, 10) ? SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.NestedListReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(), Returns: ResultContract.ListOfNestedElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReverseResult)) : default!),
-            "remove" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(19, 11) ? SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.MapReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.MapKey), Returns: ResultContract.ReceiverResult, AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver)) : default!),
-            _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(19, 12) ? SignatureLookup.Unknown : default!),
+            "equalsIgnoringCase" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(19, 2) ? SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.Exact("String"), Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("String")), Returns: ResultContract.Exact("Boolean"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithEquality)) : default!),
+            "slice" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(19, 3) ? SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.Exact("String"), Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("Integer"), ArgumentContract.Exact("Integer")), Returns: ResultContract.Exact("String"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver)) : default!),
+            "Trim" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(19, 4) ? SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.Exact("String"), Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(), Returns: ResultContract.Exact("String"), AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver)) : default!),
+            "replace" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(19, 5) ? SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.Exact("String"), Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("String"), ArgumentContract.Exact("String")), Returns: ResultContract.Exact("String"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver)) : default!),
+            "join" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(19, 6) ? SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.StringListReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("String")), Returns: ResultContract.Exact("String"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReverseReceiver)) : default!),
+            "Last" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(19, 7) ? SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.ListReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(), Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithHead)) : default!),
+            "Head" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(19, 8) ? SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.ListReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(), Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("Last"))) : default!),
+            "FirstOrNone" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(19, 9) ? SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.ListReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(), Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("Last"))) : default!),
+            "Distinct" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(19, 10) ? SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.ListReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(), Returns: ResultContract.ReceiverResult, AllowsProperty: true, RequiresDeclaredEquality: true, Mutation: MutationContract.ReplaceWithReceiver)) : default!),
+            "Flatten" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(19, 11) ? SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.NestedListReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(), Returns: ResultContract.ListOfNestedElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReverseResult)) : default!),
+            "remove" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(19, 12) ? SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.MapReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.MapKey), Returns: ResultContract.ReceiverResult, AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver)) : default!),
+            _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(19, 13) ? SignatureLookup.Unknown : default!),
         });
             #line default
         }
@@ -65,8 +66,8 @@ public static class IntrinsicCallPolicyFunctions
             #line default
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "name", name);
             #line default
-            __line = 481;
-            #line 481 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+            __line = 499;
+            #line 499 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
             return global::Trulic.Runtime.Verification.VerificationContext.Exited<CollectionOperationLookup>(__call, __stage, __line, name switch
         {
             "add" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(20, 0) ? CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: false)) : default!),
@@ -120,8 +121,8 @@ public static class IntrinsicCallPolicyFunctions
             #line default
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "arity", arity);
             #line default
-            __line = 662;
-            #line 662 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+            __line = 680;
+            #line 680 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
             return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, ((global::Trulic.Runtime.TrulicEquality.AreEqual<string>(name, "sort")) && (global::Trulic.Runtime.TrulicEquality.AreEqual<long>(arity, 2))));
             #line default
         }
@@ -150,8 +151,8 @@ public static class IntrinsicCallPolicyFunctions
             #line default
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(1, "member", member);
             #line default
-            __line = 708;
-            #line 708 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+            __line = 726;
+            #line 726 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
             return global::Trulic.Runtime.Verification.VerificationContext.Exited<ArgumentLookup>(__call, __stage, __line, (kind, member) switch
         {
             ("String", "contains") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(21, 0) ? ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(ArgumentContract.Exact("String"))) : default!),
@@ -211,23 +212,22 @@ public static class IntrinsicCallPolicyFunctions
             #line default
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(1, "member", member);
             #line default
-            __line = 767;
-            #line 767 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+            __line = 784;
+            #line 784 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
             return global::Trulic.Runtime.Verification.VerificationContext.Exited<ResultLookup>(__call, __stage, __line, (kind, member) switch
         {
             ("String", "contains") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(22, 0) ? ResultLookup.Found(ResultContract.Exact("Boolean")) : default!),
-            ("String", "equalsIgnoringCase") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(22, 1) ? ResultLookup.Found(ResultContract.Exact("Boolean")) : default!),
-            ("String", "toLower") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(22, 2) ? ResultLookup.Found(ResultContract.Exact("String")) : default!),
-            ("String", "toUpper") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(22, 3) ? ResultLookup.Found(ResultContract.Exact("String")) : default!),
-            ("List", "contains") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(22, 4) ? ResultLookup.Found(ResultContract.Exact("Boolean")) : default!),
-            ("List", "get") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(22, 5) ? ResultLookup.Found(ResultContract.OptionOfElement) : default!),
-            ("Map", "containsKey") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(22, 6) ? ResultLookup.Found(ResultContract.Exact("Boolean")) : default!),
-            ("Map", "get") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(22, 7) ? ResultLookup.Found(ResultContract.OptionOfMapValue) : default!),
-            ("Instant", "add") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(22, 8) ? ResultLookup.Found(ResultContract.Exact("Instant")) : default!),
-            ("LocalDateTime", "add") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(22, 9) ? ResultLookup.Found(ResultContract.Exact("LocalDateTime")) : default!),
-            ("Time", "add") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(22, 10) ? ResultLookup.Found(ResultContract.Exact("Time")) : default!),
-            ("Duration", "add") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(22, 11) ? ResultLookup.Found(ResultContract.Exact("Duration")) : default!),
-            (_, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(22, 12) ? ResultLookup.Unknown : default!),
+            ("String", "toLower") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(22, 1) ? ResultLookup.Found(ResultContract.Exact("String")) : default!),
+            ("String", "toUpper") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(22, 2) ? ResultLookup.Found(ResultContract.Exact("String")) : default!),
+            ("List", "contains") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(22, 3) ? ResultLookup.Found(ResultContract.Exact("Boolean")) : default!),
+            ("List", "get") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(22, 4) ? ResultLookup.Found(ResultContract.OptionOfElement) : default!),
+            ("Map", "containsKey") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(22, 5) ? ResultLookup.Found(ResultContract.Exact("Boolean")) : default!),
+            ("Map", "get") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(22, 6) ? ResultLookup.Found(ResultContract.OptionOfMapValue) : default!),
+            ("Instant", "add") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(22, 7) ? ResultLookup.Found(ResultContract.Exact("Instant")) : default!),
+            ("LocalDateTime", "add") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(22, 8) ? ResultLookup.Found(ResultContract.Exact("LocalDateTime")) : default!),
+            ("Time", "add") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(22, 9) ? ResultLookup.Found(ResultContract.Exact("Time")) : default!),
+            ("Duration", "add") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(22, 10) ? ResultLookup.Found(ResultContract.Exact("Duration")) : default!),
+            (_, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(22, 11) ? ResultLookup.Unknown : default!),
         });
             #line default
         }
@@ -241,12 +241,15 @@ public static class IntrinsicCallPolicyFunctions
     /// The Trulic member that does the job of a .NET or LINQ member call, so an
     /// unknown member call names it: edit distance never bridges <c>Select</c> to
     /// <c>map</c>. <c>comparison</c> is the <c>StringComparison</c> value the call passes, or
-    /// empty when it passes none.
+    /// empty when it passes none, and <c>callback</c> says whether an argument is a
+    /// lambda. A spelling that names another operation in some of its forms maps
+    /// only the forms that do the Trulic member&apos;s job: <c>Replace</c> is ordinal and
+    /// case-sensitive, and <c>Join</c> with key selectors is the relational join.
     /// </summary>
-    public static HostSpellingLookup HostSpelling(string name, string comparison)
+    public static HostSpellingLookup HostSpelling(string name, string comparison, bool callback)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling", 0, new object?[] { name, comparison }) : -1;
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.IntrinsicCallPolicy.HostSpelling", 0, new object?[] { name, comparison, callback }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -257,28 +260,33 @@ public static class IntrinsicCallPolicyFunctions
             #line default
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(1, "comparison", comparison);
             #line default
-            __line = 817;
-            #line 817 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
-            return global::Trulic.Runtime.Verification.VerificationContext.Exited<HostSpellingLookup>(__call, __stage, __line, (name, comparison) switch
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(2, "callback", callback);
+            #line default
+            __line = 843;
+            #line 843 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<HostSpellingLookup>(__call, __stage, __line, (name, comparison, callback) switch
         {
-            ("Select", _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 0) ? HostSpellingLookup.Found("map") : default!),
-            ("Where", _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 1) ? HostSpellingLookup.Found("filter") : default!),
-            ("Aggregate", _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 2) ? HostSpellingLookup.Found("fold") : default!),
-            ("First", _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 3) ? HostSpellingLookup.Found("Head") : default!),
-            ("FirstOrDefault", _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 4) ? HostSpellingLookup.Found("FirstOrNone") : default!),
-            ("OrderBy", _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 5) ? HostSpellingLookup.Found("sort") : default!),
-            ("Count", _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 6) ? HostSpellingLookup.Found("Length") : default!),
-            ("Append", _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 7) ? HostSpellingLookup.Found("add") : default!),
-            ("Sum", _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 8) ? HostSpellingLookup.Found("sum") : default!),
-            ("Min", _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 9) ? HostSpellingLookup.Found("min") : default!),
-            ("MinBy", _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 10) ? HostSpellingLookup.Found("min") : default!),
-            ("Max", _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 11) ? HostSpellingLookup.Found("max") : default!),
-            ("MaxBy", _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 12) ? HostSpellingLookup.Found("max") : default!),
-            ("Replace", _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 13) ? HostSpellingLookup.Found("replace") : default!),
-            ("Join", _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 14) ? HostSpellingLookup.Found("join") : default!),
-            ("EqualsIgnoreCase", _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 15) ? HostSpellingLookup.Found("equalsIgnoringCase") : default!),
-            ("Equals", "OrdinalIgnoreCase") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 16) ? HostSpellingLookup.Found("equalsIgnoringCase") : default!),
-            (_, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 17) ? HostSpellingLookup.Unknown : default!),
+            ("Select", _, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 0) ? HostSpellingLookup.Found("map") : default!),
+            ("Where", _, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 1) ? HostSpellingLookup.Found("filter") : default!),
+            ("Aggregate", _, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 2) ? HostSpellingLookup.Found("fold") : default!),
+            ("First", _, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 3) ? HostSpellingLookup.Found("Head") : default!),
+            ("FirstOrDefault", _, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 4) ? HostSpellingLookup.Found("FirstOrNone") : default!),
+            ("OrderBy", _, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 5) ? HostSpellingLookup.Found("sort") : default!),
+            ("Count", _, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 6) ? HostSpellingLookup.Found("Length") : default!),
+            ("Append", _, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 7) ? HostSpellingLookup.Found("add") : default!),
+            ("Sum", _, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 8) ? HostSpellingLookup.Found("sum") : default!),
+            ("Min", _, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 9) ? HostSpellingLookup.Found("min") : default!),
+            ("MinBy", _, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 10) ? HostSpellingLookup.Found("min") : default!),
+            ("Max", _, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 11) ? HostSpellingLookup.Found("max") : default!),
+            ("MaxBy", _, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 12) ? HostSpellingLookup.Found("max") : default!),
+            ("Replace", "", _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 13) ? HostSpellingLookup.Found("replace") : default!),
+            ("Replace", "Ordinal", _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 14) ? HostSpellingLookup.Found("replace") : default!),
+            ("Replace", _, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 15) ? HostSpellingLookup.NoTrulicMember : default!),
+            ("Join", _, false) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 16) ? HostSpellingLookup.Found("join") : default!),
+            ("Join", _, true) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 17) ? HostSpellingLookup.NoTrulicMember : default!),
+            ("EqualsIgnoreCase", _, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 18) ? HostSpellingLookup.Found("equalsIgnoringCase") : default!),
+            ("Equals", "OrdinalIgnoreCase", _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 19) ? HostSpellingLookup.Found("equalsIgnoringCase") : default!),
+            (_, _, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 20) ? HostSpellingLookup.Unknown : default!),
         });
             #line default
         }

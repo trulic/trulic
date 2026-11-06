@@ -157,7 +157,7 @@ type-invalid edits are never generated. v1 catalog: relational, arithmetic,
 and boolean operator swaps; negation removal; rounding-mode flips on rounded
 division; rejection-kind substitution within the declared closed set;
 decision-table cell flips; and typed intrinsic replacements through compatible
-member substitution, receiver replacement, or result reversal (a flattened list or a joined string); and
+member substitution, receiver replacement, result reversal (a flattened list), reversal of the parts a `join` concatenates, or `==` in place of `equalsIgnoringCase`; and
 collated-sort capability elision from `sort(key, Collation)` to `sort(key)`.
 A match-arm result step joins that list at the other construct which writes one
 result per branch. An arm whose result is a variant steps to the next declared

@@ -358,7 +358,7 @@ public sealed class IntrinsicArgumentTypeTests
             Assert.Equal(signature.Arguments, IntrinsicCallSignatures.ArgumentsOf(kind, member));
             checkedSignatures++;
         }
-        Assert.Equal(6, checkedSignatures);
+        Assert.Equal(7, checkedSignatures);
     }
 
     /// <summary>

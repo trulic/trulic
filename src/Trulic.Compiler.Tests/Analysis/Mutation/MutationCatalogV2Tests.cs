@@ -185,6 +185,39 @@ public class MutationCatalogV2Tests
         Assert.Equal("Probe.TransposeSymmetricMember.Prefix", swapped.TargetFqn);
     }
 
+    /// <summary>The two new intrinsic replacements: a case-insensitive
+    /// equality becomes the case-sensitive one, so a row set that never
+    /// differs in case cannot tell them apart, and a join reverses its parts,
+    /// not the joined text.</summary>
+    [Fact]
+    public void EqualsIgnoringCaseAndJoin_HaveTheirIntrinsicReplacements()
+    {
+        var variants = Generate("""
+            module Probe.IntrinsicReplacements
+
+            pure Same(a: String, b: String): Boolean
+              verify "same" {
+                (a: "a", b: "A") == true
+              }
+            {
+              return a.equalsIgnoringCase(b);
+            }
+
+            pure Glued(values: List<String>): String
+              verify "glued" {
+                (["a", "b"]) == "a,b"
+              }
+            {
+              return values.join(",");
+            }
+            """);
+
+        Assert.Equal(
+            ["a.equalsIgnoringCase(b) -> a == b", "values.join(\",\") -> values.Reverse.join(\",\")"],
+            Edits(variants, MutationOp.IntrinsicCallReplacement));
+        Assert.All(variants.Where(v => v.Op == MutationOp.IntrinsicCallReplacement), v => Assert.Empty(Errors(v)));
+    }
+
     [Fact]
     public void AParameterTheBodyDoesNotRead_StillSwapsWhenItsPartnerIsRead()
     {

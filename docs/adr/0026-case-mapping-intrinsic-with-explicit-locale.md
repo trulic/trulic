@@ -8,16 +8,16 @@ amended: 2026-11-05
 
 > **Amendment 2026-11-05 (#792).** "Comparison never folds" stays true of the
 > comparison operators. A rule set measured in #792 compares keys case
-> insensitively at nine sites, and every one is ordinal. Spelled with this
-> ADR's members, the comparison needs two allocations and a locale it never
-> varies. `String` therefore gets one named member,
-> `a.equalsIgnoringCase(b)`, with no `Locale`. Its definition is
+> insensitively at nine decision sites, and every one is ordinal, with no
+> locale. The spelling with this ADR's members, `a.toLower(L) == b.toLower(L)`,
+> is a different predicate: the Kelvin sign (U+212A) maps down to `k`, so
+> lowercase equality says that the two are equal. `String` therefore gets one
+> named member, `a.equalsIgnoringCase(b)`, with no `Locale`. Its definition is
 > `a.toUpper(Locale.Invariant) == b.toUpper(Locale.Invariant)`, and the
-> runtime computes it through that mapping. It is a case mapping, not a fold,
-> for the reason below: `ß` does not equal `SS`. The mapping is upward, and
-> the direction is part of the definition: the Kelvin sign (U+212A) maps down
-> to `k`, so lowercase equality says that it equals `k`, and this member says
-> that it does not. §3.1.2 states both limits.
+> runtime computes it through that mapping, so the Kelvin sign does not equal
+> `k`. It is a case mapping, not a fold, for the reason below: `ß` does not
+> equal `SS`. §3.1.2 states both limits, and the host case tables that all
+> three members read.
 
 > **Amendment 2026-09-03.** The original said comparison is "ordinal", twice,
 > and attributed the word to §3.1.2. ADR-0032 moves the unit to the Unicode

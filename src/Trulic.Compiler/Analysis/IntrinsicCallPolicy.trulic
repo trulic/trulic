@@ -37,6 +37,8 @@ union MutationContract {
   ReplaceWithReceiver
   ReplaceWithHead
   ReverseResult
+  ReverseReceiver
+  ReplaceWithEquality
 }
 
 shape IntrinsicSignature {
@@ -71,6 +73,14 @@ pure Lookup(name: String): SignatureLookup
       RequiresDeclaredEquality: false,
       Mutation: MutationContract.ReplaceMember("startsWith"),
     })
+    ("equalsIgnoringCase") == SignatureLookup.Found(IntrinsicSignature {
+      Receiver: ReceiverContract.Exact("String"),
+      Arguments: [ArgumentContract.Exact("String")],
+      Returns: ResultContract.Exact("Boolean"),
+      AllowsProperty: false,
+      RequiresDeclaredEquality: false,
+      Mutation: MutationContract.ReplaceWithEquality,
+    })
     ("slice") == SignatureLookup.Found(IntrinsicSignature {
       Receiver: ReceiverContract.Exact("String"),
       Arguments: [ArgumentContract.Exact("Integer"), ArgumentContract.Exact("Integer")],
@@ -101,7 +111,7 @@ pure Lookup(name: String): SignatureLookup
       Returns: ResultContract.Exact("String"),
       AllowsProperty: false,
       RequiresDeclaredEquality: false,
-      Mutation: MutationContract.ReverseResult,
+      Mutation: MutationContract.ReverseReceiver,
     })
     ("Last") == SignatureLookup.Found(IntrinsicSignature {
       Receiver: ReceiverContract.ListReceiver,
@@ -171,6 +181,14 @@ pure Lookup(name: String): SignatureLookup
       RequiresDeclaredEquality: false,
       Mutation: MutationContract.ReplaceMember("startsWith"),
     })
+    "equalsIgnoringCase" => SignatureLookup.Found(IntrinsicSignature {
+      Receiver: ReceiverContract.Exact("String"),
+      Arguments: [ArgumentContract.Exact("String")],
+      Returns: ResultContract.Exact("Boolean"),
+      AllowsProperty: false,
+      RequiresDeclaredEquality: false,
+      Mutation: MutationContract.ReplaceWithEquality,
+    })
     "slice" => SignatureLookup.Found(IntrinsicSignature {
       Receiver: ReceiverContract.Exact("String"),
       Arguments: [ArgumentContract.Exact("Integer"), ArgumentContract.Exact("Integer")],
@@ -201,7 +219,7 @@ pure Lookup(name: String): SignatureLookup
       Returns: ResultContract.Exact("String"),
       AllowsProperty: false,
       RequiresDeclaredEquality: false,
-      Mutation: MutationContract.ReverseResult,
+      Mutation: MutationContract.ReverseReceiver,
     })
     "Last" => SignatureLookup.Found(IntrinsicSignature {
       Receiver: ReceiverContract.ListReceiver,
@@ -749,7 +767,6 @@ union ResultLookup {
 pure ResultOf(kind: String, member: String): ResultLookup
   verify "every result the keyed rows state" {
     (kind: "String", member: "contains") == ResultLookup.Found(ResultContract.Exact("Boolean"))
-    (kind: "String", member: "equalsIgnoringCase") == ResultLookup.Found(ResultContract.Exact("Boolean"))
     (kind: "String", member: "toLower") == ResultLookup.Found(ResultContract.Exact("String"))
     (kind: "String", member: "toUpper") == ResultLookup.Found(ResultContract.Exact("String"))
     (kind: "List", member: "contains") == ResultLookup.Found(ResultContract.Exact("Boolean"))
@@ -766,7 +783,6 @@ pure ResultOf(kind: String, member: String): ResultLookup
 {
   return table (kind, member) {
     ("String", "contains") => ResultLookup.Found(ResultContract.Exact("Boolean"))
-    ("String", "equalsIgnoringCase") => ResultLookup.Found(ResultContract.Exact("Boolean"))
     ("String", "toLower") => ResultLookup.Found(ResultContract.Exact("String"))
     ("String", "toUpper") => ResultLookup.Found(ResultContract.Exact("String"))
     ("List", "contains") => ResultLookup.Found(ResultContract.Exact("Boolean"))
@@ -781,57 +797,70 @@ pure ResultOf(kind: String, member: String): ResultLookup
   };
 }
 
+/// `NoTrulicMember` is a host spelling known to do a job no Trulic member
+/// does, so no member is suggested for it, not even by edit distance.
 union HostSpellingLookup {
   Found(Member: String)
+  NoTrulicMember
   Unknown
 }
 
 /// The Trulic member that does the job of a .NET or LINQ member call, so an
 /// unknown member call names it: edit distance never bridges `Select` to
 /// `map`. `comparison` is the `StringComparison` value the call passes, or
-/// empty when it passes none.
-pure HostSpelling(name: String, comparison: String): HostSpellingLookup
+/// empty when it passes none, and `callback` says whether an argument is a
+/// lambda. A spelling that names another operation in some of its forms maps
+/// only the forms that do the Trulic member's job: `Replace` is ordinal and
+/// case-sensitive, and `Join` with key selectors is the relational join.
+pure HostSpelling(name: String, comparison: String, callback: Boolean): HostSpellingLookup
   verify "every host spelling" {
-    (name: "Select", comparison: "") == HostSpellingLookup.Found("map")
-    (name: "Where", comparison: "") == HostSpellingLookup.Found("filter")
-    (name: "Aggregate", comparison: "") == HostSpellingLookup.Found("fold")
-    (name: "First", comparison: "") == HostSpellingLookup.Found("Head")
-    (name: "FirstOrDefault", comparison: "") == HostSpellingLookup.Found("FirstOrNone")
-    (name: "OrderBy", comparison: "") == HostSpellingLookup.Found("sort")
-    (name: "Count", comparison: "") == HostSpellingLookup.Found("Length")
-    (name: "Append", comparison: "") == HostSpellingLookup.Found("add")
-    (name: "Sum", comparison: "") == HostSpellingLookup.Found("sum")
-    (name: "Min", comparison: "") == HostSpellingLookup.Found("min")
-    (name: "MinBy", comparison: "") == HostSpellingLookup.Found("min")
-    (name: "Max", comparison: "") == HostSpellingLookup.Found("max")
-    (name: "MaxBy", comparison: "") == HostSpellingLookup.Found("max")
-    (name: "Replace", comparison: "Ordinal") == HostSpellingLookup.Found("replace")
-    (name: "Join", comparison: "") == HostSpellingLookup.Found("join")
-    (name: "EqualsIgnoreCase", comparison: "") == HostSpellingLookup.Found("equalsIgnoringCase")
-    (name: "Equals", comparison: "OrdinalIgnoreCase") == HostSpellingLookup.Found("equalsIgnoringCase")
-    (name: "Equals", comparison: "Ordinal") == HostSpellingLookup.Unknown
-    (name: "Equals", comparison: "") == HostSpellingLookup.Unknown
-    (name: "Distinct", comparison: "") == HostSpellingLookup.Unknown
+    (name: "Select", comparison: "", callback: true) == HostSpellingLookup.Found("map")
+    (name: "Where", comparison: "", callback: true) == HostSpellingLookup.Found("filter")
+    (name: "Aggregate", comparison: "", callback: true) == HostSpellingLookup.Found("fold")
+    (name: "First", comparison: "", callback: false) == HostSpellingLookup.Found("Head")
+    (name: "FirstOrDefault", comparison: "", callback: false) == HostSpellingLookup.Found("FirstOrNone")
+    (name: "OrderBy", comparison: "", callback: true) == HostSpellingLookup.Found("sort")
+    (name: "Count", comparison: "", callback: false) == HostSpellingLookup.Found("Length")
+    (name: "Append", comparison: "", callback: false) == HostSpellingLookup.Found("add")
+    (name: "Sum", comparison: "", callback: true) == HostSpellingLookup.Found("sum")
+    (name: "Min", comparison: "", callback: true) == HostSpellingLookup.Found("min")
+    (name: "MinBy", comparison: "", callback: true) == HostSpellingLookup.Found("min")
+    (name: "Max", comparison: "", callback: true) == HostSpellingLookup.Found("max")
+    (name: "MaxBy", comparison: "", callback: true) == HostSpellingLookup.Found("max")
+    (name: "Replace", comparison: "", callback: false) == HostSpellingLookup.Found("replace")
+    (name: "Replace", comparison: "Ordinal", callback: false) == HostSpellingLookup.Found("replace")
+    (name: "Replace", comparison: "OrdinalIgnoreCase", callback: false) == HostSpellingLookup.NoTrulicMember
+    (name: "Replace", comparison: "CurrentCulture", callback: false) == HostSpellingLookup.NoTrulicMember
+    (name: "Join", comparison: "", callback: false) == HostSpellingLookup.Found("join")
+    (name: "Join", comparison: "", callback: true) == HostSpellingLookup.NoTrulicMember
+    (name: "EqualsIgnoreCase", comparison: "", callback: false) == HostSpellingLookup.Found("equalsIgnoringCase")
+    (name: "Equals", comparison: "OrdinalIgnoreCase", callback: false) == HostSpellingLookup.Found("equalsIgnoringCase")
+    (name: "Equals", comparison: "Ordinal", callback: false) == HostSpellingLookup.Unknown
+    (name: "Equals", comparison: "", callback: false) == HostSpellingLookup.Unknown
+    (name: "Distinct", comparison: "", callback: false) == HostSpellingLookup.Unknown
   }
 {
-  return table (name, comparison) {
-    ("Select", _) => HostSpellingLookup.Found("map")
-    ("Where", _) => HostSpellingLookup.Found("filter")
-    ("Aggregate", _) => HostSpellingLookup.Found("fold")
-    ("First", _) => HostSpellingLookup.Found("Head")
-    ("FirstOrDefault", _) => HostSpellingLookup.Found("FirstOrNone")
-    ("OrderBy", _) => HostSpellingLookup.Found("sort")
-    ("Count", _) => HostSpellingLookup.Found("Length")
-    ("Append", _) => HostSpellingLookup.Found("add")
-    ("Sum", _) => HostSpellingLookup.Found("sum")
-    ("Min", _) => HostSpellingLookup.Found("min")
-    ("MinBy", _) => HostSpellingLookup.Found("min")
-    ("Max", _) => HostSpellingLookup.Found("max")
-    ("MaxBy", _) => HostSpellingLookup.Found("max")
-    ("Replace", _) => HostSpellingLookup.Found("replace")
-    ("Join", _) => HostSpellingLookup.Found("join")
-    ("EqualsIgnoreCase", _) => HostSpellingLookup.Found("equalsIgnoringCase")
-    ("Equals", "OrdinalIgnoreCase") => HostSpellingLookup.Found("equalsIgnoringCase")
-    (_, _) => HostSpellingLookup.Unknown
+  return table (name, comparison, callback) {
+    ("Select", _, _) => HostSpellingLookup.Found("map")
+    ("Where", _, _) => HostSpellingLookup.Found("filter")
+    ("Aggregate", _, _) => HostSpellingLookup.Found("fold")
+    ("First", _, _) => HostSpellingLookup.Found("Head")
+    ("FirstOrDefault", _, _) => HostSpellingLookup.Found("FirstOrNone")
+    ("OrderBy", _, _) => HostSpellingLookup.Found("sort")
+    ("Count", _, _) => HostSpellingLookup.Found("Length")
+    ("Append", _, _) => HostSpellingLookup.Found("add")
+    ("Sum", _, _) => HostSpellingLookup.Found("sum")
+    ("Min", _, _) => HostSpellingLookup.Found("min")
+    ("MinBy", _, _) => HostSpellingLookup.Found("min")
+    ("Max", _, _) => HostSpellingLookup.Found("max")
+    ("MaxBy", _, _) => HostSpellingLookup.Found("max")
+    ("Replace", "", _) => HostSpellingLookup.Found("replace")
+    ("Replace", "Ordinal", _) => HostSpellingLookup.Found("replace")
+    ("Replace", _, _) => HostSpellingLookup.NoTrulicMember
+    ("Join", _, false) => HostSpellingLookup.Found("join")
+    ("Join", _, true) => HostSpellingLookup.NoTrulicMember
+    ("EqualsIgnoreCase", _, _) => HostSpellingLookup.Found("equalsIgnoringCase")
+    ("Equals", "OrdinalIgnoreCase", _) => HostSpellingLookup.Found("equalsIgnoringCase")
+    (_, _, _) => HostSpellingLookup.Unknown
   };
 }

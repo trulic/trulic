@@ -1396,11 +1396,12 @@ public class UndefinedReferenceAnalyzerTests
             ("Max(i => 1)", "max"),
             ("MaxBy(i => 1)", "max"),
             ("Replace(\"a\", \"b\")", "replace"),
+            ("Replace(\"a\", \"b\", StringComparison.Ordinal)", "replace"),
             ("Join(\",\")", "join"),
             ("EqualsIgnoreCase(\"a\")", "equalsIgnoringCase"),
             ("Equals(\"a\", StringComparison.OrdinalIgnoreCase)", "equalsIgnoringCase"),
         };
-        Assert.Equal(17, mapped.Length);
+        Assert.Equal(18, mapped.Length);
         foreach (var (call, member) in mapped)
         {
             var name = call[..call.IndexOf('(')];
@@ -1411,6 +1412,23 @@ public class UndefinedReferenceAnalyzerTests
 
         foreach (var call in new[] { "Equals(\"a\")", "Equals(\"a\", StringComparison.Ordinal)" })
             Assert.DoesNotContain("equalsIgnoringCase", MemberCallError(call).Message);
+
+        // A host spelling that does another job names no member, not even the
+        // one edit distance would offer: `replace` is ordinal and
+        // case-sensitive, and `join` concatenates text.
+        var otherJobs = new[]
+        {
+            "Replace(\"a\", \"b\", StringComparison.OrdinalIgnoreCase)",
+            "Replace(\"a\", \"b\", StringComparison.CurrentCulture)",
+            "Join(items, a => a, b => b, a => b => a)",
+        };
+        foreach (var call in otherJobs)
+        {
+            var name = call[..call.IndexOf('(')];
+            Assert.Equal(
+                $"Member call '{name}' is not a Trulic intrinsic or a known function",
+                MemberCallError(call).Message);
+        }
     }
 
     /// <summary>The host's static <c>string.Join</c> reads its head <c>string</c>

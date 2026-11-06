@@ -1432,10 +1432,15 @@ public static class UndefinedReferenceAnalyzer
         }
 
         string? suggestion;
-        if (IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling(memberName, ComparisonOf(callArguments))
-            is IntrinsicCallPolicy.HostSpellingLookup.Variants.Found synonym)
+        var host = IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.HostSpelling(
+            memberName, ComparisonOf(callArguments), callArguments.Any(argument => argument is LambdaExpr));
+        if (host is IntrinsicCallPolicy.HostSpellingLookup.Variants.Found synonym)
         {
             suggestion = synonym.Member;
+        }
+        else if (host is IntrinsicCallPolicy.HostSpellingLookup.Variants.NoTrulicMember)
+        {
+            suggestion = null;
         }
         else
         {

@@ -4183,7 +4183,7 @@ public static partial class ExpressionEmitter
         new(".Trim", null, MemberLoweringRoute.Trim, MemberContractOwner.IntrinsicSignature),
         new(".replace", null, MemberLoweringRoute.Replace, MemberContractOwner.IntrinsicSignature),
         new(".join", null, MemberLoweringRoute.Join, MemberContractOwner.IntrinsicSignature),
-        new(".equalsIgnoringCase", null, MemberLoweringRoute.EqualsIgnoringCase, MemberContractOwner.Other),
+        new(".equalsIgnoringCase", null, MemberLoweringRoute.EqualsIgnoringCase, MemberContractOwner.IntrinsicSignature),
         new(".Flatten", null, MemberLoweringRoute.Flatten, MemberContractOwner.IntrinsicSignature),
     ];
 
@@ -4665,6 +4665,7 @@ public static partial class ExpressionEmitter
             "slice" => $"{EmittedTypeNames.TrulicString}.Slice({value}, {args[0]}, {args[1]})",
             "Trim" => $"{EmittedTypeNames.TrulicString}.Trim({value})",
             "replace" => $"{EmittedTypeNames.TrulicString}.Replace({value}, {args[0]}, {args[1]})",
+            "equalsIgnoringCase" => $"{EmittedTypeNames.TrulicString}.EqualsIgnoringCase({value}, {args[0]})",
             "join" => $"{EmittedTypeNames.TrulicString}.Join({EmitTexts(value, operation.ElementAliasHops)}, {args[0]})",
             "Head" or "FirstOrNone" => EmitOptionWrapped(value, "First", types.HostResultElement),
             "Last" => EmitOptionWrapped(value, "Last", types.HostResultElement),

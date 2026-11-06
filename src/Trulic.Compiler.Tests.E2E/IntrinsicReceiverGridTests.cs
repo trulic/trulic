@@ -999,7 +999,7 @@ public sealed class IntrinsicReceiverGridTests
     [Fact]
     public void TheKeyedResultAxis_HasEveryRow() =>
         Assert.Equal(
-            "Duration.add Instant.add List.contains List.get LocalDateTime.add Map.containsKey Map.get String.contains String.equalsIgnoringCase String.toLower String.toUpper Time.add",
+            "Duration.add Instant.add List.contains List.get LocalDateTime.add Map.containsKey Map.get String.contains String.toLower String.toUpper Time.add",
             string.Join(" ", KeyedResultCells().Where(cell => (string)cell[2] == "value")
                 .Select(cell => $"{cell[0]}.{cell[1]}")));
 

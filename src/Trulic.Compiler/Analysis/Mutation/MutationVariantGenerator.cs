@@ -320,6 +320,19 @@ internal static class MutationVariantGenerator
             IntrinsicMutationKind.ReplaceWithHead => RenameMember(site.Node, "Head"),
             IntrinsicMutationKind.ReverseResult =>
                 new MemberAccessExpr(site.Node, "Reverse", site.Node.Location),
+            // `xs.join(sep)` → `xs.Reverse.join(sep)`: the parts in the other
+            // order, so a row with two different parts tells them apart.
+            IntrinsicMutationKind.ReverseReceiver when site.Node is CallExpr joined =>
+                joined with
+                {
+                    Target = new MemberAccessExpr(
+                        new MemberAccessExpr(member.Object, "Reverse", member.Object.Location),
+                        member.MemberName, member.Location),
+                },
+            // `a.equalsIgnoringCase(b)` → `a == b`: a row set whose inputs never
+            // differ in case cannot tell the two apart.
+            IntrinsicMutationKind.ReplaceWithEquality when site.Node is CallExpr { Arguments: [var other] } =>
+                new BinaryExpr(UnwrapReceiver(member.Object, operation.AliasHops), "==", other, site.Node.Location),
             _ => null,
         };
         if (replacement is null) return;

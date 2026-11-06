@@ -5,6 +5,10 @@ using Trulic.Runtime;
 
 namespace Trulic.Compiler.Analysis.IntrinsicCallPolicy;
 
+/// <summary>
+/// <c>NoTrulicMember</c> is a host spelling known to do a job no Trulic member
+/// does, so no member is suggested for it, not even by edit distance.
+/// </summary>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public abstract record HostSpellingLookup : global::System.IComparable<HostSpellingLookup>
 {
@@ -41,6 +45,7 @@ public abstract record HostSpellingLookup : global::System.IComparable<HostSpell
             }
 
         }
+        public sealed record NoTrulicMember() : HostSpellingLookup;
         public sealed record Unknown() : HostSpellingLookup;
     }
 
@@ -51,20 +56,23 @@ public abstract record HostSpellingLookup : global::System.IComparable<HostSpell
         int leftRank = this switch
         {
             Variants.Found _ => 0,
-            Variants.Unknown _ => 1,
+            Variants.NoTrulicMember _ => 1,
+            Variants.Unknown _ => 2,
             _ => throw new global::System.InvalidOperationException()
         };
         int rightRank = other switch
         {
             Variants.Found _ => 0,
-            Variants.Unknown _ => 1,
+            Variants.NoTrulicMember _ => 1,
+            Variants.Unknown _ => 2,
             _ => throw new global::System.InvalidOperationException()
         };
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
         return (this, other) switch
         {
             (Variants.Found left, Variants.Found right) => CompareVariant0(left, right),
-            (Variants.Unknown left, Variants.Unknown right) => CompareVariant1(left, right),
+            (Variants.NoTrulicMember left, Variants.NoTrulicMember right) => CompareVariant1(left, right),
+            (Variants.Unknown left, Variants.Unknown right) => CompareVariant2(left, right),
             _ => 0
         };
 
@@ -75,13 +83,19 @@ public abstract record HostSpellingLookup : global::System.IComparable<HostSpell
             return 0;
         }
 
-        static int CompareVariant1(Variants.Unknown left, Variants.Unknown right)
+        static int CompareVariant1(Variants.NoTrulicMember left, Variants.NoTrulicMember right)
+        {
+            return 0;
+        }
+
+        static int CompareVariant2(Variants.Unknown left, Variants.Unknown right)
         {
             return 0;
         }
     }
 
     public static HostSpellingLookup Found(string member) => new Variants.Found(member);
+    public static readonly HostSpellingLookup NoTrulicMember = new Variants.NoTrulicMember();
     public static readonly HostSpellingLookup Unknown = new Variants.Unknown();
 
     public static global::Trulic.Runtime.ParseResult<HostSpellingLookup> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
@@ -92,7 +106,7 @@ public abstract record HostSpellingLookup : global::System.IComparable<HostSpell
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<HostSpellingLookup>(errors); }
         if (!map.TryGetValue("$type", out object? __tagObj) || __tagObj is not string __tag)
-        { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Found, Unknown" })); return global::Trulic.Runtime.ParseResult.Failure<HostSpellingLookup>(errors); }
+        { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Found, NoTrulicMember, Unknown" })); return global::Trulic.Runtime.ParseResult.Failure<HostSpellingLookup>(errors); }
         switch (__tag)
         {
             case "Found":
@@ -108,12 +122,16 @@ public abstract record HostSpellingLookup : global::System.IComparable<HostSpell
                 }
                 return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<HostSpellingLookup>(HostSpellingLookup.Found(Member)) : global::Trulic.Runtime.ParseResult.Failure<HostSpellingLookup>(errors);
             }
+            case "NoTrulicMember":
+            {
+                return global::Trulic.Runtime.ParseResult.Success<HostSpellingLookup>(HostSpellingLookup.NoTrulicMember);
+            }
             case "Unknown":
             {
                 return global::Trulic.Runtime.ParseResult.Success<HostSpellingLookup>(HostSpellingLookup.Unknown);
             }
             default:
-                errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Found, Unknown" }));
+                errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Found, NoTrulicMember, Unknown" }));
                 return global::Trulic.Runtime.ParseResult.Failure<HostSpellingLookup>(errors);
         }
     }

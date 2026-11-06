@@ -700,6 +700,25 @@ public sealed class StringSemanticsE2ETests
         Assert.Equal("x,y", (string)functions.GetMethod("JoinedCodes")!.Invoke(null, ["x", "y"])!);
     }
 
+    /// <summary>An empty <c>[]</c> receiver takes <c>join</c>'s
+    /// <c>List&lt;String&gt;</c> contract, so the empty list joins to the
+    /// empty string (§3.1.2).</summary>
+    [Fact]
+    public void Join_OfAnEmptyListLiteral_IsTheEmptyString()
+    {
+        var joined = LoadFunction("""
+            module Test.StrJoinEmpty
+
+            pure Nothing(): String
+              verify "empty" { () == "" }
+            {
+              return [].join("|");
+            }
+            """, "Test.StrJoinEmpty.StrJoinEmptyFunctions", "Nothing");
+
+        Assert.Equal("", (string)joined.Invoke(null, [])!);
+    }
+
     [Fact]
     public void EqualsIgnoringCase_IsEqualityOfTheInvariantUppercaseMappings()
     {

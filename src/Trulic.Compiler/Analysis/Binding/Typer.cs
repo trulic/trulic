@@ -2648,6 +2648,21 @@ internal sealed partial class Typer
             }
         }
 
+        /// <summary>
+        /// The slot an empty <c>[]</c> receiver takes from a member whose
+        /// named signature states a <c>List&lt;String&gt;</c> receiver
+        /// (<c>[].join("|")</c>), or null. A literal with elements is typed by
+        /// them, so a wrong element stays the signature's TRULIC2120.
+        /// </summary>
+        private BoundType? EmptyListAtItsContract(MemberAccessExpr member) =>
+            ResultFlow.Leaves(member.Object).ToList() is { Count: > 0 } leaves
+            && leaves.All(leaf => leaf is ListExpr { Elements.Count: 0 })
+            && IntrinsicCallSignatures.Named(member.MemberName)
+                .Any(signature => signature.ReceiverKind == IntrinsicReceiverKind.StringList)
+                ? typer._analysis.BuiltInType(
+                    "List", [typer._analysis.BuiltInType("String", member.Location)], member.Location)
+                : null;
+
         private void Callee(AstNode target, ImmutableDictionary<string, Symbol> env, BoundType? expected = null)
         {
             switch (target)
@@ -2686,7 +2701,7 @@ internal sealed partial class Typer
                         && IntrinsicCallSignatures.CollectionOperation(member.MemberName) is
                             { ResultKind: CollectionResultKind.Receiver }
                             ? expected
-                            : null);
+                            : EmptyListAtItsContract(member));
                     return;
                 default:
                     Value(target, env, null);
