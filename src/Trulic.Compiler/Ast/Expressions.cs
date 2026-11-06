@@ -197,11 +197,10 @@ public record MatchExpr(
     /// the one pass that already types a match subject (it needs the type to
     /// qualify bare variant patterns), so no consumer has to re-derive it.
     /// <para>
-    /// Two unguarded literal arms close Boolean. The general emitted-domain
-    /// annotation records the other domains whose patterns can exhaust a C#
-    /// <c>switch</c>. A union cover does not close a C# switch - its arms are
-    /// type patterns, and <c>_</c> still catches null - so the fallback stays
-    /// load-bearing there.
+    /// Two unguarded literal arms close Boolean. <see cref="CoverageDomain"/>
+    /// records the general Trulic domain for reachability and totality. General
+    /// matches emit as ordered tests, so this annotation never decides whether
+    /// host code keeps an arm or a non-exhaustive throw.
     /// </para>
     /// <para>
     /// <c>false</c> means "not determined", never "determined not Boolean":
@@ -224,9 +223,13 @@ public record MatchExpr(
     /// </summary>
     public bool SubjectIsScalar { get; init; }
 
-    /// <summary>The host-exhaustible value domain recorded by the rewrite pass.
-    /// Null means the subject needs the emitted fallback.</summary>
+    /// <summary>The closed scalar value domain recorded by the rewrite pass for
+    /// semantic reachability. Emission never uses it to remove a fallback.</summary>
     internal object? CoverageDomain { get; init; }
+
+    /// <summary>The bound type of the subject after match-specific alias
+    /// unwrapping, recorded by the rewrite pass for code generation.</summary>
+    internal object? EmissionSubjectType { get; init; }
 
     /// <summary>
     /// The handling form (language reference §4.2), when the subject is a

@@ -259,8 +259,7 @@ internal static class UfcsRewriter
     /// decline. Reporting the declared return type of a function whose emitted
     /// signature is a wrapper is a WRONG POSITIVE — it sets
     /// <c>SubjectIsBoolean</c>, closes the match on the literal pair, and drops
-    /// a live arm from both the emitted switch and TRULIC2049, which is round
-    /// 4's defect arriving by a different route.
+    /// a live arm from both emitted code and TRULIC2049.
     /// </para>
     /// </summary>
     [ThreadStatic]
@@ -609,9 +608,8 @@ internal static class UfcsRewriter
         // current-module-only, three lines above a comment documenting the
         // correct scope, and that is #602 itself surviving on an ordinary
         // program: a subject like `s.Enabled` where `s` is an IMPORTED shape
-        // could not be typed, so the Boolean pair did not close the match and
-        // the synthesised fallback made Roslyn refuse the emitted switch
-        // (CS8510). Measured on the shape, entity and unfiltered-import
+        // could not be typed, so the Boolean pair did not close the match.
+        // Measured on the shape, entity and unfiltered-import
         // spellings; the same program with the shape declared locally is always
         // clean, so the locality of the declaration is its own axis.
         //
@@ -1856,11 +1854,25 @@ internal static class UfcsRewriter
                             ? arm
                             : arm with { Pattern = ThroughAliasValue(arm.Pattern, subjectResolution!) })
                         .ToList();
+                var declaredSubject = subjectBoundType
+                    ?? (subjectType is { } typedSubject ? _moduleAnalysis?.BindType(typedSubject) : null);
+                var emittedSubjectResolution = subjectResolution
+                    ?? (declaredSubject is null ? null : _moduleAnalysis?.ResolveBaseType(declaredSubject));
+                var emittedSubjectType = bindsAlias
+                    ? declaredSubject
+                    : emittedSubjectResolution?.Base ?? declaredSubject;
+                if (subject is CallExpr && emittedSubjectType is
+                    {
+                        Identity: BoundTypeIdentity.BuiltIn { Name: "Result" },
+                        TypeArguments: [var success, _],
+                    })
+                {
+                    emittedSubjectType = success;
+                }
                 return match with
                 {
-                    // #602: the emitter cannot see declared types, so the one
-                    // pass that already resolved this subject records whether it
-                    // is Boolean — the only domain a C# switch can exhaust.
+                    // #602: the pass that resolved the subject records Boolean
+                    // for semantic coverage and the exact direct-switch form.
                     SubjectIsBoolean = subjectResolution is not null
                         ? subjectResolution?.Base is
                             {
@@ -1872,10 +1884,18 @@ internal static class UfcsRewriter
                     SubjectIsScalar = handling is null && subjectResolution?.Base is { } subjectBase
                         && _moduleAnalysis is { } scalarAnalysis
                         && ScalarMemberPatterns.ScalarOf(subjectBase, scalarAnalysis) is not null,
-                    CoverageDomain = handling is null && subjectResolution?.Base is { } coverageBase
+                    CoverageDomain = handling is null
+                        && subjectResolution?.Base is
+                        {
+                            Identity: BoundTypeIdentity.BuiltIn
+                            {
+                                Name: "Boolean" or "Integer" or "Decimal" or "Option",
+                            },
+                        } coverageBase
                         && _moduleAnalysis is { } coverageAnalysis
-                            ? TransitionAnalyzer.EmissionCoverageDomainOf(coverageBase, coverageAnalysis)
+                            ? TransitionAnalyzer.CoverageDomainOf(coverageBase, coverageAnalysis)
                             : null,
+                    EmissionSubjectType = handling is null ? emittedSubjectType : null,
                     Handling = handling,
                     Subject = handling is not null || bindsAlias ? subject : MaybeUnwrapMatchSubject(
                         match, subject, subjectType, subjectAlias.Entry,
@@ -2866,7 +2886,7 @@ internal static class UfcsRewriter
     /// import-qualifier strip already leaves such a path as a member access, so
     /// its emitted scrutinee is the field. A parameter named after an imported
     /// module (or its alias) is a legal, analysis-clean program, and declining
-    /// on that collision hands its emitted switch the fallback back (CS8510).
+    /// on that collision gives the emitted subject the wrong type.
     /// The rule that a qualified name must decline on a collision governs a
     /// consumer that REWRITES the path, where a guess changes what the code
     /// means; this one only annotates a type, where declining against the

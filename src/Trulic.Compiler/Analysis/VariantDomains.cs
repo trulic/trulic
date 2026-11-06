@@ -774,7 +774,7 @@ internal static class VariantDomains
     /// an extra name let no test fail, and a MISSING name let a `match` with
     /// that arm absent pass exhaustiveness, compile, and throw
     /// <c>InvalidOperationException</c> on the day it named. The nested
-    /// <c>Variants</c> records are the same subject the emitted switch matches,
+    /// <c>Variants</c> records are the same subject the emitted patterns test,
     /// so there is nothing left to drift.
     /// </para>
     /// <para>

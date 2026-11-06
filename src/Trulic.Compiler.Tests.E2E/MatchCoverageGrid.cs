@@ -185,7 +185,7 @@ internal static class MatchCoverageGrid
 
         /// <summary>
         /// What the LANGUAGE says <see cref="Source"/> answers for one driven
-        /// value, or null where no arm matches and the synthesised fallback
+        /// value, or null where no arm matches and the non-exhaustive path
         /// throws. Read from the axis values and the generator's own bodies: 7
         /// for the arm the cell is about, 8 for the total arm a guard may stand
         /// beside, 0 for every other variant.
@@ -527,7 +527,7 @@ internal static class MatchCoverageGrid
     /// <summary>
     /// One input to a closure cell: how to build the payload, and the answer the
     /// LANGUAGE gives for it. <c>null</c> means the arm set has nothing for this
-    /// value, so the emitted <c>switch</c> must throw.
+    /// value, so the emitted non-exhaustive path must throw.
     /// </summary>
     internal sealed record ClosureInput(
         string Description, string VariantName, string First, string Second, long? Answer);

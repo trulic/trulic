@@ -620,11 +620,11 @@ public class CSharpEmitterTests
     }
 
     [Fact]
-    public void StatementShapedMatch_EmitsSwitchStatementWithQualifiedVariantPatterns()
+    public void StatementShapedMatch_EmitsOrderedTestsWithQualifiedVariantPatterns()
     {
         // A bare variant pattern resolves to the variant's nested record
-        // type (`Status.Draft_`); a match whose arms are blocks lowers to a
-        // C# switch statement, not a switch expression.
+        // type (`Status.Draft_`); a match whose arms are blocks lowers to
+        // independent tests over one staged subject.
         var output = EmitCombined("""
             module Test.Match
             union Status {
@@ -645,9 +645,9 @@ public class CSharpEmitterTests
               };
             }
             """);
-        Assert.Contains("switch (", output);
-        Assert.Contains("case Status.Variants.Draft:", output);
-        Assert.DoesNotContain("Draft =>", output);
+        Assert.Contains("@__trulic_match_subject", output);
+        Assert.Contains("is Status.Variants.Draft", output);
+        Assert.Contains("&& (true)", output);
     }
 
     [Fact]
@@ -735,7 +735,8 @@ public class CSharpEmitterTests
               };
             }
             """);
-        Assert.Contains("amount.Value switch", output);
+        Assert.Contains("= amount.Value;", output);
+        Assert.Contains("@__trulic_match_subject0 >= 100.00m", output);
     }
 
     [Fact]
@@ -759,26 +760,22 @@ public class CSharpEmitterTests
             }
             """);
 
-        string[] ArmsFor(string methodName)
+        string MethodFor(string methodName)
         {
             var method = emitted
                 .SelectMany(file => CSharpSyntaxTree.ParseText(file.SourceText).GetRoot()
                     .DescendantNodes().OfType<MethodDeclarationSyntax>())
                 .Single(method => method.Identifier.Text == methodName);
-            return method.DescendantNodes().OfType<SwitchExpressionSyntax>().Single().Arms
-                .Select(arm =>
-                {
-                    var instrumented = Assert.IsType<ParenthesizedExpressionSyntax>(arm.Expression);
-                    var branch = Assert.IsType<ConditionalExpressionSyntax>(instrumented.Expression);
-                    return $"{arm.Pattern} => {branch.WhenTrue}";
-                })
-                .ToArray();
+            return method.ToFullString();
         }
 
-        Assert.Equal(
-            ["-1 => 1", "long.MinValue => 2", "-0xFF => 3", "_ => 0"],
-            ArmsFor("Whole"));
-        Assert.Equal(["-1.5m => 1", "_ => 0"], ArmsFor("Fraction"));
+        var whole = MethodFor("Whole");
+        Assert.True(whole.IndexOf("is -1", StringComparison.Ordinal)
+            < whole.IndexOf("is long.MinValue", StringComparison.Ordinal));
+        Assert.True(whole.IndexOf("is long.MinValue", StringComparison.Ordinal)
+            < whole.IndexOf("is -0xFF", StringComparison.Ordinal));
+        Assert.Contains("if (true)", whole);
+        Assert.Contains("is -1.5m", MethodFor("Fraction"));
     }
 
     [Fact]
@@ -864,11 +861,10 @@ public class CSharpEmitterTests
     }
 
     [Fact]
-    public void MatchWithComparisonPredicates_EmitsRelationalSwitchArms()
+    public void MatchWithComparisonPredicates_EmitsRelationalArmTests()
     {
         // #289: match admits the same comparison-predicate patterns as table;
-        // they lower to C# relational switch patterns (`> 100`), reusing the
-        // shared EmitPattern path.
+        // they lower to ordered C# comparisons over the staged subject.
         var output = EmitCombined("""
             module Test.Match
             pure Classify(amount: Decimal): String {
@@ -878,8 +874,8 @@ public class CSharpEmitterTests
               };
             }
             """);
-        Assert.Contains("switch", output);
-        Assert.Contains("> 100", output);
+        Assert.DoesNotContain("switch", output);
+        Assert.Contains("@__trulic_match_subject0 > 100.00m", output);
         // The synthetic `_` placeholder of the comparison pattern must not leak
         // into the emitted relational pattern.
         Assert.DoesNotContain("_ > 100", output);

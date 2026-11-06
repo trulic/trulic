@@ -1085,15 +1085,53 @@ public static partial class ExpressionEmitter
     /// as the ordinary <c>match</c> lowering emits it.</summary>
     private static string EmitArmSelector(MatchExpr match)
     {
-        var opaqueArm = Analysis.MatchArmSubsumption.HostExhaustingPrefixBeforeWildcard(match);
-        var arms = LiveArms(match).Select(live =>
+        var liveArms = LiveArms(match);
+        var subject = EmitMatchSubject(match);
+        if (CanEmitDirectBooleanSwitch(match, liveArms))
         {
-            var (pattern, when) = EmitArm(() => EmitArmPattern(match, live.Arm.Pattern), live.Arm.Guard);
-            (pattern, when) = PreserveExplicitHostFallback(live.Index, opaqueArm, pattern, when);
-            return $"{pattern}{when} => {live.Index}";
-        });
-        var fallback = Analysis.MatchArmSubsumption.ExhaustsEmittedSwitch(match) ? "" : ", _ => -1";
-        return $"({EmitMatchSubject(match)} switch {{ {string.Join(", ", arms)}{fallback} }})";
+            var arms = liveArms.Select(live =>
+                $"{EmitArmPattern(match, live.Arm.Pattern)} => {live.Index}");
+            return $"({subject} switch {{ {string.Join(", ", arms)} }})";
+        }
+
+        var subjectName = NextMatchTemp("subject");
+        var sb = new StringBuilder();
+        sb.Append("((global::System.Func<int>)(() => { ").Append(MatchSubjectType(match)).Append(' ').Append(subjectName)
+            .Append(" = ").Append(subject).Append("; ");
+        foreach (var (arm, index) in liveArms)
+        {
+            var (pattern, when) = EmitArm(() => EmitArmPattern(match, arm.Pattern), arm.Guard);
+            sb.Append("{ if (").Append(IndependentArmTest(match, arm.Pattern, subjectName, pattern, when))
+                .Append(") return ").Append(index).Append("; } ");
+        }
+        sb.Append("return -1; }))()");
+        return sb.ToString();
+    }
+
+    private static bool CanEmitDirectBooleanSwitch(
+        MatchExpr match, List<(MatchArm Arm, int Index)> liveArms)
+    {
+        if (!match.SubjectIsBoolean || match.Handling is not null
+            || match.Arms.Count != 2 || liveArms.Count != 2
+            || liveArms.Any(item => item.Arm.Guard is not null))
+            return false;
+        var values = new HashSet<string>(liveArms
+            .Select(item => item.Arm.Pattern)
+            .OfType<LiteralExpr>()
+            .Where(literal => literal.Kind == LiteralKind.Boolean)
+            .Select(literal => literal.RawValue), StringComparer.Ordinal);
+        return values.SetEquals(["true", "false"]);
+    }
+
+    private static string IndependentArmTest(
+        MatchExpr match, AstNode sourcePattern, string subject, string pattern, string when)
+    {
+        var test = pattern == "_" ? "true"
+            : match.Handling is null
+              && ComparisonPatterns.AsLeadingOperatorPattern(sourcePattern) is { Operator: var op }
+                ? $"{subject} {op} {pattern[(op.Length + 1)..]}"
+                : $"{subject} is {pattern}";
+        return when.Length == 0 ? test : $"{test} && ({when[6..]})";
     }
 
     /// <summary>The declared payload of a union / error variant: its owning
@@ -1743,7 +1781,13 @@ public static partial class ExpressionEmitter
     [System.ThreadStatic]
     private static int _seqTempCounter;
 
+    [System.ThreadStatic]
+    private static int _matchTempCounter;
+
     private static string NextSeqTemp() => $"__seq{_seqTempCounter++}";
+
+    private static string NextMatchTemp(string role) =>
+        $"@__trulic_match_{role}{_matchTempCounter++}";
 
     /// <summary>Resets the <c>__seqN</c> temp counter so a fresh emit produces
     /// deterministic names (golden stability). Called at each emit entry.</summary>
@@ -1751,6 +1795,7 @@ public static partial class ExpressionEmitter
     {
         _seqTempCounter = 0;
         _scalarPatternCounter = 0;
+        _matchTempCounter = 0;
     }
 
     /// <summary>
@@ -4077,12 +4122,17 @@ public static partial class ExpressionEmitter
     /// at the subject's bound type (<see cref="EmitPattern"/>). A constant
     /// pattern takes the subject's type, so nothing wider than the subject can
     /// spell it.</summary>
-    private static string EmitPatternOver(AstNode pattern, AstNode? subject)
+    private static string EmitPatternOver(
+        AstNode pattern, AstNode? subject, Analysis.BoundType? recordedSubjectType = null)
     {
         if (subject is null)
             return EmitPattern(pattern);
-        var subjectType = PatternSubjectTypeOf(subject);
-        var width = ScalarWidthOf(subject);
+        var subjectType = recordedSubjectType ?? PatternSubjectTypeOf(subject);
+        var width = subjectType is { } recorded && _typeAnalysis is { } analysis
+                    && analysis.ResolveBaseType(recorded)?.Base.Identity is
+                        Analysis.BoundTypeIdentity.BuiltIn { Name: var name }
+            ? name
+            : ScalarWidthOf(subject);
         // A leading comparison, `>= (-9223372036854775808)`, compares its
         // operand at the subject's type as a bare literal pattern does.
         var comparison = ComparisonPatterns.AsLeadingOperatorPattern(pattern);
@@ -5615,10 +5665,9 @@ public static partial class ExpressionEmitter
     }
 
     /// <summary>
-    /// Emits a <c>match</c> used in statement position as a C# <c>switch</c>
-    /// statement. A switch expression cannot host block-bodied arms (which
-    /// <c>emit</c>/<c>return</c>/<c>reject</c>), so statement-position matches
-    /// lower to a statement instead.
+    /// Emits a <c>match</c> used in statement position as ordered independent
+    /// pattern tests over one staged subject. A selected non-exiting arm marks
+    /// the match complete so no later guard or body runs.
     /// </summary>
     private static string EmitMatchStatement(MatchExpr match, string indent,
         string? resultReturnType, string? resultErrorType,
@@ -5630,72 +5679,46 @@ public static partial class ExpressionEmitter
         var matchBranchId = _emitBranchTracking ? NextBranchId() : 0;
         var liveArms = LiveArms(match);
         if (_emitBranchTracking) RecordMatchSite(matchBranchId, match, liveArms);
+        var subject = EmitMatchSubject(match);
+        var subjectName = NextMatchTemp("subject");
+        var matchedName = NextMatchTemp("matched");
         var sb = new StringBuilder();
-        sb.AppendLine($"{indent}switch ({EmitMatchSubject(match)})");
-        sb.AppendLine($"{indent}{{");
-        var hasWildcard = false;
+        sb.AppendLine($"{indent}{MatchSubjectType(match)} {subjectName} = {subject};");
+        sb.AppendLine($"{indent}bool {matchedName} = false;");
         foreach (var (arm, armIndex) in liveArms)
         {
-            var isWildcard = arm.Pattern is IdentifierExpr { Name: "_" };
-            var hasGuard = arm.Guard is not null;
-
-            // Only an UNGUARDED wildcard is the catch-all. A guarded
-            // wildcard (`_ when cond`) becomes `case object _ when cond:`, and
-            // a guarded concrete pattern carries its guard through as a
-            // C# pattern-match `when` clause — without this, guarded arms
-            // would collapse to unconditional matches and arms sharing a
-            // pattern but differing only by guard would emit duplicate
-            // case labels.
-            if (isWildcard && !hasGuard)
-            {
-                hasWildcard = true;
-                sb.AppendLine($"{indent}    default:");
-            }
-            else
-            {
-                // A guarded wildcard in statement position must be `case object _`:
-                // C# reads a bare `_` in a switch *statement* label as a constant
-                // expression (CS0103), unlike a switch expression where the
-                // discard pattern is spelled `_`. A subject is never null, so the
-                // type pattern over `object` matches every value.
-                var (pattern, guard) = EmitArm(
-                    () => isWildcard ? "object _" : EmitArmPattern(match, arm.Pattern), arm.Guard);
-                sb.AppendLine($"{indent}    case {pattern}{guard}:");
-            }
+            var (pattern, when) = EmitArm(
+                () => EmitArmPattern(match, arm.Pattern), arm.Guard);
+            var test = IndependentArmTest(match, arm.Pattern, subjectName, pattern, when);
+            sb.AppendLine($"{indent}{{");
+            sb.AppendLine($"{indent}    if (!{matchedName} && ({test}))");
             sb.AppendLine($"{indent}    {{");
             var bodyIndent = indent + "        ";
+            sb.AppendLine($"{bodyIndent}{matchedName} = true;");
             // Record this arm being taken BEFORE the arm body runs. If the
             // body returns / rejects, the recording still happens because
             // it's emitted first. A guard has already recorded its own
             // outcome path (#403) by the time the arm is selected, so the
             // fingerprint carries both.
             sb.Append(RecordBranchCall(matchBranchId, armIndex, bodyIndent));
-            var exits = EmitArmBody(sb, arm.Body, bodyIndent,
+            EmitArmBody(sb, arm.Body, bodyIndent,
                 resultReturnType, resultErrorType, rejectingFunctions, ref tempCounter);
-            if (!exits)
-                sb.AppendLine($"{bodyIndent}break;");
             sb.AppendLine($"{indent}    }}");
+            sb.AppendLine($"{indent}}}");
         }
-        // Unlike the switch EXPRESSION above, the statement form keeps its
-        // `default:` even when the arms exhaust the scrutinee (#602). A switch
-        // statement's default label is never an unreachable PATTERN — C# reports
-        // CS8120 only for a redundant `case`, which the dead-arm drop already
-        // removes — and dropping it would break the enclosing method: C# flow
-        // analysis does not treat a defaultless switch statement as exhaustive,
-        // so a body whose every arm returns would fail CS0161 without it.
-        if (!hasWildcard)
+        if (MatchAlwaysExits(match))
+            sb.AppendLine($"{indent}throw new {EmittedFrameworkTypeNames.InvalidOperationException}(\"Non-exhaustive match\");");
+        else
         {
-            sb.AppendLine($"{indent}    default:");
-            sb.AppendLine($"{indent}        throw new {EmittedFrameworkTypeNames.InvalidOperationException}(\"Non-exhaustive match\");");
+            sb.AppendLine($"{indent}if (!{matchedName})");
+            sb.AppendLine($"{indent}    throw new {EmittedFrameworkTypeNames.InvalidOperationException}(\"Non-exhaustive match\");");
         }
-        sb.AppendLine($"{indent}}}");
         return sb.ToString();
     }
 
     /// <summary>
     /// Emits a match-arm body inside a <c>switch</c> case. Returns whether the
-    /// body always exits (returns/rejects) — callers append a <c>break;</c>
-    /// only when it does not, to keep the case from falling through.
+    /// body always exits (returns/rejects).
     /// </summary>
     private static bool EmitArmBody(StringBuilder sb, AstNode body, string indent,
         string? resultReturnType, string? resultErrorType,
@@ -5714,10 +5737,8 @@ public static partial class ExpressionEmitter
     /// <summary>
     /// Conservative control-flow check: true when the emitted code for
     /// <paramref name="body"/> is guaranteed to return or reject on every
-    /// path. Used by the switch-statement lowering to decide whether a
-    /// trailing <c>break;</c> is needed — without recursing into a trailing
-    /// statement-shaped match the caller would incorrectly skip the break
-    /// when the inner switch's wildcard arm can fall through.
+    /// path. The statement-match lowering uses it to give host flow analysis
+    /// an unconditional terminal throw when every selected arm exits.
     /// </summary>
     private static bool AlwaysExits(AstNode body) => body switch
     {
@@ -5744,12 +5765,10 @@ public static partial class ExpressionEmitter
 
     /// <summary>
     /// A statement-shaped match always exits when every emitted arm body exits —
-    /// the synthetic <c>default: throw ...</c> emitted when no unguarded wildcard
-    /// is present is itself an exit, so it never re-introduces fall-through. Only
+    /// the terminal non-exhaustive throw is itself an exit. Only
     /// the <see cref="LiveArms"/> are considered: a dropped dead arm is not
     /// emitted, so a non-exiting body on such an arm must not force a stray
-    /// trailing <c>break;</c> after a switch whose live arms all exit — that break
-    /// would be unreachable (CS0162) and fail the build under TreatWarningsAsErrors.
+    /// host control-flow path after arms whose live bodies all exit.
     /// </summary>
     private static bool MatchAlwaysExits(MatchExpr match) =>
         LiveArms(match).All(a => AlwaysExits(a.Arm.Body));
@@ -5910,39 +5929,108 @@ public static partial class ExpressionEmitter
         var liveArms = LiveArms(match);
         if (_emitBranchTracking) RecordMatchSite(matchBranchId, match, liveArms);
         var subject = EmitMatchSubject(match);
-        var opaqueArm = Analysis.MatchArmSubsumption.HostExhaustingPrefixBeforeWildcard(match);
+        if (CanEmitDirectBooleanSwitch(match, liveArms))
+            return EmitDirectBooleanMatch(
+                match, liveArms, subject, matchBranchId, emitArm);
+
+        var subjectName = NextMatchTemp("subject");
+        var resultType = slot is { } target
+            ? CommonEmitter.SpellBoundType(MatchLocalResultType(target), BoundTypeNamespace)
+            : MatchResultType(match, liveArms);
         var sb = new StringBuilder();
-        sb.Append($"{subject} switch\n");
+        sb.Append($"((global::System.Func<{resultType}>)(() =>\n");
         sb.AppendLine("        {");
+        sb.AppendLine($"            {MatchSubjectType(match)} {subjectName} = {subject};");
         foreach (var (arm, armIndex) in liveArms)
         {
             var (pattern, guard) = EmitArm(() => EmitArmPattern(match, arm.Pattern), arm.Guard);
-            (pattern, guard) = PreserveExplicitHostFallback(armIndex, opaqueArm, pattern, guard);
-            // Inject recording inline via WithBranch<T> so the switch
-            // expression's type inference still works on the arm result.
+            var test = IndependentArmTest(match, arm.Pattern, subjectName, pattern, guard);
+            // Record the chosen arm before its value is returned.
             var recordedBody = EmitRecordedOutcome(matchBranchId, armIndex, arm.Body, emitArm);
-            sb.AppendLine($"            {pattern}{guard} => {recordedBody},");
+            sb.AppendLine("            {");
+            sb.AppendLine($"                if ({test})");
+            sb.AppendLine("                {");
+            sb.AppendLine($"                    return {recordedBody};");
+            sb.AppendLine("                }");
+            sb.AppendLine("            }");
         }
-        // Only synthesise the non-exhaustive fallback when the emitted arms do
-        // not already EXHAUST the scrutinee — otherwise C# refuses the extra
-        // pattern as unreachable (CS8510) and the whole program fails to
-        // compile. The coverage owner derives this from the subject domain;
-        // the emitter does not infer it from arm spellings.
-        if (!Analysis.MatchArmSubsumption.ExhaustsEmittedSwitch(match))
-        {
-            sb.Append($"            _ => throw new {EmittedFrameworkTypeNames.InvalidOperationException}(\"Non-exhaustive match\")\n");
-        }
-        sb.Append("        }");
+        sb.AppendLine($"            throw new {EmittedFrameworkTypeNames.InvalidOperationException}(\"Non-exhaustive match\");");
+        sb.Append("        }))()");
         return sb.ToString();
     }
 
-    private static (string Pattern, string Guard) PreserveExplicitHostFallback(
-        int armIndex, int opaqueArm, string pattern, string guard)
+    private static string MatchResultType(
+        MatchExpr match, List<(MatchArm Arm, int Index)> liveArms)
     {
-        if (opaqueArm < 0 || armIndex > opaqueArm) return (pattern, guard);
-        var test = "global::Trulic.Runtime.TrulicEquality.OpaqueTrue()";
-        guard = guard.Length == 0 ? $" when {test}" : $"{guard} && {test}";
-        return (pattern, guard);
+        if (_typeAnalysis is not { } analysis)
+            return EmittedTypeOf(match);
+        var contextual = analysis.Typed.TypeOf(match);
+        if (analysis.Typed.JoinAt(match) is { Agrees: true, Unknown: false, Type: { } joined })
+            return CommonEmitter.SpellBoundType(MatchLocalResultType(joined), BoundTypeNamespace);
+        var armTypes = liveArms
+            .Select(item => item.Arm.Body is ExprStatement { Expression: var expression }
+                ? expression
+                : item.Arm.Body)
+            .Select(analysis.Typed.TypeOf)
+            .OfType<Analysis.BoundType>()
+            .ToList();
+        return armTypes.Count == liveArms.Count
+               && Analysis.Binding.ExpressionTypes.CommonType(armTypes, analysis) is { } common
+            ? CommonEmitter.SpellBoundType(MatchLocalResultType(common), BoundTypeNamespace)
+            : contextual is { } typed
+                ? CommonEmitter.SpellBoundType(MatchLocalResultType(typed), BoundTypeNamespace)
+                : EmittedTypeOf(match);
+    }
+
+    private static Analysis.BoundType MatchLocalResultType(Analysis.BoundType type) =>
+        type is
+        {
+            Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: "Result" },
+            TypeArguments: [var success, _],
+        }
+            ? success
+            : type;
+
+    private static string MatchSubjectType(MatchExpr match)
+    {
+        if (Analysis.RejectionSites.HandlingOf(match) is { } handling)
+        {
+            var success = CommonEmitter.ResolveType(handling.Success);
+            var errors = handling.Owners is null
+                         && _typeAnalysis?.ErrorDomainOf(handling) is { IsAliasRejection: true } domain
+                ? GroupTypeName(domain)
+                : QualifyHandlingError(handling);
+            return $"{EmittedTypeNames.Result}<{success}, {errors}>";
+        }
+        if (match.EmissionSubjectType is Analysis.BoundType emitted)
+            return CommonEmitter.SpellBoundType(emitted, BoundTypeNamespace);
+        if (SourceTypeOf(match.Subject) is { } subject)
+            return CommonEmitter.ResolveType(subject);
+        return (_typeAnalysis?.Typed.TypeOf(match.Subject) ?? PatternSubjectTypeOf(match.Subject)) is { } bound
+            ? CommonEmitter.ResolveType(bound)
+            : UntypedFragment;
+    }
+
+    private static string QualifyHandlingError(RejectionHandling handling)
+    {
+        if (handling.ErrorsModule is not { } module || BoundTypeNamespace(module) is not { } ns)
+            return CommonEmitter.ResolveType(handling.Errors);
+        return ns.Length == 0
+            ? $"global::{handling.Errors.Name}"
+            : $"global::{ns}.{handling.Errors.Name}";
+    }
+
+    private static string EmitDirectBooleanMatch(
+        MatchExpr match,
+        List<(MatchArm Arm, int Index)> liveArms,
+        string subject,
+        int matchBranchId,
+        Func<AstNode, string>? emitArm)
+    {
+        var arms = liveArms.Select(item =>
+            $"{EmitArmPattern(match, item.Arm.Pattern)} => "
+            + EmitRecordedOutcome(matchBranchId, item.Index, item.Arm.Body, emitArm));
+        return $"({subject} switch {{ {string.Join(", ", arms)} }})";
     }
 
     /// <summary>
@@ -5956,7 +6044,8 @@ public static partial class ExpressionEmitter
     {
         if (Analysis.RejectionSites.HandlingOf(match) is not { } handling
             || pattern is IdentifierExpr { Name: "_" })
-            return EmitPatternOver(pattern, match.Subject);
+            return EmitPatternOver(
+                pattern, match.Subject, match.EmissionSubjectType as Analysis.BoundType);
         if (Analysis.RejectionSites.ValueBinding(handling, pattern) is { } binding)
             return $"{{ IsError: false, Value: {BinderPattern(binding, CommonEmitter.EscapeCSharpIdentifier(binding.Name))} }}";
         // A call of several owners returns a union that wraps each owner's

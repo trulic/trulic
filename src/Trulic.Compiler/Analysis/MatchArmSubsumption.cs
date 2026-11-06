@@ -17,12 +17,10 @@ namespace Trulic.Compiler.Analysis;
 /// obligation count excludes, so codegen never silently deletes a live arm and
 /// the trace-coverage requirement never exceeds what the emitted code can produce.
 /// <para>
-/// It answers three related but distinct questions, and keeping them apart is
-/// the point: <see cref="ClosingArmIndex"/> — where do the arms stop being
-/// reachable; <see cref="ClosedByUnguardedArms"/> — is the TRULIC match total;
-/// and <see cref="ExhaustsEmittedSwitch"/> — is the emitted C# switch total. The
-/// last two genuinely differ, because a full variant cover closes a Trulic match
-/// but not a C# one (#602).
+/// It answers two related questions: <see cref="ClosingArmIndex"/> — where do
+/// the arms stop being reachable; and <see cref="ClosedByUnguardedArms"/> — is
+/// the Trulic match total. Emission preserves that answer through ordered
+/// independent tests and never asks host-switch exhaustiveness.
 /// </para>
 /// </summary>
 internal static class MatchArmSubsumption
@@ -369,8 +367,7 @@ internal static class MatchArmSubsumption
             var arm = match.Arms[i];
             if (redundantNumeric.Contains(i))
                 continue;
-            if (closingIndex >= 0 && i > closingIndex
-                && !IsRetainedHostFallback(match, i, closingIndex))
+            if (closingIndex >= 0 && i > closingIndex)
                 continue;
 
             // Over the handling form a value arm reads the success value and
@@ -406,9 +403,7 @@ internal static class MatchArmSubsumption
     /// must never drop an arm the analyzer leaves unflagged.
     /// <para>
     /// The boundary is the first unguarded wildcard, top-level binding, total
-    /// scalar member pattern, Boolean pair, numeric interval cover, or recursive
-    /// Option cover. A full union cover deliberately does not close emission:
-    /// its host switch still needs the reference fallback.
+    /// scalar member pattern, or a matrix cover over the declared domain.
     /// </para>
     /// <para>
     /// The Boolean closer requires the subject to be POSITIVELY typed
@@ -436,19 +431,32 @@ internal static class MatchArmSubsumption
                 return [];
             var ranges = new List<NumericCell>();
             var redundant = new HashSet<int>();
+            var exactLiterals = new HashSet<decimal>();
             for (var i = 0; i < current.Arms.Count; i++)
             {
                 var arm = current.Arms[i];
                 if (parsed.Ranges[i] is not { } range)
                     continue;
+                var exactLiteral = NumericLiteralConstant(arm.Pattern);
+                if (exactLiteral is { } duplicate && exactLiterals.Contains(duplicate))
+                    continue;
                 var containing = FindContainingNumericRange(ranges, range);
                 if (containing >= 0 && !IsExactNumericDuplicate(ranges[containing], range))
                     redundant.Add(i);
                 else if (arm.Guard is null)
+                {
+                    if (exactLiteral is { } literal)
+                        exactLiterals.Add(literal);
                     AddNumericRange(ranges, range, parsed.Kind);
+                }
             }
             return redundant;
         });
+
+    private static decimal? NumericLiteralConstant(AstNode pattern) =>
+        UnwrapPattern(pattern) is LiteralExpr
+            ? NumericConstant(pattern)
+            : null;
 
     private static ParsedNumericArms? ParsedNumericArmsOf(MatchExpr match)
     {
@@ -581,99 +589,6 @@ internal static class MatchArmSubsumption
         }
         return patterns[low].Index;
     }
-
-    /// <summary>
-    /// Whether the C# <c>switch</c> the emitter builds from this match is
-    /// already EXHAUSTIVE over its scrutinee, so appending the synthesised
-    /// <c>_ =&gt; throw new InvalidOperationException("Non-exhaustive match")</c>
-    /// arm would be an unreachable pattern Roslyn refuses (CS8510, #602).
-    /// <para>
-    /// Asks <see cref="ClosedByUnguardedArms"/> — the owner — with no variant
-    /// domain, because a variant cover does not exhaust the emitted switch:
-    /// the arms are type patterns over the union's backing records and <c>_</c>
-    /// still catches null, so the fallback is reachable and load-bearing there.
-    /// Boolean and numeric intervals exhaust their value-type host domains.
-    /// Option does too when its payload domain is recursively exhausted, but
-    /// an authored fallback stays reachable through an opaque guard.
-    /// </para>
-    /// </summary>
-    public static bool ExhaustsEmittedSwitch(MatchExpr match)
-    {
-        var live = LiveArms(match);
-        if (live.Any(item => item.Arm.Guard is null
-                && match.SubjectIsScalar
-                && ScalarMemberPatterns.MatchesEveryValue(
-                    ExpressionTypes.CaseOf(item.Arm.Pattern))
-                && !ScalarMemberPatterns.ReadsNoMember(
-                    ExpressionTypes.CaseOf(item.Arm.Pattern))))
-            return false;
-        if (live.Any(item => item.Arm.Guard is null
-                && (ExpressionTypes.IsWildcard(item.Arm.Pattern)
-                    || ExpressionTypes.TopBinder(item.Arm.Pattern) is not null
-                    || match.SubjectIsScalar
-                       && ScalarMemberPatterns.ReadsNoMember(
-                           ExpressionTypes.CaseOf(item.Arm.Pattern)))))
-            return true;
-        if (EmittedDomain(match) is not { } domain)
-            return false;
-        if (domain.Kind is CoverageKind.Integer or CoverageKind.Decimal)
-            return ClosingArmIndex(match) >= 0;
-        return Covers(domain, live.Where(item => item.Arm.Guard is null)
-            .Select(item => item.Arm.Pattern).ToList());
-    }
-
-    /// <summary>
-    /// The last arm of a prefix that exhausts the host switch before an
-    /// explicit wildcard or binding, or <c>-1</c>. The emitter makes that
-    /// prefix opaque to Roslyn so it can preserve every authored arm without
-    /// CS8510.
-    /// </summary>
-    public static int HostExhaustingPrefixBeforeWildcard(MatchExpr match)
-    {
-        if (EmittedDomain(match) is not { Kind: CoverageKind.Option } domain)
-            return -1;
-        var live = LiveArms(match);
-        var patterns = new List<(AstNode Pattern, int Index)>();
-        foreach (var (arm, index) in live)
-        {
-            if (arm.Guard is null
-                && (ExpressionTypes.IsWildcard(arm.Pattern)
-                    || ExpressionTypes.TopBinder(arm.Pattern) is not null))
-            {
-                return patterns.Count > 0
-                    && Covers(domain, patterns.Select(item => item.Pattern).ToList())
-                        ? patterns[^1].Index
-                        : -1;
-            }
-            if (arm.Guard is null)
-                patterns.Add((arm.Pattern, index));
-        }
-        return -1;
-    }
-
-    public static bool IsRetainedHostFallback(MatchExpr match, int index, int closingIndex)
-    {
-        if (index <= closingIndex || EmittedDomain(match) is not { Kind: CoverageKind.Option })
-            return false;
-        var arm = match.Arms[index];
-        if (arm.Guard is not null
-            || !(ExpressionTypes.IsWildcard(arm.Pattern)
-                || ExpressionTypes.TopBinder(arm.Pattern) is not null))
-            return false;
-        for (var i = closingIndex + 1; i < index; i++)
-        {
-            var earlier = match.Arms[i];
-            if (earlier.Guard is null
-                && (ExpressionTypes.IsWildcard(earlier.Pattern)
-                    || ExpressionTypes.TopBinder(earlier.Pattern) is not null))
-                return false;
-        }
-        return true;
-    }
-
-    private static CoverageDomain? EmittedDomain(MatchExpr match) =>
-        match.CoverageDomain as CoverageDomain
-            ?? (match.SubjectIsBoolean ? CoverageDomain.Boolean : null);
 
     /// <summary>
     /// The reachable prefix of a match: every arm up to and <b>including</b> an
@@ -841,16 +756,22 @@ internal static class MatchArmSubsumption
 
     internal sealed class CoverageDomain
     {
+        private readonly System.Lazy<CoverageDomain?>? _payload;
         private readonly System.Lazy<IReadOnlyList<CoverageCase>>? _cases;
 
         public CoverageDomain(
             CoverageKind Kind,
             CoverageDomain? Payload = null,
+            System.Func<CoverageDomain?>? PayloadFactory = null,
             IReadOnlyList<CoverageCase>? Cases = null,
             System.Func<IReadOnlyList<CoverageCase>>? CasesFactory = null)
         {
             this.Kind = Kind;
-            this.Payload = Payload;
+            _payload = PayloadFactory is not null
+                ? new System.Lazy<CoverageDomain?>(PayloadFactory)
+                : Payload is not null
+                    ? new System.Lazy<CoverageDomain?>(() => Payload)
+                    : null;
             _cases = CasesFactory is not null
                 ? new System.Lazy<IReadOnlyList<CoverageCase>>(CasesFactory)
                 : Cases is not null
@@ -859,7 +780,7 @@ internal static class MatchArmSubsumption
         }
 
         public CoverageKind Kind { get; }
-        public CoverageDomain? Payload { get; }
+        public CoverageDomain? Payload => _payload?.Value;
         public IReadOnlyList<CoverageCase>? Cases => _cases?.Value;
 
         public static CoverageDomain Open { get; } = new(CoverageKind.Open);
@@ -1330,21 +1251,55 @@ internal static class MatchArmSubsumption
 
     private static decimal? NextDecimal(decimal value)
     {
-        if (value == decimal.MaxValue) return null;
-        var step = 0.0000000000000000000000000001m;
-        while (true)
+        var bits = decimal.GetBits(value);
+        var coefficient = new System.Numerics.BigInteger((uint)bits[0])
+            | new System.Numerics.BigInteger((uint)bits[1]) << 32
+            | new System.Numerics.BigInteger((uint)bits[2]) << 64;
+        var sourceScale = (bits[3] >> 16) & 0x7F;
+        var negative = (bits[3] & int.MinValue) != 0;
+        var sourceDenominator = System.Numerics.BigInteger.Pow(10, sourceScale);
+        var maximumCoefficient = (System.Numerics.BigInteger.One << 96) - 1;
+        decimal? best = null;
+
+        for (var scale = 0; scale <= 28; scale++)
         {
-            try
+            var numerator = coefficient * System.Numerics.BigInteger.Pow(10, scale);
+            System.Numerics.BigInteger candidateCoefficient;
+            if (negative)
             {
-                var candidate = value + step;
-                if (candidate > value) return candidate;
+                var ceiling = System.Numerics.BigInteger.DivRem(
+                    numerator, sourceDenominator, out var remainder);
+                if (!remainder.IsZero) ceiling++;
+                candidateCoefficient = System.Numerics.BigInteger.Min(
+                    ceiling - 1, maximumCoefficient);
             }
-            catch (System.OverflowException)
+            else
             {
-                return null;
+                candidateCoefficient = numerator / sourceDenominator + 1;
             }
-            step *= 10m;
+
+            if (candidateCoefficient < 0 || candidateCoefficient > maximumCoefficient)
+                continue;
+            var candidate = DecimalFromCoefficient(candidateCoefficient, scale, negative);
+            if (candidate > value && (best is null || candidate < best.Value))
+                best = candidate;
         }
+        return best;
+    }
+
+    private static decimal DecimalFromCoefficient(
+        System.Numerics.BigInteger coefficient, int scale, bool negative)
+    {
+        var mask = new System.Numerics.BigInteger(uint.MaxValue);
+        var low = (uint)(coefficient & mask);
+        var middle = (uint)(coefficient >> 32 & mask);
+        var high = (uint)(coefficient >> 64 & mask);
+        return new decimal(
+            unchecked((int)low),
+            unchecked((int)middle),
+            unchecked((int)high),
+            negative && !coefficient.IsZero,
+            (byte)scale);
     }
 
     private static decimal? NumericConstant(AstNode pattern)
@@ -1378,13 +1333,11 @@ internal static class MatchArmSubsumption
     /// subject — the only way a match can be total. A guard is an arbitrary
     /// runtime predicate, so a guarded arm may fail to fire and can never be
     /// counted towards the cover; when nothing else closes the match, every guard
-    /// being false leaves no arm to run and the emitted <c>switch</c> throws.
+    /// being false leaves no arm to run and emission reaches its fallback throw.
     /// <para>
     /// The decidable closers include an unguarded wildcard <c>_</c>; a field
     /// pattern over a built-in scalar whose every field binds
-    /// (<see cref="ScalarMemberPatterns.MatchesEveryValue"/>), which closes the
-    /// <paramref name="emitted"/> switch only where it reads no member, since
-    /// that switch tests a bound member in a <c>when</c>; an unguarded
+    /// (<see cref="ScalarMemberPatterns.MatchesEveryValue"/>); an unguarded
     /// <b>total</b> arm for every variant of the subject's union
     /// (<paramref name="subjectVariants"/>, null when the subject is not a
     /// union); both Boolean literals when the subject is Boolean
@@ -1425,7 +1378,6 @@ internal static class MatchArmSubsumption
         bool subjectIsBoolean,
         PayloadResolver? payloadOf = null,
         System.Func<string, string>? caseName = null,
-        bool emitted = false,
         CoverageDomain? subjectDomain = null)
     {
         // ONE pass, and deliberately allocation-free on the path that matters.
@@ -1472,12 +1424,9 @@ internal static class MatchArmSubsumption
                 return true;
 
             // So does a field pattern over a built-in scalar whose every
-            // field binds (#1249). The emitted arm tests a bound member in a
-            // `when`, which the host switch cannot read as total.
+            // field binds (#1249).
             if (RejectionSites.HandlingOf(match) is null && match.SubjectIsScalar
-                && (emitted
-                    ? ScalarMemberPatterns.ReadsNoMember(ExpressionTypes.CaseOf(arm.Pattern))
-                    : ScalarMemberPatterns.MatchesEveryValue(ExpressionTypes.CaseOf(arm.Pattern))))
+                && ScalarMemberPatterns.MatchesEveryValue(ExpressionTypes.CaseOf(arm.Pattern)))
                 return true;
 
             // The two domain-specific closers accumulate only when the caller
@@ -1538,8 +1487,7 @@ internal static class MatchArmSubsumption
     /// <c>None</c> beside <c>Some</c> arms whose payloads close the payload
     /// Option, down to a payload a binding or a discard matches in full. So
     /// <c>Some(Some(_))</c>, <c>Some(None)</c> and <c>None</c> close an
-    /// <c>Option&lt;Option&lt;T&gt;&gt;</c>, as the host switch sees, also
-    /// through an alias of the payload Option.
+    /// <c>Option&lt;Option&lt;T&gt;&gt;</c>, also through an alias of the payload Option.
     /// </summary>
     private static bool ClosesOptionLayers(IEnumerable<AstNode> patterns, bool top)
     {

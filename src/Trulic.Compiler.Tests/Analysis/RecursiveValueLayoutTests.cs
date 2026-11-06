@@ -9,6 +9,27 @@ public class RecursiveValueLayoutTests
 {
     private const string RecursiveValueLayout = DiagnosticCodes.RecursiveValueLayout;
 
+    [Theory]
+    [InlineData("type A: Option<A>")]
+    [InlineData("type A: Option<B>\ntype B: Option<A>")]
+    public void RecursiveOptionAliases_ReachTheLayoutDiagnosticWhenAMatchReadsTheirDomain(
+        string aliases)
+    {
+        var diagnostics = Diagnostics($$"""
+            module Probe.MatchLayout
+
+            {{aliases}}
+
+            pure Read(value: A): Integer {
+              return match value {
+                _ => 0
+              };
+            }
+            """);
+
+        Assert.Contains(diagnostics, diagnostic => diagnostic.Item2 == RecursiveValueLayout);
+    }
+
     [Fact]
     public void AliasStoredInsideOption_IsRefusedAtTheAlias()
     {

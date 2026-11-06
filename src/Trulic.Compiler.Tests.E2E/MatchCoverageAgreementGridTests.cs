@@ -574,7 +574,7 @@ public class MatchCoverageAgreementGridTests
     [Theory]
     [InlineData("_", "Option/wildcard")]
     [InlineData("rest", "Option/binder")]
-    public void AnOptionCover_KeepsEitherFallbackSpelling(string fallback, string id)
+    public void AnOptionCover_ReportsEitherDeadFallbackSpelling(string fallback, string id)
     {
         var source = $$"""
             module Test.OptionFallback
@@ -597,7 +597,7 @@ public class MatchCoverageAgreementGridTests
                 Trulic.Runtime.Option.None<bool>(),
             ]));
 
-        AssertVerdict("explicit-fallback/" + id, Verdict.Agree, measured, source);
+        AssertVerdict("explicit-fallback/" + id, Verdict.WarnsButTotal, measured, source);
     }
 
     [Fact]
@@ -679,6 +679,45 @@ public class MatchCoverageAgreementGridTests
 
         AssertVerdict("decimal-adjacent/" + (fallback.Length == 0 ? "plain" : fallback),
             fallback.Length == 0 ? Verdict.Agree : Verdict.WarnsButTotal, measured, source);
+    }
+
+    [Fact]
+    public void DecimalSuccessorAtANegativePrecisionBoundary_KeepsTheOnlyMatchingArm()
+    {
+        const string source = """
+            module Test.DecimalSuccessor
+            pure Pick(value: Decimal): Integer {
+              return match value {
+                <= (-7.922816251426433759354395034) => 1
+                >= (-7.922816251426433759354395033) => 2
+                -7.9228162514264337593543950335 => 3
+                _ => 4
+              };
+            }
+            """;
+
+        var measured = Measure(
+            source,
+            "Test.DecimalSuccessor.DecimalSuccessorFunctions",
+            "Pick",
+            method =>
+            {
+                var cells = new[]
+                {
+                    (-7.922816251426433759354395034m, 1L),
+                    (-7.922816251426433759354395033m, 2L),
+                    (-7.9228162514264337593543950335m, 3L),
+                };
+                foreach (var (input, expected) in cells)
+                {
+                    var actual = method.Invoke(null, [input]);
+                    if (!Equals(actual, expected))
+                        return new Drive(false, $"{input} answered {actual}, expected {expected}");
+                }
+                return new Drive(false, null);
+            });
+
+        AssertVerdict("Decimal/negative-successor", Verdict.Agree, measured, source);
     }
 
     [Fact]

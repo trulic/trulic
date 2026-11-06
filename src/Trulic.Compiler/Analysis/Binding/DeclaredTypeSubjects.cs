@@ -76,19 +76,39 @@ internal static class DeclaredTypeSubjects
     /// </para>
     /// </summary>
     public static DeclaredTypeSubject? ResolveBound(
-        BoundType bound, ModuleAnalysis analysis, VariantDomains.InjectionScope injectionScope)
+        BoundType bound, ModuleAnalysis analysis, VariantDomains.InjectionScope injectionScope) =>
+        ResolveBound(bound, analysis, injectionScope, []);
+
+    private static DeclaredTypeSubject? ResolveBound(
+        BoundType bound,
+        ModuleAnalysis analysis,
+        VariantDomains.InjectionScope injectionScope,
+        List<BoundType> visiting)
     {
         if (analysis.VariantDomainOf(bound, injectionScope) is { } domain)
             return Union(domain) with { Bound = bound };
         if (analysis.ResolveBaseType(bound)?.Base is not { } resolved)
             return null;
-        return ResolveTerminal(resolved, analysis, injectionScope) is { } subject
-            ? subject with { Bound = bound }
-            : null;
+        if (visiting.Any(candidate => ModuleAnalysis.SameType(candidate, resolved)))
+            return null;
+        visiting.Add(resolved);
+        try
+        {
+            return ResolveTerminal(resolved, analysis, injectionScope, visiting) is { } subject
+                ? subject with { Bound = bound }
+                : null;
+        }
+        finally
+        {
+            visiting.RemoveAt(visiting.Count - 1);
+        }
     }
 
     private static DeclaredTypeSubject? ResolveTerminal(
-        BoundType resolved, ModuleAnalysis analysis, VariantDomains.InjectionScope injectionScope)
+        BoundType resolved,
+        ModuleAnalysis analysis,
+        VariantDomains.InjectionScope injectionScope,
+        List<BoundType> visiting)
     {
         switch (resolved.Identity)
         {
@@ -96,7 +116,8 @@ internal static class DeclaredTypeSubjects
                 return new DeclaredTypeSubject(
                     new PatternSubjectIdentity(
                         HasVariants: true, UnionName: null, UnionDeclaringModule: null, TerminalTypeName: null),
-                    OptionPayload: ResolveBound(resolved.TypeArguments[0], analysis, injectionScope));
+                    OptionPayload: ResolveBound(
+                        resolved.TypeArguments[0], analysis, injectionScope, visiting));
             case BoundTypeIdentity.BuiltIn { Name: "Result" }:
                 return null;
             // A map's entry takes only `_` (#1143): it has no variants, no

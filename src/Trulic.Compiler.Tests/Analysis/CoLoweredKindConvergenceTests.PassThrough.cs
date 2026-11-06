@@ -292,8 +292,8 @@ public partial class CoLoweredKindConvergenceTests
     public void ComplexityPassThrough_AssertionsDetectAnOmittedDecisionChild()
     {
         var cells = ComplexityPassThroughCases().ToArray();
-        Assert.Equal(3, cells.Length);
-        Assert.Equal(new[] { "ExprStatement", "MemberAccessExpr", "MemberAccessExpr" },
+        Assert.Equal(4, cells.Length);
+        Assert.Equal(new[] { "ExprStatement", "ExprStatement", "MemberAccessExpr", "MemberAccessExpr" },
             cells.Select(cell => (string)cell[1]).OrderBy(kind => kind, StringComparer.Ordinal));
         foreach (var cell in cells)
         {

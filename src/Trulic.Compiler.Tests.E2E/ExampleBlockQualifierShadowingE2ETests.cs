@@ -181,8 +181,8 @@ public class ExampleBlockQualifierShadowingE2ETests
     [InlineData("EntityHolder.g.cs")]
     public void ExampleArmBinder_KeepsTheWholePath_InEmittedText(string hint)
     {
-        AssertEmits(EmitAll(SilentAppSource), hint, "=> (global::Trulic.Runtime.TrulicEquality.AreEqual<global::Probe.Lib.Ev>(l.Ev.Tock, global::Probe.Lib.Ev.Tock))");
-        AssertEmits(EmitAll(LoudAppSource), hint, "=> l.Doc.Level");
+        AssertEmits(EmitAll(SilentAppSource), hint, "return (global::Trulic.Runtime.TrulicEquality.AreEqual<global::Probe.Lib.Ev>(l.Ev.Tock, global::Probe.Lib.Ev.Tock));");
+        AssertEmits(EmitAll(LoudAppSource), hint, "return l.Doc.Level;");
     }
 
     /// <summary>

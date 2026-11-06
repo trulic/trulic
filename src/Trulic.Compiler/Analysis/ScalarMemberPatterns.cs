@@ -101,13 +101,6 @@ public static class ScalarMemberPatterns
             assignment is FieldAssignment { Value: IdentifierExpr id }
             && (id.Name == "_" || Binding.ExpressionTypes.IsValueName(id.Name)));
 
-    /// <summary>Whether a field pattern over a scalar reads no member: each
-    /// field is <c>_</c>. Its emitted arm tests nothing in a <c>when</c>, so
-    /// the host switch reads it as total.</summary>
-    public static bool ReadsNoMember(AstNode pattern) =>
-        IsScalarPattern(pattern)
-        && ((ConstructExpr)pattern).Assignments.All(assignment => Binding.ExpressionTypes.IsWildcard(assignment.Value));
-
     /// <summary>The refusal of a field name the scalar does not let a
     /// pattern read, with the members it does.</summary>
     internal static string Refusal(string scalar, string member) =>

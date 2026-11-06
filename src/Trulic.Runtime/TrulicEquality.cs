@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 
 namespace Trulic.Runtime;
 
@@ -15,11 +14,6 @@ namespace Trulic.Runtime;
 /// </summary>
 public static class TrulicEquality
 {
-    /// <summary>An allocation-free opaque truth for generated guards that keep
-    /// an authored fallback after a host-exhaustive pattern prefix.</summary>
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    public static bool OpaqueTrue() => true;
-
     /// <summary>Whether two values are equal under the declared equality of
     /// their type.</summary>
     public static bool AreEqual<T>(T? left, T? right) =>

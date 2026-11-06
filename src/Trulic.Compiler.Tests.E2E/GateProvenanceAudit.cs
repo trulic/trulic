@@ -1242,6 +1242,11 @@ internal static class GateProvenanceAudit
                 + "values stay hand-listed. "
                 + "The pattern-kind axis IS derived, from the IL of the coverage owner the claim "
                 + "names"),
+            ["MatchEmissionLoweringGridTests"] = new(
+                StatedUnowned, "EveryClosureFamilyAndFallback_ExecutesInEveryEmissionPosition",
+                "the three local axes state why no external enum owns their representative members; "
+                + "the test crosses every member, rejects every Roslyn warning or error, and executes "
+                + "every emitted row"),
             ["MatchGuardSemanticsE2ETests"] = new(
                 NoClaim, "",
                 "two guarantees, each on its own program"),

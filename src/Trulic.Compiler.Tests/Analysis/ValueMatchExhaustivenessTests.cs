@@ -392,6 +392,42 @@ public class ValueMatchExhaustivenessTests
     }
 
     [Fact]
+    public void AContainedNumericArmWithoutACloser_DoesNotCrashTheReasonBuilder()
+    {
+        var diagnostics = PipelineOf("""
+            module Test.NumericReason
+            pure Pick(n: Integer): Integer {
+              return match n {
+                >= 0 => 1
+                > 10 => 2
+              };
+            }
+            """, DiagnosticCodes.UnreachableMatchArm);
+
+        Assert.Single(diagnostics);
+    }
+
+    [Fact]
+    public void AnExactLiteralCollision_IsNotAlsoNumericRedundancy()
+    {
+        const string source = """
+            module Test.NumericCollision
+            pure Pick(n: Integer): Integer {
+              return match n {
+                4 => 1
+                5 => 2
+                6 => 3
+                5 => 4
+                _ => 0
+              };
+            }
+            """;
+
+        Assert.Single(PipelineOf(source, DiagnosticCodes.LiteralPatternHostCollision));
+        Assert.Empty(PipelineOf(source, DiagnosticCodes.UnreachableMatchArm));
+    }
+
+    [Fact]
     public void GuardedNonTotalMatch_IsTRULIC2097sAlone()
     {
         const string source = """

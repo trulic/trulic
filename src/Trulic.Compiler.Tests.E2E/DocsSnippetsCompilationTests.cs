@@ -566,7 +566,6 @@ public class DocsSnippetsCompilationTests
         // 13 -> 14 with the sure-failure check of a carried landing (#751):
         // §3.3's example carries its landing's rejection, and the gate now
         // asks whether that landing fails on every path. It does not.
-        // 14 -> 16 with §3.6.1's type cases (#744 with #1241, D8).
         Assert.Equal(16, claims.Count(x => x.Result.State == VerificationState.Verified));
         Assert.Equal(17, claims.Count);
     }

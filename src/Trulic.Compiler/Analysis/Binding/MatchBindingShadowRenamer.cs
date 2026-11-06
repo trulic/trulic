@@ -145,7 +145,7 @@ internal static class MatchBindingShadowRenamer
             foreach (var tp in typeParams) bound.Add(tp);
             AddCapabilityNames(bound, transitions.Capabilities);
             // An arrow's source pattern (#1241 D16) declares its names in the
-            // emitted switch arm.
+            // emitted arm test.
             foreach (var arrow in entry.Arrows)
                 foreach (var binder in TransitionPatterns.AllSourceBinders(arrow))
                     bound.Add(binder.Name);
@@ -197,7 +197,7 @@ internal static class MatchBindingShadowRenamer
                         if (sibling.Binding is { } binding)
                             bound.Add(binding);
                         // A head and a source that are patterns (#1241 D16)
-                        // declare their names in the emitted switch arm.
+                        // declare their names in the emitted arm test.
                         foreach (var binder in TransitionPatterns.Binders(sibling.HeadPattern))
                             bound.Add(binder.Name);
                         foreach (var arrow in sibling.Arrows)

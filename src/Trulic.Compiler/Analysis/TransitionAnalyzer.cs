@@ -35,6 +35,13 @@ public static class TransitionAnalyzer
             }
         }
     }
+
+    private sealed class CoverageBuildMemo
+    {
+        public object Gate { get; } = new();
+        public Dictionary<BoundType, MatchArmSubsumption.CoverageDomain> Domains { get; } =
+            new(CoverageTypeComparer.Instance);
+    }
     /// <summary>
     /// The module set and the module being analysed, for the alias walk's
     /// declaring-scope hand-off. Held in thread-local state rather than threaded
@@ -2286,15 +2293,9 @@ public static class TransitionAnalyzer
     /// one defect twice in two vocabularies.
     /// </para>
     /// <para>
-    /// The WILDCARD is the only remedy offered for a constrained arm, and the
-    /// narrowness is measured. A total arm added beside one is unreachable in
-    /// the emitted C# whenever the constrained arms already exhaust the host
-    /// type — <c>{ V: true }</c>, <c>{ V: false }</c>, <c>{ V: v }</c> reaches
-    /// Roslyn as CS8510 — and the analyzer cannot see that, because the arm set
-    /// the emitter keeps is <see cref="MatchArmSubsumption.LiveArms(MatchExpr)"/>'s
-    /// per-arm reading. Advising an edit that breaks the build is worse than
-    /// advising one remedy; probes/990-total-arm-after-an-exhaustive-pair
-    /// records the shape.
+    /// The WILDCARD is the one remedy offered for a constrained arm. A total
+    /// arm added after arms that already cover the domain is semantically dead
+    /// and draws TRULIC2049, so the diagnostic does not recommend that edit.
     /// </para>
     /// </summary>
     private static string PartialCoverageHelp(MatchExpr match, string variantName)
@@ -3122,66 +3123,82 @@ public static class TransitionAnalyzer
     private static SubjectDomain? DomainOfBoundType(
         BoundType bound,
         ModuleAnalysis analysis,
-        SymbolTable symbols)
+        SymbolTable symbols) =>
+        DomainOfBoundType(
+            bound, analysis, symbols, new HashSet<BoundType>(CoverageTypeComparer.Instance));
+
+    private static SubjectDomain? DomainOfBoundType(
+        BoundType bound,
+        ModuleAnalysis analysis,
+        SymbolTable symbols,
+        HashSet<BoundType> visiting)
     {
         var resolved = analysis.ResolveBaseType(bound);
         if (resolved is null) return null;
+        if (!visiting.Add(resolved.Base)) return null;
 
-        switch (resolved.Base.Identity)
+        try
         {
-            case BoundTypeIdentity.TypeParameter:
-                return null;
-
-            case BoundTypeIdentity.BuiltIn builtIn:
+            switch (resolved.Base.Identity)
             {
-                var domain = BoundVariantDomain(
-                    builtIn.Name, VariantDomains.BuiltInModule, symbols);
-                var subject = domain is null
-                    ? SubjectDomain.OwnedTerminal(
-                        builtIn.Name,
-                        terminalIsBuiltIn: true,
-                        isBoolean: string.Equals(
-                            builtIn.Name, "Boolean", StringComparison.Ordinal))
-                    : SubjectDomain.Union(
-                        domain.Name,
-                        domain.EffectiveVariants.Select(v => v.Name).ToList(),
-                        VariantDomains.BuiltInModule,
-                        domain.CaseName);
-                subject = subject with { Coverage = CoverageDomainOf(resolved.Base, analysis) };
-                return string.Equals(builtIn.Name, "Option", StringComparison.Ordinal)
-                       && resolved.Base.TypeArguments.Count == 1
-                    ? subject with
-                    {
-                        OptionPayload = DomainOfBoundType(
-                            resolved.Base.TypeArguments[0], analysis, symbols),
-                    }
-                    : subject;
-            }
+                case BoundTypeIdentity.TypeParameter:
+                    return null;
 
-            case BoundTypeIdentity.Declared declared:
-            {
-                var declaration = analysis.DeclarationOf(resolved.Base)?.Declaration;
-                if (declaration is UnionDecl or EnumDecl or ErrorDecl)
+                case BoundTypeIdentity.BuiltIn builtIn:
                 {
-                    var domain = BoundVariantDomain(declared.Name, declared.ModuleName, symbols);
-                    return domain is null
-                        ? null
+                    var domain = BoundVariantDomain(
+                        builtIn.Name, VariantDomains.BuiltInModule, symbols);
+                    var subject = domain is null
+                        ? SubjectDomain.OwnedTerminal(
+                            builtIn.Name,
+                            terminalIsBuiltIn: true,
+                            isBoolean: string.Equals(
+                                builtIn.Name, "Boolean", StringComparison.Ordinal))
                         : SubjectDomain.Union(
                             domain.Name,
                             domain.EffectiveVariants.Select(v => v.Name).ToList(),
-                            declared.ModuleName,
-                            domain.CaseName) with { Coverage = CoverageDomainOf(resolved.Base, analysis) };
+                            VariantDomains.BuiltInModule,
+                            domain.CaseName);
+                    subject = subject with { Coverage = CoverageDomainOf(resolved.Base, analysis) };
+                    return string.Equals(builtIn.Name, "Option", StringComparison.Ordinal)
+                           && resolved.Base.TypeArguments.Count == 1
+                        ? subject with
+                        {
+                            OptionPayload = DomainOfBoundType(
+                                resolved.Base.TypeArguments[0], analysis, symbols, visiting),
+                        }
+                        : subject;
                 }
 
-                return declaration is null
-                    ? null
-                    : SubjectDomain.OwnedTerminal(
-                        declared.Name, terminalIsBuiltIn: false, isBoolean: false)
-                        with { Coverage = CoverageDomainOf(resolved.Base, analysis) };
-            }
+                case BoundTypeIdentity.Declared declared:
+                {
+                    var declaration = analysis.DeclarationOf(resolved.Base)?.Declaration;
+                    if (declaration is UnionDecl or EnumDecl or ErrorDecl)
+                    {
+                        var domain = BoundVariantDomain(declared.Name, declared.ModuleName, symbols);
+                        return domain is null
+                            ? null
+                            : SubjectDomain.Union(
+                                domain.Name,
+                                domain.EffectiveVariants.Select(v => v.Name).ToList(),
+                                declared.ModuleName,
+                                domain.CaseName) with { Coverage = CoverageDomainOf(resolved.Base, analysis) };
+                    }
 
-            default:
-                return null;
+                    return declaration is null
+                        ? null
+                        : SubjectDomain.OwnedTerminal(
+                            declared.Name, terminalIsBuiltIn: false, isBoolean: false)
+                            with { Coverage = CoverageDomainOf(resolved.Base, analysis) };
+                }
+
+                default:
+                    return null;
+            }
+        }
+        finally
+        {
+            visiting.Remove(resolved.Base);
         }
     }
 
@@ -3193,36 +3210,43 @@ public static class TransitionAnalyzer
             new ConcurrentDictionary<BoundType, MatchArmSubsumption.CoverageDomain>(
                 CoverageTypeComparer.Instance));
         return domains.GetOrAdd(key, closed =>
-            CoverageDomainOf(closed, analysis,
-                new Dictionary<BoundType, MatchArmSubsumption.CoverageDomain>(CoverageTypeComparer.Instance)));
+            CoverageDomainOf(closed, analysis, new CoverageBuildMemo()));
     }
 
     private static MatchArmSubsumption.CoverageDomain CoverageDomainOf(
         BoundType type, ModuleAnalysis analysis,
-        Dictionary<BoundType, MatchArmSubsumption.CoverageDomain> memo)
+        CoverageBuildMemo memo)
     {
-        if (analysis.ResolveBaseType(type)?.Base is not { } resolved)
-            return MatchArmSubsumption.CoverageDomain.Open;
-        if (memo.TryGetValue(resolved, out var known)) return known;
-        if (resolved.Identity is BoundTypeIdentity.BuiltIn { Name: var builtIn })
+        lock (memo.Gate)
         {
-            if (builtIn == "Boolean") return MatchArmSubsumption.CoverageDomain.Boolean;
-            if (builtIn == "Integer") return MatchArmSubsumption.CoverageDomain.Integer;
-            if (builtIn == "Decimal") return MatchArmSubsumption.CoverageDomain.Decimal;
-            if (builtIn == "Option" && resolved.TypeArguments.Count == 1)
-                return new MatchArmSubsumption.CoverageDomain(
-                    MatchArmSubsumption.CoverageKind.Option,
-                    CoverageDomainOf(resolved.TypeArguments[0], analysis, memo));
-            return MatchArmSubsumption.CoverageDomain.Open;
+            if (analysis.ResolveBaseType(type)?.Base is not { } resolved)
+                return MatchArmSubsumption.CoverageDomain.Open;
+            if (memo.Domains.TryGetValue(resolved, out var known)) return known;
+            if (resolved.Identity is BoundTypeIdentity.BuiltIn { Name: var builtIn })
+            {
+                if (builtIn == "Boolean") return MatchArmSubsumption.CoverageDomain.Boolean;
+                if (builtIn == "Integer") return MatchArmSubsumption.CoverageDomain.Integer;
+                if (builtIn == "Decimal") return MatchArmSubsumption.CoverageDomain.Decimal;
+                if (builtIn == "Option" && resolved.TypeArguments.Count == 1)
+                {
+                    var option = new MatchArmSubsumption.CoverageDomain(
+                        MatchArmSubsumption.CoverageKind.Option,
+                        PayloadFactory: () => CoverageDomainOf(
+                            resolved.TypeArguments[0], analysis, memo));
+                    memo.Domains[resolved] = option;
+                    return option;
+                }
+                return MatchArmSubsumption.CoverageDomain.Open;
+            }
+            if (resolved.Identity is not BoundTypeIdentity.Declared declared
+                || analysis.VariantDomainOf(resolved, analysis.VariantInjectionScope()) is not { } variants)
+                return MatchArmSubsumption.CoverageDomain.Open;
+            var domain = new MatchArmSubsumption.CoverageDomain(
+                MatchArmSubsumption.CoverageKind.Union,
+                CasesFactory: () => CoverageCasesOf(resolved, declared, variants, analysis, memo));
+            memo.Domains[resolved] = domain;
+            return domain;
         }
-        if (resolved.Identity is not BoundTypeIdentity.Declared declared
-            || analysis.VariantDomainOf(resolved, analysis.VariantInjectionScope()) is not { } variants)
-            return MatchArmSubsumption.CoverageDomain.Open;
-        var domain = new MatchArmSubsumption.CoverageDomain(
-            MatchArmSubsumption.CoverageKind.Union,
-            CasesFactory: () => CoverageCasesOf(resolved, declared, variants, analysis, memo));
-        memo[resolved] = domain;
-        return domain;
     }
 
     private static List<MatchArmSubsumption.CoverageCase> CoverageCasesOf(
@@ -3230,43 +3254,29 @@ public static class TransitionAnalyzer
         BoundTypeIdentity.Declared declared,
         VariantDomain variants,
         ModuleAnalysis analysis,
-        Dictionary<BoundType, MatchArmSubsumption.CoverageDomain> memo)
+        CoverageBuildMemo memo)
     {
-        var cases = new List<MatchArmSubsumption.CoverageCase>();
-        foreach (var variant in variants.EffectiveVariants)
+        lock (memo.Gate)
         {
-            var fields = new List<MatchArmSubsumption.CoverageField>();
-            foreach (var field in variants.PayloadOf(variant.Name) ?? [])
+            var cases = new List<MatchArmSubsumption.CoverageCase>();
+            foreach (var variant in variants.EffectiveVariants)
             {
-                var fieldType = analysis.BindTypeIn(field.Type, declared.ModuleName) is { } bound
-                    ? analysis.Instantiated(bound, resolved)
-                    : null;
-                fields.Add(new MatchArmSubsumption.CoverageField(
-                    field.Name,
-                    fieldType is null
-                        ? MatchArmSubsumption.CoverageDomain.Open
-                        : CoverageDomainOf(fieldType, analysis, memo)));
+                var fields = new List<MatchArmSubsumption.CoverageField>();
+                foreach (var field in variants.PayloadOf(variant.Name) ?? [])
+                {
+                    var fieldType = analysis.BindTypeIn(field.Type, declared.ModuleName) is { } bound
+                        ? analysis.Instantiated(bound, resolved)
+                        : null;
+                    fields.Add(new MatchArmSubsumption.CoverageField(
+                        field.Name,
+                        fieldType is null
+                            ? MatchArmSubsumption.CoverageDomain.Open
+                            : CoverageDomainOf(fieldType, analysis, memo)));
+                }
+                cases.Add(new MatchArmSubsumption.CoverageCase(variant.Name, fields));
             }
-            cases.Add(new MatchArmSubsumption.CoverageCase(variant.Name, fields));
+            return cases;
         }
-        return cases;
-    }
-
-    internal static MatchArmSubsumption.CoverageDomain? EmissionCoverageDomainOf(
-        BoundType type, ModuleAnalysis analysis)
-    {
-        if (analysis.ResolveBaseType(type)?.Base is not { } resolved
-            || resolved.Identity is not BoundTypeIdentity.BuiltIn { Name: var builtIn })
-            return null;
-        if (builtIn == "Boolean") return MatchArmSubsumption.CoverageDomain.Boolean;
-        if (builtIn == "Integer") return MatchArmSubsumption.CoverageDomain.Integer;
-        if (builtIn == "Decimal") return MatchArmSubsumption.CoverageDomain.Decimal;
-        if (builtIn == "Option" && resolved.TypeArguments.Count == 1)
-            return new MatchArmSubsumption.CoverageDomain(
-                MatchArmSubsumption.CoverageKind.Option,
-                EmissionCoverageDomainOf(resolved.TypeArguments[0], analysis)
-                    ?? MatchArmSubsumption.CoverageDomain.Open);
-        return null;
     }
 
     /// <summary>
@@ -3798,7 +3808,7 @@ public static class TransitionAnalyzer
         // Naming them individually would be better and is deliberately not done
         // here — the rendered text is snapshot-locked, and moving those goldens
         // is not worth it for wording.
-        var reason = match.Arms[closingIndex].Pattern switch
+        var reason = closingIndex < 0 ? null : match.Arms[closingIndex].Pattern switch
         {
             var pattern when IsWildcard(pattern) => $"arm {closingIndex + 1} is a wildcard (_) that matches all values",
             // A lowercase name at the top binds the whole value (#1241, D16).
@@ -3830,11 +3840,9 @@ public static class TransitionAnalyzer
 
         for (var i = closingIndex + 1; closingIndex >= 0 && i < match.Arms.Count; i++)
         {
-            if (MatchArmSubsumption.IsRetainedHostFallback(match, i, closingIndex))
-                continue;
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.UnreachableMatchArm,
-                $"Match arm {i + 1} is unreachable because {reason}",
+                $"Match arm {i + 1} is unreachable because {reason!}",
                 DiagnosticSeverity.Warning,
                 match.Arms[i].Location));
         }

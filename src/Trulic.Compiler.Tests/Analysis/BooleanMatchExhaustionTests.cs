@@ -7,14 +7,12 @@ namespace Trulic.Compiler.Tests.Analysis;
 
 /// <summary>
 /// #602: a Boolean subject covered by unguarded <c>true</c> and <c>false</c>
-/// arms EXHAUSTS the emitted C# switch. Three questions have to agree, and this
-/// class asserts each of them separately so a regression names its own layer:
+/// arms closes the Trulic match. Two questions have to agree, and this class
+/// asserts each of them separately so a regression names its own layer:
 /// whether the rewriter typed the subject
 /// (<see cref="MatchExpr.SubjectIsBoolean"/>), where the arms close the match
 /// (<see cref="MatchArmSubsumption.ClosingArmIndex"/>, which the emitter's
-/// dead-arm drop and TRULIC2049 both read), and whether the emitted switch
-/// needs the synthesised fallback
-/// (<see cref="MatchArmSubsumption.ExhaustsEmittedSwitch"/>).
+/// dead-arm drop and TRULIC2049 both read).
 /// <para>
 /// Every fire assertion has a silence twin: the closer must stay quiet on a
 /// half-covered domain, on a GUARDED literal (which may fail to fire), and on a
@@ -396,8 +394,6 @@ public class BooleanMatchExhaustionTests
 
         Assert.Equal([0, 1, 2], MatchArmSubsumption.LiveArms(off).Select(a => a.Index));
         Assert.Equal([0, 1], MatchArmSubsumption.LiveArms(on).Select(a => a.Index));
-        Assert.False(MatchArmSubsumption.ExhaustsEmittedSwitch(off));
-        Assert.True(MatchArmSubsumption.ExhaustsEmittedSwitch(on));
 
         // ... and the hash follows it, so a cached claim cannot be replayed
         // across a change that moves the arms.
@@ -439,88 +435,6 @@ public class BooleanMatchExhaustionTests
         // that genuinely closes this match — not the literal pair at index 1.
         Assert.Equal(2, MatchArmSubsumption.ClosingArmIndex(match));
         Assert.Equal([0, 1, 2], MatchArmSubsumption.LiveArms(match).Select(a => a.Index));
-    }
-
-    // -----------------------------------------------------------------------
-    // What the emitter asks
-    // -----------------------------------------------------------------------
-
-    [Theory]
-    [InlineData("true => 1\nfalse => 2", true)]
-    [InlineData("true => 1\nfalse => 2\n_ when p => 3", true)]
-    [InlineData("true => 1\n_ => 2", true)]
-    [InlineData("true => 1", false)]
-    [InlineData("true => 1\nfalse when p => 2", false)]
-    [InlineData("_ when p => 1", false)]
-    public void ExhaustsEmittedSwitch_DecidesWhetherTheFallbackIsSynthesised(string arms, bool expected)
-    {
-        var source = "module Test.Exhaust\npure F(n: Boolean, p: Boolean): Integer {\n"
-            + "  return match n {\n" + arms + "\n};\n}\n";
-        Assert.Equal(expected, MatchArmSubsumption.ExhaustsEmittedSwitch(RewrittenMatch(source)));
-    }
-
-    [Fact]
-    public void ExhaustsEmittedSwitch_ClosesOptionWithAnOpenBoundPayload()
-    {
-        var source = """
-            module Test.ExhaustOption
-            shape Item { Value: String }
-            pure F(n: Option<Item>): Integer {
-              return match n {
-                Some(item) => 1
-                None => 0
-              };
-            }
-            """;
-
-        Assert.True(MatchArmSubsumption.ExhaustsEmittedSwitch(RewrittenMatch(source)));
-    }
-
-    [Theory]
-    [InlineData("_", true)]
-    [InlineData("length", false)]
-    public void ExhaustsEmittedSwitch_AccountsForScalarMemberGuards(
-        string fieldPattern, bool expected)
-    {
-        var source = $$"""
-            module Test.ExhaustScalar
-            pure F(value: String): Integer {
-              return match value {
-                String { Length: {{fieldPattern}} } => 1
-              };
-            }
-            """;
-
-        Assert.Equal(expected, MatchArmSubsumption.ExhaustsEmittedSwitch(RewrittenMatch(source)));
-    }
-
-    [Fact]
-    public void ExhaustsEmittedSwitch_IsFalseForAFullVariantCover()
-    {
-        // A union cover closes the match in Trulic but NOT in C#: the arms are
-        // type patterns over the backing records and `_` still catches null, so
-        // the fallback stays reachable and load-bearing. Pinned because the
-        // owner's Trulic-level answer (`ClosedByUnguardedArms` with the variant
-        // set) is deliberately not the one the emitter asks.
-        var source = """
-            module Test.Union
-            union Status {
-              Draft
-              Active
-            }
-            pure F(s: Status): Integer {
-              return match s {
-                Draft => 1
-                Active => 2
-              };
-            }
-            """;
-        var match = RewrittenMatch(source);
-        Assert.False(MatchArmSubsumption.ExhaustsEmittedSwitch(match));
-        // ... while the Trulic-level question, asked with the domain, says the
-        // match IS total. The two answers differ by design.
-        Assert.True(MatchArmSubsumption.ClosedByUnguardedArms(
-            match, ["Draft", "Active"], subjectIsBoolean: false));
     }
 
     // -----------------------------------------------------------------------

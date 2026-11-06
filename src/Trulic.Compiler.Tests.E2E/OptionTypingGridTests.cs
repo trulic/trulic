@@ -758,11 +758,11 @@ public sealed class OptionTypingGridTests
     }
 
     /// <summary>
-    /// A full Option cover closes the Trulic value domain, but does not move
-    /// the emission boundary. The host switch keeps its reference fallback.
+    /// A full Option cover makes a later wildcard unreachable. Lowering omits
+    /// the dead arm and the reachable rows retain their values.
     /// </summary>
     [Fact]
-    public void AWildcardAfterAClosedNestedSet_RemainsTheHostFallback()
+    public void AWildcardAfterAClosedNestedSet_IsReportedAndNotEmitted()
     {
         var module = """
             module Probe.OptionAlias
@@ -780,12 +780,12 @@ public sealed class OptionTypingGridTests
               };
             }
             """;
-        Assert.DoesNotContain(
+        Assert.Contains(
             SemanticAnalyzer.Analyze([TrulicParser.Parse(module)]).Diagnostics,
             d => d.Code == DiagnosticCodes.UnreachableMatchArm);
         Assert.Equal(
             ["some: Pass", "inner: Pass", "none: Pass"],
-            RunRows([module], emittedFragment: "? 9 : default!"));
+            RunRows([module]));
     }
 
     /// <summary>A <c>Some</c> or <c>None</c> pattern on a field typed by an

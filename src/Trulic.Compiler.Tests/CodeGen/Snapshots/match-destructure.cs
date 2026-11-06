@@ -440,13 +440,29 @@ public static class MatchDestructureFunctions
         {
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Shape>(0, "s", s);
             __line = 25;
-            return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, s switch
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, ((global::System.Func<long>)(() =>
         {
-            Shape.Variants.Circle { Radius: long r } => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? checked(checked(r * r) * 3) : default!),
-            Shape.Variants.Rect { Width: long w, Height: long h } => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? checked(w * h) : default!),
-            Shape.Variants.Point => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 2) ? 0 : default!),
-            _ => throw new global::System.InvalidOperationException("Non-exhaustive match")
-        });
+            global::Test.MatchDestructure.Shape @__trulic_match_subject0 = s;
+            {
+                if (@__trulic_match_subject0 is Shape.Variants.Circle { Radius: long r })
+                {
+                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? checked(checked(r * r) * 3) : default!);
+                }
+            }
+            {
+                if (@__trulic_match_subject0 is Shape.Variants.Rect { Width: long w, Height: long h })
+                {
+                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? checked(w * h) : default!);
+                }
+            }
+            {
+                if (@__trulic_match_subject0 is Shape.Variants.Point)
+                {
+                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 2) ? 0 : default!);
+                }
+            }
+            throw new global::System.InvalidOperationException("Non-exhaustive match");
+        }))());
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
         {
@@ -470,15 +486,41 @@ public static class MatchDestructureFunctions
         {
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Shape>(0, "s", s);
             __line = 46;
-            return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, s switch
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, ((global::System.Func<string>)(() =>
         {
-            Shape.Variants.Circle { Radius: long r } when global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(1, 0, 1, (r > 10)) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? "big circle" : default!),
-            Shape.Variants.Circle { Radius: _ } => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? "circle" : default!),
-            Shape.Variants.Rect { Width: long w, Height: long h } when global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(2, 0, 1, (global::Trulic.Runtime.TrulicEquality.AreEqual<long>(w, h))) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 2) ? "square" : default!),
-            Shape.Variants.Rect { Width: _, Height: _ } => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 3) ? "rect" : default!),
-            Shape.Variants.Point => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 4) ? "point" : default!),
-            _ => throw new global::System.InvalidOperationException("Non-exhaustive match")
-        });
+            global::Test.MatchDestructure.Shape @__trulic_match_subject1 = s;
+            {
+                if (@__trulic_match_subject1 is Shape.Variants.Circle { Radius: long r } && (global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(1, 0, 1, (r > 10))))
+                {
+                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? "big circle" : default!);
+                }
+            }
+            {
+                if (@__trulic_match_subject1 is Shape.Variants.Circle { Radius: _ })
+                {
+                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? "circle" : default!);
+                }
+            }
+            {
+                if (@__trulic_match_subject1 is Shape.Variants.Rect { Width: long w, Height: long h } && (global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(2, 0, 1, (global::Trulic.Runtime.TrulicEquality.AreEqual<long>(w, h)))))
+                {
+                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 2) ? "square" : default!);
+                }
+            }
+            {
+                if (@__trulic_match_subject1 is Shape.Variants.Rect { Width: _, Height: _ })
+                {
+                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 3) ? "rect" : default!);
+                }
+            }
+            {
+                if (@__trulic_match_subject1 is Shape.Variants.Point)
+                {
+                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 4) ? "point" : default!);
+                }
+            }
+            throw new global::System.InvalidOperationException("Non-exhaustive match");
+        }))());
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
         {
@@ -499,45 +541,63 @@ public static class MatchDestructureFunctions
         {
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Shape>(0, "s", s);
             __line = 67;
-            switch (s)
+            global::Test.MatchDestructure.Shape @__trulic_match_subject2 = s;
+            bool @__trulic_match_matched3 = false;
             {
-                case Shape.Variants.Circle { Radius: 0 }:
+                if (!@__trulic_match_matched3 && (@__trulic_match_subject2 is Shape.Variants.Circle { Radius: 0 }))
                 {
+                    @__trulic_match_matched3 = true;
                     global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(0, 0);
                     __line = 69;
                     return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, "flat");
                 }
-                case Shape.Variants.Circle { Radius: long r } when global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(1, 0, 1, (r > 3)):
+            }
+            {
+                if (!@__trulic_match_matched3 && (@__trulic_match_subject2 is Shape.Variants.Circle { Radius: long r } && (global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(1, 0, 1, (r > 3)))))
                 {
+                    @__trulic_match_matched3 = true;
                     global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(0, 1);
                     __line = 72;
                     return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, "big");
                 }
-                case Shape.Variants.Circle { Radius: _ }:
+            }
+            {
+                if (!@__trulic_match_matched3 && (@__trulic_match_subject2 is Shape.Variants.Circle { Radius: _ }))
                 {
+                    @__trulic_match_matched3 = true;
                     global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(0, 2);
                     __line = 75;
                     return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, "small");
                 }
-                case Shape.Variants.Rect { Width: long w, Height: long h } when global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(2, 0, 1, (h > w)):
+            }
+            {
+                if (!@__trulic_match_matched3 && (@__trulic_match_subject2 is Shape.Variants.Rect { Width: long w, Height: long h } && (global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(2, 0, 1, (h > w)))))
                 {
+                    @__trulic_match_matched3 = true;
                     global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(0, 3);
                     __line = 78;
                     return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, "tall");
                 }
-                case Shape.Variants.Rect { Width: _, Height: _ }:
+            }
+            {
+                if (!@__trulic_match_matched3 && (@__trulic_match_subject2 is Shape.Variants.Rect { Width: _, Height: _ }))
                 {
+                    @__trulic_match_matched3 = true;
                     global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(0, 4);
                     __line = 81;
                     return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, "wide");
                 }
-                default:
+            }
+            {
+                if (!@__trulic_match_matched3 && (true))
                 {
+                    @__trulic_match_matched3 = true;
                     global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(0, 5);
                     __line = 84;
                     return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, "dot");
                 }
             }
+            throw new global::System.InvalidOperationException("Non-exhaustive match");
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
         {
@@ -558,13 +618,29 @@ public static class MatchDestructureFunctions
         {
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Blob>(0, "b", b);
             __line = 110;
-            return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, b switch
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, ((global::System.Func<string>)(() =>
         {
-            Blob.Variants.Circle { Radius: long r } when global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(1, 0, 1, (r > 3)) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? "wide blob" : default!),
-            Blob.Variants.Circle { Radius: _ } => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? "blob" : default!),
-            Blob.Variants.Blank => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 2) ? "blank" : default!),
-            _ => throw new global::System.InvalidOperationException("Non-exhaustive match")
-        });
+            global::Test.MatchDestructure.Blob @__trulic_match_subject4 = b;
+            {
+                if (@__trulic_match_subject4 is Blob.Variants.Circle { Radius: long r } && (global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(1, 0, 1, (r > 3))))
+                {
+                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? "wide blob" : default!);
+                }
+            }
+            {
+                if (@__trulic_match_subject4 is Blob.Variants.Circle { Radius: _ })
+                {
+                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? "blob" : default!);
+                }
+            }
+            {
+                if (@__trulic_match_subject4 is Blob.Variants.Blank)
+                {
+                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 2) ? "blank" : default!);
+                }
+            }
+            throw new global::System.InvalidOperationException("Non-exhaustive match");
+        }))());
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
         {

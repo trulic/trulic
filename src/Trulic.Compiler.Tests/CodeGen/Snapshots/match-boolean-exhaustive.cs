@@ -26,11 +26,7 @@ public static class MatchBooleanExhaustiveFunctions
         {
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(0, "n", n);
             __line = 13;
-            return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, n switch
-        {
-            true => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? 1 : default!),
-            false => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? 2 : default!),
-        });
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, (n switch { true => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? 1 : default!), false => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? 2 : default!) }));
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
         {
@@ -53,11 +49,23 @@ public static class MatchBooleanExhaustiveFunctions
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(0, "n", n);
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(1, "p", p);
             __line = 28;
-            return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, n switch
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, ((global::System.Func<long>)(() =>
         {
-            true => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? 1 : default!),
-            false => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? 2 : default!),
-        });
+            bool @__trulic_match_subject0 = n;
+            {
+                if (@__trulic_match_subject0 is true)
+                {
+                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? 1 : default!);
+                }
+            }
+            {
+                if (@__trulic_match_subject0 is false)
+                {
+                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? 2 : default!);
+                }
+            }
+            throw new global::System.InvalidOperationException("Non-exhaustive match");
+        }))());
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
         {
@@ -78,11 +86,17 @@ public static class MatchBooleanExhaustiveFunctions
         {
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(0, "n", n);
             __line = 42;
-            return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, n switch
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, ((global::System.Func<long>)(() =>
         {
-            true => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? 1 : default!),
-            _ => throw new global::System.InvalidOperationException("Non-exhaustive match")
-        });
+            bool @__trulic_match_subject1 = n;
+            {
+                if (@__trulic_match_subject1 is true)
+                {
+                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? 1 : default!);
+                }
+            }
+            throw new global::System.InvalidOperationException("Non-exhaustive match");
+        }))());
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
         {
@@ -104,23 +118,27 @@ public static class MatchBooleanExhaustiveFunctions
         {
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(0, "n", n);
             __line = 56;
-            switch (n)
+            bool @__trulic_match_subject2 = n;
+            bool @__trulic_match_matched3 = false;
             {
-                case true:
+                if (!@__trulic_match_matched3 && (@__trulic_match_subject2 is true))
                 {
+                    @__trulic_match_matched3 = true;
                     global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(0, 0);
                     __line = 57;
                     return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, 1);
                 }
-                case false:
+            }
+            {
+                if (!@__trulic_match_matched3 && (@__trulic_match_subject2 is false))
                 {
+                    @__trulic_match_matched3 = true;
                     global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(0, 1);
                     __line = 58;
                     return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, 2);
                 }
-                default:
-                    throw new global::System.InvalidOperationException("Non-exhaustive match");
             }
+            throw new global::System.InvalidOperationException("Non-exhaustive match");
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
         {
