@@ -249,9 +249,8 @@ public class MatchGuardSemanticsE2ETests
     [Fact]
     public void NegativeValueEqualDecimalLiterals_RefusedAtAnalysis_BeforeCodegen()
     {
-        // Negative decimal patterns parse as UnaryExpr("-", LiteralExpr);
         // `-1.0` and `-1.00` are the same value under #373's scale-insignificant
-        // equality. The duplicate-arm 2087 guard must fold the sign and refuse
+        // equality. The duplicate-arm 2087 guard must read the sign and refuse
         // them at analysis, before codegen (CS8510).
         var module = TrulicParser.Parse("""
             module Test.NegLit

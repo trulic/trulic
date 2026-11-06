@@ -74,6 +74,26 @@ public class GuardCoverAgreementTests : IDisposable
               };
             }
             """ },
+        { "negative-decimal-literal-and-guard", true, """
+            pure F(d: Decimal): Integer
+              verify "negative" { (-1.5) == 1 }
+            {
+              return match d {
+                -1.5 => 1
+                _ when d != -1.5 => 0
+              };
+            }
+            """ },
+        { "negative-integer-literal-and-guard", true, """
+            pure F(n: Integer): Integer
+              verify "negative" { (-1) == 1 }
+            {
+              return match n {
+                -1 => 1
+                _ when n != -1 => 0
+              };
+            }
+            """ },
         { "lambda", true, """
             pure F(ns: List<Integer>, n: Integer): List<Integer>
               verify "keeps" { ([1, 2], 3) == [1, 2] }
@@ -576,6 +596,28 @@ public class GuardCoverAgreementTests : IDisposable
             }
             """;
         Assert.Equal(total ? VerificationState.Verified : VerificationState.Failed, TheProofsAnswer(name, source));
+    }
+
+    [Theory]
+    [InlineData("negative-integer", "Integer", "n", "-1", "1")]
+    [InlineData("negative-decimal", "Decimal", "d", "-1.5", "1.5")]
+    public void ASignedLiteralGuardCover_DistinguishesTheNamedValueFromItsPositiveTwin(
+        string name, string type, string parameter, string negative, string positive)
+    {
+        string Source(string guard) => $$"""
+            module Agree.SignedLiteral
+            pure F({{parameter}}: {{type}}): Integer
+              verify "negative" { ({{negative}}) == 1 }
+            {
+              return match {{parameter}} {
+                {{negative}} => 1
+                _ when {{parameter}} != {{guard}} => 0
+              };
+            }
+            """;
+
+        Assert.Equal(VerificationState.Verified, TheProofsAnswer(name, Source(negative)));
+        Assert.Equal(VerificationState.Failed, TheProofsAnswer(name, Source(positive)));
     }
 
     /// <summary>

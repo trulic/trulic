@@ -2729,6 +2729,12 @@ public static class TransitionAnalyzer
         BigInteger value;
         if (lit.Kind == LiteralKind.HexByte)
         {
+            var sign = negative ? -1 : 1;
+            if (raw.StartsWith("-", StringComparison.Ordinal))
+            {
+                sign = -sign;
+                raw = raw[1..];
+            }
             // The leading zero keeps BigInteger's hex parse UNSIGNED: without it
             // `0xFF` reads as -1 and every hex literal with a high top bit
             // reports out of range.
@@ -2736,6 +2742,8 @@ public static class TransitionAnalyzer
                 || !BigInteger.TryParse(
                     "0" + raw.Substring(2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out value))
                 return null;
+
+            return sign < 0 ? -value : value;
         }
         else if (lit.Kind == LiteralKind.Integer)
         {
@@ -2750,17 +2758,15 @@ public static class TransitionAnalyzer
         return negative ? -value : value;
     }
 
-    /// <summary>
-    /// The sign is folded exactly as <see cref="AsCollidableLiteral"/> folds it,
-    /// so <c>-1</c> is an Integer pattern rather than a unary expression.
-    /// </summary>
-    private static LiteralKind? LiteralPatternKind(AstNode pattern)
+    /// <summary>A literal-pattern leaf. Signed literal patterns are one
+    /// <see cref="LiteralExpr"/>; the unary case is a parenthesized comparison
+    /// operand such as <c>&gt; (-1)</c>.</summary>
+    private static LiteralKind? LiteralPatternKind(AstNode pattern) => pattern switch
     {
-        var node = pattern;
-        if (node is UnaryExpr { Operator: "-" or "+" } u && u.Operand is LiteralExpr)
-            node = u.Operand;
-        return node is LiteralExpr lit ? lit.Kind : null;
-    }
+        LiteralExpr literal => literal.Kind,
+        UnaryExpr { Operator: "-", Operand: LiteralExpr literal } => literal.Kind,
+        _ => null,
+    };
 
     /// <summary>
     /// TRULIC2102 (#599): a <c>match</c> that nothing closes and that no other
@@ -3733,10 +3739,14 @@ public static class TransitionAnalyzer
             var partner = seenUnguarded.FirstOrDefault(s => LiteralsCollide(s.Lit, lit));
             if (partner.Lit is not null)
             {
-                var kind = lit.IsString ? "String" : "Decimal";
+                var bothDecimal = lit.Kind == LiteralKind.Decimal
+                                  && partner.Lit.Kind == LiteralKind.Decimal;
+                var kind = lit.IsString ? "String" : bothDecimal ? "Decimal" : "numeric";
                 var rule = lit.IsString
                     ? "String equality is ordinal"
-                    : "Decimal equality is value-based and scale-insignificant";
+                    : bothDecimal
+                        ? "Decimal equality is value-based and scale-insignificant"
+                        : "numeric equality is value-based";
                 // Guard-aware advice, mirroring TRULIC2086: a guarded duplicate
                 // is rescued by moving it above the unguarded arm (its guard
                 // then takes precedence); guarding the earlier arm instead
@@ -3761,47 +3771,36 @@ public static class TransitionAnalyzer
 
     /// <summary>
     /// A match-arm literal pattern that lowers to a host constant pattern and
-    /// compares under the decided equality rules: a <c>String</c> (ordinal,
-    /// #375) or a possibly-signed <c>Decimal</c> (value-based and
-    /// scale-insignificant, #373). The sign is folded into
-    /// <see cref="DecimalValue"/> so <c>-1.0</c> collides with <c>-1.00</c> but
-    /// not with <c>1.0</c>. <see cref="Display"/> is the source rendering used
-    /// in the diagnostic message.
+    /// compares under the decided equality rules: a <c>String</c> under ordinal
+    /// equality, or an <c>Integer</c>/<c>Decimal</c> under numeric equality.
+    /// <see cref="Display"/> is the source rendering used in the diagnostic.
     /// </summary>
-    private sealed record CollidableLiteral(bool IsString, string StringValue, decimal DecimalValue, string Display);
+    private sealed record CollidableLiteral(
+        bool IsString, LiteralKind Kind, string StringValue, decimal DecimalValue, string Display);
 
     /// <summary>
-    /// Recognises a collidable literal pattern, unwrapping a unary sign on a
-    /// decimal literal (<c>-1.0</c> / <c>+1.0</c> parse as
-    /// <see cref="UnaryExpr"/> over a <see cref="LiteralExpr"/>). Integer literals
-    /// have decided equality (wave-2), and a sign on a non-decimal is not a
-    /// collidable pattern, so both return null.
+    /// Recognises a collidable literal pattern. A signed numeric pattern keeps
+    /// its sign in <see cref="LiteralExpr.RawValue"/>.
     /// </summary>
     private static CollidableLiteral? AsCollidableLiteral(AstNode pattern)
     {
-        var negate = false;
-        var node = pattern;
-        if (node is UnaryExpr { Operator: "-" or "+" } u && u.Operand is LiteralExpr)
-        {
-            negate = u.Operator == "-";
-            node = u.Operand;
-        }
-
-        if (node is not LiteralExpr lit)
+        if (pattern is not LiteralExpr lit)
             return null;
 
         switch (lit.Kind)
         {
-            case LiteralKind.String when node == pattern:
-                // A string literal is never signed; a `-"a"` (if it ever parsed)
-                // is not a collidable constant pattern.
-                return new CollidableLiteral(true, lit.RawValue, 0m,
+            case LiteralKind.String:
+                return new CollidableLiteral(true, lit.Kind, lit.RawValue, 0m,
                     $"\"{CodeGen.CommonEmitter.EscapeStringLiteral(lit.RawValue)}\"");
-            case LiteralKind.Decimal
+            case LiteralKind.Integer or LiteralKind.Decimal
                 when decimal.TryParse(lit.RawValue, System.Globalization.NumberStyles.Number,
                         System.Globalization.CultureInfo.InvariantCulture, out var d):
-                return new CollidableLiteral(false, "", negate ? -d : d,
-                    (negate ? "-" : "") + lit.RawValue);
+                return new CollidableLiteral(false, lit.Kind, "", d, lit.RawValue);
+            case LiteralKind.HexByte
+                when IntegerLiteralValue(lit, negative: false, lit.RawValue) is { } integer
+                     && integer >= new BigInteger(decimal.MinValue)
+                     && integer <= new BigInteger(decimal.MaxValue):
+                return new CollidableLiteral(false, lit.Kind, "", (decimal)integer, lit.RawValue);
             default:
                 return null;
         }
@@ -3809,9 +3808,9 @@ public static class TransitionAnalyzer
 
     /// <summary>
     /// Whether two literal patterns denote the same value under Trulic's
-    /// equality rules (which the host compiler shares): value-equal
-    /// (scale-insignificant, sign-folded) decimals (#373) or ordinal-equal
-    /// strings (#375). Only same-kind literals can collide.
+    /// equality rules (which the host compiler shares): value-equal numbers
+    /// (with scale-insignificant decimals, #373) or ordinal-equal strings
+    /// (#375). Numeric literal kinds can collide after target typing.
     /// </summary>
     private static bool LiteralsCollide(CollidableLiteral a, CollidableLiteral b) =>
         a.IsString == b.IsString

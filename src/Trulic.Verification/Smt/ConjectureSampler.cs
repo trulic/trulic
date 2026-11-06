@@ -1979,10 +1979,8 @@ public sealed partial class ConjectureSampler
         /// <para><b>Which scalar arm forms stay unread.</b> The non-variant arm
         /// grammar is the wildcard, comparison predicates and literals
         /// (language reference §4.7.6). Of those, a COMPARISON-PREDICATE arm
-        /// and a NEGATIVE literal — which parses as a <c>UnaryExpr</c>, not a
-        /// <c>LiteralExpr</c> — are not read, and both refuse with the form
-        /// named. The symbolic tier does not read them either, so the two
-        /// agree; ship-plan-913 `deferred.md` §10 holds that shared gap.</para>
+        /// is not read and refuses with the form named. Signed literal patterns
+        /// are ordinary literals and are read here and by the symbolic tier.</para>
         /// <para><b>Where this tier and the symbolic one differ.</b>
         /// <see cref="SmtExprEncoder"/>'s <c>PatternPredicate</c> reads a third
         /// form — a union variant, bare or destructuring a payload — which this

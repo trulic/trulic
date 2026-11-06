@@ -4573,13 +4573,11 @@ internal static class UfcsRewriter
         return (left, right);
     }
 
-    /// <summary>A comparison-predicate (<c>&gt;= 100.00</c>), literal, or
-    /// negated-literal (<c>-10.00</c>, parsed as a <c>UnaryExpr</c>) pattern —
-    /// the pattern shapes C# only permits over primitive subjects.</summary>
+    /// <summary>A comparison-predicate or literal pattern — the pattern shapes
+    /// C# only permits over primitive subjects.</summary>
     private static bool PatternNeedsPrimitiveSubject(AstNode pattern) =>
         ComparisonPatterns.IsLeadingOperatorPattern(pattern)
-        || pattern is LiteralExpr
-        || pattern is UnaryExpr { Operand: LiteralExpr };
+        || pattern is LiteralExpr;
 
     /// <summary>
     /// Rewrites a decision-table input variable typed by a constrained alias
