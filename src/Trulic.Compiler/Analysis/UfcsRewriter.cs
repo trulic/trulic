@@ -1573,7 +1573,7 @@ internal static class UfcsRewriter
             case IdentifierExpr bareVariant when BareVariantUnion(bareVariant) is { } bareUnion:
                 return new QualifiedIdentifierExpr(
                     [EmittedUnionName(bareUnion.Name, bareUnion.DeclaringModule), bareVariant.Name],
-                    bareVariant.Location) { End = bareVariant.End };
+                    bareVariant.Location) { End = bareVariant.End, QualifiesABareName = true };
 
             // A Color Color variant under a value of its union's name: C# reads
             // the head as the value, so the union is named by its global name.

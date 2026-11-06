@@ -3052,7 +3052,10 @@ public static partial class ExpressionEmitter
             || analysis.ResolveBaseType(subject)?.Base is not { TypeArguments.Count: > 0 } instance
             || analysis.GenericUnionOf(instance) is not { } generic)
             return null;
+        // The rewrite spells another module's union by its global name
+        // (`global::Lib.Box`), so the owner is its last segment.
         var owner = parts.Count >= 3 && parts[^2] == "Variants" ? parts[^3] : parts[^2];
+        owner = owner[(owner.LastIndexOf('.') + 1)..];
         return string.Equals(owner, generic.Name, StringComparison.Ordinal)
             ? CommonEmitter.SpellBoundType(instance, BoundTypeNamespace)
             : null;

@@ -573,6 +573,13 @@ internal sealed class TypedModule
     /// <c>self.Field</c> keeps its own place.
     /// </para>
     /// <para>
+    /// The rewriter's write-in of a bare variant's union (<c>Empty</c> as
+    /// <c>Box.Empty</c>, <see cref="BareVariants"/>) is the place of the name
+    /// it replaces, which the write-in marks
+    /// (<see cref="QualifiedIdentifierExpr.QualifiesABareName"/>) and whose
+    /// location and end it keeps.
+    /// </para>
+    /// <para>
     /// A dotted path also keys on its segment count: a path the parser
     /// builds for an expectation (<c>In.S.Length: &gt; 0</c>) has no end, so
     /// it and a reader's prefix of it (<c>In.S</c>) share a place (#1249).
@@ -580,12 +587,14 @@ internal sealed class TypedModule
     /// </summary>
     private readonly record struct SiteKey(Type Kind, SourceLocation Location, SourceLocation? End, int Segments)
     {
-        public static SiteKey Of(AstNode node) => node is MemberAccessExpr
-            {
-                Object: IdentifierExpr { Name: "self", End: null },
-            }
-            ? new(typeof(IdentifierExpr), node.Location, node.End, 0)
-            : new(node.GetType(), node.Location, node.End, node is QualifiedIdentifierExpr path ? path.Parts.Count : 0);
+        public static SiteKey Of(AstNode node) => node switch
+        {
+            MemberAccessExpr { Object: IdentifierExpr { Name: "self", End: null } } =>
+                new(typeof(IdentifierExpr), node.Location, node.End, 0),
+            QualifiedIdentifierExpr { QualifiesABareName: true } =>
+                new(typeof(IdentifierExpr), node.Location, node.End, 0),
+            _ => new(node.GetType(), node.Location, node.End, node is QualifiedIdentifierExpr path ? path.Parts.Count : 0),
+        };
     }
 
     private sealed class ByReference : IEqualityComparer<AstNode>
