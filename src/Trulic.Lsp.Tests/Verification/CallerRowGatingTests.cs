@@ -385,7 +385,15 @@ public class CallerRowGatingTests
     public async Task PartialCallbacks_AcceptedSentinelSnapshotSurvivesAStaleRecheck(bool closeCallee) =>
         await PartialCallbacksAsync(closeCallee, rejectRecheck: true);
 
-    private static async Task PartialCallbacksAsync(bool closeCallee, bool rejectRecheck)
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(true, 1)]
+    [InlineData(false, 2)]
+    [InlineData(true, 2)]
+    public async Task PartialCallbacks_FinalSnapshotsRetryGenerationRejection(bool closeCallee, int finalRace) =>
+        await PartialCallbacksAsync(closeCallee, rejectRecheck: true, finalRace);
+
+    private static async Task PartialCallbacksAsync(bool closeCallee, bool rejectRecheck, int finalRace = 0)
     {
         const string dependency = "module Gate.Dependency\npure Normalize(n: Integer): Integer verify \"own\" { (5) == 5 } { return n; }";
         const string sentinelSource = "module Gate.Sentinel\npure Sentinel(flag: Boolean): Integer verify \"own\" { (false) == 0 } { if (flag) { return 1; } return 0; }";
@@ -461,8 +469,25 @@ public class CallerRowGatingTests
                 Assert.Empty(ReadSentinel());
                 Assert.Equal(1, readsAfterAcceptance);
                 Assert.Equal(1, admissions);
+                var finalAdmissions = 0;
+                void AdmitDuringNextRead()
+                {
+                    var thread = System.Environment.CurrentManagedThreadId;
+                    coordinator.BeforeCallerContextCommit = () =>
+                    {
+                        if (System.Environment.CurrentManagedThreadId != thread) return;
+                        coordinator.BeforeCallerContextCommit = null;
+                        typeof(LiveVerificationCoordinator).GetMethod("OnCoverage",
+                            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+                            .Invoke(coordinator, [new Trulic.Verification.DriverRun([], [])]);
+                        finalAdmissions++;
+                    };
+                }
+                if (finalRace == 1) AdmitDuringNextRead();
                 Assert.Equal(new[] { sentinelOwed }, Sentinel());
+                if (finalRace == 2) AdmitDuringNextRead();
                 Assert.Equal(expected, Owed(coordinator, Workspace));
+                Assert.Equal(finalRace == 0 ? 0 : 1, finalAdmissions);
             }
         }
         finally { coordinator.BeforeCallerContextCommit = null; }
