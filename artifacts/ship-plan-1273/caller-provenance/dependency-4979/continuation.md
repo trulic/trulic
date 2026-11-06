@@ -1,0 +1,11 @@
+# Parent-authorized infrastructure validation continuation
+
+No source/test repair, new extension or allowance reset. Parent diagnostic normal restore on38b23 exits0; no ACL/cache/process/source change occurs. Original access-denial cause remains UNPROVEN. Diagnostic restore log/receipt remain separately lossless archived. Original framework9fail and current one authorized retake are separate native results; there is no automatic retry.
+
+The retake runs at38b23 using the actuala0f3 test-host build, normal Release/four-thread/sample/repository settings, no-build/no-restore. All9rows pass, exit0, and match the whole original failed population; every counter/ID/definition/completion reconciles. Before execution all source hashes,37 prior inspected DLL hashes and root blobs match. All source hashes remain afterward.
+
+The test's normal fixture builds regenerate8productDLL/8PDB files. Therefore the artifact helper's post-run whole-output-byte assertion fails. This is preserved, not presented as a failed native retake or silently weakened to pass. Read-only after-retake inspection proves all37 managed methods/resources/reference identities remain equal; version attributes/MVIDs are explicit. No captured test-bin file or launch JSON changes. No arbitrary metadata/PDB/full-PE equality or retrospective JSON equality is inferred. No native test repeats or source repair follows.
+
+Existing37-image/51-config closure and four retained actualad712 plus fresha0E2E cohort remain source-attributed. No CLI/E2E/collector/seven-project repeat occurs. Current matrix67790pass combines49465fresh cases (CLI353/E2E49103ata0 plusframework9retakeat38b) with18325 retained cases. CIcaller24 and finalcorpus76 overlap; original9fail stays historical and is not relabelled. R1 still proves only the four-case Release DLL/PDB retake with both distinct launch JSON records, not original unit configuration.
+
+Final authored-corpus closure runs once after staging final reports. Its actual result is in corpus receipts; no pass is assumed. Parent independent integration review is in progress at38b23 and is not queried/staged/overwritten. Publication/current CI remain parent actions. All consumed budgets remain unchanged; no new source scope is inferred. Usage unavailable.

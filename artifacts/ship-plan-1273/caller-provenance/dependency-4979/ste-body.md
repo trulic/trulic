@@ -66,13 +66,15 @@ Four historical collectors join the fresh E2E collector.
 Both merges agree: 97.71% lines and 90.91% branches.
 The minimums remain 97% and 90.5%.
 
-Nine framework CLI checks fail before framework execution.
+The original nine framework checks fail before framework execution.
 NuGet restore reports access denied for PolySharp.SourceGenerators.dll.
 The cause of that file-access failure remains unknown.
-No retry or source repair follows.
-Parent disposition is required before publication.
-The current matrix is not an all-pass result.
-The final authored-corpus retake remains held after the native failure.
+A normal restore later succeeds without a source or permission change.
+The parent authorizes one normal retake.
+All nine cases pass on that retake.
+The original failures retain their actual source and result.
+The current matrix has 67,790 passing cases with explicit source attribution.
+The final authored corpus checks 76 cases after the evidence enters the index.
 Root output blobs remain unchanged by this dependency.
 No local root measurement or regeneration occurs.
 The required dependency supplies the repeated-report repair.
@@ -83,3 +85,8 @@ This dependency requires a fresh integration-preservation review.
 Parent publication, review thread closure and full current-head CI remain required.
 Earlier failures and diagnostic observations keep their original attribution.
 No new merge authority or review allowance follows.
+
+The normal fixture build changes product metadata on the retake.
+Managed implementation checks agree across all 37 inspected images.
+No full launch JSON or whole binary equality is inferred.
+The access-denial cause and natural timeout causes remain unproven.
