@@ -57,6 +57,9 @@ Fresh normal checks pass 1,284 LSP and 49,103 E2E cases.
 Fresh verification partitions pass 3,727 cases without overlap.
 Fresh compiler, framework and analyzer checks pass 12,842, 412 and 69 cases.
 The seven complete projects pass 67,771 cases.
+The first compiler run does not establish the child configuration.
+Four later cases pass with the recorded Release DLL and PDB.
+The launch metadata keeps its separate byte attribution.
 Five fresh collectors replace the historical reports for changed dependencies.
 Two coverage merges agree: 97.71% of lines and 90.91% of branches.
 The minimums remain 97% and 90.5%.
