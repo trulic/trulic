@@ -195,9 +195,11 @@ public class MatchCoverageAgreementGridTests
         // Six closure forms, two declared-type routes, both directions.
         Assert.Equal(6 * 2 * 2, MatchCoverageGrid.ClosureCells.Count);
 
-        // The scalar family is hand-listed, so its size is the only thing that
-        // reports a cell deleted rather than fixed.
+        // Four hand-listed controls retain their constrained-pattern meaning.
+        // The total-pattern axis derives two forms from every scalar member
+        // pattern owner.
         Assert.Equal(4, ScalarSources.Count);
+        Assert.Equal(2 * ScalarMemberPatterns.Scalars.Count, DerivedScalarSources.Length);
 
         // The type-case family is hand-listed for the same reason.
         Assert.Equal(3, TypeCaseSources.Count);
@@ -399,6 +401,52 @@ public class MatchCoverageAgreementGridTests
                 """, ["", "ab"]),
         };
 
+    private sealed record DerivedScalarSource(string Id, string Source);
+
+    internal static readonly IReadOnlyDictionary<string, string> ScalarSamples =
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["Boolean"] = "true",
+            ["Bytes"] = "Bytes.FromHex(\"0102\")",
+            ["CalendarDuration"] = "CalendarDuration.Months(1)",
+            ["Date"] = "\"2026-01-31\"",
+            ["Decimal"] = "1.5",
+            ["Duration"] = "\"PT1H\"",
+            ["Instant"] = "\"2026-01-01T00:00:00Z\"",
+            ["Integer"] = "42",
+            ["LocalDateTime"] = "\"2026-01-31T09:30:00\"",
+            ["String"] = "\"value\"",
+            ["Time"] = "\"12:34:56\"",
+            ["Uuid"] = "\"6f9619ff-8b86-d011-b42d-00cf4fc964ff\"",
+            ["Zone"] = "Zone.Utc",
+        };
+
+    private static readonly DerivedScalarSource[] DerivedScalarSources =
+        ScalarMemberPatterns.Scalars
+            .OrderBy(scalar => scalar, StringComparer.Ordinal)
+            .SelectMany(scalar => new[]
+            {
+                DerivedScalar(scalar, "empty", $"{scalar} {{ }}"),
+                DerivedScalar(scalar, "one-binding",
+                    $"{scalar} {{ {ScalarMemberPatterns.MembersOf(scalar)[0]}: bound }}"),
+            })
+            .ToArray();
+
+    private static DerivedScalarSource DerivedScalar(string scalar, string form, string pattern) =>
+        new($"{scalar}/{form}", $$"""
+            module Test.ScalarCoverage
+
+            pure Kind(value: {{scalar}}): Integer {
+              return match value {
+                {{pattern}} => 1
+              };
+            }
+
+            pure Run(): Integer {
+              return Kind({{ScalarSamples[scalar]}});
+            }
+            """.ReplaceLineEndings("\n"));
+
     [Theory]
     [MemberData(nameof(ScalarCells))]
     public void AScalarCell_AgreesBetweenCheckAndRunTime(string id)
@@ -413,6 +461,38 @@ public class MatchCoverageAgreementGridTests
         // No scalar cell carries a guard, so none of them is refused at
         // analysis; the expectation comes from the family, not from the run.
         AssertVerdict("scalar/" + id, Verdict.Agree, measured, source);
+    }
+
+    public static TheoryData<string> DerivedScalarCells()
+    {
+        var data = new TheoryData<string>();
+        foreach (var cell in DerivedScalarSources) data.Add(cell.Id);
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(DerivedScalarCells))]
+    public void EveryScalarTotalMemberPattern_AgreesBetweenCheckAndRunTime(string id)
+    {
+        Assert.Equal(
+            ScalarMemberPatterns.Scalars.OrderBy(scalar => scalar, StringComparer.Ordinal),
+            ScalarSamples.Keys.OrderBy(scalar => scalar, StringComparer.Ordinal));
+        Assert.All(ScalarMemberPatterns.Scalars,
+            scalar => Assert.NotEmpty(ScalarMemberPatterns.MembersOf(scalar)));
+
+        var cell = DerivedScalarSources.Single(candidate => candidate.Id == id);
+        var measured = Measure(
+            cell.Source,
+            "Test.ScalarCoverage.ScalarCoverageFunctions",
+            "Run",
+            method =>
+            {
+                var (threw, answer) = Throws(method, []);
+                return new Drive(threw, Equals(answer, 1L) ? null : $"answered {answer}, expected 1");
+            });
+
+        AssertVerdict("scalar-derived/" + id, Verdict.Agree, measured, cell.Source);
+        Assert.False(measured.CheckReportsNonExhaustive, id);
     }
 
     // -----------------------------------------------------------------------

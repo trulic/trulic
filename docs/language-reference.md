@@ -5719,9 +5719,9 @@ Tables support:
 
 **The operand of a comparison predicate.** The parser reads a **postfix expression**: a literal, a name, a qualified name, a construction (`Row { X: 1 }`), or a parenthesized expression, followed by any number of `.member`, `[index]` and `(args)` suffixes. So `> limits.Heavy`, `> cap(zone)`, `> rows[0].Qty` and `> (base + margin)` are each one operand. An operand that opens with any other form — `-1`, a list literal, `None`, `Some(x)`, an `if`, a `match` or a `table` — is a parse error, and parentheses give it a spelling the parser reads: `> (-1)`.
 
-The operand is a postfix expression and **not** an arithmetic one. An infix operator after it belongs to the *enclosing* expression, so `> limits.Heavy + 1` reads as `(_ > limits.Heavy) + 1` and reaches the host compiler as a reference to the synthetic placeholder (`probes/996-comparison-operand-reassociates-a-trailing-operator`). Parenthesize to keep the arithmetic inside the operand: `> (limits.Heavy + 1)`. That fixes the *association* only — the result is a non-constant operand, which the next paragraph's first limit covers, so it does not yet build either.
+The operand is a postfix expression and **not** an arithmetic one. An infix operator after it belongs to the *enclosing* expression, so `> limits.Heavy + 1` reads as `(_ > limits.Heavy) + 1` and reaches the host compiler as a reference to the synthetic placeholder (`probes/996-comparison-operand-reassociates-a-trailing-operator`). Parenthesize to keep the arithmetic inside the operand: `> (limits.Heavy + 1)`. That fixes the *association* only — the result is a non-constant operand, which the next paragraph covers, so it does not yet build either.
 
-Two limits sit below this grammar, and no rule enforces either. The emitted C# is a relational pattern, which the host compiler requires to be **constant**, so a non-constant operand reaches the host unrefused ([#880](https://github.com/trulic/trulic/issues/880)). A relational pattern also applies to ordered primitives only, so a comparison predicate over a `String` subject reaches the host as well (`probes/996-comparison-pattern-over-a-string-subject`), which is the restriction §4.7.6 states and nothing checks.
+The emitted C# is a relational pattern, which the host compiler requires to be **constant**, so a non-constant operand reaches the host unrefused ([#880](https://github.com/trulic/trulic/issues/880)). Subject typing is enforced separately: a comparison predicate over a resolved nonnumeric subject, including `String`, stops at `TRULIC2101` as §4.7.6 states.
 
 **Input cells are typed against their column.** A cell is a pattern and lowers to a constant or a relational C# pattern, exactly as a `match` arm does, so it answers to the declared type of the column it sits under. Two faults are refused with **`TRULIC2101`** (error, non-overridable): a cell whose literal class the column cannot admit, and an integral cell outside the range of the column host type. It is the same code, the same class table and the same range test §4.7.6's "Literal arms are typed against the subject" states for a `match` arm, with the column in the subject's place. The message names the row, the column and both types:
 
@@ -6105,17 +6105,19 @@ The route deciding the verdict is the part to notice: it means giving a subject 
 
 So "differs" is not the test; *admits* is. A hexadecimal literal fits wherever an integer literal does (`0xFF` over an `Integer` or a `Decimal`; over a `Boolean` or a `String` it is refused). `Date`, `Time`, `Instant`, `LocalDateTime`, `Uuid` and `Bytes` have no CONSTANT-pattern spelling. A C# `case` label needs a compile-time constant, and none of those host types has one. So every literal pattern over one is refused. The message asks for a **guard** (`_ when …`) or a wildcard instead. Their literal SPELLINGS (`Instant("…")` and the rest) are values rather than constants. So a spelling writes a guard, never a pattern.
 
+`Duration`, `CalendarDuration` and `Zone` have no CONSTANT-pattern spelling either. Their value constructors and `Zone.Utc` make values, not constants.
+
 **A comparison pattern is a remedy only for the NUMERIC classes.** A relational pattern lowers to a relational C# pattern, which applies to ordered primitives alone, so it compiles over an `Integer` or a `Decimal` and nowhere else. Measured, per class:
 
 | subject class | a same-type literal | a comparison pattern | a guard | a wildcard |
 | :--- | :--- | :--- | :--- | :--- |
-| `Boolean` | compiles | **CS8781** | compiles | compiles |
-| `String` | compiles | **CS8781** | compiles | compiles |
+| `Boolean` | compiles | **`TRULIC2101`** | compiles | compiles |
+| `String` | compiles | **`TRULIC2101`** | compiles | compiles |
 | `Integer` | compiles | compiles | compiles | compiles |
 | `Decimal` | compiles | compiles | compiles | compiles |
-| `Date`, `Time`, `Instant`, `LocalDateTime`, `Uuid`, `Bytes` | *no constant spelling exists* | **CS9135** | compiles | compiles |
+| `Date`, `Time`, `Instant`, `LocalDateTime`, `CalendarDuration`, `Duration`, `Uuid`, `Bytes`, `Zone` | *no constant spelling exists* | **`TRULIC2101`** | compiles | compiles |
 
-So `TRULIC2101` names a comparison pattern only for the two numeric classes, and a **guard** plus a wildcard everywhere — those two compile for every subject. To discriminate on a value with no usable pattern form, guard on ordinary expression code and close the match:
+The analyzer accepts a comparison pattern only for the two numeric classes. It refuses every other comparison pattern with `TRULIC2101`. Its advice uses a relational guard when the subject orders and an equality guard when it does not; the wildcard always closes the match. To discriminate on a value with no usable pattern form, guard on ordinary expression code and close the match:
 
 ```trulic ignore
 match d {                    // d: Date
@@ -6126,7 +6128,7 @@ match d {                    // d: Date
 
 The same holds for a `String` or a `Boolean` subject: `_ when s == "x"` compiles where `>= "x"` does not.
 
-Anything outside that scalar vocabulary is skipped rather than guessed at, exactly as `TRULIC2097` skips a subject it cannot type: a union-typed subject, a generic instantiation such as `Option<T>`, or any user-declared name whose alias chain does not end at a classified scalar. `Money`, `Quantity`, `Sku`, `Email`, `Weight`, `Length` and `Volume` are ordinary domain names and require declarations. A declared alias inherits the class of its terminal base type. `Duration` is a built-in opaque subject like `Date`, so a literal over it is refused rather than skipped. The rule reads the ABI table, because that is the table emission uses.
+Literal typing outside that scalar vocabulary is skipped rather than guessed at, exactly as `TRULIC2097` skips a subject it cannot type: a union-typed subject, a generic instantiation such as `Option<T>`, or any user-declared name whose alias chain does not end at a classified scalar. A comparison over any resolved nonnumeric subject stops at `TRULIC2101`, including a union, shape, container or scalar with no comparison remedy. `Money`, `Quantity`, `Sku`, `Email`, `Weight`, `Length` and `Volume` are ordinary domain names and require declarations. A declared alias inherits the class of its terminal base type. `Duration` and `Zone` are built-in opaque subjects like `Date`, so a literal over either is refused rather than skipped. The rule reads the ABI table, because that is the table emission uses.
 
 A subject's declared type propagates through the constructs that carry one, so all of these are typed and checked:
 

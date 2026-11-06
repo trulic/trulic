@@ -152,7 +152,7 @@ blockquote { margin: 0; padding: 0 16px; border-left: 3px solid var(--line); col
 <li><a href="#governance">Tag Governance</a></li>
 </ul>
 <h2>System evidence</h2>
-<p><strong>Evidence:</strong> 651 outcomes · 648 by rows · 1 by proof · 0 sampled · 0 unverified · 0 dead · 2 without evidence (2 plain; no row owed) · CC 642; mutation: 611 variants · 559 by rows · 5 by defect · 28 by analysis · 0 by proof · 9 equivalent (Z3) · 10 equivalent (Sampled)</p>
+<p><strong>Evidence:</strong> 657 outcomes · 654 by rows · 1 by proof · 0 sampled · 0 unverified · 0 dead · 2 without evidence (2 plain; no row owed) · CC 648; mutation: 613 variants · 561 by rows · 5 by defect · 28 by analysis · 0 by proof · 9 equivalent (Z3) · 10 equivalent (Sampled)</p>
 </section>
 <section id="m-Examples.AdvancedPatterns" class="page module">
 <h1>Module: Examples.AdvancedPatterns</h1>
@@ -3728,9 +3728,10 @@ user-declared name.</p>
 class. A guard and a wildcard compile for EVERY class and are not
 enumerated here; this is only what a class adds to them.</p>
 <p>The remedy is a property of the class, so it lives beside the
-classification rather than as a branch in the analyzer. RemediesFor ends
-in a catch-all, so a class added to ScalarClass inherits NoLiteral
-unmeasured and no gate fails — measured, #688.</p>
+classification rather than as a branch in the analyzer.
+LiteralPatternRemedyGateTests.EveryScalarClass_IsCoveredOrExplicitlyDeclined
+derives the complete class axis and requires each class to be covered or
+explicitly declined.</p>
 <ul>
 <li><strong><code>LiteralOrComparison</code></strong></li>
 <li><strong><code>LiteralOnly</code></strong></li>
@@ -3755,12 +3756,12 @@ spelling, and so is Bytes (TrulicBytes).</p>
 CalendarShiftFault is a closed error union of rejection kinds.
 Duration left this block when it gained its row. It emits TimeSpan,
 which has no constant-pattern spelling, so it is Opaque with Date and
-Time, and CalendarDuration joins them for the same reason.</p>
+Time, and CalendarDuration and Zone join them for the same reason.</p>
 <p>BuiltInScalarClassTests derives its axis from
 SymbolTable.AllBuiltInTypeNames, so a built-in added later cannot fall
 through unnoticed.</p>
-<p><strong>Evidence:</strong> 13 outcomes · 13 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 13</p>
-<p><strong>Mutation:</strong> 13 variants · 13 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
+<p><strong>Evidence:</strong> 14 outcomes · 14 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 14</p>
+<p><strong>Mutation:</strong> 14 variants · 14 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Scalar classes of type names</strong> <em>[verified]</em>
@@ -3777,6 +3778,7 @@ through unnoticed.</p>
 <li><code>"Bytes"</code> == ScalarClass.Opaque</li>
 <li><code>"Duration"</code> == ScalarClass.Opaque</li>
 <li><code>"CalendarDuration"</code> == ScalarClass.Opaque</li>
+<li><code>"Zone"</code> == ScalarClass.Opaque</li>
 <li><code>"Void"</code> == ScalarClass.Unclassified</li>
 <li><code>"Option"</code> == ScalarClass.Unclassified</li>
 <li><code>"List"</code> == ScalarClass.Unclassified</li>
@@ -3894,7 +3896,7 @@ the only kind that can support a claim about a run-time throw: a
 destructuring arm over the subject's own members, for every Opaque name.
 Emitted, compiled and EXECUTED by
 ValueMatchExhaustivenessE2ETests.OpaqueSubject_ReachesTheSynthesisedThrow.</p>
-<p><strong>Evidence:</strong> 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2</p>
+<p><strong>Evidence:</strong> 6 outcomes · 6 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 6</p>
 <p><strong>Mutation:</strong> no variants</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
@@ -3913,25 +3915,12 @@ ValueMatchExhaustivenessE2ETests.OpaqueSubject_ReachesTheSynthesisedThrow.</p>
 <div class="decl" id="d-Trulic.Compiler.Analysis.MatchPatternPolicy.RemediesFor" data-name="remediesfor">
 <h3><code>pure RemediesFor(subject: ScalarClass): LiteralRemedy</code></h3>
 <p>The remedies a TRULIC2101 message may name, beyond the guard and the
-wildcard that compile for every class. MEASURED by emitting each
-candidate and asking Roslyn, never inferred from the class's name:</p>
-<p>class        same-type literal   comparison pattern
-Bool         compiles            CS8781
-Text         compiles            CS8781
-Integral     compiles            compiles
-Fractional   compiles            compiles
-Opaque       no spelling exists  CS9135</p>
-<p>A relational C# pattern applies only to primitives that order, so <code>bool</code>
-and <code>string</code> reject one outright and an Opaque host type rejects it as
-non-primitive. Advising a comparison for those three names a remedy the
-emitter cannot lower, on a non-overridable error.</p>
-<p>Unclassified reaches NoLiteral but is unreachable in practice:
-ClassifyLiteralPattern answers Undetermined for it, so no diagnostic is
-produced and no advice is asked for.</p>
-<p>Nothing re-takes that measurement: no gate compiles the remedy a message
-names, so this table can drift from what Roslyn accepts (#688).</p>
-<p><strong>Evidence:</strong> 5 outcomes · 5 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 5</p>
-<p><strong>Mutation:</strong> 5 variants · 5 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
+wildcard that compile for every class. LiteralPatternRemedyGateTests.
+EveryAdvisedAndUnadvisedRemedy_AgreesWithAnalysisAndEmission checks that an
+advised form passes analysis and Roslyn, while an unadvised form stops at
+TRULIC2101, for every built-in subject in each covered class.</p>
+<p><strong>Evidence:</strong> 6 outcomes · 6 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 6</p>
+<p><strong>Mutation:</strong> 6 variants · 6 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Which remedies compile, per subject class</strong> <em>[verified]</em>
@@ -3947,10 +3936,10 @@ names, so this table can drift from what Roslyn accepts (#688).</p>
 </ul>
 </div>
 <h2>Module evidence</h2>
-<p><strong>Evidence:</strong> 34 outcomes · 34 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 34</p>
-<p><strong>Mutation:</strong> 33 variants · 33 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
+<p><strong>Evidence:</strong> 40 outcomes · 40 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 40</p>
+<p><strong>Mutation:</strong> 35 variants · 35 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 <h2>Trust</h2>
-<p><strong>Totals:</strong> 34 outcomes · 34 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 34; mutation: 33 variants · 33 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
+<p><strong>Totals:</strong> 40 outcomes · 40 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 40; mutation: 35 variants · 35 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 <p>No trust entries.</p>
 </section>
 <section id="m-Trulic.Compiler.Analysis.ObligationPolicy" class="page module">
@@ -6879,7 +6868,7 @@ DO NOT use for new systems. Retained only for legacy integration.</p>
 <tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td>42 outcomes · 42 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 29</td><td>47 variants · 44 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 3 equivalent (Sampled)</td></tr>
 <tr><td>Trulic.Compiler.Analysis.IntegerRangePolicy</td><td>3 outcomes · 3 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 3</td><td>4 variants · 4 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
 <tr><td>Trulic.Compiler.Analysis.IntrinsicCallPolicy</td><td>73 outcomes · 73 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 74</td><td>95 variants · 95 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
-<tr><td>Trulic.Compiler.Analysis.MatchPatternPolicy</td><td>34 outcomes · 34 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 34</td><td>33 variants · 33 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
+<tr><td>Trulic.Compiler.Analysis.MatchPatternPolicy</td><td>40 outcomes · 40 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 40</td><td>35 variants · 35 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
 <tr><td>Trulic.Compiler.Analysis.ObligationPolicy</td><td>6 outcomes · 6 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 6</td><td>7 variants · 7 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
 <tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td>47 outcomes · 47 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 42</td><td>27 variants · 20 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 7 equivalent (Sampled)</td></tr>
 <tr><td>Trulic.Compiler.Analysis.TypeSpellingPolicy</td><td>18 outcomes · 18 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 18</td><td>no variants</td></tr>
@@ -6891,7 +6880,7 @@ DO NOT use for new systems. Retained only for legacy integration.</p>
 <tr><td>Trulic.Verification.MutationPolicy</td><td>46 outcomes · 46 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 36</td><td>30 variants · 30 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
 <tr><td>Trulic.Verification.SmtEncodingPolicy</td><td>51 outcomes · 51 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 51</td><td>44 variants · 44 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
 <tr><td>Trulic.Verification.VerificationPolicy</td><td>79 outcomes · 79 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 76</td><td>60 variants · 58 by rows · 0 by defect · 0 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
-<tr><td>Total</td><td>651 outcomes · 648 by rows · 1 by proof · 0 sampled · 0 unverified · 0 dead · 2 without evidence (2 plain; no row owed) · CC 642</td><td>611 variants · 559 by rows · 5 by defect · 28 by analysis · 0 by proof · 9 equivalent (Z3) · 10 equivalent (Sampled)</td></tr>
+<tr><td>Total</td><td>657 outcomes · 654 by rows · 1 by proof · 0 sampled · 0 unverified · 0 dead · 2 without evidence (2 plain; no row owed) · CC 648</td><td>613 variants · 561 by rows · 5 by defect · 28 by analysis · 0 by proof · 9 equivalent (Z3) · 10 equivalent (Sampled)</td></tr>
 </tbody></table>
 <table>
 <thead>
