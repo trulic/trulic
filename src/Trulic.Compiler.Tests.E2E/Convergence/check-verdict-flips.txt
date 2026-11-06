@@ -218,3 +218,7 @@
 + probe:748-grouped-ufcs-label-fix	Error TRULIC3001 3:1 # #748 preserves the review probe's helper without verification
 + probe:748-grouped-ufcs-label-fix	Warning TRULIC6006 8:7 # #748 advises the grouped UFCS input pair
 + probe:748-grouped-variant-label-fix	Warning TRULIC6006 7:21 # #748 advises the grouped variant input pair
++ probe:1030-bare-variant-pattern-in-a-lambda	Info TRULIC6008 164:10 # #745 suggests count(p) for the length of a filtered list
++ probe:1030-bare-variant-pattern-in-a-lambda	Info TRULIC6008 36:10 # #745 suggests count(p) for the length of a filtered list
++ probe:1030-bare-variant-pattern-in-a-lambda	Info TRULIC6008 49:10 # #745 suggests count(p) for the length of a filtered list
++ probe:1032-variant-pattern-over-a-map-callback	Info TRULIC6008 55:10 # #745 suggests count(p) for the length of a filtered list

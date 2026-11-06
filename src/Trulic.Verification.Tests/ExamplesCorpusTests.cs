@@ -98,11 +98,11 @@ public class ExamplesCorpusTests
             .ToArray();
 
         Assert.Equal(baselineVerdicts.Length, optedInVerdicts.Length);
-        Assert.Equal(184, baselineVerdicts.Length);
+        Assert.Equal(199, baselineVerdicts.Length);
         Assert.Equal(baselineVerdicts, optedInVerdicts);
         var expectedCounts = new Dictionary<VerificationState, int>
         {
-            [VerificationState.Verified] = 183,
+            [VerificationState.Verified] = 198,
             [VerificationState.Failed] = 0,
             [VerificationState.Unverified] = 0,
             [VerificationState.Refused] = 1,
@@ -148,6 +148,6 @@ public class ExamplesCorpusTests
 
         Assert.Equal(sequential.Results, parallel.Results);
         Assert.Equal(sequential.Diagnostics, parallel.Diagnostics);
-        Assert.Equal(184, sequential.Results.Count);
+        Assert.Equal(199, sequential.Results.Count);
     }
 }
