@@ -118,7 +118,9 @@ public static class VerifyExpectationAnalyzer
     private static IEnumerable<(IReadOnlyList<string> Path, SourceLocation At, int Parent, IReadOnlyList<NameSpan>? Spans)> NestedEntries(
         AstNode predicate) => predicate switch
     {
-        BinaryExpr { Operator: "&&" } both => NestedEntries(both.Left).Concat(NestedEntries(both.Right)),
+        // The block's own fold, and an entry's chain under either operator.
+        BinaryExpr chain when ComparisonPatterns.IsChainOperator(chain.Operator)
+            => NestedEntries(chain.Left).Concat(NestedEntries(chain.Right)),
         BinaryExpr { Operator: "==", Left: QualifiedIdentifierExpr { End: null } path } equality
             when path.Location == equality.Location
             => [(path.Parts, path.Location, path.Parts.Count - 1, path.PartSpans)],

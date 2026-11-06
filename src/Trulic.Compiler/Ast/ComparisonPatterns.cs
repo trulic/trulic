@@ -34,6 +34,14 @@ public static class ComparisonPatterns
     public static bool IsFieldComparisonOperator(string op) =>
         IsRelationalOperator(op) || op is "==" or "!=";
 
+    /// <summary>
+    /// The operators that join a field expectation's comparisons into a
+    /// chain, <c>Total: &gt; 1 || &lt; 3</c>. The parser reads them with
+    /// <c>ParseFieldExpectationChain</c>; every reader of a chain asks here.
+    /// </summary>
+    public static bool IsChainOperator(string op) =>
+        op is "&&" or "||";
+
     /// <summary>The two parts a printer writes for a comparison in its
     /// leading-operator form: the operator, then the operand.</summary>
     public readonly record struct LeadingComparison(string Operator, AstNode Operand);
@@ -114,7 +122,7 @@ public static class ComparisonPatterns
 
     private static bool Collect(AstNode node, IReadOnlyList<string> path, List<FieldExpectationEntry> entries)
     {
-        if (node is BinaryExpr { Operator: "&&" or "||" } chain)
+        if (node is BinaryExpr chain && IsChainOperator(chain.Operator))
         {
             entries.Add(new FieldExpectationEntry(
                 chain.Operator, AsFieldComparison(chain.Right, path), chain.Right));
@@ -241,7 +249,7 @@ public static class ComparisonPatterns
     private static IReadOnlyList<string>? BoundPathOf(AstNode conjunct)
     {
         var node = conjunct;
-        while (node is BinaryExpr { Operator: "&&" or "||" } chain)
+        while (node is BinaryExpr chain && IsChainOperator(chain.Operator))
             node = chain.Left;
 
         return node is BinaryExpr b && IsFieldComparisonOperator(b.Operator)

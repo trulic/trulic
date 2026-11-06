@@ -126,19 +126,24 @@ public class NameSourceWidthTests
     }
 
     /// <summary>A chained expectation writes its path once, before the
-    /// comparisons.</summary>
-    private static string Chain(string spelling)
+    /// comparisons, joined by either chain operator.</summary>
+    private static string Chain(string spelling, string join)
     {
         var field = Spelled("Nämë", spelling);
         return $"module Test.Width\n\nshape Tag {{\n  {field}: String\n}}\n\npure Make(): Tag\n"
-            + $"  verify \"made\" {{ () is {{ {field}.length: > 1 && < 3 }} }}\n{{\n  return Tag {{ {field}: \"ab\" }};\n}}\n";
+            + $"  verify \"made\" {{ () is {{ {field}.length: > 1 {join} < 3 }} }}\n{{\n  return Tag {{ {field}: \"ab\" }};\n}}\n";
     }
 
-    [Theory]
-    [MemberData(nameof(Spellings))]
-    public void AnOldSpellingInAChainedExpectation_IsReportedAtItsName(string spelling)
+    public static readonly TheoryData<string, string> ChainCells = new()
     {
-        var source = Chain(spelling);
+        { "NFC", "&&" }, { "NFD", "&&" }, { "NFC", "||" }, { "NFD", "||" },
+    };
+
+    [Theory]
+    [MemberData(nameof(ChainCells))]
+    public void AnOldSpellingInAChainedExpectation_IsReportedAtItsName(string spelling, string join)
+    {
+        var source = Chain(spelling, join);
         var reported = Assert.Single(Analyze(source), d => d.Code == DiagnosticCodes.MemberSpelling);
 
         var (line, column) = Where(source, ".length");
@@ -146,10 +151,10 @@ public class NameSourceWidthTests
     }
 
     [Theory]
-    [MemberData(nameof(Spellings))]
-    public void AnOldSpellingInAChainedExpectation_IsFixedInPlace(string spelling)
+    [MemberData(nameof(ChainCells))]
+    public void AnOldSpellingInAChainedExpectation_IsFixedInPlace(string spelling, string join)
     {
-        var source = Chain(spelling);
+        var source = Chain(spelling, join);
 
         Assert.Equal(source.Replace(".length", ".Length", StringComparison.Ordinal), MemberSpellingRewriter.Rewrite(source).Output);
     }
@@ -167,6 +172,7 @@ public class NameSourceWidthTests
     public static readonly TheoryData<string, string> NestedCells = new()
     {
         { "NFC", "2" }, { "NFD", "2" }, { "NFC", "> 1 && < 3" }, { "NFD", "> 1 && < 3" },
+        { "NFC", "> 1 || < 3" }, { "NFD", "> 1 || < 3" },
     };
 
     [Theory]
@@ -330,14 +336,31 @@ public class NameSourceWidthTests
     }
 
     /// <summary>A bare variant two unions declare, with no slot to pick one,
-    /// is underlined across its name as written.</summary>
+    /// is underlined across its name as written, not across its payload:
+    /// payload-free, positional, a named record, and a named record written
+    /// over several lines.</summary>
     [Theory]
-    [MemberData(nameof(Spellings))]
-    public void ABareVariantWithoutItsUnion_SpansItsNameAsWritten(string spelling)
+    [InlineData("NFC", "free")]
+    [InlineData("NFD", "free")]
+    [InlineData("NFC", "positional")]
+    [InlineData("NFD", "positional")]
+    [InlineData("NFC", "named")]
+    [InlineData("NFD", "named")]
+    [InlineData("NFC", "multiline")]
+    [InlineData("NFD", "multiline")]
+    public void ABareVariantWithoutItsUnion_SpansItsNameAsWritten(string spelling, string form)
     {
         var variant = Spelled("Öpën", spelling);
-        var source = $"module Test.Width\n\nunion Door {{\n  Öpën\n  Shut\n}}\n\nunion Gate {{\n  Öpën\n  Locked\n}}\n\n"
-            + $"pure Check(): Boolean\n  verify \"no\" {{ () == false }}\n{{\n  let d = {variant};\n  return false;\n}}\n";
+        var declared = form == "free" ? "Öpën" : "Öpën(Item: Integer)";
+        var value = form switch
+        {
+            "free" => variant,
+            "positional" => variant + "(1)",
+            "named" => variant + " { Item: 1 }",
+            _ => variant + " {\n    Item: 1\n  }",
+        };
+        var source = $"module Test.Width\n\nunion Door {{\n  {declared}\n  Shut\n}}\n\nunion Gate {{\n  {declared}\n  Locked\n}}\n\n"
+            + $"pure Check(): Boolean\n  verify \"no\" {{ () == false }}\n{{\n  let d = {value};\n  return false;\n}}\n";
         var reported = Assert.Single(Analyze(source), d => d.Code == DiagnosticCodes.BareVariantValueWithoutUnion);
 
         var (line, column) = Where(source, "= " + variant);

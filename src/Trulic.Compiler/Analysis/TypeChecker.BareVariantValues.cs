@@ -372,8 +372,14 @@ public sealed partial class TypeChecker
             BareVariantNameLocation(value))
         {
             // The name as written, which is wider than its NFC value when it
-            // is spelled decomposed.
-            Length = (value is CallExpr call ? call.Target : value) is { End: { } end } written
+            // is spelled decomposed: a call's target, and a construction's
+            // type, never its payload.
+            Length = (value switch
+                     {
+                         CallExpr call => call.Target,
+                         ConstructExpr construct => construct.Type,
+                         _ => value,
+                     }) is { End: { } end } written
                      && end.Line == written.Location.Line
                 ? end.Column - written.Location.Column
                 : name.Length,
