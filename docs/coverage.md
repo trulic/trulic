@@ -158,10 +158,16 @@ when no row or claim reached it. Cobertura also carries source CC; see [the CC r
   (`CallerRowsTests.TheQuotes_RedactATaggedReturn_PassedInACheckClause`).
   A name a pattern binds at a tagged field holds the secret
   (`CallerRowsTests.TheQuotes_RedactAValueAPatternBindsFromATaggedField`),
-  and a value whose rendering shows a tagged field reads `[redacted]`
-  whole: a string member renders unquoted, so the end of a field's value
-  cannot be told in the text
-  (`CallerRowsTests.TheQuotes_RedactARecordPassedWhole_ThatHoldsATaggedField`).
+  and a value whose rendering may show a tagged field reads `[redacted]`
+  whole: a string can hold any text, so the end of a field's value cannot
+  be told in the text. A rendering may show one when it holds a shape's
+  tagged member (`Pin = `), a variant's tagged field by name (`Pin: `), or
+  any variant or error kind that has a tagged field, by position or by name
+  and at any depth (`Card(…)`, `Credential.Card {`), as §3.1.2 renders them
+  (`CallerRowsTests.TheQuotes_RedactARecordPassedWhole_ThatHoldsATaggedField`,
+  `CallerRowsTests.TheQuotes_RedactAnArgumentWhoseRenderingMayShowATaggedField`,
+  `CallerRowsTests.TheQuotes_RedactAnErrorKindWhoseFieldIsTagged`,
+  `DocsCallerCreditTests.ThePages_RedactATaggedFieldInEveryRenderingOfACallersCall`).
   A row's literal reads each value it writes at a tagged field as
   `[redacted]`, on the caller's page and in the quote alike
   (`DocSurfacingAndRedactionTests.ARowsLiteral_ReadsItsTaggedFieldsAsThePlaceholder`).

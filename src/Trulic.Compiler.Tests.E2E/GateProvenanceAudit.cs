@@ -1038,6 +1038,10 @@ internal static class GateProvenanceAudit
                 + "a verify row and an example value, a wrong annotation refused, a spelled "
                 + "example's fields and its instantiation at a slot judged, and spelled shape, "
                 + "entity and cross-module examples asserted quiet and running"),
+            ["GenericVariantSlotGridTests"] = new(
+                StatedUnowned, "TheGrid_CrossesEveryAxis",
+                "the slot, variant shape, spelling and declaring-module axes are hand-kept, and the "
+                + "class states that a slot the language adds is not crossed until an axis names it"),
             ["GenericUnionVariantInferenceE2ETests"] = new(
                 NoClaim, "",
                 "named cells for #1241 D2: a generic union's variant at a return, on a verify "
@@ -1638,6 +1642,13 @@ internal static class GateProvenanceAudit
             ["UnionPayloadDestructuringE2ETests"] = new(
                 NoClaim, "",
                 "round-trip pins over one snapshot fixture"),
+            ["UnionTextRenderingE2ETests"] = new(
+                StatedUnowned, "AVariantsText_IsItsNameAndPayloadInConstructorSpelling",
+                "the runtime's variants with a payload are found by a scan of every Variants "
+                + "holder in the runtime, but the user-declared forms (emitted shape, generic, "
+                + "alias field, string escape, container) are hand-kept. The "
+                + "class states that a form missing from the grid is an emitted record no cell "
+                + "renders"),
             ["ValueMatchExhaustivenessE2ETests"] = new(
                 NoClaim, "",
                 "the pipeline tier for two diagnostics, one program per claim"),

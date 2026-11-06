@@ -23,15 +23,21 @@ public abstract record HappyPathObligation : global::System.IComparable<HappyPat
         /// <summary>
         /// Nothing is owed.
         /// </summary>
-        public sealed record Satisfied() : HappyPathObligation;
+        public sealed record Satisfied() : HappyPathObligation, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
         /// <summary>
         /// No row guards the body (TRULIC3001).
         /// </summary>
-        public sealed record MissingHappyPath() : HappyPathObligation;
+        public sealed record MissingHappyPath() : HappyPathObligation, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
         /// <summary>
         /// Outcomes no row, proof or sample takes (one TRULIC3005 each).
         /// </summary>
-        public sealed record UntakenOutcomes(long Count) : HappyPathObligation
+        public sealed record UntakenOutcomes(long Count) : HappyPathObligation, global::Trulic.Runtime.IDeclaredVariant
         {
             public bool Equals(UntakenOutcomes? other)
             {
@@ -54,6 +60,7 @@ public abstract record HappyPathObligation : global::System.IComparable<HappyPat
                 return true;
             }
 
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Count", this.Count) };
         }
     }
 

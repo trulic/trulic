@@ -27,9 +27,18 @@ public abstract record LiteralRemedy : global::System.IComparable<LiteralRemedy>
     /// </summary>
     public static class Variants
     {
-        public sealed record LiteralOrComparison() : LiteralRemedy;
-        public sealed record LiteralOnly() : LiteralRemedy;
-        public sealed record NoLiteral() : LiteralRemedy;
+        public sealed record LiteralOrComparison() : LiteralRemedy, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
+        public sealed record LiteralOnly() : LiteralRemedy, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
+        public sealed record NoLiteral() : LiteralRemedy, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
     }
 
 

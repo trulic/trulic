@@ -20,8 +20,14 @@ public abstract record Phase : global::System.IComparable<Phase>
     /// </summary>
     public static class Variants
     {
-        public sealed record Open() : Phase;
-        public sealed record Closed() : Phase;
+        public sealed record Open() : Phase, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
+        public sealed record Closed() : Phase, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
     }
 
 
@@ -126,7 +132,7 @@ public abstract record Inner : global::System.IComparable<Inner>
     /// </summary>
     public static class Variants
     {
-        public sealed record Box(long V) : Inner
+        public sealed record Box(long V) : Inner, global::Trulic.Runtime.IDeclaredVariant
         {
             public bool Equals(Box? other)
             {
@@ -149,6 +155,7 @@ public abstract record Inner : global::System.IComparable<Inner>
                 return true;
             }
 
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("V", this.V) };
         }
     }
 
@@ -236,7 +243,7 @@ public abstract record Payload : global::System.IComparable<Payload>
     /// </summary>
     public static class Variants
     {
-        public sealed record Wrap(Inner I) : Payload
+        public sealed record Wrap(Inner I) : Payload, global::Trulic.Runtime.IDeclaredVariant
         {
             public bool Equals(Wrap? other)
             {
@@ -259,8 +266,12 @@ public abstract record Payload : global::System.IComparable<Payload>
                 return true;
             }
 
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("I", this.I) };
         }
-        public sealed record Empty() : Payload;
+        public sealed record Empty() : Payload, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
     }
 
 
@@ -361,7 +372,7 @@ public abstract record ShadowError : global::System.IComparable<ShadowError>
     /// </summary>
     public static class Variants
     {
-        public sealed record TooSmall(string Reason) : ShadowError
+        public sealed record TooSmall(string Reason) : ShadowError, global::Trulic.Runtime.IDeclaredVariant
         {
             public bool Equals(TooSmall? other)
             {
@@ -384,6 +395,7 @@ public abstract record ShadowError : global::System.IComparable<ShadowError>
                 return true;
             }
 
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Reason", this.Reason) };
         }
     }
 

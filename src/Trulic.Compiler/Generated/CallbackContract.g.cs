@@ -17,8 +17,11 @@ public abstract record CallbackContract : global::System.IComparable<CallbackCon
     /// </summary>
     public static class Variants
     {
-        public sealed record NoCallback() : CallbackContract;
-        public sealed record Element(long ArgumentIndex) : CallbackContract
+        public sealed record NoCallback() : CallbackContract, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
+        public sealed record Element(long ArgumentIndex) : CallbackContract, global::Trulic.Runtime.IDeclaredVariant
         {
             public bool Equals(Element? other)
             {
@@ -41,8 +44,9 @@ public abstract record CallbackContract : global::System.IComparable<CallbackCon
                 return true;
             }
 
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("ArgumentIndex", this.ArgumentIndex) };
         }
-        public sealed record Fold(long SeedIndex, long ArgumentIndex) : CallbackContract
+        public sealed record Fold(long SeedIndex, long ArgumentIndex) : CallbackContract, global::Trulic.Runtime.IDeclaredVariant
         {
             public bool Equals(Fold? other)
             {
@@ -68,8 +72,9 @@ public abstract record CallbackContract : global::System.IComparable<CallbackCon
                 return true;
             }
 
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("SeedIndex", this.SeedIndex), new global::System.Collections.Generic.KeyValuePair<string, object?>("ArgumentIndex", this.ArgumentIndex) };
         }
-        public sealed record Reduce(long ArgumentIndex) : CallbackContract
+        public sealed record Reduce(long ArgumentIndex) : CallbackContract, global::Trulic.Runtime.IDeclaredVariant
         {
             public bool Equals(Reduce? other)
             {
@@ -92,6 +97,7 @@ public abstract record CallbackContract : global::System.IComparable<CallbackCon
                 return true;
             }
 
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("ArgumentIndex", this.ArgumentIndex) };
         }
     }
 

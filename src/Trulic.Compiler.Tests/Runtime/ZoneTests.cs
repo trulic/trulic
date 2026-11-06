@@ -354,19 +354,6 @@ public class ZoneTests
         Assert.Equal("Invariant", TrulicText.Of(Locale.Invariant));
     }
 
-    /// <summary>
-    /// The rendering stops at the built-in unions, and §3.1.2 says so. A
-    /// user-declared record still prints the host default, which is what makes
-    /// extending it a separate decision rather than a detail.
-    /// </summary>
-    [Fact]
-    public void ADeclaredRecordStillRendersThroughTheHostDefault()
-    {
-        Assert.Equal("Active { }", TrulicText.Of(new Active()));
-    }
-
-    private sealed record Active;
-
     [Fact]
     public void AStatedOffsetRendersAsThatOffset()
     {

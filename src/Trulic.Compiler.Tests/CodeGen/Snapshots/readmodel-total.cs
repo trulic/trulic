@@ -20,7 +20,7 @@ public abstract record CounterEvent : global::System.IComparable<CounterEvent>
     /// </summary>
     public static class Variants
     {
-        public sealed record Incremented(long By) : CounterEvent
+        public sealed record Incremented(long By) : CounterEvent, global::Trulic.Runtime.IDeclaredVariant
         {
             public bool Equals(Incremented? other)
             {
@@ -43,8 +43,12 @@ public abstract record CounterEvent : global::System.IComparable<CounterEvent>
                 return true;
             }
 
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("By", this.By) };
         }
-        public sealed record Reset() : CounterEvent;
+        public sealed record Reset() : CounterEvent, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
     }
 
 

@@ -689,10 +689,12 @@ runtime/DaylightSavingFault | rejected [TRULIC2003]
 runtime/DomainOutcome | clean
 runtime/EntryVerify | clean
 runtime/ExternFault | rejected [TRULIC2003]
+runtime/IDeclaredVariant | clean
 runtime/IDomainEvent | clean
 runtime/IDomainIntent | clean
 runtime/IRechecked | clean
 runtime/IRejectionUnion | clean
+runtime/IStringAlias | clean
 runtime/IVerificationCheckRecorder | clean
 runtime/IVerificationRunContext | clean
 runtime/IVerificationSubjectRecorder | clean

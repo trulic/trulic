@@ -412,6 +412,26 @@ public class RefusalCensusTests
             "InexactDecimalArithmetic", "LanguageIntended", "Refused"
         },
         {
+            "LandingRounding",
+            // The landing gate's answer to the same lean, at a value that
+            // lands in an alias.
+            "module CensusFixture.LandingRounding\n\ntype Above: Decimal\n"
+            + "  check value > 1.0 rejects Low(\"too low\")\n\npure Scale(x: Decimal): Above\n"
+            + "  verify \"two\" { (2.0) == 2.0 }\n{\n  if (x == 1.5) {\n"
+            + "    return x * 0.6666666666666666666666666667;\n  }\n  return 2.0;\n}\n",
+            "InexactDecimalArithmetic", "LanguageIntended", "Refused"
+        },
+        {
+            "ArrowRounding",
+            // And at an arrow's update, which the record's check judges.
+            "module CensusFixture.ArrowRounding\n\nunion Phase {\n  Open\n  Done\n}\n\n"
+            + "error MeterError {\n  Bad\n}\n\nshape Meter {\n  State: Phase\n  N: Decimal\n\n"
+            + "  check N > 1.0 rejects Low(\"too low\")\n\n  transitions on State {\n"
+            + "    Scale(x: Decimal): Open => Done\n      check x == 1.5 rejects MeterError.Bad\n"
+            + "      with { N: x * 0.6666666666666666666666666667 }\n  }\n}\n",
+            "InexactDecimalArithmetic", "LanguageIntended", "Refused"
+        },
+        {
             "OpaqueEquality",
             "module CensusFixture.OpaqueEquality\n\nshape S {\n  Left: List<Integer>\n"
             + "  Right: List<Integer>\n  check Left == Right rejects \"different\"\n}\n",
@@ -1267,6 +1287,15 @@ public class RefusalCensusTests
 
         if (message.Contains("`+`, `-` or `*` over Decimal is refused when its exact result can need more digits than", StringComparison.Ordinal))
             matched.Add(RefusalCause.InexactDecimalArithmetic);
+
+        // The landing gate's sentence for the answer the proof tier reports
+        // as the refusal above: a model that leans on a value the host rounds.
+        if (message.Contains(
+                "Z3 does not read " + global::Trulic.Verification.Smt.LandingProofGenerator.HostRoundingUnread + " `",
+                StringComparison.Ordinal))
+        {
+            matched.Add(RefusalCause.InexactDecimalArithmetic);
+        }
 
         if (message.Contains("civil conversion is not linear integer arithmetic", StringComparison.Ordinal))
             matched.Add(RefusalCause.CivilConversion);

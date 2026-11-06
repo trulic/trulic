@@ -2381,8 +2381,8 @@ public class TrulicCoverageTests : IDisposable
         // The clause that fired is the record's: the last clause reached by
         // a call whose body did not begin.
         Assert.Equal(["Test.CoverageCheckCut.Gate(5) checks=2 body=True line=18 Returned 5"], Calls(Row(run, fn.Target, 13)));
-        Assert.Equal(["Test.CoverageCheckCut.Gate(-1) checks=1 body=False line=0 Rejected Negative { }"], Calls(Row(run, fn.Target, 14)));
-        Assert.Equal(["Test.CoverageCheckCut.Gate(500) checks=2 body=False line=0 Rejected TooBig { }"], Calls(Row(run, fn.Target, 15)));
+        Assert.Equal(["Test.CoverageCheckCut.Gate(-1) checks=1 body=False line=0 Rejected Negative"], Calls(Row(run, fn.Target, 14)));
+        Assert.Equal(["Test.CoverageCheckCut.Gate(500) checks=2 body=False line=0 Rejected TooBig"], Calls(Row(run, fn.Target, 15)));
     }
 
     [Fact]
@@ -2555,7 +2555,7 @@ public class TrulicCoverageTests : IDisposable
                 (23, 1, 0, 0, 0, CoverageEvidence.ByExample, ""),
             },
             RowPin(percent));
-        Assert.Equal(["Test.CoverageLanding.Percent(101) checks=0 body=True line=22 Rejected OutOfRange { }",
+        Assert.Equal(["Test.CoverageLanding.Percent(101) checks=0 body=True line=22 Rejected OutOfRange",
             "check:Test.CoverageLanding.Rate() checks=1 body=False line=0 Returned False"], Calls(Row(run, percent.Target, 18)));
     }
 
@@ -2626,13 +2626,13 @@ public class TrulicCoverageTests : IDisposable
             Calls(Row(run, "Test.CoverageThroughCallee.Twice", 21)));
         Assert.Equal(
             [
-                "Test.CoverageThroughCallee.Twice(300) checks=0 body=True line=25 Rejected TooBig { }",
-                "Test.CoverageThroughCallee.Cap(300) checks=1 body=False line=0 Rejected TooBig { }",
+                "Test.CoverageThroughCallee.Twice(300) checks=0 body=True line=25 Rejected TooBig",
+                "Test.CoverageThroughCallee.Cap(300) checks=1 body=False line=0 Rejected TooBig",
             ],
             Calls(Row(run, "Test.CoverageThroughCallee.Twice", 22)));
         // A row of the callee itself records the callee alone.
         Assert.Equal(
-            ["Test.CoverageThroughCallee.Cap(500) checks=1 body=False line=0 Rejected TooBig { }"],
+            ["Test.CoverageThroughCallee.Cap(500) checks=1 body=False line=0 Rejected TooBig"],
             Calls(Row(run, "Test.CoverageThroughCallee.Cap", 12)));
     }
 

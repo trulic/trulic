@@ -21,7 +21,7 @@ public abstract record ArithmeticResult : global::System.IComparable<ArithmeticR
     /// </summary>
     public static class Variants
     {
-        public sealed record Denotes(string TypeName) : ArithmeticResult
+        public sealed record Denotes(string TypeName) : ArithmeticResult, global::Trulic.Runtime.IDeclaredVariant
         {
             public bool Equals(Denotes? other)
             {
@@ -44,8 +44,12 @@ public abstract record ArithmeticResult : global::System.IComparable<ArithmeticR
                 return true;
             }
 
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("TypeName", this.TypeName) };
         }
-        public sealed record Refused() : ArithmeticResult;
+        public sealed record Refused() : ArithmeticResult, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
     }
 
 

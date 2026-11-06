@@ -997,7 +997,7 @@ public static class ManifestEmitter
         {
             sb.AppendLine("                    if (__result.IsError)");
             sb.AppendLine("                    {");
-            sb.AppendLine("                        ctx.Fail(__result.Error?.ToString() ?? \"<error>\", \"<value>\");");
+            sb.AppendLine($"                        ctx.Fail(\"rejects \" + ({CommonEmitter.RuntimeRender}.Describe(__result.Error) ?? \"<error>\"), \"<value>\");");
             sb.AppendLine("                        return;");
             sb.AppendLine("                    }");
             inner = "__result.Value";
@@ -1028,7 +1028,7 @@ public static class ManifestEmitter
         {
             sb.AppendLine("                    if (__outcome.IsError)");
             sb.AppendLine("                    {");
-            sb.AppendLine("                        ctx.Fail(__outcome.Error?.ToString() ?? \"<error>\", \"<value>\");");
+            sb.AppendLine($"                        ctx.Fail(\"rejects \" + ({CommonEmitter.RuntimeRender}.Describe(__outcome.Error) ?? \"<error>\"), \"<value>\");");
             sb.AppendLine("                        return;");
             sb.AppendLine("                    }");
             sb.AppendLine($"                    {successCs} __actual = __outcome.Value.Result;");
@@ -1427,7 +1427,7 @@ public static class ManifestEmitter
             sb.AppendLine($"                    {callExpr.Type} __result = {callExpr.Expression};");
             sb.AppendLine("                    if (__result.IsError)");
             sb.AppendLine("                    {");
-            sb.AppendLine("                        ctx.Fail(__result.Error?.ToString() ?? \"<error>\", \"<value>\");");
+            sb.AppendLine($"                        ctx.Fail(\"rejects \" + ({CommonEmitter.RuntimeRender}.Describe(__result.Error) ?? \"<error>\"), \"<value>\");");
             sb.AppendLine("                        return;");
             sb.AppendLine("                    }");
             sb.AppendLine($"                    {ownerCs} __value = __result.Value;");
@@ -1440,7 +1440,7 @@ public static class ManifestEmitter
             sb.AppendLine($"                    {callExpr.Type} __result = {callExpr.Expression};");
             sb.AppendLine("                    if (__result.IsError)");
             sb.AppendLine("                    {");
-            sb.AppendLine("                        ctx.Fail(__result.Error?.ToString() ?? \"<error>\", \"<value>\");");
+            sb.AppendLine($"                        ctx.Fail(\"rejects \" + ({CommonEmitter.RuntimeRender}.Describe(__result.Error) ?? \"<error>\"), \"<value>\");");
             sb.AppendLine("                        return;");
             sb.AppendLine("                    }");
             sb.AppendLine($"                    {ownerCs} __actual = __result.Value;");

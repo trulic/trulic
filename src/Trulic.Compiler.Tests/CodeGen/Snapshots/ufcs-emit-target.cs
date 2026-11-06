@@ -118,8 +118,14 @@ public abstract record Phase : global::System.IComparable<Phase>
     /// </summary>
     public static class Variants
     {
-        public sealed record Open() : Phase;
-        public sealed record Closed() : Phase;
+        public sealed record Open() : Phase, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
+        public sealed record Closed() : Phase, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
     }
 
 
@@ -224,7 +230,7 @@ public abstract record Ev : global::System.IComparable<Ev>
     /// </summary>
     public static class Variants
     {
-        public sealed record Tick(long G) : Ev
+        public sealed record Tick(long G) : Ev, global::Trulic.Runtime.IDeclaredVariant
         {
             public bool Equals(Tick? other)
             {
@@ -247,6 +253,7 @@ public abstract record Ev : global::System.IComparable<Ev>
                 return true;
             }
 
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("G", this.G) };
         }
     }
 
@@ -334,7 +341,7 @@ public abstract record CrateError : global::System.IComparable<CrateError>
     /// </summary>
     public static class Variants
     {
-        public sealed record Invalid(string Reason) : CrateError
+        public sealed record Invalid(string Reason) : CrateError, global::Trulic.Runtime.IDeclaredVariant
         {
             public bool Equals(Invalid? other)
             {
@@ -357,6 +364,7 @@ public abstract record CrateError : global::System.IComparable<CrateError>
                 return true;
             }
 
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Reason", this.Reason) };
         }
     }
 

@@ -158,8 +158,11 @@ public abstract record Status : global::System.IComparable<Status>
     /// </summary>
     public static class Variants
     {
-        public sealed record Draft() : Status;
-        public sealed record Active(long Level) : Status
+        public sealed record Draft() : Status, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
+        public sealed record Active(long Level) : Status, global::Trulic.Runtime.IDeclaredVariant
         {
             public bool Equals(Active? other)
             {
@@ -182,6 +185,7 @@ public abstract record Status : global::System.IComparable<Status>
                 return true;
             }
 
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Level", this.Level) };
         }
     }
 

@@ -17,7 +17,7 @@ public abstract record ResultContract : global::System.IComparable<ResultContrac
     /// </summary>
     public static class Variants
     {
-        public sealed record Exact(string TypeName) : ResultContract
+        public sealed record Exact(string TypeName) : ResultContract, global::Trulic.Runtime.IDeclaredVariant
         {
             public bool Equals(Exact? other)
             {
@@ -40,11 +40,24 @@ public abstract record ResultContract : global::System.IComparable<ResultContrac
                 return true;
             }
 
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("TypeName", this.TypeName) };
         }
-        public sealed record ReceiverResult() : ResultContract;
-        public sealed record OptionOfElement() : ResultContract;
-        public sealed record OptionOfMapValue() : ResultContract;
-        public sealed record ListOfNestedElement() : ResultContract;
+        public sealed record ReceiverResult() : ResultContract, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
+        public sealed record OptionOfElement() : ResultContract, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
+        public sealed record OptionOfMapValue() : ResultContract, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
+        public sealed record ListOfNestedElement() : ResultContract, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
     }
 
 

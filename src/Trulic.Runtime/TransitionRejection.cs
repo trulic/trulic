@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Trulic.Runtime;
 
 /// <summary>
@@ -34,7 +36,7 @@ public abstract record TransitionRejection<TState, TError>
     public sealed record Rejected(TError Error) : TransitionRejection<TState, TError>
     {
         /// <summary>Renders the author's rejection.</summary>
-        public override string ToString() => Error?.ToString() ?? string.Empty;
+        public override string ToString() => InvariantFormat.FormatValue(Error, null, CultureInfo.InvariantCulture);
     }
 }
 

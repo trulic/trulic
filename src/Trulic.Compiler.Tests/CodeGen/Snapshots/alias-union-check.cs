@@ -130,9 +130,18 @@ public abstract record Grade : global::System.IComparable<Grade>
     /// </summary>
     public static class Variants
     {
-        public sealed record Pass() : Grade;
-        public sealed record Merit() : Grade;
-        public sealed record Fail() : Grade;
+        public sealed record Pass() : Grade, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
+        public sealed record Merit() : Grade, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
+        public sealed record Fail() : Grade, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
     }
 
 
@@ -234,7 +243,7 @@ public abstract record GradeError : global::System.IComparable<GradeError>
     /// </summary>
     public static class Variants
     {
-        public sealed record NotAccepted(string Reason) : GradeError
+        public sealed record NotAccepted(string Reason) : GradeError, global::Trulic.Runtime.IDeclaredVariant
         {
             public bool Equals(NotAccepted? other)
             {
@@ -257,6 +266,7 @@ public abstract record GradeError : global::System.IComparable<GradeError>
                 return true;
             }
 
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => new global::System.Collections.Generic.KeyValuePair<string, object?>[] { new global::System.Collections.Generic.KeyValuePair<string, object?>("Reason", this.Reason) };
         }
     }
 

@@ -60,11 +60,20 @@ public static class TypeEmitter
         sb.Append(CommonEmitter.EmitDocComment(decl.Doc, crefs: docCrefs));
         sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
         var rechecked = ExpressionEmitter.AliasRechecks(decl);
+        // An alias whose chain ends at String hands the runtime its string, so
+        // a variant's field renders it as a literal at any instantiation (#825).
+        var stringHops = ExpressionEmitter.StringAliasHops(decl.BaseType);
         sb.AppendLine($"{decl.Visibility.CSharpAccessibility()} readonly record struct {name} : {EmittedFrameworkTypeNames.IComparable}<{name}>"
-            + (rechecked ? $", {ExpressionEmitter.RecheckedInterface}" : ""));
+            + (rechecked ? $", {ExpressionEmitter.RecheckedInterface}" : "")
+            + (stringHops is not null ? $", {EmittedTypeNames.IStringAlias}" : ""));
         sb.AppendLine("{");
         CheckOwnerEmitter.Emit(sb, name, [("value", baseType)], decl.Checks);
         EmitValueMember(sb, decl, name, baseType, boxValue);
+        if (stringHops is { } hops)
+        {
+            sb.AppendLine($"    string {EmittedTypeNames.IStringAlias}.Text => this.Value{string.Concat(Enumerable.Repeat(".Value", hops))};");
+            sb.AppendLine();
+        }
         if (rechecked)
             ExpressionEmitter.EmitAliasRecheck(sb, decl);
 

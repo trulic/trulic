@@ -97,8 +97,9 @@ public sealed class CallerCreditFallbackTests
     }
 
     [Theory]
-    [InlineData("", "error E { No }", "No { }", "E.No")]
-    [InlineData("import Shared", "", "No { Why = denied }", "E.No { Why = denied }")]
+    [InlineData("", "error E { No }", "No", "E.No")]
+    [InlineData("import Shared", "", "No(\"denied\")", "E.No(\"denied\")")]
+    [InlineData("import Shared", "", "No { Why: \"denied\", Code: 2 }", "E.No { Why: \"denied\", Code: 2 }")]
     [InlineData("import Shared { E }", "", "No", "E.No")]
     [InlineData("import Shared { Other }", "", "No", "No")]
     [InlineData("import Missing", "", "No", "No")]
