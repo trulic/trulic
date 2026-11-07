@@ -341,8 +341,8 @@ Review before the PR exists. Do not push to a PR during the loop.
 - The loop has no fixed round count. A round converges when it returns fewer
   open `blocker` and `should` findings than the round before, and none of its
   new ones lie outside the code that the last fix changed. Count findings
-  after verification: a finding that the verifier did not confirm, or moved to
-  another work item, is not open in this PR.
+  after triage: a finding declined, or moved to another work item, does not
+  count. A finding whose verification was skipped stays open until it is fixed.
   [Rounds that do not converge](#rounds-that-do-not-converge) defines the
   analysis at round 3 and when the loop stops.
 - Verify the round's larger findings under [Verify findings](#verify-findings).
