@@ -613,7 +613,7 @@ public sealed partial class ConjectureSampler
             // A rejection raised outside the row loop — from the `where`
             // clause's own function calls — filters the whole sample, exactly
             // like a false `where`.
-            return new(CaseKind.Unreached, Counted: false);
+            return new(CaseKind.Excluded, Counted: false);
         }
         catch (LandingThrewException threw)
         {

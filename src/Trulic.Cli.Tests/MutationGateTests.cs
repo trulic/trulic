@@ -625,6 +625,42 @@ public sealed class MutationGateTests : IDisposable
     }
 
     [Fact]
+    public void AVariantTheRunTellsApartAfterZ3ProvedIt_FailsWithTrulic3024_AndKeepsTheRowThatKillsIt()
+    {
+        // #1049: Z3 proved the variant equivalent and a sample told it apart.
+        // The variant is a survivor at that input, so beside the locked
+        // TRULIC3024 it keeps the guidance to add the killing row.
+        Write("Weak.trulic", WeakSource);
+        Assert.Equal(0, Compile("--update-baseline").ExitCode);
+        var baseline = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(BaselinePath))!;
+        var survivor = baseline["Declarations"]!["Examples.MutationUnderConstrained.ParcelFee"]!["Variants"]!.AsArray()
+            .Single(variant => (string?)variant!["Verdict"] == "Indistinguishable")!;
+        survivor["Equivalence"] = "Disproved";
+        survivor["DiagnosticCode"] = "TRULIC3024";
+        survivor["Cause"] = "Z3 proved the variant equivalent, and the run tells it apart at weightKg = 20";
+        survivor["Witness"] = "weightKg = 20";
+        survivor["Row"] = "(20) == ___";
+        survivor["Sampling"] = System.Text.Json.Nodes.JsonNode.Parse("""
+            { "Seed": 1, "Requested": 10, "Attempted": 10, "Compared": 10, "Excluded": 0, "Lost": 0,
+              "RequiredBoundaryCases": 0, "BoundariesComplete": true, "BoundaryInputs": [], "InputDigest": "0",
+              "ParameterDomains": [], "Limitation": null, "ProverDiagnosticCode": null, "ProverCause": null }
+            """);
+        File.WriteAllText(BaselinePath, baseline.ToJsonString());
+
+        var (exit, output) = Compile();
+
+        Assert.Equal(1, exit);
+        Assert.Equal(
+            Flat("  ERR TRULIC3024 Weak.trulic(10,14): Mutation equivalence of 'Examples.MutationUnderConstrained.ParcelFee' (`>` -> `>=`): Z3 proved "
+            + "the variant equivalent, and the run tells it apart at weightKg = 20. Z3 and the run disagree, so the toolchain is wrong here. Report it "
+            + "with this variant; trulic.json cannot lower it. Sampling found an input that tells it apart (weightKg = 20): add the row `(20) == ___` "
+            + "to a verify block of `ParcelFee` and fill its expected side from the rule.\n"
+            + "Mutation: 0 variant(s) from 0 changed declaration(s) with variants (against mutation-baseline.json), 1 survivor(s).\n"
+            + "Build failed.\n"),
+            Flat(AfterSummary(output)));
+    }
+
+    [Fact]
     public void Trulic3017_SetToNone_DropsTheLine_ButTheSummaryCountsTheSurvivor()
     {
         Write("Weak.trulic", WeakSource);

@@ -23,24 +23,29 @@ internal static class ClaimCrossCheck
     {
         if (Run(block, fn, analysis, witness) is not { } run)
             return NotBuilt(block, analysis, "Z3's counterexample");
-        var (replay, complete) = run;
-        return replay.Kind switch
-        {
-            ConjectureSampler.ReplayKind.Falsified => new(
-                CrossCheckKind.Confirmed, $"Z3's counterexample fails when run: {replay.Detail}", Cases: 1),
-            ConjectureSampler.ReplayKind.Held => new(
-                CrossCheckKind.Disputed, $"Z3's counterexample holds when run: {replay.Detail}"),
-            ConjectureSampler.ReplayKind.OutsideDomain when complete => new(
-                CrossCheckKind.Disputed, $"Z3's counterexample is outside the claim's domain when run: {replay.Detail}"),
-            ConjectureSampler.ReplayKind.Unreached when complete => new(
-                CrossCheckKind.Disputed, $"every row rejects Z3's counterexample when run: {replay.Detail}"),
-            ConjectureSampler.ReplayKind.OutsideDomain => new(
-                CrossCheckKind.NotRun, $"a value Z3 left free took its zero, which is outside the domain: {replay.Detail}"),
-            ConjectureSampler.ReplayKind.Unreached => new(
-                CrossCheckKind.NotRun, $"a value Z3 left free took its zero, which every row rejects: {replay.Detail}"),
-            _ => new(CrossCheckKind.NotRun, $"the interpreter cannot run Z3's counterexample: {replay.Detail}"),
-        };
+        return OfCounterexample(run.Replay, run.Complete);
     }
+
+    /// <summary>What a run of Z3's counterexample says about it. A value Z3
+    /// chose that the run puts outside the domain or past every row disputes
+    /// Z3 only when the model gave every value (<paramref name="complete"/>).</summary>
+    internal static CrossCheck OfCounterexample(ConjectureSampler.ReplayResult replay, bool complete) => replay.Kind switch
+    {
+        ConjectureSampler.ReplayKind.Falsified => new(
+            CrossCheckKind.Confirmed, $"Z3's counterexample fails when run: {replay.Detail}", Cases: 1),
+        ConjectureSampler.ReplayKind.Held => new(
+            CrossCheckKind.Disputed, $"Z3's counterexample holds when run: {replay.Detail}"),
+        ConjectureSampler.ReplayKind.OutsideDomain when complete => new(
+            CrossCheckKind.Disputed, $"Z3's counterexample is outside the claim's domain when run: {replay.Detail}"),
+        ConjectureSampler.ReplayKind.Unreached when complete => new(
+            CrossCheckKind.Disputed, $"every row rejects Z3's counterexample when run: {replay.Detail}"),
+        ConjectureSampler.ReplayKind.OutsideDomain => new(
+            CrossCheckKind.NotRun, $"a value Z3 left free took its zero, which is outside the domain: {replay.Detail}"),
+        ConjectureSampler.ReplayKind.Unreached => new(
+            CrossCheckKind.NotRun, $"a value Z3 left free took its zero, which every row rejects: {replay.Detail}"),
+        ConjectureSampler.ReplayKind.LandingThrew => LandingNotRun(replay),
+        _ => new(CrossCheckKind.NotRun, $"the interpreter cannot run Z3's counterexample: {replay.Detail}"),
+    };
 
     /// <summary>
     /// Checks a proven claim no sample reached (#1049, D5) against Z3's answer
@@ -61,21 +66,25 @@ internal static class ClaimCrossCheck
                 $"no sample reached the claim's domain ({sampleDetail}), and Z3 could not find an input in it: {domain.Detail}");
         if (Run(block, fn, analysis, domain.Witness) is not { } run)
             return NotBuilt(block, analysis, "Z3's domain input");
-        var (replay, complete) = run;
-        return replay.Kind switch
-        {
-            ConjectureSampler.ReplayKind.Held => new(
-                CrossCheckKind.Confirmed, $"no sample reached the domain, and Z3's input holds when run: {replay.Detail}", Cases: 1),
-            ConjectureSampler.ReplayKind.Falsified => new(
-                CrossCheckKind.Disputed, $"Z3 proved the claim, and its domain input fails when run: {replay.Detail}"),
-            ConjectureSampler.ReplayKind.OutsideDomain when complete => new(
-                CrossCheckKind.Disputed, $"Z3's domain input is outside the claim's domain when run: {replay.Detail}"),
-            ConjectureSampler.ReplayKind.Unreached when complete => new(
-                CrossCheckKind.Disputed, $"every row rejects Z3's domain input when run: {replay.Detail}"),
-            _ => new(CrossCheckKind.NotRun,
-                $"no sample reached the claim's domain, and the interpreter cannot judge Z3's input: {replay.Detail}"),
-        };
+        return OfDomainInput(run.Replay, run.Complete);
     }
+
+    /// <summary>What a run of Z3's domain input says about a proof no sample
+    /// reached.</summary>
+    internal static CrossCheck OfDomainInput(ConjectureSampler.ReplayResult replay, bool complete) => replay.Kind switch
+    {
+        ConjectureSampler.ReplayKind.Held => new(
+            CrossCheckKind.Confirmed, $"no sample reached the domain, and Z3's input holds when run: {replay.Detail}", Cases: 1),
+        ConjectureSampler.ReplayKind.Falsified => new(
+            CrossCheckKind.Disputed, $"Z3 proved the claim, and its domain input fails when run: {replay.Detail}"),
+        ConjectureSampler.ReplayKind.OutsideDomain when complete => new(
+            CrossCheckKind.Disputed, $"Z3's domain input is outside the claim's domain when run: {replay.Detail}"),
+        ConjectureSampler.ReplayKind.Unreached when complete => new(
+            CrossCheckKind.Disputed, $"every row rejects Z3's domain input when run: {replay.Detail}"),
+        ConjectureSampler.ReplayKind.LandingThrew => LandingNotRun(replay),
+        _ => new(CrossCheckKind.NotRun,
+            $"no sample reached the claim's domain, and the interpreter cannot judge Z3's input: {replay.Detail}"),
+    };
 
     /// <summary>Runs the claim on Z3's assignment; null when a binding's type
     /// does not resolve or the interpreter cannot build a value.</summary>
@@ -92,6 +101,9 @@ internal static class ClaimCrossCheck
         if (values is null) return null;
         return (ConjectureSampler.Replay(block, fn, analysis, values, handlingForms: null), complete);
     }
+
+    private static CrossCheck LandingNotRun(ConjectureSampler.ReplayResult replay) => new(
+        CrossCheckKind.NotRun, $"a landing threw when run, and the landing gate, not the claim, answers for it: {replay.Detail}");
 
     private static CrossCheck NotBuilt(ForallBlock block, ModuleAnalysis analysis, string what) =>
         block.Bindings.FirstOrDefault(binding => ForallBindingTypes.Resolved(binding, analysis.Typed) is null) is { } unresolved

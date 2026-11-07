@@ -502,8 +502,12 @@ public static class ProofConjectureDispatcher
                 crossCheck = ClaimCrossCheck.ReplayCounterexample(block, fn, analysis, witness);
             if (crossCheck.Kind == CrossCheckKind.Disputed)
             {
+                // The run refutes Z3's counterexample, so neither its text nor
+                // its witness is shown as one.
                 state = VerificationState.Unverified;
                 reason = VerificationFailureReason.ToolchainDisagreement;
+                message = crossCheck.Detail;
+                witness = null;
             }
         }
         else if (dischargeResult.Outcome == ProofDischargeEngine.Outcome.Verified)

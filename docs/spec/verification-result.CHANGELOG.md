@@ -36,9 +36,10 @@ row, or a claim the sampler answered after Z3 refused.
   proven claim's domain, so it holds vacuously; error `TRULIC3025`).
 - `Detail` says what the run did: the replayed counterexample, the sample
   count, or why it could not run.
-- `Cases` is the number of inputs the run judged: 1 for a replayed
-  counterexample or for Z3's domain input when no sample reached the domain,
-  the sample count for a sampled proof, null when it did not run.
+- `Cases` is the number of runs that agreed with Z3: 1 for a confirmed
+  counterexample or a domain input Z3 supplied, the sampled cases for a
+  proven claim. It is null when nothing ran, the run disagreed, or the domain
+  is empty.
 
 `VerificationFailureReason` gains `ToolchainDisagreement`. A failed claim
 whose counterexample holds when run is `Unverified` with this reason, and a

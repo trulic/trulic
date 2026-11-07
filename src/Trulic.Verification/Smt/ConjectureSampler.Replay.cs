@@ -22,6 +22,11 @@ public sealed partial class ConjectureSampler
         /// <summary>Every row rejects the assignment, so no row ran.</summary>
         Unreached,
 
+        /// <summary>A landing throws: the landing gate (<c>TRULIC3020</c>),
+        /// not the claim, answers for it, so the run says nothing about Z3's
+        /// answer.</summary>
+        LandingThrew,
+
         /// <summary>The interpreter cannot run the claim on it.</summary>
         Unknown,
     }
@@ -68,7 +73,7 @@ public sealed partial class ConjectureSampler
             {
                 CaseKind.Held => new(ReplayKind.Held, shown),
                 CaseKind.Fails => new(ReplayKind.Falsified, shown),
-                CaseKind.LandingThrew => new(ReplayKind.Falsified, $"{verdict.Escape!.Message}; {shown}"),
+                CaseKind.LandingThrew => new(ReplayKind.LandingThrew, $"{verdict.Escape!.Message}; {shown}"),
                 CaseKind.Excluded or CaseKind.FilterUnevaluated => new(ReplayKind.OutsideDomain, shown),
                 CaseKind.Unreached => new(ReplayKind.Unreached, shown),
                 _ => DefectOf(verdict.Escape!) is { } defect

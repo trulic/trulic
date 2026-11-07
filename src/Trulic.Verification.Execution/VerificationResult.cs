@@ -84,8 +84,9 @@ public enum CrossCheckKind
 /// sampled. Null on a claim Z3 did not answer and on every other row.
 /// </summary>
 /// <param name="Cases">The runs that agreed with Z3: one for a confirmed
-/// counterexample, the sampled cases for a proven claim. Null when nothing ran
-/// or the run disagreed.</param>
+/// counterexample or a domain input Z3 supplied, the sampled cases for a
+/// proven claim. Null when nothing ran, the run disagreed, or the domain is
+/// empty.</param>
 public sealed record CrossCheck(CrossCheckKind Kind, string Detail, int? Cases = null);
 
 /// <summary>

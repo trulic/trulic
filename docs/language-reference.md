@@ -7507,9 +7507,10 @@ check these boundaries.
 **What the toolchain does**: a rejection kind a rule can produce and has no
 verification for is `TRULIC3002`, naming the kind. It is an ERROR, so
 `trulic compile` exits non-zero and the source generator fails the host build,
-so the undemonstrated contract does not ship. It is one of the four `TRULIC3xxx` codes
+so the undemonstrated contract does not ship. It is one of the five `TRULIC3xxx` codes
 `trulic.json` cannot override (the others are the ADR-0005 purity gate,
-`TRULIC3011`, and the landing gate's `TRULIC3020` and `TRULIC3021`, §3.3): an
+`TRULIC3011`, the landing gate's `TRULIC3020` and `TRULIC3021`, §3.3, and the
+cross-check's `TRULIC3024`, §6.9.7): an
 obligation a project config can switch off is a report, not a gate. Every other
 surface that describes this obligation points here rather than restating it.
 
@@ -8216,9 +8217,9 @@ When no sample reaches a proven claim's domain, the run asks Z3 for one input th
 - **Z3 finds that no input exists.** The domain is empty, so the claim holds vacuously and checks nothing. The claim stays `proven` and the build reports the error **TRULIC3025**, which names the claim: widen the `where` clause or the checks so that some input reaches a row. The author writes the domain, so `trulic.json` can lower **TRULIC3025**, as it can **TRULIC3022** (§6.6.3). The check always runs. It replaces the empty-domain report of the opt-in **TRULIC3018**, which still reports assumptions absent from a proof's core.
 - **Z3 cannot answer.** The proof is not cross-checked, and the reason prints.
 
-A run that cannot answer is reported, never counted as agreement: a binding the sampler cannot draw (a raw `String`, a union), a counterexample with a value the interpreter cannot build, a landing that throws in a sample (the landing gate, §3.3, answers for it), or a domain no sample reaches when Z3 cannot give an input either. Such a passing claim prints on a default `trulic compile` run with `not cross-checked:` and the reason, a vacuous claim prints with `vacuous:`, and the build's last line counts the answers the run confirmed, disputed, could not run and found vacuous. The verification result records the check as `CrossCheck` (`Confirmed`, `Disputed`, `NotRun` or `EmptyDomain`, with the cases and a detail; schema 0.13). The mutation equivalence check gets the same two checks (§6.12).
+A run that cannot answer is reported, never counted as agreement: a binding the sampler cannot draw (a raw `String`, a union), a counterexample with a value the interpreter cannot build, a landing that throws in a sample (the landing gate, §3.3, answers for it), or a domain no sample reaches when Z3 cannot give an input either. Such a passing claim prints on a default `trulic compile` run with `not cross-checked:` and the reason, a vacuous claim prints with `vacuous:`, and the build summary's `Cross-check:` line counts the answers the run confirmed, disputed, could not run and found vacuous. The verification result records the check as `CrossCheck` (`Confirmed`, `Disputed`, `NotRun` or `EmptyDomain`, with the cases and a detail; schema 0.13). The mutation equivalence check gets the same two checks (§6.12).
 
-The probe corpus in `src/Trulic.Verification.Tests/Smt/CrossCheckProbes/` holds claims over each construct the encoder handles, and the run must confirm every one. A change that teaches the encoder a new construct adds a probe there.
+The probe corpus in `src/Trulic.Verification.Tests/Smt/CrossCheckProbes/` is a starting set of claims, and the run must confirm every one: `Integer` arithmetic, `Decimal` comparison, `Boolean` logic, checks and rejections, an alias domain and calls. A change that teaches the encoder a construct adds a probe for it there.
 
 ## 6.10 Sampling When Z3 Refuses
 

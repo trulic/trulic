@@ -60,12 +60,23 @@ public sealed class CrossCheckProbeTests
         // `*` encoded as `+`, Z3 answers `Triple`'s claims wrongly.
         var path = Path.Combine(ProbesDir, "integer-arithmetic.trulic");
         var module = TrulicParser.Parse(File.ReadAllText(path));
+        Assert.DoesNotContain(SemanticAnalyzer.Analyze([module]).Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
 
         IReadOnlyList<VerificationResult> results;
         using (SmtExprEncoder.SeedMultiplyFault())
             results = ProofConjectureDispatcher.Run([module], [path]).Results;
 
-        Assert.Contains(results, result => result.CrossCheck is { Kind: CrossCheckKind.Disputed });
+        // `Triple`'s true claim reads as false under the fault, and the run
+        // holds at Z3's counterexample; its false claim stays false, and the
+        // run confirms it. `Distance` has no `*`.
+        Assert.Equal(
+            [
+                "forall_Triple_holds__tripling_is_three_additions Unverified Disputed",
+                "forall_Triple_fails__tripling_is_doubling Failed Confirmed",
+                "forall_Distance_holds__distance_is_symmetric Verified Confirmed",
+                "forall_Distance_fails__distance_is_the_difference Failed Confirmed",
+            ],
+            results.Select(result => $"{result.EntryName} {result.State} {result.CrossCheck?.Kind}"));
     }
 
     [Fact]
@@ -76,6 +87,8 @@ public sealed class CrossCheckProbeTests
             .Concat(Directory.GetFiles(Path.Combine(root, "patterns"), "*.trulic"))
             .OrderBy(path => path, StringComparer.Ordinal).ToArray();
         var modules = paths.Select(path => TrulicParser.Parse(File.ReadAllText(path))).ToArray();
+        var errors = SemanticAnalyzer.Analyze(modules).Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
+        Assert.True(errors.Count == 0, string.Join("; ", errors));
 
         var results = ProofConjectureDispatcher.Run(modules, paths).Results;
 

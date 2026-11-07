@@ -394,8 +394,45 @@ public sealed class CompileCommandTests
 
             Assert.Equal(1, exit);
             Assert.Contains($"ERR TRULIC3025 Module.trulic(5,3): {VacuousMessage}", Unwrapped(output), StringComparison.Ordinal);
+            Assert.Contains(
+                "  PASS Module.trulic(5,3) forall_Identity_contradictory_domain"
+                + "       vacuous: no input satisfies the claim's domain (its `where` clause, its bindings' checks and a row's preconditions)"
+                + "Cross-check: the run confirmed 0 of 1 Z3 answer(s), found 1 vacuous.",
+                Unwrapped(output), StringComparison.Ordinal);
             Assert.DoesNotContain("TRULIC3018", output, StringComparison.Ordinal);
             Assert.Contains("Build failed.", output, StringComparison.Ordinal);
+        });
+    }
+
+    /// <summary>
+    /// A passing claim the run could not check prints without <c>-v</c>, with
+    /// the reason, and the summary counts it (#1049): an unchecked proof must
+    /// not read as a checked one.
+    /// </summary>
+    [Fact]
+    public void AProofTheRunCannotCheck_PrintsNotCrossChecked_AndTheSummaryCountsIt()
+    {
+        InTempWorkspace("""
+            module Test.Verify.Text
+
+            pure Same(s: String): String
+              verify "base" { ("a") == "a" }
+              verify "identity" forall (s) { (s) == s }
+            {
+              return s;
+            }
+            """, dir =>
+        {
+            var (exit, output) = RunVerify(dir);
+
+            Assert.Equal(0, exit);
+            Assert.Contains(
+                "  PASS Module.trulic(5,3) forall_Same_identity"
+                + "       not cross-checked: binding `s` is `String`; raw String is not in the day-one generator set (#279)",
+                Unwrapped(output), StringComparison.Ordinal);
+            Assert.Contains(
+                "Cross-check: the run confirmed 0 of 1 Z3 answer(s), and could not run 1 (named above).",
+                Unwrapped(output), StringComparison.Ordinal);
         });
     }
 

@@ -169,7 +169,10 @@ internal static class MutationGate
             var diagnostic = disputed
                 ? new Diagnostic(DiagnosticCodes.ToolchainDisagreement,
                     $"Mutation equivalence of '{variant.Subject}' (`{site.Original}` -> `{site.Replacement}`): {variant.Cause}. "
-                    + "Z3 and the run disagree, so the toolchain is wrong here. Report it with this variant; trulic.json cannot lower it.",
+                    + "Z3 and the run disagree, so the toolchain is wrong here. Report it with this variant; trulic.json cannot lower it."
+                    // A variant the run tells apart is a survivor whatever Z3
+                    // said, so it keeps the row that kills it.
+                    + (variant.Equivalence == DocEquivalenceVerdict.Disproved ? Guidance(variant, site) : ""),
                     DiagnosticSeverity.Error, site.Location)
                 : variant.Verdict == DocMutationVerdict.EquivalentBySampling
                 ? new Diagnostic(variant.DiagnosticCode ?? throw new InvalidOperationException("Sampled equivalence needs a diagnostic code."),

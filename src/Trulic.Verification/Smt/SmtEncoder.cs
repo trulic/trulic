@@ -485,7 +485,9 @@ internal sealed partial class SmtEncoder : IDisposable
     /// <summary>
     /// Asks Z3 for one input in a claim's domain (#1049): the bindings' checks
     /// and <c>where</c> clause hold, each input is a value its type holds at
-    /// run time, and some row's preconditions hold, so that row runs. The
+    /// run time, and some row's preconditions hold and its body does not
+    /// reject, so that row runs. A model that leans on a rounding the host
+    /// would not compute is no answer. The
     /// cross-check asks only when no sample of a proven claim reached the
     /// domain. <see cref="DischargeStatus.Failed"/> carries the input as its
     /// witness, <see cref="DischargeStatus.Verified"/> means no such input
@@ -510,10 +512,13 @@ internal sealed partial class SmtEncoder : IDisposable
         foreach (var assumption in assumptions) solver.Assert(assumption);
         foreach (var bound in _inputWidthBounds) solver.Assert(bound);
         if (rows.Count > 0)
-            solver.Assert(_ctx.MkOr(rows
-                .Select(row => row.Assumptions.Count == 0 ? _ctx.MkTrue() : _ctx.MkAnd(row.Assumptions.ToArray()))
-                .ToArray()));
-        return solver.Check(evaluations) switch
+            solver.Assert(_ctx.MkOr(rows.Select(RowDomain).ToArray()));
+        // R2.11: an input that satisfies the domain only under a rounding the
+        // host would not compute is no input the run can reach.
+        var answer = RoundingRefinement.Check(_ctx, solver, _exprEncoder, evaluations);
+        if (answer.Status == Status.SATISFIABLE && answer.Leans)
+            return new DischargeResult(DischargeStatus.Unverified, SmtExprEncoder.InexactArithmeticRefusal);
+        return answer.Status switch
         {
             Status.SATISFIABLE => BuildFailure(
                 solver.Model, goals, proof, recordFields, unionInputs, recordInputs, _exprEncoder.IsMintedSymbol),
@@ -522,6 +527,20 @@ internal sealed partial class SmtEncoder : IDisposable
                 DischargeStatus.Unverified,
                 $"solver returned unknown{SolverUnknown.Describe(solver.ReasonUnknown)}",
                 SolverUnknown.Classify(solver.ReasonUnknown)),
+        };
+    }
+
+    /// <summary>The inputs a row runs on: its preconditions hold and the body
+    /// does not reject (#751), as the run reads a row.</summary>
+    private BoolExpr RowDomain(RowEncoding row)
+    {
+        var parts = row.Assumptions.ToList();
+        if (row.BodyRejects is { } rejects) parts.Add(_ctx.MkNot(rejects));
+        return parts.Count switch
+        {
+            0 => _ctx.MkTrue(),
+            1 => parts[0],
+            _ => _ctx.MkAnd(parts.ToArray()),
         };
     }
 
@@ -766,7 +785,8 @@ internal sealed partial class SmtEncoder : IDisposable
 
     /// <summary>Per-row encoding: the goal, the row's assumed preconditions, and
     /// the half-open slice of <see cref="SmtExprEncoder.OverflowObligations"/>
-    /// this row's encoding produced.</summary>
+    /// this row's encoding produced. <see cref="BodyRejects"/> is where the
+    /// body rejects on a value row, outside the row's domain (#751).</summary>
     private readonly record struct RowEncoding(
         BoolExpr Goal,
         BoolExpr Comparison,
@@ -774,7 +794,8 @@ internal sealed partial class SmtEncoder : IDisposable
         IReadOnlyList<UnsatCoreAssumption> TrackedAssumptions,
         int Line,
         int Column,
-        IReadOnlyList<DefectRegion> Regions);
+        IReadOnlyList<DefectRegion> Regions,
+        BoolExpr? BodyRejects = null);
 
     /// <summary>A half-open slice of the overflow obligations plus the antecedent
     /// under which that slice's expressions are actually <em>evaluated</em> at
@@ -1749,8 +1770,9 @@ internal sealed partial class SmtEncoder : IDisposable
         // An input on which the body rejects leaves the claim's domain, as an
         // input a `check` rejects does (§6.9.2): the row speaks of the inputs
         // the function returns a value for (#751).
-        if (arms.Count > 0)
-            comparison = _ctx.MkImplies(_ctx.MkNot(Disjoin(arms.Select(arm => arm.When))), comparison);
+        BoolExpr? bodyRejects = arms.Count > 0 ? Disjoin(arms.Select(arm => arm.When)) : null;
+        if (bodyRejects is not null)
+            comparison = _ctx.MkImplies(_ctx.MkNot(bodyRejects), comparison);
         var goal = rowPreconditions.Count switch
         {
             0 => comparison,
@@ -1764,7 +1786,8 @@ internal sealed partial class SmtEncoder : IDisposable
             trackedRowPreconditions,
             assertion.Location.Line,
             assertion.Location.Column,
-            regions);
+            regions,
+            bodyRejects);
     }
 
     /// <summary>
