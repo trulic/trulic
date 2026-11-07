@@ -488,7 +488,7 @@ internal sealed partial class SmtEncoder : IDisposable
     /// run time, and some row's preconditions hold and its body does not
     /// reject, so that row runs. A model that leans on a rounding the host
     /// would not compute is no answer. The
-    /// cross-check asks only when no sample of a proven claim reached the
+    /// cross-check asks only when no sample of a proven claim ran in the
     /// domain. <see cref="DischargeStatus.Failed"/> carries the input as its
     /// witness, <see cref="DischargeStatus.Verified"/> means no such input
     /// exists, so the claim holds vacuously, and any other status means Z3
@@ -527,6 +527,9 @@ internal sealed partial class SmtEncoder : IDisposable
         using var solver = SolverBounds.NewSolver(_ctx, DomainQueryRlimit.Value);
         foreach (var assumption in assumptions) solver.Assert(assumption);
         foreach (var bound in _inputWidthBounds) solver.Assert(bound);
+        // The input is run, so a `Decimal` input is one the host holds: its
+        // magnitude bound alone admits a Real finer than 28 places.
+        foreach (var input in _exprEncoder.DecimalInputs) solver.Assert(_exprEncoder.HeldExactly(input));
         if (rows.Count > 0)
             solver.Assert(_ctx.MkOr(rows.Select(RowDomain).ToArray()));
         // R2.11: an input that satisfies the domain only under a rounding the

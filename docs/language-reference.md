@@ -8211,9 +8211,9 @@ When the run contradicts Z3, the run wins, because it executes the program and Z
 
 Both report **TRULIC3024**, an error that `trulic.json` cannot lower. The program is not at fault, the toolchain is: report the claim with the message. A `proven` badge that a run contradicts must not ship.
 
-When no sample reaches a proven claim's domain, the run asks Z3 for one input that satisfies the domain: the `where` clause, the bindings' checks and the preconditions of at least one row. Z3 answers from the same encoding as the proof:
+When no sample reaches a proven claim's domain, or the sampler cannot draw a binding's values (a raw `String`), the run asks Z3 for one input that satisfies the domain: the `where` clause, the bindings' checks and the preconditions of at least one row. The input holds only values the binding's type holds at run time, so a `Decimal` has at most 28 places. Z3 answers from the same encoding as the proof:
 
-- **Z3 finds an input.** The interpreter runs the claim on it. When it holds, the proof is confirmed on that one case. When it fails, or the run puts it outside the domain, the result is `failed` with **TRULIC3024**, as for a failed sample.
+- **Z3 finds an input.** The interpreter runs the claim on it, unless a binding is one the sampler cannot draw: then the proof is not cross-checked, and the reason prints. When it holds, the proof is confirmed on that one case. When it fails, or the run puts it outside the domain, the result is `failed` with **TRULIC3024**, as for a failed sample.
 - **Z3 finds that no input exists.** The domain is empty, so the claim holds vacuously and checks nothing. The claim stays `proven` and the build reports the error **TRULIC3025**, which names the claim: widen the `where` clause or the checks so that some input reaches a row. The author writes the domain, so `trulic.json` can lower **TRULIC3025**, as it can **TRULIC3022** (§6.6.3). The check always runs. It replaces the empty-domain report of the opt-in **TRULIC3018**, which still reports assumptions absent from a proof's core.
 - **Z3 cannot answer.** The proof is not cross-checked, and the reason prints.
 

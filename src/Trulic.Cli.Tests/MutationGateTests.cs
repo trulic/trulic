@@ -20,7 +20,7 @@ namespace Trulic.Cli.Tests;
 [Collection("CliConsole")]
 public sealed class MutationGateTests : IDisposable
 {
-    private const string EmptyBaseline = """{ "SchemaVersion": "0.4", "Catalog": 2, "Declarations": { } }""";
+    private const string EmptyBaseline = """{ "SchemaVersion": "0.4", "Catalog": 3, "Declarations": { } }""";
 
     private readonly string _dir;
 
@@ -723,7 +723,7 @@ public sealed class MutationGateTests : IDisposable
         // against it would misread the declaration as changed.
         Write("Weak.trulic", WeakSource);
         Write("mutation-baseline.json", """
-            { "SchemaVersion": "0.4", "Catalog": 2, "Declarations": { "Examples.MutationUnderConstrained.ParcelFee": { "Logic": "not-a-hash", "Rows": "0000000000000000" } } }
+            { "SchemaVersion": "0.4", "Catalog": 3, "Declarations": { "Examples.MutationUnderConstrained.ParcelFee": { "Logic": "not-a-hash", "Rows": "0000000000000000" } } }
             """);
 
         var (exit, output) = Compile();

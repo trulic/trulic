@@ -22,11 +22,13 @@ internal static class MutationRatchet
     /// The version of the edit catalog the baseline was measured with. Bump it
     /// when the generator derives a variant it did not derive before: a stored
     /// baseline of another version re-measures every declaration once, so
-    /// code the old catalog measured meets the new edits.
+    /// code the old catalog measured meets the new edits. Bump it too when a
+    /// verdict needs evidence a stored one lacks: version 3 re-measures every
+    /// stored Z3 verdict once, so the run checks it (#1049).
     /// <c>MutationRatchetTests.TheCatalogVersion_MovesWithTheOperatorSet</c>
     /// holds it beside the operator set.
     /// </summary>
-    public const int CatalogVersion = 2;
+    public const int CatalogVersion = 3;
 
     /// <summary>The file, at the root beside the root <c>trulic.json</c>.</summary>
     public const string FileName = "mutation-baseline.json";

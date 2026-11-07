@@ -508,9 +508,10 @@ public static class ProofConjectureDispatcher
             lock (analysisGate)
             {
                 var (check, sample) = ClaimCrossCheck.SampleProof(block, fn, module, analysis, seed);
-                // No sample reached the domain: Z3 supplies an input to run,
-                // or finds none, and the claim holds vacuously (D5).
-                if (sample.Declined == ConjectureSampler.Decline.NoSampleReached)
+                // No sample ran in the domain, because none reached it or
+                // the sampler cannot draw a binding: Z3 supplies an input to
+                // run, or finds none, and the claim holds vacuously (D5).
+                if (sample.Declined is ConjectureSampler.Decline.NoSampleReached or ConjectureSampler.Decline.BindingDomain)
                 {
                     var domain = ProofDischargeEngine.FindDomainInput(block, fn, module, analysis);
                     cacheable = !domain.Transient;

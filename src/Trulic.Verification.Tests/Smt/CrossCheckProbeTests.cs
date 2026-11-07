@@ -1,5 +1,6 @@
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Testing;
@@ -40,7 +41,14 @@ public sealed class CrossCheckProbeTests
 
         var results = ProofConjectureDispatcher.Run([module], [path]).Results;
 
-        Assert.NotEmpty(results);
+        // Every forall claim the probe states answers once, so a claim the
+        // dispatcher drops cannot pass unseen.
+        var claims = module.Declarations.OfType<FunctionDecl>()
+            .SelectMany(fn => fn.ForallBlocks.Select(block =>
+                VerifyEntryNaming.ClaimEntryName(Trulic.Runtime.Verification.ClaimKind.Forall, fn.Name, block.Name)))
+            .ToList();
+        Assert.NotEmpty(claims);
+        Assert.Equal(claims, results.Select(result => result.EntryName));
         foreach (var result in results)
         {
             var expected = result.EntryName.Contains("_holds__", StringComparison.Ordinal) ? VerificationState.Verified

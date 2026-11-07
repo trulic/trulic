@@ -48,7 +48,7 @@ internal static class ClaimCrossCheck
     };
 
     /// <summary>
-    /// Checks a proven claim no sample reached (#1049, D5) against Z3's answer
+    /// Checks a proven claim no sample ran on (#1049, D5) against Z3's answer
     /// about its domain. When Z3 finds an input, the input is run: it is
     /// confirmed when the claim holds there, and disputed when the claim fails
     /// there or the run puts the input outside the domain. When Z3 finds none,
@@ -63,7 +63,7 @@ internal static class ClaimCrossCheck
                 "no input satisfies the claim's domain (its `where` clause, its bindings' checks and a row's preconditions)");
         if (domain.Answer == ProofDischargeEngine.DomainAnswer.Unknown)
             return new(CrossCheckKind.NotRun,
-                $"no sample reached the claim's domain ({sampleDetail}), and Z3 could not find an input in it: {domain.Detail}");
+                $"no sample ran in the claim's domain ({sampleDetail}), and Z3 could not find an input in it: {domain.Detail}");
         if (Run(block, fn, analysis, domain.Witness) is not { } run)
             return new(CrossCheckKind.NotRun, "Z3's domain input holds a value the interpreter cannot build");
         return OfDomainInput(run.Replay, run.Complete);
@@ -74,7 +74,7 @@ internal static class ClaimCrossCheck
     internal static CrossCheck OfDomainInput(ConjectureSampler.ReplayResult replay, bool complete) => replay.Kind switch
     {
         ConjectureSampler.ReplayKind.Held => new(
-            CrossCheckKind.Confirmed, $"no sample reached the domain, and Z3's input holds when run: {replay.Detail}", Cases: 1),
+            CrossCheckKind.Confirmed, $"no sample ran in the domain, and Z3's input holds when run: {replay.Detail}", Cases: 1),
         ConjectureSampler.ReplayKind.Falsified => new(
             CrossCheckKind.Disputed, $"Z3 proved the claim, and its domain input fails when run: {replay.Detail}"),
         ConjectureSampler.ReplayKind.OutsideDomain when complete => new(
@@ -83,7 +83,7 @@ internal static class ClaimCrossCheck
             CrossCheckKind.Disputed, $"every row rejects Z3's domain input when run: {replay.Detail}"),
         ConjectureSampler.ReplayKind.LandingThrew => LandingNotRun(replay.Detail),
         _ => new(CrossCheckKind.NotRun,
-            $"no sample reached the claim's domain, and the interpreter cannot judge Z3's input: {replay.Detail}"),
+            $"no sample ran in the claim's domain, and the interpreter cannot judge Z3's input: {replay.Detail}"),
     };
 
     /// <summary>Runs the claim on Z3's assignment; null when the interpreter

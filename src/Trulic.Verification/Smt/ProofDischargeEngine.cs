@@ -66,7 +66,7 @@ public static class ProofDischargeEngine
     /// <summary>
     /// Asks Z3 for one input in the domain of a claim it proved
     /// (<see cref="SmtEncoder.FindDomainInput"/>), for the cross-check when no
-    /// sample reached the domain (#1049).
+    /// sample ran in the domain (#1049).
     /// </summary>
     internal static DomainInput FindDomainInput(
         ForallBlock proof, FunctionDecl enclosingFunction, ModuleDecl module, ModuleAnalysis analysis)

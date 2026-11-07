@@ -135,24 +135,64 @@ public sealed class ClaimCrossCheckTests
     [Fact]
     public void AProvenClaimOverAStringBinding_IsNotRun_AndSaysWhy()
     {
-        var output = Run("""
-            module Test.CrossCheck
-
-            pure Same(s: String): String
-              verify "base" { ("a") == "a" }
-              verify "identity" forall (s) { (s) == s }
-            {
-              return s;
-            }
-            """);
+        // The sampler draws no raw `String`, so Z3 gives an input (D5), and
+        // the interpreter cannot run a binding the sampler cannot draw.
+        var output = Run(StringIdentity("""verify "identity" forall (s, n) { (s, n) == s }"""));
         var result = Single(output);
 
         Assert.Equal(VerificationState.Verified, result.State);
         var check = Assert.IsType<CrossCheck>(result.CrossCheck);
         Assert.Equal(CrossCheckKind.NotRun, check.Kind);
         Assert.Null(check.Cases);
-        Assert.Contains("raw String", check.Detail, System.StringComparison.Ordinal);
+        Assert.Equal(
+            "no sample ran in the claim's domain, and the interpreter cannot judge Z3's input: "
+            + "binding `s` is `String`; raw String is not in the day-one generator set (#279)",
+            check.Detail);
+        Assert.Empty(output.Diagnostics);
     }
+
+    [Fact]
+    public void AProvenClaimOverAStringBindingWithAnEmptyDomain_HoldsVacuously_WithTrulic3025()
+    {
+        var output = Run(StringIdentity("""verify "never" forall (s, n) where n > 0 && n < 0 { (s, n) == s }"""));
+        var result = Single(output);
+
+        Assert.Equal(VerificationState.Verified, result.State);
+        Assert.Equal(CrossCheckKind.EmptyDomain, Assert.IsType<CrossCheck>(result.CrossCheck).Kind);
+        Assert.Equal(DiagnosticCodes.EmptyClaimDomain, Assert.Single(output.Diagnostics).Code);
+    }
+
+    [Fact]
+    public void AProvenClaimOverADecimalDomainFinerThanTheType_HoldsVacuously_WithTrulic3025()
+    {
+        // No `Decimal` lies strictly between 0 and 10^-28, though a Real does.
+        var output = Run("""
+            module Test.CrossCheck
+
+            pure Same(d: Decimal): Decimal
+              verify "base" { (1.5) == 1.5 }
+              verify "finer" forall (d) where d > 0.0 && d < 0.0000000000000000000000000001 { (d) == d }
+            {
+              return d;
+            }
+            """);
+        var result = Single(output);
+
+        Assert.Equal(VerificationState.Verified, result.State);
+        Assert.Equal(CrossCheckKind.EmptyDomain, Assert.IsType<CrossCheck>(result.CrossCheck).Kind);
+        Assert.Equal(DiagnosticCodes.EmptyClaimDomain, Assert.Single(output.Diagnostics).Code);
+    }
+
+    private static string StringIdentity(string claim) => $$"""
+        module Test.CrossCheck
+
+        pure Same(s: String, n: Integer): String
+          verify "base" { (s: "a", n: 1) == "a" }
+          {{claim}}
+        {
+          return s;
+        }
+        """;
 
     private static string Claim(string claim) => $$"""
         module Test.CrossCheck
@@ -195,7 +235,7 @@ public sealed class ClaimCrossCheckTests
         var check = Assert.IsType<CrossCheck>(result.CrossCheck);
         Assert.Equal(CrossCheckKind.Confirmed, check.Kind);
         Assert.Equal(1, check.Cases);
-        Assert.Equal("no sample reached the domain, and Z3's input holds when run: n = 123456789", check.Detail);
+        Assert.Equal("no sample ran in the domain, and Z3's input holds when run: n = 123456789", check.Detail);
         Assert.Empty(output.Diagnostics);
     }
 
@@ -381,7 +421,7 @@ public sealed class ClaimCrossCheckTests
         Assert.Equal(CrossCheckKind.EmptyDomain, ClaimCrossCheck.CheckDomain(block, fn, analysis,
             new(ProofDischargeEngine.DomainAnswer.Empty, null, null), "none reached").Kind);
         Assert.Equal(
-            new CrossCheck(CrossCheckKind.NotRun, "no sample reached the claim's domain (none reached), and Z3 could not find an input in it: timeout"),
+            new CrossCheck(CrossCheckKind.NotRun, "no sample ran in the claim's domain (none reached), and Z3 could not find an input in it: timeout"),
             ClaimCrossCheck.CheckDomain(block, fn, analysis, new(ProofDischargeEngine.DomainAnswer.Unknown, null, "timeout"), "none reached"));
     }
 
@@ -468,7 +508,7 @@ public sealed class ClaimCrossCheckTests
             Assert.Equal(CrossCheckKind.NotRun, given.Kind);
             Assert.Contains("Z3 could not find an input in it", given.Detail, System.StringComparison.Ordinal);
             Assert.Equal(
-                new CrossCheck(CrossCheckKind.Confirmed, "no sample reached the domain, and Z3's input holds when run: n = 123456789", Cases: 1),
+                new CrossCheck(CrossCheckKind.Confirmed, "no sample ran in the domain, and Z3's input holds when run: n = 123456789", Cases: 1),
                 Single(second).CrossCheck);
         }
         finally

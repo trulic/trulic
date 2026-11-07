@@ -155,6 +155,7 @@ public class VerificationResultSchemaTests
     [InlineData(typeof(CallRecord), "callRecord")]
     [InlineData(typeof(CallCapability), "callCapability")]
     [InlineData(typeof(CallSpan), "callSpan")]
+    [InlineData(typeof(CrossCheck), "crossCheck")]
     public void NestedRecordProperties_MirrorSchemaDef(Type recordType, string defName)
     {
         using var doc = LoadSchemaDoc();
@@ -192,6 +193,7 @@ public class VerificationResultSchemaTests
     [InlineData(typeof(WitnessKind), "witnessKind")]
     [InlineData(typeof(ProofEvidenceAvailability), "proofEvidenceAvailability")]
     [InlineData(typeof(Trulic.Runtime.Verification.CallExit), "callExit")]
+    [InlineData(typeof(CrossCheckKind), "crossCheckKind")]
     public void Enum_MembersMirrorSchema(Type enumType, string defName)
     {
         using var doc = LoadSchemaDoc();
@@ -309,6 +311,31 @@ public class VerificationResultSchemaTests
             TargetFunction: "Billing.Identity",
             Reason: VerificationFailureReason.RefusedOperator,
             SampledCases: cases);
+
+        AssertConformsToSchema(result);
+    }
+
+    /// <summary>
+    /// A forall row the run cross-checked (#1049), once per kind: the nested
+    /// record and its kind serialize to what the schema admits.
+    /// </summary>
+    [Theory]
+    [InlineData(CrossCheckKind.Confirmed, 200)]
+    [InlineData(CrossCheckKind.Disputed, null)]
+    [InlineData(CrossCheckKind.NotRun, null)]
+    [InlineData(CrossCheckKind.EmptyDomain, null)]
+    public void ACrossCheckedForallRow_ConformsToSchema(CrossCheckKind kind, int? cases)
+    {
+        var result = new VerificationResult(
+            EntryName: "forall_Identity_identity",
+            SourceFile: "Billing.trulic",
+            Line: 7,
+            Column: 3,
+            State: kind == CrossCheckKind.Disputed ? VerificationState.Failed : VerificationState.Verified,
+            Message: "cross-checked",
+            TargetFunction: "Billing.Identity",
+            Reason: kind == CrossCheckKind.Disputed ? VerificationFailureReason.ToolchainDisagreement : null,
+            CrossCheck: new CrossCheck(kind, "what ran", cases));
 
         AssertConformsToSchema(result);
     }
