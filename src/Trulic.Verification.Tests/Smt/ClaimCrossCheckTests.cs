@@ -16,14 +16,19 @@ namespace Trulic.Verification.Tests.Smt;
 /// </summary>
 public sealed class ClaimCrossCheckTests
 {
-    private static ProofConjectureDispatcher.Output Run(string source)
+    private static ProofConjectureDispatcher.Output Run(string source) =>
+        ProofConjectureDispatcher.Run([Parsed(source)], ["crosscheck.trulic"]);
+
+    /// <summary>The fixture's module, once it parses and analyzes without an
+    /// error.</summary>
+    private static ModuleDecl Parsed(string source)
     {
         var (module, diagnostics) = TrulicParser.TryParse(source);
         Assert.NotNull(module);
         Assert.DoesNotContain(diagnostics, d => d.Severity == DiagnosticSeverity.Error);
-        Assert.DoesNotContain(Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([module!]).Diagnostics,
+        Assert.DoesNotContain(Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([module]).Diagnostics,
             d => d.Severity == DiagnosticSeverity.Error);
-        return ProofConjectureDispatcher.Run([module!], ["crosscheck.trulic"]);
+        return module;
     }
 
     private static VerificationResult Single(ProofConjectureDispatcher.Output output) =>
@@ -300,17 +305,17 @@ public sealed class ClaimCrossCheckTests
         var root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "trulic-crosscheck-" + System.Guid.NewGuid().ToString("N"));
         try
         {
-            var (module, _) = TrulicParser.TryParse(AddsTwo);
-            var hashes = LogicHasher.ComputeTargetHashes([module!]);
+            var module = Parsed(AddsTwo);
+            var hashes = LogicHasher.ComputeTargetHashes([module]);
             ProofConjectureDispatcher.Output first;
             using (SmtExprEncoder.SeedMultiplyFault())
             {
                 var cache = ProofCache.ForRoot(root);
-                first = ProofConjectureDispatcher.Run([module!], ["crosscheck.trulic"], cache, hashes);
+                first = ProofConjectureDispatcher.Run([module], ["crosscheck.trulic"], cache, hashes);
                 cache.Flush();
             }
             // No fault now: only the cache can carry the dispute.
-            var second = ProofConjectureDispatcher.Run([module!], ["crosscheck.trulic"], ProofCache.ForRoot(root), hashes);
+            var second = ProofConjectureDispatcher.Run([module], ["crosscheck.trulic"], ProofCache.ForRoot(root), hashes);
 
             Assert.Equal(Single(first).CrossCheck, Single(second).CrossCheck);
             Assert.Equal(CrossCheckKind.Disputed, Single(second).CrossCheck?.Kind);
@@ -368,9 +373,9 @@ public sealed class ClaimCrossCheckTests
     [Fact]
     public void ADomainAnswer_ThatIsNotAnInput_MapsWithoutARun()
     {
-        var (module, _) = TrulicParser.TryParse(Doubling);
-        var analysis = ModuleAnalysis.Build(module!);
-        var fn = module!.Declarations.OfType<FunctionDecl>().Single();
+        var module = Parsed(Doubling);
+        var analysis = ModuleAnalysis.Build(module);
+        var fn = module.Declarations.OfType<FunctionDecl>().Single();
         var block = fn.ForallBlocks.Single();
 
         Assert.Equal(CrossCheckKind.EmptyDomain, ClaimCrossCheck.CheckDomain(block, fn, analysis,
@@ -448,16 +453,16 @@ public sealed class ClaimCrossCheckTests
         var root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "trulic-crosscheck-" + System.Guid.NewGuid().ToString("N"));
         try
         {
-            var (module, _) = TrulicParser.TryParse(Claim("""verify "rare" forall (n) where n == 123456789 { (n) == n + n }"""));
-            var hashes = LogicHasher.ComputeTargetHashes([module!]);
+            var module = Parsed(Claim("""verify "rare" forall (n) where n == 123456789 { (n) == n + n }"""));
+            var hashes = LogicHasher.ComputeTargetHashes([module]);
             ProofConjectureDispatcher.Output first;
             using (SmtEncoder.LimitDomainQuery(1))
             {
                 var cache = ProofCache.ForRoot(root);
-                first = ProofConjectureDispatcher.Run([module!], ["crosscheck.trulic"], cache, hashes);
+                first = ProofConjectureDispatcher.Run([module], ["crosscheck.trulic"], cache, hashes);
                 cache.Flush();
             }
-            var second = ProofConjectureDispatcher.Run([module!], ["crosscheck.trulic"], ProofCache.ForRoot(root), hashes);
+            var second = ProofConjectureDispatcher.Run([module], ["crosscheck.trulic"], ProofCache.ForRoot(root), hashes);
 
             var given = Assert.IsType<CrossCheck>(Single(first).CrossCheck);
             Assert.Equal(CrossCheckKind.NotRun, given.Kind);
