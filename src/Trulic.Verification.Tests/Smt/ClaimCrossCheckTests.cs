@@ -10,7 +10,7 @@ namespace Trulic.Verification.Tests.Smt;
 /// <summary>
 /// The run checks every answer Z3 gives a forall claim (#1049): Z3's
 /// counterexample is replayed, and a proven claim is sampled. A seeded
-/// encoder fault (<see cref="SmtExprEncoder.SeedMultiplyFaultForTests"/>)
+/// encoder fault (<see cref="SmtExprEncoder.SeedMultiplyFault"/>)
 /// makes Z3 answer wrongly, and the run must say so.
 /// </summary>
 public sealed class ClaimCrossCheckTests
@@ -20,6 +20,8 @@ public sealed class ClaimCrossCheckTests
         var (module, diagnostics) = TrulicParser.TryParse(source);
         Assert.NotNull(module);
         Assert.DoesNotContain(diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.DoesNotContain(Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([module!]).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error);
         return ProofConjectureDispatcher.Run([module!], ["crosscheck.trulic"]);
     }
 
@@ -85,7 +87,7 @@ public sealed class ClaimCrossCheckTests
     public void ASeededFault_ThatProvesAFalseClaim_IsFailedByTheRun_WithTrulic3024()
     {
         ProofConjectureDispatcher.Output output;
-        using (SmtExprEncoder.SeedMultiplyFaultForTests())
+        using (SmtExprEncoder.SeedMultiplyFault())
             output = Run(AddsTwo);
         var result = Single(output);
 
@@ -108,7 +110,7 @@ public sealed class ClaimCrossCheckTests
     public void ASeededFault_ThatFailsATrueClaim_LeavesItUnverified_WithTrulic3024()
     {
         ProofConjectureDispatcher.Output output;
-        using (SmtExprEncoder.SeedMultiplyFaultForTests())
+        using (SmtExprEncoder.SeedMultiplyFault())
             output = Run(Doubling);
         var result = Single(output);
 

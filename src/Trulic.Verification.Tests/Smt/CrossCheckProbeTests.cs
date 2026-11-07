@@ -62,7 +62,7 @@ public sealed class CrossCheckProbeTests
         var module = TrulicParser.Parse(File.ReadAllText(path));
 
         IReadOnlyList<VerificationResult> results;
-        using (SmtExprEncoder.SeedMultiplyFaultForTests())
+        using (SmtExprEncoder.SeedMultiplyFault())
             results = ProofConjectureDispatcher.Run([module], [path]).Results;
 
         Assert.Contains(results, result => result.CrossCheck is { Kind: CrossCheckKind.Disputed });

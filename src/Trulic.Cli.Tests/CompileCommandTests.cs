@@ -696,6 +696,7 @@ public sealed class CompileCommandTests
                 + "Failed|1\n"
                 + "Total|2\n"
                 + "Time|*\n"
+                + "Cross-check: the run confirmed 1 of 1 Z3 answer(s).\n"
                 + "Mutation analysis off: no mutation-baseline.json at the root. `trulic compile --update-baseline` writes one.\n"
                 + $"Docs: 2 file(s) written to {Path.Combine("DIR", "docs", "generated")}.\n"
                 + "Build failed.\n",

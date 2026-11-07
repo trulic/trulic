@@ -40,13 +40,16 @@ internal sealed class EquivalenceChecker(IEquivalenceProver? prover = null) : IE
     {
         var assessment = _prover.Check(originalModule, allModules, variant, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
-        return assessment.Verdict switch
+        var checkedAssessment = assessment.Verdict switch
         {
             EquivalenceVerdict.Refused => SampleRefusal(assessment, originalModule, allModules, variant, cancellationToken),
             EquivalenceVerdict.Proved => CrossCheckProof(assessment, originalModule, allModules, variant, cancellationToken),
             EquivalenceVerdict.Disproved => CrossCheckDisproof(assessment, originalModule, allModules, variant),
             _ => assessment,
         };
+        // Z3's input values are the prover's hand-off to the cross-check; the
+        // witness text carries the same input onward.
+        return checkedAssessment with { Arguments = null, ArgumentsComplete = false };
     }
 
     /// <summary>Samples a variant Z3 refused to decide, so the variant is

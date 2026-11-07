@@ -38,8 +38,9 @@ internal interface IEquivalenceProver
 /// comparison used sampling, or when sampling cross-checked Z3's proof
 /// (#1049); null for an SMT-only assessment.</param>
 /// <param name="Arguments">On a Z3 disproof, Z3's input as interpreter
-/// values, so the cross-check can run both functions there (#1049). Not
-/// persisted.</param>
+/// values, so the cross-check can run both functions there (#1049).
+/// <see cref="EquivalenceChecker"/> clears it after the cross-check, and it
+/// is never persisted.</param>
 /// <param name="ArgumentsComplete">Whether Z3 chose every value in
 /// <paramref name="Arguments"/>; false when one was left free and took its
 /// zero.</param>

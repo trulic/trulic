@@ -159,7 +159,9 @@ public class SharedDefectEquivalenceTests
                 v.Variant.Op == MutationOp.RelationalSwap && v.Variant.Original == "<").ToArray();
             var variant = Assert.Single(variants);
             Assert.Equal(MutationVariantOutcome.EquivalentProved, variant.Outcome);
-            Assert.Equal(EquivalenceAssessment.Proved(), variant.EquivalenceAssessment);
+            Assert.Equal(EquivalenceAssessment.Proved(), variant.EquivalenceAssessment! with { Sampling = null });
+            // The proof carries its cross-check (#1049): samples that agree.
+            Assert.True(variant.EquivalenceAssessment.Sampling is { Limitation: null, Lost: 0, Compared: > 0 });
             Assert.False(variant.CountsInDenominator);
         }
         finally

@@ -239,7 +239,8 @@ public sealed class MutationGateTests : IDisposable
         Assert.Equal(1, exit);
         Assert.Contains("WRN TRULIC3001 ClaimOnly.trulic(3,1)", output, StringComparison.Ordinal);
         Assert.Equal(
-            "  ERR TRULIC3017 Weak.trulic(10,14): Indistinguishable mutation variant of "
+            "Cross-check: the run confirmed 1 of 1 Z3 answer(s).\n"
+            + "  ERR TRULIC3017 Weak.trulic(10,14): Indistinguishable mutation variant of "
             + "'Examples.MutationUnderConstrained.ParcelFee': `>` -> `>=` — 2 oracle row(s) ran and passed. Z3 found an input that tells it \n"
             + "apart (weightKg = 20): add the row `(20) == 5` to a verify block of `ParcelFee`. Its expected side is read from the code, so check it against the rule first.\n"
             + "Mutation: 1 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 1 survivor(s).\n"

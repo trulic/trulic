@@ -101,7 +101,7 @@ public class VerificationResultSchemaTests
         // Mirrors DocArtifactSchemaTests.SchemaVersion_MatchesEmitterVersion:
         // a version bump without a CHANGELOG entry must be visible in review.
         using var doc = LoadSchemaDoc();
-        Assert.Equal("0.12", doc.RootElement.GetProperty("schemaVersion").GetString());
+        Assert.Equal("0.13", doc.RootElement.GetProperty("schemaVersion").GetString());
     }
 
     // ---- Structural drift: property-name bijections ------------------------

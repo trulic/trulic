@@ -89,13 +89,19 @@ public sealed partial class ConjectureSampler
     /// decision outcomes of the enclosing function's body that a sample ran
     /// (#1276), keyed as the emitter's branch table keys them; empty when a
     /// sample ran the body and took no decision, null when none ran it.</param>
+    /// <param name="LandingThrew">On a <see cref="Outcome.Failed"/> result,
+    /// whether the counter-example is a landing that threw (#751). Z3 does not
+    /// read a landing's checks in a claim (the landing gate proves them), so
+    /// the cross-check does not count such a failure against a proof
+    /// (#1049).</param>
     public readonly record struct Result(
         Outcome Outcome,
         string Detail,
         ulong Seed,
         int CasesRun,
         Decline? Declined = null,
-        IReadOnlyList<Coverage.OutcomeKey>? Taken = null);
+        IReadOnlyList<Coverage.OutcomeKey>? Taken = null,
+        bool LandingThrew = false);
 
     public static Result Sample(
         ForallBlock conjecture,
@@ -431,7 +437,7 @@ public sealed partial class ConjectureSampler
                     return new Result(Outcome.Failed,
                         $"counter-example at case {caseIdx}: {verdict.Escape!.Message}; "
                         + FormatAssignment(assignment) + Excluded(filterUnevaluated, recordExhausted),
-                        seed, casesRun + 1);
+                        seed, casesRun + 1, LandingThrew: true);
                 default:
                     // ADR-0009: a sampled input that reaches a defect (overflow,
                     // divide by zero, out-of-bounds indexing) is a concrete

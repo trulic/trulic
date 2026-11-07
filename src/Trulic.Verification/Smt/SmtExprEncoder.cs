@@ -31,12 +31,12 @@ internal sealed class SmtExprEncoder
 {
     /// <summary>
     /// The seeded encoder fault (#1049): while a scope from
-    /// <see cref="SeedMultiplyFaultForTests"/> is open, <c>*</c> encodes as
+    /// <see cref="SeedMultiplyFault"/> is open, <c>*</c> encodes as
     /// <c>+</c>. The cross-check tests prove that the run catches it.
     /// </summary>
     private static readonly System.Threading.AsyncLocal<bool> SeededMultiplyFault = new();
 
-    internal static IDisposable SeedMultiplyFaultForTests()
+    internal static IDisposable SeedMultiplyFault()
     {
         SeededMultiplyFault.Value = true;
         return new SeededFaultScope();

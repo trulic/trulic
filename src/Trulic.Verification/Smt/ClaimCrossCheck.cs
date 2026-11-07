@@ -54,7 +54,9 @@ internal static class ClaimCrossCheck
     /// <summary>
     /// Samples a claim Z3 proved, as the sampler samples a claim Z3 refused.
     /// A held sample run confirms the proof, a counterexample disputes it,
-    /// and a run that cannot answer is reported as not run.
+    /// and a run that cannot answer is reported as not run. A landing that
+    /// throws is not run either: Z3 does not read a landing's checks in a
+    /// claim, because the landing gate proves them (<c>TRULIC3020</c>).
     /// </summary>
     internal static (CrossCheck Check, ConjectureSampler.Result Sample) SampleProof(
         ForallBlock block, FunctionDecl fn, ModuleDecl module, ModuleAnalysis analysis, ulong seed)
@@ -64,6 +66,8 @@ internal static class ClaimCrossCheck
         {
             ConjectureSampler.Outcome.Verified => new CrossCheck(
                 CrossCheckKind.Confirmed, sample.Detail, Cases: sample.CasesRun),
+            ConjectureSampler.Outcome.Failed when sample.LandingThrew => new CrossCheck(CrossCheckKind.NotRun,
+                $"a landing threw when run, and the landing gate, not the claim, answers for it: {sample.Detail}"),
             ConjectureSampler.Outcome.Failed => new CrossCheck(
                 CrossCheckKind.Disputed, $"Z3 proved the claim, and the run falsifies it: {sample.Detail}"),
             _ => new CrossCheck(CrossCheckKind.NotRun, sample.Detail),

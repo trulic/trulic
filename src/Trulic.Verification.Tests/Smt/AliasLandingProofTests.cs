@@ -292,7 +292,13 @@ public class AliasLandingProofTests : IDisposable
 
         var run = VerifyRunner.Run(_tempDir);
 
-        Assert.Equal(VerificationState.Verified, Claim(run, "forall_F_shift").State);
+        var shift = Claim(run, "forall_F_shift");
+        Assert.Equal(VerificationState.Verified, shift.State);
+        // Z3 does not read the landing's checks, and the sample's landing
+        // throws: the landing gate answers for it, so the proof is not
+        // disputed, and the run says it could not check it (#1049).
+        Assert.Equal(CrossCheckKind.NotRun, shift.CrossCheck?.Kind);
+        Assert.StartsWith("a landing threw when run", shift.CrossCheck!.Detail, StringComparison.Ordinal);
         var negative = Claim(run, "forall_F_never_negative");
         Assert.Equal(VerificationState.Failed, negative.State);
         Assert.Contains("i = ", negative.Message, StringComparison.Ordinal);

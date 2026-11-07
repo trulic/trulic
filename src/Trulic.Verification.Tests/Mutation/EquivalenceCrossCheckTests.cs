@@ -82,7 +82,7 @@ public class EquivalenceCrossCheckTests
     public void ASeededFault_ThatProvesAFalseEquivalence_IsToldApartByTheRun_WithTrulic3024()
     {
         EquivalenceAssessment result;
-        using (SmtExprEncoder.SeedMultiplyFaultForTests())
+        using (SmtExprEncoder.SeedMultiplyFault())
             result = Check("return n * 3;", "return n + 3;");
 
         Assert.Equal(EquivalenceVerdict.Disproved, result.Verdict);
@@ -96,7 +96,7 @@ public class EquivalenceCrossCheckTests
     public void ASeededFault_ThatDisprovesATrueEquivalence_IsNotCountedAsToldApart_WithTrulic3024()
     {
         EquivalenceAssessment result;
-        using (SmtExprEncoder.SeedMultiplyFaultForTests())
+        using (SmtExprEncoder.SeedMultiplyFault())
             result = Check("return n * 2;", "return n + n;");
 
         Assert.Equal(EquivalenceVerdict.Refused, result.Verdict);
