@@ -43,6 +43,15 @@ public class MatchCoverageAgreementGridTests
 {
     public enum SignedZeroSite { Scalar, Product, Option }
 
+    [AxisWithNoOwner("A scalar member pattern either binds every written member or constrains one member.")]
+    public enum ScalarMemberCoverageKind { AllBinding, Constrained }
+
+    [AxisWithNoOwner("Scalar member patterns occur at the subject and through each product/constructor route.")]
+    public enum ScalarMemberCoveragePosition { Subject, OptionPayload, UnionPayload, ShapeField, Nested }
+
+    [AxisWithNoOwner("A later guarded fallback forces guarded-totality analysis to ask the same coverage owner.")]
+    public enum ScalarMemberCoverageGuard { None, GuardedFallback }
+
     [AxisWithNoOwner(
         "The product fixture supports the two aggregate declaration families; no compiler enum owns that test vocabulary.")]
     public enum AggregateProductKind { Shape, Entity }
@@ -70,6 +79,121 @@ public class MatchCoverageAgreementGridTests
         string Name, int StartLine, int EndLine, bool Missing, bool Guarded,
         AggregateProductKind Kind, AggregateHeadSpelling HeadSpelling,
         AggregateSubjectSpelling SubjectSpelling, AggregateProductRoute Route);
+
+    private sealed record ScalarMemberCoverageCell(
+        string Name, int StartLine, int EndLine, long Expected,
+        string Scalar, ScalarMemberCoverageKind Kind,
+        ScalarMemberCoveragePosition Position, ScalarMemberCoverageGuard Guard);
+
+    [Fact]
+    public void ScalarMemberPatterns_AgreeAcrossKindPositionScalarAndGuard()
+    {
+        var source = new System.Text.StringBuilder("""
+            module Test.ScalarMemberCoverage
+
+            shape Wrapper<T> { Value: T }
+            union Slot<T> {
+              Full(Value: T)
+              Empty
+            }
+
+            """.ReplaceLineEndings("\n"));
+        var cells = new List<ScalarMemberCoverageCell>();
+        foreach (var scalar in ScalarMemberPatterns.Scalars.OrderBy(value => value, StringComparer.Ordinal))
+        foreach (var kind in Enum.GetValues<ScalarMemberCoverageKind>())
+        foreach (var position in Enum.GetValues<ScalarMemberCoveragePosition>())
+        foreach (var guard in Enum.GetValues<ScalarMemberCoverageGuard>())
+        {
+            var name = $"Cell{scalar}{kind}{position}{guard}";
+            var sample = ScalarSamples[scalar];
+            var scalarPattern = kind == ScalarMemberCoverageKind.AllBinding
+                ? $"{scalar} {{ {ScalarMemberPatterns.MembersOf(scalar)[0]}: bound }}"
+                : $"{scalar} {{ Text: \"__never_the_sample__\" }}";
+            var guarded = guard == ScalarMemberCoverageGuard.GuardedFallback
+                ? "    _ when flag => 3\n"
+                : "";
+            var fallback = kind == ScalarMemberCoverageKind.Constrained
+                ? "    _ => 4\n"
+                : "";
+            var (parameter, subject, principalPattern, otherArm, principalValue, otherValue) = position switch
+            {
+                ScalarMemberCoveragePosition.Subject => (
+                    $"value: {scalar}", "value", scalarPattern, "", sample, (string?)null),
+                ScalarMemberCoveragePosition.OptionPayload => (
+                    $"value: Option<{scalar}>", "value", $"Some({scalarPattern})", "    None => 2\n",
+                    $"Some({sample})", "None"),
+                ScalarMemberCoveragePosition.UnionPayload => (
+                    $"value: Slot<{scalar}>", "value", $"Full {{ Value: {scalarPattern} }}", "    Empty => 2\n",
+                    $"Slot<{scalar}>.Full({sample})", $"Slot<{scalar}>.Empty"),
+                ScalarMemberCoveragePosition.ShapeField => (
+                    $"value: Wrapper<{scalar}>", "value", $"Wrapper<{scalar}> {{ Value: {scalarPattern} }}", "",
+                    $"Wrapper<{scalar}> {{ Value: {sample} }}", (string?)null),
+                _ => (
+                    $"value: Option<Wrapper<{scalar}>>", "value",
+                    $"Some(Wrapper<{scalar}> {{ Value: {scalarPattern} }})", "    None => 2\n",
+                    $"Some(Wrapper<{scalar}> {{ Value: {sample} }})", "None"),
+            };
+            var firstFalse = kind == ScalarMemberCoverageKind.AllBinding ? 1L : 4L;
+            var firstTrue = kind == ScalarMemberCoverageKind.AllBinding
+                ? 1L
+                : guard == ScalarMemberCoverageGuard.GuardedFallback ? 3L : 4L;
+            var expected = firstFalse + firstTrue + (otherValue is null ? 0L : 2L);
+            var otherCall = otherValue is null ? "" : $" + {name}({otherValue}, false)";
+            var rendered = $$"""
+                pure {{name}}({{parameter}}, flag: Boolean): Integer {
+                  return match {{subject}} {
+                    {{principalPattern}} => 1
+                {{otherArm}}{{guarded}}{{fallback}}  };
+                }
+                pure Run{{name}}(): Integer {
+                  return {{name}}({{principalValue}}, false) + {{name}}({{principalValue}}, true){{otherCall}};
+                }
+
+                """.ReplaceLineEndings("\n");
+            var start = source.ToString().Count(ch => ch == '\n') + 1;
+            source.Append(rendered);
+            cells.Add(new ScalarMemberCoverageCell(
+                name, start, start + rendered.Count(ch => ch == '\n'), expected,
+                scalar, kind, position, guard));
+        }
+
+        var module = TrulicParser.Parse(source.ToString());
+        var analysis = SemanticAnalyzer.Analyze([module]);
+        foreach (var cell in cells)
+        {
+            var falseCoverage = analysis.Diagnostics
+                .Where(d => d.Location.Line >= cell.StartLine && d.Location.Line <= cell.EndLine)
+                .Where(d => d.Code is DiagnosticCodes.NonExhaustiveValueMatch
+                    or DiagnosticCodes.NonExhaustiveVariantMatch
+                    or DiagnosticCodes.GuardedArmCannotCloseMatch)
+                .ToList();
+            Assert.True(falseCoverage.Count == 0,
+                $"{cell.Name}: {string.Join(", ", falseCoverage.Select(d => d.Code + " " + d.Message))}");
+        }
+
+        var emitted = CSharpEmitter.Emit(module).ToList();
+        var compilation = CSharpCompilation.Create(
+            "ScalarMemberCoverage_" + Guid.NewGuid().ToString("N"),
+            emitted.Select(file => CSharpSyntaxTree.ParseText(file.SourceText, path: file.HintName)),
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        Assert.DoesNotContain(compilation.GetDiagnostics(), diagnostic =>
+            diagnostic.Severity is Microsoft.CodeAnalysis.DiagnosticSeverity.Warning
+                or Microsoft.CodeAnalysis.DiagnosticSeverity.Error);
+        using var pe = new MemoryStream();
+        RoslynCompilationAssert.EmitOrFail(compilation, pe, emitted, "scalar-member coverage grid");
+        var functions = Assembly.Load(pe.ToArray()).GetType(
+            "Test.ScalarMemberCoverage.ScalarMemberCoverageFunctions", throwOnError: true)!;
+        foreach (var cell in cells)
+            Assert.Equal(cell.Expected, functions.GetMethod("Run" + cell.Name)!.Invoke(null, []));
+
+        Assert.Equal(
+            ScalarMemberPatterns.Scalars.Count
+            * Enum.GetValues<ScalarMemberCoverageKind>().Length
+            * Enum.GetValues<ScalarMemberCoveragePosition>().Length
+            * Enum.GetValues<ScalarMemberCoverageGuard>().Length,
+            cells.Count);
+    }
 
     [Fact]
     public void AggregateProductHeads_AgreeAcrossEverySpellingGuardAndRoute()

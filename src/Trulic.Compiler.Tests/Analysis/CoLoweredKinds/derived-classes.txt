@@ -12,6 +12,7 @@ ExpressionEmitter.AlwaysExits
       via MatchArmSubsumption.ClosingArmIndexResult
       via MatchArmSubsumption.ComputeClosingArmIndex
       via MatchArmSubsumption.FullyCoveredVariant
+      via MatchArmSubsumption.IsTotalScalarMemberPattern
       via MatchArmSubsumption.IsWildcardColumn
       via MatchArmSubsumption.LiveArms
       via MatchArmSubsumption.LiveArmsUnder
@@ -67,6 +68,7 @@ ExpressionEmitter.EmitStatementCore
       via MatchArmSubsumption.ClosingArmIndexResult
       via MatchArmSubsumption.ComputeClosingArmIndex
       via MatchArmSubsumption.FullyCoveredVariant
+      via MatchArmSubsumption.IsTotalScalarMemberPattern
       via MatchArmSubsumption.IsWildcardColumn
       via MatchArmSubsumption.LiveArms
       via MatchArmSubsumption.LiveArmsUnder

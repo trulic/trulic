@@ -1975,12 +1975,9 @@ public static class TransitionAnalyzer
         var hasUnguardedWildcard = MatchArmSubsumption.ClosedByUnguardedArms(
             match, subjectVariants: null, subjectIsBoolean: false);
 
-        // #289: comparison-predicate dispatch (`>`, `>=`, `<`, `<=`) in
-        // non-variant positions mirrors the decision-table catch-all rule
-        // (TRULIC2014). The predicates partition an open numeric/string domain
-        // the compiler cannot prove total, so an unguarded wildcard catch-all
-        // arm is required — the same rule `table` already enforces, so authors
-        // don't learn two.
+        // #289: a remaining numeric gap warns with TRULIC2030; a numeric cover
+        // accepted by MatchArmSubsumption does not. Open scalars still need an
+        // unguarded wildcard, as the decision-table rule (TRULIC2014) requires.
         // Resolve the subject only when something below actually needs it.
         // ResolveMatchSubject's third strategy scans `symbols.AllTypes`, and
         // moving the totality check above the wildcard return (below) would

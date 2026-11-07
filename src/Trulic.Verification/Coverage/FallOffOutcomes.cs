@@ -44,7 +44,7 @@ public static class FallOffOutcomes
                 AddSides(guard, keys);
     }
 
-    private static bool NoLaterArmMatches(List<(MatchArm Arm, int Index)> live, int arm)
+    private static bool NoLaterArmMatches(IReadOnlyList<(MatchArm Arm, int Index)> live, int arm)
     {
         if (arm == live.Count - 1) return true;
         var variant = MatchArmSubsumption.VariantName(live[arm].Arm.Pattern);

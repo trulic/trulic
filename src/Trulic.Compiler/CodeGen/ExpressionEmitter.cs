@@ -90,7 +90,7 @@ public static partial class ExpressionEmitter
     /// same (branchId → arm body span) shape for coverage. The span is the
     /// body's: the pattern and guard run whenever the match tries the arm.
     /// </summary>
-    private static void RecordMatchSite(int branchId, MatchExpr match, List<(MatchArm Arm, int Index)> liveArms) =>
+    private static void RecordMatchSite(int branchId, MatchExpr match, IReadOnlyList<(MatchArm Arm, int Index)> liveArms) =>
         BranchTableCollector.Record(new EmittedBranchSite(branchId, BranchSiteKind.Match, match.Location,
             [.. liveArms.Select(a => new BranchOutcome(a.Index, a.Arm.Body.Location, a.Arm.Body.End))]));
 
@@ -101,7 +101,7 @@ public static partial class ExpressionEmitter
     /// TRULIC2086 analyzer, and the verification-obligation counters all reason
     /// over the same arm set.
     /// </summary>
-    private static List<(MatchArm Arm, int Index)> LiveArms(MatchExpr match) =>
+    private static IReadOnlyList<(MatchArm Arm, int Index)> LiveArms(MatchExpr match) =>
         Analysis.MatchArmSubsumption.LiveArms(match);
 
     /// <summary>
@@ -1111,7 +1111,7 @@ public static partial class ExpressionEmitter
     }
 
     private static bool CanEmitDirectBooleanSwitch(
-        MatchExpr match, List<(MatchArm Arm, int Index)> liveArms)
+        MatchExpr match, IReadOnlyList<(MatchArm Arm, int Index)> liveArms)
     {
         if (!match.SubjectIsBoolean || match.Handling is not null
             || match.Arms.Count != 2 || liveArms.Count != 2
@@ -6058,7 +6058,7 @@ public static partial class ExpressionEmitter
     }
 
     private static string MatchResultType(
-        MatchExpr match, List<(MatchArm Arm, int Index)> liveArms)
+        MatchExpr match, IReadOnlyList<(MatchArm Arm, int Index)> liveArms)
     {
         if (_typeAnalysis is not { } analysis)
             return EmittedTypeOf(match);
@@ -6120,7 +6120,7 @@ public static partial class ExpressionEmitter
 
     private static string EmitDirectBooleanMatch(
         MatchExpr match,
-        List<(MatchArm Arm, int Index)> liveArms,
+        IReadOnlyList<(MatchArm Arm, int Index)> liveArms,
         string subject,
         int matchBranchId,
         Func<AstNode, string>? emitArm)

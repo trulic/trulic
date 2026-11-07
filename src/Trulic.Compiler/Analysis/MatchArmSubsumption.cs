@@ -27,9 +27,9 @@ internal static class MatchArmSubsumption
 {
     private static readonly ConditionalWeakTable<MatchExpr, StrongBox<int>> ClosingIndices = new();
     private static readonly ConditionalWeakTable<MatchExpr, StrongBox<int>> ValueClosingIndices = new();
-    private static readonly ConditionalWeakTable<MatchExpr, HashSet<int>> RedundantNumericIndices = new();
+    private static readonly ConditionalWeakTable<MatchExpr, ReadOnlyIndexSet> RedundantNumericIndices = new();
     private static readonly ConditionalWeakTable<MatchExpr, ParsedNumericArms> ParsedNumericRows = new();
-    private static readonly ConditionalWeakTable<MatchExpr, List<(MatchArm Arm, int Index)>> LiveArmRows = new();
+    private static readonly ConditionalWeakTable<MatchExpr, IReadOnlyList<(MatchArm Arm, int Index)>> LiveArmRows = new();
     /// <summary>
     /// The subject of <paramref name="match"/> as the verification tier's
     /// <c>MatchExhaustivenessUnderGuards</c> claim models it, or null when the
@@ -335,7 +335,7 @@ internal static class MatchArmSubsumption
     /// <see cref="ReachablePrefix"/> does not read the emission closer at
     /// all — its boundary is the unguarded wildcard.
     /// </summary>
-    public static List<(MatchArm Arm, int Index)> LiveArms(MatchExpr match) =>
+    public static IReadOnlyList<(MatchArm Arm, int Index)> LiveArms(MatchExpr match) =>
         LiveArmRows.GetValue(match, static current =>
             LiveArmsUnder(current, current.SubjectIsBoolean));
 
@@ -347,7 +347,7 @@ internal static class MatchArmSubsumption
     /// two entry points disagree about which arms exist for
     /// <c>match b { true  false  "a" }</c>.
     /// </summary>
-    public static List<(MatchArm Arm, int Index)> LiveArms(MatchExpr match, bool subjectIsBoolean)
+    public static IReadOnlyList<(MatchArm Arm, int Index)> LiveArms(MatchExpr match, bool subjectIsBoolean)
     {
         if (match is null) throw new System.ArgumentNullException(nameof(match));
         var effective = subjectIsBoolean || match.SubjectIsBoolean;
@@ -358,7 +358,9 @@ internal static class MatchArmSubsumption
 
     /// <summary>The arm set under <paramref name="subjectIsBoolean"/> taken
     /// literally, with no union against the tree's annotation.</summary>
-    private static List<(MatchArm Arm, int Index)> LiveArmsUnder(MatchExpr match, bool subjectIsBoolean)
+    private static System.Collections.ObjectModel.ReadOnlyCollection<(MatchArm Arm, int Index)> LiveArmsUnder(
+        MatchExpr match,
+        bool subjectIsBoolean)
     {
         var live = new List<(MatchArm Arm, int Index)>();
         var closingIndex = subjectIsBoolean == match.SubjectIsBoolean
@@ -397,7 +399,7 @@ internal static class MatchArmSubsumption
             if (FullyCoveredVariant(arm) is not null && variant is not null)
                 coveredVariants.Add(variant);
         }
-        return live;
+        return live.AsReadOnly();
     }
 
     /// <summary>
@@ -432,11 +434,11 @@ internal static class MatchArmSubsumption
 
     public static int ClosingArmIndex(MatchExpr match) => ClosingArmIndexResult(match).Value;
 
-    public static HashSet<int> RedundantNumericArmIndices(MatchExpr match) =>
+    public static ReadOnlyIndexSet RedundantNumericArmIndices(MatchExpr match) =>
         RedundantNumericIndices.GetValue(match, static current =>
         {
             if (ParsedNumericArmsOf(current) is not { } parsed)
-                return [];
+                return new ReadOnlyIndexSet([]);
             var ranges = new List<NumericCell>();
             var redundant = new HashSet<int>();
             var exactLiterals = new HashSet<decimal>();
@@ -458,8 +460,19 @@ internal static class MatchArmSubsumption
                     AddNumericRange(ranges, range, parsed.Kind);
                 }
             }
-            return redundant;
+            return new ReadOnlyIndexSet(redundant);
         });
+
+    public sealed class ReadOnlyIndexSet : IReadOnlyCollection<int>
+    {
+        private readonly HashSet<int> _values;
+
+        public ReadOnlyIndexSet(HashSet<int> values) => _values = values;
+        public int Count => _values.Count;
+        public bool Contains(int value) => _values.Contains(value);
+        public IEnumerator<int> GetEnumerator() => _values.GetEnumerator();
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
 
     private static decimal? NumericLiteralConstant(AstNode pattern) =>
         UnwrapPattern(pattern) is LiteralExpr
@@ -562,8 +575,7 @@ internal static class MatchArmSubsumption
 
             // A field pattern over a built-in scalar whose every field binds
             // matches every value of it (#1249).
-            if (!handled && match.SubjectIsScalar
-                && ScalarMemberPatterns.MatchesEveryValue(ExpressionTypes.CaseOf(arm.Pattern)))
+            if (!handled && match.SubjectIsScalar && IsTotalScalarMemberPattern(arm.Pattern))
             {
                 immediateCloser = i;
                 break;
@@ -621,8 +633,7 @@ internal static class MatchArmSubsumption
                     || RejectionSites.HandlingOf(match) is null
                        && (ExpressionTypes.TopBinder(match.Arms[i].Pattern) is not null
                            || match.SubjectIsScalar
-                              && ScalarMemberPatterns.MatchesEveryValue(
-                                  ExpressionTypes.CaseOf(match.Arms[i].Pattern)))))
+                              && IsTotalScalarMemberPattern(match.Arms[i].Pattern))))
                 yield break;
         }
     }
@@ -954,24 +965,25 @@ internal static class MatchArmSubsumption
     {
         if (domains.Count == 0) return rows.Count > 0;
         if (rows.Count == 0) return false;
-        if (rows.Any(row => row.All(IsWildcardColumn))) return true;
+        if (rows.Any(row => row.Select((pattern, index) =>
+                IsWildcardColumn(domains[index], pattern)).All(isWildcard => isWildcard))) return true;
 
         var tails = domains.Skip(1).ToList();
-        if (rows.All(row => IsWildcardColumn(row[0])))
+        var domain = domains[0];
+        if (rows.All(row => IsWildcardColumn(domain, row[0])))
             return CoversColumns(tails, rows.Select(Tail).ToList());
 
-        var domain = domains[0];
         if (domain.Kind is CoverageKind.Integer or CoverageKind.Decimal)
-            return CoversNumericColumn(domain.Kind, tails, rows);
+            return CoversNumericColumn(domain, tails, rows);
 
         var constructors = ConstructorsOf(domain);
         if (constructors is null)
-            return CoversColumns(tails, DefaultMatrix(rows));
+            return CoversColumns(tails, DefaultMatrix(domain, rows));
 
         var named = constructors.Where(constructor =>
             rows.Any(row => NamesConstructor(domain, row[0], constructor.Name))).ToList();
         if (named.Count != constructors.Count)
-            return CoversColumns(tails, DefaultMatrix(rows));
+            return CoversColumns(tails, DefaultMatrix(domain, rows));
 
         foreach (var constructor in constructors)
         {
@@ -1001,21 +1013,30 @@ internal static class MatchArmSubsumption
         _ => null,
     };
 
-    private static bool IsWildcardColumn(AstNode? written)
+    private static bool IsWildcardColumn(CoverageDomain domain, AstNode? written)
     {
         if (written is null) return true;
         var pattern = UnwrapPattern(written);
-        return ExpressionTypes.IsWildcard(pattern) || IsBindingSubPattern(pattern);
+        return ExpressionTypes.IsWildcard(pattern)
+            || IsBindingSubPattern(pattern)
+            || (domain.Kind is CoverageKind.Open or CoverageKind.Boolean
+                    or CoverageKind.Integer or CoverageKind.Decimal
+                && IsTotalScalarMemberPattern(pattern));
     }
+
+    private static bool IsTotalScalarMemberPattern(AstNode pattern) =>
+        ScalarMemberPatterns.MatchesEveryValue(ExpressionTypes.CaseOf(pattern));
 
     private static IReadOnlyList<AstNode?> Tail(IReadOnlyList<AstNode?> row) => row.Skip(1).ToList();
 
-    private static List<IReadOnlyList<AstNode?>> DefaultMatrix(IReadOnlyList<IReadOnlyList<AstNode?>> rows) =>
-        rows.Where(row => IsWildcardColumn(row[0])).Select(Tail).ToList();
+    private static List<IReadOnlyList<AstNode?>> DefaultMatrix(
+        CoverageDomain domain,
+        IReadOnlyList<IReadOnlyList<AstNode?>> rows) =>
+        rows.Where(row => IsWildcardColumn(domain, row[0])).Select(Tail).ToList();
 
     private static bool NamesConstructor(CoverageDomain domain, AstNode? written, string constructor)
     {
-        if (written is null || IsWildcardColumn(written)) return false;
+        if (written is null || IsWildcardColumn(domain, written)) return false;
         var pattern = PeelOptionAlias(UnwrapPattern(written));
         return domain.Kind switch
         {
@@ -1043,7 +1064,7 @@ internal static class MatchArmSubsumption
         var specialized = new List<IReadOnlyList<AstNode?>>();
         foreach (var row in rows)
         {
-            if (IsWildcardColumn(row[0]))
+            if (IsWildcardColumn(domain, row[0]))
             {
                 specialized.Add(Enumerable.Repeat<AstNode?>(null, constructor.Fields.Count)
                     .Concat(row.Skip(1)).ToList());
@@ -1190,14 +1211,15 @@ internal static class MatchArmSubsumption
     }
 
     private static bool CoversNumericColumn(
-        CoverageKind kind,
+        CoverageDomain domain,
         List<CoverageDomain> tails,
         IReadOnlyList<IReadOnlyList<AstNode?>> rows)
     {
         var parsed = rows.Select(row => (
             Row: row,
-            Wildcard: IsWildcardColumn(row[0]),
-            Range: row[0] is { } pattern ? NumericRangeOf(kind, pattern) : null)).ToList();
+            Wildcard: IsWildcardColumn(domain, row[0]),
+            Range: row[0] is { } pattern ? NumericRangeOf(domain.Kind, pattern) : null)).ToList();
+        var kind = domain.Kind;
         if (tails.Count == 0)
         {
             if (parsed.Any(item => item.Wildcard)) return true;
@@ -1444,7 +1466,7 @@ internal static class MatchArmSubsumption
             // So does a field pattern over a built-in scalar whose every
             // field binds (#1249).
             if (RejectionSites.HandlingOf(match) is null && match.SubjectIsScalar
-                && ScalarMemberPatterns.MatchesEveryValue(ExpressionTypes.CaseOf(arm.Pattern)))
+                && IsTotalScalarMemberPattern(arm.Pattern))
                 return true;
 
             // The two domain-specific closers accumulate only when the caller
