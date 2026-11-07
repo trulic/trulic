@@ -3308,15 +3308,15 @@ internal static class UfcsRewriter
             };
         }
         // A field over a built-in scalar is one of its members (#1249).
-        var scalar = ScalarMemberPatterns.IsScalarPattern(ctor)
-            ? ScalarMemberPatterns.ScalarOf(aggregate, analysis)
-            : null;
+        var scalarMeaning = ScalarMemberPatterns.MeaningOf(ctor, analysis);
+        var scalar = scalarMeaning?.Scalar.Type.Name;
         if (scalar is null && (!aggregateDeclaration || !namesAggregate))
             return ctor;
         BoundType? FieldType(string name) =>
             scalar is null ? analysis.MemberTypeOf(aggregate, name)
             : ScalarMemberPatterns.Reads(scalar, name)
-                ? ScalarMemberPatterns.MemberTypeOf(aggregate, name, ctor.Location, analysis)
+                ? ScalarMemberPatterns.MemberTypeOf(
+                    scalarMeaning!.Scalar, name, ctor.Location, analysis)
                 : null;
         return ctor with
         {
@@ -3382,6 +3382,9 @@ internal static class UfcsRewriter
             var matched = QualifySubPattern(binding.Case, fieldType);
             return ReferenceEquals(matched, binding.Case) ? binding : binding with { Case = matched };
         }
+        if (subPattern is ConstructExpr scalarPattern
+            && ScalarMemberPatterns.MeaningOf(scalarPattern, _moduleAnalysis) is not null)
+            return QualifyAggregatePattern(scalarPattern, fieldType);
         var qualified = subPattern switch
         {
             SomeExpr some when resolved.Base is
@@ -3396,8 +3399,8 @@ internal static class UfcsRewriter
                 some with { Value = QualifySubPattern(some.Value, resolved.Base.TypeArguments[0]) },
             ConstructExpr ctor when _moduleAnalysis.DeclarationOf(resolved.Base)?.Declaration
                     is ShapeDecl or EntityDecl
-                || ScalarMemberPatterns.IsScalarPattern(ctor)
                 || IsHeadlessScalarPattern(ctor, resolved.Base) =>
+
                 QualifyAggregatePattern(ctor, resolved.Base),
             ConstructExpr or CallExpr or QualifiedIdentifierExpr =>
                 QualifyVariantPattern(subPattern, ResolveVariantDomain(resolved)),
@@ -3812,6 +3815,9 @@ internal static class UfcsRewriter
     /// </summary>
     private static AstNode ThroughAliasValue(AstNode pattern, ResolvedBoundType subject)
     {
+        if (_moduleAnalysis is { } analysis
+            && ScalarMemberPatterns.MeaningOf(pattern, analysis) is not null)
+            return pattern;
         var overOption = subject.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "Option" };
         var wrapped = pattern;
         for (var i = subject.AliasPath.Count - 2; i >= 0; i--)

@@ -86,24 +86,26 @@ public static class ScalarMemberPatterns
             analysis);
     }
 
-    /// <summary>Whether a pattern is a field pattern over a built-in scalar:
-    /// its head names one. A module declares no type of a built-in name
-    /// (<c>TRULIC2003</c>), and the binder refuses a head that is not the
-    /// subject's type, so the head alone answers.</summary>
-    public static bool IsScalarPattern(AstNode pattern) =>
-        pattern is ConstructExpr { Type: { TypeArgs.Count: 0 } head } && IsScalar(head.Name);
+    /// <summary>The scalar-pattern meaning the typing pass resolved at this
+    /// position, or null where the pattern is not a compatible scalar head.</summary>
+    internal static Binding.TypedModule.ScalarPatternMeaning? MeaningOf(
+        AstNode pattern, ModuleAnalysis analysis) => analysis.Typed.ScalarPatternOf(pattern);
 
-    /// <summary>The built-in scalar a base-spelled field-pattern head names.</summary>
-    internal static string? ScalarOfPattern(AstNode pattern) =>
-        pattern is ConstructExpr { Type: { TypeArgs.Count: 0 } head } && IsScalar(head.Name)
-            ? head.Name
-            : null;
+    internal static Binding.TypedModule.ScalarPatternMeaning? MeaningOf(
+        AstNode pattern, Binding.TypedModule typed) => typed.ScalarPatternOf(pattern);
 
     /// <summary>Whether a field pattern over a scalar matches every value of
     /// it: each field binds a name or is <c>_</c>.</summary>
-    public static bool MatchesEveryValue(AstNode pattern) =>
-        IsScalarPattern(pattern)
-        && ((ConstructExpr)pattern).Assignments.All(assignment =>
+    internal static bool MatchesEveryValue(AstNode pattern, ModuleAnalysis analysis) =>
+        MeaningOf(pattern, analysis) is not null
+        && EveryMemberBinds(pattern);
+
+    internal static bool MatchesEveryValue(AstNode pattern, Binding.TypedModule typed) =>
+        MeaningOf(pattern, typed) is not null
+        && EveryMemberBinds(pattern);
+
+    private static bool EveryMemberBinds(AstNode pattern) =>
+        ((ConstructExpr)pattern).Assignments.All(assignment =>
             assignment is FieldAssignment { Value: IdentifierExpr id }
             && (id.Name == "_" || Binding.ExpressionTypes.IsValueName(id.Name)));
 

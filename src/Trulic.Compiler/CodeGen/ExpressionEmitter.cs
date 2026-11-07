@@ -102,7 +102,9 @@ public static partial class ExpressionEmitter
     /// over the same arm set.
     /// </summary>
     private static IReadOnlyList<(MatchArm Arm, int Index)> LiveArms(MatchExpr match) =>
-        Analysis.MatchArmSubsumption.LiveArms(match);
+        _typeAnalysis is { } analysis
+            ? Analysis.MatchArmSubsumption.LiveArms(match, analysis)
+            : Analysis.MatchArmSubsumption.LiveArms(match);
 
     /// <summary>
     /// The originating <c>.trulic</c> source path for the function body
@@ -6582,17 +6584,18 @@ public static partial class ExpressionEmitter
     /// </summary>
     private static string? EmitScalarMemberPattern(ConstructExpr ctor, Analysis.BoundType? target)
     {
-        if (!Analysis.ScalarMemberPatterns.IsScalarPattern(ctor) || _typeAnalysis is not { } analysis)
+        if (_typeAnalysis is not { } analysis
+            || Analysis.ScalarMemberPatterns.MeaningOf(ctor, analysis) is not { } meaning)
             return null;
         var tests = _armMemberTests
             ?? throw new InvalidOperationException($"a field pattern over `{ctor.Type.Name}` outside a match arm");
         // The subject's type, alias included: the pattern's head names the
         // scalar the alias renames, and the binder holds the subject itself.
-        var written = target ?? analysis.Typed.TypeOf(ctor);
-        var scalar = analysis.BuiltInType(ctor.Type.Name, ctor.Location);
+        var written = target ?? meaning.Position;
+        var scalar = meaning.Scalar;
         var value = $"__m{_scalarPatternCounter++}";
         var receiver = UnwrapAlias(
-            value, written is null ? 0 : analysis.ResolveBaseType(written)?.AliasHops ?? 0);
+            value, analysis.ResolveBaseType(written)?.AliasHops ?? 0);
         foreach (var assignment in ctor.Assignments)
         {
             if (assignment.Value is IdentifierExpr { Name: "_" })
@@ -6620,7 +6623,7 @@ public static partial class ExpressionEmitter
         }
         // The binder spells the subject's type, as every emitted binder does:
         // the host infers no type the table holds.
-        return $"{(written is null ? UntypedFragment : CommonEmitter.ResolveType(written))} {value}";
+        return $"{CommonEmitter.ResolveType(written)} {value}";
     }
 
     /// <summary>The member <paramref name="member"/> of a scalar

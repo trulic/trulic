@@ -486,8 +486,10 @@ public static class TrulicCoverage
         for (int i = 0; i < modules.Count; i++)
         {
             var module = modules[i];
+            var analysis = ModuleAnalysis.Build(module, modules);
             var path = modulePaths[i];
-            var complexities = DocOutcomeOwners.Of(module).ToDictionary(owner => owner.Target, owner => owner.Cc, StringComparer.Ordinal);
+            var complexities = DocOutcomeOwners.Of(module, analysis)
+                .ToDictionary(owner => owner.Target, owner => owner.Cc, StringComparer.Ordinal);
             foreach (var fn in CheckOwners.Functions(module))
             {
                 var target = CheckOwners.Target(module, fn);
@@ -512,7 +514,7 @@ public static class TrulicCoverage
                 // Z3's dead outcomes, and the guard sides that leave a match
                 // with no arm (FallOffOutcomes): neither is a path a row can take.
                 var dead = new HashSet<OutcomeKey>(deadOutcomes?.GetValueOrDefault(target) ?? noDead);
-                dead.UnionWith(FallOffOutcomes.Of(fn));
+                dead.UnionWith(FallOffOutcomes.Of(fn, analysis));
                 var evidence = new ClaimEvidence([.. claimsByTarget[target]], dead);
                 coverage.Add(new FunctionCoverage(
                     target, module.Name, path,

@@ -9,6 +9,7 @@ ExpressionEmitter.AlwaysExits
       via ExpressionEmitter.MatchAlwaysExits
       via MatchArmSubsumption.ArmCoverage
       via MatchArmSubsumption.ClosingArmIndex
+      via MatchArmSubsumption.ClosingArmIndexFor
       via MatchArmSubsumption.ClosingArmIndexResult
       via MatchArmSubsumption.ComputeClosingArmIndex
       via MatchArmSubsumption.FullyCoveredVariant
@@ -22,6 +23,8 @@ ExpressionEmitter.AlwaysExits
       via RejectionSites.ArmOwner
       via RejectionSites.HandlingOf
       via RejectionSites.KindKey
+      via ScalarMemberPatterns.MatchesEveryValue
+      via ScalarMemberPatterns.MeaningOf
       reached by AliasMixingAnalyzer BuiltInConstructorAnalyzer BytesConstructorAnalyzer CallCapabilityAnalyzer CollectionSpellingAnalyzer ComparisonOperatorAnalyzer ComplexityCeilingAnalyzer DivisionGuardAnalyzer ExpressionPositionMatchAnalyzer ForeignVariantPatternAnalyzer GuardCapabilityAnalyzer IntegerRangeAnalyzer IntrinsicCallAnalyzer NumericNarrowingAnalyzer OrderabilityAnalyzer RejectionRowAnalyzer ScalarArithmeticAnalyzer ScalarEqualityAnalyzer SemanticAnalyzer TaintAnalyzer TraitEqualityAnalyzer TransitionAnalyzer UndefinedReferenceAnalyzer ValueNameCaseAnalyzer VariantConstructionAnalyzer VisibilityAnalyzer
 
 ExpressionEmitter.Emit
@@ -65,6 +68,7 @@ ExpressionEmitter.EmitStatementCore
       via ExpressionEmitter.RecordMatchSite
       via MatchArmSubsumption.ArmCoverage
       via MatchArmSubsumption.ClosingArmIndex
+      via MatchArmSubsumption.ClosingArmIndexFor
       via MatchArmSubsumption.ClosingArmIndexResult
       via MatchArmSubsumption.ComputeClosingArmIndex
       via MatchArmSubsumption.FullyCoveredVariant
@@ -78,6 +82,8 @@ ExpressionEmitter.EmitStatementCore
       via RejectionSites.ArmOwner
       via RejectionSites.HandlingOf
       via RejectionSites.KindKey
+      via ScalarMemberPatterns.MatchesEveryValue
+      via ScalarMemberPatterns.MeaningOf
       reached by AliasMixingAnalyzer BuiltInConstructorAnalyzer BytesConstructorAnalyzer CallCapabilityAnalyzer CollectionSpellingAnalyzer ComparisonOperatorAnalyzer ComplexityCeilingAnalyzer DivisionGuardAnalyzer ExpressionPositionMatchAnalyzer ForeignVariantPatternAnalyzer GuardCapabilityAnalyzer IntegerRangeAnalyzer IntrinsicCallAnalyzer NumericNarrowingAnalyzer OrderabilityAnalyzer RejectionRowAnalyzer ScalarArithmeticAnalyzer ScalarEqualityAnalyzer SemanticAnalyzer TaintAnalyzer TraitEqualityAnalyzer TransitionAnalyzer UndefinedReferenceAnalyzer ValueNameCaseAnalyzer VariantConstructionAnalyzer VisibilityAnalyzer
 
 ExpressionEmitter.EmitStatementCore
@@ -113,7 +119,7 @@ CallCapabilityAnalyzer — converged
 CheckLabelAnalyzer — outside
 CollectionSpellingAnalyzer — converged
 ComparisonOperatorAnalyzer — rows: 3
-ComplexityCeilingAnalyzer — rows: 6
+ComplexityCeilingAnalyzer — converged
 DivisionGuardAnalyzer — converged
 EmitNamespaceCollisionAnalyzer — outside
 EntityIdentityAnalyzer — rows: 1

@@ -24,12 +24,6 @@ BytesConstructorAnalyzer | ExpressionEmitter.EmitStatementCore | ExprStatement M
 BytesConstructorAnalyzer | ExpressionEmitter.EmitStatementCore | ExprStatement MatchExpr ReturnStatement | a return wrapper adds no bytes constructor; the walk enters its value
 BytesConstructorAnalyzer | ExpressionEmitter.EmitStatementCore | MatchExpr ReturnStatement | a return wrapper adds no bytes constructor; the walk enters its value
 BytesConstructorAnalyzer | SiblingCallQualifier.Rewrite | MatchExpr TableExpr | the binder visits a table row's patterns, so a path in one is already a site of its own
-ComplexityCeilingAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr | an arm-body wrapper adds no decision; the evaluated walk counts decisions in its expression
-ComplexityCeilingAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | a member access adds no decision; the evaluated walk counts decisions in its receiver
-ComplexityCeilingAnalyzer | ExpressionEmitter.Emit | MemberAccessExpr QualifiedIdentifierExpr | a member access adds no decision; the evaluated walk counts decisions in its receiver
-ComplexityCeilingAnalyzer | ExpressionEmitter.EmitStatementCore | ExprStatement MatchExpr | an arm-body wrapper adds no decision; the evaluated walk counts decisions in its expression
-ComplexityCeilingAnalyzer | ExpressionEmitter.EmitStatementCore | ExprStatement MatchExpr ReturnStatement | a return wrapper adds no decision; the evaluated walk counts decisions in its value
-ComplexityCeilingAnalyzer | ExpressionEmitter.EmitStatementCore | MatchExpr ReturnStatement | a return wrapper adds no decision; the evaluated walk counts decisions in its value
 EntityIdentityAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | reached only inside ModuleAnalysis.Build, which the binder needs; the rule reads binder names, never an operator
 ExpressionPositionMatchAnalyzer | ExpressionEmitter.Emit | IfExpr MatchExpr | an if branch parses as an expression, never a block, so only a match arm can hold a non-expression body
 ExpressionPositionMatchAnalyzer | SiblingCallQualifier.Rewrite | MatchExpr TableExpr | a table row result parses as an expression, never a block, so only a match arm can hold a non-expression body

@@ -330,6 +330,27 @@ internal sealed class TypedModule
         _patternSlotsAt[SiteKey.Of(node)] = slot;
     }
 
+    internal sealed record ScalarPatternMeaning(
+        BoundType Scalar,
+        BoundType Position,
+        IReadOnlyList<BoundType> AliasPath);
+
+    private readonly Dictionary<AstNode, ScalarPatternMeaning> _scalarPatterns = new(ByReference.Instance);
+    private readonly Dictionary<SiteKey, ScalarPatternMeaning> _scalarPatternsAt = new();
+
+    /// <summary>The scalar-pattern meaning the typing pass resolved at this
+    /// pattern position, including the declared position and its alias path.</summary>
+    internal ScalarPatternMeaning? ScalarPatternOf(AstNode pattern) =>
+        _scalarPatterns.TryGetValue(pattern, out var meaning)
+            ? meaning
+            : _scalarPatternsAt.TryGetValue(SiteKey.Of(pattern), out meaning) ? meaning : null;
+
+    internal void RecordScalarPattern(AstNode pattern, ScalarPatternMeaning meaning)
+    {
+        _scalarPatterns[pattern] = meaning;
+        _scalarPatternsAt[SiteKey.Of(pattern)] = meaning;
+    }
+
     /// <summary>Records the type of a node the walk builds to ask a
     /// question, by reference only, so it is never found by place.</summary>
     internal void RecordTransient(AstNode node, BoundType type) => _types[node] = type;

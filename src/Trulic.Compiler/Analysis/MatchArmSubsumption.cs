@@ -27,6 +27,11 @@ namespace Trulic.Compiler.Analysis;
 internal static class MatchArmSubsumption
 {
     private static readonly ConditionalWeakTable<MatchExpr, StrongBox<int>> ClosingIndices = new();
+    private static readonly ConditionalWeakTable<MatchExpr,
+        ConditionalWeakTable<ModuleAnalysis, StrongBox<int>>> TypedClosingIndices = new();
+    private static readonly ConditionalWeakTable<MatchExpr,
+        ConditionalWeakTable<ModuleAnalysis,
+            System.Collections.ObjectModel.ReadOnlyCollection<(MatchArm Arm, int Index)>>> TypedLiveArmRows = new();
     private static readonly ConditionalWeakTable<MatchExpr, StrongBox<int>> ValueClosingIndices = new();
     private static readonly ConditionalWeakTable<MatchExpr, ReadOnlyIndexSet> RedundantNumericIndices = new();
     private static readonly ConditionalWeakTable<MatchExpr, ParsedNumericArms> ParsedNumericRows = new();
@@ -364,7 +369,20 @@ internal static class MatchArmSubsumption
     /// </summary>
     public static IReadOnlyList<(MatchArm Arm, int Index)> LiveArms(MatchExpr match) =>
         LiveArmRows.GetValue(match, static current =>
-            LiveArmsUnder(current, current.SubjectIsBoolean));
+            LiveArmsUnder(current, current.SubjectIsBoolean, analysis: null, typed: null));
+
+    public static IReadOnlyList<(MatchArm Arm, int Index)> LiveArms(
+        MatchExpr match, ModuleAnalysis analysis) =>
+        TypedLiveArmRows.GetValue(match, static _ => new())
+            .GetValue(analysis, _ => LiveArmsUnder(
+                match, match.SubjectIsBoolean, analysis, typed: null));
+
+    internal static IReadOnlyList<(MatchArm Arm, int Index)> LiveArmsDuringTyping(
+        MatchExpr match, bool subjectIsBoolean, Binding.TypedModule typed)
+    {
+        var effective = subjectIsBoolean || match.SubjectIsBoolean;
+        return LiveArmsUnder(match, effective, analysis: null, typed);
+    }
 
     /// <summary>
     /// The same arm set for a caller that has POSITIVELY typed the subject
@@ -374,26 +392,30 @@ internal static class MatchArmSubsumption
     /// two entry points disagree about which arms exist for
     /// <c>match b { true  false  "a" }</c>.
     /// </summary>
-    public static IReadOnlyList<(MatchArm Arm, int Index)> LiveArms(MatchExpr match, bool subjectIsBoolean)
+    public static IReadOnlyList<(MatchArm Arm, int Index)> LiveArms(
+        MatchExpr match, bool subjectIsBoolean, ModuleAnalysis? analysis = null)
     {
         if (match is null) throw new System.ArgumentNullException(nameof(match));
         var effective = subjectIsBoolean || match.SubjectIsBoolean;
         return effective == match.SubjectIsBoolean
-            ? LiveArms(match)
-            : LiveArmsUnder(match, effective);
+            ? analysis is null ? LiveArms(match) : LiveArms(match, analysis)
+            : LiveArmsUnder(match, effective, analysis, typed: null);
     }
 
     /// <summary>The arm set under <paramref name="subjectIsBoolean"/> taken
     /// literally, with no union against the tree's annotation.</summary>
     private static System.Collections.ObjectModel.ReadOnlyCollection<(MatchArm Arm, int Index)> LiveArmsUnder(
         MatchExpr match,
-        bool subjectIsBoolean)
+        bool subjectIsBoolean,
+        ModuleAnalysis? analysis,
+        Binding.TypedModule? typed)
     {
         Work.Value?.Computed(match.Arms.Count);
         var live = new List<(MatchArm Arm, int Index)>();
         var closingIndex = subjectIsBoolean == match.SubjectIsBoolean
-            ? ClosingArmIndex(match)
-            : ComputeClosingArmIndex(match, subjectIsBoolean);
+            ? typed is null ? ClosingArmIndexFor(match, analysis)
+                : ComputeClosingArmIndex(match, subjectIsBoolean, analysis: null, typed)
+            : ComputeClosingArmIndex(match, subjectIsBoolean, analysis, typed);
         var handling = RejectionSites.HandlingOf(match);
         var valueClosingIndex = ValueClosingArmIndex(match);
         var redundantNumeric = RedundantNumericArmIndices(match);
@@ -458,9 +480,16 @@ internal static class MatchArmSubsumption
     /// </summary>
     internal static StrongBox<int> ClosingArmIndexResult(MatchExpr match) =>
         ClosingIndices.GetValue(match, static current =>
-            new StrongBox<int>(ComputeClosingArmIndex(current, current.SubjectIsBoolean)));
+            new StrongBox<int>(ComputeClosingArmIndex(
+                current, current.SubjectIsBoolean, analysis: null, typed: null)));
 
     public static int ClosingArmIndex(MatchExpr match) => ClosingArmIndexResult(match).Value;
+
+    public static int ClosingArmIndexFor(MatchExpr match, ModuleAnalysis? analysis) => analysis is null
+        ? ClosingArmIndex(match)
+        : TypedClosingIndices.GetValue(match, static _ => new())
+            .GetValue(analysis, _ => new StrongBox<int>(
+                ComputeClosingArmIndex(match, match.SubjectIsBoolean, analysis, typed: null))).Value;
 
     public static ReadOnlyIndexSet RedundantNumericArmIndices(MatchExpr match) =>
         RedundantNumericIndices.GetValue(match, static current =>
@@ -577,7 +606,8 @@ internal static class MatchArmSubsumption
     /// the conservative direction — a wider emission closer drops arms the
     /// analyzer has not flagged.
     /// </remarks>
-    private static int ComputeClosingArmIndex(MatchExpr match, bool subjectIsBoolean)
+    private static int ComputeClosingArmIndex(
+        MatchExpr match, bool subjectIsBoolean, ModuleAnalysis? analysis, Binding.TypedModule? typed)
     {
         // Over the handling form a `true`/`false` pair closes the success
         // value only (ValueClosingArmIndex); the kinds stay open, so only `_`
@@ -608,7 +638,7 @@ internal static class MatchArmSubsumption
             // A field pattern over a built-in scalar whose every field binds
             // matches every value of it (#1249).
             if (!handled && IsTotalScalarMemberPattern(
-                    arm.Pattern, match.CoverageDomain as CoverageDomain))
+                    arm.Pattern, match.CoverageDomain as CoverageDomain, analysis, typed))
             {
                 immediateCloser = i;
                 break;
@@ -631,7 +661,7 @@ internal static class MatchArmSubsumption
         if (numericKind is not null)
             return immediateCloser;
         if (domain is null || patterns.Count == 0
-            || !Covers(domain, patterns.Select(item => item.Pattern).ToList()))
+            || !Covers(domain, patterns.Select(item => item.Pattern).ToList(), analysis, typed))
             return immediateCloser;
 
         var low = 0;
@@ -639,7 +669,7 @@ internal static class MatchArmSubsumption
         while (low < high)
         {
             var middle = low + (high - low) / 2;
-            if (Covers(domain, patterns.Take(middle + 1).Select(item => item.Pattern).ToList()))
+            if (Covers(domain, patterns.Take(middle + 1).Select(item => item.Pattern).ToList(), analysis, typed))
                 high = middle;
             else
                 low = middle + 1;
@@ -656,7 +686,8 @@ internal static class MatchArmSubsumption
     /// arm, nor escalate a warning-only dead arm into a fail-closed error.
     /// Indices are the arms' positions in the full match.
     /// </summary>
-    public static IEnumerable<(MatchArm Arm, int Index)> ReachablePrefix(MatchExpr match)
+    public static IEnumerable<(MatchArm Arm, int Index)> ReachablePrefix(
+        MatchExpr match, ModuleAnalysis? analysis = null)
     {
         for (int i = 0; i < match.Arms.Count; i++)
         {
@@ -668,7 +699,8 @@ internal static class MatchArmSubsumption
                            || match.SubjectIsScalar
                               && IsTotalScalarMemberPattern(
                                   match.Arms[i].Pattern,
-                                  match.CoverageDomain as CoverageDomain))))
+                                  match.CoverageDomain as CoverageDomain,
+                                  analysis))))
                 yield break;
         }
     }
@@ -926,7 +958,8 @@ internal static class MatchArmSubsumption
     /// Reference §4.7.6 states the derived rule. The agreement grid crosses
     /// every domain form with direct and alias routes and a missing-value twin.
     /// </remarks>
-    public static HashSet<string> CoveredVariants(MatchExpr match, PayloadResolver? payloadOf = null)
+    public static HashSet<string> CoveredVariants(
+        MatchExpr match, PayloadResolver? payloadOf = null, ModuleAnalysis? analysis = null)
     {
         if (match is null) throw new System.ArgumentNullException(nameof(match));
 
@@ -952,7 +985,7 @@ internal static class MatchArmSubsumption
         {
             if (covered.Contains(entry.Key)) continue;
             if (payloadOf!(entry.Key) is not { Count: > 0 } fields) continue;
-            if (CoversProduct(fields, entry.Value.Select(a => a.Pattern).ToList()))
+            if (CoversProduct(fields, entry.Value.Select(a => a.Pattern).ToList(), analysis))
                 covered.Add(entry.Key);
         }
 
@@ -981,54 +1014,62 @@ internal static class MatchArmSubsumption
         }
     }
 
-    private static bool CoversProduct(IReadOnlyList<CoverageField> fields, IReadOnlyList<AstNode> patterns)
+    private static bool CoversProduct(
+        IReadOnlyList<CoverageField> fields, IReadOnlyList<AstNode> patterns, ModuleAnalysis? analysis,
+        Binding.TypedModule? typed = null)
     {
         var rows = patterns
             .Select(pattern => (IReadOnlyList<AstNode?>)fields.Select((_, i) => SubPatternAt(pattern, fields, i)).ToList())
             .ToList();
-        return CoversColumns(fields.Select(f => f.Domain).ToList(), rows);
+        return CoversColumns(fields.Select(f => f.Domain).ToList(), rows, analysis, typed);
     }
 
     private static bool CoversColumns(
         List<CoverageDomain> domains,
-        List<IReadOnlyList<AstNode?>> rows)
+        List<IReadOnlyList<AstNode?>> rows,
+        ModuleAnalysis? analysis,
+        Binding.TypedModule? typed = null)
     {
         Work.Value?.Visited(rows.Count);
         if (domains.Count == 0) return rows.Count > 0;
         if (rows.Count == 0) return false;
         if (rows.Any(row => row.Select((pattern, index) =>
-                IsWildcardColumn(domains[index], pattern)).All(isWildcard => isWildcard))) return true;
+                IsWildcardColumn(domains[index], pattern, analysis, typed)).All(isWildcard => isWildcard))) return true;
 
         var tails = domains.Skip(1).ToList();
         var domain = domains[0];
-        if (rows.All(row => IsWildcardColumn(domain, row[0])))
-            return CoversColumns(tails, rows.Select(Tail).ToList());
+        if (rows.All(row => IsWildcardColumn(domain, row[0], analysis, typed)))
+            return CoversColumns(tails, rows.Select(Tail).ToList(), analysis, typed);
 
         if (domain.Kind is CoverageKind.Integer or CoverageKind.Decimal)
-            return CoversNumericColumn(domain, tails, rows);
+            return CoversNumericColumn(domain, tails, rows, analysis, typed);
 
         var constructors = ConstructorsOf(domain);
         if (constructors is null)
-            return CoversColumns(tails, DefaultMatrix(domain, rows));
+            return CoversColumns(tails, DefaultMatrix(domain, rows, analysis, typed), analysis, typed);
 
         var named = constructors.Where(constructor =>
-            rows.Any(row => NamesConstructor(domain, row[0], constructor.Name))).ToList();
+            rows.Any(row => NamesConstructor(domain, row[0], constructor.Name, analysis, typed))).ToList();
         if (named.Count != constructors.Count)
-            return CoversColumns(tails, DefaultMatrix(domain, rows));
+            return CoversColumns(tails, DefaultMatrix(domain, rows, analysis, typed), analysis, typed);
 
         foreach (var constructor in constructors)
         {
-            var specialized = Specialize(domain, constructor, rows);
+            var specialized = Specialize(domain, constructor, rows, analysis, typed);
             var specializedDomains = constructor.Fields.Select(field => field.Domain).Concat(tails).ToList();
-            if (!CoversColumns(specializedDomains, specialized)) return false;
+            if (!CoversColumns(specializedDomains, specialized, analysis, typed)) return false;
         }
         return true;
     }
 
-    private static bool Covers(CoverageDomain domain, IReadOnlyList<AstNode> patterns) =>
+    private static bool Covers(
+        CoverageDomain domain, IReadOnlyList<AstNode> patterns, ModuleAnalysis? analysis,
+        Binding.TypedModule? typed = null) =>
         CoversColumns(
             [domain],
-            patterns.Select(pattern => (IReadOnlyList<AstNode?>)new AstNode?[] { pattern }).ToList());
+            patterns.Select(pattern => (IReadOnlyList<AstNode?>)new AstNode?[] { pattern }).ToList(),
+            analysis,
+            typed);
 
     private sealed record CoverageConstructor(string Name, IReadOnlyList<CoverageField> Fields);
 
@@ -1044,7 +1085,9 @@ internal static class MatchArmSubsumption
         _ => null,
     };
 
-    private static bool IsWildcardColumn(CoverageDomain domain, AstNode? written)
+    private static bool IsWildcardColumn(
+        CoverageDomain domain, AstNode? written, ModuleAnalysis? analysis,
+        Binding.TypedModule? typed = null)
     {
         if (written is null) return true;
         var pattern = UnwrapPattern(written);
@@ -1052,28 +1095,39 @@ internal static class MatchArmSubsumption
             || IsBindingSubPattern(pattern)
             || (domain.Kind is CoverageKind.Open or CoverageKind.Boolean
                     or CoverageKind.Integer or CoverageKind.Decimal
-                && IsTotalScalarMemberPattern(pattern, domain));
+                && IsTotalScalarMemberPattern(pattern, domain, analysis, typed));
     }
 
-    private static bool IsTotalScalarMemberPattern(AstNode pattern, CoverageDomain? domain)
+    private static bool IsTotalScalarMemberPattern(
+        AstNode pattern, CoverageDomain? domain, ModuleAnalysis? analysis,
+        Binding.TypedModule? typed = null)
     {
         var @case = ExpressionTypes.CaseOf(pattern);
-        return domain?.Scalar is { } scalar
-            && string.Equals(
-                ScalarMemberPatterns.ScalarOfPattern(@case), scalar, System.StringComparison.Ordinal)
-            && ScalarMemberPatterns.MatchesEveryValue(@case);
+        var meaning = typed is not null
+                    ? ScalarMemberPatterns.MeaningOf(@case, typed)
+                    : analysis is null ? null : ScalarMemberPatterns.MeaningOf(@case, analysis);
+        return meaning is { Scalar.Type.Name: var recorded }
+            && (domain?.Scalar is not { } scalar
+                || string.Equals(recorded, scalar, System.StringComparison.Ordinal))
+            && (typed is not null
+                ? ScalarMemberPatterns.MatchesEveryValue(@case, typed)
+                : ScalarMemberPatterns.MatchesEveryValue(@case, analysis!));
     }
 
     private static IReadOnlyList<AstNode?> Tail(IReadOnlyList<AstNode?> row) => row.Skip(1).ToList();
 
     private static List<IReadOnlyList<AstNode?>> DefaultMatrix(
         CoverageDomain domain,
-        IReadOnlyList<IReadOnlyList<AstNode?>> rows) =>
-        rows.Where(row => IsWildcardColumn(domain, row[0])).Select(Tail).ToList();
+        IReadOnlyList<IReadOnlyList<AstNode?>> rows,
+        ModuleAnalysis? analysis,
+        Binding.TypedModule? typed = null) =>
+        rows.Where(row => IsWildcardColumn(domain, row[0], analysis, typed)).Select(Tail).ToList();
 
-    private static bool NamesConstructor(CoverageDomain domain, AstNode? written, string constructor)
+    private static bool NamesConstructor(
+        CoverageDomain domain, AstNode? written, string constructor, ModuleAnalysis? analysis,
+        Binding.TypedModule? typed = null)
     {
-        if (written is null || IsWildcardColumn(domain, written)) return false;
+        if (written is null || IsWildcardColumn(domain, written, analysis, typed)) return false;
         var pattern = PeelOptionAlias(UnwrapPattern(written));
         return domain.Kind switch
         {
@@ -1096,18 +1150,20 @@ internal static class MatchArmSubsumption
     private static List<IReadOnlyList<AstNode?>> Specialize(
         CoverageDomain domain,
         CoverageConstructor constructor,
-        IReadOnlyList<IReadOnlyList<AstNode?>> rows)
+        IReadOnlyList<IReadOnlyList<AstNode?>> rows,
+        ModuleAnalysis? analysis,
+        Binding.TypedModule? typed = null)
     {
         var specialized = new List<IReadOnlyList<AstNode?>>();
         foreach (var row in rows)
         {
-            if (IsWildcardColumn(domain, row[0]))
+            if (IsWildcardColumn(domain, row[0], analysis, typed))
             {
                 specialized.Add(Enumerable.Repeat<AstNode?>(null, constructor.Fields.Count)
                     .Concat(row.Skip(1)).ToList());
                 continue;
             }
-            if (!NamesConstructor(domain, row[0], constructor.Name)) continue;
+            if (!NamesConstructor(domain, row[0], constructor.Name, analysis, typed)) continue;
 
             var pattern = PeelOptionAlias(UnwrapPattern(row[0]!));
             IEnumerable<AstNode?> fields = domain.Kind switch
@@ -1246,11 +1302,13 @@ internal static class MatchArmSubsumption
     private static bool CoversNumericColumn(
         CoverageDomain domain,
         List<CoverageDomain> tails,
-        IReadOnlyList<IReadOnlyList<AstNode?>> rows)
+        IReadOnlyList<IReadOnlyList<AstNode?>> rows,
+        ModuleAnalysis? analysis,
+        Binding.TypedModule? typed = null)
     {
         var parsed = rows.Select(row => (
             Row: row,
-            Wildcard: IsWildcardColumn(domain, row[0]),
+            Wildcard: IsWildcardColumn(domain, row[0], analysis, typed),
             Range: row[0] is { } pattern ? NumericRangeOf(domain.Kind, pattern) : null)).ToList();
         var kind = domain.Kind;
         if (tails.Count == 0)
@@ -1309,7 +1367,7 @@ internal static class MatchArmSubsumption
             var matching = parsed.Where(item => item.Wildcard
                     || item.Range is { } range && CoversCell(range, cell))
                 .Select(item => Tail(item.Row)).ToList();
-            if (!CoversColumns(tails, matching)) return false;
+            if (!CoversColumns(tails, matching, analysis, typed)) return false;
         }
         return true;
     }
@@ -1451,7 +1509,8 @@ internal static class MatchArmSubsumption
         bool subjectIsBoolean,
         PayloadResolver? payloadOf = null,
         System.Func<string, string>? caseName = null,
-        CoverageDomain? subjectDomain = null)
+        CoverageDomain? subjectDomain = null,
+        ModuleAnalysis? analysis = null)
     {
         // ONE pass, and deliberately allocation-free on the path that matters.
         // TransitionAnalyzer asks this for EVERY match in the codebase — the
@@ -1500,7 +1559,7 @@ internal static class MatchArmSubsumption
             // field binds (#1249).
             if (RejectionSites.HandlingOf(match) is null
                 && IsTotalScalarMemberPattern(
-                    arm.Pattern, subjectDomain ?? match.CoverageDomain as CoverageDomain))
+                    arm.Pattern, subjectDomain ?? match.CoverageDomain as CoverageDomain, analysis))
                 return true;
 
             // The two domain-specific closers accumulate only when the caller
@@ -1517,7 +1576,8 @@ internal static class MatchArmSubsumption
         }
 
         if (subjectDomain is not null
-            && Covers(subjectDomain, match.Arms.Where(a => a.Guard is null).Select(a => a.Pattern).ToList()))
+            && Covers(subjectDomain,
+                match.Arms.Where(a => a.Guard is null).Select(a => a.Pattern).ToList(), analysis))
             return true;
 
         // `covered` stays null when nothing was credited, which cannot cover a
@@ -1533,7 +1593,7 @@ internal static class MatchArmSubsumption
         // coverage rule calls total.
         if (wantVariants && payloadOf is not null)
         {
-            var jointly = CoveredVariants(match, payloadOf);
+            var jointly = CoveredVariants(match, payloadOf, analysis);
             if (caseName is not null)
                 jointly = new HashSet<string>(jointly.Select(caseName), System.StringComparer.Ordinal);
             if (subjectVariants!.All(jointly.Contains))

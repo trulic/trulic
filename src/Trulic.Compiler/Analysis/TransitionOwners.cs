@@ -16,7 +16,7 @@ public static class TransitionOwners
 
         public int CyclomaticComplexity => 1 + Chains().Sum(chain => System.Math.Max(0, chain.Count - 1))
             + Arrows.Where(a => !a.Inherited && a.Guard is not null).Sum(a => Analysis.CyclomaticComplexity.OfCondition(a.Guard!))
-            + Arrows.Sum(a => a.Checks.Sum(Analysis.CyclomaticComplexity.OfCheck)
+            + Arrows.Sum(a => a.Checks.Sum(check => Analysis.CyclomaticComplexity.OfCheck(check))
                 + (a.TargetVariant is null ? 0 : Analysis.CyclomaticComplexity.ComputeNodeComplexity(a.TargetVariant))
                 + a.WithUpdates.Sum(update => Analysis.CyclomaticComplexity.ComputeNodeComplexity(update.Value)))
             + (Command is { } command ? new[] { command } : Facts!.Facts)
