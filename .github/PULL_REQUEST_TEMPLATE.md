@@ -38,6 +38,9 @@ What you ran locally to convince yourself this works:
 - [ ] `dotnet test src/Trulic.Compiler.Tests.E2E` clean
 - [ ] Manual smoke test (describe if relevant)
 - [ ] Generated docs regenerated where applicable (`docs/generated/` is in sync)
+
+What these checks would miss: name the behavior or failure that no test,
+gate, or review covers, or write "Nothing known" after you looked.
 -->
 
 ## Notes for reviewers
