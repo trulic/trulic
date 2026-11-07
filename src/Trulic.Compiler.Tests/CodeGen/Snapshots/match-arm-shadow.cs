@@ -1169,13 +1169,13 @@ public static class MatchArmShadowFunctions
             }
             if (!@__trulic_match_matched10)
                 throw new global::System.InvalidOperationException("Non-exhaustive match");
-            long @__trulic_l1 = @__trulic_m0;
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "picked", @__trulic_l1);
+            long picked = @__trulic_m0;
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "picked", picked);
             __line = 118;
             long r = 10;
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(2, "r", r);
             __line = 119;
-            return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, checked(@__trulic_l1 + r));
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, checked(picked + r));
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
         {

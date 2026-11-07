@@ -3273,14 +3273,18 @@ internal sealed partial class Typer
                             ? _analysis.CaseTypeOf(variantHead.Owner, variantHead.Name, typer.InjectionScope)
                             : null;
                     var writtenOwner = _analysis.ConstructType(construct.Type);
+                    var subjectBase = subject is null ? null : _analysis.ResolveBaseType(subject)?.Base;
+                    var writtenBase = writtenOwner is null ? null : _analysis.ResolveBaseType(writtenOwner)?.Base;
                     var closedAggregate = typeCase is null && variantHead is null
                         && subject is not null
                         && writtenOwner is not null
                         && construct.Type.TypeArgs.Count == 0
-                        && _analysis.ResolveBaseType(subject)?.Base is { } subjectBase
-                        && _analysis.ResolveBaseType(writtenOwner)?.Base is { } writtenBase
+                        && subjectBase is not null
+                        && writtenBase is not null
                         && subjectBase.Identity == writtenBase.Identity
                         && _analysis.DeclarationOf(subjectBase)?.Declaration is ShapeDecl or EntityDecl
+                        && (_analysis.DeclarationOf(writtenOwner)?.Declaration is ShapeDecl or EntityDecl
+                            || ModuleAnalysis.SameType(writtenBase, subjectBase))
                             ? subject
                             : null;
                     var owner = typeCase ?? variantHead?.Owner ?? closedAggregate ?? writtenOwner ?? subject;
@@ -3512,10 +3516,11 @@ internal sealed partial class Typer
         /// subject, another shape or entity, can never be (#680).</summary>
         private bool HeadMisfit(BoundType? head, BoundType? subject) =>
             head is not null && subject is not null
-            && _analysis.DeclarationOf(head) is { Declaration: ShapeDecl or EntityDecl }
-            && _analysis.ResolveBaseType(subject)?.Base is { } resolved
-            && _analysis.DeclarationOf(resolved) is { Declaration: ShapeDecl or EntityDecl }
-            && head.Identity != resolved.Identity;
+            && _analysis.ResolveBaseType(head)?.Base is { } headBase
+            && _analysis.ResolveBaseType(subject)?.Base is { } subjectBase
+            && _analysis.DeclarationOf(headBase) is { Declaration: ShapeDecl or EntityDecl }
+            && _analysis.DeclarationOf(subjectBase) is { Declaration: ShapeDecl or EntityDecl }
+            && !ModuleAnalysis.SameType(headBase, subjectBase);
 
         /// <summary>A value a pattern compares the subject with. It is typed
         /// as a value, and it must be a constant: the host matches a constant

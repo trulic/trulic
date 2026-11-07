@@ -3181,14 +3181,17 @@ internal static class UfcsRewriter
         {
             var parts = ctor.Type.Name.Split('.');
             var variant = parts[^1];
-            var ownerMatches = parts.Length < 2
+            var alreadyQualified = NamesVariantOf(ctor, domain);
+            var ownerMatches = alreadyQualified || parts.Length < 2
                 || (parts[^2] != "Variants" && QualifierNamesOwner(ctor, domain));
             if (ownerMatches && variants.Contains(variant))
             {
                 var payload = domain.Owner?.PayloadOf(variant);
                 return ctor with
                 {
-                    Type = ctor.Type with { Name = $"{emittedUnion}.Variants.{variant}" },
+                    Type = alreadyQualified
+                        ? ctor.Type
+                        : ctor.Type with { Name = $"{emittedUnion}.Variants.{variant}" },
                     Assignments = ctor.Assignments
                         .Select(a => a.Path.Count == 1
                             ? a with
@@ -3214,7 +3217,7 @@ internal static class UfcsRewriter
         if (pattern is CallExpr call)
         {
             var qualifiedTarget = QualifyVariantPattern(call.Target, domain);
-            if (!ReferenceEquals(qualifiedTarget, call.Target))
+            if (!ReferenceEquals(qualifiedTarget, call.Target) || NamesVariantOf(call, domain))
             {
                 var payload = MatchArmSubsumption.VariantName(call) is { } variant
                     ? domain.Owner?.PayloadOf(variant)
@@ -3278,10 +3281,11 @@ internal static class UfcsRewriter
             ctor = ctor with { Type = ctor.Type with { Name = aggregate.Type.Name, TypeArgs = aggregate.Type.TypeArgs } };
         if (_moduleAnalysis is not { } analysis)
             return ctor;
-        var namesAggregate = (analysis.BindType(ctor.Type) is { } written
-                              && analysis.ResolveBaseType(written)?.Base is { } writtenBase
-                              && writtenBase.Identity == aggregate.Identity)
-            || string.Equals(
+        var written = analysis.BindType(ctor.Type);
+        var namesAggregate = written is not null
+            ? analysis.ResolveBaseType(written)?.Base is { } writtenBase
+              && ModuleAnalysis.SameType(writtenBase, aggregate)
+            : string.Equals(
                 analysis.BaseTypeName(ctor.Type), aggregate.Type.Name, StringComparison.Ordinal);
         if (aggregate.Identity is BoundTypeIdentity.Declared aggregateDeclared
             && !string.Equals(ctor.Type.Name, aggregateDeclared.Name, StringComparison.Ordinal)
@@ -3390,6 +3394,13 @@ internal static class UfcsRewriter
         // C# path writes it; analysis reads the payload as the author wrote it.
         if (!_csharpEmissionPath)
             return qualified;
+        if (qualified is ConstructExpr aliasHead
+            && resolved.AliasPath.Count > 1
+            && _moduleAnalysis.BindType(aliasHead.Type) is { } writtenAlias
+            && ModuleAnalysis.SameType(writtenAlias, resolved.AliasPath[0]))
+        {
+            return qualified;
+        }
         var overOption = resolved.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "Option" };
         for (var i = resolved.AliasPath.Count - 2; i >= 0; i--)
         {

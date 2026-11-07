@@ -2920,7 +2920,7 @@ public static class TransitionAnalyzer
         diagnostics.Add(new Diagnostic(
             DiagnosticCodes.NonExhaustiveValueMatch,
             $"Non-exhaustive match on '{DescribeSubject(match.Subject)}': the unguarded arms " +
-            $"cover only specific values of {terminal ?? domain.TerminalTypeName ?? "the product"}, and nothing closes the match - " +
+            $"cover only specific values of {terminal ?? domain.TerminalTypeName ?? "the product"}, and nothing closes the match — " +
             "an uncovered value throws InvalidOperationException(\"Non-exhaustive match\") " +
             "at run time. Add an unguarded wildcard (_) catch-all arm.",
             DiagnosticSeverity.Warning,

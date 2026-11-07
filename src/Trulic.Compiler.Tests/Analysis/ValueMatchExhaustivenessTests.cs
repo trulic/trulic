@@ -550,6 +550,30 @@ public class ValueMatchExhaustivenessTests
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.UnknownVariantPattern);
     }
 
+    [Theory]
+    [InlineData("Box<Boolean> { V: false }")]
+    [InlineData("BoolBox { V: 1 }")]
+    public void WrongAggregateInstantiationHeads_ReportTheDeclaredTypeMismatch(string head)
+    {
+        var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse($$"""
+            module Test.WrongAggregateInstantiation
+            shape Box<T> { V: T }
+            type BoolBox: Box<Boolean>
+
+            pure Pick(box: Box<Integer>): Integer {
+              return match box {
+                {{head}} => 1
+                _ => 0
+              };
+            }
+            """)]).Diagnostics;
+
+        var mismatch = Assert.Single(diagnostics,
+            diagnostic => diagnostic.Code == DiagnosticCodes.DeclaredTypeMismatch);
+        Assert.Equal(7, mismatch.Location.Line);
+        Assert.DoesNotContain(diagnostics, diagnostic => diagnostic.Code == DiagnosticCodes.LiteralPatternTypeMismatch);
+    }
+
     [Fact]
     public void AContainedNumericArmWithoutACloser_DoesNotCrashTheReasonBuilder()
     {
@@ -1774,10 +1798,12 @@ public class ValueMatchExhaustivenessTests
 
         var firstLive = MatchArmSubsumption.LiveArms(match);
         var firstRedundant = MatchArmSubsumption.RedundantNumericArmIndices(match);
+        var firstClosing = MatchArmSubsumption.ClosingArmIndexResult(match);
         for (var i = 0; i < 10; i++)
         {
             Assert.Same(firstLive, MatchArmSubsumption.LiveArms(match));
             Assert.Same(firstRedundant, MatchArmSubsumption.RedundantNumericArmIndices(match));
+            Assert.Same(firstClosing, MatchArmSubsumption.ClosingArmIndexResult(match));
             Assert.Equal(2, MatchArmSubsumption.ClosingArmIndex(match));
         }
     }

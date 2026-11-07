@@ -426,9 +426,11 @@ internal static class MatchArmSubsumption
     /// not been rewritten counts arms codegen drops.
     /// </para>
     /// </summary>
-    public static int ClosingArmIndex(MatchExpr match) =>
+    internal static StrongBox<int> ClosingArmIndexResult(MatchExpr match) =>
         ClosingIndices.GetValue(match, static current =>
-            new StrongBox<int>(ComputeClosingArmIndex(current, current.SubjectIsBoolean))).Value;
+            new StrongBox<int>(ComputeClosingArmIndex(current, current.SubjectIsBoolean)));
+
+    public static int ClosingArmIndex(MatchExpr match) => ClosingArmIndexResult(match).Value;
 
     public static HashSet<int> RedundantNumericArmIndices(MatchExpr match) =>
         RedundantNumericIndices.GetValue(match, static current =>

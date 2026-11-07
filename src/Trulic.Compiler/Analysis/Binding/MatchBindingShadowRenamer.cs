@@ -4,9 +4,10 @@ using Trulic.Compiler.Ast;
 namespace Trulic.Compiler.Analysis.Binding;
 
 /// <summary>
-/// Rewrites, for C# emission, every match-arm / table-row payload binding
-/// whose name collides with another local in the emitted method — an
-/// enclosing binding it shadows (a <c>let</c>, parameter, lambda parameter,
+/// Rewrites, for C# emission, every local binding whose name collides with
+/// another local in the emitted method. This includes a match-arm or table-row
+/// payload binding, or a <c>let</c> that shadows an enclosing binding (a
+/// <c>let</c>, parameter, lambda parameter,
 /// or an outer arm's binding), a binding declared elsewhere in the same C#
 /// declaration space (a <c>let</c> later in the same block, or a <c>let</c>
 /// inside the arm's own body re-binding the name), or a GENERATED local of
@@ -373,21 +374,22 @@ internal static class MatchBindingShadowRenamer
     {
         private int _next;
         public string Fresh(string name) => "__arm" + _next++ + "_" + name;
+        public string FreshLocal(string name) => "__local" + _next++ + "_" + name;
     }
 
     private static AstNode RewriteRoot(AstNode root, HashSet<string> bound, Counter counter)
     {
-        // Cheap gate: no match/table in the root means no arm bindings, so
+        // Cheap gate: no match/table or let in the root means no bindings, so
         // the reconstruction walk can be skipped entirely.
-        if (!ContainsPatternHost(root)) return root;
+        if (!ContainsBindingHost(root)) return root;
         return Rewrite(root, bound, new Dictionary<string, string>(System.StringComparer.Ordinal), counter);
     }
 
-    private static bool ContainsPatternHost(AstNode node)
+    private static bool ContainsBindingHost(AstNode node)
     {
-        if (node is MatchExpr or TableExpr) return true;
+        if (node is MatchExpr or TableExpr or LetStatement) return true;
         foreach (var child in AstWalk.Children(node))
-            if (ContainsPatternHost(child)) return true;
+            if (ContainsBindingHost(child)) return true;
         return false;
     }
 
@@ -466,6 +468,7 @@ internal static class MatchBindingShadowRenamer
             {
                 var local = new HashSet<string>(bound, System.StringComparer.Ordinal);
                 var localRenames = new Dictionary<string, string>(renames, System.StringComparer.Ordinal);
+                var claimed = new HashSet<string>(bound, System.StringComparer.Ordinal);
                 // A C# local's declaration space is its WHOLE block, so every
                 // let in this block claims its name up-front — an arm binding
                 // before a same-named let still collides (CS0136/CS0841).
@@ -481,8 +484,20 @@ internal static class MatchBindingShadowRenamer
                         // it still sees the enclosing arm's rename; after it,
                         // the name denotes the let.
                         var value = Rewrite(let.Value, local, localRenames, counter);
-                        localRenames.Remove(let.Name);
-                        statements.Add(ReferenceEquals(value, let.Value) ? let : let with { Value = value });
+                        string? renamed = null;
+                        if (!claimed.Add(let.Name))
+                        {
+                            renamed = counter.FreshLocal(let.Name);
+                            localRenames[let.Name] = renamed;
+                            local.Add(renamed);
+                        }
+                        else
+                        {
+                            localRenames.Remove(let.Name);
+                        }
+                        statements.Add(ReferenceEquals(value, let.Value) && renamed is null
+                            ? let
+                            : let with { Name = renamed ?? let.Name, Value = value });
                     }
                     else
                     {

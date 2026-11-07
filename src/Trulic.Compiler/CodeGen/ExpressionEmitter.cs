@@ -2627,13 +2627,9 @@ public static partial class ExpressionEmitter
         // One temp counter per BODY, not per block: a nested block's temps
         // share the enclosing C# scope, so a counter restarted per block
         // names an outer temp again (CS0136).
-        var inheritedLetNames = _blockDepth == 0 || _letNames is null
-            ? null
-            : new Dictionary<string, string>(_letNames, StringComparer.Ordinal);
         if (_blockDepth == 0)
         {
             _tempCounter = 0;
-            _letNames = new Dictionary<string, string>(StringComparer.Ordinal);
         }
         _blockDepth++;
         try
@@ -2643,10 +2639,6 @@ public static partial class ExpressionEmitter
         finally
         {
             _blockDepth--;
-            if (_blockDepth == 0)
-                _letNames = null;
-            else if (inheritedLetNames is not null)
-                _letNames = inheritedLetNames;
         }
     }
 
@@ -2655,9 +2647,6 @@ public static partial class ExpressionEmitter
 
     [ThreadStatic]
     private static int _blockDepth;
-
-    [ThreadStatic]
-    private static Dictionary<string, string>? _letNames;
 
     private static string EmitBlockCore(Block block, string indent,
         string? resultReturnType, string? resultErrorType,
@@ -2785,14 +2774,11 @@ public static partial class ExpressionEmitter
                                 ? EmitCoerced(value, let.TypeAnnotation)
                                 : EmitBranchValue(value, join);
                         }));
-                        letName = $"@__trulic_l{tempCounter++}";
                         sb.AppendLine($"{indent}{letType} {letName} = {stagedName};");
-                        _letNames![let.Name] = letName;
                     }
                     else
                     {
                         sb.AppendLine($"{indent}{letType} {letName} = {EmitCoerced(let.Value, let.TypeAnnotation)};");
-                        _letNames?.Remove(let.Name);
                     }
                 }
                 // #344: capture the binding's value for the failure trace.
@@ -3369,8 +3355,6 @@ public static partial class ExpressionEmitter
     private static string EmitIdentifier(IdentifierExpr id)
     {
         var symbol = _typeAnalysis?.Typed.SymbolOf(id);
-        if (_letNames?.TryGetValue(id.Name, out var emitted) == true)
-            return emitted;
         return symbol is Analysis.Binding.Symbol.LambdaParam
                 or Analysis.Binding.Symbol.Let or Analysis.Binding.Symbol.ArmBinder
             ? CommonEmitter.EscapeCSharpIdentifier(id.Name)
@@ -6656,9 +6640,12 @@ public static partial class ExpressionEmitter
         var aggregateInstance = variant is null
             && ctor.Type.TypeArgs.Count == 0
             && _typeAnalysis?.ConstructType(ctor.Type) is { } writtenAggregate
-            && _typeAnalysis.Typed.TypeOf(ctor) is { TypeArguments.Count: > 0 } typedAggregate
-            && (_typeAnalysis.ResolveBaseType(writtenAggregate)?.Base ?? writtenAggregate).Identity
-                == (_typeAnalysis.ResolveBaseType(typedAggregate)?.Base ?? typedAggregate).Identity
+            && _typeAnalysis.ResolveBaseType(writtenAggregate) is
+                { AliasHops: 0, Base: var writtenAggregateBase }
+            && _typeAnalysis.Typed.TypeOf(ctor) is { } typedAggregateSubject
+            && _typeAnalysis.ResolveBaseType(typedAggregateSubject)?.Base is
+                { TypeArguments.Count: > 0 } typedAggregate
+            && writtenAggregateBase.Identity == typedAggregate.Identity
             && _typeAnalysis.DeclarationOf(typedAggregate)?.Declaration is ShapeDecl or EntityDecl
                 ? typedAggregate
                 : null;

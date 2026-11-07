@@ -565,6 +565,33 @@ public class UfcsRewriterTests
         Assert.Equal(expected, ((ConstructExpr)match.Arms[0].Pattern).Type.Name);
     }
 
+    [Fact]
+    public void AggregatePattern_InAnAliasTypedVariantPayload_WrapsTheAliasValue()
+    {
+        var module = TrulicParser.Parse("""
+            module T
+            shape Box<T> { V: T }
+            type BoolBox: Box<Boolean>
+            union Holder { Holds(Value: BoolBox), Empty }
+            pure Read(value: Holder): Integer {
+              return match value {
+                Holds { Value: Box { V: true } } => 1
+                _ => 0
+              };
+            }
+            """);
+
+        var rewritten = UfcsRewriter.RewriteModule(module, allModules: [module], csharpEmission: true);
+        var match = (MatchExpr)((ReturnStatement)rewritten
+            .Declarations.OfType<FunctionDecl>().Single()
+            .Body!.Statements.Single()).Value;
+        var holds = Assert.IsType<ConstructExpr>(match.Arms[0].Pattern);
+        var wrapper = Assert.IsType<ConstructExpr>(Assert.Single(holds.Assignments).Value);
+        Assert.Equal("BoolBox", wrapper.Type.Name);
+        var aggregate = Assert.IsType<ConstructExpr>(Assert.Single(wrapper.Assignments).Value);
+        Assert.Equal("Box", aggregate.Type.Name);
+    }
+
     // -------------------------------------------------------------------------
     // Where a lowered call is EMITTED. UFCS lowering produces a BARE call, which
     // resolves only inside the module's own `…Functions` class.

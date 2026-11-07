@@ -15,6 +15,131 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </summary>
 public class MatchEmissionLoweringGridTests
 {
+    [AxisWithNoOwner(
+        "These are the rebinding scopes that can follow a staged let; no production enum names source scopes.")]
+    public enum LetShadowRebinding
+    {
+        MapLambda,
+        FilterLambda,
+        FoldLambda,
+        LaterLet,
+        LaterRejectingLet,
+        NestedBlock,
+    }
+
+    [Fact]
+    public void LetShadowing_EndsAtEveryRebindingScope()
+    {
+        const string source = """
+            module Test.LetShadowingScopes
+
+            error E { Bad }
+
+            pure Risky(n: Integer): Integer
+              rejects E
+              verify "accepts" { (1) == 6 }
+              verify "rejects" { (-1) rejects E.Bad }
+            {
+              if (n < 0) { reject E.Bad; }
+              return n + 5;
+            }
+
+            pure LambdaMap(k: Integer): List<Integer>
+              verify "lambda parameter wins" { (0) == [3] }
+            {
+              let n = match k { _ => 10 };
+              return [2].map(n => n + 1);
+            }
+
+            pure LambdaFilter(k: Integer): Integer
+              verify "filter parameter wins" { (0) == 1 }
+            {
+              let n = match k { _ => 10 };
+              return [1, 2].filter(n => n > 1).Length;
+            }
+
+            pure LambdaFold(k: Integer): Integer
+              verify "fold parameter wins" { (0) == 3 }
+            {
+              let n = match k { _ => 10 };
+              return [1, 2].fold(0, acc => n => acc + n);
+            }
+
+            pure LaterLet(k: Integer): Integer
+              verify "later let wins" { (0) == 4 }
+            {
+              let n = match k { _ => 10 };
+              let n = 4;
+              return n;
+            }
+
+            pure LaterRejectingLet(k: Integer): Integer
+              rejects E
+              verify "later rejecting let wins" { (1) == 6 }
+            {
+              let picked = match k { _ => 100 };
+              let picked = Risky(k);
+              return picked;
+            }
+
+            pure NestedBlock(k: Integer): Integer
+              verify "nested let wins only inside its block" { (0) == 3 }
+            {
+              let n = match k { _ => 10 };
+              if (true) {
+                let n = 3;
+                return n;
+              }
+              return n;
+            }
+
+            pure PlainLetShadowsParameter(n: Integer): Integer
+              verify "initializer reads the parameter" { (2) == 3 }
+            {
+              let n = n + 1;
+              return n;
+            }
+            """;
+        var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]);
+        var errors = analysis.Diagnostics
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .ToList();
+        Assert.True(errors.Count == 0,
+            "Semantic analysis reported errors:\n" + string.Join(
+                Environment.NewLine, errors.Select(d => $"{d.Code}: {d.Message}")));
+
+        var emitted = CodeGenPipeline.EmitProject(
+            analysis.Modules, ["LetShadowingScopes.trulic"], config: null).ToList();
+        var compilation = CSharpCompilation.Create(
+            "LetShadowingScopes_" + Guid.NewGuid().ToString("N"),
+            emitted.Select(file => CSharpSyntaxTree.ParseText(file.SourceText, path: file.HintName)),
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        using var pe = new MemoryStream();
+        RoslynCompilationAssert.EmitOrFail(compilation, pe, emitted, "Let shadowing scopes failed to compile");
+        var entries = EmittedManifest.EntriesIn(Assembly.Load(pe.ToArray()));
+        foreach (var rebinding in Enum.GetValues<LetShadowRebinding>())
+        {
+            var function = rebinding switch
+            {
+                LetShadowRebinding.MapLambda => "LambdaMap",
+                LetShadowRebinding.FilterLambda => "LambdaFilter",
+                LetShadowRebinding.FoldLambda => "LambdaFold",
+                LetShadowRebinding.LaterLet => "LaterLet",
+                LetShadowRebinding.LaterRejectingLet => "LaterRejectingLet",
+                _ => "NestedBlock",
+            };
+            Assert.Contains(entries, entry =>
+                entry.Name.StartsWith(function + "_", StringComparison.Ordinal));
+        }
+        foreach (var entry in entries)
+        {
+            var context = new RecordingRunContext();
+            entry.Run(context);
+            Assert.True(context.Outcome == VerifyOutcome.Pass, $"{entry.Name}: {context}");
+        }
+    }
+
     [Fact]
     public void GenericAggregatePatterns_EmitTheClosedSubjectInstantiation()
     {
@@ -22,6 +147,8 @@ public class MatchEmissionLoweringGridTests
             module Test.GenericAggregateEmission
 
             shape Pair<T> { Value: T }
+            type BoolPair: Pair<Boolean>
+            type Flags: BoolPair
 
             pure Omitted(flag: Boolean): Integer
               verify "executes" { (false) == 2 }
@@ -40,6 +167,26 @@ public class MatchEmissionLoweringGridTests
                 _ when flag => 9
                 Pair<Boolean> { Value: true } => 1
                 Pair<Boolean> { Value: false } => 2
+              };
+            }
+
+            pure AliasSubject(box: BoolPair, flag: Boolean): Integer
+              verify "executes" { (Pair<Boolean> { Value: false }, false) == 2 }
+            {
+              return match box {
+                _ when flag => 9
+                Pair { Value: true } => 1
+                Pair { Value: false } => 2
+              };
+            }
+
+            pure AliasOfAliasSubject(box: Flags, flag: Boolean): Integer
+              verify "executes" { (Pair<Boolean> { Value: false }, false) == 2 }
+            {
+              return match box {
+                _ when flag => 9
+                Pair { Value: true } => 1
+                Pair { Value: false } => 2
               };
             }
             """;

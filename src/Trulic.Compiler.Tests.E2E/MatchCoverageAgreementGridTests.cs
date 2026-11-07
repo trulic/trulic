@@ -52,6 +52,10 @@ public class MatchCoverageAgreementGridTests
     public enum AggregateProductRoute { Direct, Nested }
 
     [AxisWithNoOwner(
+        "The closed generic subject is spelled directly, through one alias, or through an alias chain; no production enum names source spellings.")]
+    public enum AggregateSubjectSpelling { Direct, AliasOfGeneric, AliasOfAlias }
+
+    [AxisWithNoOwner(
         "These are authored source spellings for one resolved aggregate; the parser and binder do not expose a spelling enum.")]
     public enum AggregateHeadSpelling
     {
@@ -63,7 +67,9 @@ public class MatchCoverageAgreementGridTests
     }
 
     private sealed record AggregateHeadCell(
-        string Name, int StartLine, int EndLine, bool Missing, bool Guarded, AggregateProductRoute Route);
+        string Name, int StartLine, int EndLine, bool Missing, bool Guarded,
+        AggregateProductKind Kind, AggregateHeadSpelling HeadSpelling,
+        AggregateSubjectSpelling SubjectSpelling, AggregateProductRoute Route);
 
     [Fact]
     public void AggregateProductHeads_AgreeAcrossEverySpellingGuardAndRoute()
@@ -91,15 +97,28 @@ public class MatchCoverageAgreementGridTests
               X: Integer
               Y: T
             }
+            type GenericShapeSubject: GenericShape<Boolean>
+            type GenericShapeSubjectAlias: GenericShapeSubject
+            type GenericEntitySubject: GenericEntity<Boolean>
+            type GenericEntitySubjectAlias: GenericEntitySubject
             union ShapeBox { Holds(Value: ShapePt), Empty }
             union EntityBox { Holds(Value: EntityPt), Empty }
             union GenericShapeBox { Holds(Value: GenericShape<Boolean>), Empty }
             union GenericEntityBox { Holds(Value: GenericEntity<Boolean>), Empty }
+            union GenericShapeSubjectBox { Holds(Value: GenericShapeSubject), Empty }
+            union GenericShapeSubjectAliasBox { Holds(Value: GenericShapeSubjectAlias), Empty }
+            union GenericEntitySubjectBox { Holds(Value: GenericEntitySubject), Empty }
+            union GenericEntitySubjectAliasBox { Holds(Value: GenericEntitySubjectAlias), Empty }
 
             """.ReplaceLineEndings("\n"));
         var cells = new List<AggregateHeadCell>();
         foreach (var kind in Enum.GetValues<AggregateProductKind>())
         foreach (var spelling in Enum.GetValues<AggregateHeadSpelling>())
+        // AliasOfGeneric is meaningful only for the closed-generic head spellings;
+        // the existing non-generic cells retain their direct subject.
+        foreach (var subjectSpelling in spelling is AggregateHeadSpelling.GenericOmitted or AggregateHeadSpelling.GenericExplicit
+                     ? Enum.GetValues<AggregateSubjectSpelling>()
+                     : [AggregateSubjectSpelling.Direct])
         foreach (var guarded in new[] { false, true })
         foreach (var route in Enum.GetValues<AggregateProductRoute>())
         foreach (var missing in new[] { false, true })
@@ -108,6 +127,10 @@ public class MatchCoverageAgreementGridTests
             var stem = kind == AggregateProductKind.Shape ? "Shape" : "Entity";
             var declared = generic ? "Generic" + stem : stem + "Pt";
             var closed = generic ? declared + "<Boolean>" : declared;
+            var subjectType = !generic || subjectSpelling == AggregateSubjectSpelling.Direct
+                ? closed
+                : "Generic" + stem + "Subject"
+                  + (subjectSpelling == AggregateSubjectSpelling.AliasOfAlias ? "Alias" : "");
             var head = spelling switch
             {
                 AggregateHeadSpelling.Alias => stem + "Point",
@@ -116,21 +139,23 @@ public class MatchCoverageAgreementGridTests
                 AggregateHeadSpelling.GenericExplicit => closed,
                 _ => declared,
             };
-            var value = kind == AggregateProductKind.Shape
-                ? $"{closed} {{ X: 0, Y: false }}"
-                : $"{closed} {{ Id: 1, X: 0, Y: false }}";
-            var box = generic ? "Generic" + stem + "Box" : stem + "Box";
-            var subject = route == AggregateProductRoute.Direct ? value : $"{box}.Holds({value})";
+            var box = generic
+                ? "Generic" + stem
+                  + (subjectSpelling == AggregateSubjectSpelling.Direct ? "" : "Subject"
+                    + (subjectSpelling == AggregateSubjectSpelling.AliasOfAlias ? "Alias" : ""))
+                  + "Box"
+                : stem + "Box";
+            var subject = route == AggregateProductRoute.Direct ? "aggregate" : $"{box}.Holds(aggregate)";
             string Pattern(string fields) => head.Length == 0 ? $"{{ {fields} }}" : $"{head} {{ {fields} }}";
             var wrap = route == AggregateProductRoute.Direct
                 ? (Func<string, string>)(pattern => pattern)
                 : pattern => $"Holds {{ Value: {pattern} }}";
-            var name = $"Cell{kind}{spelling}{(guarded ? "Guarded" : "Unguarded")}{route}{(missing ? "Missing" : "Total")}";
+            var name = $"Cell{kind}{spelling}{subjectSpelling}{(guarded ? "Guarded" : "Unguarded")}{route}{(missing ? "Missing" : "Total")}";
             var third = missing ? "> 0" : ">= 0";
             var guard = guarded ? "    _ when flag => 99\n" : "";
             var empty = route == AggregateProductRoute.Nested ? "    Empty => 0\n" : "";
             var rendered = $$"""
-                pure {{name}}(flag: Boolean): Integer {
+                pure {{name}}(aggregate: {{subjectType}}, flag: Boolean): Integer {
                   return match {{subject}} {
                 {{guard}}    {{wrap(Pattern("X: < 0, Y: _"))}} => 1
                     {{wrap(Pattern("X: >= 0, Y: true"))}} => 2
@@ -142,7 +167,8 @@ public class MatchCoverageAgreementGridTests
             var start = source.ToString().Count(ch => ch == '\n') + 1;
             source.Append(rendered);
             cells.Add(new AggregateHeadCell(
-                name, start, start + rendered.Count(ch => ch == '\n'), missing, guarded, route));
+                name, start, start + rendered.Count(ch => ch == '\n'), missing, guarded,
+                kind, spelling, subjectSpelling, route));
         }
 
         var parsed = TrulicParser.Parse(source.ToString());
@@ -163,7 +189,7 @@ public class MatchCoverageAgreementGridTests
                 var function = analysis.Modules.Single().Declarations.OfType<FunctionDecl>()
                     .Single(declaration => declaration.Name == cell.Name);
                 var rewrittenMatch = Assert.IsType<MatchExpr>(
-                    Assert.IsType<ReturnStatement>(function.Body!.Statements.Single()).Value);
+                    function.Body!.Statements.OfType<ReturnStatement>().Single().Value);
                 Assert.True(unexpected.Count == 0,
                     $"{cell.Name}: {string.Join(", ", unexpected)}; "
                     + string.Join(" | ", rewrittenMatch.Arms.Select(arm =>
@@ -197,14 +223,36 @@ public class MatchCoverageAgreementGridTests
         foreach (var cell in cells)
         {
             var method = functions.GetMethod(cell.Name)!;
+            var generic = cell.HeadSpelling is AggregateHeadSpelling.GenericOmitted
+                or AggregateHeadSpelling.GenericExplicit;
+            var stem = cell.Kind == AggregateProductKind.Shape ? "Shape" : "Entity";
+            var declaredName = generic ? "Generic" + stem : stem + "Pt";
+            var declared = functions.Assembly.GetTypes().Single(type => type.Name == declaredName
+                || type.Name == declaredName + "`1");
+            if (generic) declared = declared.MakeGenericType(typeof(bool));
+            object aggregate = cell.Kind == AggregateProductKind.Shape
+                ? Activator.CreateInstance(declared, 0L, false)!
+                : Activator.CreateInstance(declared, 1L, 0L, false)!;
+            if (cell.SubjectSpelling != AggregateSubjectSpelling.Direct)
+            {
+                var alias = functions.Assembly.GetTypes().Single(type =>
+                    type.Name == "Generic" + stem + "Subject");
+                aggregate = alias.GetMethod("Create")!.Invoke(null, [aggregate])!;
+                if (cell.SubjectSpelling == AggregateSubjectSpelling.AliasOfAlias)
+                {
+                    var aliasOfAlias = functions.Assembly.GetTypes().Single(type =>
+                        type.Name == "Generic" + stem + "SubjectAlias");
+                    aggregate = aliasOfAlias.GetMethod("Create")!.Invoke(null, [aggregate])!;
+                }
+            }
             if (cell.Missing)
             {
-                var thrown = Assert.Throws<TargetInvocationException>(() => method.Invoke(null, [false]));
+                var thrown = Assert.Throws<TargetInvocationException>(() => method.Invoke(null, [aggregate, false]));
                 Assert.IsType<InvalidOperationException>(thrown.InnerException);
             }
             else
             {
-                Assert.Equal(3L, method.Invoke(null, [false]));
+                Assert.Equal(3L, method.Invoke(null, [aggregate, false]));
             }
         }
     }
