@@ -8007,10 +8007,10 @@ A rejection the function raises in its body reads the same way (#751). A `reject
 The sampler (§6.10), which answers a claim Z3 refuses, reaches its answer by a different route: it evaluates the branch each sample takes, so a callee it does not call imposes nothing, and a callee it does call rejects the sample when the sample fails the `check`. A landing reads the same way: the sampler evaluates `.Value` of an alias value, and a landing whose rejection the function's clause carries rejects the sample when the value fails the alias's check. A row argument first lands on its parameter slot, so both tiers exclude an input that fails the slot's alias or record checks before the function runs. Both tiers therefore answer under the same precondition.
 
 One shape parts them. Where the guards leave **no** input, Z3's goal is
-vacuously true and the claim is `proven`. With proof evidence enabled, the
-toolchain also reports the empty domain with **TRULIC3018**. The sampler would
-find no sample and report `refused` with **TRULIC3008**, but it is asked only
-when Z3 refuses.
+vacuously true and Z3 proves the claim. The sampler would find no sample and
+report `refused` with **TRULIC3008**. The run's check of the proof (§6.9.7)
+asks Z3 for one input in the domain, finds none, and reports the empty domain
+with the error **TRULIC3025**.
 
 `Decimal` encodes as Z3 `Real` (§4.8.8), as does a declared alias whose base resolves to `Decimal`. Non-exact division and a `rounded` operator over a `Decimal` trigger refusal before any solver invocation. An inexact `+`, `-` or `*` is read as the run's rounding of its exact result (§4.8.8): a law that holds whatever the rounding is proves, and a claim whose counterexample depends on a rounded value is refused. `rounded Floor to 0` over a whole number by a positive whole literal is exact and discharges. Those refusals are consequences of §3.1.4's precision model, which is the surface they cite.
 
@@ -8082,7 +8082,10 @@ verified proof's assumptions. After the primary solver returns unsatisfiable
 and the defect-freedom checks pass, Trulic runs a separate tracked solve for
 each assertion. This second solve cannot change the verdict. It reports an
 informational **TRULIC3018** when the assumptions are contradictory or when an
-encoded source assumption is absent from that assertion's returned core.
+encoded source assumption is absent from that assertion's returned core. When
+no row of the claim has an input, the claim's whole domain is empty: the run's
+check reports that as the error **TRULIC3025** without this option, in place
+of TRULIC3018 (§6.9.7).
 If the evidence solve returns `unknown`, the report says that evidence is
 unavailable. It does not present the assumptions as clean. With collection
 disabled, the result has no evidence report.
@@ -8150,7 +8153,8 @@ lower. A `where` clause reaches no generated code and a refined alias's `check`
 does — the alias boundary evaluates it — and the domain is the same either way.
 The sampler reads the same rule as exclusion, and reports how many
 samples it left out (§6.10). Two limits ride with it, and neither is hidden. An antecedent Z3 can find
-no input for leaves the claim vacuously `proven`, where the sampler would have nothing
+no input for makes the claim hold vacuously, which the run's check reports as
+**TRULIC3025** (§6.9.7), where the sampler would have nothing
 to sample and answer `refused` (§6.10) — and that has TWO causes now, not one:
 an antecedent no value satisfies at all (`where n == n + 1`), and an antecedent
 whose own arithmetic leaves the range on every value that does satisfy it
@@ -8206,7 +8210,13 @@ When the run contradicts Z3, the run wins, because it executes the program and Z
 
 Both report **TRULIC3024**, an error that `trulic.json` cannot lower. The program is not at fault, the toolchain is: report the claim with the message. A `proven` badge that a run contradicts must not ship.
 
-A run that cannot answer is reported, never counted as agreement: a binding the sampler cannot draw (a raw `String`, a union), a counterexample with a value the interpreter cannot build, or a domain no sample reaches. Such a passing claim prints on a default `trulic compile` run with `not cross-checked:` and the reason, and the build's last line counts the answers the run confirmed, disputed and could not run. The verification result records the check as `CrossCheck` (`Confirmed`, `Disputed` or `NotRun`, with the cases and a detail; schema 0.13). The mutation equivalence check gets the same two checks (§6.12).
+When no sample reaches a proven claim's domain, the run asks Z3 for one input that satisfies the domain: the `where` clause, the bindings' checks and the preconditions of at least one row. Z3 answers from the same encoding as the proof:
+
+- **Z3 finds an input.** The interpreter runs the claim on it. When it holds, the proof is confirmed on that one case. When it fails, or the run puts it outside the domain, the result is `failed` with **TRULIC3024**, as for a failed sample.
+- **Z3 finds that no input exists.** The domain is empty, so the claim holds vacuously and checks nothing. The claim stays `proven` and the build reports the error **TRULIC3025**, which names the claim: widen the `where` clause or the checks so that some input reaches a row. The author writes the domain, so `trulic.json` can lower **TRULIC3025**, as it can **TRULIC3022** (§6.6.3). The check always runs. It replaces the empty-domain report of the opt-in **TRULIC3018**, which still reports assumptions absent from a proof's core.
+- **Z3 cannot answer.** The proof is not cross-checked, and the reason prints.
+
+A run that cannot answer is reported, never counted as agreement: a binding the sampler cannot draw (a raw `String`, a union), a counterexample with a value the interpreter cannot build, a landing that throws in a sample (the landing gate, §3.3, answers for it), or a domain no sample reaches when Z3 cannot give an input either. Such a passing claim prints on a default `trulic compile` run with `not cross-checked:` and the reason, a vacuous claim prints with `vacuous:`, and the build's last line counts the answers the run confirmed, disputed, could not run and found vacuous. The verification result records the check as `CrossCheck` (`Confirmed`, `Disputed`, `NotRun` or `EmptyDomain`, with the cases and a detail; schema 0.13). The mutation equivalence check gets the same two checks (§6.12).
 
 The probe corpus in `src/Trulic.Verification.Tests/Smt/CrossCheckProbes/` holds claims over each construct the encoder handles, and the run must confirm every one. A change that teaches the encoder a new construct adds a probe there.
 

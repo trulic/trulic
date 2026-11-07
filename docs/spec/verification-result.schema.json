@@ -402,8 +402,8 @@
     },
     "crossCheckKind": {
       "type": "string",
-      "enum": ["Confirmed", "Disputed", "NotRun"],
-      "description": "`Confirmed`: the run agrees with Z3 (its counterexample fails when run, or every sample of a proven claim holds). `Disputed`: the run contradicts Z3, and TRULIC3024 reports it. `NotRun`: the run could not answer; `Detail` says why."
+      "enum": ["Confirmed", "Disputed", "NotRun", "EmptyDomain"],
+      "description": "`Confirmed`: the run agrees with Z3 (its counterexample fails when run, every sample of a proven claim holds, or the domain input Z3 supplies holds when no sample reached the domain). `Disputed`: the run contradicts Z3, and TRULIC3024 reports it. `NotRun`: the run could not answer; `Detail` says why. `EmptyDomain`: no input satisfies a proven claim's domain, so it holds vacuously, and TRULIC3025 reports it."
     },
     "crossCheck": {
       "type": "object",
@@ -418,7 +418,7 @@
         "Cases": {
           "type": ["integer", "null"],
           "minimum": 1,
-          "description": "The runs that agreed with Z3: one for a confirmed counterexample, the sampled cases for a proven claim. Null when nothing ran or the run disagreed."
+          "description": "The runs that agreed with Z3: one for a confirmed counterexample or a domain input Z3 supplied, the sampled cases for a proven claim. Null when nothing ran, the run disagreed, or the domain is empty."
         }
       }
     },

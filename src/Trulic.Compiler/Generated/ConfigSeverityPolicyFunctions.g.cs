@@ -157,8 +157,8 @@ public static class ConfigSeverityPolicyFunctions
             #line default
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(1, "code", code);
             #line default
-            __line = 157;
-            #line 157 "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic"
+            __line = 158;
+            #line 158 "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic"
             return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (band, code) switch
         {
             (1, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(55, 0) ? false : default!),

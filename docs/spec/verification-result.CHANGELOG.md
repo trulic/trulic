@@ -31,13 +31,14 @@ to a forall claim (#1049). It is null for a result Z3 did not answer: a
 row, or a claim the sampler answered after Z3 refused.
 
 - `Kind` is `Confirmed` (the run agrees with Z3), `Disputed` (the run
-  contradicts Z3), or `NotRun` (the run could not answer, for example a
-  binding the sampler cannot draw).
+  contradicts Z3), `NotRun` (the run could not answer, for example a
+  binding the sampler cannot draw), or `EmptyDomain` (no input satisfies a
+  proven claim's domain, so it holds vacuously; error `TRULIC3025`).
 - `Detail` says what the run did: the replayed counterexample, the sample
   count, or why it could not run.
 - `Cases` is the number of inputs the run judged: 1 for a replayed
-  counterexample, the sample count for a sampled proof, null when it did not
-  run.
+  counterexample or for Z3's domain input when no sample reached the domain,
+  the sample count for a sampled proof, null when it did not run.
 
 `VerificationFailureReason` gains `ToolchainDisagreement`. A failed claim
 whose counterexample holds when run is `Unverified` with this reason, and a

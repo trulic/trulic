@@ -21,18 +21,9 @@ internal static class ClaimCrossCheck
     internal static CrossCheck ReplayCounterexample(
         ForallBlock block, FunctionDecl fn, ModuleAnalysis analysis, WitnessModel? witness)
     {
-        var slots = new List<(string Name, TypeRef Type)>();
-        foreach (var binding in block.Bindings)
-        {
-            if (ForallBindingTypes.Resolved(binding, analysis.Typed) is not { } type)
-                return new(CrossCheckKind.NotRun, $"binding `{binding.Name}` has no resolvable type");
-            slots.Add((binding.Name, type));
-        }
-        var (values, complete) = EquivalenceWitness.Values(slots, analysis, witness);
-        if (values is null)
-            return new(CrossCheckKind.NotRun, "Z3's counterexample holds a value the interpreter cannot build");
-
-        var replay = ConjectureSampler.Replay(block, fn, analysis, values, handlingForms: null);
+        if (Run(block, fn, analysis, witness) is not { } run)
+            return NotBuilt(block, analysis, "Z3's counterexample");
+        var (replay, complete) = run;
         return replay.Kind switch
         {
             ConjectureSampler.ReplayKind.Falsified => new(
@@ -50,6 +41,62 @@ internal static class ClaimCrossCheck
             _ => new(CrossCheckKind.NotRun, $"the interpreter cannot run Z3's counterexample: {replay.Detail}"),
         };
     }
+
+    /// <summary>
+    /// Checks a proven claim no sample reached (#1049, D5) against Z3's answer
+    /// about its domain. When Z3 finds an input, the input is run: it is
+    /// confirmed when the claim holds there, and disputed when the claim fails
+    /// there or the run puts the input outside the domain. When Z3 finds none,
+    /// the claim holds vacuously (<c>TRULIC3025</c>).
+    /// </summary>
+    internal static CrossCheck CheckDomain(
+        ForallBlock block, FunctionDecl fn, ModuleAnalysis analysis,
+        ProofDischargeEngine.DomainInput domain, string sampleDetail)
+    {
+        if (domain.Answer == ProofDischargeEngine.DomainAnswer.Empty)
+            return new(CrossCheckKind.EmptyDomain,
+                "no input satisfies the claim's domain (its `where` clause, its bindings' checks and a row's preconditions)");
+        if (domain.Answer == ProofDischargeEngine.DomainAnswer.Unknown)
+            return new(CrossCheckKind.NotRun,
+                $"no sample reached the claim's domain ({sampleDetail}), and Z3 could not find an input in it: {domain.Detail}");
+        if (Run(block, fn, analysis, domain.Witness) is not { } run)
+            return NotBuilt(block, analysis, "Z3's domain input");
+        var (replay, complete) = run;
+        return replay.Kind switch
+        {
+            ConjectureSampler.ReplayKind.Held => new(
+                CrossCheckKind.Confirmed, $"no sample reached the domain, and Z3's input holds when run: {replay.Detail}", Cases: 1),
+            ConjectureSampler.ReplayKind.Falsified => new(
+                CrossCheckKind.Disputed, $"Z3 proved the claim, and its domain input fails when run: {replay.Detail}"),
+            ConjectureSampler.ReplayKind.OutsideDomain when complete => new(
+                CrossCheckKind.Disputed, $"Z3's domain input is outside the claim's domain when run: {replay.Detail}"),
+            ConjectureSampler.ReplayKind.Unreached when complete => new(
+                CrossCheckKind.Disputed, $"every row rejects Z3's domain input when run: {replay.Detail}"),
+            _ => new(CrossCheckKind.NotRun,
+                $"no sample reached the claim's domain, and the interpreter cannot judge Z3's input: {replay.Detail}"),
+        };
+    }
+
+    /// <summary>Runs the claim on Z3's assignment; null when a binding's type
+    /// does not resolve or the interpreter cannot build a value.</summary>
+    private static (ConjectureSampler.ReplayResult Replay, bool Complete)? Run(
+        ForallBlock block, FunctionDecl fn, ModuleAnalysis analysis, WitnessModel? witness)
+    {
+        var slots = new List<(string Name, TypeRef Type)>();
+        foreach (var binding in block.Bindings)
+        {
+            if (ForallBindingTypes.Resolved(binding, analysis.Typed) is not { } type) return null;
+            slots.Add((binding.Name, type));
+        }
+        var (values, complete) = EquivalenceWitness.Values(slots, analysis, witness);
+        if (values is null) return null;
+        return (ConjectureSampler.Replay(block, fn, analysis, values, handlingForms: null), complete);
+    }
+
+    private static CrossCheck NotBuilt(ForallBlock block, ModuleAnalysis analysis, string what) =>
+        block.Bindings.FirstOrDefault(binding => ForallBindingTypes.Resolved(binding, analysis.Typed) is null) is { } unresolved
+            ? new(CrossCheckKind.NotRun, $"binding `{unresolved.Name}` has no resolvable type")
+            : new(CrossCheckKind.NotRun, $"{what} holds a value the interpreter cannot build");
 
     /// <summary>
     /// Samples a claim Z3 proved, as the sampler samples a claim Z3 refused.

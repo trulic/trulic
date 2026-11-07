@@ -69,6 +69,55 @@ public class VerifyDiagnosticsConverterTests
         Assert.Equal(DiagnosticSeverity.Warning, diag.Severity);
     }
 
+    /// <summary>
+    /// The run contradicts Z3 (#1049): the Problems panel shows the same
+    /// locked TRULIC3024 error as <c>trulic compile</c>, with the run's detail.
+    /// </summary>
+    [Fact]
+    public void Convert_DisputedForallClaim_ProducesTrulic3024Error()
+    {
+        var result = new VerificationResult(
+            "forall_F_p", "src.trulic", 7, 1, VerificationState.Failed,
+            Message: "Z3 proved the claim, and the run falsifies it: counter-example at case 3: n = 1",
+            Reason: VerificationFailureReason.ToolchainDisagreement,
+            TargetFunction: "M.F",
+            CrossCheck: new CrossCheck(CrossCheckKind.Disputed, "Z3 proved the claim, and the run falsifies it: counter-example at case 3: n = 1"));
+
+        var diag = VerifyDiagnosticsConverter.Convert(result);
+
+        Assert.NotNull(diag);
+        Assert.Equal(DiagnosticCodes.ToolchainDisagreement, diag.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        Assert.Equal(
+            "Forall claim on `M.F`: Z3 and the run disagree, so the toolchain is wrong here: "
+            + "Z3 proved the claim, and the run falsifies it: counter-example at case 3: n = 1. "
+            + "Report it with this claim; trulic.json cannot lower it",
+            diag.Message);
+    }
+
+    /// <summary>
+    /// A proof over a domain no input satisfies (#1049): Verified, but it
+    /// holds vacuously, so the editor shows the TRULIC3025 error.
+    /// </summary>
+    [Fact]
+    public void Convert_VacuousForallClaim_ProducesTrulic3025Error()
+    {
+        var result = new VerificationResult(
+            "forall_F_p", "src.trulic", 7, 1, VerificationState.Verified,
+            TargetFunction: "M.F",
+            CrossCheck: new CrossCheck(CrossCheckKind.EmptyDomain, "no input satisfies the claim's domain"));
+
+        var diag = VerifyDiagnosticsConverter.Convert(result);
+
+        Assert.NotNull(diag);
+        Assert.Equal(DiagnosticCodes.EmptyClaimDomain, diag.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        Assert.Equal(
+            "Forall claim on `M.F` holds vacuously: no input satisfies the claim's domain. "
+            + "Widen the `where` clause or the checks so that some input reaches a row",
+            diag.Message);
+    }
+
     [Fact]
     public void Convert_UnverifiedForallClaim_ProducesTrulic3007Error()
     {

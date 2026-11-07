@@ -375,20 +375,46 @@ public sealed class CompileCommandTests
         });
     }
 
+    private const string VacuousMessage =
+        "Forall claim 'contradictory domain' on `Test.Verify.Vacuous.Identity` holds vacuously: no input satisfies the claim's domain "
+        + "(its `where` clause, its bindings' checks and a row's preconditions). "
+        + "Widen the `where` clause or the checks so that some input reaches a row";
+
+    /// <summary>
+    /// A forall claim no input reaches holds vacuously (#1049): Z3 proves it
+    /// and checks nothing. The build fails on TRULIC3025 without an opt-in,
+    /// in place of the opt-in TRULIC3018 note it gave before.
+    /// </summary>
     [Fact]
-    public void OptedInVacuousProof_ReportsInformationalEvidenceAndExitsZero()
+    public void VacuousForallClaim_FailsTheBuild_WithTrulic3025()
+    {
+        InTempWorkspace(VacuousProofModule, dir =>
+        {
+            var (exit, output) = RunVerify(dir);
+
+            Assert.Equal(1, exit);
+            Assert.Contains($"ERR TRULIC3025 Module.trulic(5,3): {VacuousMessage}", Unwrapped(output), StringComparison.Ordinal);
+            Assert.DoesNotContain("TRULIC3018", output, StringComparison.Ordinal);
+            Assert.Contains("Build failed.", output, StringComparison.Ordinal);
+        });
+    }
+
+    /// <summary>A project can lower TRULIC3025 in trulic.json, as it can
+    /// TRULIC3022: a vacuous claim is the author's to fix, not a wrong
+    /// proof.</summary>
+    [Fact]
+    public void VacuousForallClaim_LoweredToAWarning_PassesTheBuild()
     {
         InTempWorkspace(VacuousProofModule, dir =>
         {
             File.WriteAllText(
                 Path.Combine(dir, "trulic.json"),
-                """{ "verify": { "collectProofEvidence": true } }""");
+                """{ "diagnostics": { "TRULIC3025": "warning" } }""");
 
             var (exit, output) = RunVerify(dir);
 
             Assert.Equal(0, exit);
-            Assert.Equal(1, Occurrences(output, "TRULIC3018"));
-            Assert.Contains("vacuously verified", output, StringComparison.Ordinal);
+            Assert.Contains($"WRN TRULIC3025 Module.trulic(5,3): {VacuousMessage}", Unwrapped(output), StringComparison.Ordinal);
             Assert.Contains("Build passed.", output, StringComparison.Ordinal);
         });
     }

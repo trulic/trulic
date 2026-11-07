@@ -71,6 +71,11 @@ public enum CrossCheckKind
     /// <summary>The run could not answer, and <see cref="CrossCheck.Detail"/>
     /// says why.</summary>
     NotRun,
+
+    /// <summary>No sample reached a proven claim's domain, and Z3 finds no
+    /// input in it either: the claim holds vacuously, and <c>TRULIC3025</c>
+    /// reports it.</summary>
+    EmptyDomain,
 }
 
 /// <summary>

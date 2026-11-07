@@ -230,10 +230,12 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         {
             var confirmed = answered.Count(r => r.CrossCheck!.Kind == CrossCheckKind.Confirmed);
             var disputed = answered.Count(r => r.CrossCheck!.Kind == CrossCheckKind.Disputed);
-            var notRun = answered.Count - confirmed - disputed;
+            var vacuous = answered.Count(r => r.CrossCheck!.Kind == CrossCheckKind.EmptyDomain);
+            var notRun = answered.Count - confirmed - disputed - vacuous;
             AnsiConsole.MarkupLine(
                 $"Cross-check: the run confirmed {confirmed} of {answered.Count} Z3 answer(s)"
                 + (disputed > 0 ? $", [red]disputed {disputed}[/]" : "")
+                + (vacuous > 0 ? $", [red]found {vacuous} vacuous[/]" : "")
                 + (notRun > 0 ? $", and could not run {notRun} (named above)" : "")
                 + ".");
         }

@@ -482,6 +482,49 @@ internal sealed partial class SmtEncoder : IDisposable
         }
     }
 
+    /// <summary>
+    /// Asks Z3 for one input in a claim's domain (#1049): the bindings' checks
+    /// and <c>where</c> clause hold, each input is a value its type holds at
+    /// run time, and some row's preconditions hold, so that row runs. The
+    /// cross-check asks only when no sample of a proven claim reached the
+    /// domain. <see cref="DischargeStatus.Failed"/> carries the input as its
+    /// witness, <see cref="DischargeStatus.Verified"/> means no such input
+    /// exists, so the claim holds vacuously, and any other status means Z3
+    /// could not tell.
+    /// </summary>
+    internal DischargeResult FindDomainInput(ForallBlock proof)
+    {
+        _findDomainInput = true;
+        try { return Discharge(proof); }
+        finally { _findDomainInput = false; }
+    }
+
+    private bool _findDomainInput;
+
+    private DischargeResult DomainInput(
+        IReadOnlyList<BoolExpr> assumptions, IReadOnlyList<RowEncoding> rows, IReadOnlyList<BoolExpr> goals,
+        Expr[] evaluations, ForallBlock proof, IReadOnlyList<(string Param, IReadOnlyList<string> Path, Expr Value)> recordFields,
+        IReadOnlyList<UnionInput> unionInputs, IReadOnlyList<RecordInput> recordInputs)
+    {
+        using var solver = SolverBounds.NewSolver(_ctx);
+        foreach (var assumption in assumptions) solver.Assert(assumption);
+        foreach (var bound in _inputWidthBounds) solver.Assert(bound);
+        if (rows.Count > 0)
+            solver.Assert(_ctx.MkOr(rows
+                .Select(row => row.Assumptions.Count == 0 ? _ctx.MkTrue() : _ctx.MkAnd(row.Assumptions.ToArray()))
+                .ToArray()));
+        return solver.Check(evaluations) switch
+        {
+            Status.SATISFIABLE => BuildFailure(
+                solver.Model, goals, proof, recordFields, unionInputs, recordInputs, _exprEncoder.IsMintedSymbol),
+            Status.UNSATISFIABLE => new DischargeResult(DischargeStatus.Verified, null),
+            _ => new DischargeResult(
+                DischargeStatus.Unverified,
+                $"solver returned unknown{SolverUnknown.Describe(solver.ReasonUnknown)}",
+                SolverUnknown.Classify(solver.ReasonUnknown)),
+        };
+    }
+
     private DischargeResult DischargeInternal(
         ForallBlock proof,
         bool collectProofEvidence,
@@ -624,6 +667,16 @@ internal sealed partial class SmtEncoder : IDisposable
         if (CompareCalleeRejections)
             assumptions.AddRange(_inputWidthBounds);
         AntecedentSink?.Invoke(assumptions);
+        // What a model is read at: the goals, to name a row, and each input's
+        // parts, to name the input.
+        var evaluations = goals.Cast<Expr>()
+            .Concat(recordFields.Select(f => f.Value))
+            .Concat(unionInputs.SelectMany(u => u.Recognisers.Select(r => r.Test)))
+            .Concat(unionInputs.SelectMany(u => u.Recognisers.SelectMany(r => r.Readings.Select(reading => reading.Value))))
+            .Concat(recordInputs.SelectMany(r => Leaves(r.Fields)))
+            .ToArray();
+        if (_findDomainInput)
+            return DomainInput(assumptions, rows, goals, evaluations, proof, recordFields, unionInputs, recordInputs);
 
         BoolExpr fullGoal = assumptions.Count switch
         {
@@ -640,12 +693,7 @@ internal sealed partial class SmtEncoder : IDisposable
         solver.Assert(_ctx.MkNot(fullGoal));
         // R2.11: a model is read against the host's rounding, and one that
         // leans on a value the host rounds is no counterexample.
-        var answer = RoundingRefinement.Check(_ctx, solver, _exprEncoder, goals.Cast<Expr>()
-            .Concat(recordFields.Select(f => f.Value))
-            .Concat(unionInputs.SelectMany(u => u.Recognisers.Select(r => r.Test)))
-            .Concat(unionInputs.SelectMany(u => u.Recognisers.SelectMany(r => r.Readings.Select(reading => reading.Value))))
-            .Concat(recordInputs.SelectMany(r => Leaves(r.Fields)))
-            .ToArray());
+        var answer = RoundingRefinement.Check(_ctx, solver, _exprEncoder, evaluations);
         var status = answer.Status;
         if (status == Status.SATISFIABLE && answer.Leans)
         {

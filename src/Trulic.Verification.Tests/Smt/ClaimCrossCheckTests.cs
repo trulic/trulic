@@ -145,4 +145,65 @@ public sealed class ClaimCrossCheckTests
         Assert.Null(check.Cases);
         Assert.Contains("raw String", check.Detail, System.StringComparison.Ordinal);
     }
+
+    private static string Claim(string claim) => $$"""
+        module Test.CrossCheck
+
+        pure Double(n: Integer): Integer
+          verify "base" { (2) == 4 }
+          {{claim}}
+        {
+          return n * 2;
+        }
+        """;
+
+    [Fact]
+    public void AProvenClaimOverAnEmptyDomain_HoldsVacuously_WithTrulic3025()
+    {
+        var output = Run(Claim("""verify "never" forall (n) where n == n + 1 { (n) == 0 }"""));
+        var result = Single(output);
+
+        Assert.Equal(VerificationState.Verified, result.State);
+        var check = Assert.IsType<CrossCheck>(result.CrossCheck);
+        Assert.Equal(CrossCheckKind.EmptyDomain, check.Kind);
+        Assert.Null(check.Cases);
+        var diagnostic = Assert.Single(output.Diagnostics);
+        Assert.Equal(DiagnosticCodes.EmptyClaimDomain, diagnostic.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.Equal(
+            "Forall claim 'never' on `Test.CrossCheck.Double` holds vacuously: no input satisfies the claim's domain "
+            + "(its `where` clause, its bindings' checks and a row's preconditions). "
+            + "Widen the `where` clause or the checks so that some input reaches a row",
+            diagnostic.Message);
+    }
+
+    [Fact]
+    public void AProvenClaimNoSampleReaches_RunsZ3sDomainInput_AndTheRunConfirmsIt()
+    {
+        var output = Run(Claim("""verify "rare" forall (n) where n == 123456789 { (n) == n + n }"""));
+        var result = Single(output);
+
+        Assert.Equal(VerificationState.Verified, result.State);
+        var check = Assert.IsType<CrossCheck>(result.CrossCheck);
+        Assert.Equal(CrossCheckKind.Confirmed, check.Kind);
+        Assert.Equal(1, check.Cases);
+        Assert.Equal("no sample reached the domain, and Z3's input holds when run: n = 123456789", check.Detail);
+        Assert.Empty(output.Diagnostics);
+    }
+
+    [Fact]
+    public void ASeededFault_ThatProvesAFalseClaimNoSampleReaches_IsFailedByZ3sDomainInput_WithTrulic3024()
+    {
+        ProofConjectureDispatcher.Output output;
+        using (SmtExprEncoder.SeedMultiplyFault())
+            output = Run(Claim("""verify "rare" forall (n) where n == 123456789 { (n) == n + 2 }"""));
+        var result = Single(output);
+
+        Assert.Equal(VerificationState.Failed, result.State);
+        Assert.Equal(VerificationFailureReason.ToolchainDisagreement, result.Reason);
+        var check = Assert.IsType<CrossCheck>(result.CrossCheck);
+        Assert.Equal(CrossCheckKind.Disputed, check.Kind);
+        Assert.Equal("Z3 proved the claim, and its domain input fails when run: n = 123456789", check.Detail);
+        Assert.Equal(DiagnosticCodes.ToolchainDisagreement, Assert.Single(output.Diagnostics).Code);
+    }
 }

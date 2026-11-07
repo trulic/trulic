@@ -235,6 +235,7 @@
 | TRULIC3022 | UnreachableOutcome |
 | TRULIC3023 | ComplexityCeilingExceeded |
 | TRULIC3024 | ToolchainDisagreement |
+| TRULIC3025 | EmptyClaimDomain |
 
 ## 4xxx — Configuration (trulic.json)
 

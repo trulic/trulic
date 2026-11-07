@@ -641,8 +641,11 @@ public class ProseSeverityClaimTests
             // site names it beside its severity. TRULIC3005 joins with the
             // outcome obligation (#302): the verifier's OutcomeObligationRule
             // raises it after the rows ran, outside the compiler too.
+            // TRULIC3025 joins with the run's check of a proof (#1049), and
+            // TRULIC3018 with the prose that sets it beside TRULIC3025: the
+            // verification policy picks both, outside the compiler.
             ["TRULIC1001", "TRULIC2054", "TRULIC2091", "TRULIC2107", "TRULIC2117", "TRULIC2126", "TRULIC2168", "TRULIC3005", "TRULIC3006", "TRULIC3007",
-             "TRULIC3008", "TRULIC3016", "TRULIC3021", "TRULIC5006", "TRULIC5007", "TRULIC6003", "TRULIC6004"],
+             "TRULIC3008", "TRULIC3016", "TRULIC3018", "TRULIC3021", "TRULIC3025", "TRULIC5006", "TRULIC5007", "TRULIC6003", "TRULIC6004"],
             HarvestProse(Breakers, DeclaredSeverities()).CodesWithNoDeclaredSeverity);
 
         var sites = RaiseSites().ToList();
