@@ -767,6 +767,7 @@ public static partial class ExpressionEmitter
         _boundTypeNamespaces = null;
         _namesOwnedInCSharp = null;
         _liftableAliases = null;
+        _sourceBindingNames = null;
     }
 
     /// <summary>Test hook: true when every module-scoped registry is cleared.</summary>
@@ -806,7 +807,8 @@ public static partial class ExpressionEmitter
         && _typeAnalysis is null
         && _boundTypeNamespaces is null
         && _namesOwnedInCSharp is null
-        && _liftableAliases is null;
+        && _liftableAliases is null
+        && _sourceBindingNames is null;
 
     /// <summary>The declared type of <paramref name="fieldName"/> on the
     /// visible shape/entity <paramref name="typeName"/>, or <c>null</c>.</summary>

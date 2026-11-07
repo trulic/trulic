@@ -1,3 +1,4 @@
+using System.Reflection;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Syntax;
 
@@ -10,6 +11,9 @@ namespace Trulic.Compiler.Tests.CodeGen;
 /// </summary>
 public class VerifyGrammarCodegenTests
 {
+    private static readonly Dictionary<string, string> ExpressionEmitterThreadStaticReferenceExceptions =
+        new(StringComparer.Ordinal);
+
     private const string Collision = """
         module M
         shape Rect {
@@ -78,6 +82,69 @@ public class VerifyGrammarCodegenTests
         Assert.True(ExpressionEmitter.RegistriesCleared);
         Assert.True(CommonEmitter.EmissionContextCleared);
     }
+
+    [Fact]
+    public void CSharpEmitter_ReleasesEveryExpressionEmitterThreadStaticReference_AfterCompletionAndEarlyDisposal()
+    {
+        var module = TrulicParser.Parse("""
+            module M
+            error OrderError { Bad }
+            union State {
+              Open
+              Closed
+            }
+            shape Ticket {
+              Status: State
+              transitions on Status {
+                Close(amount: Integer) {
+                  Open => Closed
+                    check amount > 0 rejects OrderError.Bad
+                }
+              }
+            }
+            pure Shadow(n: Integer): Integer {
+              let n = match n { _ => n + 1 };
+              return n;
+            }
+            """);
+
+        _ = CSharpEmitter.Emit(module).ToList();
+        AssertExpressionEmitterThreadStaticReferencesReleased();
+
+        using (var emitted = CSharpEmitter.Emit(module).GetEnumerator())
+        {
+            Assert.True(emitted.MoveNext());
+            var populated = ExpressionEmitterThreadStaticReferenceFields()
+                .Where(field => field.GetValue(null) is not null)
+                .Select(field => field.Name)
+                .ToHashSet(StringComparer.Ordinal);
+            Assert.Contains("_sourceBindingNames", populated);
+            Assert.Contains("_constructFieldTypes", populated);
+            Assert.Contains("_expressionTypes", populated);
+            Assert.Contains("_typeAnalysis", populated);
+        }
+        AssertExpressionEmitterThreadStaticReferencesReleased();
+    }
+
+    private static void AssertExpressionEmitterThreadStaticReferencesReleased()
+    {
+        var fields = ExpressionEmitterThreadStaticReferenceFields();
+        Assert.All(ExpressionEmitterThreadStaticReferenceExceptions, exception =>
+        {
+            Assert.Contains(fields, field => field.Name == exception.Key);
+            Assert.False(string.IsNullOrWhiteSpace(exception.Value));
+        });
+        Assert.All(fields.Where(field => !ExpressionEmitterThreadStaticReferenceExceptions.ContainsKey(field.Name)),
+            field => Assert.Null(field.GetValue(null)));
+    }
+
+    private static List<FieldInfo> ExpressionEmitterThreadStaticReferenceFields() =>
+        typeof(ExpressionEmitter)
+            .GetFields(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)
+            .Where(field => field.IsDefined(typeof(ThreadStaticAttribute), inherit: false)
+                            && !field.FieldType.IsValueType)
+            .OrderBy(field => field.Name, StringComparer.Ordinal)
+            .ToList();
 
     /// <summary>
     /// A stale built-in head registry makes a later context-free emit on the
