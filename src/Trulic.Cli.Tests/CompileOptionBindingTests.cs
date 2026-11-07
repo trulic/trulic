@@ -33,7 +33,7 @@ public sealed class CompileOptionBindingTests
             config.PropagateExceptions();
         });
         string[] arguments = ["compile", .. options];
-        Assert.Throws<NotSupportedException>(() => app.Run(realTree ? CliApp.PrepareArguments(arguments) : arguments));
+        Assert.Throws<NotSupportedException>(() => app.Run(realTree ? CliApp.Arguments(arguments) : arguments));
         var settings = Assert.IsType<CompileCommand.Settings>(capture.Settings);
         Assert.Equal(update, settings.UpdateBaseline);
         Assert.Equal(reports, settings.Reports);
@@ -55,9 +55,9 @@ public sealed class CompileOptionBindingTests
     public void OtherRoutesRemainUnchanged(string command, string argument)
     {
         string[] arguments = [command, argument];
-        Assert.Same(arguments, CliApp.PrepareArguments(arguments));
-        Assert.Empty(CliApp.PrepareArguments([]));
-        Assert.Equal(new[] { "compile" }, CliApp.PrepareArguments(["compile"]));
+        Assert.Equal(arguments, CliApp.Arguments(arguments));
+        Assert.Empty(CliApp.Arguments([]));
+        Assert.Equal(new[] { "compile", "__default_command" }, CliApp.Arguments(["compile"]));
     }
 
     private sealed class Capture : ICommandInterceptor

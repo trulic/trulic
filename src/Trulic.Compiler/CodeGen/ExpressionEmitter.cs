@@ -6232,12 +6232,9 @@ public static partial class ExpressionEmitter
             tests.Add($"((global::Trulic.Runtime.Rational)({UnwrapAlias(computedName, computedHops)})) {comparison?.Operator ?? "=="} ((global::Trulic.Runtime.Rational)({Emit(operand)}))");
             return CommonEmitter.ResolveType(target!) + " " + computedName;
         }
-        var digits = literal.Kind == LiteralKind.HexByte
-            ? System.Numerics.BigInteger.Parse("0" + literal.RawValue.Substring(2),
-                System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture)
-                .ToString(System.Globalization.CultureInfo.InvariantCulture)
-            : literal.RawValue;
-        var sign = operand is UnaryExpr { Operator: "-" } ? "-" : "";
+        var isWhole = Analysis.Binding.WholeNumberConstants.TryLiteral(operand, out var whole);
+        var digits = isWhole ? whole.ToString(System.Globalization.CultureInfo.InvariantCulture) : literal.RawValue;
+        var sign = !isWhole && operand is UnaryExpr { Operator: "-" } ? "-" : "";
         var name = $"__m{_scalarPatternCounter++}";
         var hops = target is null ? 0 : _typeAnalysis?.ResolveBaseType(target)?.AliasHops ?? 0;
         var actual = UnwrapAlias(name, hops);

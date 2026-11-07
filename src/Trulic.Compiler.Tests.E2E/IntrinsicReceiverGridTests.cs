@@ -892,14 +892,14 @@ public sealed class IntrinsicReceiverGridTests
 
     /// <summary>The size of the intrinsic vocabulary that the
     /// <c>call-then-keys</c> spelling crosses on each kind.</summary>
-    private const int CallThenKeysMembers = 49;
+    private const int CallThenKeysMembers = 53;
 
     /// <summary>The call-form axis: each kind × each zero-argument member ×
     /// the value and the path, pinned as numbers.</summary>
     [Fact]
     public void TheCallFormAxis_HasEveryCell() =>
         Assert.Equal(
-            (19, 10, 19 * 10 * 2),
+            (19, 11, 19 * 11 * 2),
             (PathKinds.Count(), IntrinsicMemberCalls.All.Count(IntrinsicMemberCalls.ZeroArgument),
                 CallFormCells().Count));
 
@@ -2043,18 +2043,18 @@ public sealed class IntrinsicReceiverGridTests
     public void TheAliasLoweringCube_HasEveryCell()
     {
         var cells = AliasLoweringCells();
-        Assert.Equal(4356, cells.Count);
+        Assert.Equal(4500, cells.Count);
         Assert.Equal(216, AliasRefusalCells().Count);
         foreach (var route in new[] { "local", "imported" })
         {
-            Assert.Equal(2178, cells.Count(cell => (string)cell[6] == route));
+            Assert.Equal(2250, cells.Count(cell => (string)cell[6] == route));
             Assert.Equal(108, AliasRefusalCells().Count(cell => (string)cell[3] == route));
         }
         foreach (var context in new[] { "body", "result-field-predicate", "generic-result-field-predicate" })
-            Assert.Equal(1452, cells.Count(cell => (string)cell[7] == context));
+            Assert.Equal(1500, cells.Count(cell => (string)cell[7] == context));
         foreach (var route in new[] { "local", "imported" })
         foreach (var context in new[] { "body", "result-field-predicate", "generic-result-field-predicate" })
-            Assert.Equal(726, cells.Count(cell => (string)cell[6] == route && (string)cell[7] == context));
+            Assert.Equal(750, cells.Count(cell => (string)cell[6] == route && (string)cell[7] == context));
         Assert.Equal(cells.Count, cells.Select(cell => string.Join("/", cell)).Distinct(StringComparer.Ordinal).Count());
     }
 

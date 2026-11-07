@@ -2030,11 +2030,8 @@ that the value passes every check of the alias, the build fails with
   toward zero, so the counterexample is the nearest failing value it finds.
 - Z3 cannot decide, because it does not read a fact the proof needs:
   `` cannot prove that `x` is a valid WireId: Z3 does not read what
-  `xs.filter(x => x >= 0)` holds beyond its element type. `` A
-  counterexample that leans on a value the host rounds past what a
-  `Decimal` holds reads `Z3 does not read how the host rounds …`; the
-  refusal census counts it, as it counts the proof tier's refusal of the
-  same model, under `RefusalCause.InexactDecimalArithmetic`.
+  `xs.filter(x => x >= 0)` holds beyond its element type. ``
+  Rational arithmetic remains exact; explicit bounded conversions owe their own representability checks.
 
 The help line gives the remedies in the order the language prefers them: take
 the value as an alias-typed parameter, so the caller lands it; guard the
@@ -4416,47 +4413,47 @@ judged over that `Option`.
 | :----- | :------- | :------ |
 | `Distinct` | List | Keep the first of each element under declared equality (Â§3.7.5), in first-occurrence order â†’ `List<T>`; written `x.Distinct` |
 | `FirstOrNone` | List | Alias of `Head` |
-| `Flatten` | List | Collapse exactly one level in outer-then-inner order → `List<T>`; terminates by the finite outer and inner lengths |
-| `Head` | List | First element → `Option<T>` |
-| `Keys` | Map | The keys, in ascending key order → `List<K>`; string keys by code point (§3.1.2) |
-| `Last` | List | Final element → `Option<T>`; an empty list returns `None` |
-| `Length` | Bytes / List / Map / String | Code-point count (String, §3.1.2) / element count (List) / entry count (Map) / byte count (Bytes) → `Integer`; written `x.Length` |
-| `Reverse` | Bytes / List / String | Elements, or bytes, in the opposite order → the receiver's own type (a `String` counted in code points); composes with `sort` for descending rank, which a negated key cannot give a `String` or `Date` |
-| `Text` | Any value | Invariant rendering → `String`, a function of the value alone (§3.1.2); written `x.Text` |
-| `Trim` | String | Remove the Unicode `White_Space` code points at both ends → `String`; the language states the 25-code-point set, not the host (§3.1.2); written `x.Trim` |
-| `Values` | Map | The values, ordered by their keys → `List<V>` |
-| `add` | Duration / Instant / List / LocalDateTime / Time | Append an element to a list, returning a new list — a map inserts with `set`; on a time value or a `Duration`, the same value shifted by a `Duration`, lowered to the host's own `Add`, so what happens at the edge of the host type is the host's and no Trulic rule owns it — a `Time` wraps and the other three throw (§3.1) |
-| `all` | List / Map / String | Every element matches a predicate → `Boolean` |
-| `any` | List / Map / String | Some element matches a predicate → `Boolean` |
-| `at` | LocalDateTime | The instant a civil label names in an explicit `Zone` → `Instant`; REJECTS `SkippedByDaylightSaving` and `AmbiguousByDaylightSaving`, because a gap label never happened and an overlap label happened twice (ADR-0029) |
-| `atEarlier` | LocalDateTime | The EARLIER instant a civil label could name in an explicit `Zone` → `Instant`; total, and equal to `atLater` wherever the label is neither skipped nor ambiguous (ADR-0029) |
-| `atLater` | LocalDateTime | The LATER instant a civil label could name in an explicit `Zone` → `Instant`; total, and the mirror of `atEarlier` (ADR-0029) |
-| `calendarDurationUntil` | Date / LocalDateTime | The span of whole months and left-over days from the receiver to the argument → `CalendarDuration`; the span `plusClamping` takes the receiver to the argument's DATE by — a span carries no time of day, so a `LocalDateTime` round trip keeps the receiver's clock (ADR-0029) |
-| `contains` | Bytes / List / String | Element-membership test (List) / ordinal substring test (String, §3.1.2) / byte-membership test (Bytes) → `Boolean`; a `Map` tests a key with `containsKey` (§3.9.6) |
-| `containsKey` | Map | Key-presence test → `Boolean` |
-| `count` | List / Map / String | Number of elements matching a predicate → `Integer` |
-| `daysUntil` | Date | The count of calendar days from the receiver to the argument → `Integer`; total and exact, negative when the argument is earlier, and the proof tier discharges it (ADR-0029) |
-| `drop` | Bytes / List / Map / String | Every element, or byte, after the first `n` → the receiver's own type for a `List`, a `Bytes` and a `String` (counted in code points), a `List` of entries for a `Map`; total — a count past the length keeps none, a non-positive one keeps all |
-| `endsWith` | String | Ordinal suffix test → `Boolean`; an empty suffix matches (§3.1.2) |
-| `equalsIgnoringCase` | String | Equality of the two `toUpper(Locale.Invariant)` mappings → `Boolean`; a case mapping, not a case fold (§3.1.2) |
+| `Flatten` | List | Collapse exactly one level in outer-then-inner order â†’ `List<T>`; terminates by the finite outer and inner lengths |
+| `Head` | List | First element â†’ `Option<T>` |
+| `Keys` | Map | The keys, in ascending key order â†’ `List<K>`; string keys by code point (Â§3.1.2) |
+| `Last` | List | Final element â†’ `Option<T>`; an empty list returns `None` |
+| `Length` | Bytes / List / Map / String | Code-point count (String, Â§3.1.2) / element count (List) / entry count (Map) / byte count (Bytes) â†’ `Integer`; written `x.Length` |
+| `Reverse` | Bytes / List / String | Elements, or bytes, in the opposite order â†’ the receiver's own type (a `String` counted in code points); composes with `sort` for descending rank, which a negated key cannot give a `String` or `Date` |
+| `Text` | Any value | Invariant rendering â†’ `String`, a function of the value alone (Â§3.1.2); written `x.Text` |
+| `Trim` | String | Remove the Unicode `White_Space` code points at both ends â†’ `String`; the language states the 25-code-point set, not the host (Â§3.1.2); written `x.Trim` |
+| `Values` | Map | The values, ordered by their keys â†’ `List<V>` |
+| `add` | Duration / Instant / List / LocalDateTime / Time | Append an element to a list, returning a new list â€” a map inserts with `set`; on a time value or a `Duration`, the same value shifted by a `Duration`, lowered to the host's own `Add`, so what happens at the edge of the host type is the host's and no Trulic rule owns it â€” a `Time` wraps and the other three throw (Â§3.1) |
+| `all` | List / Map / String | Every element matches a predicate â†’ `Boolean` |
+| `any` | List / Map / String | Some element matches a predicate â†’ `Boolean` |
+| `at` | LocalDateTime | The instant a civil label names in an explicit `Zone` â†’ `Instant`; REJECTS `SkippedByDaylightSaving` and `AmbiguousByDaylightSaving`, because a gap label never happened and an overlap label happened twice (ADR-0029) |
+| `atEarlier` | LocalDateTime | The EARLIER instant a civil label could name in an explicit `Zone` â†’ `Instant`; total, and equal to `atLater` wherever the label is neither skipped nor ambiguous (ADR-0029) |
+| `atLater` | LocalDateTime | The LATER instant a civil label could name in an explicit `Zone` â†’ `Instant`; total, and the mirror of `atEarlier` (ADR-0029) |
+| `calendarDurationUntil` | Date / LocalDateTime | The span of whole months and left-over days from the receiver to the argument â†’ `CalendarDuration`; the span `plusClamping` takes the receiver to the argument's DATE by â€” a span carries no time of day, so a `LocalDateTime` round trip keeps the receiver's clock (ADR-0029) |
+| `contains` | Bytes / List / String | Element-membership test (List) / ordinal substring test (String, Â§3.1.2) / byte-membership test (Bytes) â†’ `Boolean`; a `Map` tests a key with `containsKey` (Â§3.9.6) |
+| `containsKey` | Map | Key-presence test â†’ `Boolean` |
+| `count` | List / Map / String | Number of elements matching a predicate â†’ `Integer` |
+| `daysUntil` | Date | The count of calendar days from the receiver to the argument â†’ `Integer`; total and exact, negative when the argument is earlier, and the proof tier discharges it (ADR-0029) |
+| `drop` | Bytes / List / Map / String | Every element, or byte, after the first `n` â†’ the receiver's own type for a `List`, a `Bytes` and a `String` (counted in code points), a `List` of entries for a `Map`; total â€” a count past the length keeps none, a non-positive one keeps all |
+| `endsWith` | String | Ordinal suffix test â†’ `Boolean`; an empty suffix matches (Â§3.1.2) |
+| `equalsIgnoringCase` | String | Equality of the two `toUpper(Locale.Invariant)` mappings â†’ `Boolean`; a case mapping, not a case fold (Â§3.1.2) |
 | `every` | List / Map / String | Alias of `all` |
 | `exists` | List / Map / String | Alias of `any` |
 | `filter` | List / Map | Keep elements matching a predicate â†’ `List<T>`, or a `List` of entries over a `Map` |
 | `fold` | List / Map / String | Left fold with a seed â†’ scalar |
 | `forall` | List / Map / String | Alias of `all` |
-| `get` | Bytes / List / Map | Look up an index / key / byte position → `Option<T>` / `Option<V>` / `Option<Integer>` (0..255) |
-| `in` | Instant | The civil label an instant carries in an explicit `Zone` → `LocalDateTime`; total, and the components then hang off `Date` and `Time` (ADR-0029) |
-| `join` | List | Concatenate the parts of a `List<String>` with a separator between each two → `String`; an empty part keeps its place, and an empty list joins to `""` (§3.1.2) |
-| `map` | List / Map | Transform each element → `List<R>` of the results |
-| `max` | List / Map | The first element with the highest key → `Option<T>` over a `List`, an `Option` of an entry over a `Map`; `None` when empty, and the key orders as a `sort` key does (§3.12) |
-| `min` | List / Map | The first element with the lowest key → `Option<T>` over a `List`, an `Option` of an entry over a `Map`; `None` when empty, and the key orders as a `sort` key does (§3.12) |
-| `plus` | Date / LocalDateTime | The calendar day a `CalendarDuration` shifts the receiver to → the receiver's own type; months first and days after, and it REJECTS `NoSuchDayInMonth` when the shifted month is shorter than the day the receiver names (ADR-0029) |
-| `plusClamping` | Date / LocalDateTime | The same shift with a missing day taken back to the last day the shifted month has → the receiver's own type; total, so 31 January plus one month is 28 or 29 February (ADR-0029) |
-| `reduce` | List / Map / String | Left fold without a seed → an element (an entry over a `Map`) |
+| `get` | Bytes / List / Map | Look up an index / key / byte position â†’ `Option<T>` / `Option<V>` / `Option<Integer>` (0..255) |
+| `in` | Instant | The civil label an instant carries in an explicit `Zone` â†’ `LocalDateTime`; total, and the components then hang off `Date` and `Time` (ADR-0029) |
+| `join` | List | Concatenate the parts of a `List<String>` with a separator between each two â†’ `String`; an empty part keeps its place, and an empty list joins to `""` (Â§3.1.2) |
+| `map` | List / Map | Transform each element â†’ `List<R>` of the results |
+| `max` | List / Map | The first element with the highest key â†’ `Option<T>` over a `List`, an `Option` of an entry over a `Map`; `None` when empty, and the key orders as a `sort` key does (Â§3.12) |
+| `min` | List / Map | The first element with the lowest key â†’ `Option<T>` over a `List`, an `Option` of an entry over a `Map`; `None` when empty, and the key orders as a `sort` key does (Â§3.12) |
+| `plus` | Date / LocalDateTime | The calendar day a `CalendarDuration` shifts the receiver to â†’ the receiver's own type; months first and days after, and it REJECTS `NoSuchDayInMonth` when the shifted month is shorter than the day the receiver names (ADR-0029) |
+| `plusClamping` | Date / LocalDateTime | The same shift with a missing day taken back to the last day the shifted month has â†’ the receiver's own type; total, so 31 January plus one month is 28 or 29 February (ADR-0029) |
+| `reduce` | List / Map / String | Left fold without a seed â†’ an element (an entry over a `Map`) |
 | `remove` | Map | Remove a key from a new map; an absent key returns an equal map and remaining keys keep ascending order |
-| `replace` | String | Replace every ordinal occurrence of `old` with `new`, left to right and without overlap → `String`; an empty `old` returns the receiver unchanged (§3.1.2) |
-| `set` | List / Map | Replace at an index / key, returning a new collection — a List index must exist (out-of-range throws, §3.11); an absent Map key inserts |
-| `slice` | String | At most `count` code points from `start` → `String`; both bounds clamp (§3.1.2) |
+| `replace` | String | Replace every ordinal occurrence of `old` with `new`, left to right and without overlap â†’ `String`; an empty `old` returns the receiver unchanged (Â§3.1.2) |
+| `set` | List / Map | Replace at an index / key, returning a new collection â€” a List index must exist (out-of-range throws, Â§3.11); an absent Map key inserts |
+| `slice` | String | At most `count` code points from `start` â†’ `String`; both bounds clamp (Â§3.1.2) |
 | `some` | List / Map / String | Alias of `any` |
 | `sort` | List / Map | Stable ascending order by a key selector â†’ `List<T>`, or a `List` of entries over a `Map`; string keys by code point, while `sort(key, Collation)` uses the supplied linguistic order (Â§3.1.2, ADR-0034) |
 | `split` | String | Split on an ordinal separator; keeps empty parts â†’ `List<String>` (Â§3.1.2) |

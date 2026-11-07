@@ -589,7 +589,7 @@ public sealed class IntrinsicCallAnalyzerTests
             {
                 Assert.Equal("TRULIC2122", diagnostic.Code);
                 Assert.Equal(
-                    "'Trim' is not a member of 'Integer'. 'Integer' carries no intrinsic member; every value carries 'Text'.",
+                    "'Trim' is not a member of 'Integer'. 'Integer' carries toDecimalExact, toIntegerExact.",
                     diagnostic.Message);
                 Assert.Equal(36, diagnostic.Location.Line);
                 Assert.Equal(10, diagnostic.Location.Column);

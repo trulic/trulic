@@ -86,9 +86,9 @@ BuiltInScalarClassTests derives its axis from
 SymbolTable.AllBuiltInTypeNames, so a built-in added later cannot fall
 through unnoticed.
 
-**Evidence:** 14 outcomes · 14 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 14
+**Evidence:** 15 outcomes · 15 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 15
 
-**Mutation:** 14 variants · 14 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 15 variants · 15 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -258,13 +258,13 @@ TRULIC2101, for every built-in subject in each covered class.
 
 ## Module evidence
 
-**Evidence:** 35 outcomes · 35 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 35
+**Evidence:** 41 outcomes · 41 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 41
 
-**Mutation:** 34 variants · 34 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 36 variants · 36 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 ## Trust
 
-**Totals:** 35 outcomes · 35 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 35; mutation: 34 variants · 34 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Totals:** 41 outcomes · 41 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 41; mutation: 36 variants · 36 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 

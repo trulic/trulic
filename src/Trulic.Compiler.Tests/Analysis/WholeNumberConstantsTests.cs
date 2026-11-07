@@ -9,6 +9,21 @@ namespace Trulic.Compiler.Tests.Analysis;
 public class WholeNumberConstantsTests
 {
     [Theory]
+    [InlineData("", "42", LiteralKind.Integer)]
+    [InlineData("+", "42", LiteralKind.Integer)]
+    [InlineData("-", "42", LiteralKind.Integer)]
+    [InlineData("", "0x2A", LiteralKind.HexByte)]
+    [InlineData("+", "0x2A", LiteralKind.HexByte)]
+    [InlineData("-", "0x2A", LiteralKind.HexByte)]
+    public void FoldedPatternLiterals_PreserveSignAndMagnitude(string sign, string digits, LiteralKind kind)
+    {
+        var literal = new LiteralExpr(kind, sign + digits, new SourceLocation(1, 1));
+        AstNode[] forms = [literal, new ExprStatement(literal, literal.Location)];
+        foreach (var form in forms)
+            Assert.Equal(new BigInteger(sign == "-" ? -42 : 42), WholeNumberConstants.Fold(form));
+    }
+
+    [Theory]
     [InlineData("0", "0")]
     [InlineData("-42", "-42")]
     [InlineData("0x2A", "42")]

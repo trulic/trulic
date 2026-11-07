@@ -414,6 +414,7 @@ public class MatchCoverageAgreementGridTests
             ["Duration"] = "\"PT1H\"",
             ["Instant"] = "\"2026-01-01T00:00:00Z\"",
             ["Integer"] = "42",
+            ["Rational"] = "1.5",
             ["LocalDateTime"] = "\"2026-01-31T09:30:00\"",
             ["String"] = "\"value\"",
             ["Time"] = "\"12:34:56\"",

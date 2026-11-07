@@ -770,15 +770,26 @@ public class CSharpEmitterTests
                 {
                     var instrumented = Assert.IsType<ParenthesizedExpressionSyntax>(arm.Expression);
                     var branch = Assert.IsType<ConditionalExpressionSyntax>(instrumented.Expression);
+                    if (arm.Pattern is DeclarationPatternSyntax numeric)
+                    {
+                        var name = Assert.IsType<SingleVariableDesignationSyntax>(numeric.Designation).Identifier.Text;
+                        Assert.Equal(methodName == "Whole" ? "long" : "decimal", numeric.Type.ToString());
+                        var guard = Assert.IsType<WhenClauseSyntax>(arm.WhenClause).Condition;
+                        var exact = Assert.Single(guard.DescendantNodes().OfType<InvocationExpressionSyntax>());
+                        var digits = Assert.IsType<LiteralExpressionSyntax>(Assert.Single(exact.ArgumentList.Arguments).Expression).Token.ValueText;
+                        Assert.Equal($"((global::Trulic.Runtime.Rational)({name})) == global::Trulic.Runtime.Rational.ParseExact(\"{digits}\")", guard.ToString());
+                        return $"{digits} => {branch.WhenTrue}";
+                    }
+                    Assert.Null(arm.WhenClause);
                     return $"{arm.Pattern} => {branch.WhenTrue}";
                 })
                 .ToArray();
         }
 
         Assert.Equal(
-            ["-1 => 1", "long.MinValue => 2", "-0xFF => 3", "_ => 0"],
+            ["-1 => 1", "-9223372036854775808 => 2", "-255 => 3", "_ => 0"],
             ArmsFor("Whole"));
-        Assert.Equal(["-1.5m => 1", "_ => 0"], ArmsFor("Fraction"));
+        Assert.Equal(["-1.5 => 1", "_ => 0"], ArmsFor("Fraction"));
     }
 
     [Fact]

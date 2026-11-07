@@ -49,7 +49,7 @@ internal sealed class NativePolicyMutationFixture
         var (file, moduleName, sha256, target) = scope switch
         {
             "cli" => ("CliPolicy.trulic", "Trulic.Cli.CliPolicy",
-                "BC36C274FFD49CABD8201445F18BD8115C5CE19EAC96CA5E6753002DA7C34039", (string?)null),
+                "6E15C1C5B5675849C9AE18C1B07DD9B70B5B94277356AE947A45A43E3B09A99A", (string?)null),
             "lsp" => ("LspPolicy.trulic", "Trulic.Lsp.LspPolicy",
                 "B35ACFBF8D684DB50F1A1D497BD77AF4C55358FE60FAFAB1F1A298398220DBBF", (string?)null),
             "worstof" => ("VerificationPolicy.trulic", "Trulic.Verification.VerificationPolicy",

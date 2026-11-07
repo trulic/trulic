@@ -13,7 +13,7 @@ public class GridSampleTests
         new(StringComparer.Ordinal)
         {
             ["IntrinsicReceiverGridTests.AnAliasIntrinsic_RunsLikeItsBase"] =
-                (IntrinsicReceiverGridTests.AliasLoweringCells, IntrinsicReceiverGridTests.AliasLoweringAxes, 315),
+                (IntrinsicReceiverGridTests.AliasLoweringCells, IntrinsicReceiverGridTests.AliasLoweringAxes, 327),
             ["ListSlotElementGridTests.ACell_PassesAndItsCounterpartFails"] =
                 (ListSlotElementGridTests.Cells, ListSlotElementGridTests.Axes, 392),
             ["OperandTypeGridTests.Cell_MatchesItsExpectedClassification"] =

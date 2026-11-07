@@ -3807,7 +3807,7 @@ public static class TransitionAnalyzer
         switch (lit.Kind)
         {
             case LiteralKind.String:
-                return new CollidableLiteral(true, lit.Kind, lit.RawValue, Trulic.Runtime.Rational.Zero,
+                return new CollidableLiteral(true, lit.Kind, lit.RawValue, default,
                     $"\"{CodeGen.CommonEmitter.EscapeStringLiteral(lit.RawValue)}\"");
             case LiteralKind.Integer or LiteralKind.Decimal:
                 return new CollidableLiteral(false, lit.Kind, "", Trulic.Runtime.Rational.ParseExact(lit.RawValue), lit.RawValue);

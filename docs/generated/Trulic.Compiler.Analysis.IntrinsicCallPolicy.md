@@ -13,6 +13,9 @@ _Numeric model: `exact-rational-v1` (language reference §4.8)._
 
 ### `ReceiverContract`
 
+`StringListReceiver` is a `List` whose element is a `String`, or an alias
+over one.
+
 - **`NumericReceiver`**
 - **`Exact`(TypeName: String)**
 - **`ListReceiver`**
@@ -139,9 +142,9 @@ does, so no member is suggested for it, not even by edit distance.
 
 ### `pure Lookup(name: String): SignatureLookup`
 
-**Evidence:** 12 outcomes · 12 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 12
+**Evidence:** 16 outcomes · 16 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 16
 
-**Mutation:** 22 variants · 22 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 27 variants · 27 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -219,7 +222,7 @@ The argument types an intrinsic takes, keyed by the receiver kind and the
 member: every member that takes an argument and no callback. A member a
 kind does not carry, or one whose argument is a callback, is Unknown.
 
-**Evidence:** 32 outcomes · 32 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 32
+**Evidence:** 35 outcomes · 35 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 35
 
 **Mutation:** 9 variants · 9 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
@@ -344,13 +347,13 @@ the Trulic member's job: `Replace` is ordinal and case-sensitive, and
 
 ## Module evidence
 
-**Evidence:** 87 outcomes · 87 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 88
+**Evidence:** 116 outcomes · 116 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 117
 
-**Mutation:** 99 variants · 99 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 108 variants · 108 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 ## Trust
 
-**Totals:** 87 outcomes · 87 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 88; mutation: 99 variants · 99 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Totals:** 116 outcomes · 116 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 117; mutation: 108 variants · 108 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 

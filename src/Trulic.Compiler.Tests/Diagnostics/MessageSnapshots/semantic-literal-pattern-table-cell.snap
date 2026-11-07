@@ -4,7 +4,7 @@ error[TRULIC2101]: Table row 1, column 1 uses a Boolean literal pattern, but 'n'
 9 |     (true) => 2
   |      ^
 
-error[TRULIC2101]: Table row 1, column 1 uses a literal that 'b' cannot represent exactly, which has type Integer and holds -9223372036854775808 to 9223372036854775807 — the row can never match. Use an exactly representable value, a comparison pattern, a guard (_ when …), or a wildcard (_).
+error[TRULIC2101]: Table row 1, column 1 uses a literal that 'b' cannot represent exactly, which has type Integer and holds -9223372036854775808 to 9223372036854775807 — the row can never match. Use an exactly representable value, a comparison pattern, a guard (`_ when … < …`), or a wildcard (`_`).
   --> semantic-literal-pattern-table-cell.trulic:20:6
    |
 20 |     (9223372036854775808) => 2

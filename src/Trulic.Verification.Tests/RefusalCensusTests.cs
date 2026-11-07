@@ -401,8 +401,6 @@ public class RefusalCensusTests
         },
         {
             "Product",
-            // 1.5 × 0.666…7 needs a 29th place, which the host rounds away; a
-            // model that leans on that rounding is refused (R2.11, #751).
             "module CensusFixture.Product\n\npure Scale(x: Decimal): Boolean\n"
             + "  verify \"concrete\" { (1.5) == true }\n"
             + "  verify \"scaled\" forall (x) where x == 1.5 {\n"
@@ -412,23 +410,21 @@ public class RefusalCensusTests
         },
         {
             "LandingRounding",
-            // The landing gate's answer to the same lean, at a value that
-            // lands in an alias.
-            "module CensusFixture.LandingRounding\n\ntype Above: Decimal\n"
+            "module CensusFixture.LandingRounding\n\ntype Above: Rational\n"
             + "  check value > 1.0 rejects Low(\"too low\")\n\npure Scale(x: Decimal): Above\n"
             + "  verify \"two\" { (2.0) == 2.0 }\n{\n  if (x == 1.5) {\n"
             + "    return x * 0.6666666666666666666666666667;\n  }\n  return 2.0;\n}\n",
-            "InexactDecimalArithmetic", "LanguageIntended", "Refused"
+            "", "", "Verified"
         },
         {
             "ArrowRounding",
             // And at an arrow's update, which the record's check judges.
             "module CensusFixture.ArrowRounding\n\nunion Phase {\n  Open\n  Done\n}\n\n"
-            + "error MeterError {\n  Bad\n}\n\nshape Meter {\n  State: Phase\n  N: Decimal\n\n"
+            + "error MeterError {\n  Bad\n}\n\nshape Meter {\n  State: Phase\n  N: Rational\n\n"
             + "  check N > 1.0 rejects Low(\"too low\")\n\n  transitions on State {\n"
             + "    Scale(x: Decimal): Open => Done\n      check x == 1.5 rejects MeterError.Bad\n"
             + "      with { N: x * 0.6666666666666666666666666667 }\n  }\n}\n",
-            "InexactDecimalArithmetic", "LanguageIntended", "Refused"
+            "", "", "Verified"
         },
         {
             "OpaqueEquality",
@@ -453,6 +449,15 @@ public class RefusalCensusTests
                     .Where(VerificationStatePolicy.IsForall).Select(result => result.State).OrderBy(state => state.ToString()));
                 Assert.Equal(VerificationState.Verified, Assert.Single(results, result => !VerificationStatePolicy.IsForall(result)).State);
                 Assert.Equal(3, results.Count);
+            }
+            else if (name is "LandingRounding" or "ArrowRounding")
+            {
+                var claims = name == "LandingRounding"
+                    ? new[] { "AliasLanding", "CheckSatisfiability", "None" }
+                    : new[] { "CheckSatisfiability", "InvariantPreservation" };
+                Assert.Equal(claims, results.Select(result => result.Claim.ToString()).OrderBy(claim => claim, StringComparer.Ordinal));
+                Assert.Equal(claims.Length, results.Count);
+                Assert.All(results, result => Assert.Equal(VerificationState.Verified, result.State));
             }
             else
             {
@@ -955,7 +960,7 @@ public class RefusalCensusTests
         Assert.Equal(
             new (string State, int Count)[]
             {
-                ("Verified", 246),
+                ("Verified", 272),
                 ("Refused", 5),
                 ("Failed", 3),
                 ("Unverified", 0),

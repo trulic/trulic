@@ -30,8 +30,6 @@ public sealed record CommandRegistration(IReadOnlyList<string> Path, Type Comman
 /// </summary>
 public static class CliApp
 {
-    internal static string[] PrepareArguments(string[] arguments) => Arguments(arguments);
-
     private const string CompileBranch = "compile";
     private const string CompileFix = "fix";
 
@@ -56,9 +54,9 @@ public static class CliApp
     {
         ArgumentNullException.ThrowIfNull(args);
 
-        var isBuild = args.Count > 0 && args[0] == CompileBranch
-            && (args.Count == 1 || (args[1] != CompileFix && args[1] != SpectreDefaultCommand))
-            && !args.Any(HelpOptions.Contains);
+        var isBuild = args.Count > 0 && CliPolicy.CliPolicyFunctions.NeedsCompileDefault(
+            args[0], args.Count == 1 || (args[1] != CompileFix && args[1] != SpectreDefaultCommand),
+            args.Any(HelpOptions.Contains));
         return isBuild ? [CompileBranch, SpectreDefaultCommand, .. args.Skip(1)] : [.. args];
     }
 

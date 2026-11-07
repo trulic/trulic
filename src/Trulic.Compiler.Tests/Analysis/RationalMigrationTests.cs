@@ -85,7 +85,7 @@ public class RationalMigrationTests
             """);
         var diagnostic = Assert.Single(SemanticAnalyzer.Analyze([module]).Diagnostics,
             diagnostic => diagnostic.Code == DiagnosticCodes.LiteralPatternTypeMismatch);
-        Assert.Equal("Match arm 1 uses a literal that 'x' cannot represent exactly, which has type Decimal and holds values with a coefficient below 2^96 and a scale from 0 to 28 — the arm can never match. Use an exactly representable value, a comparison pattern, a guard (_ when …), or a wildcard (_).", diagnostic.Message);
+        Assert.Equal("Match arm 1 uses a literal that 'x' cannot represent exactly, which has type Decimal and holds values with a coefficient below 2^96 and a scale from 0 to 28 — the arm can never match. Use an exactly representable value, a comparison pattern, a guard (`_ when … < …`), or a wildcard (`_`).", diagnostic.Message);
     }
 
     [Theory]

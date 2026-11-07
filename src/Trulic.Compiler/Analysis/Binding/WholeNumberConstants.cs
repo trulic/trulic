@@ -26,12 +26,19 @@ internal static class WholeNumberConstants
             value = -magnitude;
             return true;
         }
+        if (node is LiteralExpr { Kind: LiteralKind.HexByte, RawValue: var hex })
+        {
+            var hexMagnitude = hex.TrimStart('+', '-');
+            if (hexMagnitude.Length < 3 || !hexMagnitude.StartsWith("0x", System.StringComparison.OrdinalIgnoreCase)
+                || !BigInteger.TryParse("0" + hexMagnitude.Substring(2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out value))
+                return false;
+            if (hex.StartsWith("-", System.StringComparison.Ordinal)) value = -value;
+            return true;
+        }
         return node switch
         {
             LiteralExpr { Kind: LiteralKind.Integer, RawValue: var raw } =>
-                BigInteger.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out value),
-            LiteralExpr { Kind: LiteralKind.HexByte, RawValue: var raw } =>
-                BigInteger.TryParse("0" + raw.Substring(2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out value),
+                BigInteger.TryParse(raw, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out value),
             _ => false,
         };
     }

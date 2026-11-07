@@ -35,7 +35,7 @@ The result of a requested proof artifact operation.
 
 ## Functions
 
-### `pure NeedsCompileDefault(command: String, startsWithOption: Boolean, requestsHelp: Boolean): Boolean`
+### `pure NeedsCompileDefault(command: String, buildInvocation: Boolean, requestsHelp: Boolean): Boolean`
 
 Select the build before parsing its options; help remains on the branch.
 
@@ -46,14 +46,14 @@ Select the build before parsing its options; help remains on the branch.
 **Verified behaviors:**
 
 - **default build routing** _[verified]_
-  - `(command: "compile", startsWithOption: true, requestsHelp: false)` == true
-  - `(command: "compile", startsWithOption: true, requestsHelp: true)` == false
-  - `(command: "compile", startsWithOption: false, requestsHelp: false)` == false
-  - `(command: "compile", startsWithOption: false, requestsHelp: true)` == false
-  - `(command: "init", startsWithOption: true, requestsHelp: false)` == false
-  - `(command: "init", startsWithOption: true, requestsHelp: true)` == false
-  - `(command: "init", startsWithOption: false, requestsHelp: false)` == false
-  - `(command: "init", startsWithOption: false, requestsHelp: true)` == false
+  - `(command: "compile", buildInvocation: true, requestsHelp: false)` == true
+  - `(command: "compile", buildInvocation: true, requestsHelp: true)` == false
+  - `(command: "compile", buildInvocation: false, requestsHelp: false)` == false
+  - `(command: "compile", buildInvocation: false, requestsHelp: true)` == false
+  - `(command: "init", buildInvocation: true, requestsHelp: false)` == false
+  - `(command: "init", buildInvocation: true, requestsHelp: true)` == false
+  - `(command: "init", buildInvocation: false, requestsHelp: false)` == false
+  - `(command: "init", buildInvocation: false, requestsHelp: true)` == false
 
 ### `pure ReportKindOf(name: String): ReportKind`
 

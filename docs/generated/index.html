@@ -158,7 +158,7 @@ blockquote { margin: 0; padding: 0 16px; border-left: 3px solid var(--line); col
 <li><a href="#governance">Tag Governance</a></li>
 </ul>
 <h2>System evidence</h2>
-<p><strong>Evidence:</strong> 738 outcomes · 735 by rows · 1 by proof · 0 sampled · 0 unverified · 0 dead · 2 without evidence (2 plain; no row owed) · CC 737; mutation: 735 variants · 652 by rows · 7 by defect · 46 by analysis · 0 by proof · 19 equivalent (Z3) · 11 equivalent (Sampled)</p>
+<p><strong>Evidence:</strong> 779 outcomes · 776 by rows · 1 by proof · 0 sampled · 0 unverified · 0 dead · 2 without evidence (2 plain; no row owed) · CC 782; mutation: 754 variants · 671 by rows · 7 by defect · 46 by analysis · 0 by proof · 19 equivalent (Z3) · 11 equivalent (Sampled)</p>
 </section>
 <section id="m-Examples.AdvancedPatterns" class="page module">
 <h1>Module: Examples.AdvancedPatterns</h1>
@@ -1091,6 +1091,7 @@ carries the author's chosen error.</p>
 </section>
 <section id="m-Examples.CourierDispatch" class="page module">
 <h1>Module: Examples.CourierDispatch</h1>
+<p><em>Numeric model: <code>exact-rational-v1</code> (language reference §4.8).</em></p>
 <h2>Rationale</h2>
 <blockquote>
 <p>Dispatch rules for a courier fleet. A job goes to the nearest free courier
@@ -3455,7 +3456,7 @@ rules — the toolchain is its own first adopter.</p>
 </div>
 <h2>Functions</h2>
 <div class="decl" id="d-Trulic.Cli.CliPolicy.NeedsCompileDefault" data-name="needscompiledefault">
-<h3><code>pure NeedsCompileDefault(command: String, startsWithOption: Boolean, requestsHelp: Boolean): Boolean</code></h3>
+<h3><code>pure NeedsCompileDefault(command: String, buildInvocation: Boolean, requestsHelp: Boolean): Boolean</code></h3>
 <p>Select the build before parsing its options; help remains on the branch.</p>
 <p><strong>Evidence:</strong> 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1</p>
 <p><strong>Mutation:</strong> 5 variants · 5 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
@@ -3463,14 +3464,14 @@ rules — the toolchain is its own first adopter.</p>
 <ul>
 <li><strong>default build routing</strong> <em>[verified]</em>
 <ul>
-<li><code>(command: "compile", startsWithOption: true, requestsHelp: false)</code> == true</li>
-<li><code>(command: "compile", startsWithOption: true, requestsHelp: true)</code> == false</li>
-<li><code>(command: "compile", startsWithOption: false, requestsHelp: false)</code> == false</li>
-<li><code>(command: "compile", startsWithOption: false, requestsHelp: true)</code> == false</li>
-<li><code>(command: "init", startsWithOption: true, requestsHelp: false)</code> == false</li>
-<li><code>(command: "init", startsWithOption: true, requestsHelp: true)</code> == false</li>
-<li><code>(command: "init", startsWithOption: false, requestsHelp: false)</code> == false</li>
-<li><code>(command: "init", startsWithOption: false, requestsHelp: true)</code> == false</li>
+<li><code>(command: "compile", buildInvocation: true, requestsHelp: false)</code> == true</li>
+<li><code>(command: "compile", buildInvocation: true, requestsHelp: true)</code> == false</li>
+<li><code>(command: "compile", buildInvocation: false, requestsHelp: false)</code> == false</li>
+<li><code>(command: "compile", buildInvocation: false, requestsHelp: true)</code> == false</li>
+<li><code>(command: "init", buildInvocation: true, requestsHelp: false)</code> == false</li>
+<li><code>(command: "init", buildInvocation: true, requestsHelp: true)</code> == false</li>
+<li><code>(command: "init", buildInvocation: false, requestsHelp: false)</code> == false</li>
+<li><code>(command: "init", buildInvocation: false, requestsHelp: true)</code> == false</li>
 </ul>
 </li>
 </ul>
@@ -4135,8 +4136,8 @@ does, so no member is suggested for it, not even by edit distance.</p>
 <h2>Functions</h2>
 <div class="decl" id="d-Trulic.Compiler.Analysis.IntrinsicCallPolicy.Lookup" data-name="lookup">
 <h3><code>pure Lookup(name: String): SignatureLookup</code></h3>
-<p><strong>Evidence:</strong> 12 outcomes · 12 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 12</p>
-<p><strong>Mutation:</strong> 22 variants · 22 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
+<p><strong>Evidence:</strong> 16 outcomes · 16 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 16</p>
+<p><strong>Mutation:</strong> 27 variants · 27 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>all intrinsic contracts</strong> <em>[verified]</em>
@@ -4219,7 +4220,7 @@ does, so no member is suggested for it, not even by edit distance.</p>
 <p>The argument types an intrinsic takes, keyed by the receiver kind and the
 member: every member that takes an argument and no callback. A member a
 kind does not carry, or one whose argument is a callback, is Unknown.</p>
-<p><strong>Evidence:</strong> 32 outcomes · 32 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 32</p>
+<p><strong>Evidence:</strong> 35 outcomes · 35 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 35</p>
 <p><strong>Mutation:</strong> 9 variants · 9 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
@@ -4347,10 +4348,10 @@ the Trulic member's job: <code>Replace</code> is ordinal and case-sensitive, and
 </ul>
 </div>
 <h2>Module evidence</h2>
-<p><strong>Evidence:</strong> 87 outcomes · 87 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 88</p>
-<p><strong>Mutation:</strong> 99 variants · 99 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
+<p><strong>Evidence:</strong> 116 outcomes · 116 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 117</p>
+<p><strong>Mutation:</strong> 108 variants · 108 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 <h2>Trust</h2>
-<p><strong>Totals:</strong> 87 outcomes · 87 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 88; mutation: 99 variants · 99 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
+<p><strong>Totals:</strong> 116 outcomes · 116 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 117; mutation: 108 variants · 108 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 <p>No trust entries.</p>
 </section>
 <section id="m-Trulic.Compiler.Analysis.MatchPatternPolicy" class="page module">
@@ -4436,8 +4437,8 @@ Time, and CalendarDuration and Zone join them for the same reason.</p>
 <p>BuiltInScalarClassTests derives its axis from
 SymbolTable.AllBuiltInTypeNames, so a built-in added later cannot fall
 through unnoticed.</p>
-<p><strong>Evidence:</strong> 14 outcomes · 14 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 14</p>
-<p><strong>Mutation:</strong> 14 variants · 14 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
+<p><strong>Evidence:</strong> 15 outcomes · 15 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 15</p>
+<p><strong>Mutation:</strong> 15 variants · 15 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Scalar classes of type names</strong> <em>[verified]</em>
@@ -4613,10 +4614,10 @@ TRULIC2101, for every built-in subject in each covered class.</p>
 </ul>
 </div>
 <h2>Module evidence</h2>
-<p><strong>Evidence:</strong> 35 outcomes · 35 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 35</p>
-<p><strong>Mutation:</strong> 34 variants · 34 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
+<p><strong>Evidence:</strong> 41 outcomes · 41 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 41</p>
+<p><strong>Mutation:</strong> 36 variants · 36 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 <h2>Trust</h2>
-<p><strong>Totals:</strong> 35 outcomes · 35 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 35; mutation: 34 variants · 34 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
+<p><strong>Totals:</strong> 41 outcomes · 41 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 41; mutation: 36 variants · 36 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 <p>No trust entries.</p>
 </section>
 <section id="m-Trulic.Compiler.Analysis.ObligationPolicy" class="page module">
@@ -7844,6 +7845,7 @@ DO NOT use for new systems. Retained only for legacy integration.</p>
 <tr><td>Examples.CodedDispatch</td><td>0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 6</td><td>8 variants · 8 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
 <tr><td>Examples.Collation</td><td>0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1</td><td>1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
 <tr><td>Examples.Core</td><td>31 outcomes · 31 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 30</td><td>33 variants · 26 by rows · 1 by defect · 6 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
+<tr><td>Examples.CourierDispatch</td><td>6 outcomes · 6 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 10</td><td>8 variants · 8 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
 <tr><td>Examples.EventsAndProjections</td><td>10 outcomes · 8 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 2 without evidence (2 plain; no row owed) · CC 6</td><td>4 variants · 2 by rows · 0 by defect · 2 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
 <tr><td>Examples.FunctionImports</td><td>4 outcomes · 4 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 4</td><td>10 variants · 10 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
 <tr><td>Examples.Governance</td><td>0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 4</td><td>no variants</td></tr>
@@ -7863,8 +7865,8 @@ DO NOT use for new systems. Retained only for legacy integration.</p>
 <tr><td>Trulic.Compiler.Analysis.ComplexityPolicy</td><td>0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1</td><td>2 variants · 2 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
 <tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td>43 outcomes · 43 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 32</td><td>58 variants · 54 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 4 equivalent (Sampled)</td></tr>
 <tr><td>Trulic.Compiler.Analysis.IntegerRangePolicy</td><td>3 outcomes · 3 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 3</td><td>4 variants · 4 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
-<tr><td>Trulic.Compiler.Analysis.IntrinsicCallPolicy</td><td>87 outcomes · 87 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 88</td><td>99 variants · 99 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
-<tr><td>Trulic.Compiler.Analysis.MatchPatternPolicy</td><td>35 outcomes · 35 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 35</td><td>34 variants · 34 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
+<tr><td>Trulic.Compiler.Analysis.IntrinsicCallPolicy</td><td>116 outcomes · 116 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 117</td><td>108 variants · 108 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
+<tr><td>Trulic.Compiler.Analysis.MatchPatternPolicy</td><td>41 outcomes · 41 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 41</td><td>36 variants · 36 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
 <tr><td>Trulic.Compiler.Analysis.ObligationPolicy</td><td>6 outcomes · 6 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 6</td><td>7 variants · 7 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
 <tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td>64 outcomes · 64 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 59</td><td>34 variants · 27 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 7 equivalent (Sampled)</td></tr>
 <tr><td>Trulic.Compiler.Analysis.TypeSpellingPolicy</td><td>44 outcomes · 44 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 44</td><td>no variants</td></tr>
@@ -7877,7 +7879,7 @@ DO NOT use for new systems. Retained only for legacy integration.</p>
 <tr><td>Trulic.Verification.NumericEvidencePolicy</td><td>0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 3</td><td>9 variants · 7 by rows · 0 by defect · 0 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
 <tr><td>Trulic.Verification.SmtEncodingPolicy</td><td>50 outcomes · 50 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 52</td><td>56 variants · 56 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
 <tr><td>Trulic.Verification.VerificationPolicy</td><td>80 outcomes · 80 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 77</td><td>60 variants · 58 by rows · 0 by defect · 0 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
-<tr><td>Total</td><td>738 outcomes · 735 by rows · 1 by proof · 0 sampled · 0 unverified · 0 dead · 2 without evidence (2 plain; no row owed) · CC 737</td><td>735 variants · 652 by rows · 7 by defect · 46 by analysis · 0 by proof · 19 equivalent (Z3) · 11 equivalent (Sampled)</td></tr>
+<tr><td>Total</td><td>779 outcomes · 776 by rows · 1 by proof · 0 sampled · 0 unverified · 0 dead · 2 without evidence (2 plain; no row owed) · CC 782</td><td>754 variants · 671 by rows · 7 by defect · 46 by analysis · 0 by proof · 19 equivalent (Z3) · 11 equivalent (Sampled)</td></tr>
 </tbody></table>
 <table>
 <thead>
