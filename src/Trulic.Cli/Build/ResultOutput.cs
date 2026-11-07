@@ -87,6 +87,25 @@ internal static class ResultOutput
         && (message.Contains(ConjectureSampler.ExclusionMarker, StringComparison.Ordinal)
             || message.Contains(ConjectureSampler.TruncationMarker, StringComparison.Ordinal));
 
+    /// <summary>
+    /// Whether a PASSING row is a Z3 answer the run could not check (#1049).
+    /// The build names every such claim without <c>-v</c>, so an unchecked
+    /// proof does not read as a checked one.
+    /// </summary>
+    public static bool IsNotCrossChecked(VerificationResult result) =>
+        result.CrossCheck is { Kind: CrossCheckKind.NotRun };
+
+    /// <summary>The line a row's cross-check prints, or null when its message
+    /// already says it.</summary>
+    internal static string? CrossCheckLine(VerificationResult result) => result.CrossCheck switch
+    {
+        null => null,
+        { Detail: var detail } when string.Equals(detail, result.Message, StringComparison.Ordinal) => null,
+        { Kind: CrossCheckKind.Confirmed, Detail: var detail } => $"cross-checked: {detail}",
+        { Kind: CrossCheckKind.Disputed, Detail: var detail } => $"disputed by the run: {detail}",
+        { Detail: var detail } => $"not cross-checked: {detail}",
+    };
+
     public static void RenderResult(VerificationResult result, string rootDirectory)
     {
         var (color, label) = result.State switch
@@ -115,6 +134,9 @@ internal static class ResultOutput
             // first; each keeps the indent.
             AnsiConsole.MarkupLine($"       {Markup.Escape(result.Message).Replace("\n", "\n       ", StringComparison.Ordinal)}");
         }
+
+        if (CrossCheckLine(result) is { } crossCheck)
+            AnsiConsole.MarkupLine($"       {Markup.Escape(crossCheck)}");
 
         // #344: the parameter and let values a failed row ran with.
         if (result.Trace is { IsEmpty: false } trace)

@@ -646,7 +646,7 @@ internal static class TransitionChainGenerator
         {
             if (System.Threading.Interlocked.Exchange(ref _reported, 1) == 1) return;
             if (VerificationPolicy.ClaimKind.Forall.DiagnosticFor(
-                    VerificationState.Refused.ToPolicy(), false, false, false, false, false)
+                    VerificationState.Refused.ToPolicy(), false, false, false, false, false, false)
                 is not VerificationPolicy.DiagnosticChoice.Variants.Emit emit)
             {
                 return;

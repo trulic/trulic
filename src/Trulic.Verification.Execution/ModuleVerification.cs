@@ -299,6 +299,14 @@ public enum VerificationFailureReason
     /// is; the outcome is <c>Failed</c> carrying this reason.
     /// </summary>
     TransitionArrowUnreachable,
+
+    /// <summary>
+    /// The sampler's interpreter contradicts Z3 on a forall claim (#1049): Z3's
+    /// counterexample holds when run (<c>Unverified</c>), or a sample fails a
+    /// claim Z3 proved (<c>Failed</c>, with the run's counterexample). The
+    /// toolchain is at fault, and <c>TRULIC3024</c> reports it.
+    /// </summary>
+    ToolchainDisagreement,
 }
 
 /// <summary>

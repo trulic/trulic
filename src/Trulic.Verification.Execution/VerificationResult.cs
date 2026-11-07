@@ -57,6 +57,32 @@ public sealed record ProofEvidenceReport(
     ProofEvidenceAvailability Availability,
     IReadOnlyList<ProofObligationEvidence> Obligations);
 
+/// <summary>What the run said about a forall claim Z3 answered (#1049).</summary>
+public enum CrossCheckKind
+{
+    /// <summary>The run agrees with Z3: its counterexample fails when run, or
+    /// every sample of a proven claim holds.</summary>
+    Confirmed,
+
+    /// <summary>The run contradicts Z3. The toolchain is at fault, and
+    /// <c>TRULIC3024</c> reports it.</summary>
+    Disputed,
+
+    /// <summary>The run could not answer, and <see cref="CrossCheck.Detail"/>
+    /// says why.</summary>
+    NotRun,
+}
+
+/// <summary>
+/// The cross-check of a forall claim Z3 answered against the sampler's
+/// interpreter (#1049): Z3's counterexample replayed, or the proven claim
+/// sampled. Null on a claim Z3 did not answer and on every other row.
+/// </summary>
+/// <param name="Cases">The runs that agreed with Z3: one for a confirmed
+/// counterexample, the sampled cases for a proven claim. Null when nothing ran
+/// or the run disagreed.</param>
+public sealed record CrossCheck(CrossCheckKind Kind, string Detail, int? Cases = null);
+
 /// <summary>
 /// The runtime's result record per executed verification entry. One
 /// record per <c>verify</c> assertion, per <c>verify … forall</c>
@@ -156,6 +182,10 @@ public sealed record ProofEvidenceReport(
 /// answered the claim, and on every other row. Its presence is what makes a
 /// Verified forall claim "sampled" rather than "proven".
 /// </param>
+/// <param name="CrossCheck">
+/// What the sampler's interpreter said about a forall claim Z3 answered
+/// (#1049); null on every other row.
+/// </param>
 public sealed record VerificationResult(
     string EntryName,
     string SourceFile,
@@ -178,7 +208,8 @@ public sealed record VerificationResult(
     ExecutionTrace? Trace = null,
     int? SampledCases = null,
     IReadOnlyList<CallRecord>? Calls = null,
-    CallSpan? Subject = null)
+    CallSpan? Subject = null,
+    CrossCheck? CrossCheck = null)
 {
     /// <summary>
     /// Value equality on every property, with element-wise comparison of
@@ -213,6 +244,7 @@ public sealed record VerificationResult(
             && Equals(Witness, other.Witness)
             && Tier == other.Tier
             && SampledCases == other.SampledCases
+            && Equals(CrossCheck, other.CrossCheck)
             && TraceHashesEqual(TraceHashes, other.TraceHashes)
             && ConsumedRefsBagEqual(ConsumedSymbols, other.ConsumedSymbols)
             && ConsumedRefsBagEqual(ConsumedProofs, other.ConsumedProofs)
@@ -236,6 +268,7 @@ public sealed record VerificationResult(
         hash.Add(Witness);
         hash.Add(Tier);
         hash.Add(SampledCases);
+        hash.Add(CrossCheck);
         if (TraceHashes is not null)
         {
             foreach (var h in TraceHashes)

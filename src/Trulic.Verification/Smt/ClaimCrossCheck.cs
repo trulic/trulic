@@ -1,0 +1,73 @@
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Analysis.Binding;
+using Trulic.Compiler.Ast;
+using Trulic.Verification.Mutation;
+
+namespace Trulic.Verification.Smt;
+
+/// <summary>
+/// Checks Z3's answer to a forall claim against the sampler's interpreter
+/// (#1049): a counterexample Z3 found is run, and a claim Z3 proved is
+/// sampled. Z3 answers from the encoding and the interpreter from the
+/// program, so a disagreement is a toolchain defect (<c>TRULIC3024</c>).
+/// </summary>
+internal static class ClaimCrossCheck
+{
+    /// <summary>
+    /// Replays Z3's counterexample. It is confirmed when the run fails the
+    /// claim too, and disputed when the run holds, or when the run puts a
+    /// value Z3 chose wholly outside the domain or past every row.
+    /// </summary>
+    internal static CrossCheck ReplayCounterexample(
+        ForallBlock block, FunctionDecl fn, ModuleAnalysis analysis, WitnessModel? witness)
+    {
+        var slots = new List<(string Name, TypeRef Type)>();
+        foreach (var binding in block.Bindings)
+        {
+            if (ForallBindingTypes.Resolved(binding, analysis.Typed) is not { } type)
+                return new(CrossCheckKind.NotRun, $"binding `{binding.Name}` has no resolvable type");
+            slots.Add((binding.Name, type));
+        }
+        var (values, complete) = EquivalenceWitness.Values(slots, analysis, witness);
+        if (values is null)
+            return new(CrossCheckKind.NotRun, "Z3's counterexample holds a value the interpreter cannot build");
+
+        var replay = ConjectureSampler.Replay(block, fn, analysis, values, handlingForms: null);
+        return replay.Kind switch
+        {
+            ConjectureSampler.ReplayKind.Falsified => new(
+                CrossCheckKind.Confirmed, $"Z3's counterexample fails when run: {replay.Detail}", Cases: 1),
+            ConjectureSampler.ReplayKind.Held => new(
+                CrossCheckKind.Disputed, $"Z3's counterexample holds when run: {replay.Detail}"),
+            ConjectureSampler.ReplayKind.OutsideDomain when complete => new(
+                CrossCheckKind.Disputed, $"Z3's counterexample is outside the claim's domain when run: {replay.Detail}"),
+            ConjectureSampler.ReplayKind.Unreached when complete => new(
+                CrossCheckKind.Disputed, $"every row rejects Z3's counterexample when run: {replay.Detail}"),
+            ConjectureSampler.ReplayKind.OutsideDomain => new(
+                CrossCheckKind.NotRun, $"a value Z3 left free took its zero, which is outside the domain: {replay.Detail}"),
+            ConjectureSampler.ReplayKind.Unreached => new(
+                CrossCheckKind.NotRun, $"a value Z3 left free took its zero, which every row rejects: {replay.Detail}"),
+            _ => new(CrossCheckKind.NotRun, $"the interpreter cannot run Z3's counterexample: {replay.Detail}"),
+        };
+    }
+
+    /// <summary>
+    /// Samples a claim Z3 proved, as the sampler samples a claim Z3 refused.
+    /// A held sample run confirms the proof, a counterexample disputes it,
+    /// and a run that cannot answer is reported as not run.
+    /// </summary>
+    internal static (CrossCheck Check, ConjectureSampler.Result Sample) SampleProof(
+        ForallBlock block, FunctionDecl fn, ModuleDecl module, ModuleAnalysis analysis, ulong seed)
+    {
+        var sample = ConjectureSampler.Sample(block, fn, module, analysis, seed);
+        var check = sample.Outcome switch
+        {
+            ConjectureSampler.Outcome.Verified => new CrossCheck(
+                CrossCheckKind.Confirmed, sample.Detail, Cases: sample.CasesRun),
+            ConjectureSampler.Outcome.Failed => new CrossCheck(
+                CrossCheckKind.Disputed, $"Z3 proved the claim, and the run falsifies it: {sample.Detail}"),
+            _ => new CrossCheck(CrossCheckKind.NotRun, sample.Detail),
+        };
+        return (check, sample);
+    }
+}

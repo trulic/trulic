@@ -8064,11 +8064,11 @@ no language order.
 | State | Meaning | Default severity |
 |---|---|---|
 | `verified` | Z3 discharged the negated goal as unsatisfiable **and no defect is reachable** over the domain (`proven`), or Z3 refused and every sample held (`sampled(N)`) | — (`TRULIC3006` warns on a sampled claim) |
-| `failed` | Z3 or the sampler produced a counter-example | error |
-| `unverified` | The claim was attempted and not answered: the solver returned `unknown` or timed out, Z3 cannot read the construct, or a `verify` row's execution raised | error |
+| `failed` | Z3 or the sampler produced a counter-example, or a sample falsified a claim Z3 proved (`TRULIC3024`, §6.9.7) | error |
+| `unverified` | The claim was attempted and not answered: the solver returned `unknown` or timed out, Z3 cannot read the construct, a `verify` row's execution raised, or Z3's counterexample held when run (`TRULIC3024`, §6.9.7) | error |
 | `refused` | Z3 declined — the refusal predicate (Decimal `/`, a refused `rounded`, a zone conversion, an opaque callee), an unexpandable equality position (§3.7.5), an ordering over a sort the tier cannot order (§6.9.2), or an undischarged defect-freedom side-condition — and the sampler could not answer either: it has no generator for a binding, no sample reached the assertions, or it could not finish (a sample raised an exception naming no defect, or a fault was raised before any sample was drawn) | warning (`TRULIC3008`) |
 
-The state is the four-state vocabulary every surface shares; the badge (§6.9) says which tier answered. Only a `refused` row from Z3 reaches the sampler. A Z3 `failed` or `unverified` row is final.
+The state is the four-state vocabulary every surface shares; the badge (§6.9) says which tier answered. Only a `refused` row from Z3 is answered by the sampler. The run checks a Z3 `failed` or `proven` row (§6.9.7), and a Z3 `unverified` row is final.
 
 Severities are overridable via `trulic.json` per the #194 policy.
 
@@ -8190,6 +8190,26 @@ A `transitions` block (§3.6.1) may hold `verify … forall` blocks beside its `
 - **Discharge and report.** The claim is answered as a function's is (§6.9.2), with the same badges, cache and evidence. It is reported under its host and its label (`forall_DeletionStatus_three_attempts_need_a_person`), and its label must be unique among the block's labels (`TRULIC2156`). A row compared with a payload-free state, `== Paid` or `is Paid`, is that state's recogniser over the result, also where another state of the union carries a payload: every value of a payload-free variant is that value (§3.7.5). The sampler draws no union, so a claim Z3 refuses over a union `state` is refused at that binding (**TRULIC3008**); a claim whose bindings it draws, such as `forall (amount)` over `Pay(Submitted, amount) == Paid`, is sampled, with the state and the payload-free states the rows name read as values.
 - **What the tier refuses.** A transition of a block that uses capabilities, a `with` on a union's block, and a row with a named argument are not encoded: the claim is `refused` with the reason, never proven. An arrow into a state with a payload (`=> Hold(until)`, or the record form `=> Checking { Rid: rid, Nights: n }`) builds the claim's function, and Z3 builds the case the arrow enters and compares it field by field: a true claim is proven and a false one is `failed` with the counter-example. An arrow from a state with a payload (`Hold => Free`, a row `Leave(Hold(n)) == Free`) tests the state's case, as a `match` arm naming the case does, and the sampler reads that arm too. A `String` literal in a row is a value this tier cannot state (ADR-0028), so a claim that writes one is `refused` with that reason when the sampler cannot draw its inputs either. A transition a shape takes from the union it decorates (§3.6.1) is not encoded either: the shape's entry runs the union's guards and checks through the union's entry, which this tier does not read on the shape, so a claim about it is `refused` with that reason. The later route is to compose the union's claim function for that transition with the shape's own clauses.
 
+### 6.9.7 The run checks Z3's answer
+
+Z3 answers a claim from its encoding, and the sampler's interpreter answers it from the program. Both implement the same semantics, and a defect in the encoder makes them differ. So every answer Z3 gives a claim is checked against a run (#1049), in `trulic compile` and in the editor, with no option to turn it off:
+
+- **A failed claim's counterexample is run.** The interpreter runs the claim on Z3's input. When the run fails too, the counterexample is confirmed.
+- **A proven claim is sampled.** The sampler draws cases from the claim's domain, as it does for a claim Z3 refuses (§6.10), and runs the claim on each. When every case holds, the proof is confirmed. The samples are cached with the proof, so an unchanged claim is not sampled again.
+
+When the run contradicts Z3, the run wins, because it executes the program and Z3 does not:
+
+| Z3 says | The run says | Result |
+|---|---|---|
+| `failed` | the counterexample holds | `unverified`, reason `ToolchainDisagreement` |
+| `proven` | a case fails | `failed`, with the case as the counterexample |
+
+Both report **TRULIC3024**, an error that `trulic.json` cannot lower. The program is not at fault, the toolchain is: report the claim with the message. A `proven` badge that a run contradicts must not ship.
+
+A run that cannot answer is reported, never counted as agreement: a binding the sampler cannot draw (a raw `String`, a union), a counterexample with a value the interpreter cannot build, or a domain no sample reaches. Such a passing claim prints on a default `trulic compile` run with `not cross-checked:` and the reason, and the build's last line counts the answers the run confirmed, disputed and could not run. The verification result records the check as `CrossCheck` (`Confirmed`, `Disputed` or `NotRun`, with the cases and a detail; schema 0.13). The mutation equivalence check gets the same two checks (§6.12).
+
+The probe corpus in `src/Trulic.Verification.Tests/Smt/CrossCheckProbes/` holds claims over each construct the encoder handles, and the run must confirm every one. A change that teaches the encoder a new construct adds a probe there.
+
 ## 6.10 Sampling When Z3 Refuses
 
 The sampler is the fallback for a `verify … forall` claim Z3 refuses. The author writes nothing extra: the same claim is sampled when Z3 declines it. A claim over a type Z3 does not encode, such as `Bytes` below, is the usual case:
@@ -8268,6 +8288,8 @@ The **denominator** column is the distinguishing-power population; a ratio over 
 - **Disproved.** Z3 found an input on which the variant and the original differ. The error names that input and the boundary row to add, which states what the original does there: `(20) == 5`, or `(0) rejects PickError.TooSmall` when a check rejects the input, the function's own or that of a function it calls. The expected side is read from the code, so check it against the rule before you add the row; the error says so too. The input is spelled in literals: whole numbers, `Decimal`, `Boolean` and `String`, and a shape or entity as a construction of its fields (`Price { Amount: 0.0, Currency: "A" }`). Z3 treats a string as an opaque value, so a string in the input is a placeholder letter that only says which strings are equal. The row is offered when the function takes no capability and its result has such a literal; the expected side may run a function the module imports. Otherwise the error names the input alone. The language server's quick fix **Add verify row** inserts the row into the function's last verify block, or opens a `verify "boundary"` block when it has none. A disproved survivor remains an error.
 - **Sampled counterexample.** A sample distinguishes the versions. TRULIC3017 names the input and proposes a row whose expected side is `___`; fill it from the rule.
 - **Refused.** Neither mechanism can compare the variant. Unsupported domains or interpreter operations and lost inputs stay visible, never equivalent. An extern-tainted function uses only the row oracle. A refusal remains a real survivor; the baseline provides no human acceptance path.
+
+Z3's verdict is checked against a run, as a claim's is (§6.9.7). A variant Z3 proves equivalent is sampled with the sampler's constants, and the baseline keeps the samples as the proof's cross-check, or the reason they could not run. A variant Z3 tells apart is run at Z3's input. When the run contradicts Z3, the variant is a survivor and the build fails with the locked error **TRULIC3024**, whatever the declaration's visibility: a sample that tells apart a variant Z3 proved equivalent is a survivor at that input, and a variant whose two versions agree at Z3's input is not counted as told apart. See `EquivalenceCrossCheckTests`.
 
 The SMT check restricts body comparisons to the function's check domain and compares a check edit where earlier checks pass. The two versions must have the same modeled fault domain and equal values or rejection payloads where neither faults. A refusal or `unknown` goes to the sampler unless either version reaches an extern. The sampler uses the constants in `MutationPolicy.EquivalenceSampling`, shared assignments, numeric boundaries and body constants, compared String literals plus an unseen name, and supported record fields. It records actual compared cases, domain exclusions and loss. Unsupported evaluations cannot agree merely because both fail to execute. TRULIC3006 can be promoted to an error through the existing diagnostic configuration. Ordinary `forall` claims still require defect-freedom. See [ADR-0019](adr/0019-mutation-analysis-native-model.md) and `SampledEquivalenceTests`.
 

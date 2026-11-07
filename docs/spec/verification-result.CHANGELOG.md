@@ -24,6 +24,27 @@ When the shape changes:
 3. Add an entry below describing what changed and why.
 4. Update `VerificationResultSchemaTests` if a new field / enum member is added.
 
+## 0.13 — Cross-check of Z3's answer
+
+`CrossCheck` records what the sampler's interpreter said about Z3's answer
+to a forall claim (#1049). It is null for a result Z3 did not answer: a
+row, or a claim the sampler answered after Z3 refused.
+
+- `Kind` is `Confirmed` (the run agrees with Z3), `Disputed` (the run
+  contradicts Z3), or `NotRun` (the run could not answer, for example a
+  binding the sampler cannot draw).
+- `Detail` says what the run did: the replayed counterexample, the sample
+  count, or why it could not run.
+- `Cases` is the number of inputs the run judged: 1 for a replayed
+  counterexample, the sample count for a sampled proof, null when it did not
+  run.
+
+`VerificationFailureReason` gains `ToolchainDisagreement`. A failed claim
+whose counterexample holds when run is `Unverified` with this reason, and a
+proven claim that a sample falsifies is `Failed` with it. Both report the
+locked error `TRULIC3024`. `ClaimCrossCheckTests` and `CrossCheckProbeTests`
+check the cross-check, with a seeded encoder fault.
+
 ## 0.12 — Independent check calls and owner namespaces
 
 `CallRecord.CheckClause` names the zero-based independently invoked checked-type

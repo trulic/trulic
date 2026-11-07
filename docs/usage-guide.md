@@ -347,6 +347,8 @@ pure ApplyDiscount(amount: Decimal, rate: Decimal): Decimal
 }
 ```
 
+Every answer Z3 gives is checked by a run: a `proven` claim is sampled, and a `failed` claim's counterexample is run. You write nothing for it. When the run contradicts Z3, the build fails with `TRULIC3024`, which blames the toolchain, not your code: report the claim. A passing claim the run could not check prints `not cross-checked:` with the reason, and the build's last line counts the answers the run confirmed. See [§6.9.7](language-reference.md#697-the-run-checks-z3s-answer).
+
 The sampler refuses a raw `String` or `Bytes` binding until a generator for those types exists, so a claim over one that Z3 refuses is `refused`. See [`examples/PropertyVerification.trulic`](../examples/PropertyVerification.trulic) and language-reference §6.9–6.10 for the full surface.
 
 ### When to use which

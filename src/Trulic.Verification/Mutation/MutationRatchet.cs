@@ -212,7 +212,7 @@ internal static class MutationRatchet
                         || variant.Occurrence < 1 || !seen.Add((variant.Subject, variant.Op, variant.Edit, variant.Occurrence))) return (null, ReadProblem.Malformed);
                     if (variant.Owners.Distinct(StringComparer.Ordinal).Count() != variant.Owners.Count
                         || variant.Verdict == DocMutationVerdict.EquivalentProved
-                            && (variant.Equivalence != DocEquivalenceVerdict.Proved || variant.Sampling is not null)
+                            && (variant.Equivalence != DocEquivalenceVerdict.Proved || variant.Sampling?.ProverDiagnosticCode is not null)
                         || variant.Verdict is not (DocMutationVerdict.EquivalentProved or DocMutationVerdict.EquivalentBySampling)
                             && variant.Equivalence is DocEquivalenceVerdict.Proved or DocEquivalenceVerdict.EquivalentBySampling)
                         return (null, ReadProblem.Malformed);

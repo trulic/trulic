@@ -234,6 +234,7 @@
 | TRULIC3021 | LandingSoundnessAlarm |
 | TRULIC3022 | UnreachableOutcome |
 | TRULIC3023 | ComplexityCeilingExceeded |
+| TRULIC3024 | ToolchainDisagreement |
 
 ## 4xxx — Configuration (trulic.json)
 

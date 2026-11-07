@@ -317,6 +317,16 @@ public static class DiagnosticCodes
 
     public const string ComplexityCeilingExceeded = "TRULIC3023";
 
+    /// <summary>
+    /// The sampler's interpreter contradicts Z3 (#1049). On a forall claim,
+    /// Z3's counterexample holds when run, or a sample fails a claim Z3
+    /// proved. On a mutation variant, the two functions agree at the input Z3
+    /// chose to tell them apart, or a sample tells apart a variant Z3 proved
+    /// equivalent. The toolchain is at fault, not the program. Locked, as
+    /// <see cref="LandingSoundnessAlarm"/> is.
+    /// </summary>
+    public const string ToolchainDisagreement = "TRULIC3024";
+
     // v0.3 — Decision table exhaustiveness
     public const string UnreachableTableRow = "TRULIC2013";
     public const string NonExhaustiveTable = "TRULIC2014";

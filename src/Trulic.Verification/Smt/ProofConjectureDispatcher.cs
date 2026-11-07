@@ -477,17 +477,49 @@ public static class ProofConjectureDispatcher
         var evidenceMessage = ProofEvidenceFormatter.HasReportableEvidence(dischargeResult.ProofEvidence)
             ? ProofEvidenceFormatter.Format(block.Name, targetFunction, dischargeResult.ProofEvidence!)
             : null;
+        var message = dischargeResult.Detail ?? evidenceMessage;
+        var witness = dischargeResult.Witness;
+
+        // The run checks every answer Z3 gave (#1049). A disputed answer is the
+        // toolchain's: a counterexample that holds leaves the claim
+        // unanswered, and a proof the run falsifies fails with the run's
+        // counterexample.
+        CrossCheck? crossCheck = null;
+        if (dischargeResult.Outcome == ProofDischargeEngine.Outcome.Failed)
+        {
+            lock (analysisGate)
+                crossCheck = ClaimCrossCheck.ReplayCounterexample(block, fn, analysis, witness);
+            if (crossCheck.Kind == CrossCheckKind.Disputed)
+            {
+                state = VerificationState.Unverified;
+                reason = VerificationFailureReason.ToolchainDisagreement;
+            }
+        }
+        else if (dischargeResult.Outcome == ProofDischargeEngine.Outcome.Verified)
+        {
+            lock (analysisGate)
+                crossCheck = ClaimCrossCheck.SampleProof(block, fn, module, analysis, seed).Check;
+            if (crossCheck.Kind == CrossCheckKind.Disputed)
+            {
+                state = VerificationState.Failed;
+                reason = VerificationFailureReason.ToolchainDisagreement;
+                message = crossCheck.Detail;
+                witness = null;
+            }
+        }
+
         var result = new VerificationResult(
             EntryName: entryName,
             SourceFile: sourceFile,
             Line: block.Location.Line,
             Column: block.Location.Column,
             State: state,
-            Message: dischargeResult.Detail ?? evidenceMessage,
+            Message: message,
             TargetFunction: targetFunction,
             Reason: reason,
-            Witness: dischargeResult.Witness,
-            ProofEvidence: dischargeResult.ProofEvidence);
+            Witness: witness,
+            ProofEvidence: dischargeResult.ProofEvidence,
+            CrossCheck: crossCheck);
         // A proof credits the outcomes its domain reaches (#1276); a failed
         // one credits nothing, its counterexample is a missing row.
         IReadOnlyList<OutcomeKey>? reached = null;
@@ -670,7 +702,8 @@ public static class ProofConjectureDispatcher
             r.Reason == VerificationFailureReason.TimeoutInDischarge,
             r.Reason == VerificationFailureReason.DefectFreedomUnproven,
             ProofEvidenceFormatter.HasReportableEvidence(r.ProofEvidence),
-            r.SampledCases is not null);
+            r.SampledCases is not null,
+            r.CrossCheck?.Kind == CrossCheckKind.Disputed);
         if (choice is not VerificationPolicy.DiagnosticChoice.Variants.Emit emit)
             return null;
 
@@ -679,6 +712,14 @@ public static class ProofConjectureDispatcher
             return new Diagnostic(
                 emit.Code,
                 r.Message ?? $"Forall claim '{blockName}' has unsat-core assumption evidence",
+                VerificationDischargePolicy.FromPolicy(emit.Severity),
+                new SourceLocation(r.Line, r.Column));
+        }
+        if (emit.Code == DiagnosticCodes.ToolchainDisagreement)
+        {
+            return new Diagnostic(
+                emit.Code,
+                $"Forall claim '{blockName}' {DisagreementText(r)}",
                 VerificationDischargePolicy.FromPolicy(emit.Severity),
                 new SourceLocation(r.Line, r.Column));
         }
@@ -707,6 +748,12 @@ public static class ProofConjectureDispatcher
             new SourceLocation(r.Line, r.Column));
     }
 
+    /// <summary>The TRULIC3024 message after the claim's name, shared with the
+    /// editor's Problems panel.</summary>
+    internal static string DisagreementText(VerificationResult r) =>
+        $"on `{r.TargetFunction}`: Z3 and the run disagree, so the toolchain is wrong here: "
+        + $"{r.CrossCheck?.Detail}. Report it with this claim; trulic.json cannot lower it";
+
     /// <summary>
     /// Whether a claim outcome may be cached — decided by
     /// <c>VerificationPolicy.trulic</c> (IsCacheable): <c>Unverified</c> is
@@ -722,7 +769,7 @@ public static class ProofConjectureDispatcher
         string blockName,
         ulong? evidenceLocationFingerprint = null) =>
         new(r.EntryName, r.SourceFile, r.Line, r.Column, r.State, r.Message, r.TargetFunction, blockName, r.Reason,
-            r.ProofEvidence, evidenceLocationFingerprint, r.SampledCases);
+            r.ProofEvidence, evidenceLocationFingerprint, r.SampledCases, CrossCheck: r.CrossCheck);
 
     // The location comes from the live AST, not the cached claim: the cache
     // key is location-independent (the Logic Hash strips locations), so a hit
@@ -753,6 +800,7 @@ public static class ProofConjectureDispatcher
             TargetFunction: c.TargetFunction,
             Reason: c.Reason,
             ProofEvidence: collectProofEvidence ? c.ProofEvidence : null,
-            SampledCases: c.SampledCases);
+            SampledCases: c.SampledCases,
+            CrossCheck: c.CrossCheck);
     }
 }

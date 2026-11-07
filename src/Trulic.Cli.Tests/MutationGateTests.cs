@@ -594,6 +594,36 @@ public sealed class MutationGateTests : IDisposable
     }
 
     [Fact]
+    public void ADisputedVariant_FailsTheBuild_WithTrulic3024_ThoughTrulic3017IsOff()
+    {
+        // #1049: a variant whose Z3 verdict the run contradicts carries
+        // TRULIC3024 in the baseline. The gate reports it from the stored
+        // evidence, as a locked error the survivor's own code cannot hide.
+        Write("Weak.trulic", WeakSource);
+        Write("trulic.json", """{ "diagnostics": { "TRULIC3017": "none" } }""");
+        Assert.Equal(0, Compile("--update-baseline").ExitCode);
+        var baseline = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(BaselinePath))!;
+        var survivor = baseline["Declarations"]!["Examples.MutationUnderConstrained.ParcelFee"]!["Variants"]!.AsArray()
+            .Single(variant => (string?)variant!["Verdict"] == "Indistinguishable")!;
+        survivor["Equivalence"] = "Refused";
+        survivor["DiagnosticCode"] = "TRULIC3024";
+        survivor["Cause"] = "Z3 found an input that tells the variant apart, and the run gives the same result for both there: "
+            + "weightKg = 20: the original returns 5, the variant returns 5";
+        File.WriteAllText(BaselinePath, baseline.ToJsonString());
+
+        var (exit, output) = Compile();
+
+        Assert.Equal(1, exit);
+        Assert.Equal(
+            Flat("  ERR TRULIC3024 Weak.trulic(10,14): Mutation equivalence of 'Examples.MutationUnderConstrained.ParcelFee' (`>` -> `>=`): Z3 found an "
+            + "input that tells the variant apart, and the run gives the same result for both there: weightKg = 20: the original returns 5, the variant "
+            + "returns 5. Z3 and the run disagree, so the toolchain is wrong here. Report it with this variant; trulic.json cannot lower it.\n"
+            + "Mutation: 0 variant(s) from 0 changed declaration(s) with variants (against mutation-baseline.json), 1 survivor(s).\n"
+            + "Build failed.\n"),
+            Flat(AfterSummary(output)));
+    }
+
+    [Fact]
     public void Trulic3017_SetToNone_DropsTheLine_ButTheSummaryCountsTheSurvivor()
     {
         Write("Weak.trulic", WeakSource);
