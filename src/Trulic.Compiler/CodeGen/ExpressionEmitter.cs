@@ -2648,6 +2648,13 @@ public static partial class ExpressionEmitter
     [ThreadStatic]
     private static int _blockDepth;
 
+    [ThreadStatic]
+    private static IReadOnlyDictionary<LetStatement, string>? _sourceBindingNames;
+
+    internal static void SetSourceBindingNames(
+        IReadOnlyDictionary<LetStatement, string>? sourceBindingNames) =>
+        _sourceBindingNames = sourceBindingNames;
+
     private static string EmitBlockCore(Block block, string indent,
         string? resultReturnType, string? resultErrorType,
         IReadOnlyDictionary<string, string>? rejectingFunctions, ref int tempCounter)
@@ -2784,7 +2791,11 @@ public static partial class ExpressionEmitter
                 // #344: capture the binding's value for the failure trace.
                 // Cleartext: `let`-flow PII tainting is deferred (#344 follow-up),
                 // and verify inputs are synthetic anyway.
-                sb.Append(EmitBindingRecord(letName, letType, let.Name, pii: false, indent));
+                var sourceBindingName = _sourceBindingNames is not null
+                    && _sourceBindingNames.TryGetValue(let, out var sourceName)
+                        ? sourceName
+                        : let.Name;
+                sb.Append(EmitBindingRecord(letName, letType, sourceBindingName, pii: false, indent));
                 break;
 
             case ReturnStatement ret:

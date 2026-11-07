@@ -3394,13 +3394,6 @@ internal static class UfcsRewriter
         // C# path writes it; analysis reads the payload as the author wrote it.
         if (!_csharpEmissionPath)
             return qualified;
-        if (qualified is ConstructExpr aliasHead
-            && resolved.AliasPath.Count > 1
-            && _moduleAnalysis.BindType(aliasHead.Type) is { } writtenAlias
-            && ModuleAnalysis.SameType(writtenAlias, resolved.AliasPath[0]))
-        {
-            return qualified;
-        }
         var overOption = resolved.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "Option" };
         for (var i = resolved.AliasPath.Count - 2; i >= 0; i--)
         {

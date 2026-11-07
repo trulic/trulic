@@ -565,31 +565,41 @@ public class UfcsRewriterTests
         Assert.Equal(expected, ((ConstructExpr)match.Arms[0].Pattern).Type.Name);
     }
 
-    [Fact]
-    public void AggregatePattern_InAnAliasTypedVariantPayload_WrapsTheAliasValue()
+    [Theory]
+    [InlineData("Holds { Value: Box { V: true } }")]
+    [InlineData("Holds(Box { V: true })")]
+    [InlineData("Holds { Value: BoolBox { V: true } }")]
+    public void AggregatePattern_InAnAliasTypedVariantPayload_WrapsTheAliasValue(string pattern)
     {
-        var module = TrulicParser.Parse("""
+        var module = TrulicParser.Parse($$"""
             module T
             shape Box<T> { V: T }
             type BoolBox: Box<Boolean>
             union Holder { Holds(Value: BoolBox), Empty }
             pure Read(value: Holder): Integer {
               return match value {
-                Holds { Value: Box { V: true } } => 1
+                {{pattern}} => 1
                 _ => 0
               };
             }
             """);
 
-        var rewritten = UfcsRewriter.RewriteModule(module, allModules: [module], csharpEmission: true);
+        var qualified = UfcsRewriter.RewriteModule(module, allModules: [module]);
+        var rewritten = UfcsRewriter.RewriteModule(qualified, allModules: [qualified], csharpEmission: true);
         var match = (MatchExpr)((ReturnStatement)rewritten
             .Declarations.OfType<FunctionDecl>().Single()
             .Body!.Statements.Single()).Value;
-        var holds = Assert.IsType<ConstructExpr>(match.Arms[0].Pattern);
-        var wrapper = Assert.IsType<ConstructExpr>(Assert.Single(holds.Assignments).Value);
+        var payload = match.Arms[0].Pattern switch
+        {
+            ConstructExpr holds => Assert.Single(holds.Assignments).Value,
+            CallExpr holds => Assert.Single(holds.Arguments),
+            var other => throw new Xunit.Sdk.XunitException($"Unexpected outer pattern {other.GetType().Name}"),
+        };
+        var wrapper = Assert.IsType<ConstructExpr>(payload);
         Assert.Equal("BoolBox", wrapper.Type.Name);
         var aggregate = Assert.IsType<ConstructExpr>(Assert.Single(wrapper.Assignments).Value);
         Assert.Equal("Box", aggregate.Type.Name);
+        Assert.Equal(["V"], aggregate.Assignments.Select(assignment => Assert.Single(assignment.Path)));
     }
 
     // -------------------------------------------------------------------------

@@ -40,6 +40,10 @@ namespace Trulic.Compiler.Analysis.Binding;
 /// </summary>
 internal static class MatchBindingShadowRenamer
 {
+    internal sealed record EmissionRewrite(
+        ModuleDecl Module,
+        IReadOnlyDictionary<LetStatement, string> SourceBindingNames);
+
     /// <summary>
     /// Rewrite every executable code root the C# emitters lower for
     /// <paramref name="module"/>. Root binding names mirror the locals the
@@ -47,13 +51,17 @@ internal static class MatchBindingShadowRenamer
     /// parameters become C# parameters, so an arm binding re-using one
     /// collides.
     /// </summary>
-    public static ModuleDecl RewriteModule(ModuleDecl module)
+    public static ModuleDecl RewriteModule(ModuleDecl module) =>
+        RewriteModuleWithProvenance(module).Module;
+
+    internal static EmissionRewrite RewriteModuleWithProvenance(ModuleDecl module)
     {
+        var sourceBindingNames = new Dictionary<LetStatement, string>(LetOccurrenceComparer.Instance);
         List<AstNode>? rewritten = null;
         for (var i = 0; i < module.Declarations.Count; i++)
         {
             var decl = module.Declarations[i];
-            var next = RewriteDeclaration(decl);
+            var next = RewriteDeclaration(decl, sourceBindingNames);
             if (!ReferenceEquals(next, decl) && rewritten is null)
             {
                 rewritten = new List<AstNode>(module.Declarations.Count);
@@ -61,10 +69,12 @@ internal static class MatchBindingShadowRenamer
             }
             rewritten?.Add(next);
         }
-        return rewritten is null ? module : module with { Declarations = rewritten };
+        var rewrittenModule = rewritten is null ? module : module with { Declarations = rewritten };
+        return new EmissionRewrite(rewrittenModule, sourceBindingNames);
     }
 
-    private static AstNode RewriteDeclaration(AstNode decl)
+    private static AstNode RewriteDeclaration(
+        AstNode decl, Dictionary<LetStatement, string> sourceBindingNames)
     {
         switch (decl)
         {
@@ -75,7 +85,7 @@ internal static class MatchBindingShadowRenamer
                 var bound = new HashSet<string>(System.StringComparer.Ordinal);
                 foreach (var p in fn.Params) bound.Add(p.Name);
                 AddCapabilityNames(bound, fn.Capabilities);
-                var counter = new Counter();
+                var counter = new Counter(sourceBindingNames);
                 var body = fn.Body is null ? null : (Block)RewriteRoot(fn.Body, bound, counter);
                 // The check guards are emitted into the SAME method block the
                 // body statements lower into, and a C# local's declaration
@@ -94,21 +104,21 @@ internal static class MatchBindingShadowRenamer
                 // A refined alias's check is emitted into THREE scopes (see
                 // GeneratedCheckLocals): Create(value), Validate(value), and
                 // the boundary parser's ParseAt.
-                var checks = RewriteChecks(alias.Checks, AliasCheckBound(), new Counter());
+                var checks = RewriteChecks(alias.Checks, AliasCheckBound(), new Counter(sourceBindingNames));
                 return checks == alias.Checks ? alias : alias with { Checks = checks };
             }
             case ShapeDecl shape:
             {
-                var checks = RewriteChecks(shape.Checks, ShapeCheckBound(shape.Fields), new Counter());
-                var transitions = RewriteTransitions(shape.Transitions, shape.TypeParams);
+                var checks = RewriteChecks(shape.Checks, ShapeCheckBound(shape.Fields), new Counter(sourceBindingNames));
+                var transitions = RewriteTransitions(shape.Transitions, shape.TypeParams, sourceBindingNames);
                 return checks == shape.Checks && transitions == shape.Transitions
                     ? shape
                     : shape with { Checks = checks, Transitions = transitions };
             }
             case EntityDecl entity:
             {
-                var checks = RewriteChecks(entity.Checks, ShapeCheckBound(entity.Fields), new Counter());
-                var transitions = RewriteTransitions(entity.Transitions, entity.TypeParams);
+                var checks = RewriteChecks(entity.Checks, ShapeCheckBound(entity.Fields), new Counter(sourceBindingNames));
+                var transitions = RewriteTransitions(entity.Transitions, entity.TypeParams, sourceBindingNames);
                 return checks == entity.Checks && transitions == entity.Transitions
                     ? entity
                     : entity with { Checks = checks, Transitions = transitions };
@@ -118,7 +128,7 @@ internal static class MatchBindingShadowRenamer
                 // A union's own block lowers into the same entry methods and
                 // `Apply` a shape's does (#744), so its arm binders collide
                 // with the same locals.
-                var transitions = RewriteTransitions(union.Transitions, union.TypeParams);
+                var transitions = RewriteTransitions(union.Transitions, union.TypeParams, sourceBindingNames);
                 return transitions == union.Transitions ? union : union with { Transitions = transitions };
             }
             default:
@@ -133,7 +143,8 @@ internal static class MatchBindingShadowRenamer
     /// entry parameters are.
     /// </param>
     private static TransitionsBlock? RewriteTransitions(
-        TransitionsBlock? transitions, IReadOnlyList<string> typeParams)
+        TransitionsBlock? transitions, IReadOnlyList<string> typeParams,
+        Dictionary<LetStatement, string> sourceBindingNames)
     {
         if (transitions is null) return null;
         List<TransitionEntry>? entries = null;
@@ -150,7 +161,7 @@ internal static class MatchBindingShadowRenamer
             foreach (var arrow in entry.Arrows)
                 foreach (var binder in TransitionPatterns.AllSourceBinders(arrow))
                     bound.Add(binder.Name);
-            var counter = new Counter();
+            var counter = new Counter(sourceBindingNames);
             var arrows = RewriteArrows(entry.Arrows, bound, counter);
             var otherwise = entry.OtherwiseRejects is { } o ? RewriteRoot(o, bound, counter) : null;
             var nextEntry = arrows == entry.Arrows && ReferenceEquals(otherwise, entry.OtherwiseRejects)
@@ -166,9 +177,10 @@ internal static class MatchBindingShadowRenamer
         // `init { … }` lowers into `Initial => new State(…)`, a member of its
         // own that declares no local, so it takes a counter of its own.
         var initRecord = transitions.InitRecord is { } record
-            ? RewriteAssignments(record, new HashSet<string>(System.StringComparer.Ordinal), new Counter())
+            ? RewriteAssignments(record, new HashSet<string>(System.StringComparer.Ordinal),
+                new Counter(sourceBindingNames))
             : null;
-        var handles = RewriteHandles(transitions.Handles);
+        var handles = RewriteHandles(transitions.Handles, sourceBindingNames);
         return entries is null && initRecord == transitions.InitRecord && handles == transitions.Handles
             ? transitions
             : transitions with { Entries = entries ?? transitions.Entries, InitRecord = initRecord, Handles = handles };
@@ -180,13 +192,15 @@ internal static class MatchBindingShadowRenamer
     /// variant is a <c>case</c> block of it that declares every binding a
     /// fact of that variant writes, so an arm binder reusing one collides.
     /// </summary>
-    private static IReadOnlyList<HandlesGroup> RewriteHandles(IReadOnlyList<HandlesGroup> groups)
+    private static IReadOnlyList<HandlesGroup> RewriteHandles(
+        IReadOnlyList<HandlesGroup> groups,
+        Dictionary<LetStatement, string> sourceBindingNames)
     {
         List<HandlesGroup>? rewritten = null;
         for (var g = 0; g < groups.Count; g++)
         {
             var group = groups[g];
-            var counter = new Counter();
+            var counter = new Counter(sourceBindingNames);
             List<TransitionEntry>? facts = null;
             for (var i = 0; i < group.Facts.Count; i++)
             {
@@ -372,9 +386,21 @@ internal static class MatchBindingShadowRenamer
     // names are deterministic and never collide within it.
     private sealed class Counter
     {
+        public Counter(Dictionary<LetStatement, string> sourceBindingNames) =>
+            SourceBindingNames = sourceBindingNames;
+
         private int _next;
+        public Dictionary<LetStatement, string> SourceBindingNames { get; }
         public string Fresh(string name) => "__arm" + _next++ + "_" + name;
         public string FreshLocal(string name) => "__local" + _next++ + "_" + name;
+    }
+
+    private sealed class LetOccurrenceComparer : IEqualityComparer<LetStatement>
+    {
+        public static readonly LetOccurrenceComparer Instance = new();
+
+        public bool Equals(LetStatement? x, LetStatement? y) => ReferenceEquals(x, y);
+        public int GetHashCode(LetStatement obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
     }
 
     private static AstNode RewriteRoot(AstNode root, HashSet<string> bound, Counter counter)
@@ -495,9 +521,12 @@ internal static class MatchBindingShadowRenamer
                         {
                             localRenames.Remove(let.Name);
                         }
-                        statements.Add(ReferenceEquals(value, let.Value) && renamed is null
+                        var rewrittenLet = ReferenceEquals(value, let.Value) && renamed is null
                             ? let
-                            : let with { Name = renamed ?? let.Name, Value = value });
+                            : let with { Name = renamed ?? let.Name, Value = value };
+                        statements.Add(rewrittenLet);
+                        if (renamed is not null)
+                            counter.SourceBindingNames.Add(rewrittenLet, let.Name);
                     }
                     else
                     {

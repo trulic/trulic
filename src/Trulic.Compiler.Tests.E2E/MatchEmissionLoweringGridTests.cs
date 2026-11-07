@@ -4,6 +4,7 @@ using Microsoft.CodeAnalysis.CSharp;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Syntax;
+using Trulic.Verification;
 
 namespace Trulic.Compiler.Tests.E2E;
 
@@ -99,6 +100,19 @@ public class MatchEmissionLoweringGridTests
               let n = n + 1;
               return n;
             }
+
+            pure TraceLabels(n: Integer): Integer
+              verify "source binding names" { (1) == 999 }
+            {
+              let n = n + 1;
+              let n = match n { _ => n + 1 };
+              if (true) {
+                let n = n + 1;
+                let event = n;
+                return event;
+              }
+              return n;
+            }
             """;
         var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]);
         var errors = analysis.Diagnostics
@@ -132,12 +146,23 @@ public class MatchEmissionLoweringGridTests
             Assert.Contains(entries, entry =>
                 entry.Name.StartsWith(function + "_", StringComparison.Ordinal));
         }
-        foreach (var entry in entries)
+        foreach (var entry in entries.Where(entry =>
+                     !entry.Name.StartsWith("TraceLabels_", StringComparison.Ordinal)))
         {
             var context = new RecordingRunContext();
             entry.Run(context);
             Assert.True(context.Outcome == VerifyOutcome.Pass, $"{entry.Name}: {context}");
         }
+
+        var traceEntry = Assert.Single(entries,
+            entry => entry.Name.StartsWith("TraceLabels_", StringComparison.Ordinal));
+        var traceContext = new RecordingRunContext(capturesBindings: true);
+        traceEntry.Run(traceContext);
+        Assert.Equal(VerifyOutcome.Fail, traceContext.Outcome);
+        Assert.Equal(["n", "n", "n", "n", "event"], traceContext.Bindings.Select(binding => binding.Name));
+        Assert.Equal(
+            ["values:", "  n = 1", "  n = 2", "  n = 3", "  n = 4", "  event = 4"],
+            ExecutionTraceRenderer.Render(new ExecutionTrace(traceContext.Bindings, [])));
     }
 
     [Fact]

@@ -3362,7 +3362,7 @@ internal sealed partial class Typer
                         for (var i = fieldsStart; i < _holes.Count; i++)
                             _followers.Add(_holes[i].Node);
                         Retract(fieldsStart, _holes.Count);
-                        Hole(construct.Type, $"the arm head `{construct.Type.Name}` is not the subject's type "
+                        Hole(construct.Type, $"the arm head `{construct.Type.Format()}` is not the subject's type "
                             + $"`{subject!.Type.Format()}`, so it can never match",
                             DiagnosticCodes.DeclaredTypeMismatch);
                     }

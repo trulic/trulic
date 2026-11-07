@@ -551,9 +551,9 @@ public class ValueMatchExhaustivenessTests
     }
 
     [Theory]
-    [InlineData("Box<Boolean> { V: false }")]
-    [InlineData("BoolBox { V: 1 }")]
-    public void WrongAggregateInstantiationHeads_ReportTheDeclaredTypeMismatch(string head)
+    [InlineData("Box<Boolean> { V: false }", "Box<Boolean>")]
+    [InlineData("BoolBox { V: 1 }", "BoolBox")]
+    public void WrongAggregateInstantiationHeads_ReportTheDeclaredTypeMismatch(string head, string renderedHead)
     {
         var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse($$"""
             module Test.WrongAggregateInstantiation
@@ -571,6 +571,9 @@ public class ValueMatchExhaustivenessTests
         var mismatch = Assert.Single(diagnostics,
             diagnostic => diagnostic.Code == DiagnosticCodes.DeclaredTypeMismatch);
         Assert.Equal(7, mismatch.Location.Line);
+        Assert.Equal(
+            $"the arm head `{renderedHead}` is not the subject's type `Box<Integer>`, so it can never match",
+            mismatch.Message);
         Assert.DoesNotContain(diagnostics, diagnostic => diagnostic.Code == DiagnosticCodes.LiteralPatternTypeMismatch);
     }
 
