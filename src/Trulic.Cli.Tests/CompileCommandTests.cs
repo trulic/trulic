@@ -428,7 +428,8 @@ public sealed class CompileCommandTests
             Assert.Equal(0, exit);
             Assert.Contains(
                 "  PASS Module.trulic(5,3) forall_Same_identity"
-                + "       not cross-checked: binding `s` is `String`; raw String is not in the day-one generator set (#279)",
+                + "       not cross-checked: no sample ran in the claim's domain, and the interpreter cannot judge Z3's input: "
+                + "binding `s` is `String`; raw String is not in the day-one generator set (#279)",
                 Unwrapped(output), StringComparison.Ordinal);
             Assert.Contains(
                 "Cross-check: the run confirmed 0 of 1 Z3 answer(s), and could not run 1 (named above).",
