@@ -560,10 +560,10 @@
     | "return"→keyword.control.trulic  " total "→-  "/"→keyword.operator.arithmetic.trulic  " parts"→-  ";"→punctuation.terminator.statement.trulic
 326 | }
     | "}"→-
-328 | /// Calculates completion percentage as a decimal ratio.
-    | "/// Calculates completion percentage as a decimal ratio."→comment.line.documentation.trulic
-329 | /// Note: Integer/Integer division returns Decimal (0.25 = 1/4).
-    | "/// Note: Integer/Integer division returns Decimal (0.25 = 1/4)."→comment.line.documentation.trulic
+328 | /// Calculates the completed share as an exact ratio.
+    | "/// Calculates the completed share as an exact ratio."→comment.line.documentation.trulic
+329 | /// Integer/Integer division returns exact Rational values (0.25 = 1/4).
+    | "/// Integer/Integer division returns exact Rational values (0.25 = 1/4)."→comment.line.documentation.trulic
 330 | /// A divisor must be guarded against zero (`check planned != 0`); the rejection
     | "/// A divisor must be guarded against zero (`check planned != 0`); the rejection"→comment.line.documentation.trulic
 331 | /// carries the author's chosen error.
@@ -574,8 +574,8 @@
     | "rejects"→keyword.control.trulic  "MathError"→entity.name.type.custom.trulic
 334 |   check planned != 0 rejects MathError.DivideByZero
     | "check"→keyword.control.trulic  " planned "→-  "!="→keyword.operator.comparison.trulic  "0"→constant.numeric.decimal.trulic  "rejects"→keyword.control.trulic  "MathError"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "DivideByZero"→variable.other.member.trulic
-335 |   verify "Integer division returns Decimal" {
-    | "verify"→keyword.declaration.verify.trulic  "\"Integer division returns Decimal\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
+335 |   verify "Integer division returns Rational" {
+    | "verify"→keyword.declaration.verify.trulic  "\"Integer division returns Rational\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
 336 |     (1, 4) == 0.25
     | "    ("→meta.verify.attached.trulic  "1"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "4"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "0.25"→constant.numeric.decimal.trulic
 337 |     (1, 0) rejects MathError.DivideByZero
