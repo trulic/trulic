@@ -492,10 +492,7 @@ public static class ProofConjectureDispatcher
         var message = dischargeResult.Detail ?? evidenceMessage;
         var witness = dischargeResult.Witness;
 
-        // The run checks every answer Z3 gave (#1049). A disputed answer is the
-        // toolchain's: a counterexample that holds leaves the claim
-        // unanswered, and a proof the run falsifies fails with the run's
-        // counterexample.
+        // The run checks every answer Z3 gave (#1049).
         CrossCheck? crossCheck = null;
         // A domain query Z3 could not finish under load is not frozen into
         // the cache, as an Unverified claim is not (#392): a later run asks
@@ -505,15 +502,6 @@ public static class ProofConjectureDispatcher
         {
             lock (analysisGate)
                 crossCheck = ClaimCrossCheck.ReplayCounterexample(block, fn, analysis, witness);
-            if (crossCheck.Kind == CrossCheckKind.Disputed)
-            {
-                // The run refutes Z3's counterexample, so neither its text nor
-                // its witness is shown as one.
-                state = VerificationState.Unverified;
-                reason = VerificationFailureReason.ToolchainDisagreement;
-                message = crossCheck.Detail;
-                witness = null;
-            }
         }
         else if (dischargeResult.Outcome == ProofDischargeEngine.Outcome.Verified)
         {
@@ -533,13 +521,18 @@ public static class ProofConjectureDispatcher
                     crossCheck = check;
                 }
             }
-            if (crossCheck.Kind == CrossCheckKind.Disputed)
-            {
-                state = VerificationState.Failed;
-                reason = VerificationFailureReason.ToolchainDisagreement;
-                message = crossCheck.Detail;
-                witness = null;
-            }
+        }
+        if (crossCheck?.Kind == CrossCheckKind.Disputed)
+        {
+            // A disputed answer is the toolchain's: a counterexample that
+            // holds leaves the claim unanswered, and a proof the run
+            // falsifies fails. Neither Z3's text nor its witness is shown.
+            state = dischargeResult.Outcome == ProofDischargeEngine.Outcome.Failed
+                ? VerificationState.Unverified
+                : VerificationState.Failed;
+            reason = VerificationFailureReason.ToolchainDisagreement;
+            message = crossCheck.Detail;
+            witness = null;
         }
 
         var result = new VerificationResult(

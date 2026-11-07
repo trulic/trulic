@@ -1,6 +1,5 @@
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
-using Trulic.Compiler.CodeGen;
 
 namespace Trulic.Verification.Smt;
 
@@ -43,21 +42,15 @@ public sealed partial class ConjectureSampler
         ForallBlock conjecture,
         FunctionDecl enclosingFunction,
         ModuleAnalysis analysis,
-        IReadOnlyDictionary<string, object> assignment,
-        IReadOnlyDictionary<SourceLocation, RejectionHandling>? handlingForms)
+        IReadOnlyDictionary<string, object> assignment)
     {
-        ArgumentNullException.ThrowIfNull(conjecture);
-        ArgumentNullException.ThrowIfNull(enclosingFunction);
-        ArgumentNullException.ThrowIfNull(analysis);
-        ArgumentNullException.ThrowIfNull(assignment);
-
         if (enclosingFunction.Kind == FunctionKind.Extern || enclosingFunction.Body is null)
             return new(ReplayKind.Unknown, $"`{enclosingFunction.Name}` has no body to run");
         try
         {
             var (bindings, refusal) = ResolveBindings(conjecture, analysis, seed: 0);
             if (refusal is { } refused) return new(ReplayKind.Unknown, refused.Detail);
-            var interpreter = new Interpreter(enclosingFunction, analysis.FunctionsByName, handlingForms, analysis);
+            var interpreter = new Interpreter(enclosingFunction, analysis.FunctionsByName, null, analysis);
             var env = new Dictionary<string, object>(StringComparer.Ordinal);
             foreach (var binding in bindings)
             {
