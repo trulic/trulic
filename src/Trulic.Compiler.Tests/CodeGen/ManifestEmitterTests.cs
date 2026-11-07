@@ -476,7 +476,9 @@ public class ManifestEmitterTests
         // no `Deconstruct`, so `Cancelled(reason)` was not compilable C#.
         Assert.Contains("Status.Variants.Cancelled", code);
         Assert.Contains("Reason: string", code);
-        Assert.Contains("global::Trulic.Runtime.TrulicEquality.AreEqual<string>(", code);
+        Assert.Contains(
+            "global::Trulic.Runtime.TrulicEquality.AreEqual<string>(reason, \"x\")",
+            code);
         // The subject's field is not read.
         Assert.DoesNotContain("__value.Reason", code);
     }

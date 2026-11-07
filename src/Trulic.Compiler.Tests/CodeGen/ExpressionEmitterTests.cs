@@ -947,7 +947,9 @@ public class ExpressionEmitterTests
 
         Assert.DoesNotContain("switch", code);
         Assert.Equal(2, code.Split("bool @__trulic_match_matched", StringSplitOptions.None).Length - 1);
-        Assert.Contains("if (!@__trulic_match_matched", code);
+        Assert.Contains("@__trulic_match_matched1 = true;", code);
+        Assert.Contains("if (!@__trulic_match_matched1)", code);
+        Assert.Contains("throw new global::System.InvalidOperationException", code);
     }
 
     [Fact]

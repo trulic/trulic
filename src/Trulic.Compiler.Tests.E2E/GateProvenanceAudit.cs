@@ -1321,6 +1321,11 @@ internal static class GateProvenanceAudit
                 "the position, subject-kind and spelling axes are hand-kept; the cells are "
                 + "derived from them, and the class names each omitted cell with its reason. "
                 + "A new pattern position or kind of subject is not crossed until a value names it"),
+            ["PatternQualificationCorrectionTests"] = new(
+                StatedUnowned, "ScalarMemberCases_QualifyInsideOptionUnionAndShapePositions",
+                "the three nested positions and two foreign-alias collisions are the review's "
+                + "hand-kept regression set; the scalar member population is derived from "
+                + "TemporalMembers.All, but no owner supplies every nested pattern position"),
             ["PatternTemplatesTests"] = new(
                 Derived, "PatternTemplate_CompilesWithoutAnyDiagnostics",
                 "the templates are read from patterns/, so a new template is gated on the day it "
