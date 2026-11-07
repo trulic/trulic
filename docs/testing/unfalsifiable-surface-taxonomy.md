@@ -151,6 +151,10 @@ establishes that Trulic parses, infers, emits or verifies Rational programs, or
 that its mutation pipeline handles them. The [prototype report](../research/exact-rational-arithmetic-2026-11-05.md)
 keeps those integration claims outside the experiment's evidence.
 
+`RationalProductionTests.RefinedMatch_ComponentCoverageRetainsDomainForAnalysisRejectedGuards`
+asserts the analysis errors before exercising the verification component. Its
+guarded-only match cannot establish coverage for an admitted Trulic program.
+
 A lexeme-only grammar invariant cannot distinguish a built-in type from a variant declared with the same spelling. The extension's declaration-role controls cross union/error/enum heads with payload and signature type uses; a role marker alone does not prove that the grammar assigned the right role. See `grammarInvariants.test.ts` and `grammarScopes.test.ts`.
 
 An absence assertion over a retired diagnostic producer cannot establish fact identity. `TransitionOutcomeReachabilityTests.FactIdentity_UsesTheExecutedVariant` executes shadowed, resolved and qualified fact heads and checks both taken and missing outcomes.

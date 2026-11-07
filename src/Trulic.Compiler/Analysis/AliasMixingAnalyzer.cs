@@ -313,15 +313,18 @@ public static class AliasMixingAnalyzer
 
         if (sourceAlias && !targetAlias && (analysis.AliasChainContains(source, target) || NumericRepresentationsMeet(source, target, analysis)))
         {
+            var onChain = analysis.AliasChainContains(source, target);
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.AliasBaseComparison,
-                $"operator `{comparison.Operator}` converts `{source}` to its base type `{target}` inside " +
+                $"operator `{comparison.Operator}` converts `{source}` to {(onChain ? "its base type" : "raw numeric type")} `{target}` inside " +
                 $"its operands, {because} — the `{target}` values have not passed `{source}`'s " +
                 "validation, so the comparison crosses the alias's nominal boundary",
                 DiagnosticSeverity.Error,
                 comparison.Location)
             {
-                Help = $"unwrap the alias explicitly (`.Value`) to compare raw `{target}` values",
+                Help = onChain
+                    ? $"unwrap the alias explicitly (`.Value`) to compare raw `{target}` values"
+                    : "unwrap the alias explicitly (`.Value`) to compare the numeric values",
             });
             return true;
         }

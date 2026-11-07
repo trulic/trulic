@@ -18,9 +18,8 @@ namespace Trulic.Cli.Tests;
 [Collection("CliConsole")]
 public sealed class DocsVerificationStatusTests
 {
-    // `rounded` over Decimal is outside Z3's exact fragment, so Z3 refuses
-    // the claim (TRULIC3006); the raw `String` binding has no generator, so
-    // the sampler refuses it too (TRULIC3008), while the verify row passes.
+    // The collection-bearing scope prevents proof; the raw String binding
+    // also prevents sampling, while the concrete row passes.
     private const string RefusedForallModule = """
         module Test.Docs.Refused
 
@@ -37,8 +36,7 @@ public sealed class DocsVerificationStatusTests
         shape SampleScope { Values: List<Integer> }
         """;
 
-    // `/ 2.0` over Decimal is outside Z3's exact fragment, so Z3 refuses the
-    // claim and the sampler answers it: the badge is `sampled(N)`.
+    // The collection-bearing scope keeps this claim on the sampled tier.
     private const string SampledForallModule = """
         module Test.Docs.Sampled
 

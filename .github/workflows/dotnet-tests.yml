@@ -272,7 +272,7 @@ jobs:
         if: steps.changes.outputs.run != 'true' && steps.changes.outputs.docs == 'true'
         run: |
           dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj --no-build -c Release \
-            --filter 'FullyQualifiedName~Doc|FullyQualifiedName~Citation|FullyQualifiedName~Prose|FullyQualifiedName~AdrNumbering|FullyQualifiedName~Readme|FullyQualifiedName~EmittedCodeInferenceGate|FullyQualifiedName~ExtensionReceiverCorrespondence|FullyQualifiedName~ForeignSpellingResidual|FullyQualifiedName~MutationBlindSpotMap|FullyQualifiedName~RetiredTransitionVocabulary|FullyQualifiedName~TemporalMemberTable|FullyQualifiedName~TypedTableTotality|FullyQualifiedName~UnfalsifiableSurfaceTaxonomy|FullyQualifiedName~HarnessAltitudeAuditTests|FullyQualifiedName~OutputValidationInventoryTests|FullyQualifiedName~CheckVerdictConvergenceTests|FullyQualifiedName~NumericPlatformConversionTests' \
+            --filter 'FullyQualifiedName~Doc|FullyQualifiedName~Citation|FullyQualifiedName~Prose|FullyQualifiedName~AdrNumbering|FullyQualifiedName~Readme|FullyQualifiedName~EmittedCodeInferenceGate|FullyQualifiedName~ExtensionReceiverCorrespondence|FullyQualifiedName~ForeignSpellingResidual|FullyQualifiedName~MutationBlindSpotMap|FullyQualifiedName~RetiredTransitionVocabulary|FullyQualifiedName~TemporalMemberTable|FullyQualifiedName~TypedTableTotality|FullyQualifiedName~UnfalsifiableSurfaceTaxonomy|FullyQualifiedName~HarnessAltitudeAuditTests|FullyQualifiedName~OutputValidationInventoryTests|FullyQualifiedName~CheckVerdictConvergenceTests|FullyQualifiedName~NumericRuntimeUpgradeDocTests' \
             -- RunConfiguration.TreatNoTestsAsError=true
 
       - name: Reference documentation checks

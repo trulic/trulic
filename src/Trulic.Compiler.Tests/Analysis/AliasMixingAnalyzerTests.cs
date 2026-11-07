@@ -49,6 +49,49 @@ public class AliasMixingAnalyzerTests
         Assert.Equal(line.IndexOf(comparison, StringComparison.Ordinal) + 1, diagnostic.Location.Column);
     }
 
+    public static IEnumerable<object[]> NumericAliasBuilderComparisons()
+    {
+        foreach (var cell in NumericAliasComparisons().Where(cell => (string)cell[4] is "List" or "Option" or "Nested"))
+        {
+            yield return cell;
+            if ((string)cell[4] == "List")
+                yield return new object[] { cell[0], cell[1], cell[2], cell[3], "ListRepeat" };
+        }
+    }
+
+    [Fact]
+    public void NumericAliasBuilderComparisons_Population() => Assert.Equal(144, NumericAliasBuilderComparisons().Count());
+
+    [Theory]
+    [MemberData(nameof(NumericAliasBuilderComparisons))]
+    public void NumericAliasBuilderComparisons_NameTheActualRelationship(string alias, string raw, bool reverse, string op, string carrier)
+    {
+        string Build(string value) => carrier switch
+        {
+            "List" => $"[{value}]",
+            "ListRepeat" => $"List.Repeat({value}, 1)",
+            "Nested" => $"[Some({value})]",
+            _ => $"Some({value})",
+        };
+        var built = Build("p");
+        var expression = reverse ? $"xs {op} {built}" : $"{built} {op} xs";
+        var slot = carrier switch { "Nested" => $"List<Option<{raw}>>", "ListRepeat" => $"List<{raw}>", _ => $"{carrier}<{raw}>" };
+        var line = $"pure Equal(p: Price, xs: {slot}): Boolean verify \"one\" {{ (1, {Build("1")}) == {(op == "==" ? "true" : "false")} }} {{ return {expression}; }}";
+        var source = $"module BuilderComparison\ntype Price: {alias}\n{line}";
+        var diagnostic = Assert.Single(Analyze(source));
+        Assert.Equal(DiagnosticCodes.AliasBaseComparison, diagnostic.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        var form = carrier switch { "List" => "list literal", "ListRepeat" => "`List.Repeat(…)`", _ => "`Some(…)`" };
+        Assert.Equal($"operator `{op}` converts `Price` to {(alias == raw ? "its base type" : "raw numeric type")} `{raw}` inside its operands, because the {form} takes the type of the other operand — the `{raw}` values have not passed `Price`'s validation, so the comparison crosses the alias's nominal boundary", diagnostic.Message);
+        Assert.Equal(alias == raw
+            ? $"unwrap the alias explicitly (`.Value`) to compare raw `{raw}` values"
+            : "unwrap the alias explicitly (`.Value`) to compare the numeric values", diagnostic.Help);
+        Assert.Equal(3, diagnostic.Location.Line);
+        Assert.Equal(line.IndexOf(expression, StringComparison.Ordinal) + 1, diagnostic.Location.Column);
+        var remedy = source.Replace(built, Build("p.Value"), StringComparison.Ordinal);
+        Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(remedy)]).Diagnostics);
+    }
+
     private static List<Diagnostic> Analyze(string source)
     {
         var module = TrulicParser.Parse(source);

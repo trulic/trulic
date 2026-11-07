@@ -112,12 +112,8 @@ public class ExpressionEmitterTests
     }
 
     [Fact]
-    public void Division_EmitsRealDecimalDivision()
+    public void Division_EmitsExactRationalDivision()
     {
-        // Trulic `/` is always real (Decimal) division: the left operand is cast
-        // so C# never performs integer division. #531: a Decimal result narrowed
-        // to an integer position is refused by the analyzer, so this cast form is
-        // the sole `/` emit — it is not conditioned on operand types.
         var source = """
             module Test.Expr
             pure Ratio(a: Integer, b: Integer): Rational

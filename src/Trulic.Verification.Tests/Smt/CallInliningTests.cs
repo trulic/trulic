@@ -219,16 +219,8 @@ public class CallInliningTests
     }
 
     /// <summary>
-    /// The exact whole-number division the proof tier encodes (#807) reaches the
-    /// module-VC tier through the same fallback, so a <c>check</c> clause holding
-    /// one states it instead of refusing.
+    /// Quantized Rational division remains available in a record check.
     /// </summary>
-    /// <remarks>
-    /// A capability the inliner brings with it: the proof tier's fallback answers
-    /// three node forms, and wiring it in gives the module-VC tier all three.
-    /// <c>EncodeExactIntegerDivision</c> re-checks the exact shape and the
-    /// integer sort on this path too, so a Decimal division still refuses.
-    /// </remarks>
     [Fact]
     public void AnExactWholeNumberDivision_EncodesOnTheModuleVcTier()
     {

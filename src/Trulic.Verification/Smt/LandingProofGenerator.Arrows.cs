@@ -97,6 +97,14 @@ internal static partial class LandingProofGenerator
                         VerificationState.Refused, VerificationFailureReason.RefusedOperator)
                     : proof.ProveArrowCheck(arrow, site, checks[index]);
         }
+        catch (EncoderResourceException exception)
+        {
+            foreach (var index in owed)
+                answers[index] = new ArrowCheckAnswer(
+                    VerificationState.Unverified, VerificationFailureReason.OperationalResourceFailure,
+                    "the mandatory landing proof could not complete: " + exception.Message,
+                    "the landing still requires proof; samples cannot replace an aborted encoding");
+        }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             foreach (var index in owed)

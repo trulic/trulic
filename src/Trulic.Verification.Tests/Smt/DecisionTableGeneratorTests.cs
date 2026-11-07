@@ -959,12 +959,8 @@ pure Fee(i: Integer, d: Decimal): Decimal {
   return 0.0;
 }
 ");
-        // `i + d` widens to Decimal (Trulic's rule: Real if either operand
-        // resolves to Decimal), so column `s` is Real. Its const then matches
-        // `encode(i + d)` (also Real) and the defining equality `s == i + d`
-        // asserts; with `i >= 5 && d >= 5.0` that gives `s >= 10`, which `(>= 10.0)`
-        // covers → Verified. If `s` were mis-typed Integer the equality would skip
-        // on a sort mismatch and the table would not verify.
+        // The Rational sum uses Real; retaining its defining equality lets
+        // the input bounds establish coverage.
         var cov = Assert.Single(Coverage(results));
         Assert.Equal(VerificationState.Verified, cov.State);
     }

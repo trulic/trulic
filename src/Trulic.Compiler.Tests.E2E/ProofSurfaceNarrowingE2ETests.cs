@@ -87,11 +87,7 @@ public class ProofSurfaceNarrowingE2ETests
             """
         },
         {
-            // The qualified constructor doors are newly WALKED by this rule, so
-            // their silence is newly load-bearing: an over-fire here is a
-            // non-overridable error on a legal program. The payload is
-            // `Decimal`, so the division lands in a slot that accepts it.
-            "a division into a qualified variant payload whose slot is Decimal",
+            "a division into a qualified variant payload whose slot is Rational",
             """
             module Test.SilenceVariantPayload
             union Signal {
@@ -104,7 +100,7 @@ public class ProofSurfaceNarrowingE2ETests
             """
         },
         {
-            "a division into a qualified error-form payload whose slot is Decimal",
+            "a division into a qualified error-form payload whose slot is Rational",
             """
             module Test.SilenceErrorPayload
             error E { Bad(Amount: Rational) }
@@ -119,7 +115,7 @@ public class ProofSurfaceNarrowingE2ETests
             """
         },
         {
-            "a division bound to a Decimal parameter in a where clause",
+            "a division bound to a Rational parameter in a where clause",
             """
             module Test.SilenceDecimalArgument
             pure Wrap(x: Rational): Rational

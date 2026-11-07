@@ -10,12 +10,12 @@ namespace Trulic.Compiler.Tests.Analysis;
 
 /// <summary>
 /// Tests for <see cref="NumericNarrowingAnalyzer"/> (#531, TRULIC2076): a
-/// <c>Decimal</c> division result reaching an integer-typed position — an
+/// <c>Rational</c> division result reaching an integer-typed position — an
 /// <c>Integer</c> return, an integer-annotated
 /// <c>let</c>, an integer-typed field or construction field, an integer
 /// parameter of a call, or a specification row's implicit input tuple — is
 /// refused. Trulic's <c>/</c> never truncates, so the narrowing must be made
-/// explicit with decorated division (<c>… rounded Floor to 0</c>). A non-zero
+/// explicit with <c>toIntegerExact()</c>, after quantization if needed. A non-zero
 /// literal divisor keeps the divisor-guard analyzer (TRULIC2053) silent so each
 /// case isolates the narrowing diagnostic.
 /// </summary>
@@ -230,8 +230,7 @@ public class NumericNarrowingAnalyzerTests
     [Fact]
     public void DivisionInsideArithmeticReachingInteger_IsError()
     {
-        // The Decimal taint of `/` propagates through `+`, so `(a / 2) + 1` is
-        // still a Decimal narrowed to Integer.
+        // Adding an Integer does not make the Rational quotient integral.
         var diags = Analyze("""
             module Test.Narrow
             pure Div(a: Integer): Integer
@@ -423,8 +422,6 @@ public class NumericNarrowingAnalyzerTests
     [Fact]
     public void Gap6Neg_MatchArm_DivisionConsumedByCall_IsAccepted()
     {
-        // The arm value is a call (Unknown class); the division is an argument to
-        // a Decimal parameter, so neither the arm nor the argument narrows.
         Assert.Empty(Analyze("""
             module Test.Narrow
             pure Wrap(x: Rational): Rational { return x; }
@@ -454,7 +451,7 @@ public class NumericNarrowingAnalyzerTests
     }
 
     [Fact]
-    public void Neg_DivisionAsDecimalCallArgument_IsAccepted()
+    public void Neg_DivisionAsRationalCallArgument_IsAccepted()
     {
         Assert.Empty(Analyze("""
             module Test.Narrow
@@ -466,7 +463,7 @@ public class NumericNarrowingAnalyzerTests
     // --- Happy path -----------------------------------------------------------
 
     [Fact]
-    public void DivisionReturnedAsDecimal_IsAccepted()
+    public void DivisionReturnedAsRational_IsAccepted()
     {
         Assert.Empty(Analyze("""
             module Test.Narrow
@@ -478,8 +475,6 @@ public class NumericNarrowingAnalyzerTests
     [Fact]
     public void DecoratedDivisionToZero_ReturnedAsInteger_IsAccepted()
     {
-        // `rounded Floor to 0` is the explicit narrowing — a whole-number result
-        // usable where an Integer is required.
         Assert.Empty(Analyze("""
             module Test.Narrow
             pure Div(a: Integer): Integer
@@ -488,10 +483,8 @@ public class NumericNarrowingAnalyzerTests
     }
 
     [Fact]
-    public void DivisionReturnedAsDecimalAlias_IsAccepted()
+    public void DivisionReturnedAsRationalAlias_IsAccepted()
     {
-        // `type Money: Decimal` is decimal-class; a division narrowed to it is
-        // not a narrowing at all.
         Assert.Empty(Analyze("""
             module Test.Narrow
             type Money: Rational
@@ -556,13 +549,7 @@ public class NumericNarrowingAnalyzerTests
     }
 
     /// <summary>
-    /// The remedy has to be reachable. `rounded … to 0` is the language's only
-    /// explicit integer narrowing and it fixes an executable slot. On a forall
-    /// claim, `ProofRefusalPredicate` accepts only `ExactIntegerDivision`'s
-    /// narrow shape, so generic advice cannot promise a proof: the help says
-    /// that Z3 refuses any other rounding and the claim is then sampled (#922).
-    /// The encoder's own refusal is held to the same line one tier down by
-    /// `SlotObligationTests.TheRefusal_DoesNotPromiseAnOutcomeTheEngineCannotReach`.
+    /// The remedy names exact conversion without promising sampled evidence.
     /// </summary>
     [Theory]
     [MemberData(nameof(SurfaceLandingSiteCells))]
@@ -676,7 +663,7 @@ public class NumericNarrowingAnalyzerTests
     /// <summary>
     /// Builds the grid cell's module. <paramref name="narrowing"/> switches the
     /// slot's value between the surface's own in-scope integer expression and
-    /// that expression divided by one — the same value, on a Decimal. Returns
+    /// that expression divided by one — the same value, as a Rational. Returns
     /// null for a cell no source can spell.
     /// </summary>
     private static string? BuildCell(

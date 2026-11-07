@@ -80,10 +80,8 @@ public sealed class DocsIndexTests : IDisposable
         }
         """;
 
-    // `rounded` over Decimal is outside Z3's exact fragment and the raw
-    // `String` binding has no generator, so both tiers refuse the claim
-    // (TRULIC3006, TRULIC3008) while the verify row passes — the module's
-    // worst outcome is therefore `refused`, not `verified`.
+    // The collection-bearing scope prevents proof; the raw String binding
+    // also prevents sampling, while the concrete row passes.
     private const string RefusedModule = """
         module Test.Index.Refused
 

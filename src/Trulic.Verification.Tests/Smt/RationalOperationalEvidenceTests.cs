@@ -9,6 +9,68 @@ namespace Trulic.Verification.Tests.Smt;
 public class RationalOperationalEvidenceTests
 {
     [Theory]
+    [InlineData(false, 2)]
+    [InlineData(true, 2)]
+    [InlineData(false, 1025)]
+    [InlineData(true, 1025)]
+    [InlineData(false, int.MaxValue)]
+    [InlineData(true, int.MaxValue)]
+    public void RecordLanding_EncodingBudgetPreservesReasonAndMandatoryError(bool seed, int places)
+    {
+        var source = seed ? $$"""
+            module SeedBudget
+            shape Wallet<T> {
+              Balance: Rational
+              check Balance >= 0 rejects Negative
+              transitions {
+                init { Balance: (1.0 / 3) rounded Floor to {{places}} }
+              }
+            }
+            """ : $$"""
+            module ArrowBudget
+            error Failure { Guard }
+            union Phase { Open }
+            shape Wallet {
+              Status: Phase
+              Balance: Rational
+              check Balance >= 0 rejects Negative
+              transitions on Status {
+                Set(x: Rational) {
+                  Open => Open when x >= 0 with { Balance: x rounded Floor to {{places}} }
+                  otherwise rejects Failure.Guard
+                }
+                verify "zero" { Set(Wallet { Status: Phase.Open, Balance: 0 }, 0) is { Balance: 0 } }
+              }
+            }
+            """;
+        var module = Trulic.Compiler.Syntax.TrulicParser.Parse(source);
+        Assert.DoesNotContain(Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+        var run = ModuleVcGenerator.Run([module], ["budget.trulic"]);
+        var claim = seed ? ModuleVcClaim.AliasLanding : ModuleVcClaim.InvariantPreservation;
+        var landing = Assert.Single(run.Results, row => row.Claim == claim);
+        Assert.Equal(places == 2 ? VerificationState.Verified : VerificationState.Unverified, landing.State);
+        Assert.Equal(places == 2 ? null : VerificationFailureReason.OperationalResourceFailure, landing.Reason);
+        var errors = run.Diagnostics.Where(d => d.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.UnprovenLanding).ToArray();
+        Assert.Equal(places == 2 ? 0 : 1, errors.Length);
+        Assert.All(errors, error => Assert.Equal(Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error, error.Severity));
+        Assert.Null(landing.Witness);
+        Assert.Null(landing.SampledCases);
+        if (places != 2)
+        {
+            const string message = "the mandatory landing proof could not complete: decimal grid exceeds the backend numeral encoding budget";
+            const string help = "the landing still requires proof; samples cannot replace an aborted encoding";
+            var error = Assert.Single(errors);
+            Assert.Equal(seed
+                ? "the `init { … }` seed could not be evaluated when the build ran: `Wallet` is generic, so no `Initial` builds its seed, and the build cannot read it, and " + message + "."
+                : message, error.Message);
+            Assert.Equal(help, error.Help);
+            Assert.Equal(seed ? 6 : 10, error.Location.Line);
+            Assert.Equal(seed ? message : message + "\n" + help, landing.Message);
+        }
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void DeadOutcomeEncoding_RecordsLossOnlyWhenThereIsAQuestion(bool decision)

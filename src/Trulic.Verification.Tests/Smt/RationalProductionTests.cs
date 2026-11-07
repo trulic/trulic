@@ -150,7 +150,7 @@ public class RationalProductionTests
     [InlineData("Integer")]
     [InlineData("Decimal")]
     [InlineData("Rational")]
-    public void RefinedMatch_ReciprocalCoverageUsesTheInputDomain(string type)
+    public void RefinedMatch_ComponentCoverageRetainsDomainForAnalysisRejectedGuards(string type)
     {
         var module = TrulicParser.Parse($$"""
             module RefinedMatch
@@ -162,6 +162,17 @@ public class RationalProductionTests
               };
             }
             """);
+        var diagnostics = SemanticAnalyzer.Analyze([module]).Diagnostics;
+        Assert.Equal(2, diagnostics.Count);
+        for (var i = 0; i < diagnostics.Count; i++)
+        {
+            var diagnostic = diagnostics[i];
+            Assert.Equal("TRULIC2097", diagnostic.Code);
+            Assert.Equal(Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error, diagnostic.Severity);
+            Assert.Equal($"Non-exhaustive match on 'x': arm {i + 1} carries a guard, so it cannot close the match — when the guard is false no arm matches. Add an unguarded wildcard (_) catch-all arm.", diagnostic.Message);
+            Assert.Equal(i + 5, diagnostic.Location.Line);
+            Assert.Equal(5, diagnostic.Location.Column);
+        }
         var rows = ModuleVcGenerator.Run([module], ["refined-match.trulic"]).Results;
         var coverage = Assert.Single(rows, row => row.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
         Assert.Equal(VerificationState.Verified, coverage.State);

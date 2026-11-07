@@ -1510,11 +1510,8 @@ public sealed class CompileCommandTests
         });
     }
 
-    // A forall claim Z3 refuses (Decimal division), so the sampler answers it,
-    // and whose domain the sampler cannot evaluate on every draw. The filter's
-    // own sum leaves the `Decimal` range at the extremes, so the boundary
-    // draws are excluded and the run measures a narrower domain than the claim
-    // states.
+    // The collection-bearing scope forces sampling; the filter's exact Decimal
+    // conversion excludes boundary draws whose sum is not representable.
     private const string PartiallyExcludedModule = """
         module Test.Verify.Excluded
 
@@ -1668,10 +1665,8 @@ public sealed class CompileCommandTests
         });
     }
 
-    // A forall claim Z3 refuses (Decimal division) whose two bindings carry a
-    // refined alias naming both bounds.
-    // Its boundary table is twenty-one values, so the pair phase is 401 cases
-    // against the default budget of 200 and the run stops inside it.
+    // The collection-bearing scope forces sampling; the two refined bindings
+    // make the boundary sweep exceed the sample budget.
     private const string TruncatedSweepModule = """
         module Test.Verify.Truncated
 
