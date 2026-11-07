@@ -950,6 +950,10 @@ internal static class GateProvenanceAudit
                 Derived, "EmittedPrograms_DoNotDependOnPlatformFloatingConversion",
                 "the emitted corpus is independently derived from shipped sources; ten injected conversion routes test the semantic walk, while handwritten host implementations require a separate audit",
                 Owner.Filling("examples/, stdlib/, src/, docs/ and src/Trulic.Compiler.Tests.E2E/probes/")),
+            ["NumericRuntimeUpgradeDocTests"] = new(
+                Derived, "UpgradeGate_CoversEveryNativeTestProject",
+                "the native test projects come from project files under src/, identified by the test-project declaration or naming convention, independently of the documented project list",
+                Owner.Filling("src/**/*.csproj")),
             ["EmittedCodeInferenceGateTests"] = new(
                 Derived, "EmittedProgram_LeavesNoTypeToTheHost",
                 "the population is examples/, stdlib/, every dogfooded .trulic module, every "

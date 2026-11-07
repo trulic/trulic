@@ -117,7 +117,7 @@ public class ProofSurfaceNarrowingE2ETests
         {
             "a division bound to a Rational parameter in a where clause",
             """
-            module Test.SilenceDecimalArgument
+            module Test.SilenceRationalArgument
             pure Wrap(x: Rational): Rational
               verify "wraps" { (1.0) == 1.0 }
             { return x; }

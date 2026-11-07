@@ -944,7 +944,7 @@ pure Grade(x: Integer): Integer {
     // ------------------------------------------------------------------
 
     [Fact]
-    public void ArithmeticLet_MixedIntegerDecimal_WidensToDecimal_EqualityAsserts()
+    public void ArithmeticLet_MixedIntegerDecimal_WidensToRational_EqualityAsserts()
     {
         var results = RunResults(@"
 module Test.Tables
