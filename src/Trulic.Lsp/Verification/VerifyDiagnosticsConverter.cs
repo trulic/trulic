@@ -1,5 +1,6 @@
 using Trulic.Compiler.Diagnostics;
 using Trulic.Verification;
+using Trulic.Verification.Smt;
 using Trulic.Verification.VerificationPolicy;
 using CompilerDiagnostic = Trulic.Compiler.Diagnostics.Diagnostic;
 using VerificationState = Trulic.Verification.VerificationState;
@@ -66,7 +67,8 @@ public static class VerifyDiagnosticsConverter
                         e.IsVacuous || e.UnusedAssumptions.Count > 0)),
             // A claim Z3 refused and the sampler answered (#922): sampled,
             // not proven, so it still warns.
-            result.SampledCases is not null);
+            result.SampledCases is not null,
+            ProofConjectureDispatcher.CrossCheckFindingOf(result));
         if (choice is not DiagnosticChoice.Variants.Emit emit) return null;
 
         return new CompilerDiagnostic(
@@ -93,6 +95,10 @@ public static class VerifyDiagnosticsConverter
 
     private static string MessageFor(VerificationResult result)
     {
+        if (result.CrossCheck?.Kind == CrossCheckKind.Disputed)
+            return $"Forall claim {ProofConjectureDispatcher.DisagreementText(result)}";
+        if (result.CrossCheck?.Kind == CrossCheckKind.EmptyDomain)
+            return $"Forall claim {ProofConjectureDispatcher.EmptyDomainText(result)}";
         var message = result.Message ?? $"verification {result.State}";
         if (result.State == VerificationState.Failed &&
             (result.Actual is not null || result.Expected is not null))

@@ -1081,17 +1081,15 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
     }
 
     /// <summary>
-    /// Where the guard collapse empties the domain the two tiers part company,
-    /// and both answers are honest: every input reaches a callee that rejects
-    /// it, so the proof's goal is vacuously true while the sampler evaluates no
-    /// row at all and declines. The base commit answers identically — the
-    /// divergence belongs to the sampler's "no case ran" rule, not to the
-    /// guard. Retire this fixture when an empty quantified domain gets a
-    /// verdict of its own on the proof side; until then it is what stops the
-    /// suite's "one claim, one answer" sentence from being read as universal.
+    /// Where the guard collapse empties the domain the two tiers part company:
+    /// every input reaches a callee that rejects it, so the proof's goal is
+    /// vacuously true while the sampler evaluates no row at all and declines.
+    /// The proof side now has a verdict of its own for it (#1049): the run's
+    /// check asks Z3 for an input in the domain, finds none, and reports the
+    /// empty domain as the error TRULIC3025.
     /// </summary>
     [Fact]
-    public void GuardCollapseThatEmptiesTheDomain_PartsTheTwoTiers()
+    public void GuardCollapseThatEmptiesTheDomain_IsVacuous_WithTrulic3025()
     {
         WriteSource("emptydomain.trulic", """
             module Test.EmptyDomain
@@ -1133,12 +1131,16 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
 
         var run = VerifyRunner.Run(_tempDir);
 
-        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(
+            ["TRULIC3025 (27,3)", "TRULIC3025 (30,3)"],
+            run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)
+                .Select(d => $"{d.Code} ({d.Location.Line},{d.Location.Column})"));
         var proof = Entry(run, "forall_F_both_sides_reject");
         var conjecture = SamplerTier.Answer(run, "forall_F_both_sides_reject_sampled");
 
         Assert.Equal(VerificationState.Verified, proof.State);
         Assert.Null(proof.Reason);
+        Assert.Equal(CrossCheckKind.EmptyDomain, proof.CrossCheck?.Kind);
         Assert.Equal(VerificationState.Refused, conjecture.State);
         // The sampler declined because no sample reached the assertions, which is a discharge that did
         // not happen rather than a construct the tier could not state (#897).

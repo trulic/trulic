@@ -89,13 +89,19 @@ public sealed partial class ConjectureSampler
     /// decision outcomes of the enclosing function's body that a sample ran
     /// (#1276), keyed as the emitter's branch table keys them; empty when a
     /// sample ran the body and took no decision, null when none ran it.</param>
+    /// <param name="LandingThrew">On a <see cref="Outcome.Failed"/> result,
+    /// whether the counter-example is a landing that threw (#751). Z3 does not
+    /// read a landing's checks in a claim (the landing gate proves them), so
+    /// the cross-check does not count such a failure against a proof
+    /// (#1049).</param>
     public readonly record struct Result(
         Outcome Outcome,
         string Detail,
         ulong Seed,
         int CasesRun,
         Decline? Declined = null,
-        IReadOnlyList<Coverage.OutcomeKey>? Taken = null);
+        IReadOnlyList<Coverage.OutcomeKey>? Taken = null,
+        bool LandingThrew = false);
 
     public static Result Sample(
         ForallBlock conjecture,
@@ -311,62 +317,8 @@ public sealed partial class ConjectureSampler
         }
 
         var functionsByName = analysis.FunctionsByName;
-
-        // Resolve each binding's effective type. Raw String is refused
-        // per the day-one generator scope. A refined alias contributes its
-        // inherited `check` clauses (#458b): samples are drawn from the base
-        // sort, so values the alias excludes must be filtered out or they
-        // surface as impossible counter-examples.
-        var bindings = new List<DrawnBinding>();
-        foreach (var b in conjecture.Bindings)
-        {
-            // A binding its uses type (#1241, D12) reads the typing pass.
-            var typeRef = ForallBindingTypes.Resolved(b, analysis.Typed);
-            if (typeRef is null)
-            {
-                return new Result(Outcome.Refused,
-                    $"binding `{b.Name}` has no resolvable type", seed, 0, Decline.BindingDomain);
-            }
-            // Resolve through the alias chain across every module in scope so a
-            // binding typed as a multi-hop alias, or an alias imported from a
-            // sibling module (`type Rate: Decimal` in another module), collapses
-            // to its primitive base — otherwise it is spuriously refused as a
-            // type "for which no generator exists yet".
-            var baseName = analysis.BaseTypeName(typeRef);
-            // A shape or an entity is drawn field by field (#751), and only a
-            // record its checks admit is kept: no path builds another.
-            if (!Generators.ContainsKey(baseName) && baseName != "String"
-                && RecordDeclarationOf(typeRef, analysis) is not null)
-            {
-                var built = analysis.BindType(typeRef) is { } boundType
-                    ? GenFor(boundType, analysis, depth: 0)
-                    : (Gen: null, WhyNot: "for which no generator exists yet");
-                if (built.Gen is null)
-                {
-                    return new Result(Outcome.Refused,
-                        $"binding `{b.Name}` is of type `{typeRef.Format()}`, {built.WhyNot}",
-                        seed, 0, Decline.BindingDomain);
-                }
-                // The alias's checks also stand on the binding, so the
-                // value lands at its parameter as any alias value does.
-                bindings.Add(new DrawnBinding(b.Name, typeRef.Format(),
-                    built.Gen is RecordGen { AliasChecks: var narrowed } ? narrowed : [], built.Gen));
-                continue;
-            }
-            if (baseName == "String")
-            {
-                return new Result(Outcome.Refused,
-                    $"binding `{b.Name}` is `String`; raw String is not in the day-one generator set (#279)",
-                    seed, 0, Decline.BindingDomain);
-            }
-            if (!Generators.ContainsKey(baseName))
-            {
-                return new Result(Outcome.Refused,
-                    $"binding `{b.Name}` is of type `{typeRef.Name}` for which no generator exists yet",
-                    seed, 0, Decline.BindingDomain);
-            }
-            bindings.Add(new DrawnBinding(b.Name, baseName, analysis.AliasChecksOf(typeRef)));
-        }
+        var (bindings, refusal) = ResolveBindings(conjecture, analysis, seed);
+        if (refusal is { } refused) return refused;
 
         // XOR-fold the 64-bit seed before casting to int so the upper
         // 32 bits aren't silently dropped. Two seeds that share the
@@ -460,109 +412,42 @@ public sealed partial class ConjectureSampler
                 continue;
             }
 
-            var counted = false;
-            try
+            var verdict = JudgeCase(conjecture, enclosingFunction, analysis, bindings, assignment, interpreter);
+            switch (verdict.Kind)
             {
-                // The DOMAIN — the `where` clause and the binding's
-                // refined-alias `check` clauses — is an ANTECEDENT, and it
-                // excludes every input on which it raises a DEFECT: the claim
-                // says nothing about such an input, so it is left out exactly
-                // as a false filter leaves it out (reference 6.9.3). The proof
-                // tier answers the same way, by assuming the antecedent's
-                // arithmetic stayed in range instead of proving it did. Any
-                // OTHER exception here is this interpreter's limit and reaches
-                // the outer catch as an `Unverified` row. The exclusions are
-                // COUNTED and reported, so a filter that throws on every draw
-                // cannot be silent.
-                try
-                {
-                    // #458(b) — a sampled value the binding's refined-alias
-                    // constraints exclude is not a legal inhabitant of the type;
-                    // skip it exactly like a failed `where` filter.
-                    if (!SatisfiesAliasChecks(bindings, assignment, interpreter)) continue;
-
-                    // Where clause acts as a filter: skip samples that don't
-                    // satisfy it. Report only samples that actually reach the
-                    // assertions so vacuous filters cannot masquerade as coverage.
-                    if (conjecture.Where is not null)
-                    {
-                        var w = interpreter.Eval(conjecture.Where, assignment);
-                        if (w is not bool wb || !wb) continue;
-                    }
-                }
-                catch (Exception filterEscape) when (DefectOf(filterEscape) is not null)
-                {
+                case CaseKind.Excluded:
+                case CaseKind.Unreached:
+                    continue;
+                case CaseKind.FilterUnevaluated:
                     filterUnevaluated++;
                     continue;
-                }
-
-                casesRun++;
-                counted = true;
-                // Rows are independent claims: a row whose invocation rejects
-                // this sample (#499 — a check precondition, the enclosing
-                // function's or an inlined callee's) is vacuous for it, but
-                // the remaining rows must still be evaluated — skipping the
-                // whole sample would let one row's precondition mask another
-                // row's counter-example. A sample counts only if at least one
-                // row actually evaluated.
-                var anyRowEvaluated = false;
-                foreach (var assertion in conjecture.Assertions)
-                {
-                    bool holds;
-                    try
-                    {
-                        interpreter.BeginJudgedRun();
-                        holds = EvaluateAssertion(assertion, enclosingFunction, analysis.Typed, assignment, interpreter);
-                    }
-                    catch (SampleRejectedException)
-                    {
-                        continue;
-                    }
-                    interpreter.CommitJudgedRun();
-                    anyRowEvaluated = true;
-                    if (!holds)
-                    {
-                        return new Result(Outcome.Failed,
-                            $"counter-example at case {caseIdx}: "
-                            + FormatAssignment(assignment) + Excluded(filterUnevaluated, recordExhausted),
-                            seed, casesRun);
-                    }
-                }
-                if (!anyRowEvaluated)
-                {
-                    casesRun--;
+                case CaseKind.Held:
+                    casesRun++;
                     continue;
-                }
-            }
-            catch (SampleRejectedException)
-            {
-                // A rejection raised outside the row loop — from the `where`
-                // clause's own function calls — filters the whole sample,
-                // exactly like a false `where`.
-                if (counted) casesRun--;
-                continue;
-            }
-            catch (LandingThrewException threw)
-            {
-                // The host throws AliasValidationException here: a landing the
-                // function neither carries nor handles failed (#751), which is
-                // a counter-example as a defect is.
-                return new Result(Outcome.Failed,
-                    $"counter-example at case {caseIdx}: {threw.Message}; "
-                    + FormatAssignment(assignment) + Excluded(filterUnevaluated, recordExhausted),
-                    seed, counted ? casesRun : casesRun + 1);
-            }
-            catch (Exception escaped)
-            {
-                // ADR-0009: a sampled input that reaches a defect (overflow,
-                // divide by zero, out-of-bounds indexing) is a concrete
-                // counter-example, because the generated code throws for it.
-                // Anything else the sample raises is this interpreter's limit.
-                // One owner decides which, and it decides for every exception.
-                return EscapedSample(
-                    escaped, seed, casesRun, counted,
-                    $"at case {caseIdx}",
-                    "; " + FormatAssignment(assignment) + Excluded(filterUnevaluated, recordExhausted));
+                case CaseKind.Fails:
+                    casesRun++;
+                    return new Result(Outcome.Failed,
+                        $"counter-example at case {caseIdx}: "
+                        + FormatAssignment(assignment) + Excluded(filterUnevaluated, recordExhausted),
+                        seed, casesRun);
+                case CaseKind.LandingThrew:
+                    // The host throws AliasValidationException here: a landing the
+                    // function neither carries nor handles failed (#751), which is
+                    // a counter-example as a defect is.
+                    return new Result(Outcome.Failed,
+                        $"counter-example at case {caseIdx}: {verdict.Escape!.Message}; "
+                        + FormatAssignment(assignment) + Excluded(filterUnevaluated, recordExhausted),
+                        seed, casesRun + 1, LandingThrew: true);
+                default:
+                    // ADR-0009: a sampled input that reaches a defect (overflow,
+                    // divide by zero, out-of-bounds indexing) is a concrete
+                    // counter-example, because the generated code throws for it.
+                    // Anything else the sample raises is this interpreter's limit.
+                    // One owner decides which, and it decides for every exception.
+                    return EscapedSample(
+                        verdict.Escape!, seed, casesRun + (verdict.Counted ? 1 : 0), verdict.Counted,
+                        $"at case {caseIdx}",
+                        "; " + FormatAssignment(assignment) + Excluded(filterUnevaluated, recordExhausted));
             }
         }
 
@@ -588,6 +473,156 @@ public sealed partial class ConjectureSampler
             $"sampled {casesRun} cases, seed 0x{seed:X8}, no counter-example"
             + Excluded(filterUnevaluated, recordExhausted) + Truncated(phaseCases, caseCount),
             seed, casesRun, Taken: interpreter.TakenInBody());
+    }
+
+    /// <summary>
+    /// Each binding the sampler draws, with the checks its type carries, or
+    /// the refusal for the first binding it cannot draw.
+    /// </summary>
+    private static (List<DrawnBinding> Bindings, Result? Refusal) ResolveBindings(
+        ForallBlock conjecture, ModuleAnalysis analysis, ulong seed)
+    {
+        // Resolve each binding's effective type. Raw String is refused
+        // per the day-one generator scope. A refined alias contributes its
+        // inherited `check` clauses (#458b): samples are drawn from the base
+        // sort, so values the alias excludes must be filtered out or they
+        // surface as impossible counter-examples.
+        var bindings = new List<DrawnBinding>();
+        foreach (var b in conjecture.Bindings)
+        {
+            // A binding its uses type (#1241, D12) reads the typing pass.
+            var typeRef = ForallBindingTypes.Resolved(b, analysis.Typed);
+            if (typeRef is null)
+            {
+                return ([], new Result(Outcome.Refused,
+                    $"binding `{b.Name}` has no resolvable type", seed, 0, Decline.BindingDomain));
+            }
+            // Resolve through the alias chain across every module in scope so a
+            // binding typed as a multi-hop alias, or an alias imported from a
+            // sibling module (`type Rate: Decimal` in another module), collapses
+            // to its primitive base — otherwise it is spuriously refused as a
+            // type "for which no generator exists yet".
+            var baseName = analysis.BaseTypeName(typeRef);
+            // A shape or an entity is drawn field by field (#751), and only a
+            // record its checks admit is kept: no path builds another.
+            if (!Generators.ContainsKey(baseName) && baseName != "String"
+                && RecordDeclarationOf(typeRef, analysis) is not null)
+            {
+                var built = analysis.BindType(typeRef) is { } boundType
+                    ? GenFor(boundType, analysis, depth: 0)
+                    : (Gen: null, WhyNot: "for which no generator exists yet");
+                if (built.Gen is null)
+                {
+                    return ([], new Result(Outcome.Refused,
+                        $"binding `{b.Name}` is of type `{typeRef.Format()}`, {built.WhyNot}",
+                        seed, 0, Decline.BindingDomain));
+                }
+                // The alias's checks also stand on the binding, so the
+                // value lands at its parameter as any alias value does.
+                bindings.Add(new DrawnBinding(b.Name, typeRef.Format(),
+                    built.Gen is RecordGen { AliasChecks: var narrowed } ? narrowed : [], built.Gen));
+                continue;
+            }
+            if (baseName == "String")
+            {
+                return ([], new Result(Outcome.Refused,
+                    $"binding `{b.Name}` is `String`; raw String is not in the day-one generator set (#279)",
+                    seed, 0, Decline.BindingDomain));
+            }
+            if (!Generators.ContainsKey(baseName))
+            {
+                return ([], new Result(Outcome.Refused,
+                    $"binding `{b.Name}` is of type `{typeRef.Name}` for which no generator exists yet",
+                    seed, 0, Decline.BindingDomain));
+            }
+            bindings.Add(new DrawnBinding(b.Name, baseName, analysis.AliasChecksOf(typeRef)));
+        }
+        return (bindings, null);
+    }
+
+    private enum CaseKind { Excluded, FilterUnevaluated, Unreached, Held, Fails, LandingThrew, Escaped }
+
+    /// <param name="Counted">Whether the case reached the assertions, so a
+    /// counter-example it raises counts it.</param>
+    private readonly record struct CaseVerdict(CaseKind Kind, bool Counted, Exception? Escape = null);
+
+    /// <summary>
+    /// One assignment judged against the claim: outside its domain, reaching no
+    /// row, holding, or failing. The sampler and the witness replay share it, so
+    /// both read the domain, the rows and the defects by one rule.
+    /// </summary>
+    private static CaseVerdict JudgeCase(
+        ForallBlock conjecture,
+        FunctionDecl enclosingFunction,
+        ModuleAnalysis analysis,
+        List<DrawnBinding> bindings,
+        Dictionary<string, object> assignment,
+        Interpreter interpreter)
+    {
+        var counted = false;
+        try
+        {
+            // The DOMAIN — the `where` clause and the binding's refined-alias
+            // `check` clauses — is an ANTECEDENT, and it excludes every input on
+            // which it raises a DEFECT: the claim says nothing about such an
+            // input, so it is left out exactly as a false filter leaves it out
+            // (reference 6.9.3). Any OTHER exception here is this interpreter's
+            // limit and reaches the outer catch.
+            try
+            {
+                if (!SatisfiesAliasChecks(bindings, assignment, interpreter))
+                    return new(CaseKind.Excluded, Counted: false);
+                if (conjecture.Where is not null)
+                {
+                    var w = interpreter.Eval(conjecture.Where, assignment);
+                    if (w is not bool wb || !wb) return new(CaseKind.Excluded, Counted: false);
+                }
+            }
+            catch (Exception filterEscape) when (DefectOf(filterEscape) is not null)
+            {
+                return new(CaseKind.FilterUnevaluated, Counted: false);
+            }
+
+            counted = true;
+            // Rows are independent claims: a row whose invocation rejects this
+            // sample (#499 — a check precondition, the enclosing function's or
+            // an inlined callee's) is vacuous for it, but the remaining rows
+            // must still be evaluated. A sample counts only if at least one row
+            // actually evaluated.
+            var anyRowEvaluated = false;
+            foreach (var assertion in conjecture.Assertions)
+            {
+                bool holds;
+                try
+                {
+                    interpreter.BeginJudgedRun();
+                    holds = EvaluateAssertion(assertion, enclosingFunction, analysis.Typed, assignment, interpreter);
+                }
+                catch (SampleRejectedException)
+                {
+                    continue;
+                }
+                interpreter.CommitJudgedRun();
+                anyRowEvaluated = true;
+                if (!holds) return new(CaseKind.Fails, Counted: true);
+            }
+            return anyRowEvaluated ? new(CaseKind.Held, Counted: true) : new(CaseKind.Unreached, Counted: false);
+        }
+        catch (SampleRejectedException)
+        {
+            // A rejection raised outside the row loop — from the `where`
+            // clause's own function calls — filters the whole sample, exactly
+            // like a false `where`.
+            return new(CaseKind.Excluded, Counted: false);
+        }
+        catch (LandingThrewException threw)
+        {
+            return new(CaseKind.LandingThrew, counted, threw);
+        }
+        catch (Exception escaped)
+        {
+            return new(CaseKind.Escaped, counted, escaped);
+        }
     }
 
     // Evaluate each binding's inherited alias `check` clauses (expressed

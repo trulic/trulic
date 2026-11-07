@@ -103,7 +103,7 @@ public class LiveVerificationEndToEndTests
     }
 
     [Fact]
-    public async Task OptedInVacuousProof_ReachesTheProblemsWireWithEvidence()
+    public async Task VacuousProof_ReachesTheProblemsWireAsTrulic3025()
     {
         const string uri = "e2e-vacuous.trulic";
         const string source = """
@@ -132,12 +132,19 @@ public class LiveVerificationEndToEndTests
             r.EntryName.StartsWith("forall_", StringComparison.Ordinal));
         Assert.Equal(VerificationState.Verified, proof.State);
         Assert.Equal(ProofEvidenceAvailability.Available, proof.ProofEvidence!.Availability);
-        var diagnostic = Assert.Single(
-            TrulicLanguageServer.BuildMergedDiagnostics(workspace, coordinator, uri),
-            d => d.Code == "TRULIC3018");
-        Assert.Equal(OmniSharp.Extensions.LanguageServer.Protocol.Models.DiagnosticSeverity.Information,
+        // The editor runs the same check of the proof as `trulic compile`
+        // (#1049): no input reaches the domain, so the Problems panel shows
+        // the error TRULIC3025, in place of the TRULIC3018 note.
+        Assert.Equal(CrossCheckKind.EmptyDomain, proof.CrossCheck?.Kind);
+        var diagnostic = Assert.Single(TrulicLanguageServer.BuildMergedDiagnostics(workspace, coordinator, uri));
+        Assert.Equal("TRULIC3025", diagnostic.Code?.String);
+        Assert.Equal(OmniSharp.Extensions.LanguageServer.Protocol.Models.DiagnosticSeverity.Error,
             diagnostic.Severity);
-        Assert.Contains("vacuously verified", diagnostic.Message, StringComparison.Ordinal);
+        Assert.Equal(
+            "Forall claim on `E2E.Vacuous.Identity` holds vacuously: no input satisfies the claim's domain "
+            + "(its `where` clause, its bindings' checks and a row's preconditions). "
+            + "Widen the `where` clause or the checks so that some input reaches a row",
+            diagnostic.Message);
     }
 
     [Fact]
