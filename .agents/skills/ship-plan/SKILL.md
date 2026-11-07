@@ -386,7 +386,8 @@ Skip verification, and record why, when:
 Send all of the round's remaining larger findings to one verifier with the
 [verifier brief](references/review.md#verifier-brief). Give it each claim,
 consequence, location, and evidence, but not the reviewer's severity or
-suggested fix. The builder can fix the other findings while it runs. Act on
+suggested fix. The verifier reads only the committed head, so the builder can
+fix the other findings while it runs. Act on
 each verdict:
 
 - **Confirmed:** the builder fixes it at the verifier's severity, or at the

@@ -79,7 +79,8 @@ Repo: <abs worktree path> Base: <sha> Head: <sha>
 Requirements: <IDs and one line each> Out of scope: <exclusions>
 Rules: <AGENTS.md sections that apply>; "Keep scope stable" in
 .agents/skills/ship-plan/SKILL.md
-See: git diff <base> [-- <paths>]; read surrounding code.
+See: git diff <base> <head> [-- <paths>]; read files only with
+git show <head>:<path>. The builder edits this checkout while you run.
 Another reviewer raised the findings below. Try to refute each one. Confirm
 it only with a concrete trigger: an input, call path, or configuration that a
 caller, a requirement, a documented contract, or a Trulic guarantee admits.
