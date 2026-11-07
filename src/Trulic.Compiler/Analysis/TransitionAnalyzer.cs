@@ -2267,10 +2267,12 @@ public static class TransitionAnalyzer
         {
             "Option" => new MatchArmSubsumption.CoverageDomain(
                 MatchArmSubsumption.CoverageKind.Option,
-                MatchArmSubsumption.CoverageDomain.Open),
+                Payload: MatchArmSubsumption.CoverageDomain.Open),
             "Boolean" => MatchArmSubsumption.CoverageDomain.Boolean,
             "Integer" => MatchArmSubsumption.CoverageDomain.Integer,
             "Decimal" => MatchArmSubsumption.CoverageDomain.Decimal,
+            _ when ScalarMemberPatterns.IsScalar(type.Name) =>
+                MatchArmSubsumption.CoverageDomain.OpenScalar(type.Name),
             _ => MatchArmSubsumption.CoverageDomain.Open,
         };
 
@@ -3229,6 +3231,8 @@ public static class TransitionAnalyzer
                 if (builtIn == "Boolean") return MatchArmSubsumption.CoverageDomain.Boolean;
                 if (builtIn == "Integer") return MatchArmSubsumption.CoverageDomain.Integer;
                 if (builtIn == "Decimal") return MatchArmSubsumption.CoverageDomain.Decimal;
+                if (ScalarMemberPatterns.IsScalar(builtIn))
+                    return MatchArmSubsumption.CoverageDomain.OpenScalar(builtIn);
                 if (builtIn == "Option" && resolved.TypeArguments.Count == 1)
                 {
                     var option = new MatchArmSubsumption.CoverageDomain(

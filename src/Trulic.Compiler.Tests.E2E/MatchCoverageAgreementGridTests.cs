@@ -52,6 +52,12 @@ public class MatchCoverageAgreementGridTests
     [AxisWithNoOwner("A later guarded fallback forces guarded-totality analysis to ask the same coverage owner.")]
     public enum ScalarMemberCoverageGuard { None, GuardedFallback }
 
+    [AxisWithNoOwner("The scalar head either agrees with the position's scalar or names another built-in scalar.")]
+    public enum ScalarMemberHeadAgreement { Matching, Mismatching }
+
+    [AxisWithNoOwner("An alias of a generic aggregate can carry each nested pattern family.")]
+    public enum AliasGenericNestedPattern { ScalarMember, Aggregate, OptionPayload }
+
     [AxisWithNoOwner(
         "The product fixture supports the two aggregate declaration families; no compiler enum owns that test vocabulary.")]
     public enum AggregateProductKind { Shape, Entity }
@@ -194,6 +200,161 @@ public class MatchCoverageAgreementGridTests
             * Enum.GetValues<ScalarMemberCoverageGuard>().Length,
             cells.Count);
     }
+
+    [Fact]
+    public void ScalarMemberPatternHeads_AgreeWithEveryPositionScalar()
+    {
+        var matching = new System.Text.StringBuilder(ScalarHeadModule("Matching"));
+        var mismatching = new System.Text.StringBuilder(ScalarHeadModule("Mismatching"));
+        var mismatchLines = new List<(string Name, int Start, int End)>();
+        var matchingNames = new List<string>();
+        foreach (var scalar in ScalarMemberPatterns.Scalars.OrderBy(value => value, StringComparer.Ordinal))
+        foreach (var agreement in Enum.GetValues<ScalarMemberHeadAgreement>())
+        foreach (var kind in Enum.GetValues<ScalarMemberCoverageKind>())
+        foreach (var position in Enum.GetValues<ScalarMemberCoveragePosition>())
+        {
+            var head = agreement == ScalarMemberHeadAgreement.Matching
+                ? scalar
+                : scalar == "String" ? "Date" : "String";
+            var pattern = kind == ScalarMemberCoverageKind.AllBinding
+                ? $"{head} {{ {ScalarMemberPatterns.MembersOf(head)[0]}: bound }}"
+                : $"{head} {{ Text: \"__never_the_sample__\" }}";
+            var name = $"Cell{scalar}{agreement}{kind}{position}";
+            var (parameter, subject, principal, other) = position switch
+            {
+                ScalarMemberCoveragePosition.Subject => ($"value: {scalar}", "value", pattern, ""),
+                ScalarMemberCoveragePosition.OptionPayload =>
+                    ($"value: Option<{scalar}>", "value", $"Some({pattern})", "    None => 2\n"),
+                ScalarMemberCoveragePosition.UnionPayload =>
+                    ($"value: Slot<{scalar}>", "value", $"Full {{ Value: {pattern} }}", "    Empty => 2\n"),
+                ScalarMemberCoveragePosition.ShapeField =>
+                    ($"value: Wrapper<{scalar}>", "value", $"Wrapper<{scalar}> {{ Value: {pattern} }}", ""),
+                _ => ($"value: Option<Wrapper<{scalar}>>", "value",
+                    $"Some(Wrapper<{scalar}> {{ Value: {pattern} }})", "    None => 2\n"),
+            };
+            var rendered = $$"""
+                pure {{name}}({{parameter}}): Integer {
+                  return match {{subject}} {
+                    {{principal}} => 1
+                {{other}}    _ => 4
+                  };
+                }
+
+                """.ReplaceLineEndings("\n");
+            var target = agreement == ScalarMemberHeadAgreement.Matching ? matching : mismatching;
+            var start = target.ToString().Count(ch => ch == '\n') + 1;
+            target.Append(rendered);
+            if (agreement == ScalarMemberHeadAgreement.Matching)
+                matchingNames.Add(name);
+            else
+                mismatchLines.Add((name, start, start + rendered.Count(ch => ch == '\n')));
+        }
+
+        var matchingModule = TrulicParser.Parse(matching.ToString());
+        var matchingAnalysis = SemanticAnalyzer.Analyze([matchingModule]);
+        Assert.DoesNotContain(matchingAnalysis.Diagnostics, diagnostic => diagnostic.Code is
+            DiagnosticCodes.DeclaredTypeMismatch or DiagnosticCodes.GuardedArmCannotCloseMatch
+                or DiagnosticCodes.NonExhaustiveValueMatch or DiagnosticCodes.NonExhaustiveVariantMatch);
+        var emitted = CSharpEmitter.Emit(matchingAnalysis.Modules.Single()).ToList();
+        var compilation = CSharpCompilation.Create(
+            "ScalarHeadAgreement_" + Guid.NewGuid().ToString("N"),
+            emitted.Select(file => CSharpSyntaxTree.ParseText(file.SourceText, path: file.HintName)),
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        Assert.DoesNotContain(compilation.GetDiagnostics(), diagnostic =>
+            diagnostic.Severity is Microsoft.CodeAnalysis.DiagnosticSeverity.Warning
+                or Microsoft.CodeAnalysis.DiagnosticSeverity.Error);
+
+        var mismatchAnalysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(mismatching.ToString())]);
+        foreach (var cell in mismatchLines)
+        {
+            var diagnostics = mismatchAnalysis.Diagnostics
+                .Where(diagnostic => diagnostic.Location.Line >= cell.Start && diagnostic.Location.Line <= cell.End)
+                .ToList();
+            Assert.Contains(diagnostics, diagnostic => diagnostic.Code == DiagnosticCodes.DeclaredTypeMismatch);
+        }
+        Assert.Equal(
+            ScalarMemberPatterns.Scalars.Count
+            * Enum.GetValues<ScalarMemberHeadAgreement>().Length
+            * Enum.GetValues<ScalarMemberCoverageKind>().Length
+            * Enum.GetValues<ScalarMemberCoveragePosition>().Length,
+            matchingNames.Count + mismatchLines.Count);
+    }
+
+    [Fact]
+    public void AliasOfGenericAggregateHeads_EmitEveryNestedPatternFamily()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.AliasGenericNestedPatterns
+
+            shape Wrapper<T> { Value: T }
+            shape Inner<T> { Value: T }
+            type ScalarBox: Wrapper<String>
+            type AggregateBox: Wrapper<Inner<String>>
+            type MaybeString: Option<String>
+            type OptionBox: Wrapper<MaybeString>
+
+            pure Scalar(value: ScalarBox): Integer {
+              return match value { ScalarBox { Value: String { Length: n } } => n };
+            }
+            pure Aggregate(value: AggregateBox): Integer {
+              return match value {
+                AggregateBox { Value: Inner<String> { Value: String { Length: n } } } => n
+              };
+            }
+            pure Optional(value: OptionBox): Integer {
+              return match value {
+                OptionBox { Value: Some(String { Length: n }) } => n
+                OptionBox { Value: None } => 0
+              };
+            }
+            """);
+        var analysis = SemanticAnalyzer.Analyze([module]);
+        Assert.DoesNotContain(analysis.Diagnostics, diagnostic => diagnostic.Code is
+            DiagnosticCodes.DeclaredTypeMismatch or DiagnosticCodes.GuardedArmCannotCloseMatch
+                or DiagnosticCodes.NonExhaustiveValueMatch or DiagnosticCodes.NonExhaustiveVariantMatch);
+        var emitted = CSharpEmitter.Emit(analysis.Modules.Single()).ToList();
+        var compilation = CSharpCompilation.Create(
+            "AliasGenericNestedPatterns_" + Guid.NewGuid().ToString("N"),
+            emitted.Select(file => CSharpSyntaxTree.ParseText(file.SourceText, path: file.HintName)),
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        Assert.DoesNotContain(compilation.GetDiagnostics(), diagnostic =>
+            diagnostic.Severity is Microsoft.CodeAnalysis.DiagnosticSeverity.Warning
+                or Microsoft.CodeAnalysis.DiagnosticSeverity.Error);
+        using var pe = new MemoryStream();
+        RoslynCompilationAssert.EmitOrFail(compilation, pe, emitted, "alias generic nested-pattern grid");
+        var assembly = Assembly.Load(pe.ToArray());
+        var ns = "Test.AliasGenericNestedPatterns.";
+        var wrapper = assembly.GetType(ns + "Wrapper`1", throwOnError: true)!;
+        object Alias(string name, object value) =>
+            Activator.CreateInstance(assembly.GetType(ns + name, throwOnError: true)!, value)!;
+        var functions = assembly.GetType(ns + "AliasGenericNestedPatternsFunctions", throwOnError: true)!;
+
+        var scalarValue = Activator.CreateInstance(wrapper.MakeGenericType(typeof(string)), "abc")!;
+        Assert.Equal(3L, functions.GetMethod("Scalar")!.Invoke(null, [Alias("ScalarBox", scalarValue)]));
+
+        var innerType = assembly.GetType(ns + "Inner`1", throwOnError: true)!.MakeGenericType(typeof(string));
+        var inner = Activator.CreateInstance(innerType, "xy")!;
+        var aggregateValue = Activator.CreateInstance(wrapper.MakeGenericType(innerType), inner)!;
+        Assert.Equal(2L, functions.GetMethod("Aggregate")!.Invoke(null, [Alias("AggregateBox", aggregateValue)]));
+
+        var maybe = Alias("MaybeString", Trulic.Runtime.Option.Some("four"));
+        var optionValue = Activator.CreateInstance(wrapper.MakeGenericType(maybe.GetType()), maybe)!;
+        Assert.Equal(4L, functions.GetMethod("Optional")!.Invoke(null, [Alias("OptionBox", optionValue)]));
+        Assert.Equal(3, Enum.GetValues<AliasGenericNestedPattern>().Length);
+    }
+
+    private static string ScalarHeadModule(string suffix) => $$"""
+        module Test.ScalarHead{{suffix}}
+
+        shape Wrapper<T> { Value: T }
+        union Slot<T> {
+          Full(Value: T)
+          Empty
+        }
+
+        """.ReplaceLineEndings("\n");
 
     [Fact]
     public void AggregateProductHeads_AgreeAcrossEverySpellingGuardAndRoute()

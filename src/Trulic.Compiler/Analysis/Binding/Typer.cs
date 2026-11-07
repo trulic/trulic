@@ -3288,7 +3288,9 @@ internal sealed partial class Typer
                             ? subject
                             : null;
                     var owner = typeCase ?? variantHead?.Owner ?? closedAggregate ?? writtenOwner ?? subject;
-                    var headMisfit = !_deadArm && variantHead is null && HeadMisfit(owner, subject);
+                    var headMisfit = !_deadArm && variantHead is null
+                        && HeadMisfit(
+                            owner, subject, ScalarMemberPatterns.IsScalar(construct.Type.Name));
                     var fieldsStart = _holes.Count;
                     var fields = typeCase is not null
                         ? _analysis.ResolvedDeclarationOf(typeCase)?.Declaration switch
@@ -3512,15 +3514,22 @@ internal sealed partial class Typer
             && literal.Identity is BoundTypeIdentity.BuiltIn
             && ConversionLattice.Between(literal, subject, _analysis) is null;
 
-        /// <summary>A destructuring head that names a shape or entity the
-        /// subject, another shape or entity, can never be (#680).</summary>
-        private bool HeadMisfit(BoundType? head, BoundType? subject) =>
-            head is not null && subject is not null
-            && _analysis.ResolveBaseType(head)?.Base is { } headBase
-            && _analysis.ResolveBaseType(subject)?.Base is { } subjectBase
-            && _analysis.DeclarationOf(headBase) is { Declaration: ShapeDecl or EntityDecl }
-            && _analysis.DeclarationOf(subjectBase) is { Declaration: ShapeDecl or EntityDecl }
-            && !ModuleAnalysis.SameType(headBase, subjectBase);
+        /// <summary>A base-spelled scalar head or aggregate head that cannot
+        /// match the position's declared type (#680).</summary>
+        private bool HeadMisfit(BoundType? head, BoundType? subject, bool compareScalars)
+        {
+            if (head is null || subject is null
+                || _analysis.ResolveBaseType(head)?.Base is not { } headBase
+                || _analysis.ResolveBaseType(subject)?.Base is not { } subjectBase)
+                return false;
+            var headScalar = ScalarMemberPatterns.ScalarOf(headBase, _analysis);
+            var subjectScalar = ScalarMemberPatterns.ScalarOf(subjectBase, _analysis);
+            if (compareScalars && headScalar is not null && subjectScalar is not null)
+                return !string.Equals(headScalar, subjectScalar, StringComparison.Ordinal);
+            return _analysis.DeclarationOf(headBase) is { Declaration: ShapeDecl or EntityDecl }
+                && _analysis.DeclarationOf(subjectBase) is { Declaration: ShapeDecl or EntityDecl }
+                && !ModuleAnalysis.SameType(headBase, subjectBase);
+        }
 
         /// <summary>A value a pattern compares the subject with. It is typed
         /// as a value, and it must be a constant: the host matches a constant

@@ -5940,8 +5940,8 @@ While `match` expressions work for single-variable decisions, tables offer advan
 | ------------------------- | --------------- | ------------------------------------------------------------------------------- |
 | **Visual Structure**      | Linear list     | Grid-like rows                                                                  |
 | **Multi-Variable Input**  | Requires guards | Native tuple support                                                            |
-| **Exhaustiveness Check**  | Per variant; wildcard catch-all required once predicate arms appear (§4.7.6) | Verified per combination for finite/bounded domains (`trulic compile`, with a witness on a gap); catch-all required for open domains |
-| **Reachability Analysis** | Wildcard shadowing (§4.7.6) | Verified: exact for finite/bounded domains, conservative for open domains        |
+| **Exhaustiveness Check**  | Derived from each position's domain (§4.7.6) | Verified per combination for finite/bounded domains (`trulic compile`, with a witness on a gap); catch-all required for open domains |
+| **Reachability Analysis** | Derived coverage and wildcard shadowing (§4.7.6) | Verified: exact for finite/bounded domains, conservative for open domains        |
 | **Outcomes Owed a Row**   | Each arm        | Each row                                                                        |
 
 When to use `table`:

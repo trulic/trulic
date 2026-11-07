@@ -575,7 +575,8 @@ internal static class MatchArmSubsumption
 
             // A field pattern over a built-in scalar whose every field binds
             // matches every value of it (#1249).
-            if (!handled && match.SubjectIsScalar && IsTotalScalarMemberPattern(arm.Pattern))
+            if (!handled && IsTotalScalarMemberPattern(
+                    arm.Pattern, match.CoverageDomain as CoverageDomain))
             {
                 immediateCloser = i;
                 break;
@@ -633,7 +634,9 @@ internal static class MatchArmSubsumption
                     || RejectionSites.HandlingOf(match) is null
                        && (ExpressionTypes.TopBinder(match.Arms[i].Pattern) is not null
                            || match.SubjectIsScalar
-                              && IsTotalScalarMemberPattern(match.Arms[i].Pattern))))
+                              && IsTotalScalarMemberPattern(
+                                  match.Arms[i].Pattern,
+                                  match.CoverageDomain as CoverageDomain))))
                 yield break;
         }
     }
@@ -784,6 +787,7 @@ internal static class MatchArmSubsumption
 
         public CoverageDomain(
             CoverageKind Kind,
+            string? Scalar = null,
             CoverageDomain? Payload = null,
             System.Func<CoverageDomain?>? PayloadFactory = null,
             IReadOnlyList<CoverageCase>? Cases = null,
@@ -791,6 +795,7 @@ internal static class MatchArmSubsumption
             bool IsProduct = false)
         {
             this.Kind = Kind;
+            this.Scalar = Scalar;
             this.IsProduct = IsProduct;
             _payload = PayloadFactory is not null
                 ? new System.Lazy<CoverageDomain?>(PayloadFactory)
@@ -805,14 +810,16 @@ internal static class MatchArmSubsumption
         }
 
         public CoverageKind Kind { get; }
+        public string? Scalar { get; }
         public bool IsProduct { get; }
         public CoverageDomain? Payload => _payload?.Value;
         public IReadOnlyList<CoverageCase>? Cases => _cases?.Value;
 
         public static CoverageDomain Open { get; } = new(CoverageKind.Open);
-        public static CoverageDomain Boolean { get; } = new(CoverageKind.Boolean);
-        public static CoverageDomain Integer { get; } = new(CoverageKind.Integer);
-        public static CoverageDomain Decimal { get; } = new(CoverageKind.Decimal);
+        public static CoverageDomain Boolean { get; } = new(CoverageKind.Boolean, "Boolean");
+        public static CoverageDomain Integer { get; } = new(CoverageKind.Integer, "Integer");
+        public static CoverageDomain Decimal { get; } = new(CoverageKind.Decimal, "Decimal");
+        public static CoverageDomain OpenScalar(string scalar) => new(CoverageKind.Open, scalar);
     }
 
     /// <summary>
@@ -1021,11 +1028,17 @@ internal static class MatchArmSubsumption
             || IsBindingSubPattern(pattern)
             || (domain.Kind is CoverageKind.Open or CoverageKind.Boolean
                     or CoverageKind.Integer or CoverageKind.Decimal
-                && IsTotalScalarMemberPattern(pattern));
+                && IsTotalScalarMemberPattern(pattern, domain));
     }
 
-    private static bool IsTotalScalarMemberPattern(AstNode pattern) =>
-        ScalarMemberPatterns.MatchesEveryValue(ExpressionTypes.CaseOf(pattern));
+    private static bool IsTotalScalarMemberPattern(AstNode pattern, CoverageDomain? domain)
+    {
+        var @case = ExpressionTypes.CaseOf(pattern);
+        return domain?.Scalar is { } scalar
+            && string.Equals(
+                ScalarMemberPatterns.ScalarOfPattern(@case), scalar, System.StringComparison.Ordinal)
+            && ScalarMemberPatterns.MatchesEveryValue(@case);
+    }
 
     private static IReadOnlyList<AstNode?> Tail(IReadOnlyList<AstNode?> row) => row.Skip(1).ToList();
 
@@ -1465,8 +1478,9 @@ internal static class MatchArmSubsumption
 
             // So does a field pattern over a built-in scalar whose every
             // field binds (#1249).
-            if (RejectionSites.HandlingOf(match) is null && match.SubjectIsScalar
-                && IsTotalScalarMemberPattern(arm.Pattern))
+            if (RejectionSites.HandlingOf(match) is null
+                && IsTotalScalarMemberPattern(
+                    arm.Pattern, subjectDomain ?? match.CoverageDomain as CoverageDomain))
                 return true;
 
             // The two domain-specific closers accumulate only when the caller

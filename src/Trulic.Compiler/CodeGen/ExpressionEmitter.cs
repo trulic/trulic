@@ -1429,7 +1429,7 @@ public static partial class ExpressionEmitter
     internal static TypeRef FieldTypeAt(AstNode typed, string field, TypeRef declared)
     {
         if (_typeAnalysis is not { } analysis
-            || analysis.Typed.TypeOf(typed) is not { TypeArguments.Count: > 0 } typedType
+            || analysis.Typed.TypeOf(typed) is not { } typedType
             || analysis.ResolveBaseType(typedType)?.Base is not { TypeArguments.Count: > 0 } instance)
             return declared;
         if (analysis.GenericUnionOf(instance) is not null)

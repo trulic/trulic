@@ -93,6 +93,12 @@ public static class ScalarMemberPatterns
     public static bool IsScalarPattern(AstNode pattern) =>
         pattern is ConstructExpr { Type: { TypeArgs.Count: 0 } head } && IsScalar(head.Name);
 
+    /// <summary>The built-in scalar a base-spelled field-pattern head names.</summary>
+    internal static string? ScalarOfPattern(AstNode pattern) =>
+        pattern is ConstructExpr { Type: { TypeArgs.Count: 0 } head } && IsScalar(head.Name)
+            ? head.Name
+            : null;
+
     /// <summary>Whether a field pattern over a scalar matches every value of
     /// it: each field binds a name or is <c>_</c>.</summary>
     public static bool MatchesEveryValue(AstNode pattern) =>
