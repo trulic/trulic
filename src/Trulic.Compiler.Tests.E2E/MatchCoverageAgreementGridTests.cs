@@ -204,14 +204,19 @@ public class MatchCoverageAgreementGridTests
     [Fact]
     public void ScalarMemberPatternHeads_AgreeWithEveryPositionScalar()
     {
-        var matching = new System.Text.StringBuilder(ScalarHeadModule("Matching"));
-        var mismatching = new System.Text.StringBuilder(ScalarHeadModule("Mismatching"));
-        var mismatchLines = new List<(string Name, int Start, int End)>();
-        var matchingNames = new List<string>();
+        var modules = Enum.GetValues<ScalarMemberHeadAgreement>()
+            .SelectMany(agreement => Enum.GetValues<ScalarMemberCoverageGuard>()
+                .Select(guard => (agreement, guard)))
+            .ToDictionary(
+                axes => axes,
+                axes => new System.Text.StringBuilder(ScalarHeadModule($"{axes.Item1}{axes.Item2}")));
+        var cells = new List<(string Name, int Start, int End, ScalarMemberHeadAgreement Agreement,
+            ScalarMemberCoverageKind Kind, ScalarMemberCoverageGuard Guard)>();
         foreach (var scalar in ScalarMemberPatterns.Scalars.OrderBy(value => value, StringComparer.Ordinal))
         foreach (var agreement in Enum.GetValues<ScalarMemberHeadAgreement>())
         foreach (var kind in Enum.GetValues<ScalarMemberCoverageKind>())
         foreach (var position in Enum.GetValues<ScalarMemberCoveragePosition>())
+        foreach (var guard in Enum.GetValues<ScalarMemberCoverageGuard>())
         {
             var head = agreement == ScalarMemberHeadAgreement.Matching
                 ? scalar
@@ -232,25 +237,27 @@ public class MatchCoverageAgreementGridTests
                 _ => ($"value: Option<Wrapper<{scalar}>>", "value",
                     $"Some(Wrapper<{scalar}> {{ Value: {pattern} }})", "    None => 2\n"),
             };
+            var fallback = guard == ScalarMemberCoverageGuard.GuardedFallback
+                ? "    _ when flag => 4"
+                : "    _ => 4";
+            var flag = guard == ScalarMemberCoverageGuard.GuardedFallback ? ", flag: Boolean" : "";
             var rendered = $$"""
-                pure {{name}}({{parameter}}): Integer {
+                pure {{name}}({{parameter}}{{flag}}): Integer {
                   return match {{subject}} {
                     {{principal}} => 1
-                {{other}}    _ => 4
+                {{other}}{{fallback}}
                   };
                 }
 
                 """.ReplaceLineEndings("\n");
-            var target = agreement == ScalarMemberHeadAgreement.Matching ? matching : mismatching;
+            var target = modules[(agreement, guard)];
             var start = target.ToString().Count(ch => ch == '\n') + 1;
             target.Append(rendered);
-            if (agreement == ScalarMemberHeadAgreement.Matching)
-                matchingNames.Add(name);
-            else
-                mismatchLines.Add((name, start, start + rendered.Count(ch => ch == '\n')));
+            cells.Add((name, start, start + rendered.Count(ch => ch == '\n'), agreement, kind, guard));
         }
 
-        var matchingModule = TrulicParser.Parse(matching.ToString());
+        var matchingModule = TrulicParser.Parse(
+            modules[(ScalarMemberHeadAgreement.Matching, ScalarMemberCoverageGuard.None)].ToString());
         var matchingAnalysis = SemanticAnalyzer.Analyze([matchingModule]);
         Assert.DoesNotContain(matchingAnalysis.Diagnostics, diagnostic => diagnostic.Code is
             DiagnosticCodes.DeclaredTypeMismatch or DiagnosticCodes.GuardedArmCannotCloseMatch
@@ -265,20 +272,37 @@ public class MatchCoverageAgreementGridTests
             diagnostic.Severity is Microsoft.CodeAnalysis.DiagnosticSeverity.Warning
                 or Microsoft.CodeAnalysis.DiagnosticSeverity.Error);
 
-        var mismatchAnalysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(mismatching.ToString())]);
-        foreach (var cell in mismatchLines)
+        foreach (var axes in modules.Keys)
         {
-            var diagnostics = mismatchAnalysis.Diagnostics
-                .Where(diagnostic => diagnostic.Location.Line >= cell.Start && diagnostic.Location.Line <= cell.End)
-                .ToList();
-            Assert.Contains(diagnostics, diagnostic => diagnostic.Code == DiagnosticCodes.DeclaredTypeMismatch);
+            var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(modules[axes].ToString())]);
+            foreach (var cell in cells.Where(cell => (cell.Agreement, cell.Guard) == axes))
+            {
+                var diagnostics = analysis.Diagnostics
+                    .Where(diagnostic => diagnostic.Location.Line >= cell.Start && diagnostic.Location.Line < cell.End)
+                    .Where(diagnostic => diagnostic.Code is DiagnosticCodes.DeclaredTypeMismatch
+                        or DiagnosticCodes.GuardedArmCannotCloseMatch)
+                    .ToList();
+                var expected = cell.Agreement == ScalarMemberHeadAgreement.Mismatching
+                    && cell.Guard == ScalarMemberCoverageGuard.None
+                        ? DiagnosticCodes.DeclaredTypeMismatch
+                        : cell.Guard == ScalarMemberCoverageGuard.GuardedFallback
+                            && (cell.Agreement == ScalarMemberHeadAgreement.Mismatching
+                                || cell.Kind == ScalarMemberCoverageKind.Constrained)
+                                ? DiagnosticCodes.GuardedArmCannotCloseMatch
+                                : null;
+                if (expected is null)
+                    Assert.Empty(diagnostics);
+                else
+                    Assert.Collection(diagnostics, diagnostic => Assert.Equal(expected, diagnostic.Code));
+            }
         }
         Assert.Equal(
             ScalarMemberPatterns.Scalars.Count
             * Enum.GetValues<ScalarMemberHeadAgreement>().Length
             * Enum.GetValues<ScalarMemberCoverageKind>().Length
-            * Enum.GetValues<ScalarMemberCoveragePosition>().Length,
-            matchingNames.Count + mismatchLines.Count);
+            * Enum.GetValues<ScalarMemberCoveragePosition>().Length
+            * Enum.GetValues<ScalarMemberCoverageGuard>().Length,
+            cells.Count);
     }
 
     [Fact]
