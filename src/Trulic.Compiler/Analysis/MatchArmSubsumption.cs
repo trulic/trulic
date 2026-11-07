@@ -790,7 +790,6 @@ internal static class MatchArmSubsumption
             string? Scalar = null,
             CoverageDomain? Payload = null,
             System.Func<CoverageDomain?>? PayloadFactory = null,
-            IReadOnlyList<CoverageCase>? Cases = null,
             System.Func<IReadOnlyList<CoverageCase>>? CasesFactory = null,
             bool IsProduct = false)
         {
@@ -804,9 +803,7 @@ internal static class MatchArmSubsumption
                     : null;
             _cases = CasesFactory is not null
                 ? new System.Lazy<IReadOnlyList<CoverageCase>>(CasesFactory)
-                : Cases is not null
-                    ? new System.Lazy<IReadOnlyList<CoverageCase>>(() => Cases)
-                    : null;
+                : null;
         }
 
         public CoverageKind Kind { get; }
@@ -826,7 +823,7 @@ internal static class MatchArmSubsumption
     /// What a set of unguarded patterns says about a domain, and the ONE place
     /// closure is decided from it. Both positions ask here: the SUBJECT's own
     /// patterns in <see cref="ClosedByUnguardedArms"/>, and each payload field's
-    /// sub-patterns in <c>ClosesEveryValue</c>. A closure form added to
+    /// sub-patterns in <see cref="CoversProduct"/>. A closure form added to
     /// <see cref="Add"/> therefore reaches both, which makes "the field position
     /// credits what the subject position credits" a fact rather than a claim.
     /// </summary>
@@ -923,18 +920,12 @@ internal static class MatchArmSubsumption
         {
             if (covered.Contains(entry.Key)) continue;
             if (payloadOf!(entry.Key) is not { Count: > 0 } fields) continue;
-            if (ClosesEveryValue(entry.Value, fields))
+            if (CoversProduct(fields, entry.Value.Select(a => a.Pattern).ToList()))
                 covered.Add(entry.Key);
         }
 
         return covered;
     }
-
-    /// <summary>
-    /// Whether these arms cover the cross product of every payload field.
-    /// </summary>
-    private static bool ClosesEveryValue(List<MatchArm> arms, IReadOnlyList<CoverageField> fields) =>
-        CoversProduct(fields, arms.Select(a => a.Pattern).ToList());
 
     /// <summary>The sub-pattern this pattern writes at one declared field, in
     /// either destructuring form, or null when it writes none.</summary>
@@ -1133,7 +1124,7 @@ internal static class MatchArmSubsumption
     private static void AddNumericRange(
         List<NumericCell> ranges, NumericCell added, CoverageKind kind)
     {
-        var index = ranges.BinarySearch(added, NumericCellLowerComparer.Instance);
+        var index = ranges.BinarySearch(added, NumericCellLowerComparer);
         if (index < 0) index = ~index;
         ranges.Insert(index, added);
         if (index > 0 && NumericRangesJoin(ranges[index - 1], ranges[index], kind))
@@ -1182,12 +1173,8 @@ internal static class MatchArmSubsumption
         && range.Lower == range.Upper
         && existing.Lower == range.Lower;
 
-    private sealed class NumericCellLowerComparer : IComparer<NumericCell>
-    {
-        public static NumericCellLowerComparer Instance { get; } = new();
-        public int Compare(NumericCell left, NumericCell right) =>
-            left.Lower.CompareTo(right.Lower);
-    }
+    private static readonly IComparer<NumericCell> NumericCellLowerComparer =
+        Comparer<NumericCell>.Create((left, right) => left.Lower.CompareTo(right.Lower));
 
     private static bool NumericRangesJoin(NumericCell left, NumericCell right, CoverageKind kind)
     {
