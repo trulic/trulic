@@ -18,6 +18,7 @@ Rank findings by these consequences, the worst first:
 - Give `file:line` and a trigger that a caller can reach. A guess from a name is not a finding.
 - When a finding is one instance of a pattern, name the pattern and list every instance in the diff.
 - Mark a defect in code that the diff does not change as pre-existing.
+- When examples change, check corpus expectations in every consuming test project, including the LSP.
 
 ## Skip
 

@@ -399,7 +399,7 @@
         "references": [
           {
             "target": "Examples.Core.CompletionRatio",
-            "entry": "CompletionRatio_Integer_division_returns_Decimal_Case2",
+            "entry": "CompletionRatio_Integer_division_returns_Rational_Case2",
             "kind": "row"
           }
         ]
@@ -414,7 +414,7 @@
         "references": [
           {
             "target": "Examples.Core.CompletionRatio",
-            "entry": "CompletionRatio_Integer_division_returns_Decimal_Case1",
+            "entry": "CompletionRatio_Integer_division_returns_Rational_Case1",
             "kind": "row"
           }
         ]
@@ -35443,7 +35443,7 @@
             "references": [
               {
                 "target": "Examples.Core.CompletionRatio",
-                "entry": "CompletionRatio_Integer_division_returns_Decimal_Case2",
+                "entry": "CompletionRatio_Integer_division_returns_Rational_Case2",
                 "kind": "row"
               }
             ]
@@ -35458,7 +35458,7 @@
             "references": [
               {
                 "target": "Examples.Core.CompletionRatio",
-                "entry": "CompletionRatio_Integer_division_returns_Decimal_Case1",
+                "entry": "CompletionRatio_Integer_division_returns_Rational_Case1",
                 "kind": "row"
               }
             ]
@@ -37030,7 +37030,7 @@
                 "references": [
                   {
                     "target": "Examples.Core.CompletionRatio",
-                    "entry": "CompletionRatio_Integer_division_returns_Decimal_Case2",
+                    "entry": "CompletionRatio_Integer_division_returns_Rational_Case2",
                     "kind": "row"
                   }
                 ]
@@ -37045,7 +37045,7 @@
                 "references": [
                   {
                     "target": "Examples.Core.CompletionRatio",
-                    "entry": "CompletionRatio_Integer_division_returns_Decimal_Case1",
+                    "entry": "CompletionRatio_Integer_division_returns_Rational_Case1",
                     "kind": "row"
                   }
                 ]
@@ -40028,7 +40028,7 @@
         },
         {
           "name": "CompletionRatio",
-          "docs": "Calculates completion percentage as a decimal ratio.\nNote: Integer/Integer division returns Decimal (0.25 = 1/4).\nA divisor must be guarded against zero (`check planned != 0`); the rejection\ncarries the author's chosen error.",
+          "docs": "Calculates the completed share as an exact ratio.\nInteger/Integer division returns exact Rational values (0.25 = 1/4).\nA divisor must be guarded against zero (`check planned != 0`); the rejection\ncarries the author's chosen error.",
           "kind": "pure",
           "visibility": "public",
           "returns": "Rational",
@@ -40064,7 +40064,7 @@
           ],
           "verifications": [
             {
-              "name": "Integer division returns Decimal",
+              "name": "Integer division returns Rational",
               "status": "verified",
               "assertions": [
                 {

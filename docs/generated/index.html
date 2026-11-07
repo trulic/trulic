@@ -969,8 +969,8 @@ and a positive count is never negative, and Z3 proves that it lands as
 </div>
 <div class="decl" id="d-Examples.Core.CompletionRatio" data-name="completionratio">
 <h3><code>pure CompletionRatio(done: Quantity, planned: Integer): Rational</code></h3>
-<p>Calculates completion percentage as a decimal ratio.
-Note: Integer/Integer division returns Decimal (0.25 = 1/4).
+<p>Calculates the completed share as an exact ratio.
+Integer/Integer division returns exact Rational values (0.25 = 1/4).
 A divisor must be guarded against zero (<code>check planned != 0</code>); the rejection
 carries the author's chosen error.</p>
 <p><strong>Evidence:</strong> 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2</p>
@@ -982,7 +982,7 @@ carries the author's chosen error.</p>
 </ul>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
-<li><strong>Integer division returns Decimal</strong> <em>[verified]</em>
+<li><strong>Integer division returns Rational</strong> <em>[verified]</em>
 <ul>
 <li><code>(1, 4)</code> == 0.25</li>
 <li><code>(1, 0)</code> rejects MathError.DivideByZero</li>

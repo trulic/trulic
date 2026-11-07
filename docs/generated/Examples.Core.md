@@ -384,8 +384,8 @@ and a positive count is never negative, and Z3 proves that it lands as
 
 ### `pure CompletionRatio(done: Quantity, planned: Integer): Rational`
 
-Calculates completion percentage as a decimal ratio.
-Note: Integer/Integer division returns Decimal (0.25 = 1/4).
+Calculates the completed share as an exact ratio.
+Integer/Integer division returns exact Rational values (0.25 = 1/4).
 A divisor must be guarded against zero (`check planned != 0`); the rejection
 carries the author's chosen error.
 
@@ -401,7 +401,7 @@ carries the author's chosen error.
 
 **Verified behaviors:**
 
-- **Integer division returns Decimal** _[verified]_
+- **Integer division returns Rational** _[verified]_
   - `(1, 4)` == 0.25
   - `(1, 0)` rejects MathError.DivideByZero
 

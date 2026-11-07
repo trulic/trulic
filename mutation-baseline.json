@@ -1263,7 +1263,7 @@
     },
     "Examples.Core.CompletionRatio": {
       "Logic": "4bb8ec7d4e40cbd2",
-      "Rows": "21f1cb9dbd686d11",
+      "Rows": "175b25fe3a00567b",
       "Verdicts": {
         "Variants": 1,
         "ByRow": 0,
@@ -1709,7 +1709,7 @@
     },
     "Examples.Core.MathError": {
       "Logic": "5c4d806db47190bd",
-      "Rows": "b08456954d37e38f",
+      "Rows": "f161922750b50570",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -3922,7 +3922,7 @@
     },
     "Examples.Shared.Quantity": {
       "Logic": "efc6632a2f3be944",
-      "Rows": "834c43361825c4fb",
+      "Rows": "fed186d83d618c79",
       "Verdicts": {
         "Variants": 1,
         "ByRow": 0,
