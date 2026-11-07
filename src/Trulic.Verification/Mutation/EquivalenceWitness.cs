@@ -27,32 +27,36 @@ internal static class EquivalenceWitness
     private static readonly HashSet<string> WholeNumbers = new(StringComparer.Ordinal) { "Integer" };
 
     /// <summary>
-    /// The witness value of each parameter, as the interpreter carries it, or
-    /// null when one cannot be read: its base type has no literal form here,
-    /// or the model left it out while dropping bindings past its cap. A
-    /// parameter the model leaves unconstrained takes its type's zero.
+    /// The witness value of each named slot (a parameter or a forall
+    /// binding), as the interpreter carries it, or null when one cannot be
+    /// read: its base type has no literal form here, or the model left it out
+    /// while dropping bindings past its cap. A slot the model leaves
+    /// unconstrained takes its type's zero, and <c>Complete</c> is then false,
+    /// so the assignment is not wholly the model's.
     /// </summary>
-    public static IReadOnlyDictionary<string, object>? Arguments(
-        FunctionDecl function, ModuleAnalysis analysis, WitnessModel? witness)
+    public static (IReadOnlyDictionary<string, object>? Values, bool Complete) Values(
+        IEnumerable<(string Name, TypeRef Type)> slots, ModuleAnalysis analysis, WitnessModel? witness)
     {
         var fields = witness?.Fields ?? new Dictionary<string, WitnessModel>();
         var truncated = fields.ContainsKey("…");
-        var arguments = new Dictionary<string, object>(StringComparer.Ordinal);
-        foreach (var parameter in function.Params)
+        var values = new Dictionary<string, object>(StringComparer.Ordinal);
+        var complete = true;
+        foreach (var (name, type) in slots)
         {
-            if (!fields.TryGetValue(parameter.Name, out var field))
+            if (!fields.TryGetValue(name, out var field))
             {
-                if (truncated) return null;
-                var zero = Zero(parameter.Type.Name, analysis);
-                if (zero is null) return null;
-                arguments[parameter.Name] = zero;
+                if (truncated) return (null, false);
+                var zero = Zero(type.Name, analysis);
+                if (zero is null) return (null, false);
+                values[name] = zero;
+                complete = false;
                 continue;
             }
-            var value = Value(field, analysis.BindType(parameter.Type), analysis);
-            if (value is null) return null;
-            arguments[parameter.Name] = value;
+            var value = Value(field, analysis.BindType(type), analysis);
+            if (value is null) return (null, false);
+            values[name] = value;
         }
-        return arguments;
+        return (values, complete);
     }
 
     /// <summary>A witness value read at <paramref name="type"/>: a record

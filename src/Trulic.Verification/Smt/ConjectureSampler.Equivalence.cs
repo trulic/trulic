@@ -270,12 +270,100 @@ public sealed partial class ConjectureSampler
                 DiagnosticCode: "TRULIC3006", Cause: $"equivalent on {compared} sampled inputs; seed {seed}", Sampling: Evidence());
         }
         catch (OperationCanceledException) { throw; }
+        catch (Exception exception) when (OperationalReason(exception) is not null)
+        {
+            lost++;
+            return Refused($"equivalence execution stopped: {exception.Message}")
+                with { Reason = VerificationFailureReason.OperationalResourceFailure };
+        }
         catch (Exception exception)
         {
             lost++;
             return Refused($"equivalence sampling stopped: {exception.GetType().Name}: {exception.Message}");
         }
     }
+
+    /// <summary>
+    /// Runs the original and the candidate at one input Z3 chose to tell them
+    /// apart (#1049), observed as <see cref="SampleEquivalence"/> observes a
+    /// drawn input. <see cref="ReplayKind.Falsified"/> means the two differ
+    /// there, as Z3 says; <see cref="ReplayKind.Held"/> means they agree.
+    /// For a variant that edits check <paramref name="editedCheck"/>, Z3
+    /// compared that check's condition wherever the checks before it pass, so
+    /// the two conditions are run instead, and an input the earlier checks
+    /// refuse is <see cref="ReplayKind.OutsideDomain"/>.
+    /// </summary>
+    internal static ReplayResult ReplayEquivalence(
+        FunctionDecl original, FunctionDecl candidate, ModuleAnalysis originalAnalysis, ModuleAnalysis candidateAnalysis,
+        IReadOnlyDictionary<string, object> arguments, int? editedCheck)
+    {
+        var shown = FormatAssignment(new Dictionary<string, object>(arguments, StringComparer.Ordinal));
+        try
+        {
+            var originalCalls = new EquivalenceCalls(originalAnalysis);
+            var candidateCalls = new EquivalenceCalls(candidateAnalysis);
+            if (original.Params.Any(parameter => UsesFractional(parameter.Type, originalAnalysis)))
+            {
+                var interpreter = originalCalls.InterpreterFor(original);
+                foreach (var parameter in original.Params)
+                {
+                    if (!arguments.TryGetValue(parameter.Name, out var value)
+                        || originalAnalysis.BindType(parameter.Type) is not { } type)
+                        return new(ReplayKind.Unknown, $"no exact input for {parameter.Name}");
+                    var generator = GenFor(type, originalAnalysis, 0, []);
+                    if (generator.Gen is null)
+                        return new(ReplayKind.Unknown, $"cannot validate the input type of {parameter.Name}");
+                    if (!ValidInput(generator.Gen, value, interpreter))
+                        return new(ReplayKind.OutsideDomain, $"{parameter.Name} fails its type's checks; {shown}");
+                }
+            }
+            Observation left, right;
+            if (editedCheck is { } index)
+            {
+                var env = new Dictionary<string, object>(arguments, StringComparer.Ordinal);
+                var before = originalCalls.InterpreterFor(original);
+                before.Enter(original);
+                foreach (var check in original.Checks.Take(index))
+                    if (Condition(before, check.Condition, env) is not { Kind: ObservationKind.Returned, Value: true })
+                        return new(ReplayKind.OutsideDomain, $"an earlier check refuses {shown}");
+                left = Condition(before, original.Checks[index].Condition, env);
+                var after = candidateCalls.InterpreterFor(candidate);
+                after.Enter(candidate);
+                right = Condition(after, candidate.Checks[index].Condition, env);
+            }
+            else
+            {
+                left = Observe(original, originalAnalysis, originalCalls, arguments);
+                right = Observe(candidate, candidateAnalysis, candidateCalls, arguments);
+            }
+            if (left.Kind == ObservationKind.Unknown || right.Kind == ObservationKind.Unknown)
+                return new(ReplayKind.Unknown, $"the interpreter cannot compare them at {shown}: {left.Value}; {right.Value}");
+            var outcome = $"{shown}: the original {Observed(left)}, the variant {Observed(right)}";
+            return left.Kind == right.Kind && ValueEquals(left.Value, right.Value)
+                ? new(ReplayKind.Held, outcome)
+                : new(ReplayKind.Falsified, outcome);
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception exception) when (OperationalReason(exception) is not null)
+        { throw new EncoderResourceException(exception.Message); }
+        catch (Exception exception)
+        {
+            return new(ReplayKind.Unknown, $"{exception.GetType().Name}: {exception.Message}; {shown}");
+        }
+    }
+
+    private static Observation Condition(Interpreter interpreter, AstNode condition, Dictionary<string, object> env)
+    {
+        try { return new(ObservationKind.Returned, interpreter.Eval(condition, env)); }
+        catch (Exception exception) { return FailedObservation(exception); }
+    }
+
+    private static string Observed(Observation observation) => observation.Kind switch
+    {
+        ObservationKind.Returned => $"returns {Show(observation.Value)}",
+        ObservationKind.Rejected => $"rejects with {Show(observation.Value)}",
+        _ => $"stops on {Show(observation.Value)}",
+    };
 
     private static bool ValidInput(ValueGen gen, object value, Interpreter interpreter) => gen switch
     {
@@ -287,24 +375,6 @@ public sealed partial class ConjectureSampler
             && interpreter.ChecksHold(record.AliasChecks, ValueEnv(value)),
         _ => false,
     };
-
-    internal static bool Distinguishes(FunctionDecl original, FunctionDecl candidate,
-        ModuleAnalysis analysis, IReadOnlyDictionary<string, object> arguments)
-    {
-        var calls = new EquivalenceCalls(analysis);
-        var interpreter = calls.InterpreterFor(original);
-        foreach (var parameter in original.Params)
-        {
-            if (!arguments.TryGetValue(parameter.Name, out var value)
-                || analysis.BindType(parameter.Type) is not { } type) return false;
-            var generator = GenFor(type, analysis, 0, []);
-            if (generator.Gen is null || !ValidInput(generator.Gen, value, interpreter)) return false;
-        }
-        var left = Observe(original, analysis, calls, arguments);
-        var right = Observe(candidate, analysis, calls, arguments);
-        return left.Kind != ObservationKind.Unknown && right.Kind != ObservationKind.Unknown
-            && (left.Kind != right.Kind || !ValueEquals(left.Value, right.Value));
-    }
 
     private enum ObservationKind { Returned, Rejected, Faulted, Unknown }
     private readonly record struct Observation(ObservationKind Kind, object Value);
@@ -349,7 +419,12 @@ public sealed partial class ConjectureSampler
         }
     }
 
-    private static Observation FailedObservation(Exception exception) => DefectOf(exception) is { } defect
-        ? new(ObservationKind.Faulted, defect.ToString())
-        : new(ObservationKind.Unknown, exception.Message);
+    private static Observation FailedObservation(Exception exception)
+    {
+        if (exception is OperationCanceledException) throw exception;
+        if (OperationalReason(exception) is not null) throw new EncoderResourceException(exception.Message);
+        return DefectOf(exception) is { } defect
+            ? new(ObservationKind.Faulted, defect.ToString())
+            : new(ObservationKind.Unknown, exception.Message);
+    }
 }

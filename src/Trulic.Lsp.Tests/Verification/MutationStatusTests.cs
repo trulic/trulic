@@ -48,7 +48,7 @@ public sealed class MutationStatusTests : IDisposable
     // The results file the build writes for WeakSource, as
     // MutationGateTests.TheBuildRecordsItsResults_ForTheEditor pins it.
     private static readonly string WeakResults =
-        "{\n  \"SchemaVersion\": \"3\",\n  \"Catalog\": 4,\n"
+        "{\n  \"SchemaVersion\": \"3\",\n  \"Catalog\": 5,\n"
         + $"  \"Toolchain\": \"{Trulic.Verification.TrulicVersion.ProofCacheKey}\",\n  \"Declarations\": {{\n"
         + "    \"Examples.MutationUnderConstrained.ParcelFee\": {\n"
         + $"      \"Logic\": \"{WeakLogic}\",\n"

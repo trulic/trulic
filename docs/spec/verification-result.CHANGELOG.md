@@ -24,12 +24,37 @@ When the shape changes:
 3. Add an entry below describing what changed and why.
 4. Update `VerificationResultSchemaTests` if a new field / enum member is added.
 
-## 0.13 — Operational resource loss
+## 0.14 — Operational resource loss
 
 `OperationalResourceFailure` identifies execution stopped by allocation, cancellation
 or time resources. The row stays Unverified and cannot distinguish a mutation.
+`OutcomeReachability` marks module outcome-analysis losses separately from concrete verify rows.
 Rational arithmetic has no mathematical bit cap. Operational loss provides no
 proof, domain rejection or arithmetic counterexample.
+
+## 0.13 — Cross-check of Z3's answer
+
+`CrossCheck` records what the sampler's interpreter said about Z3's answer
+to a forall claim (#1049). It is null for a result Z3 did not answer: a
+row, or a claim the sampler answered after Z3 refused.
+
+- `Kind` is `Confirmed` (the run agrees with Z3), `Disputed` (the run
+  contradicts Z3), `NotRun` (the run could not answer, for example a
+  binding the sampler cannot draw), or `EmptyDomain` (no input satisfies a
+  proven claim's domain, so it holds vacuously; error `TRULIC3025`).
+- `Detail` says what the run did: the replayed counterexample, the sample
+  count, or why it could not run.
+- `Cases` is the number of runs that agreed with Z3: 1 for a confirmed
+  counterexample or a domain input Z3 supplied, the sampled cases for a
+  proven claim. It is null when nothing ran, the run disagreed, or the domain
+  is empty.
+
+`VerificationFailureReason` gains `ToolchainDisagreement`. A failed claim
+whose counterexample holds when run is `Unverified` with this reason, and a
+proven claim that a sample falsifies is `Failed` with it. Both report the
+locked error `TRULIC3024`. `ClaimCrossCheckTests` and `CrossCheckProbeTests`
+check the cross-check, with a seeded encoder fault.
+
 
 ## 0.12 — Independent check calls and owner namespaces
 

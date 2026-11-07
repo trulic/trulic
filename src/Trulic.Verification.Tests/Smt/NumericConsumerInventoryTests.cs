@@ -32,6 +32,7 @@ public class NumericConsumerInventoryTests
             ["Trulic.Verification.Smt.LandingProofGenerator+RootProof.ProveArrowCheck"] = 3,
             ["Trulic.Verification.Smt.LandingProofGenerator+RootProof.ProveAt"] = 2,
             ["Trulic.Verification.Smt.SmtEncoder.DischargeInternal"] = 1,
+            ["Trulic.Verification.Smt.SmtEncoder.DomainInput"] = 1,
             ["Trulic.Verification.Smt.LandingProofGenerator+RootProof.ProveSeed"] = 2,
             ["Trulic.Verification.Smt.MatchExhaustivenessGenerator.DischargeMatch"] = 1,
             ["Trulic.Verification.Smt.LandingProofGenerator+RootProof.EnsureGuardsDefined"] = 1,
@@ -49,7 +50,7 @@ public class NumericConsumerInventoryTests
         };
         Assert.True(expected.OrderBy(pair => pair.Key).SequenceEqual(calls.OrderBy(pair => pair.Key)),
             string.Join("\n", calls.OrderBy(pair => pair.Key).Select(pair => pair.Key + " = " + pair.Value)));
-        Assert.Equal(32, calls.Values.Sum());
+        Assert.Equal(33, calls.Values.Sum());
         foreach (var pair in expected) Assert.Equal(pair.Value, calls[pair.Key]);
     }
 

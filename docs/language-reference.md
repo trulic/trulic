@@ -7252,9 +7252,10 @@ check these boundaries.
 **What the toolchain does**: a rejection kind a rule can produce and has no
 verification for is `TRULIC3002`, naming the kind. It is an ERROR, so
 `trulic compile` exits non-zero and the source generator fails the host build,
-so the undemonstrated contract does not ship. It is one of the four `TRULIC3xxx` codes
+so the undemonstrated contract does not ship. It is one of the five `TRULIC3xxx` codes
 `trulic.json` cannot override (the others are the ADR-0005 purity gate,
-`TRULIC3011`, and the landing gate's `TRULIC3020` and `TRULIC3021`, §3.3): an
+`TRULIC3011`, the landing gate's `TRULIC3020` and `TRULIC3021`, §3.3, and the
+cross-check's `TRULIC3024`, §6.9.7): an
 obligation a project config can switch off is a report, not a gate. Every other
 surface that describes this obligation points here rather than restating it.
 
@@ -7752,10 +7753,10 @@ A rejection the function raises in its body reads the same way (#751). A `reject
 The sampler (§6.10), which answers a claim Z3 refuses, reaches its answer by a different route: it evaluates the branch each sample takes, so a callee it does not call imposes nothing, and a callee it does call rejects the sample when the sample fails the `check`. A landing reads the same way: the sampler evaluates `.Value` of an alias value, and a landing whose rejection the function's clause carries rejects the sample when the value fails the alias's check. A row argument first lands on its parameter slot, so both tiers exclude an input that fails the slot's alias or record checks before the function runs. Both tiers therefore answer under the same precondition.
 
 One shape parts them. Where the guards leave **no** input, Z3's goal is
-vacuously true and the claim is `proven`. With proof evidence enabled, the
-toolchain also reports the empty domain with **TRULIC3018**. The sampler would
-find no sample and report `refused` with **TRULIC3008**, but it is asked only
-when Z3 refuses.
+vacuously true and Z3 proves the claim. The sampler would find no sample and
+report `refused` with **TRULIC3008**. The run's check of the proof (§6.9.7)
+asks Z3 for one input in the domain, finds none, and reports the empty domain
+with the error **TRULIC3025**.
 
 `Rational` and `Decimal` encode as Z3 `Real`, with different typed domains (§4.8.8). Decimal inputs retain their finite coefficient, scale and range constraints. Rational arithmetic has no Decimal bounds. Division requires a nonzero divisor. Grid operations select an exact Rational point; explicit representation conversions require exact representability and range. Integer-only arithmetic retains checked overflow obligations.
 
@@ -7809,11 +7810,11 @@ no language order.
 | State | Meaning | Default severity |
 |---|---|---|
 | `verified` | Z3 discharged the negated goal as unsatisfiable **and no defect is reachable** over the domain (`proven`), or Z3 refused and every sample held (`sampled(N)`) | — (`TRULIC3006` warns on a sampled claim) |
-| `failed` | The prover or sampler supplied an admitted concrete counterexample, with numeric evidence validated under §4.8.8 | error |
-| `unverified` | The claim was attempted and not answered: the solver returned `unknown` or timed out, Z3 cannot read the construct, or a `verify` row's execution raised; operational allocation, cancellation or budget loss grants no proof or domain outcome | error |
+| `failed` | The prover or sampler supplied an admitted concrete counterexample, with numeric evidence validated under §4.8.8, or a sample falsified a claim Z3 proved (`TRULIC3024`, §6.9.7) | error |
+| `unverified` | The claim was attempted and not answered: the solver returned `unknown` or timed out, Z3 cannot read the construct, a `verify` row's execution raised, or Z3's counterexample held when run (`TRULIC3024`, §6.9.7); operational allocation, cancellation or budget loss grants no proof or domain outcome | error |
 | `refused` | Z3 declined — unsupported encoding or evidence (including an algebraic-only Rational model, a zone conversion or an opaque callee), an unexpandable equality position (§3.7.5), an ordering over a sort the tier cannot order (§6.9.2), or an undischarged defect-freedom side-condition — and the sampler could not answer either: it has no generator for a binding, no sample reached the assertions, or it could not finish (a sample raised an exception naming no defect, or a fault was raised before any sample was drawn) | warning (`TRULIC3008`) |
 
-The state is the four-state vocabulary every surface shares; the badge (§6.9) says which tier answered. Only a `refused` row from Z3 reaches the sampler. A Z3 `failed` or `unverified` row is final.
+The state is the four-state vocabulary every surface shares; the badge (§6.9) says which tier answered. Only a `refused` row from Z3 is answered by the sampler. The run checks a Z3 `failed` or `proven` row (§6.9.7), and a Z3 `unverified` row is final.
 
 Severities are overridable via `trulic.json` per the #194 policy.
 
@@ -7827,7 +7828,10 @@ verified proof's assumptions. After the primary solver returns unsatisfiable
 and the defect-freedom checks pass, Trulic runs a separate tracked solve for
 each assertion. This second solve cannot change the verdict. It reports an
 informational **TRULIC3018** when the assumptions are contradictory or when an
-encoded source assumption is absent from that assertion's returned core.
+encoded source assumption is absent from that assertion's returned core. When
+no row of the claim has an input, the claim's whole domain is empty: the run's
+check reports that as the error **TRULIC3025** without this option, in place
+of TRULIC3018 (§6.9.7).
 If the evidence solve returns `unknown`, the report says that evidence is
 unavailable. It does not present the assumptions as clean. With collection
 disabled, the result has no evidence report.
@@ -7895,7 +7899,8 @@ lower. A `where` clause reaches no generated code and a refined alias's `check`
 does — the alias boundary evaluates it — and the domain is the same either way.
 The sampler reads the same rule as exclusion, and reports how many
 samples it left out (§6.10). Two limits ride with it, and neither is hidden. An antecedent Z3 can find
-no input for leaves the claim vacuously `proven`, where the sampler would have nothing
+no input for makes the claim hold vacuously, which the run's check reports as
+**TRULIC3025** (§6.9.7), where the sampler would have nothing
 to sample and answer `refused` (§6.10) — and that has TWO causes now, not one:
 an antecedent no value satisfies at all (`where n == n + 1`), and an antecedent
 whose own arithmetic leaves the range on every value that does satisfy it
@@ -7935,6 +7940,35 @@ A `transitions` block (§3.6.1) may hold `verify … forall` blocks beside its `
 - **Discharge and report.** The claim is answered as a function's is (§6.9.2), with the same badges, cache and evidence. It is reported under its host and its label (`forall_DeletionStatus_three_attempts_need_a_person`), and its label must be unique among the block's labels (`TRULIC2156`). A row compared with a payload-free state, `== Paid` or `is Paid`, is that state's recogniser over the result, also where another state of the union carries a payload: every value of a payload-free variant is that value (§3.7.5). The sampler draws no union, so a claim Z3 refuses over a union `state` is refused at that binding (**TRULIC3008**); a claim whose bindings it draws, such as `forall (amount)` over `Pay(Submitted, amount) == Paid`, is sampled, with the state and the payload-free states the rows name read as values.
 - **What the tier refuses.** A transition of a block that uses capabilities, a `with` on a union's block, and a row with a named argument are not encoded: the claim is `refused` with the reason, never proven. An arrow into a state with a payload (`=> Hold(until)`, or the record form `=> Checking { Rid: rid, Nights: n }`) builds the claim's function, and Z3 builds the case the arrow enters and compares it field by field: a true claim is proven and a false one is `failed` with the counter-example. An arrow from a state with a payload (`Hold => Free`, a row `Leave(Hold(n)) == Free`) tests the state's case, as a `match` arm naming the case does, and the sampler reads that arm too. A `String` literal in a row is a value this tier cannot state (ADR-0028), so a claim that writes one is `refused` with that reason when the sampler cannot draw its inputs either. A transition a shape takes from the union it decorates (§3.6.1) is not encoded either: the shape's entry runs the union's guards and checks through the union's entry, which this tier does not read on the shape, so a claim about it is `refused` with that reason. The later route is to compose the union's claim function for that transition with the shape's own clauses.
 
+### 6.9.7 The run checks Z3's answer
+
+Z3 answers a claim from its encoding, and the sampler's interpreter answers it from the program. Both implement the same semantics, and a defect in the encoder makes them differ. So every answer Z3 gives a claim is checked against a run (#1049), in `trulic compile` and in the editor, with no option to turn it off:
+
+- **A failed claim's counterexample is run.** The interpreter runs the claim on Z3's input. When the run fails too, the counterexample is confirmed.
+- **A proven claim is sampled.** The sampler draws cases from the claim's domain, as it does for a claim Z3 refuses (§6.10), and runs the claim on each. When every case holds, the proof is confirmed. The samples are cached with the proof, so an unchanged claim is not sampled again.
+
+When the run contradicts Z3, the run wins, because it executes the program and Z3 does not:
+
+| Z3 says | The run says | Result |
+|---|---|---|
+| `failed` | the counterexample holds | `unverified`, reason `ToolchainDisagreement` |
+| `proven` | a case fails | `failed`, with the case as the counterexample |
+
+Both report **TRULIC3024**, an error that `trulic.json` cannot lower. The program is not at fault, the toolchain is: report the claim with the message. A `proven` badge that a run contradicts must not ship.
+
+When no sample reaches a proven claim's domain, or the sampler cannot draw a binding's values (a raw `String`), the run asks Z3 for one input that satisfies the domain: the `where` clause, the bindings' checks and the preconditions of at least one row. The input holds only values the binding's type holds at run time, so a `Decimal` has at most 28 places. Z3 answers from the same encoding as the proof:
+
+- **Z3 finds an input.** The interpreter runs the claim on it, unless a binding is one the sampler cannot draw: then the proof is not cross-checked, and the reason prints. When it holds, the proof is confirmed on that one case. When it fails, or the run puts it outside the domain, the result is `failed` with **TRULIC3024**, as for a failed sample.
+  Rational inputs must be exact and replay their type checks; an algebraic-only Real model provides no Rational input. See §4.8.8.
+- **Z3 finds that no input exists.** The domain is empty, so the claim holds vacuously and checks nothing. The claim stays `proven` and the build reports the error **TRULIC3025**, which names the claim: widen the `where` clause or the checks so that some input reaches a row. The author writes the domain, so `trulic.json` can lower **TRULIC3025**, as it can **TRULIC3022** (§6.6.3). The check always runs. It replaces the empty-domain report of the opt-in **TRULIC3018**, which still reports assumptions absent from a proof's core.
+- **Z3 cannot answer.** The proof is not cross-checked, and the reason prints.
+
+A domain query or crosscheck stopped by operational resources leaves the claim `unverified`, grants no outcome credit, and is not cached. It does not establish an empty domain.
+
+A run that cannot answer is reported, never counted as agreement: a binding the sampler cannot draw (a raw `String`, a union), a counterexample with a value the interpreter cannot build, a landing that throws in a sample (the landing gate, §3.3, answers for it), or a domain no sample reaches when Z3 cannot give an input either. Such a passing claim prints on a default `trulic compile` run with `not cross-checked:` and the reason, a vacuous claim prints with `vacuous:`, and the build summary's `Cross-check:` line counts the answers the run confirmed, disputed, could not run and found vacuous. The verification result records the check as `CrossCheck` (`Confirmed`, `Disputed`, `NotRun` or `EmptyDomain`, with the cases and a detail; schema 0.14). The mutation equivalence check gets the same two checks (§6.12).
+
+The probe corpus in `src/Trulic.Verification.Tests/Smt/CrossCheckProbes/` is a starting set of claims, and the run must confirm every one: `Integer` arithmetic, `Decimal` comparison, `Boolean` logic, checks and rejections, an alias domain and calls. A change that teaches the encoder a construct adds a probe for it there.
+
 ## 6.10 Sampling When Z3 Refuses
 
 The sampler is the fallback for a `verify … forall` claim Z3 refuses. The author writes nothing extra: the same claim is sampled when Z3 declines it. A claim over a type Z3 does not encode, such as `Bytes` below, is the usual case:
@@ -7948,7 +7982,7 @@ pure Decode(data: Bytes): Bytes
 { ... }
 ```
 
-The sampler draws randomised samples within each binding's domain. It draws the **full runtime width** of each type, so a sampled input that triggers a defect (§3.11) renders the claim **Failed** with the defect named as the counter-example — a sampled claim is defect-checked exactly as a proven one is. A `Decimal` product that leaves §3.1.4's range is one such counter-example.
+The sampler draws randomised samples within each binding's domain. It draws the **full runtime width** of each type, so a sampled input that triggers a defect (§3.11) renders the claim **Failed** with the defect named as the counter-example — a sampled claim is defect-checked exactly as a proven one is. An explicit conversion of a Rational result to `Decimal` outside §3.1.4's range is one such counter-example.
 
 **A sample never ends the run.** The sampler classifies every exception a sample raises while evaluating the CLAIM, and the closed defect set is the whole of its vocabulary. A defect is a counter-example, so the row is `failed` with the defect named. Anything else is a limit of the sampler rather than a verdict about the claim: the sampler answers nothing, Z3's refusal stands, and the row is `refused` with **TRULIC3008**, a warning. Its message carries Z3's refusal, then the exception's type, its message and the drawn assignment.
 
@@ -8013,6 +8047,8 @@ The **denominator** column is the distinguishing-power population; a ratio over 
 - **Disproved.** Z3 found an input on which the variant and the original differ. The error names that input and the boundary row to add, which states what the original does there: `(20) == 5`, or `(0) rejects PickError.TooSmall` when a check rejects the input, the function's own or that of a function it calls. The expected side is read from the code, so check it against the rule before you add the row; the error says so too. The input is spelled in literals: whole numbers, exact fractional expressions, `Boolean` and `String`, and a shape or entity as a construction of its fields (`Price { Amount: 0.0, Currency: "A" }`). Z3 treats a string as an opaque value, so a string in the input is a placeholder letter that only says which strings are equal. The row is offered when the function takes no capability and its result has such a literal; the expected side may run a function the module imports. Otherwise the error names the input alone. The language server's quick fix **Add verify row** inserts the row into the function's last verify block, or opens a `verify "boundary"` block when it has none. A disproved survivor remains an error.
 - **Sampled counterexample.** A sample distinguishes the versions. TRULIC3017 names the input and proposes a row whose expected side is `___`; fill it from the rule.
 - **Refused.** Neither mechanism can compare the variant. Unsupported domains or interpreter operations and lost inputs stay visible, never equivalent. An extern-tainted function uses only the row oracle. A refusal remains a real survivor; the baseline provides no human acceptance path.
+
+Z3's verdict is checked against a run, as a claim's is (§6.9.7). A variant Z3 proves equivalent is sampled with the sampler's constants, and the baseline keeps the samples as the proof's cross-check, or the reason they could not run. A variant Z3 tells apart is run at Z3's input. When the run contradicts Z3, the variant is a survivor and the build fails with the locked error **TRULIC3024**, whatever the declaration's visibility: a sample that tells apart a variant Z3 proved equivalent is a survivor at that input, and a variant whose two versions agree at Z3's input is not counted as told apart. See `EquivalenceCrossCheckTests`. An operational resource loss leaves the comparison refused and retains its reason; it grants no equivalence or distinguishing input.
 
 The SMT check restricts body comparisons to the function's check domain and compares a check edit where earlier checks pass. The two versions must have the same modeled fault domain and equal values or rejection payloads where neither faults. A refusal or `unknown` goes to the sampler unless either version reaches an extern. The sampler uses the constants in `MutationPolicy.EquivalenceSampling`, shared assignments, numeric boundaries and body constants, compared String literals plus an unseen name, and supported record fields. It records actual compared cases, domain exclusions and loss. Unsupported evaluations cannot agree merely because both fail to execute. TRULIC3006 can be promoted to an error through the existing diagnostic configuration. Ordinary `forall` claims still require defect-freedom. See [ADR-0019](adr/0019-mutation-analysis-native-model.md) and `SampledEquivalenceTests`.
 

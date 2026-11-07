@@ -46,7 +46,7 @@ public sealed class MutationGateTests : IDisposable
         Assert.DoesNotContain("verify row(s) failed or did not run", output, StringComparison.Ordinal);
     }
 
-    private const string EmptyBaseline = """{ "SchemaVersion": "0.4", "Catalog": 2, "Declarations": { } }""";
+    private const string EmptyBaseline = """{ "SchemaVersion": "0.4", "Catalog": 5, "Declarations": { } }""";
 
     private readonly string _dir;
 
@@ -105,6 +105,8 @@ public sealed class MutationGateTests : IDisposable
     /// </summary>
     private static string Flat(string text) =>
         text.Replace("\r", "", StringComparison.Ordinal).Replace("\n", "", StringComparison.Ordinal);
+
+    private static string Spaceless(string text) => Flat(text).Replace(" ", "", StringComparison.Ordinal);
 
     private const string WeakSource = """
         module Examples.MutationUnderConstrained
@@ -265,7 +267,8 @@ public sealed class MutationGateTests : IDisposable
         Assert.Equal(1, exit);
         Assert.Contains("WRN TRULIC3001 ClaimOnly.trulic(3,1)", output, StringComparison.Ordinal);
         Assert.Equal(
-            "  ERR TRULIC3017 Weak.trulic(10,14): Indistinguishable mutation variant of "
+            "Cross-check: the run confirmed 1 of 1 Z3 answer(s).\n"
+            + "  ERR TRULIC3017 Weak.trulic(10,14): Indistinguishable mutation variant of "
             + "'Examples.MutationUnderConstrained.ParcelFee': `>` -> `>=` — 2 oracle row(s) ran and passed. Z3 found an input that tells it \n"
             + "apart (weightKg = 20): add the row `(20) == 5` to a verify block of `ParcelFee`. Its expected side is read from the code, so check it against the rule first.\n"
             + "Mutation: 1 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 1 survivor(s).\n"
@@ -652,6 +655,114 @@ public sealed class MutationGateTests : IDisposable
     }
 
     [Fact]
+    public void ADisputedVariant_FailsTheBuild_WithTrulic3024_ThoughTrulic3017IsOff()
+    {
+        // #1049: a variant whose Z3 verdict the run contradicts carries
+        // TRULIC3024 in its current-producer measurement. The gate must report
+        // it as a locked error the survivor's own code cannot hide.
+        Write("Weak.trulic", WeakSource);
+        Write("trulic.json", """{ "diagnostics": { "TRULIC3017": "none" } }""");
+        Assert.Equal(0, Compile("--update-baseline").ExitCode);
+        var measuredPath = Path.Combine(_dir, ".trulic", "mutation-results.json");
+        var baseline = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(measuredPath))!;
+        var survivor = baseline["Declarations"]!["Examples.MutationUnderConstrained.ParcelFee"]!["Details"]!.AsArray()
+            .Single(variant => (string?)variant!["Verdict"] == "Indistinguishable")!;
+        survivor["Equivalence"] = "Refused";
+        survivor["Row"] = null;
+        survivor["DiagnosticCode"] = "TRULIC3024";
+        survivor["Cause"] = "Z3 found an input that tells the variant apart, and the run gives the same result for both there: "
+            + "weightKg = 20: the original returns 5, the variant returns 5";
+        var projection = baseline["Declarations"]!["Examples.MutationUnderConstrained.ParcelFee"]!["Survivors"]!.AsArray().Single()!;
+        projection["Verdict"] = survivor["Equivalence"]!.DeepClone();
+        projection["Witness"] = survivor["Witness"]?.DeepClone();
+        projection["Row"] = survivor["Row"]?.DeepClone();
+        File.WriteAllText(measuredPath, baseline.ToJsonString());
+
+        var (exit, output) = Compile();
+
+        Assert.Equal(1, exit);
+        Assert.Equal(
+            Flat("  ERR TRULIC3024 Weak.trulic(10,14): Mutation equivalence of 'Examples.MutationUnderConstrained.ParcelFee' (`>` -> `>=`): Z3 found an "
+            + "input that tells the variant apart, and the run gives the same result for both there: weightKg = 20: the original returns 5, the variant "
+            + "returns 5. Z3 and the run disagree, so the toolchain is wrong here. Report it with this variant; trulic.json cannot lower it.\n"
+            + "Mutation: 0 variant(s) from 0 changed declaration(s) with variants (against mutation-baseline.json), 1 survivor(s).\n"
+            + "Build failed.\n"),
+            Flat(AfterSummary(output)));
+    }
+
+    [Fact]
+    public void AVariantTheRunTellsApartAfterZ3ProvedIt_FailsWithTrulic3024_AndKeepsTheRowThatKillsIt()
+    {
+        // #1049: Z3 proved the variant equivalent and a sample told it apart.
+        // The variant is a survivor at that input, so beside the locked
+        // TRULIC3024 it keeps the guidance to add the killing row.
+        Write("Weak.trulic", WeakSource);
+        Write("trulic.json", """{ "diagnostics": { "TRULIC3017": "none" } }""");
+        Assert.Equal(0, Compile("--update-baseline").ExitCode);
+        var measuredPath = Path.Combine(_dir, ".trulic", "mutation-results.json");
+        var baseline = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(measuredPath))!;
+        var survivor = baseline["Declarations"]!["Examples.MutationUnderConstrained.ParcelFee"]!["Details"]!.AsArray()
+            .Single(variant => (string?)variant!["Verdict"] == "Indistinguishable")!;
+        survivor["Equivalence"] = "Disproved";
+        survivor["DiagnosticCode"] = "TRULIC3024";
+        survivor["Cause"] = "Z3 proved the variant equivalent, and the run tells it apart at weightKg = 20";
+        survivor["Witness"] = "weightKg = 20";
+        survivor["Row"] = "(20) == ___";
+        survivor["Sampling"] = System.Text.Json.Nodes.JsonNode.Parse("""
+            { "Seed": 1, "Requested": 10, "Attempted": 10, "Compared": 10, "Excluded": 0, "Lost": 0,
+              "RequiredBoundaryCases": 0, "BoundariesComplete": false, "BoundaryInputs": [], "InputDigest": "0000000000000000000000000000000000000000000000000000000000000000",
+              "ParameterDomains": [], "Limitation": null, "ProverDiagnosticCode": null, "ProverCause": null }
+            """);
+        var projection = baseline["Declarations"]!["Examples.MutationUnderConstrained.ParcelFee"]!["Survivors"]!.AsArray().Single()!;
+        projection["Verdict"] = survivor["Equivalence"]!.DeepClone();
+        projection["Witness"] = survivor["Witness"]?.DeepClone();
+        projection["Row"] = survivor["Row"]?.DeepClone();
+        File.WriteAllText(measuredPath, baseline.ToJsonString());
+
+        var (exit, output) = Compile();
+
+        Assert.Equal(1, exit);
+        // The console wraps this long line at a space and drops it, so the
+        // comparison ignores spaces.
+        Assert.Equal(
+            Spaceless("  ERR TRULIC3024 Weak.trulic(10,14): Mutation equivalence of 'Examples.MutationUnderConstrained.ParcelFee' (`>` -> `>=`): Z3 proved "
+            + "the variant equivalent, and the run tells it apart at weightKg = 20. Z3 and the run disagree, so the toolchain is wrong here. Report it "
+            + "with this variant; trulic.json cannot lower it. Sampling found an input that tells it apart (weightKg = 20): add the row `(20) == ___` "
+            + "to a verify block of `ParcelFee` and fill its expected side from the rule.\n"
+            + "Mutation: 0 variant(s) from 0 changed declaration(s) with variants (against mutation-baseline.json), 1 survivor(s).\n"
+            + "Build failed.\n"),
+            Spaceless(AfterSummary(output)));
+    }
+
+    [Theory]
+    [InlineData(2, 1)]
+    [InlineData(3, 1)]
+    [InlineData(4, 1)]
+    [InlineData(5, 0)]
+    public void ACommittedDisagreement_IsNotCurrentProducerEvidence(int catalog, int measured)
+    {
+        Write("Weak.trulic", WeakSource);
+        Write("trulic.json", """{ "diagnostics": { "TRULIC3017": "none" } }""");
+        Assert.Equal(0, Compile("--update-baseline").ExitCode);
+        var baseline = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(BaselinePath))!;
+        baseline["Catalog"] = catalog;
+        var survivor = baseline["Declarations"]!["Examples.MutationUnderConstrained.ParcelFee"]!["Variants"]!.AsArray()
+            .Single(variant => (string?)variant!["Verdict"] == "Indistinguishable")!;
+        survivor["Equivalence"] = "Refused";
+        survivor["DiagnosticCode"] = "TRULIC3024";
+        survivor["Cause"] = "stored before the cross-check";
+        File.WriteAllText(BaselinePath, baseline.ToJsonString());
+
+        var (exit, output) = Compile();
+
+        Assert.Equal(0, exit);
+        Assert.Equal(
+            $"Mutation: {measured} variant(s) from {measured} changed declaration(s) with variants (against mutation-baseline.json), 1 survivor(s).\n"
+            + "Build passed.\n",
+            AfterSummary(output));
+    }
+
+    [Fact]
     public void Trulic3017_SetToNone_DropsTheLine_ButTheSummaryCountsTheSurvivor()
     {
         Write("Weak.trulic", WeakSource);
@@ -709,7 +820,7 @@ public sealed class MutationGateTests : IDisposable
         // against it would misread the declaration as changed.
         Write("Weak.trulic", WeakSource);
         Write("mutation-baseline.json", """
-            { "SchemaVersion": "0.4", "Catalog": 2, "Declarations": { "Examples.MutationUnderConstrained.ParcelFee": { "Logic": "not-a-hash", "Rows": "0000000000000000" } } }
+            { "SchemaVersion": "0.4", "Catalog": 3, "Declarations": { "Examples.MutationUnderConstrained.ParcelFee": { "Logic": "not-a-hash", "Rows": "0000000000000000" } } }
             """);
 
         var (exit, output) = Compile();

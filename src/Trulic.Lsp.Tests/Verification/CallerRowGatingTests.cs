@@ -517,6 +517,7 @@ public class CallerRowGatingTests
 
         await WaitUntilAsync(() => (observed = Owed(coordinator, Workspace)).Length == 2);
         Assert.True(expected.SequenceEqual(observed), string.Join("\n", observed));
+        await coordinator.WorkIdle.WaitAsync(System.TimeSpan.FromSeconds(30));
         var accepted = false;
         var readsAfterAcceptance = 0;
         var admissions = 0;

@@ -35,7 +35,15 @@ internal interface IEquivalenceProver
 /// <param name="RowNote">What <paramref name="Row"/> leaves out, when it
 /// states a rejection's member without the payload; null otherwise.</param>
 /// <param name="Sampling">Measured inputs and prover provenance when the
-/// comparison used sampling; null for an SMT-only assessment.</param>
+/// comparison used sampling, or when sampling cross-checked Z3's proof
+/// (#1049); null for an SMT-only assessment.</param>
+/// <param name="Arguments">On a Z3 disproof, Z3's input as interpreter
+/// values, so the cross-check can run both functions there (#1049).
+/// <see cref="EquivalenceChecker"/> clears it after the cross-check, and it
+/// is never persisted.</param>
+/// <param name="ArgumentsComplete">Whether Z3 chose every value in
+/// <paramref name="Arguments"/>; false when one was left free and took its
+/// zero.</param>
 internal sealed record EquivalenceAssessment(
     EquivalenceVerdict Verdict,
     string? DiagnosticCode = null,
@@ -44,7 +52,9 @@ internal sealed record EquivalenceAssessment(
     string? Row = null,
     string? RowNote = null,
     EquivalenceSamplingEvidence? Sampling = null,
-    VerificationFailureReason? Reason = null)
+    VerificationFailureReason? Reason = null,
+    IReadOnlyDictionary<string, object>? Arguments = null,
+    bool ArgumentsComplete = false)
 {
     public static EquivalenceAssessment Proved() => new(EquivalenceVerdict.Proved);
     public static EquivalenceAssessment Disproved(string? witness = null, string? row = null, string? rowNote = null) =>
@@ -264,9 +274,15 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
         {
             var replayOriginal = FunctionNamed(rewritten, subjectName)!;
             var replayCandidate = FunctionNamed(rewritten, candidateName)!;
-            var inputs = EquivalenceWitness.Arguments(replayOriginal, analysis, result.Witness);
-            if (inputs is null || !ConjectureSampler.Distinguishes(replayOriginal, replayCandidate, analysis, inputs))
-                return Refused("the full exact Rational witness did not replay a value or fault-domain difference");
+            var inputs = EquivalenceWitness.Values(replayOriginal.Params.Select(p => (p.Name, p.Type)), analysis, result.Witness).Values;
+            if (inputs is null)
+                return Refused("the full exact Rational witness could not be read");
+            var replay = ConjectureSampler.ReplayEquivalence(replayOriginal, replayCandidate, analysis, analysis, inputs, null);
+            if (replay.Kind == ConjectureSampler.ReplayKind.Held)
+                return EquivalenceAssessment.Refused(DiagnosticCodes.ToolchainDisagreement,
+                    $"Z3 found an input that tells the variant apart, and the run gives the same result for both there: {replay.Detail}");
+            if (replay.Kind != ConjectureSampler.ReplayKind.Falsified)
+                return Refused($"the full exact Rational witness did not replay a value or fault-domain difference: {replay.Detail}");
         }
 
         return result.Outcome switch
@@ -341,11 +357,13 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
         WitnessModel? witness,
         IReadOnlyDictionary<string, FunctionDecl> callable)
     {
-        var arguments = EquivalenceWitness.Arguments(original, analysis, witness);
+        var (arguments, complete) = EquivalenceWitness.Values(
+            original.Params.Select(p => (p.Name, p.Type)), analysis, witness);
         if (arguments is null) return EquivalenceAssessment.Disproved();
         var row = EquivalenceWitness.Row(original, analysis, arguments, callable, out var note);
         return EquivalenceAssessment.Disproved(
-            EquivalenceWitness.Describe(original, analysis, arguments), row, note);
+            EquivalenceWitness.Describe(original, analysis, arguments), row, note)
+            with { Arguments = arguments, ArgumentsComplete = complete };
     }
 
     /// <summary>
@@ -372,7 +390,7 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
 
     /// <summary>The check a variant edits, and whether the edit is in its
     /// condition; null when the checks read the same.</summary>
-    private static (int Index, bool ConditionChanged)? EditedCheck(FunctionDecl original, FunctionDecl mutated)
+    internal static (int Index, bool ConditionChanged)? EditedCheck(FunctionDecl original, FunctionDecl mutated)
     {
         for (var i = 0; i < original.Checks.Count && i < mutated.Checks.Count; i++)
         {

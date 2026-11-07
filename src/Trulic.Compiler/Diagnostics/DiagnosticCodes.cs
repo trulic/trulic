@@ -317,6 +317,26 @@ public static class DiagnosticCodes
 
     public const string ComplexityCeilingExceeded = "TRULIC3023";
 
+    /// <summary>
+    /// The sampler's interpreter contradicts Z3 (#1049). On a forall claim,
+    /// Z3's counterexample holds when run, or a sample fails a claim Z3
+    /// proved. On a mutation variant, the two functions agree at the input Z3
+    /// chose to tell them apart, or a sample tells apart a variant Z3 proved
+    /// equivalent. The toolchain is at fault, not the program. Locked, as
+    /// <see cref="LandingSoundnessAlarm"/> is.
+    /// </summary>
+    public const string ToolchainDisagreement = "TRULIC3024";
+
+    /// <summary>
+    /// A proven forall claim whose domain holds no input (#1049): no sample
+    /// ran in it (none reached it, or the sampler cannot draw a binding), and
+    /// Z3 finds no input that satisfies the <c>where</c>
+    /// clause, the bindings' checks and a row's preconditions together. The
+    /// claim holds vacuously. An error that <c>trulic.json</c> can lower, as
+    /// <see cref="UnreachableOutcome"/> is.
+    /// </summary>
+    public const string EmptyClaimDomain = "TRULIC3025";
+
     // v0.3 — Decision table exhaustiveness
     public const string UnreachableTableRow = "TRULIC2013";
     public const string NonExhaustiveTable = "TRULIC2014";

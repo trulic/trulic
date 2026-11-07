@@ -635,6 +635,12 @@ internal sealed class MutationRunner : IMutationRunner
         // The BASELINE's hashes, not the variant's: with no cache the hashes
         // only seed the sampler, and the baseline's give each claim the seed
         // it held under, so the variant is judged on the same case set.
+        // The run checks Z3's answers here too (#1049), and only the state
+        // reaches the verdict: a proof the run falsifies tells the variant
+        // apart, and a counterexample the run refutes is Unverified, which
+        // tells nothing apart. The rerun's TRULIC3024 is not reported: the
+        // variant is not the user's program, and the baseline run reports a
+        // disagreement on the program itself.
         return ProofConjectureDispatcher.Run(
             scoped, baseline.ModulePaths, cache: null, targetHashes: baseline.TargetHashes,
             limitToModules: new HashSet<string>(StringComparer.Ordinal)

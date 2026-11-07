@@ -168,13 +168,25 @@ internal static class MutationGate
         var errors = 0;
         var diagnostics = new Dictionary<(string Target, string Op, string Edit, int Occurrence), Diagnostic>();
         var all = evidence.Values.SelectMany(entry => entry.Variants!).ToArray();
-        foreach (var variant in all.Where(variant => variant.Verdict is DocMutationVerdict.EquivalentBySampling or DocMutationVerdict.Indistinguishable))
+        foreach (var variant in all.Where(variant => variant.Verdict is DocMutationVerdict.EquivalentBySampling or DocMutationVerdict.Indistinguishable
+            || variant.DiagnosticCode == DiagnosticCodes.ToolchainDisagreement))
         {
             var site = Locate(variant);
-            if (variant.Verdict == DocMutationVerdict.Indistinguishable
+            var disputed = variant.DiagnosticCode == DiagnosticCodes.ToolchainDisagreement;
+            if (!disputed && variant.Verdict == DocMutationVerdict.Indistinguishable
                 && !MutationPolicyAdapter.SurfacesContractDiagnostic(MutationVariantOutcome.Indistinguishable,
                     baseline.Locate(variant.Subject)?.Function?.Visibility ?? Visibility.Public)) continue;
-            var diagnostic = variant.Verdict == DocMutationVerdict.EquivalentBySampling
+            // A disagreement between Z3 and the run is a toolchain defect
+            // (#1049): locked, and reported whatever the function's visibility.
+            var diagnostic = disputed
+                ? new Diagnostic(DiagnosticCodes.ToolchainDisagreement,
+                    $"Mutation equivalence of '{variant.Subject}' (`{site.Original}` -> `{site.Replacement}`): {variant.Cause}. "
+                    + "Z3 and the run disagree, so the toolchain is wrong here. Report it with this variant; trulic.json cannot lower it."
+                    // A variant the run tells apart is a survivor whatever Z3
+                    // said, so it keeps the row that kills it.
+                    + (variant.Equivalence == DocEquivalenceVerdict.Disproved ? Guidance(variant, site) : ""),
+                    DiagnosticSeverity.Error, site.Location)
+                : variant.Verdict == DocMutationVerdict.EquivalentBySampling
                 ? new Diagnostic(variant.DiagnosticCode ?? throw new InvalidOperationException("Sampled equivalence needs a diagnostic code."),
                     $"Sampled mutation equivalence of '{variant.Subject}': {variant.Cause}.", DiagnosticSeverity.Warning, site.Location)
                 : new Diagnostic(DiagnosticCodes.IndistinguishableMutationVariant,

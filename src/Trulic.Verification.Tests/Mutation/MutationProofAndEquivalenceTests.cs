@@ -496,22 +496,26 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
     public void Equivalence_AssumesTheChecks_SoACheckBearingFunctionIsDecided()
     {
         using var runner = new MutationRunner();
-        var verdicts = runner.Run(Baseline(DeadCodeAllowed, CheckedSource)).Variants
-            .Select(v => $"{v.Variant.Original} -> {v.Variant.Replacement}: {v.Outcome} {v.EquivalenceAssessment}")
+        var variants = runner.Run(Baseline(DeadCodeAllowed, CheckedSource)).Variants;
+        var verdicts = variants
+            .Select(v => $"{v.Variant.Original} -> {v.Variant.Replacement}: {v.Outcome} {(v.EquivalenceAssessment is { } a ? a with { Sampling = null } : null)}")
             .ToList();
 
         Assert.Equal(
             [
                 // The check edit: `n > 0` rejects 0, which the original admits.
                 ">= -> >: Indistinguishable EquivalenceAssessment { Verdict = Disproved, DiagnosticCode = , Cause = , "
-                    + "Witness = n = 0, Row = (0) == 1, RowNote = , Sampling = , Reason =  }",
+                    + "Witness = n = 0, Row = (0) == 1, RowNote = , Sampling = , Reason = , Arguments = , ArgumentsComplete = False }",
                 // Without the guard every n returns 0, which the rows see.
                 "if (n > -1) { … } -> (removed): DistinguishedByRowFailure ",
                 // The body edit differs only at n == -1, which the check excludes.
                 "> -> >=: EquivalentProved EquivalenceAssessment { Verdict = Proved, DiagnosticCode = , Cause = , "
-                    + "Witness = , Row = , RowNote = , Sampling = , Reason =  }",
+                    + "Witness = , Row = , RowNote = , Sampling = , Reason = , Arguments = , ArgumentsComplete = False }",
             ],
             verdicts);
+        // The proof carries its cross-check (#1049): samples that agree.
+        var proved = Assert.Single(variants, v => v.Outcome == MutationVariantOutcome.EquivalentProved).EquivalenceAssessment!;
+        Assert.True(proved.Sampling is { Limitation: null, Lost: 0, Compared: > 0 }, $"{proved.Sampling}");
     }
 
     [Fact]

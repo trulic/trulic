@@ -27,7 +27,7 @@ public class UnsatCoreEvidenceTests
         """;
 
     [Fact]
-    public void ContradictoryWhereClause_ReportsVacuousVerified()
+    public void ContradictoryWhereClause_KeepsVacuousEvidence_AndReportsTrulic3025()
     {
         var module = TrulicParser.Parse(ContradictorySource);
         var analysis = SemanticAnalyzer.Analyze([module]);
@@ -45,11 +45,17 @@ public class UnsatCoreEvidenceTests
         Assert.Equal(8, evidence.Line);
         Assert.Equal(["where clause"], evidence.CoreAssumptions.Select(a => a.Name));
         Assert.Empty(evidence.UnusedAssumptions);
-        var diagnostic = Assert.Single(output.Diagnostics, d => d.Code == "TRULIC3018");
+        // The evidence stays on the result. The diagnostic is the run's
+        // check of the proof (#1049): no input reaches the claim's domain,
+        // so it is the error TRULIC3025, in place of the TRULIC3018 note.
         Assert.Equal(
             "Proof 'contradictory domain' on `T.Identity` is vacuously verified: "
                 + "obligation at line 8 has contradictory assumptions (where clause at line 7)",
-            diagnostic.Message);
+            result.Message);
+        Assert.Equal(CrossCheckKind.EmptyDomain, result.CrossCheck?.Kind);
+        var diagnostic = Assert.Single(output.Diagnostics);
+        Assert.Equal("TRULIC3025", diagnostic.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
     }
 
     [Fact]

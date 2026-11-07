@@ -18,6 +18,23 @@ namespace Trulic.Lsp.Tests.Verification;
 public class VerificationSchedulerConcurrencyTests
 {
     [Fact]
+    public async Task WorkIdle_WaitsForAnAdmittedBackgroundRun()
+    {
+        var fake = new GatedFakeDriver();
+        fake.SetEntries(Entry("A_smoke", "a.trulic", "M.A", VcTier.Fast));
+        fake.SetAffected("M.A");
+        using var scheduler = VerificationScheduler.Create(fake);
+        await scheduler.ApplyEditAsync("a.trulic", Module("M.A"));
+        Assert.True(await fake.WaitForExecuteEnteredAsync());
+        var idle = scheduler.WorkIdle;
+        Assert.False(idle.IsCompleted);
+        fake.ReleaseGate();
+        await idle.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.True(scheduler.WorkIdle.IsCompleted);
+        Assert.Single(fake.AsyncBatches);
+    }
+
+    [Fact]
     public async Task ReEditingSameTarget_PreemptsInFlightDischarge_WithoutStalling()
     {
         // A Fast-tier discharge for M.A is held open at the gate (it holds the

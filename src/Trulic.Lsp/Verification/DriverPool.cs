@@ -69,6 +69,17 @@ internal sealed class DriverPool : IDisposable
     private readonly HashSet<VerificationScheduler> _retiring = [];
     private int _disposed;
 
+    internal Task WorkIdle
+    {
+        get
+        {
+            lock (_poolLock)
+                return Task.WhenAll(_pendingDisposals
+                    .Concat(_shards.Values.Select(shard => shard.Scheduler.WorkIdle))
+                    .Concat(_retiring.Select(scheduler => scheduler.DisposalCompleted)));
+        }
+    }
+
     public DriverPool(
         int? maxParallelSmt,
         string? cacheRoot,

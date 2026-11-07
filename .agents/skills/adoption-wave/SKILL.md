@@ -74,7 +74,7 @@ Then build the host and run its suite. Record both counts — verifications and 
 trulic compile
 ```
 
-The build's mutation step mutates every declaration that `mutation-baseline.json` at the root does not name, or whose logic or judging rows changed since, so a wave's new and edited declarations are always measured. A project with no baseline file runs no mutation: create one that names nothing (`{ "SchemaVersion": "0.3", "Catalog": 2, "Declarations": { } }`) and the first build mutates every declaration.
+The build's mutation step mutates every declaration that `mutation-baseline.json` at the root does not name, or whose logic or judging rows changed since, so a wave's new and edited declarations are always measured. A project with no baseline file runs no mutation: create one that names nothing (`{ "SchemaVersion": "0.4", "Catalog": 3, "Declarations": { } }`) and the first build mutates every declaration.
 
 Standing rule: no wave is complete until this has run and every **addressable** surviving variant carries a pinning row. A green suite hides gaps — eight waves of green tests once hid 28 of 72 indistinguishable variants, including a `/` → `*` edit that survived because a money rule's entire capped branch had no row at all.
 

@@ -27,7 +27,8 @@ public sealed record CachedClaim(
     ProofEvidenceReport? ProofEvidence = null,
     ulong? ProofEvidenceLocationFingerprint = null,
     int? SampledCases = null,
-    IReadOnlyList<CachedOutcome>? ReachedOutcomes = null);
+    IReadOnlyList<CachedOutcome>? ReachedOutcomes = null,
+    CrossCheck? CrossCheck = null);
 
 /// <summary>
 /// One body outcome a cached claim credits (#1276), named by its decision's

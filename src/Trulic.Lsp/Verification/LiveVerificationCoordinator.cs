@@ -87,6 +87,21 @@ public sealed class LiveVerificationCoordinator : IDisposable
     internal Action? BeforeCallerContextCommit { get; set; }
     private int _disposed;
 
+    internal Task WorkIdle
+    {
+        get
+        {
+            DriverPool? pool;
+            Task closed;
+            lock (_gate)
+            {
+                pool = _pool;
+                closed = Task.WhenAll(_pendingClosedRuns.Select(run => run.Completion.Task));
+            }
+            return Task.WhenAll(closed, pool?.WorkIdle ?? Task.CompletedTask);
+        }
+    }
+
     internal Task ClosedRunsIdle
     {
         get { lock (_gate) return Task.WhenAll(_pendingClosedRuns.Select(r => r.Completion.Task)); }

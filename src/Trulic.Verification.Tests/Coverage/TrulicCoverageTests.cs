@@ -1368,7 +1368,8 @@ public class TrulicCoverageTests : IDisposable
         var cold = VerifyRunner.RunFiles([path], cacheRoot: cache);
         // The entry stores the outcome by its decision's place in the body
         // (the first decision, its else side), not by its line. The whole
-        // entry is pinned: the claim it caches and the one outcome it credits.
+        // entry is pinned: the claim it caches, the one outcome it credits,
+        // and the run's cross-check of the proof (#1049).
         Assert.True(File.Exists(Path.Combine(cache, ".trulic", "caller-context.json")));
         var file = Assert.Single(Directory.GetFiles(Path.Combine(cache, ".trulic", "proof-cache"), "*.json"));
         Assert.Equal("Test.CoverageForall-45eda2ca3f5a4201.json", Path.GetFileName(file));
@@ -1397,7 +1398,12 @@ public class TrulicCoverageTests : IDisposable
                       "Kind": "If",
                       "OutcomeId": 0
                     }
-                  ]
+                  ],
+                  "CrossCheck": {
+                    "Kind": "Confirmed",
+                    "Detail": "sampled 101 cases, seed 0x61A051AF6C0DBA3C, no counter-example",
+                    "Cases": 101
+                  }
                 }
                 """.Replace("SOURCE_FILE", System.Text.Json.JsonEncodedText.Encode(path).ToString(), StringComparison.Ordinal).ReplaceLineEndings("\n"),
                 System.Text.Json.JsonSerializer.Serialize(entry.Value, Indented).ReplaceLineEndings("\n"));

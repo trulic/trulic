@@ -71,7 +71,7 @@ public class RationalMutationTests
         { ["x"] = new(WitnessKind.Primitive, PrimitiveValue: "1/" + denominator) });
         var serialized = System.Text.Json.JsonSerializer.Serialize(witness);
         var restored = System.Text.Json.JsonSerializer.Deserialize<WitnessModel>(serialized);
-        var arguments = EquivalenceWitness.Arguments(function, analysis, restored);
+        var arguments = EquivalenceWitness.Values(function.Params.Select(p => (p.Name, p.Type)), analysis, restored).Values;
         Assert.Equal(new Trulic.Runtime.Rational(1, denominator), arguments!["x"]);
         var row = EquivalenceWitness.Row(function, analysis, arguments);
         Assert.Equal($"((1.0 / {denominator}.0)) == (1.0 / {denominator}.0)", row);

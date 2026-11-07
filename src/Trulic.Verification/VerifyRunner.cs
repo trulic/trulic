@@ -330,7 +330,7 @@ public static class VerifyRunner
         cache?.Flush();
         skippedClaims = propertyOutput.Skipped;
         claimOutcomes = propertyOutput.ClaimOutcomes;
-        AddDiagnostics(null, propertyOutput.Diagnostics);
+        AddAttributedDiagnostics(propertyOutput.ModuleDiagnostics);
         if (propertyOutput.Results.Count > 0)
         {
             var merged = new List<VerificationResult>(results.Count + propertyOutput.Results.Count);

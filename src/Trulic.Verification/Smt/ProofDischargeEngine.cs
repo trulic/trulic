@@ -45,7 +45,47 @@ public static class ProofDischargeEngine
         string? ReachedExtern = null,
         VerificationFailureReason? Reason = null,
         WitnessModel? Witness = null,
-        ProofEvidenceReport? ProofEvidence = null);
+        ProofEvidenceReport? ProofEvidence = null,
+        CrossCheck? CrossCheck = null);
+
+    /// <summary>What Z3 says about a claim's domain (#1049).</summary>
+    internal enum DomainAnswer
+    {
+        /// <summary>Z3 found an input in the domain: <see cref="DomainInput.Witness"/>.</summary>
+        Input,
+
+        /// <summary>No input satisfies the domain, so the claim holds vacuously.</summary>
+        Empty,
+
+        /// <summary>Z3 could not tell; <see cref="DomainInput.Detail"/> says why.</summary>
+        Unknown,
+    }
+
+    /// <summary>Z3's answer about a claim's domain. <c>Transient</c> marks an
+    /// <see cref="DomainAnswer.Unknown"/> from a time or resource bound, which
+    /// another run may answer.</summary>
+    internal readonly record struct DomainInput(DomainAnswer Answer, WitnessModel? Witness, string? Detail, bool Transient = false, VerificationFailureReason? Reason = null);
+
+    /// <summary>
+    /// Asks Z3 for one input in the domain of a claim it proved
+    /// (<see cref="SmtEncoder.FindDomainInput"/>), for the cross-check when no
+    /// sample ran in the domain (#1049).
+    /// </summary>
+    internal static DomainInput FindDomainInput(
+        ForallBlock proof, FunctionDecl enclosingFunction, ModuleDecl module, ModuleAnalysis analysis)
+    {
+        // The input is run, so a record input is read field by field.
+        using var encoder = new SmtEncoder(enclosingFunction, module, analysis) { ResolveRecordWitnesses = true };
+        var found = encoder.FindDomainInput(proof);
+        return found.Status switch
+        {
+            SmtEncoder.DischargeStatus.Failed => new DomainInput(DomainAnswer.Input, found.Witness, null),
+            SmtEncoder.DischargeStatus.Verified => new DomainInput(DomainAnswer.Empty, null, null),
+            _ => new DomainInput(DomainAnswer.Unknown, null, found.Detail,
+                Transient: found.Reason is VerificationFailureReason.TimeoutInDischarge or VerificationFailureReason.OperationalResourceFailure,
+                Reason: found.Reason),
+        };
+    }
 
     public static Result Discharge(
         ForallBlock proof,
@@ -110,12 +150,18 @@ public static class ProofDischargeEngine
         };
         var discharge = encoder.Discharge(proof, collectProofEvidence, captureVerifiedQuery);
 
-        if (discharge.Status == SmtEncoder.DischargeStatus.Failed
-            && fractional
-            && !compareCalleeRejections
-            && !ConjectureSampler.ReplayWitness(proof, enclosingFunction, module, analysis, discharge.Witness))
-            return new Result(Outcome.Unverified, "the exact Rational input did not replay the complete counterexample",
-                null, Reason: VerificationFailureReason.SolverIncomplete);
+        CrossCheck? crossCheck = null;
+        if (discharge.Status == SmtEncoder.DischargeStatus.Failed && fractional && !compareCalleeRejections)
+        {
+            var replay = ClaimCrossCheck.ReplayCounterexample(proof, enclosingFunction, analysis, discharge.Witness);
+            crossCheck = replay.Check;
+            if (crossCheck.Kind != CrossCheckKind.Confirmed)
+                return new Result(Outcome.Unverified, crossCheck.Detail, null,
+                    Reason: replay.Reason ?? (crossCheck.Kind == CrossCheckKind.Disputed
+                        ? VerificationFailureReason.ToolchainDisagreement
+                        : VerificationFailureReason.SolverIncomplete),
+                    CrossCheck: crossCheck);
+        }
 
         return discharge.Status switch
         {
@@ -123,7 +169,7 @@ public static class ProofDischargeEngine
                 Outcome.Verified, null, null, ProofEvidence: discharge.ProofEvidence),
             SmtEncoder.DischargeStatus.Failed => new Result(
                 Outcome.Failed, discharge.Detail, null,
-                Reason: discharge.Reason, Witness: discharge.Witness),
+                Reason: discharge.Reason, Witness: discharge.Witness, CrossCheck: crossCheck),
             // ADR-0009 — the claim holds over ℤ but defect-freedom could not be
             // established; a widenable refusal (TRULIC3016) carrying the
             // bound-the-input hint, distinct from a Decimal-operator refusal.

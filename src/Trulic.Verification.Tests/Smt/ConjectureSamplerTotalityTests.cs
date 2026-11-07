@@ -261,4 +261,35 @@ public class ConjectureSamplerTotalityTests
 
         Assert.Equal(expected, ConjectureSampler.RunGuarded(seed: 4, () => expected));
     }
+
+    [Theory]
+    [InlineData("timeout", false)]
+    [InlineData("timeout", true)]
+    [InlineData("allocation", false)]
+    [InlineData("allocation", true)]
+    [InlineData("cancellation", false)]
+    [InlineData("cancellation", true)]
+    [InlineData("unsupported", false)]
+    [InlineData("unsupported", true)]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CA2201:Do not raise reserved exception types",
+        Justification = "Inject resource loss without exhausting the machine.")]
+    public void OperationalLoss_PreservesItsReasonForCrossChecks(string kind, bool setup)
+    {
+        Exception raised = kind switch
+        {
+            "timeout" => new TimeoutException("resource probe"),
+            "allocation" => new OutOfMemoryException("resource probe"),
+            "cancellation" => new OperationCanceledException("resource probe"),
+            "unsupported" => new InvalidOperationException("unsupported probe"),
+            _ => throw new ArgumentOutOfRangeException(nameof(kind)),
+        };
+        var result = setup ? ConjectureSampler.RunGuarded(9, () => throw raised)
+            : ConjectureSampler.EscapedSample(raised, 9, 7, false, "resource probe");
+        Assert.Equal(ConjectureSampler.Outcome.Unverified, result.Outcome);
+        Assert.Equal(setup ? 0 : 7, result.CasesRun);
+        Assert.Null(result.Taken);
+        Assert.False(result.LandingThrew);
+        Assert.Equal(kind == "unsupported" ? null : VerificationFailureReason.OperationalResourceFailure,
+            result.Reason);
+    }
 }

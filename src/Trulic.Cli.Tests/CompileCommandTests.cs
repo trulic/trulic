@@ -431,20 +431,84 @@ public sealed class CompileCommandTests
         });
     }
 
+    private const string VacuousMessage =
+        "Forall claim 'contradictory domain' on `Test.Verify.Vacuous.Identity` holds vacuously: no input satisfies the claim's domain "
+        + "(its `where` clause, its bindings' checks and a row's preconditions). "
+        + "Widen the `where` clause or the checks so that some input reaches a row";
+
+    /// <summary>
+    /// A forall claim no input reaches holds vacuously (#1049): Z3 proves it
+    /// and checks nothing. The build fails on TRULIC3025 without an opt-in,
+    /// in place of the opt-in TRULIC3018 note it gave before.
+    /// </summary>
     [Fact]
-    public void OptedInVacuousProof_ReportsInformationalEvidenceAndExitsZero()
+    public void VacuousForallClaim_FailsTheBuild_WithTrulic3025()
+    {
+        InTempWorkspace(VacuousProofModule, dir =>
+        {
+            var (exit, output) = RunVerify(dir);
+
+            Assert.Equal(1, exit);
+            Assert.Contains($"ERR TRULIC3025 Module.trulic(5,3): {VacuousMessage}", Unwrapped(output), StringComparison.Ordinal);
+            Assert.Contains(
+                "  PASS Module.trulic(5,3) forall_Identity_contradictory_domain"
+                + "       vacuous: no input satisfies the claim's domain (its `where` clause, its bindings' checks and a row's preconditions)",
+                Unwrapped(output), StringComparison.Ordinal);
+            Assert.Contains("Cross-check: the run confirmed 0 of 1 Z3 answer(s), found 1 vacuous.", Unwrapped(output), StringComparison.Ordinal);
+            Assert.DoesNotContain("TRULIC3018", output, StringComparison.Ordinal);
+            Assert.Contains("Build failed.", output, StringComparison.Ordinal);
+        });
+    }
+
+    /// <summary>
+    /// A passing claim the run could not check prints without <c>-v</c>, with
+    /// the reason, and the summary counts it (#1049): an unchecked proof must
+    /// not read as a checked one.
+    /// </summary>
+    [Fact]
+    public void AProofTheRunCannotCheck_PrintsNotCrossChecked_AndTheSummaryCountsIt()
+    {
+        InTempWorkspace("""
+            module Test.Verify.Text
+
+            pure Same(s: String): String
+              verify "base" { ("a") == "a" }
+              verify "identity" forall (s) { (s) == s }
+            {
+              return s;
+            }
+            """, dir =>
+        {
+            var (exit, output) = RunVerify(dir);
+
+            Assert.Equal(0, exit);
+            Assert.Contains(
+                "  PASS Module.trulic(5,3) forall_Same_identity"
+                + "       not cross-checked: no sample ran in the claim's domain, and the interpreter cannot judge Z3's input: "
+                + "binding `s` is `String`; raw String is not in the day-one generator set (#279)",
+                Unwrapped(output), StringComparison.Ordinal);
+            Assert.Contains(
+                "Cross-check: the run confirmed 0 of 1 Z3 answer(s), and could not run 1 (named above).",
+                Unwrapped(output), StringComparison.Ordinal);
+        });
+    }
+
+    /// <summary>A project can lower TRULIC3025 in trulic.json, as it can
+    /// TRULIC3022: a vacuous claim is the author's to fix, not a wrong
+    /// proof.</summary>
+    [Fact]
+    public void VacuousForallClaim_LoweredToAWarning_PassesTheBuild()
     {
         InTempWorkspace(VacuousProofModule, dir =>
         {
             File.WriteAllText(
                 Path.Combine(dir, "trulic.json"),
-                """{ "verify": { "collectProofEvidence": true } }""");
+                """{ "diagnostics": { "TRULIC3025": "warning" } }""");
 
             var (exit, output) = RunVerify(dir);
 
             Assert.Equal(0, exit);
-            Assert.Equal(1, Occurrences(output, "TRULIC3018"));
-            Assert.Contains("vacuously verified", output, StringComparison.Ordinal);
+            Assert.Contains($"WRN TRULIC3025 Module.trulic(5,3): {VacuousMessage}", Unwrapped(output), StringComparison.Ordinal);
             Assert.Contains("Build passed.", output, StringComparison.Ordinal);
         });
     }
@@ -752,6 +816,7 @@ public sealed class CompileCommandTests
                 + "Failed|1\n"
                 + "Total|2\n"
                 + "Time|*\n"
+                + "Cross-check: the run confirmed 1 of 1 Z3 answer(s).\n"
                 + "Mutation analysis off: no mutation-baseline.json at the root. `trulic compile --update-baseline` writes one.\n"
                 + $"Docs: 2 file(s) written to {Path.Combine("DIR", "docs", "generated")}.\n"
                 + "Build failed.\n",
