@@ -97,7 +97,7 @@ internal static class RejectionProducibility
             AssumeAliasChecks(ctx, exprEncoder, analysis, param.Type, c, assumptions);
         }
         }
-        catch (EncoderUnknownException) { return Verdict.Unknown; }
+        catch (EncoderUnknownException resourceCandidate) when (resourceCandidate is not EncoderResourceException) { return Verdict.Unknown; }
         catch (Z3Exception) { return Verdict.Unknown; }
 
         var anyUnknown = false;
@@ -119,7 +119,7 @@ internal static class RejectionProducibility
             // scope. Z3Exception / a solver UNKNOWN (rethrown as
             // EncoderUnknownException by IsSat): the solver could not decide it.
             // Either way the site is undecided, never evidence of deadness.
-            catch (EncoderUnknownException)
+            catch (EncoderUnknownException resourceCandidate) when (resourceCandidate is not EncoderResourceException)
             {
                 anyUnknown = true;
             }
@@ -143,7 +143,7 @@ internal static class RejectionProducibility
                 if (IsSat(ctx, exprEncoder, bodyAssumptions, exprEncoder.DomainAxioms, guard, rlimitForTests, env, captureWitness))
                     return Verdict.Producible;
             }
-            catch (EncoderUnknownException)
+            catch (EncoderUnknownException resourceCandidate) when (resourceCandidate is not EncoderResourceException)
             {
                 anyUnknown = true;
             }

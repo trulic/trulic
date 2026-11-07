@@ -82,31 +82,39 @@ Bytes stays orderless although its host wrapper could gain unrelated members.
   - `"Collation"` == false
   - `"ExternFault"` == false
 
-### `pure NeedsFieldConverter(name: String): Boolean`
+### `pure NeedsFieldConverter(name: String, opaque: Boolean): Boolean`
 
-The built-ins whose field wire representation differs from host serialization.
+Field types that need Trulic wire handling or exact numeric validation.
 
 **Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
 
-**Mutation:** 3 variants · 3 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 6 variants · 6 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
 - **wire forms** _[verified]_
-  - `"Map"` == true
-  - `"Rational"` == true
-  - `"Decimal"` == false
-  - `"List"` == false
+  - `("Map", false)` == true
+  - `("Rational", false)` == true
+  - `("Decimal", false)` == true
+  - `("List", false)` == false
+  - `("String", false)` == false
+  - `("T", false)` == false
+  - `("Map", true)` == true
+  - `("Rational", true)` == true
+  - `("Decimal", true)` == true
+  - `("List", true)` == true
+  - `("String", true)` == true
+  - `("T", true)` == true
 
 ## Module evidence
 
 **Evidence:** 30 outcomes · 30 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 31
 
-**Mutation:** 3 variants · 3 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 6 variants · 6 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 ## Trust
 
-**Totals:** 30 outcomes · 30 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 31; mutation: 3 variants · 3 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Totals:** 30 outcomes · 30 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 31; mutation: 6 variants · 6 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 

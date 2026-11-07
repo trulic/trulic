@@ -292,7 +292,7 @@ internal static partial class LandingProofGenerator
                 {
                     before[field.Name] = _encoder.Project(self.Term, field.Name);
                 }
-                catch (Exception ex) when (ex is EncoderUnknownException or Z3Exception)
+                catch (Exception ex) when (ex is not EncoderResourceException && (ex is EncoderUnknownException or Z3Exception))
                 {
                     // A field Z3 has no sort for is read by no check it proves.
                 }
@@ -303,14 +303,14 @@ internal static partial class LandingProofGenerator
             facts.AddRange(self.Facts);
             facts.AddRange(reading.Facts);
             try { EnsureGuardsDefined(reading, facts.Concat(StandingAxioms())); }
-            catch (EncoderUnknownException exception)
+            catch (EncoderUnknownException exception) when (exception is not EncoderResourceException)
             {
                 return CannotProve(exception.Message, VerificationState.Refused, ModuleVcGenerator.RefusalReasonFor(exception));
             }
             if (restates)
             {
                 try { _encoder.EnsureDefined(facts.Concat(StandingAxioms()), definitionMark); }
-                catch (EncoderUnknownException exception)
+                catch (EncoderUnknownException exception) when (exception is not EncoderResourceException)
                 {
                     return CannotProve(exception.Message, VerificationState.Refused, ModuleVcGenerator.RefusalReasonFor(exception));
                 }
@@ -323,7 +323,7 @@ internal static partial class LandingProofGenerator
                 {
                     facts.Add(_encoder.EncodeBool(invariant.Condition, before));
                 }
-                catch (Exception ex) when (ex is EncoderUnknownException or Z3Exception)
+                catch (Exception ex) when (ex is not EncoderResourceException && (ex is EncoderUnknownException or Z3Exception))
                 {
                     // A check Z3 does not read gives no fact about the state.
                     _encoder.TrimPath(depth);
@@ -382,7 +382,7 @@ internal static partial class LandingProofGenerator
             {
                 holds = _encoder.EncodeBool(check.Condition, after);
             }
-            catch (Exception ex) when (ex is EncoderUnknownException or Z3Exception)
+            catch (Exception ex) when (ex is not EncoderResourceException && (ex is EncoderUnknownException or Z3Exception))
             {
                 return CannotProve(Unreadable(check.Condition, ex), VerificationState.Refused, VerificationFailureReason.RefusedOperator);
             }
@@ -415,7 +415,7 @@ internal static partial class LandingProofGenerator
             evaluations.AddRange(fieldReads.Select(r => r.Term));
             Status status;
             try { status = _encoder.CheckWitness(solver, facts.Concat(reading.Guards), evaluations.ToArray(), definitionMark); }
-            catch (EncoderUnknownException exception)
+            catch (EncoderUnknownException exception) when (exception is not EncoderResourceException)
             {
                 return CannotProve(exception.Message, VerificationState.Refused, ModuleVcGenerator.RefusalReasonFor(exception));
             }
@@ -538,7 +538,7 @@ internal static partial class LandingProofGenerator
                     {
                         reading.Guards.Add(ReadGuard(guard, reading.Env));
                     }
-                    catch (Exception ex) when (ex is EncoderUnknownException or Z3Exception)
+                    catch (Exception ex) when (ex is not EncoderResourceException && (ex is EncoderUnknownException or Z3Exception))
                     {
                         _encoder.TrimPath(depth);
                         reading.Unread.Add(GuardUnread(guard, ex));

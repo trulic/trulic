@@ -295,13 +295,14 @@ internal static class MatchExhaustivenessGenerator
             // Every value a guard reads ranges over what its type admits: the
             // inherited `check` clauses, and the width or magnitude a run can
             // hold, so a guard only a value past the `Integer` range fails is not a gap.
+            var legalInputs = new List<BoolExpr>();
             foreach (var (term, typeName) in otherConsts.Prepend((subjectConst, declaredTypeName)))
             {
                 var valueEnv = new Dictionary<string, Expr> { ["value"] = term };
                 foreach (var clause in analysis.CollectInheritedChecks(typeName))
-                    solver.Assert(encoder.EncodeBool(clause.Condition, valueEnv));
+                    legalInputs.Add(encoder.EncodeBool(clause.Condition, valueEnv));
                 if (encoder.RepresentableRange(term, analysis.BaseTypeName(typeName)) is { } range)
-                    solver.Assert(range);
+                    legalInputs.Add(range);
             }
             // #500 — domain axioms recorded while encoding the guards (e.g.
             // `Length >= 0` for a heuristic-fallback size projection) restrict
@@ -310,13 +311,14 @@ internal static class MatchExhaustivenessGenerator
             {
                 solver.Assert(axiom);
             }
+            solver.Assert(legalInputs.ToArray());
             solver.Assert(ctx.MkNot(coverage));
             var recognisers = subjectVariants is null
                 ? Array.Empty<Expr>()
                 : subjectVariants.Select(variant =>
                     (Expr)ctx.MkApp(encoder.RecogniserFor(subjectConst, subjectType, variant.Name), subjectConst))
                     .ToArray();
-            var status = encoder.CheckWitness(solver, encoder.DomainAxioms, [.. recognisers, .. env.Values]);
+            var status = encoder.CheckWitness(solver, legalInputs.Concat(encoder.DomainAxioms), [.. recognisers, .. env.Values]);
 
             switch (status)
             {
@@ -378,7 +380,7 @@ internal static class MatchExhaustivenessGenerator
                     break;
             }
         }
-        catch (EncoderUnknownException ex)
+        catch (EncoderUnknownException ex) when (ex is not EncoderResourceException)
         {
             result = new VerificationResult(
                 EntryName: entryName,
@@ -394,6 +396,7 @@ internal static class MatchExhaustivenessGenerator
         }
         catch (System.Exception ex)
         {
+            if (ex is EncoderResourceException) throw;
             result = new VerificationResult(
                 EntryName: entryName,
                 SourceFile: sourceFile,

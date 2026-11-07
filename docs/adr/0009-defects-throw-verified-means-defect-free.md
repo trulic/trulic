@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-07-15
-amended: 2026-10-27
+amended: 2026-11-07
 ---
 
 > **Amendment 2026-10-27 (#751).** A failed alias check is not a defect. At a
@@ -38,8 +38,9 @@ resolves the contradiction with one rule and one rider.
 ## Decision
 
 **Defects are a closed, named category that throws.** A *defect* is a
-programmer error surfaced by a partial operation: **arithmetic overflow,
-division by zero, out-of-bounds indexing**. Defects throw at runtime, are never
+programmer error surfaced by a partial operation. The current list is **checked
+Integer overflow, division by zero, out-of-bounds indexing, and unrepresentable
+explicit numeric conversion**, as amended by [ADR-0044](0044-exact-rational-arithmetic.md). Defects throw at runtime, are never
 domain outcomes, never appear in a `rejects` contract, and carry no
 error-union representation (`DivisionError` is removed from the built-in
 surface). The list is closed: no operation becomes a defect without a

@@ -1125,7 +1125,7 @@ pure Double(n: Integer): Integer
 
     // ----------------------------------------------------------------------
     // Mixed Integer + Decimal arithmetic — exercises the Add/Sub/Mul paths
-    // that fall through to ToDecimal because not both sides are `long`.
+    // that fall through to exact Rational arithmetic because not both sides are `long`.
     // ----------------------------------------------------------------------
 
     [Fact]
@@ -1134,7 +1134,7 @@ pure Double(n: Integer): Integer
         // The function takes one Integer and one Decimal. Integer values
         // come back as `long` from EvalLiteral, Decimal as `decimal`. The
         // `Add` short-circuit `if (a is long && b is long)` fails on the
-        // mixed pair, falling through to `ToDecimal(a) + ToDecimal(b)`.
+        // mixed pair, falling through to `ToRational(a) + ToRational(b)`.
         // The `where` bound keeps the subject that mixed pair: both bindings
         // now reach their type's extreme in the same case, so an unbounded
         // `n + x` is a real overflow counter-example (#910).

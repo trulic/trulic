@@ -90,7 +90,8 @@ remediation guidance below is where it is named.
 | `LandingGateTextTests` | 1 | named | low | Parses and analyzes the real landing policy corpus before checking diagnostic text |
 | `RationalEvidenceConsumerGridTests` | 3 | named | low | Real Rational consumer questions use analyzed source and admitted witness evidence |
 | `RationalMutationTests` | 2 | named | low | Mutants are generated, retyped and executed through the production pipeline |
-| `RationalProductionTests` | 18 | named | low | Exact typed arithmetic, conversions, sampling and witnesses use real source fixtures |
+| `RationalProductionTests` | 30 | named | medium | Mixes analyzed fixtures with direct-owner refusal and operational controls; `RationalVerificationPipelineTests` and `CompileCommandTests` provide admitted emitted-host and public CLI complements |
+| `RationalOperationalEvidenceTests` | 1 | none | low | Pure-component control for lexical decision population and encoding loss; grants no mathematical evidence. `CompileCommandTests` covers the admitted public pipeline |
 | `ExactRationalRegressionTests` | 1 | named | low | Retained independent Rational cases execute production arithmetic; allocation parses, analyzes, emits and executes patterns/money.trulic through its owning test class |
 | `ListSequenceSortTests` | 2 | named | high | Asserts `Verified` against `Refused` per encoder member (#729, ADR-0028) on legacy ungated fixtures; the added exact-numeric boundary fixture is analyzed — the outcome pair production computes from analyzed modules |
 | `IntrinsicProofRefusalTests` | 1 | named | high | Gates its seven-intrinsic fixture with `SemanticAnalyzer` before asserting the exact `Refused` outcomes |

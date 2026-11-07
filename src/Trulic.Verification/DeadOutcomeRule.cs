@@ -52,7 +52,11 @@ public static class DeadOutcomeRule
     /// </summary>
     public sealed record Output(
         IReadOnlyDictionary<string, IReadOnlySet<OutcomeKey>> Dead,
-        IReadOnlyList<Finding> Findings);
+        IReadOnlyList<Finding> Findings)
+    {
+        /// <summary>Aborted outcome queries, with no credited dead outcomes.</summary>
+        public IReadOnlyList<(int ModuleIndex, FunctionDecl Function, string Message)> OperationalLosses { get; init; } = [];
+    }
 
     /// <summary>
     /// Asks every executable outcome owner in <paramref name="modules"/>, or only the
@@ -115,6 +119,7 @@ public static class DeadOutcomeRule
         }
 
         var answers = new IReadOnlyList<OutcomeReachability.DeadOutcome>[work.Count];
+        var losses = new string?[work.Count];
         SmtWorkScheduler.For(work.Count, maxParallelSmt, w =>
         {
             var (module, _, fn, normalized, analysis, gate, transition) = work[w];
@@ -122,8 +127,18 @@ public static class DeadOutcomeRule
             var known = reachable?.GetValueOrDefault(target) ?? new HashSet<OutcomeKey>();
             lock (gate)
             {
-                var answer = OutcomeReachability.DeadIn(fn, normalized, analysis, externTaint,
-                    transition is null ? known : new HashSet<OutcomeKey>());
+                IReadOnlyList<OutcomeReachability.DeadOutcome> answer;
+                try
+                {
+                    answer = OutcomeReachability.DeadIn(fn, normalized, analysis, externTaint,
+                        transition is null ? known : new HashSet<OutcomeKey>());
+                }
+                catch (EncoderResourceException exception)
+                {
+                    answers[w] = [];
+                    losses[w] = exception.Message;
+                    return;
+                }
                 answers[w] = transition is null ? answer : answer
                     .Where(d => transition.Map(d.Key) is { } key && !known.Contains(key))
                     .Select(d => d with { Key = transition.Map(d.Key)!.Value,
@@ -148,7 +163,11 @@ public static class DeadOutcomeRule
                     findings.Add(new Finding(module, written, outcome.Key, diagnostic) { End = end, IsTransitionOwner = transition is not null });
             }
         }
-        return new Output(dead, findings);
+        return new Output(dead, findings)
+        {
+            OperationalLosses = Enumerable.Range(0, work.Count).Where(index => losses[index] is not null)
+                .Select(index => (work[index].Item1, work[index].Item2, losses[index]!)).ToArray(),
+        };
     }
 
     private static (CompilerDiagnostic Diagnostic, SourceLocation? End)? DescribeTransition(

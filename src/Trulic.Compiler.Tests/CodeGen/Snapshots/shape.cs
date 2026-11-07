@@ -11,8 +11,8 @@ namespace Snapshot.Shapes;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public sealed record Product(
     string Name,
-    decimal Price,
-    global::Trulic.Runtime.Option<decimal> Discount,
+    [property: global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__TrulicProduct_PriceForm))] decimal Price,
+    [property: global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__TrulicProduct_DiscountForm))] global::Trulic.Runtime.Option<decimal> Discount,
     global::Trulic.Runtime.TrulicList<string> Tags,
     [property: global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__TrulicProduct_AttributesForm))] global::Trulic.Runtime.TrulicMap<string, string> Attributes) : global::System.IComparable<Product>
 {
@@ -168,6 +168,77 @@ public sealed record Product(
             }
         }
         return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Product>(new Product(Name, Price, Discount, Tags, Attributes)) : global::Trulic.Runtime.ParseResult.Failure<Product>(errors);
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __TrulicProduct_PriceForm : global::System.Text.Json.Serialization.JsonConverter<decimal>
+{
+    public override decimal Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<decimal> parsed = ParseValue(__TrulicParseSupport.Unwrap(document.RootElement.Clone()), "", false);
+        if (parsed.IsSuccess) return parsed.Value;
+        throw new global::System.Text.Json.JsonException("not a Product.Price");
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, decimal value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteNumberValue(value);
+    }
+
+    internal static global::Trulic.Runtime.ParseResult<decimal> ParseValue(object? input, string path, bool draft)
+    {
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        decimal value = default!;
+        bool ok = false;
+        if (input is null) errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired"));
+        else
+        {
+            if (__TrulicParseSupport.TryDecimal(input, out decimal __v_0)) { value = __v_0; ok = true; }
+            else errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat", null, __TrulicParseSupport.MetaActual(input)));
+        }
+        return ok && errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<decimal>(value) : global::Trulic.Runtime.ParseResult.Failure<decimal>(errors);
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __TrulicProduct_DiscountForm : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Runtime.Option<decimal>>
+{
+    public override global::Trulic.Runtime.Option<decimal> Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.Option<decimal>> parsed = ParseValue(__TrulicParseSupport.Unwrap(document.RootElement.Clone()), "", false);
+        if (parsed.IsSuccess) return parsed.Value;
+        throw new global::System.Text.Json.JsonException("not a Product.Discount");
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Runtime.Option<decimal> value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        __Write0(writer, value, options);
+    }
+
+    internal static global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.Option<decimal>> ParseValue(object? input, string path, bool draft)
+    {
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        global::Trulic.Runtime.Option<decimal> value = default!;
+        bool ok = false;
+        if (input is null) { value = global::Trulic.Runtime.Option.None<decimal>(); ok = true; }
+        else
+        {
+            decimal __inopt_0 = default!;
+            bool __inok_0 = false;
+            if (__TrulicParseSupport.TryDecimal(input, out decimal __v_1)) { __inopt_0 = __v_1; __inok_0 = true; }
+            else errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat", null, __TrulicParseSupport.MetaActual(input)));
+            if (__inok_0) { value = global::Trulic.Runtime.Option.Some<decimal>(__inopt_0); ok = true; }
+        }
+        return ok && errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Trulic.Runtime.Option<decimal>>(value) : global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Runtime.Option<decimal>>(errors);
+    }
+
+    private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Runtime.Option<decimal> value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (value.IsSome) { writer.WriteNumberValue(value.Value); }
+        else writer.WriteNullValue();
     }
 }
 
@@ -423,40 +494,101 @@ internal static class __TrulicParseSupport
         value = default; return false;
     }
 
+    private static readonly __ExactDecimal __decimalConverter = new __ExactDecimal();
+    private static readonly __ExactRational __rationalConverter = new __ExactRational();
+    private static readonly __ExactBigInteger __integerConverter = new __ExactBigInteger();
+    private static readonly __UnsupportedNumberFactory __unsupportedNumbers = new __UnsupportedNumberFactory();
+
     internal static global::System.Text.Json.JsonSerializerOptions ExactOptions(global::System.Text.Json.JsonSerializerOptions options)
     {
+        if (options.Converters.Count >= 4
+            && global::System.Object.ReferenceEquals(options.Converters[0], __unsupportedNumbers)
+            && global::System.Object.ReferenceEquals(options.Converters[1], __integerConverter)
+            && global::System.Object.ReferenceEquals(options.Converters[2], __rationalConverter)
+            && global::System.Object.ReferenceEquals(options.Converters[3], __decimalConverter)) return options;
         global::System.Text.Json.JsonSerializerOptions exact = new global::System.Text.Json.JsonSerializerOptions(options);
-        exact.Converters.Insert(0, new __ExactDecimal());
-        exact.Converters.Insert(0, new __ExactRational());
-        exact.Converters.Insert(0, new __NoApproximation<double>());
-        exact.Converters.Insert(0, new __NoApproximation<float>());
+        exact.Converters.Insert(0, __decimalConverter);
+        exact.Converters.Insert(0, __rationalConverter);
+        exact.Converters.Insert(0, __integerConverter);
+        exact.Converters.Insert(0, __unsupportedNumbers);
         return exact;
     }
 
     private sealed class __ExactDecimal : global::System.Text.Json.Serialization.JsonConverter<decimal>
     {
+        private static decimal ParseValue(object? raw)
+        {
+            if (__TrulicParseSupport.TryDecimal(raw, out decimal value)) return value;
+            throw new global::System.Text.Json.JsonException("not an exact Decimal");
+        }
         public override decimal Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type type, global::System.Text.Json.JsonSerializerOptions options)
         {
             using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-            if (__TrulicParseSupport.TryDecimal(document.RootElement, out decimal value)) return value;
-            throw new global::System.Text.Json.JsonException("not an exact Decimal");
+            return ParseValue(document.RootElement);
         }
         public override void Write(global::System.Text.Json.Utf8JsonWriter writer, decimal value, global::System.Text.Json.JsonSerializerOptions options) => writer.WriteNumberValue(value);
+        public override decimal ReadAsPropertyName(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type type, global::System.Text.Json.JsonSerializerOptions options) => ParseValue(reader.GetString());
+        public override void WriteAsPropertyName(global::System.Text.Json.Utf8JsonWriter writer, decimal value, global::System.Text.Json.JsonSerializerOptions options) => writer.WritePropertyName(value.ToString(global::System.Globalization.CultureInfo.InvariantCulture));
     }
     private sealed class __ExactRational : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Runtime.Rational>
     {
+        private static global::Trulic.Runtime.Rational ParseValue(object? raw)
+        {
+            if (__TrulicParseSupport.TryRational(raw, out global::Trulic.Runtime.Rational value)) return value;
+            throw new global::System.Text.Json.JsonException("not an exact Rational");
+        }
         public override global::Trulic.Runtime.Rational Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type type, global::System.Text.Json.JsonSerializerOptions options)
         {
             using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-            if (__TrulicParseSupport.TryRational(document.RootElement, out global::Trulic.Runtime.Rational value)) return value;
-            throw new global::System.Text.Json.JsonException("not an exact Rational");
+            return ParseValue(document.RootElement);
         }
         public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Runtime.Rational value, global::System.Text.Json.JsonSerializerOptions options) => writer.WriteStringValue(value.ToString());
+        public override global::Trulic.Runtime.Rational ReadAsPropertyName(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type type, global::System.Text.Json.JsonSerializerOptions options) => ParseValue(reader.GetString());
+        public override void WriteAsPropertyName(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Runtime.Rational value, global::System.Text.Json.JsonSerializerOptions options) => writer.WritePropertyName(value.ToString());
+    }
+    private sealed class __ExactBigInteger : global::System.Text.Json.Serialization.JsonConverter<global::System.Numerics.BigInteger>
+    {
+        private static global::System.Numerics.BigInteger ParseInteger(string? text)
+        {
+            if (global::System.Numerics.BigInteger.TryParse(text, global::System.Globalization.NumberStyles.Integer, global::System.Globalization.CultureInfo.InvariantCulture, out global::System.Numerics.BigInteger value)) return value;
+            throw new global::System.Text.Json.JsonException("not an exact integer");
+        }
+        public override global::System.Numerics.BigInteger Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type type, global::System.Text.Json.JsonSerializerOptions options)
+        {
+            using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+            global::System.Text.Json.JsonElement value = document.RootElement;
+            return ParseInteger(value.ValueKind == global::System.Text.Json.JsonValueKind.String ? value.GetString()
+                : value.ValueKind == global::System.Text.Json.JsonValueKind.Number ? value.GetRawText() : null);
+        }
+        public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::System.Numerics.BigInteger value, global::System.Text.Json.JsonSerializerOptions options) => writer.WriteRawValue(value.ToString(global::System.Globalization.CultureInfo.InvariantCulture));
+        public override global::System.Numerics.BigInteger ReadAsPropertyName(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type type, global::System.Text.Json.JsonSerializerOptions options) => ParseInteger(reader.GetString());
+        public override void WriteAsPropertyName(global::System.Text.Json.Utf8JsonWriter writer, global::System.Numerics.BigInteger value, global::System.Text.Json.JsonSerializerOptions options) => writer.WritePropertyName(value.ToString(global::System.Globalization.CultureInfo.InvariantCulture));
+    }
+    private sealed class __UnsupportedNumberFactory : global::System.Text.Json.Serialization.JsonConverterFactory
+    {
+        public override bool CanConvert(global::System.Type type)
+        {
+            if (type == typeof(double) || type == typeof(float)
+                || type.FullName is "System.Half" or "System.Runtime.InteropServices.NFloat" or "System.Numerics.Complex") return true;
+            bool numeric = false;
+            foreach (global::System.Type contract in type.GetInterfaces())
+                if (contract.IsGenericType && contract.GetGenericTypeDefinition().FullName == "System.Numerics.INumberBase`1") numeric = true;
+            if (!numeric || type == typeof(decimal) || type == typeof(global::System.Numerics.BigInteger)) return false;
+            if (type.Assembly != typeof(decimal).Assembly) return true;
+            if (type.FullName is "System.Int128" or "System.UInt128") return false;
+            return global::System.Type.GetTypeCode(type) is not (global::System.TypeCode.SByte or global::System.TypeCode.Byte
+                or global::System.TypeCode.Int16 or global::System.TypeCode.UInt16 or global::System.TypeCode.Int32 or global::System.TypeCode.UInt32
+                or global::System.TypeCode.Int64 or global::System.TypeCode.UInt64 or global::System.TypeCode.Char);
+        }
+        public override global::System.Text.Json.Serialization.JsonConverter CreateConverter(global::System.Type type, global::System.Text.Json.JsonSerializerOptions options) =>
+            (global::System.Text.Json.Serialization.JsonConverter)global::System.Activator.CreateInstance(typeof(__NoApproximation<>).MakeGenericType(type), nonPublic: true)!;
     }
     private sealed class __NoApproximation<T> : global::System.Text.Json.Serialization.JsonConverter<T>
     {
-        public override T Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type type, global::System.Text.Json.JsonSerializerOptions options) => throw new global::System.Text.Json.JsonException("approximate numeric inputs are unsupported");
-        public override void Write(global::System.Text.Json.Utf8JsonWriter writer, T value, global::System.Text.Json.JsonSerializerOptions options) => throw new global::System.Text.Json.JsonException("approximate numeric inputs are unsupported");
+        public override T Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type type, global::System.Text.Json.JsonSerializerOptions options) => throw new global::System.Text.Json.JsonException("numeric host type has no exact JSON codec");
+        public override void Write(global::System.Text.Json.Utf8JsonWriter writer, T value, global::System.Text.Json.JsonSerializerOptions options) => throw new global::System.Text.Json.JsonException("numeric host type has no exact JSON codec");
+        public override T ReadAsPropertyName(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type type, global::System.Text.Json.JsonSerializerOptions options) => throw new global::System.Text.Json.JsonException("numeric host type has no exact JSON codec");
+        public override void WriteAsPropertyName(global::System.Text.Json.Utf8JsonWriter writer, T value, global::System.Text.Json.JsonSerializerOptions options) => throw new global::System.Text.Json.JsonException("numeric host type has no exact JSON codec");
     }
 
     internal static bool TryBool(object? raw, out bool value)

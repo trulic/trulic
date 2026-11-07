@@ -1514,13 +1514,13 @@ holds the rest, and the two grids partition the vocabulary.
 `AggregateArithmeticGridTests` crosses each aggregate with each operator, each
 partner and both operand orders.
 
-There is no binary floating-point type. Rational supplies exact fractional arithmetic; Decimal supplies bounded storage. Direct float/double ingress is rejected. Converting a floating value before ingress supplies a different value whose prior information Trulic cannot recover (§3.1.4).
+There is no binary floating-point type. Rational supplies exact fractional arithmetic; Decimal supplies bounded storage. The exact numeric host-boundary contract is in §3.1.4.
 
 ### 3.1.1 Literals
 
 **Numbers.** Integers (`42`), decimals (`3.14`), and hexadecimal integers
 (`0xDEADBEEF`) are supported. A decimal may omit the leading zero — `.5` means
-`0.5`. Underscores may separate digits for readability in integer, decimal, and
+`0.5`. Numeric literals use ASCII digits (`0`–`9`); Unicode identifier characters remain valid in identifiers. Underscores may separate digits for readability in integer, decimal, and
 hex literals (`1_000_000`, `0xDEAD_BEEF`, `3.141_592`); a separator may not lead,
 trail, double up, or sit next to the decimal point. A hex literal requires at
 least one digit after `0x`.
@@ -1818,6 +1818,8 @@ when the exact value has no Decimal representation. Select a business grid
 with `rounded` before conversion when the policy requires settlement.
 A cent-grid domain and Decimal storage answer different questions: a Decimal
 may have fractions of a cent, while a Rational cent amount may exceed storage.
+
+**Exact numeric host boundary.** Direct approximate numeric inputs are rejected, including float/double, Half, NFloat and Complex in opaque generic fields and dictionary keys. Unknown host types that advertise a numeric interface need an exact host adapter. Decimal dictionary keys use the exact Decimal parser; Rational keys use exact Rational text. `EmittedCodeExecutionTests.OpaqueNumericKeys_PreserveExactValues` and `EmittedCodeExecutionTests.OpaqueNumericKeys_RejectInexactOrInvalidText` hold the three numeric roots across ingress, output and roundtrips. Opaque CLR BigInteger values use whole-integer JSON numbers; keys use invariant integer text. Integer text is accepted on input; fractional, exponent and metadata-object forms are rejected. `EmittedCodeExecutionTests.OpaqueIntegerBoundary_PreservesTheWholeValue` and `EmittedCodeExecutionTests.OpaqueApproximateBoundary_RejectsEveryPlatformScalar` hold these routes, including nested values and keys.
 
 A host conversion from binary floating point to Decimal happens before this boundary and can already lose information. `Rational.FromDecimal` preserves the supplied Decimal bits; it cannot recover the host's intended spelling. SDK/runtime changes can change those upstream conversions, including compiler-folded casts. See the [numeric runtime upgrade gate](testing/numeric-runtime-upgrade.md).
 
@@ -2224,9 +2226,10 @@ the type system keeps aliases apart even when they share a base.
   argument whose alias differs from the parameter's declared alias is
   refused (TRULIC2093). `type A: B` is *not* a sibling of `B`: `A` widens
   along its own chain.
-- **Alias `==` base requires an explicit unwrap.** `email == someString` and
-  `q != 0` are TRULIC2094 — the base operand has not passed the alias's
-  validation. Spell the intent: `email.Value == someString`, or widen first
+- **Alias `==` raw value requires an explicit unwrap.** `email == someString`
+  and `q != 0` are TRULIC2094 — the raw operand has not passed the alias's
+  validation. Numeric widening does not bypass this boundary: an Integer alias
+  compared with a raw Decimal or Rational requires the same explicit unwrap. Spell the intent: `email.Value == someString`, or widen first
   (`let raw: String = email;`).
 - **The element of a container is judged too** (#1151). The element type of a
   `List`, the payload type of an `Option`, and the key and value types of a
@@ -4152,6 +4155,13 @@ destructure of a variant whose field is named `Value` is not such a layer:
 
 **Note**: See section 3.9 for comprehensive details on `Option<T>` as part of the generic type system.
 
+Implicit stored-container conversions into checked alias elements require a
+proof for each element. The current encoder refuses this route with TRULIC3020;
+construct each checked element, proving its checks or handling its rejection,
+before storing the container. This
+applies to List and Option payloads and Map keys and values, including nesting.
+See [ADR-0044](adr/0044-exact-rational-arithmetic.md#backend-encoding-resources).
+
 ## 3.11 Defects vs. Rejections (ADR-0009)
 
 Trulic separates two disjoint failure categories:
@@ -4160,8 +4170,9 @@ Trulic separates two disjoint failure categories:
   carried in `Result<T, E>`, demonstrated by verifications. Business rules
   ("order is empty", "amount is negative") are rejections.
 - A **defect** is a programmer error surfaced by a partial operation. The defect
-  category is **closed**: exactly **arithmetic overflow, division by zero, and
-  out-of-bounds indexing**. A defect is never a domain outcome — you make it
+  category is **closed**: **checked Integer overflow, division by zero,
+  out-of-bounds indexing, and unrepresentable explicit numeric conversion**
+  ([ADR-0044](adr/0044-exact-rational-arithmetic.md)). A defect is never a domain outcome — you make it
   unreachable, you do not model it as a `rejects` kind. The list does not grow
   without a superseding ADR.
 
@@ -4172,10 +4183,10 @@ construction does.
 
 Defects are prevented by construction rather than caught:
 
-- The guarded arithmetic operators (`+`, `-`, `*`) are `checked`, so overflow
-  **throws** rather than wrapping silently (§3.1). A `Decimal` reaches the same
-  rule from the other side: it has no wrapping behaviour to suppress, and a
-  result outside its range throws (§3.1.4). One rule, both numeric classes.
+- Integer-only arithmetic is `checked`, so overflow **throws** rather than
+  wrapping silently. Fractional arithmetic returns Rational; bounded storage
+  requires an explicit exact conversion (§4.8). An unrepresentable conversion
+  **throws** instead of rounding.
 - An out-of-bounds index **throws** (§5.5); `.get(index)` returns `Option`
   (§3.12) when the miss is a modeled domain case rather than a defect.
 - A divisor must be **provably non-zero at compile time** — an unguarded divisor
@@ -4495,7 +4506,7 @@ severity rules [docs/diagnostics.md](diagnostics.md#range-contract) states.
 
 **Aggregates.** `sum`, `count`, `min` and `max` each take one selector and
 need no seed. `sum` totals the selector into `Integer` for a whole-number
-selector of any width and into `Decimal` for a decimal one; an alias totals as
+selector and into `Rational` for a Decimal or Rational one; an alias totals as
 its base, and a selector that returns no number is refused (TRULIC2120). A
 `count` predicate returns `Boolean`, as a `filter` predicate does, and analysis
 reports TRULIC2120 at one that does not, as it does at a call that passes the
@@ -4682,9 +4693,9 @@ pure Pick(c: Boolean, n: Integer): Option<Integer>
   matter.
 - **Numbers join at the wider type.** An `Integer` beside a `Decimal` joins
   at `Decimal`. The join reaches through `Option`, and through a list or map
-  the branch builds: `if (p) { [1] } else { [1.5] }` is a `List<Decimal>` and
+  the branch builds: `if (p) { [1] } else { [1.5] }` is a `List<Rational>` and
   `if (p) { Map { "a": 1 } } else { Map { "a": 1.5 } }` a
-  `Map<String, Decimal>`, since each item or value lands at the wider
+  `Map<String, Rational>`, since each item or value lands at the wider
   element. A stored list or map converts none of its elements, so two stored
   ones of different numbers have no join (§3.6).
 - **Callbacks and payloads.** A lambda passed to a collection operation, a
@@ -6121,7 +6132,7 @@ So "differs" is not the test; *admits* is. A hexadecimal literal fits wherever a
 
 `Duration`, `CalendarDuration` and `Zone` have no CONSTANT-pattern spelling either. Their value constructors and `Zone.Utc` make values, not constants.
 
-**A comparison pattern is a remedy only for the NUMERIC classes.** A relational pattern lowers to a relational C# pattern, which applies to ordered primitives alone, so it compiles over an `Integer` or a `Decimal` and nowhere else. Measured, per class:
+**A comparison pattern is a remedy for numeric classes.** Numeric patterns use exact comparison guards where primitive C# patterns cannot represent the operands. `RationalVerificationPipelineTests.NumericPatterns_CompileVerifyAndExecute` compiles, verifies and executes every numeric representation, including aliases and tables. The other subject classes keep the restrictions below:
 
 | subject class | a same-type literal | a comparison pattern | a guard | a wildcard |
 | :--- | :--- | :--- | :--- | :--- |
@@ -6129,9 +6140,10 @@ So "differs" is not the test; *admits* is. A hexadecimal literal fits wherever a
 | `String` | compiles | **`TRULIC2101`** | compiles | compiles |
 | `Integer` | compiles | compiles | compiles | compiles |
 | `Decimal` | compiles | compiles | compiles | compiles |
+| `Rational` | compiles | compiles | compiles | compiles |
 | `Date`, `Time`, `Instant`, `LocalDateTime`, `CalendarDuration`, `Duration`, `Uuid`, `Bytes`, `Zone` | *no constant spelling exists* | **`TRULIC2101`** | compiles | compiles |
 
-The analyzer accepts a comparison pattern only for the two numeric classes. It refuses every other comparison pattern with `TRULIC2101`. Its advice uses a relational guard when the subject orders and an equality guard when it does not; the wildcard always closes the match. To discriminate on a value with no usable pattern form, guard on ordinary expression code and close the match:
+The analyzer accepts a comparison pattern only for the numeric classes. It refuses every other comparison pattern with `TRULIC2101`. Its advice uses a relational guard when the subject orders and an equality guard when it does not; the wildcard always closes the match. To discriminate on a value with no usable pattern form, guard on ordinary expression code and close the match:
 
 ```trulic ignore
 match d {                    // d: Date

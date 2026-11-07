@@ -246,3 +246,4 @@
 - probe:694-an-effectful-call-in-a-conditional-position	Warning TRULIC3003 51:1 # Forwarded callee rejections count toward the whole-error contract (CarriedRejection_IsUsedForWholeAndMemberChannels)
 - probe:694-an-effectful-call-in-a-conditional-position	Warning TRULIC3003 70:1 # Forwarded callee rejections count toward the whole-error contract (CarriedRejection_IsUsedForWholeAndMemberChannels)
 - doc:docs/language-reference.md#Docs.GuardedSplit	Error TRULIC3001 4:1 # The partial SplitEvenly example gains executable verification rows
+- probe:796-date-division-and-addition	Error TRULIC2115 36:10 # Refused timeline arithmetic stays untyped, so no invented Rational result adds a secondary return mismatch; both TRULIC2107 rejections remain

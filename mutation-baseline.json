@@ -16488,11 +16488,11 @@
       "Variants": []
     },
     "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter": {
-      "Logic": "d94244e0497ffa17",
-      "Rows": "3d83fa6d77e0d271",
+      "Logic": "5042177ab7c74365",
+      "Rows": "cec4861e2064e6ab",
       "Verdicts": {
-        "Variants": 3,
-        "ByRow": 3,
+        "Variants": 6,
+        "ByRow": 6,
         "ByDefect": 0,
         "ByAnalysis": 0,
         "ByProof": 0,
@@ -16518,9 +16518,53 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 4,
+          "OracleRows": 12,
           "DisqualifiedRows": 0,
-          "ExecutedRows": 4,
+          "ExecutedRows": 12,
+          "SiteReached": true,
+          "InDenominator": true,
+          "RowNote": null
+        },
+        {
+          "Subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
+          "Owners": [
+            "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter"
+          ],
+          "Op": "BooleanConnectiveSwap",
+          "Edit": "|| -> &&",
+          "Occurrence": 2,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 12,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 12,
+          "SiteReached": true,
+          "InDenominator": true,
+          "RowNote": null
+        },
+        {
+          "Subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
+          "Owners": [
+            "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter"
+          ],
+          "Op": "BooleanConnectiveSwap",
+          "Edit": "|| -> &&",
+          "Occurrence": 3,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 12,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 12,
           "SiteReached": true,
           "InDenominator": true,
           "RowNote": null
@@ -16540,9 +16584,9 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 4,
+          "OracleRows": 12,
           "DisqualifiedRows": 0,
-          "ExecutedRows": 4,
+          "ExecutedRows": 12,
           "SiteReached": true,
           "InDenominator": true,
           "RowNote": null
@@ -16562,9 +16606,31 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 4,
+          "OracleRows": 12,
           "DisqualifiedRows": 0,
-          "ExecutedRows": 4,
+          "ExecutedRows": 12,
+          "SiteReached": true,
+          "InDenominator": true,
+          "RowNote": null
+        },
+        {
+          "Subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
+          "Owners": [
+            "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter"
+          ],
+          "Op": "RelationalSwap",
+          "Edit": "== -> !=",
+          "Occurrence": 3,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 12,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 12,
           "SiteReached": true,
           "InDenominator": true,
           "RowNote": null
@@ -19351,6 +19417,46 @@
           "OracleRows": 8,
           "DisqualifiedRows": 0,
           "ExecutedRows": 8,
+          "SiteReached": true,
+          "InDenominator": true,
+          "RowNote": null
+        }
+      ]
+    },
+    "Trulic.Verification.NumericEvidencePolicy.EncodesDecimalGrid": {
+      "Logic": "896f36464844d1c5",
+      "Rows": "e3fcb13f4d286654",
+      "Verdicts": {
+        "Variants": 1,
+        "ByRow": 1,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentSampled": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": [
+        {
+          "Subject": "Trulic.Verification.NumericEvidencePolicy.EncodesDecimalGrid",
+          "Owners": [
+            "Trulic.Verification.NumericEvidencePolicy.EncodesDecimalGrid"
+          ],
+          "Op": "RelationalSwap",
+          "Edit": "<= -> <",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 6,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 6,
           "SiteReached": true,
           "InDenominator": true,
           "RowNote": null

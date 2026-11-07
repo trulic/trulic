@@ -27,6 +27,11 @@ internal sealed class EquivalenceChecker(IEquivalenceProver? prover = null) : IE
         ArgumentNullException.ThrowIfNull(variant);
         cancellationToken.ThrowIfCancellationRequested();
         try { return CheckCore(originalModule, allModules, variant, cancellationToken); }
+        catch (EncoderResourceException exception)
+        {
+            return new EquivalenceAssessment(EquivalenceVerdict.Refused, DiagnosticCodes.ProofUndischarged,
+                exception.Message, Reason: VerificationFailureReason.OperationalResourceFailure);
+        }
         catch (OperationCanceledException) { throw; }
         catch (Exception exception)
         {
@@ -39,7 +44,8 @@ internal sealed class EquivalenceChecker(IEquivalenceProver? prover = null) : IE
         MutationVariant variant, CancellationToken cancellationToken)
     {
         var assessment = _prover.Check(originalModule, allModules, variant, cancellationToken);
-        if (assessment.Verdict != EquivalenceVerdict.Refused) return assessment;
+        if (assessment.Verdict != EquivalenceVerdict.Refused
+            || assessment.Reason == VerificationFailureReason.OperationalResourceFailure) return assessment;
         cancellationToken.ThrowIfCancellationRequested();
         if (variant.SubjectKind is not (MutationSubjectKind.Unknown or MutationSubjectKind.Function)) return assessment;
         var originalScope = allModules.ToArray();

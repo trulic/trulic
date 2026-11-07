@@ -158,7 +158,7 @@ blockquote { margin: 0; padding: 0 16px; border-left: 3px solid var(--line); col
 <li><a href="#governance">Tag Governance</a></li>
 </ul>
 <h2>System evidence</h2>
-<p><strong>Evidence:</strong> 738 outcomes · 735 by rows · 1 by proof · 0 sampled · 0 unverified · 0 dead · 2 without evidence (2 plain; no row owed) · CC 736; mutation: 731 variants · 648 by rows · 7 by defect · 46 by analysis · 0 by proof · 19 equivalent (Z3) · 11 equivalent (Sampled)</p>
+<p><strong>Evidence:</strong> 738 outcomes · 735 by rows · 1 by proof · 0 sampled · 0 unverified · 0 dead · 2 without evidence (2 plain; no row owed) · CC 737; mutation: 735 variants · 652 by rows · 7 by defect · 46 by analysis · 0 by proof · 19 equivalent (Z3) · 11 equivalent (Sampled)</p>
 </section>
 <section id="m-Examples.AdvancedPatterns" class="page module">
 <h1>Module: Examples.AdvancedPatterns</h1>
@@ -5390,27 +5390,35 @@ Bytes stays orderless although its host wrapper could gain unrelated members.</p
 </ul>
 </div>
 <div class="decl" id="d-Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter" data-name="needsfieldconverter">
-<h3><code>pure NeedsFieldConverter(name: String): Boolean</code></h3>
-<p>The built-ins whose field wire representation differs from host serialization.</p>
+<h3><code>pure NeedsFieldConverter(name: String, opaque: Boolean): Boolean</code></h3>
+<p>Field types that need Trulic wire handling or exact numeric validation.</p>
 <p><strong>Evidence:</strong> 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1</p>
-<p><strong>Mutation:</strong> 3 variants · 3 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
+<p><strong>Mutation:</strong> 6 variants · 6 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>wire forms</strong> <em>[verified]</em>
 <ul>
-<li><code>"Map"</code> == true</li>
-<li><code>"Rational"</code> == true</li>
-<li><code>"Decimal"</code> == false</li>
-<li><code>"List"</code> == false</li>
+<li><code>("Map", false)</code> == true</li>
+<li><code>("Rational", false)</code> == true</li>
+<li><code>("Decimal", false)</code> == true</li>
+<li><code>("List", false)</code> == false</li>
+<li><code>("String", false)</code> == false</li>
+<li><code>("T", false)</code> == false</li>
+<li><code>("Map", true)</code> == true</li>
+<li><code>("Rational", true)</code> == true</li>
+<li><code>("Decimal", true)</code> == true</li>
+<li><code>("List", true)</code> == true</li>
+<li><code>("String", true)</code> == true</li>
+<li><code>("T", true)</code> == true</li>
 </ul>
 </li>
 </ul>
 </div>
 <h2>Module evidence</h2>
 <p><strong>Evidence:</strong> 30 outcomes · 30 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 31</p>
-<p><strong>Mutation:</strong> 3 variants · 3 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
+<p><strong>Mutation:</strong> 6 variants · 6 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 <h2>Trust</h2>
-<p><strong>Totals:</strong> 30 outcomes · 30 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 31; mutation: 3 variants · 3 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
+<p><strong>Totals:</strong> 30 outcomes · 30 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 31; mutation: 6 variants · 6 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 <p>No trust entries.</p>
 </section>
 <section id="m-Trulic.Compiler.Config.ConfigSeverityPolicy" class="page module">
@@ -6825,11 +6833,30 @@ nothing either way.</p>
 </li>
 </ul>
 </div>
+<div class="decl" id="d-Trulic.Verification.NumericEvidencePolicy.EncodesDecimalGrid" data-name="encodesdecimalgrid">
+<h3><code>pure EncodesDecimalGrid(places: Integer): Boolean</code></h3>
+<p>Bounds backend numeral work, not the mathematical value or runtime precision.</p>
+<p><strong>Evidence:</strong> 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1</p>
+<p><strong>Mutation:</strong> 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>encoding allocation boundary</strong> <em>[verified]</em>
+<ul>
+<li><code>0</code> == true</li>
+<li><code>28</code> == true</li>
+<li><code>1024</code> == true</li>
+<li><code>1025</code> == false</li>
+<li><code>10000000</code> == false</li>
+<li><code>2147483647</code> == false</li>
+</ul>
+</li>
+</ul>
+</div>
 <h2>Module evidence</h2>
-<p><strong>Evidence:</strong> 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2</p>
-<p><strong>Mutation:</strong> 8 variants · 6 by rows · 0 by defect · 0 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)</p>
+<p><strong>Evidence:</strong> 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 3</p>
+<p><strong>Mutation:</strong> 9 variants · 7 by rows · 0 by defect · 0 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)</p>
 <h2>Trust</h2>
-<p><strong>Totals:</strong> 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2; mutation: 8 variants · 6 by rows · 0 by defect · 0 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)</p>
+<p><strong>Totals:</strong> 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 3; mutation: 9 variants · 7 by rows · 0 by defect · 0 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)</p>
 <p>No trust entries.</p>
 </section>
 <section id="m-Trulic.Verification.SmtEncodingPolicy" class="page module">
@@ -7842,15 +7869,15 @@ DO NOT use for new systems. Retained only for legacy integration.</p>
 <tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td>64 outcomes · 64 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 59</td><td>34 variants · 27 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 7 equivalent (Sampled)</td></tr>
 <tr><td>Trulic.Compiler.Analysis.TypeSpellingPolicy</td><td>44 outcomes · 44 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 44</td><td>no variants</td></tr>
 <tr><td>Trulic.Compiler.Analysis.VisibilityPolicy</td><td>5 outcomes · 5 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 7</td><td>4 variants · 4 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
-<tr><td>Trulic.Compiler.CodeGen.TypeMappingPolicy</td><td>30 outcomes · 30 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 31</td><td>3 variants · 3 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
+<tr><td>Trulic.Compiler.CodeGen.TypeMappingPolicy</td><td>30 outcomes · 30 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 31</td><td>6 variants · 6 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
 <tr><td>Trulic.Compiler.Config.ConfigSeverityPolicy</td><td>24 outcomes · 24 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 24</td><td>21 variants · 21 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
 <tr><td>Trulic.Lsp.LspPolicy</td><td>18 outcomes · 18 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 18</td><td>18 variants · 18 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
 <tr><td>Trulic.Verification.CoveragePolicy</td><td>17 outcomes · 17 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 13</td><td>10 variants · 10 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
 <tr><td>Trulic.Verification.MutationPolicy</td><td>52 outcomes · 52 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 40</td><td>40 variants · 36 by rows · 0 by defect · 0 by analysis · 0 by proof · 4 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
-<tr><td>Trulic.Verification.NumericEvidencePolicy</td><td>0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2</td><td>8 variants · 6 by rows · 0 by defect · 0 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
+<tr><td>Trulic.Verification.NumericEvidencePolicy</td><td>0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 3</td><td>9 variants · 7 by rows · 0 by defect · 0 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
 <tr><td>Trulic.Verification.SmtEncodingPolicy</td><td>50 outcomes · 50 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 52</td><td>56 variants · 56 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
 <tr><td>Trulic.Verification.VerificationPolicy</td><td>80 outcomes · 80 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 77</td><td>60 variants · 58 by rows · 0 by defect · 0 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
-<tr><td>Total</td><td>738 outcomes · 735 by rows · 1 by proof · 0 sampled · 0 unverified · 0 dead · 2 without evidence (2 plain; no row owed) · CC 736</td><td>731 variants · 648 by rows · 7 by defect · 46 by analysis · 0 by proof · 19 equivalent (Z3) · 11 equivalent (Sampled)</td></tr>
+<tr><td>Total</td><td>738 outcomes · 735 by rows · 1 by proof · 0 sampled · 0 unverified · 0 dead · 2 without evidence (2 plain; no row owed) · CC 737</td><td>735 variants · 652 by rows · 7 by defect · 46 by analysis · 0 by proof · 19 equivalent (Z3) · 11 equivalent (Sampled)</td></tr>
 </tbody></table>
 <table>
 <thead>

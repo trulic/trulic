@@ -256,7 +256,7 @@ internal static class DecisionTableGenerator
                 if (c.Kind == ColKind.Bool) boolCount++;
 
             var enc = new Encoding(ctx, analysis);
-            enc.Bind(columns);
+            enc.Bind(columns, lets);
             var coverage = enc.Coverage(table, columns);
 
             using var solver = SolverBounds.NewSolver(ctx);
@@ -314,7 +314,7 @@ internal static class DecisionTableGenerator
                         "decision-table coverage");
             }
         }
-        catch (EncoderUnknownException ex)
+        catch (EncoderUnknownException ex) when (ex is not EncoderResourceException)
         {
             return Refused(subject, ModuleVcClaim.DecisionTableCoverage,
                 ModuleVcGenerator.RefusalReasonFor(ex),
@@ -322,6 +322,7 @@ internal static class DecisionTableGenerator
         }
         catch (System.Exception ex)
         {
+            if (ex is EncoderResourceException) throw;
             diagnostics.Add(ModuleVcGenerator.EncoderInternalDiagnostic(
                 "decision-table coverage", subject.TargetFunction, ex.Message, table.Location));
             return EncoderError(subject, ModuleVcClaim.DecisionTableCoverage, ex.Message);
@@ -507,7 +508,7 @@ internal static class DecisionTableGenerator
                 ?? throw new EncoderUnknownException(
                     "table columns could not be resolved to encodable types");
             var enc = new Encoding(ctx, analysis);
-            enc.Bind(columns);
+            enc.Bind(columns, lets);
 
             var row = enc.RowConstraint(table.Rows[rowIndex], columns);
             // The prior-row count is known (= rowIndex), so build the exact-size
@@ -574,7 +575,7 @@ internal static class DecisionTableGenerator
                         "decision-table reachability");
             }
         }
-        catch (EncoderUnknownException ex)
+        catch (EncoderUnknownException ex) when (ex is not EncoderResourceException)
         {
             return Refused(subject, ModuleVcClaim.DecisionTableReachability,
                 ModuleVcGenerator.RefusalReasonFor(ex),
@@ -582,6 +583,7 @@ internal static class DecisionTableGenerator
         }
         catch (System.Exception ex)
         {
+            if (ex is EncoderResourceException) throw;
             diagnostics.Add(ModuleVcGenerator.EncoderInternalDiagnostic(
                 "decision-table reachability", subject.TargetFunction, ex.Message,
                 table.Rows[rowIndex].Location));
@@ -817,8 +819,11 @@ internal static class DecisionTableGenerator
                 withMemberChecks: false);
         }
 
-        public void Bind(IReadOnlyList<Column> columns)
+        private IReadOnlyDictionary<string, AstNode> _lets = new Dictionary<string, AstNode>();
+
+        public void Bind(IReadOnlyList<Column> columns, IReadOnlyDictionary<string, AstNode> lets)
         {
+            _lets = lets;
             // Columns that resolve to the SAME input identity (`table (x, x)`,
             // syntactically-identical inputs) share ONE const, so a row like
             // `(< 0, >= 0)` is correctly unsatisfiable (no single x is both)
@@ -842,7 +847,12 @@ internal static class DecisionTableGenerator
                     _ => _ctx.IntSort,
                 };
                 c.Const = _ctx.MkConst($"__col{c.Index}", sort);
-                _encoder.NoteInput(c.Const, _analysis.BaseTypeName(c.DeclaredType));
+                if (lets.ContainsKey(c.Label))
+                {
+                    _encoder.SeedBaseType(c.Const, _analysis.BaseTypeName(c.DeclaredType));
+                    _encoder.SeedIntWidth(c.Const, SmtExprEncoder.WidthForBaseType(_analysis.BaseTypeName(c.DeclaredType)));
+                }
+                else _encoder.NoteInput(c.Const, _analysis.BaseTypeName(c.DeclaredType));
                 byInput[c.Label] = c;
             }
         }
@@ -865,6 +875,7 @@ internal static class DecisionTableGenerator
         {
             foreach (var c in columns)
             {
+                if (_lets.ContainsKey(c.Label)) continue;
                 var env = new Dictionary<string, Expr> { ["value"] = c.Const! };
                 foreach (var clause in _analysis.CollectInheritedChecks(c.DeclaredType))
                 {
@@ -1229,6 +1240,12 @@ internal static class DecisionTableGenerator
                 var baseType = _analysis.BaseTypeName(type) ?? type;
                 var bindConst = _ctx.MkConst($"__bind_{name}", SmtTypeMapping.SortFor(_ctx, baseType));
                 bindingEnv[name] = bindConst;
+                if (lets.ContainsKey(name))
+                {
+                    _encoder.SeedBaseType(bindConst, baseType);
+                    _encoder.SeedIntWidth(bindConst, SmtExprEncoder.WidthForBaseType(baseType));
+                    continue;
+                }
                 _encoder.NoteInput(bindConst, baseType);
                 var checkEnv = new Dictionary<string, Expr> { ["value"] = bindConst };
                 foreach (var clause in _analysis.CollectInheritedChecks(type))
@@ -1246,9 +1263,22 @@ internal static class DecisionTableGenerator
             // adds correct constraints: it removes spurious gaps and makes
             // impossible rows UNSAT, and can never introduce a silent pass. An
             // unencodable initializer is simply not asserted (the honest residual).
-            foreach (var (name, initializer) in lets)
+            var pending = lets.OrderBy(pair => pair.Value.Location.Line)
+                .ThenBy(pair => pair.Value.Location.Column).ToList();
+            void InitializersBefore(SourceLocation? location)
             {
-                if (!bindingEnv.TryGetValue(name, out var nameConst)) continue;
+                while (pending.Count > 0 && (location is null
+                    || pending[0].Value.Location.Line < location.Line
+                    || pending[0].Value.Location.Line == location.Line && pending[0].Value.Location.Column < location.Column))
+                {
+                    var (name, initializer) = pending[0];
+                    pending.RemoveAt(0);
+                    Initializer(name, initializer);
+                }
+            }
+            void Initializer(string name, AstNode initializer)
+            {
+                if (!bindingEnv.TryGetValue(name, out var nameConst)) return;
                 // A `let` that IS a table column carries its own defining equality.
                 // Dropping it (unencodable initializer, or a sort mismatch — e.g. a
                 // String projection `let z = order.Zone` whose encoder result is the
@@ -1263,8 +1293,11 @@ internal static class DecisionTableGenerator
                 // domain of a free helper const, never a column we certify over.
                 var isColumn = byLabel.ContainsKey(name);
                 Expr encoded;
+                var depth = _encoder.PathDepth;
+                _encoder.PushPathGuard(_ctx.MkAnd(into.ToArray()));
                 try { encoded = _encoder.Encode(initializer, bindingEnv); }
-                catch (EncoderUnknownException) when (!isColumn) { _completeWitness = false; continue; }
+                catch (EncoderUnknownException resourceCandidate) when (resourceCandidate is not EncoderResourceException && !isColumn) { _completeWitness = false; return; }
+                finally { _encoder.TrimPath(depth); }
                 if (encoded.Sort == nameConst.Sort)
                     into.Add(_ctx.MkEq(nameConst, encoded));
                 else if (isColumn)
@@ -1277,12 +1310,17 @@ internal static class DecisionTableGenerator
 
             foreach (var (name, term) in bindingEnv)
                 if (!env.ContainsKey(name)) _witnessTerms[name] = term;
-            if (guards.Count == 0) return;
+            if (guards.Count == 0) { InitializersBefore(null); return; }
             // A subject or prior-row pattern encodes as a table cell does. One the
             // column cannot be predicated on throws, so the table Refuses rather
             // than narrow unsoundly. A bare name is no catch-all (#674).
             foreach (var g in guards)
             {
+                InitializersBefore(g.Node.WrittenLocation ?? g.Node.Location);
+                var depth = _encoder.PathDepth;
+                _encoder.PushPathGuard(_ctx.MkAnd(into.ToArray()));
+                try
+                {
                 if (g.RowPatterns is { } rowPairs)
                 {
                     // Prior outer-table row exclusion: ¬(⋀ col ~ pattern). Sound
@@ -1295,7 +1333,7 @@ internal static class DecisionTableGenerator
                     {
                         BoolExpr pe;
                         try { pe = PathPattern(var, pat, bindingEnv, byLabel, bind: false, out _); }
-                        catch (EncoderUnknownException) { drop = true; break; }
+                        catch (EncoderUnknownException resourceCandidate) when (resourceCandidate is not EncoderResourceException) { drop = true; break; }
                         conj = conj is null ? pe : _ctx.MkAnd(conj, pe);
                     }
                     if (drop) { _completeWitness = false; continue; }
@@ -1309,10 +1347,17 @@ internal static class DecisionTableGenerator
                     {
                         var pattern = PathPattern(v, g.Node, bindingEnv, byLabel, !g.Negated, out var patternEnv);
                         if (g.CompanionGuard is { } companion)
-                            pattern = _ctx.MkAnd(pattern, EncodeGuardBool(companion, patternEnv, byLabel));
+                        {
+                            var patternDepth = _encoder.PathDepth;
+                            _encoder.PushPathGuard(pattern);
+                            BoolExpr companionPredicate;
+                            try { companionPredicate = EncodeGuardBool(companion, patternEnv, byLabel); }
+                            finally { _encoder.TrimPath(patternDepth); }
+                            pattern = _ctx.MkAnd(pattern, companionPredicate);
+                        }
                         into.Add(g.Negated ? _ctx.MkNot(pattern) : pattern);
                     }
-                    catch (EncoderUnknownException) { _completeWitness = false; }
+                    catch (EncoderUnknownException resourceCandidate) when (resourceCandidate is not EncoderResourceException) { _completeWitness = false; }
                     continue;
                 }
                 // A boolean guard that references a table column MUST encode or the
@@ -1332,10 +1377,16 @@ internal static class DecisionTableGenerator
                 {
                     BoolExpr pred;
                     try { pred = EncodeGuardBool(g.Node, bindingEnv, byLabel); }
-                    catch (EncoderUnknownException) { _completeWitness = false; continue; }
+                    catch (EncoderUnknownException resourceCandidate) when (resourceCandidate is not EncoderResourceException) { _completeWitness = false; continue; }
                     into.Add(g.Negated ? _ctx.MkNot(pred) : pred);
                 }
+                }
+                finally
+                {
+                    _encoder.TrimPath(depth);
+                }
             }
+            InitializersBefore(null);
         }
 
         private BoolExpr PathPattern(string name, AstNode pattern, Dictionary<string, Expr> env,

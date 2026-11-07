@@ -105,6 +105,24 @@ internal static partial class LandingProofGenerator
         var subjects = new List<ModuleVcSubject>();
         foreach (var root in CodeRootEnumerator.Enumerate(module, analysis.BuiltOver))
         {
+            foreach (var site in BoundSites.Collect(root, analysis, node => LandingSites.StoredContainerLandingsAt(node, analysis).Count > 0))
+            foreach (var (alias, declaring) in LandingSites.StoredContainerLandingsAt(site.Node, analysis))
+            {
+                var landing = new Owed(site.Node, site.Node, CheckedType.Of(alias), declaring,
+                    alias.Checks, false, null, 0);
+                var entry = EntryName(root, landing) + ".container";
+                subjects.Add(new ModuleVcSubject(entry, sourceFile, site.Node.Location.Line,
+                    site.Node.Location.Column, root.TargetFqn, ModuleVcClaim.AliasLanding, VcTier.Fast,
+                    (subject, ctx) =>
+                    {
+                        var outcome = Report(landing, sourceFile, root.TargetFqn, VerificationState.Refused,
+                            VerificationFailureReason.RefusedOperator,
+                            $"implicit stored-container landing into `{alias.Name}` requires an element proof the encoder cannot express",
+                            "construct each checked element explicitly, proving its checks or handling its rejection before storing the container");
+                        if (outcome.Diagnostic is { } diagnostic) ctx.Diagnostics.Add(diagnostic);
+                        return outcome.Result with { EntryName = subject.EntryName };
+                    }));
+            }
             var function = root.Kind is CodeRootKind.FunctionBody or CodeRootKind.CheckCondition
                 ? module.Declarations.OfType<FunctionDecl>().FirstOrDefault(f =>
                     string.Equals($"{module.Name}.{f.Name}", root.TargetFqn, StringComparison.Ordinal)
@@ -518,6 +536,13 @@ internal static partial class LandingProofGenerator
             var proof = new RootProof(ctx, root, sites, analysis, module);
             return owed.Select(o => proof.Prove(o.Landing, o.Site, sourceFile)).ToList();
         }
+        catch (EncoderResourceException exception)
+        {
+            return owed.Select(o => Report(o.Landing, sourceFile, root.TargetFqn,
+                VerificationState.Unverified, VerificationFailureReason.OperationalResourceFailure,
+                "the mandatory landing proof could not complete: " + exception.Message,
+                "the landing still requires proof; samples cannot replace an aborted encoding")).ToList();
+        }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             return owed.Select(o => CannotProve(
@@ -610,7 +635,7 @@ internal static partial class LandingProofGenerator
             var definitionMark = _encoder.OverflowObligations.Count;
             var reading = Read(site, value);
             try { EnsureGuardsDefined(reading, _baseFacts.Concat(reading.Facts).Concat(StandingAxioms())); }
-            catch (EncoderUnknownException exception)
+            catch (EncoderUnknownException exception) when (exception is not EncoderResourceException)
             {
                 return CannotProve(landing, shown, sourceFile, target, exception.Message,
                     VerificationState.Refused, ModuleVcGenerator.RefusalReasonFor(exception));
@@ -637,7 +662,7 @@ internal static partial class LandingProofGenerator
                     return FailsOnEveryPath(landing, shown, reading, term, facts, sourceFile);
                 (owedHolds, owedChecks) = OwedCondition(landing, term);
             }
-            catch (Exception ex) when (ex is EncoderUnknownException or Z3Exception)
+            catch (Exception ex) when (ex is not EncoderResourceException && (ex is EncoderUnknownException or Z3Exception))
             {
                 if (landing.Carried)
                     return new Outcome(Result(landing, sourceFile, target, VerificationState.Verified, null, null), null);
@@ -667,7 +692,7 @@ internal static partial class LandingProofGenerator
             evaluations.AddRange(keptReads.Values.SelectMany(reads => reads.Select(r => r.Term)));
             Status status;
             try { status = _encoder.CheckWitness(solver, facts.Concat(reading.Guards), evaluations.ToArray(), definitionMark); }
-            catch (EncoderUnknownException exception)
+            catch (EncoderUnknownException exception) when (exception is not EncoderResourceException)
             {
                 return CannotProve(landing, shown, sourceFile, target, exception.Message,
                     exception is EncoderRefusalException { Reason: VerificationFailureReason.TimeoutInDischarge or VerificationFailureReason.SolverIncomplete }
@@ -795,7 +820,7 @@ internal static partial class LandingProofGenerator
                         facts.AddRange(reading.Facts);
                         facts.Add(passes);
                     }
-                    catch (Exception ex) when (ex is EncoderUnknownException or Z3Exception)
+                    catch (Exception ex) when (ex is not EncoderResourceException && (ex is EncoderUnknownException or Z3Exception))
                     {
                         // A check Z3 does not read gives no fact.
                     }
@@ -889,7 +914,7 @@ internal static partial class LandingProofGenerator
                     {
                         reading.Guards.Add(ReadGuard(guard, reading.Env));
                     }
-                    catch (Exception ex) when (ex is EncoderUnknownException or Z3Exception)
+                    catch (Exception ex) when (ex is not EncoderResourceException && (ex is EncoderUnknownException or Z3Exception))
                     {
                         _encoder.TrimPath(depth);
                         reading.Unread.Add(GuardUnread(guard, ex));
@@ -1037,7 +1062,7 @@ internal static partial class LandingProofGenerator
             {
                 return _encoder.SubjectMatches(pattern, subject);
             }
-            catch (EncoderUnknownException)
+            catch (EncoderUnknownException resourceCandidate) when (resourceCandidate is not EncoderResourceException)
             {
                 var spelled = _encoder.Encode(pattern, env);
                 return Equal(subject, spelled);
@@ -1089,7 +1114,7 @@ internal static partial class LandingProofGenerator
                 failure = null;
                 return true;
             }
-            catch (Exception ex) when (ex is EncoderUnknownException or Z3Exception)
+            catch (Exception ex) when (ex is not EncoderResourceException && (ex is EncoderUnknownException or Z3Exception))
             {
                 _encoder.TrimPath(depth);
                 term = null;
@@ -1130,7 +1155,7 @@ internal static partial class LandingProofGenerator
                         {
                             found.Add(($"{read.Head}.{read.Field}", _encoder.Project(head, read.Field)));
                         }
-                        catch (Exception ex) when (ex is EncoderUnknownException or Z3Exception)
+                        catch (Exception ex) when (ex is not EncoderResourceException && (ex is EncoderUnknownException or Z3Exception))
                         {
                             _encoder.TrimPath(depth);
                         }
@@ -1258,7 +1283,7 @@ internal static partial class LandingProofGenerator
                 baseName = BaseTypeName(type, bound);
                 input = _ctx.MkConst($"{name}!{_fresh++}", SmtTypeMapping.SortFor(_ctx, baseName));
             }
-            catch (Exception ex) when (ex is EncoderUnknownException or Z3Exception or ArgumentException)
+            catch (Exception ex) when (ex is not EncoderResourceException && (ex is EncoderUnknownException or Z3Exception or ArgumentException))
             {
                 return null;
             }
@@ -1276,7 +1301,7 @@ internal static partial class LandingProofGenerator
                     if (_encoder.Encode(check.Condition, env) is BoolExpr holds)
                         facts.Add(holds);
                 }
-                catch (Exception ex) when (ex is EncoderUnknownException or Z3Exception)
+                catch (Exception ex) when (ex is not EncoderResourceException && (ex is EncoderUnknownException or Z3Exception))
                 {
                     // A check Z3 does not read is no fact about the value.
                     _encoder.TrimPath(depth);
@@ -1295,7 +1320,7 @@ internal static partial class LandingProofGenerator
                         if (_encoder.Encode(check.Condition, CheckEnv(record, input)) is BoolExpr holds)
                             facts.Add(holds);
                     }
-                    catch (Exception ex) when (ex is EncoderUnknownException or Z3Exception)
+                    catch (Exception ex) when (ex is not EncoderResourceException && (ex is EncoderUnknownException or Z3Exception))
                     {
                         _encoder.TrimPath(depth);
                     }

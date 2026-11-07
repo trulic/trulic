@@ -8,6 +8,32 @@ namespace Trulic.Verification.Tests;
 
 public class RationalVerificationPipelineTests
 {
+    [Fact]
+    public void ExplicitCheckedElements_CompileProveAndExecute()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "checked-elements-" + Guid.NewGuid());
+        Directory.CreateDirectory(directory);
+        try
+        {
+            File.WriteAllText(Path.Combine(directory, "Elements.trulic"), """
+                module ExplicitCheckedElements
+                type Amount: Rational check value >= 0 rejects OutOfRange("negative")
+                  verify "domain" {
+                    (1) == 1
+                    (-1) rejects OutOfRange
+                  }
+                pure Normalize(xs: List<Rational>): List<Amount>
+                  verify "both paths" { ([-1, 1 / 3]) == [0, 1 / 3] }
+                { return xs.map(x => if (x >= 0) { Amount(x) } else { Amount(0) }); }
+                """);
+            var run = VerifyRunner.Run(directory);
+            Assert.DoesNotContain(run.Diagnostics, diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+            Assert.All(run.Results, row => Assert.Equal(VerificationState.Verified, row.State));
+            Assert.Equal(3, run.Results.Count(row => row.Claim == ModuleVcClaim.None));
+        }
+        finally { Directory.Delete(directory, recursive: true); }
+    }
+
     public static IEnumerable<object[]> NumericPatternCells =>
         from type in Trulic.Compiler.Analysis.SymbolTable.BuiltInTypeNames
             .Where(Trulic.Compiler.Analysis.Binding.ConversionLattice.IsNumeric)

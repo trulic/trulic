@@ -92,7 +92,7 @@ public class FrameworkEmissionQualificationTests
             .Where(field => field.IsLiteral && field.FieldType == typeof(string))
             .OrderBy(field => field.Name, StringComparer.Ordinal)
             .ToList();
-        Assert.Equal(55, fields.Count);
+        Assert.Equal(64, fields.Count);
 
         var values = fields
             .Select(field => Assert.IsType<string>(field.GetRawConstantValue()))
@@ -129,12 +129,13 @@ public class FrameworkEmissionQualificationTests
                 "System.Linq",
                 "System.Private.CoreLib",
                 "System.Private.Uri",
+                "System.Runtime.Numerics",
                 "System.Text.Json",
             ],
             FrameworkAssemblies()
                 .Select(assembly => assembly.GetName().Name)
                 .OrderBy(name => name, StringComparer.Ordinal));
-        Assert.InRange(FrameworkTypeNames().Count, 1335, 1335);
+        Assert.InRange(FrameworkTypeNames().Count, 1337, 1337);
     }
 
     [Fact]
@@ -270,6 +271,7 @@ public class FrameworkEmissionQualificationTests
             typeof(System.Collections.Immutable.ImmutableDictionary<,>).Assembly,
             typeof(System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverageAttribute).Assembly,
             typeof(System.Text.Json.JsonElement).Assembly,
+            typeof(System.Numerics.BigInteger).Assembly,
         }.Distinct().ToArray();
 
     private static IEnumerable<string> FrameworkReferences(

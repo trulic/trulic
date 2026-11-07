@@ -21,6 +21,37 @@ namespace Trulic.Cli.Tests;
 public sealed class CompileCommandTests
 {
     [Theory]
+    [InlineData(10000000)]
+    [InlineData(2147483647)]
+    public void ExtremeRoundingPrecision_CompileReportsOperationalLoss(int precision)
+    {
+        var source = $$"""
+            module GridBudget
+            pure Fine(x: Rational): Rational
+              verify "row" { (1.0) == 1.0 }
+              verify "identity" forall(x) { (x) == x }
+            { return x rounded HalfUp to {{precision}}; }
+            """;
+        InTempWorkspace(source, dir =>
+        {
+            var report = Path.Combine(dir, "result.trx");
+            var (exit, output) = RunVerify(dir, "--report", "trx=" + report);
+            Assert.True(exit == 1, $"Exit {exit}: {output}");
+            var results = XDocument.Load(report).Descendants().Where(e => e.Name.LocalName == "UnitTestResult").ToArray();
+            Assert.Equal(2, results.Length);
+            Assert.Equal(1, results.Count(row => (string?)row.Attribute("outcome") == "Passed"));
+            Assert.Equal(1, results.Count(row => (string?)row.Attribute("outcome") == "Failed"));
+            Assert.Equal(0, results.Count(row => (string?)row.Attribute("outcome") == "NotExecuted"));
+            var counters = XDocument.Load(report).Descendants().Single(e => e.Name.LocalName == "Counters");
+            Assert.Equal("2", (string?)counters.Attribute("total"));
+            Assert.Equal("1", (string?)counters.Attribute("passed"));
+            Assert.Equal("1", (string?)counters.Attribute("failed"));
+            Assert.Contains("backend numeral encoding budget", File.ReadAllText(report), StringComparison.Ordinal);
+            Assert.DoesNotContain("sampled(", File.ReadAllText(report), StringComparison.Ordinal);
+        });
+    }
+
+    [Theory]
     [InlineData(null, 0)]
     [InlineData("warning", 0)]
     [InlineData("error", 1)]

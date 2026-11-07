@@ -78,7 +78,7 @@ internal static class OutcomeReachability
         IReadOnlySet<OutcomeKey> reachable)
     {
         ArgumentNullException.ThrowIfNull(fn);
-        if (fn.Body is null) return [];
+        if (fn.Body is null || DecisionSites.Of(fn).Ordered.Count == 0) return [];
         if (ProofRefusalPredicate.Check(null, [], fn, module, analysis, externTaint) is not null) return [];
         using var encoder = new SmtEncoder(fn, module, analysis);
         if (encoder.EncodeOutcomes(null, boundaryParser: true) is not { } encoding) return [];

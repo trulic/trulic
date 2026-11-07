@@ -144,12 +144,13 @@ internal static class CheckSatisfiabilityGenerator
                 subject, ctx, encoder, allChecks, System.Array.Empty<BoolExpr>(), env,
                 sortIsUninterpreted: IsUninterpreted(ctx, sort));
         }
-        catch (EncoderUnknownException ex)
+        catch (EncoderUnknownException ex) when (ex is not EncoderResourceException)
         {
             return RefusedResult(subject, ex.Message, ModuleVcGenerator.RefusalReasonFor(ex));
         }
         catch (System.Exception ex)
         {
+            if (ex is EncoderResourceException) throw;
             diagnostics.Add(ModuleVcGenerator.EncoderInternalDiagnostic(
                 "check satisfiability", subject.TargetFunction, ex.Message, alias.Location));
             return EncoderErrorResult(subject, ex.Message);
@@ -204,12 +205,13 @@ internal static class CheckSatisfiabilityGenerator
                 subject, ctx, encoder, checks, fieldAliasChecks, env,
                 sortIsUninterpreted: anyUninterpreted);
         }
-        catch (EncoderUnknownException ex)
+        catch (EncoderUnknownException ex) when (ex is not EncoderResourceException)
         {
             return RefusedResult(subject, ex.Message, ModuleVcGenerator.RefusalReasonFor(ex));
         }
         catch (System.Exception ex)
         {
+            if (ex is EncoderResourceException) throw;
             diagnostics.Add(ModuleVcGenerator.EncoderInternalDiagnostic(
                 "check satisfiability", subject.TargetFunction, ex.Message,
                 new SourceLocation(subject.Line, subject.Column)));

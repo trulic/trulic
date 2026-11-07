@@ -504,12 +504,12 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
             [
                 // The check edit: `n > 0` rejects 0, which the original admits.
                 ">= -> >: Indistinguishable EquivalenceAssessment { Verdict = Disproved, DiagnosticCode = , Cause = , "
-                    + "Witness = n = 0, Row = (0) == 1, RowNote = , Sampling =  }",
+                    + "Witness = n = 0, Row = (0) == 1, RowNote = , Sampling = , Reason =  }",
                 // Without the guard every n returns 0, which the rows see.
                 "if (n > -1) { … } -> (removed): DistinguishedByRowFailure ",
                 // The body edit differs only at n == -1, which the check excludes.
                 "> -> >=: EquivalentProved EquivalenceAssessment { Verdict = Proved, DiagnosticCode = , Cause = , "
-                    + "Witness = , Row = , RowNote = , Sampling =  }",
+                    + "Witness = , Row = , RowNote = , Sampling = , Reason =  }",
             ],
             verdicts);
     }

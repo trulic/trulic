@@ -4,7 +4,7 @@ Run this gate when upgrading the SDK or runtime. It supplements the full per-pro
 
 The [.NET 11 conversion change](https://learn.microsoft.com/en-us/dotnet/core/compatibility/core-libraries/11/decimal-biginteger-floating-point-conversions) affects Decimal/binary-float and BigInteger/binary-float conversions. Correct rounding still loses information. Rebuilding a constant cast can change an older-target assembly. No compatibility switch restores the prior algorithms.
 
-Trulic decodes supplied Decimal bits and constructs exact bounded representations explicitly. It rejects direct float/double ingress, including opaque generic JSON routes. A host that converts a binary float to Decimal first supplies the resulting Decimal value; Trulic preserves that value and cannot infer its earlier provenance. A binary float rendered to text or JSON upstream also loses provenance. Plain JSON numeric tokens preserve their supplied digits; exponent notation is rejected. Do not add a legacy floating conversion helper.
+Trulic decodes supplied Decimal bits and constructs exact bounded representations explicitly. The [numeric host-boundary contract](../language-reference.md#314-decimal-precision-scale-and-range) covers opaque scalar, value and key routes; `EmittedCodeExecutionTests` rechecks their exact formats and explicit refusals. A host that converts a binary float to Decimal first supplies that Decimal value; Trulic preserves it and cannot infer its prior provenance. Text or JSON created upstream can lose provenance too. Do not add a legacy floating conversion helper.
 
 ## Required matrix
 
@@ -30,7 +30,9 @@ $projects = @(
   'src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj',
   'src/Trulic.Verification.Tests/Trulic.Verification.Tests.csproj',
   'src/Trulic.Cli.Tests/Trulic.Cli.Tests.csproj',
-  'src/Trulic.Lsp.Tests/Trulic.Lsp.Tests.csproj'
+  'src/Trulic.Lsp.Tests/Trulic.Lsp.Tests.csproj',
+  'src/Trulic.Testing.Tests/Trulic.Testing.Tests.csproj',
+  'src/Trulic.Analyzers.Tests/Trulic.Analyzers.Tests.csproj'
 )
 $runtimeDescriptions = @{ '10' = '.NET <installed 10 version>'; '11' = '.NET <installed 11 version>' }
 $env:TRULIC_GRIDS = 'sampled'
@@ -69,3 +71,5 @@ Capture full command output and validate every TRX population/counter. A missing
 Cold or expired mutation metadata must trigger current-producer measurement even when committed source hashes match. `MutationGateTests` and `MutationStatusTests` cover the CLI and editor sides; committed counts remain ratchet expectations.
 
 The .NET 11 matrix has not been executed in this change: only .NET 5, 8 and 10 SDKs are installed on the builder machine. Available .NET 10 results and the deliberately mislabeled-runtime negative control are recorded in the Rational plan's validation artifacts. They are not .NET 11 results.
+
+`NumericPlatformConversionTests.UpgradeGate_CoversEveryNativeTestProject` compares this project list with every native test project. Testing and analyzer tests participate because generated boundaries and diagnostics are part of the numeric contract.

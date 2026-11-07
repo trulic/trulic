@@ -8,6 +8,326 @@ namespace Trulic.Verification.Tests.Smt;
 
 public class RationalProductionTests
 {
+    [Theory]
+    [InlineData("Rational", "x != 0.0", "1.0 / x")]
+    [InlineData("Integer", "x < 9223372036854775807", "x + 1")]
+    [InlineData("Integer", "true", "x.toDecimalExact()")]
+    [InlineData("Rational", "x >= -100 && x <= 100 && x == x rounded Floor to 0", "x.toIntegerExact()")]
+    public void ReachedTable_UsesPrecedingGuardsForDefinedness(string type, string guard, string initializer)
+    {
+        var module = TrulicParser.Parse($$"""
+            module ReachedTable
+            pure F(x: {{type}}): Integer
+              verify "positive" { (1) == 1 }
+            {
+              if ({{guard}}) {
+                let y = {{initializer}};
+                return table (y) {
+                  (< 0) => -1
+                  (>= 0) => 1
+                };
+              }
+              return 0;
+            }
+            """);
+        Assert.DoesNotContain(SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+        var rows = ModuleVcGenerator.Run([module], ["reached.trulic"]).Results;
+        Assert.Equal(3, rows.Count);
+        Assert.Equal(ModuleVcClaim.DecisionTableCoverage, rows[0].Claim);
+        Assert.Equal(2, rows.Count(r => r.Claim == ModuleVcClaim.DecisionTableReachability));
+        Assert.All(rows, row => Assert.Equal(VerificationState.Verified, row.State));
+    }
+
+    [Theory]
+    [InlineData("List<Rational>", "List<Money>")]
+    [InlineData("Option<Rational>", "Option<Money>")]
+    [InlineData("Map<String, Rational>", "Map<String, Money>")]
+    [InlineData("Map<Rational, String>", "Map<Money, String>")]
+    public void StoredContainerLanding_CannotSkipMandatoryProof(string source, string target)
+    {
+        var module = TrulicParser.Parse($$"""
+            module ContainerLanding
+            type Money: Rational check value == value rounded Floor by 0.01 rejects OutOfRange("grid")
+            pure F(xs: {{source}}): {{target}}
+              verify "empty" { ({{(source.StartsWith("List", StringComparison.Ordinal) ? "[]" : source.StartsWith("Option", StringComparison.Ordinal) ? "None" : "Map {}")}}) == {{(source.StartsWith("List", StringComparison.Ordinal) ? "[]" : source.StartsWith("Option", StringComparison.Ordinal) ? "None" : "Map {}")}} }
+            { return xs; }
+            """);
+        var analysis = SemanticAnalyzer.Analyze([module]);
+        var results = ModuleVcGenerator.Run([module], ["container.trulic"]);
+        Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+        var landing = Assert.Single(results.Results, row => row.Claim == ModuleVcClaim.AliasLanding);
+        Assert.Equal(VerificationState.Refused, landing.State);
+        Assert.Equal(VerificationFailureReason.RefusedOperator, landing.Reason);
+        Assert.Equal(Trulic.Compiler.Diagnostics.DiagnosticCodes.UnprovenLanding, Assert.Single(results.Diagnostics).Code);
+    }
+
+    public static IEnumerable<object[]> ContainerLandingCells =>
+        from type in SymbolTable.BuiltInTypeNames.Where(Trulic.Compiler.Analysis.Binding.ConversionLattice.IsNumeric)
+        from carrier in new[] { "List", "Option", "MapValue", "MapKey", "Nested" }
+        from slot in new[] { "return", "let", "argument", "field" }
+        from outerAlias in new[] { false, true }
+        from stored in new[] { false, true }
+        select new object[] { type, carrier, slot, outerAlias, stored };
+
+    [Fact]
+    public void ContainerLandingPopulation() => Assert.Equal(240, ContainerLandingCells.Count());
+
+    [Theory]
+    [MemberData(nameof(ContainerLandingCells))]
+    public void StoredContainerLanding_AllCheckedSlotsDecline(string type, string carrier, string slot, bool outerAlias, bool stored)
+    {
+        string Wrap(string element) => carrier switch {
+            "MapValue" => $"Map<String, {element}>", "MapKey" => $"Map<{element}, String>",
+            "Nested" => $"List<Option<{element}>>", _ => $"{carrier}<{element}>" };
+        var empty = carrier switch { "Option" => "None", "MapValue" or "MapKey" => "Map {}", _ => "[]" };
+        var target = outerAlias ? "Wrapped" : Wrap("Money");
+        var constructed = carrier switch { "Option" => "Some(1)", "MapValue" => "Map { \"a\": 1 }",
+            "MapKey" => "Map { 1: \"a\" }", "Nested" => "[Some(1)]", _ => "[1]" };
+        var expression = stored ? "xs" : constructed;
+        var returnType = slot == "field" ? "Holder" : target;
+        var expectedValue = stored ? empty : constructed;
+        var expected = slot == "field" ? $"Holder {{ Items: {expectedValue} }}" : expectedValue;
+        var body = slot switch {
+            "let" => $"let ys: {target} = {expression}; return ys;",
+            "argument" => $"return Accept({expression});", "field" => $"return Holder {{ Items: {expression} }};", _ => $"return {expression};" };
+        var module = TrulicParser.Parse($$"""
+            module ContainerSlots
+            type Money: {{type}} check value >= 0 rejects OutOfRange("negative")
+            type Wrapped: {{Wrap("Money")}}
+            shape Holder { Items: {{target}} }
+            pure Accept(xs: {{target}}): {{target}} verify "empty" { ({{empty}}) == {{empty}} } { return xs; }
+            pure F(xs: {{Wrap(type)}}): {{returnType}} verify "empty" { ({{empty}}) == {{expected}} } { {{body}} }
+            """);
+        Assert.DoesNotContain(SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+        var run = ModuleVcGenerator.Run([module], ["slots.trulic"]);
+        if (stored)
+        {
+            var landing = Assert.Single(run.Results, row => row.Claim == ModuleVcClaim.AliasLanding);
+            Assert.Equal(VerificationState.Refused, landing.State);
+            Assert.Equal(Trulic.Compiler.Diagnostics.DiagnosticCodes.UnprovenLanding, Assert.Single(run.Diagnostics).Code);
+        }
+        else
+        {
+            Assert.All(run.Results, row => Assert.Equal(VerificationState.Verified, row.State));
+            Assert.Empty(run.Diagnostics);
+        }
+    }
+
+    [Theory]
+    [InlineData("x / x > 0", "x", "Rational", 2)]
+    [InlineData("x.toIntegerExact() >= 0", "x", "Rational", 1)]
+    [InlineData("x + 1 > 0", "x", "Integer", 1)]
+    [InlineData("x >= 0", "x + 1", "Integer", 1)]
+    public void ReachedTable_GuardCannotJustifyItsOwnDefect(string guard, string initializer, string type, int reachable)
+    {
+        var module = TrulicParser.Parse($$"""
+            module UnsafeTable
+            pure F(x: {{type}}): Integer verify "one" { (1) == 1 } {
+              if ({{guard}}) {
+                let y = {{initializer}};
+                return table (y) {
+                  (< 0) => -1
+                  (>= 0) => 1
+                };
+              }
+              return 0;
+            }
+            """);
+        var rows = ModuleVcGenerator.Run([module], ["unsafe.trulic"]).Results;
+        Assert.Equal(3, rows.Count);
+        var coverage = Assert.Single(rows, row => row.Claim == ModuleVcClaim.DecisionTableCoverage);
+        Assert.Equal(VerificationState.Refused, coverage.State);
+        Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, coverage.Reason);
+        var reachability = rows.Where(row => row.Claim == ModuleVcClaim.DecisionTableReachability).ToArray();
+        Assert.Equal(2, reachability.Length);
+        Assert.Equal(reachable, reachability.Count(row => row.State == VerificationState.Verified));
+        Assert.Equal(2 - reachable, reachability.Count(row => row.State == VerificationState.Refused));
+    }
+
+    [Theory]
+    [InlineData("Integer")]
+    [InlineData("Decimal")]
+    [InlineData("Rational")]
+    public void RefinedMatch_ReciprocalCoverageUsesTheInputDomain(string type)
+    {
+        var module = TrulicParser.Parse($$"""
+            module RefinedMatch
+            type Nonzero: {{type}} check value != 0 rejects OutOfRange("zero")
+            pure F(x: Nonzero): Integer verify "one" { (1) == 1 } {
+              return match x {
+                _ when 1 / x < 0 => -1
+                _ when 1 / x > 0 => 1
+              };
+            }
+            """);
+        var rows = ModuleVcGenerator.Run([module], ["refined-match.trulic"]).Results;
+        var coverage = Assert.Single(rows, row => row.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
+        Assert.Equal(VerificationState.Verified, coverage.State);
+    }
+
+    [Theory]
+    [InlineData("Integer")]
+    [InlineData("Decimal")]
+    [InlineData("Rational")]
+    public void RefinedTransition_ReciprocalFallthroughUsesTheInputDomain(string type)
+    {
+        var module = TrulicParser.Parse($$"""
+            module RefinedTransition
+            type Nonzero: {{type}} check value != 0 rejects OutOfRange("zero")
+            error Failure { Missing }
+            union Job {
+              Candidate
+              Negative
+              Positive
+              transitions {
+                Route(x: Nonzero) {
+                  Candidate => Negative when 1 / x < 0
+                  Candidate => Positive when 1 / x > 0
+                  otherwise rejects Failure.Missing
+                }
+                verify "signs" {
+                  Route(Candidate, -1) == Negative
+                  Route(Candidate, 1) == Positive
+                }
+              }
+            }
+            """);
+        var run = ModuleVcGenerator.Run([module], ["refined-transition.trulic"]);
+        var rows = run.Results.Where(row => row.Claim is ModuleVcClaim.TransitionArrowReachability or ModuleVcClaim.TransitionFallthrough).ToArray();
+        Assert.Equal(3, rows.Length);
+        Assert.Equal(2, rows.Count(row => row.State == VerificationState.Verified));
+        var fallthrough = Assert.Single(rows, row => row.Claim == ModuleVcClaim.TransitionFallthrough);
+        Assert.Equal(VerificationState.Failed, fallthrough.State);
+        Assert.Equal(VerificationFailureReason.TransitionArrowUnreachable, fallthrough.Reason);
+    }
+
+    public static IEnumerable<object[]> ConversionTagGridModes =>
+        Enum.GetNames<Trulic.Runtime.TrulicRounding>().Select(mode => new object[] { mode });
+
+    [Theory]
+    [MemberData(nameof(ConversionTagGridModes))]
+    public void DecimalConversionTag_CannotChangeSiblingBranchGrid(string mode)
+    {
+        var module = TrulicParser.Parse($$"""
+            module GridTag
+            pure F(x: Rational, flag: Boolean): Rational
+              verify "rounding is observable" forall(x) where 3 * x == 1 { (x, false) == x }
+            {
+              if (flag) { return x.toDecimalExact(); }
+              return x rounded {{mode}} to 28;
+            }
+            """);
+        var function = Assert.Single(module.Declarations.OfType<FunctionDecl>());
+        var result = ProofDischargeEngine.Discharge(function.ForallBlocks[0], function, module);
+        Assert.Equal(ProofDischargeEngine.Outcome.Failed, result.Outcome);
+        Assert.NotNull(result.Witness);
+    }
+
+    [Fact]
+    public void InlineContainerBuilder_RetainsItsExistingElementProof()
+    {
+        var module = TrulicParser.Parse("""
+            module InlineBuilder
+            type Positive: Integer check value > 0 rejects OutOfRange("positive")
+            type Positives: List<Positive>
+            pure F(): Positives verify "one" { () == [1] } { return [1]; }
+            """);
+        Assert.DoesNotContain(SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+        var run = ModuleVcGenerator.Run([module], ["inline.trulic"]);
+        Assert.DoesNotContain(run.Results, row => row.State != VerificationState.Verified);
+        Assert.Empty(run.Diagnostics);
+    }
+
+    [Theory]
+    [InlineData("Rational", "> 0", "x != 0 && 1 / x > 0", 1)]
+    [InlineData("Rational", "0", "x.toIntegerExact() == 0", 0)]
+    [InlineData("Integer", "0", "x + 1 == 1", 0)]
+    public void ReachedTable_PriorArmCompanionRunsOnlyAfterItsPattern(string type, string pattern, string guard, int input)
+    {
+        var module = TrulicParser.Parse($$"""
+            module CompanionTable
+            pure F(x: {{type}}): Integer verify "first" { ({{input}}) == 1 } {
+              return match x {
+                {{pattern}} when {{guard}} => 1
+                _ => table (x) {
+                  (< 0) => -1
+                  (>= 0) => 0
+                }
+              };
+            }
+            """);
+        Assert.DoesNotContain(SemanticAnalyzer.Analyze([module]).Diagnostics,
+            diagnostic => diagnostic.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+        var rows = ModuleVcGenerator.Run([module], ["companion.trulic"]).Results;
+        Assert.Equal(3, rows.Count);
+        Assert.All(rows, row => Assert.Equal(VerificationState.Verified, row.State));
+    }
+
+    [Fact]
+    public void UntaggedRealDiagnostic_DoesNotInventALanguageRepresentation()
+    {
+        using var context = new Microsoft.Z3.Context();
+        var encoder = new SmtExprEncoder(context);
+        var exception = encoder.MismatchedOrderingSorts("<", context.MkReal("1/3"), context.MkTrue());
+        Assert.Equal("`<` compares `Real (untyped numeric term)` on one side and `Boolean` on the other, and this tier encodes no common sort for the two", exception.Message);
+    }
+
+    [Fact]
+    public void LandingBudgetLoss_RetainsTheMandatoryProofError()
+    {
+        var module = TrulicParser.Parse("""
+            module LandingBudget
+            type Fine: Rational check value == value rounded Floor to 10000000 rejects OffGrid
+            pure F(x: Rational): Fine verify "one" { (1) == 1 } { return x; }
+            """);
+        var run = ModuleVcGenerator.Run([module], ["landing-budget.trulic"]);
+        Assert.Equal(2, run.Results.Count);
+        Assert.All(run.Results, row => {
+            Assert.Equal(VerificationState.Unverified, row.State);
+            Assert.Equal(VerificationFailureReason.OperationalResourceFailure, row.Reason);
+            Assert.Null(row.Witness);
+            Assert.Null(row.ProofEvidence);
+        });
+        var diagnostic = Assert.Single(run.Diagnostics);
+        Assert.Equal(Trulic.Compiler.Diagnostics.DiagnosticCodes.UnprovenLanding, diagnostic.Code);
+        Assert.Equal(Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error, diagnostic.Severity);
+    }
+
+    [Theory]
+    [InlineData(10000000)]
+    [InlineData(2147483647)]
+    public void ExtremeGrid_EncodingBudgetIsOperationalWithoutSampling(int precision)
+    {
+        var module = TrulicParser.Parse($$"""
+            module GridBudget
+            pure Fine(x: Rational): Rational
+              verify "identity" forall(x) { (x) == x }
+            { return x rounded HalfUp to {{precision}}; }
+            """);
+        var function = Assert.Single(module.Declarations.OfType<FunctionDecl>());
+        var result = ProofDischargeEngine.Discharge(function.ForallBlocks[0], function, module);
+        Assert.Equal(ProofDischargeEngine.Outcome.Unverified, result.Outcome);
+        Assert.Equal(VerificationFailureReason.OperationalResourceFailure, result.Reason);
+        Assert.Null(result.ProofEvidence);
+    }
+
+    [Fact]
+    public void ExtremeGrid_AlreadyIntegralOperandNeedsNoHugeNumeral()
+    {
+        var module = TrulicParser.Parse("""
+            module ExtremeGrid
+            pure One(n: Integer): Rational
+              verify "one" forall(n) { (n) == 1.0 }
+            { return 1.0 rounded Floor to 2147483647; }
+            """);
+        var function = Assert.Single(module.Declarations.OfType<FunctionDecl>());
+        var result = ProofDischargeEngine.Discharge(function.ForallBlocks[0], function, module);
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, result.Outcome);
+    }
+
     [Fact]
     public void Inhabitation_NeedsOneDefinedWitnessNotUniversalArithmetic()
     {
@@ -395,5 +715,3 @@ public class RationalProductionTests
             ProofDischargeEngine.Discharge(function.ForallBlocks[0], function, module).Outcome);
     }
 }
-
-

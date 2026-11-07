@@ -113,12 +113,12 @@ public static class TypeMappingPolicyFunctions
     }
 
     /// <summary>
-    /// The built-ins whose field wire representation differs from host serialization.
+    /// Field types that need Trulic wire handling or exact numeric validation.
     /// </summary>
-    public static bool NeedsFieldConverter(string name)
+    public static bool NeedsFieldConverter(string name, bool opaque)
     {
         #line default
-        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter", 0, new object?[] { name }) : -1;
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter", 0, new object?[] { name, opaque }) : -1;
         long __stage = 0;
         long __line = 0;
         try
@@ -127,9 +127,11 @@ public static class TypeMappingPolicyFunctions
             #line default
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "name", name);
             #line default
-            __line = 114;
-            #line 114 "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic"
-            return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, ((global::Trulic.Runtime.TrulicEquality.AreEqual<string>(name, "Map")) || (global::Trulic.Runtime.TrulicEquality.AreEqual<string>(name, "Rational"))));
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(1, "opaque", opaque);
+            #line default
+            __line = 122;
+            #line 122 "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic"
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (((opaque || (global::Trulic.Runtime.TrulicEquality.AreEqual<string>(name, "Map"))) || (global::Trulic.Runtime.TrulicEquality.AreEqual<string>(name, "Rational"))) || (global::Trulic.Runtime.TrulicEquality.AreEqual<string>(name, "Decimal"))));
             #line default
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))

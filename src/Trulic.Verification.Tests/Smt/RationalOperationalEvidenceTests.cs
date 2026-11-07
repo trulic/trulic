@@ -8,6 +8,23 @@ namespace Trulic.Verification.Tests.Smt;
 
 public class RationalOperationalEvidenceTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DeadOutcomeEncoding_RecordsLossOnlyWhenThereIsAQuestion(bool decision)
+    {
+        var body = decision
+            ? "if (flag) { return x rounded Floor to 10000000; } return 0;"
+            : "return x rounded Floor to 10000000;";
+        var module = Trulic.Compiler.Syntax.TrulicParser.Parse(
+            "module OutcomeBudget\npure F(x: Rational, flag: Boolean): Rational { " + body + " }");
+        var output = DeadOutcomeRule.Run([module]);
+        Assert.Empty(output.Dead);
+        Assert.Empty(output.Findings);
+        Assert.Equal(decision ? 1 : 0, output.OperationalLosses.Count);
+        if (decision) Assert.Contains("encoding budget", output.OperationalLosses[0].Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void ResourceLoss_IsNeverReplayedAsCachedDefectEvidence()
     {

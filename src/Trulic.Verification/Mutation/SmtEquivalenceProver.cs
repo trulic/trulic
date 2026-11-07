@@ -43,7 +43,8 @@ internal sealed record EquivalenceAssessment(
     string? Witness = null,
     string? Row = null,
     string? RowNote = null,
-    EquivalenceSamplingEvidence? Sampling = null)
+    EquivalenceSamplingEvidence? Sampling = null,
+    VerificationFailureReason? Reason = null)
 {
     public static EquivalenceAssessment Proved() => new(EquivalenceVerdict.Proved);
     public static EquivalenceAssessment Disproved(string? witness = null, string? row = null, string? rowNote = null) =>
@@ -123,6 +124,11 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
         {
             using var executionCancellation = SolverBounds.UseExecutionCancellation(cancellationToken);
             return CheckCore(originalModule, allModules, variant);
+        }
+        catch (EncoderResourceException exception)
+        {
+            return new EquivalenceAssessment(EquivalenceVerdict.Refused, DiagnosticCodes.ProofUndischarged,
+                exception.Message, Reason: VerificationFailureReason.OperationalResourceFailure);
         }
         catch (OperationCanceledException)
         {
@@ -277,6 +283,9 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
             ProofDischargeEngine.Outcome.ExternTainted => EquivalenceAssessment.Refused(
                 DiagnosticCodes.ProofTaintedByExtern,
                 result.Detail ?? "the target reaches an extern function"),
+            ProofDischargeEngine.Outcome.Unverified when result.Reason == VerificationFailureReason.OperationalResourceFailure =>
+                new EquivalenceAssessment(EquivalenceVerdict.Refused, DiagnosticCodes.ProofUndischarged,
+                    result.Detail, Reason: result.Reason),
             ProofDischargeEngine.Outcome.Unverified => EquivalenceAssessment.Refused(
                 result.Reason == VerificationFailureReason.TimeoutInDischarge
                     ? DiagnosticCodes.ProofDischargeTimedOut

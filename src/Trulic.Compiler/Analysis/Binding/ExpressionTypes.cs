@@ -382,7 +382,8 @@ internal static class ExpressionTypes
             }
             if (objectType is not null)
             {
-                var ownedField = analysis.MemberTypeOf(objectType, member.MemberName);
+                var ownedField = analysis.MemberTypeOf(objectType, member.MemberName)
+                    ?? AliasValue(objectType, member.MemberName, analysis);
                 if (ownedField is not null)
                     return analysis.Relocate(ownedField, member.Location);
             }
@@ -947,10 +948,7 @@ internal static class ExpressionTypes
                 analysis.BuiltInType("Boolean", node.Location),
             CollectionResultKind.Integer =>
                 analysis.BuiltInType("Integer", node.Location),
-            // A total is as wide as the language's own numbers: `Integer` for
-            // every whole-number selector, `Decimal` for a decimal one. A
-            // selector that returns no number is declined here and refused by
-            // the call rule (TRULIC2120).
+            // A nonnumeric selector stays untyped so the call rule can report TRULIC2120.
             CollectionResultKind.NumericSelector
                 when resolved.Element is { } element
                      && contract.ResultArgumentIndex >= 0
@@ -965,16 +963,12 @@ internal static class ExpressionTypes
         };
     }
 
-    /// <summary>
-    /// The built-in a <c>sum</c> over a selector of this type totals into:
-    /// <c>Integer</c> for a whole number of any declared width, <c>Decimal</c>
-    /// for a decimal, and null for anything that is not a number. An alias
-    /// totals as its base.
-    /// </summary>
+    /// <summary>A total uses the selector's resolved base and the addition
+    /// policy in <see cref="SumResult"/>; an alias refinement does not survive addition.</summary>
     internal static string? SumWidth(BoundType selected, ModuleAnalysis analysis) =>
         analysis.ResolveBaseType(selected)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: var name }
         && ConversionLattice.IsNumeric(name)
-            ? IsRealBase(name) ? "Rational" : "Integer"
+            ? SumResult("+", name, name)
             : null;
 
     private static BoundType? LambdaBoundResult(
@@ -1001,17 +995,8 @@ internal static class ExpressionTypes
             lambda.Body, lambdaScope, lambdaTypes, lambdaBoundTypes, analysis, lambdaBinders);
     }
 
-    /// <summary>
-    /// The type a <c>fold</c> accumulates at (#1083). The binder owns it, and
-    /// the emitter and TRULIC2115 read it.
-    /// <list type="bullet">
-    /// <item>A seed that is no integer literal gives its own type.</item>
-    /// <item>An integer-literal seed takes the type of the slot the fold fills
-    /// (<paramref name="target"/>), as a bare literal does there.</item>
-    /// <item>With no slot it is an <c>Integer</c>, or a <c>Decimal</c> where the
-    /// callback over an <c>Integer</c> accumulator gives a <c>Decimal</c>.</item>
-    /// </list>
-    /// </summary>
+    /// <summary>A nonliteral seed keeps its type; a whole literal can capture
+    /// its explicit slot. Without a slot, <see cref="FoldCallbackResult"/> determines numeric widening.</summary>
     internal static BoundType? FoldAccumulator(
         IReadOnlyList<AstNode> arguments,
         CollectionOperationContract contract,
@@ -1239,37 +1224,8 @@ internal static class ExpressionTypes
         return DeclaredName(prefix, scope, analysis) is { } owner && ResolveMember(owner, "Text", analysis) is not null;
     }
 
-    /// <summary>
-    /// The declared type name of <paramref name="node"/> under
-    /// <paramref name="scope"/>, or null when it isn't resolvable — a bare
-    /// identifier resolves through the scope (which is where a <c>let</c>
-    /// binding's inferred type arrives, threaded by <see cref="BoundSites"/> via
-    /// <see cref="InferLetType"/>); a member / qualified path through the field
-    /// and variant-payload indices; a CALL through the callee's declared return
-    /// type (<see cref="ModuleAnalysis.CallReturnTypeName"/>); numeric
-    /// arithmetic (<c>+ - *</c> and unary <c>-</c>) to its WIDENED base
-    /// primitive (never a refined alias — arithmetic doesn't preserve a
-    /// refinement, and Trulic widens to Decimal when either operand does,
-    /// mirroring <c>NumericNarrowingAnalyzer</c>); a comparison, a logical
-    /// connective, or <c>!</c> to <c>Boolean</c>, which those operators yield
-    /// for every operand type; a literal by its kind. Plain and <c>rounded</c>
-    /// division are deliberately NOT typed: the SMT encoder cannot encode them,
-    /// so a column defined by one must refuse honestly rather than reason over a
-    /// value disconnected from its definition.
-    /// <para>
-    /// Typing a call and a comparison is what lets a consumer answer for the
-    /// subjects #603 lists — <c>match StatusOf(n)</c>, <c>match (x &gt; 0)</c>,
-    /// <c>let t = s; match t</c>. It is DECLARED-type propagation, never
-    /// inference from context: an unresolvable callee, an ambiguous or generic
-    /// return type, a <c>rejects</c>-bearing or <c>extern</c> callee (whose
-    /// call is Result-shaped at a handling <c>match</c>), an emitting callee
-    /// (whose call is <c>DomainOutcome</c>-shaped), and an untypeable
-    /// <c>let</c> initializer all stay null so
-    /// the consumer declines rather than guesses (the twin fixtures on
-    /// <c>TransitionAnalyzer.CheckGuardedArmTotality</c> show why guessing has
-    /// no sound form).
-    /// </para>
-    /// </summary>
+    /// <summary>Names an expression through its binding scope without contextual coercion.
+    /// Numeric results use <see cref="SumResult"/> and <see cref="ArithmeticResult"/>; unresolved forms stay unknown.</summary>
     private static string? DeclaredName(
         AstNode node, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
     {
@@ -1392,21 +1348,10 @@ internal static class ExpressionTypes
             case BinaryExpr { Operator: "+" or "-" or "*" } b:
             {
                 var (leftBase, rightBase) = OperandBaseTypes(b, scope, analysis);
-                var temporal = ClassifyTemporalArithmetic(b.Operator, leftBase, rightBase);
-                if (temporal.IsTemporal)
-                    return Synthesised(temporal.Result, analysis);
-                // A refused pair denotes nothing (TRULIC2117), so the binder
-                // must not type it: `Decimal * Uuid` answered `Decimal` here,
-                // and a consumer then reasoned over a value no rule produces.
-                if (ClassifyScalarArithmetic(b.Operator, leftBase, rightBase)
-                    is { Governed: true, Result: null })
-                {
-                    return null;
-                }
-                if (IsRealBase(leftBase)) return Synthesised(leftBase, analysis);
-                if (IsRealBase(rightBase)) return Synthesised(rightBase, analysis);
-                return Synthesised(leftBase ?? rightBase, analysis);
+                return Synthesised(SumResult(b.Operator, leftBase, rightBase), analysis);
             }
+            case RoundedExpr or BinaryExpr { Operator: "/" }:
+                return Synthesised(ArithmeticResult(node, leaf => BaseTypeOf(leaf, scope, analysis)), analysis);
             case UnaryExpr { Operator: "-" } neg:
             {
                 var operandBase = BaseTypeOf(neg.Operand, scope, analysis);
@@ -1762,15 +1707,21 @@ internal static class ExpressionTypes
     /// declaration also takes declines rather than read as the local
     /// one.</summary>
     internal static string? NameHere(BoundType type, AstNode node, ModuleAnalysis analysis) =>
+        NameHereAt(type, node.Location, analysis);
+
+    private static string? NameHereAt(BoundType type, SourceLocation location, ModuleAnalysis analysis) =>
         ScopeName(type) is { Length: > 0 } name
-        && analysis.BindType(TypeRef.Simple(name, node.Location)) is { } here
+        && analysis.BindType(TypeRef.Simple(name, location)) is { } here
         && here.Identity == type.Identity
             ? name
             : null;
 
-    // Whether a base primitive is Real-sorted, so arithmetic widening picks it
-    // over an Integer operand. A declared Decimal-backed alias reaches this as
-    // Decimal regardless of its own domain name.
+    /// <summary><c>x.Value</c> on an alias reads its base, one owned hop.</summary>
+    internal static BoundType? AliasValue(BoundType owner, string member, ModuleAnalysis analysis) =>
+        member == "Value" && analysis.ResolveBaseType(owner) is { AliasHops: >= 1, AliasPath: var path }
+            ? path[1]
+            : null;
+
     /// <summary>
     /// The built-in <c>+ - *</c> over two operand bases denotes, as the host
     /// computes it: a temporal shift, or the scalar table's result. Null for a
@@ -1783,9 +1734,6 @@ internal static class ExpressionTypes
             ? temporal.Result
             : ClassifyScalarArithmetic(op, leftBase, rightBase).Result;
     }
-
-    private static bool IsRealBase(string? baseType) =>
-        baseType is "Decimal" or "Rational";
 
     /// <summary>
     /// The bases <see cref="ClassifyTemporalArithmetic"/> ANSWERS for — not the
@@ -2430,6 +2378,9 @@ internal static class ExpressionTypes
         // name-keyed scope, which drops the type arguments; only the bound
         // reading types it at the instantiation (#1206).
         if (declared is not null) return analysis.IsTypeParameter(declared) ? null : declared.Name;
+        if (analysis.BindType(TypeRef.Simple(objType)) is { } owner
+            && (analysis.MemberTypeOf(owner, member) ?? AliasValue(owner, member, analysis)) is { } held)
+            return NameHereAt(held, held.Type.Location, analysis);
         // A retained declaration wins downstream, so the time-component table
         // is asked last: a `shape Date { Year: Integer }` rejected by TRULIC2003
         // still owns its field for stable analysis (#795, ADR-0029).
@@ -2560,13 +2511,8 @@ internal static class ExpressionTypes
     private static bool BindsInArms(AstNode node) =>
         node is MatchExpr or TableExpr || AstWalk.Children(node).Any(BindsInArms);
 
-    /// <summary>
-    /// Whether a result of <paramref name="value"/> has a <c>/</c> or a
-    /// <c>rounded</c> term in its arithmetic. The name-keyed reading types
-    /// neither (<see cref="DeclaredName"/>), so a <c>let</c> over such
-    /// a value reads its type from <see cref="ArithmeticResult"/>, as
-    /// <see cref="Synthesize"/> does where the term stands.
-    /// </summary>
+    /// <summary>Finds result arithmetic that needs the recursive synthesis
+    /// in <see cref="ArithmeticResult"/>.</summary>
     internal static bool HoldsDivisionOrRounding(AstNode value) =>
         ResultFlow.Leaves(value).Any(HasDivisionOrRounding);
 
@@ -2580,20 +2526,8 @@ internal static class ExpressionTypes
         _ => false,
     };
 
-    /// <summary>
-    /// The built-in the host gives a value whose arithmetic holds a <c>/</c>
-    /// or a <c>rounded</c> term, which is the type an unannotated <c>let</c>
-    /// over it infers (#749). A <c>/</c> is a <c>Decimal</c> (§4.8). A rounded
-    /// term is an <c>Integer</c> where its result is whole
-    /// (<see cref="Rounding.ResultIsWhole"/>), as the emitter writes such a
-    /// <c>let</c> as a <c>long</c>, and a <c>Decimal</c> otherwise, where the
-    /// emitter adds no cast. <c>+ - *</c> and a negation combine as
-    /// <see cref="Synthesize"/> combines them, and the results of an
-    /// <c>if</c>, <c>match</c> or <c>table</c> join as the host joins them
-    /// (<see cref="HostJoin"/>).
-    /// Null where a part nothing types decides it, and over an operand that is
-    /// no number, which other rules refuse (TRULIC2117, TRULIC2107).
-    /// </summary>
+    /// <summary>Computes the scalar type for arithmetic containing division or a grid.
+    /// Uses the same operator policies as <see cref="Synthesize"/> and joins through <see cref="HostJoin"/>.</summary>
     private static string? ArithmeticResult(AstNode node, Func<AstNode, string?> baseOf)
     {
         switch (node)
@@ -2612,9 +2546,7 @@ internal static class ExpressionTypes
                 return HostJoin(results);
             }
             case RoundedExpr rounded:
-                return ArithmeticResult(rounded.Operand, baseOf) is { } operand && !IsNumber(operand)
-                    ? null
-                    : "Rational";
+                return IsNumber(ArithmeticResult(rounded.Operand, baseOf)) ? "Rational" : null;
             case BinaryExpr { Operator: "/" } division:
                 return IsNumber(ArithmeticResult(division.Left, baseOf))
                        && IsNumber(ArithmeticResult(division.Right, baseOf))
@@ -2640,13 +2572,8 @@ internal static class ExpressionTypes
     private static bool IsNumber(string? type) =>
         type is not null && (ConversionLattice.IsNumeric(type) || Rounding.IsWholeNumberBase(type));
 
-    /// <summary>
-    /// The type the host gives a branch whose results have
-    /// <paramref name="types"/>: their one type, or for numbers the one type
-    /// every result widens to (§3.1), as C# joins a <c>long</c> and a
-    /// <c>decimal</c> at a <c>decimal</c>. Null where no one type takes them
-    /// all.
-    /// </summary>
+    /// <summary>The exact common numeric representation, or null if no single
+    /// result type accepts every branch.</summary>
     private static string? HostJoin(List<string> types)
     {
         if (types.Count == 0)

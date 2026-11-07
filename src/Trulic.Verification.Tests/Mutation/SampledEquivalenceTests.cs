@@ -56,6 +56,24 @@ public class SampledEquivalenceTests
             MutationVariant variant, CancellationToken cancellationToken) => EquivalenceAssessment.Refused("TRULIC3015", "solver unknown");
     }
 
+    private sealed class ResourceProver : IEquivalenceProver
+    {
+        public EquivalenceAssessment Check(ModuleDecl module, IReadOnlyList<ModuleDecl> modules,
+            MutationVariant variant, CancellationToken cancellationToken) =>
+            new(EquivalenceVerdict.Refused, DiagnosticCodes.ProofUndischarged, "encoding budget exhausted",
+                Reason: VerificationFailureReason.OperationalResourceFailure);
+    }
+
+    [Fact]
+    public void OperationalAbort_CannotBecomeSampledEquivalence()
+    {
+        var result = Check(DecimalSource, "return n;", "return n;", new ResourceProver());
+        Assert.Equal(EquivalenceVerdict.Refused, result.Verdict);
+        Assert.Equal(VerificationFailureReason.OperationalResourceFailure, result.Reason);
+        Assert.Null(result.Sampling);
+        Assert.Null(result.Witness);
+    }
+
     [Fact]
     public void UnknownSolver_UsesExactlyOneReproducibleAssignmentSchedule()
     {

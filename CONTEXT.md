@@ -404,3 +404,7 @@ conversion checks a bounded representation. Domain checks state meaning and
 remain separate from both. The full contract lives in
 [the language reference §4.8](docs/language-reference.md#48-arithmetic-division-and-rounding)
 and [ADR-0044](docs/adr/0044-exact-rational-arithmetic.md).
+
+Numeric backend encoding resources and unsupported implicit checked-element
+container landings follow [ADR-0044](docs/adr/0044-exact-rational-arithmetic.md#backend-encoding-resources).
+The backend budget does not constrain Rational mathematics or runtime precision. Exact numeric host formats and unsupported approximate/opaque numeric types follow the same language-reference boundary contract; generic parameters cannot bypass it.

@@ -26,11 +26,9 @@ has no redundant-operation refusal. A nominal domain checks meaning after those 
 its cent-grid Money domain from its explicit Decimal storage adapter. Its ordered
 remainder policy preserves the total rather than rounding each share independently.
 
-Generated parsers reject approximate float/double input. Decimal input preserves
-its supplied exact value; upstream rounding cannot be recovered. Rational JSON
-output uses canonical fraction strings, such as `"1/3"` or `"2"`. Plain JSON number tokens and
-plain decimal or fraction text are read without a Decimal intermediate. Generic
-containers use the same boundaries.
+Generated parsers enforce the exact numeric host boundary in the
+[language reference §3.1.4](../language-reference.md#314-decimal-precision-scale-and-range).
+It also governs opaque generic fields and dictionary keys.
 
 The SMT encoding uses Real as an overapproximation, not as a claim that every
 Real model inhabits Rational. Permitted universal absence follows from UNSAT.
@@ -60,7 +58,7 @@ inputs without offering a synthetic Boolean row as a constructor row.
 `MutationProofAndEquivalenceTests` covers numeric bases, parent aliases, grid fixed
 points, rational witnesses and irrational-only refusal.
 
-Pure classifications and mappings stay in dogfooded Trulic policies. BigInteger
+Pure classifications and mappings stay in dogfooded Trulic policies. Host JSON codecs inspect CLR numeric interfaces in C# so the netstandard2.0 bootstrap can reject newer host scalars without referencing their framework types or loading compiler policies into the host. BigInteger
 arithmetic and exact text scanning remain C# because the language lacks the required
 primitive arithmetic and scanning facilities. Z3 interop, CLR emission and I/O stay
 thin C# adapters at their existing owners.
@@ -81,3 +79,22 @@ allocation has a useful exact proof. The remaining solver incompleteness is visi
 Existing computed Decimal slots must widen to Rational or request an explicit exact
 conversion after settlement. No compatibility cast restores the old rounding path.
 The reference, generated artifacts and corpus migrate with the implementation.
+
+## Backend encoding resources
+
+The backend bounds decimal-grid numeral encoding at 1024 places, through
+`NumericEvidencePolicy.EncodesDecimalGrid`. This bounds power construction,
+decimal rendering and the numeral sent to the solver. It is an operational
+budget, not a mathematical value limit or a runtime arithmetic precondition.
+Already-on-grid Integer terms, declared Decimal inputs and exact constants need no such numeral. A conditional conversion tag alone supplies no input-domain guarantee.
+An exhausted encoding budget yields operational Unverified evidence, never a
+sampled success or a domain rejection. `RationalProductionTests.ExtremeGrid_EncodingBudgetIsOperationalWithoutSampling`
+and `CompileCommandTests.ExtremeRoundingPrecision_CompileReportsOperationalLoss`
+exercise the discharge and command boundaries.
+
+An implicit conversion of a stored List, Option or Map into checked alias
+elements requires an element proof. The current encoder declines this
+conversion with TRULIC3020. Construct each checked element before storing the container, proving its checks
+or handling its rejection. Existing checked containers and explicit element
+construction retain their ordinary rules. `RationalProductionTests.StoredContainerLanding_AllCheckedSlotsDecline`
+crosses the supported containers, numeric representations and executable slots.

@@ -282,9 +282,17 @@ public static class ExtractEngine
             .Where(root => root.Kind == CodeRootKind.FunctionBody)
             .SelectMany(root => BoundSites.Collect(root, analysis, node => node.End is not null))
             .Where(candidate => candidate.Node.End is { } end
-                && ExtractText(lines, (candidate.Node.WrittenLocation ?? candidate.Node.Location).Line, (candidate.Node.WrittenLocation ?? candidate.Node.Location).Column,
-                    end.Line, end.Column).Trim() == selectedText.Trim())
+                && MatchesSelection(candidate.Node.WrittenLocation ?? candidate.Node.Location, end))
             .Cast<BoundSite?>().FirstOrDefault();
+        bool MatchesSelection(SourceLocation start, SourceLocation end)
+        {
+            var text = ExtractText(lines, start.Line, start.Column, end.Line, end.Column);
+            var selectedOffset = ExtractText(lines, 1, 1, startLine, startColumn).Length
+                + selectedText.Length - selectedText.TrimStart().Length;
+            var candidateOffset = ExtractText(lines, 1, 1, start.Line, start.Column).Length
+                + text.Length - text.TrimStart().Length;
+            return candidateOffset == selectedOffset && text.Trim() == selectedText.Trim();
+        }
         var expression = site?.Node;
         if (expression is null)
         {

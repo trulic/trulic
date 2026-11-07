@@ -287,7 +287,7 @@ public static class Lexer
             // stored value so every downstream consumer (range analysis, codegen,
             // SMT) sees a clean numeric string, while the token span still covers
             // the separators.
-            if (char.IsDigit(c))
+            if (IsAsciiDigit(c))
             {
                 int startCol = col;
 
@@ -327,7 +327,7 @@ public static class Lexer
 
                 // Integer part
                 int intStart = pos;
-                while (pos < source.Length && (char.IsDigit(source[pos]) || source[pos] == '_'))
+                while (pos < source.Length && (IsAsciiDigit(source[pos]) || source[pos] == '_'))
                 {
                     pos++;
                     col++;
@@ -339,7 +339,7 @@ public static class Lexer
                     pos++;
                     col++;
                     int fracStart = pos;
-                    while (pos < source.Length && (char.IsDigit(source[pos]) || source[pos] == '_'))
+                    while (pos < source.Length && (IsAsciiDigit(source[pos]) || source[pos] == '_'))
                     {
                         pos++;
                         col++;
@@ -372,7 +372,7 @@ public static class Lexer
                 pos++;
                 col++;
                 int fracStart = pos;
-                while (pos < source.Length && (char.IsDigit(source[pos]) || source[pos] == '_'))
+                while (pos < source.Length && (IsAsciiDigit(source[pos]) || source[pos] == '_'))
                 {
                     pos++;
                     col++;
@@ -574,8 +574,10 @@ public static class Lexer
         }
     }
 
+    private static bool IsAsciiDigit(char c) => c is >= '0' and <= '9';
+
     private static bool IsHexDigit(char c) =>
-        char.IsDigit(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+        IsAsciiDigit(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
 
     /// <summary>
     /// True when the run of <c>[0-9_]</c> characters starting at
@@ -589,9 +591,9 @@ public static class Lexer
     /// </summary>
     private static bool StartsFractionDigits(string source, int start)
     {
-        for (int i = start; i < source.Length && (char.IsDigit(source[i]) || source[i] == '_'); i++)
+        for (int i = start; i < source.Length && (IsAsciiDigit(source[i]) || source[i] == '_'); i++)
         {
-            if (char.IsDigit(source[i]))
+            if (IsAsciiDigit(source[i]))
                 return true;
         }
         return false;

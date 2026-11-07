@@ -166,14 +166,14 @@ internal static partial class LandingProofGenerator
                 {
                     holds = _encoder.EncodeBool(check.Condition, fields);
                 }
-                catch (Exception ex) when (ex is EncoderUnknownException or Z3Exception)
+                catch (Exception ex) when (ex is not EncoderResourceException && (ex is EncoderUnknownException or Z3Exception))
                 {
                     _encoder.TrimPath(depth);
                     return $"Z3 does not read {Unreadable(check.Condition, ex)}";
                 }
 
                 try { _encoder.EnsureDefined(facts.Concat(StandingAxioms()), definitionMark); }
-                catch (EncoderUnknownException exception) { return "Z3 does not establish operation definedness: " + exception.Message; }
+                catch (EncoderUnknownException exception) when (exception is not EncoderResourceException) { return "Z3 does not establish operation definedness: " + exception.Message; }
 
                 using var solver = SolverBounds.NewSolver(_ctx, coreFallback: true);
                 foreach (var fact in facts.Concat(StandingAxioms()))

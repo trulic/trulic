@@ -2,7 +2,7 @@
   "version": "0.33",
   "numericModel": "exact-rational-v1",
   "evidence": {
-    "cc": 736,
+    "cc": 737,
     "coverage": {
       "byExample": 735,
       "byProofOnly": 1,
@@ -12,8 +12,8 @@
       "none": 2
     },
     "mutation": {
-      "variants": 731,
-      "byRow": 648,
+      "variants": 735,
+      "byRow": 652,
       "byDefect": 7,
       "byAnalysis": 46,
       "byProof": 0,
@@ -27582,9 +27582,53 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 4,
+        "oracleRows": 12,
         "disqualifiedRows": 0,
-        "executedRows": 4,
+        "executedRows": 12,
+        "siteReached": true,
+        "inDenominator": true,
+        "rowNote": null
+      },
+      {
+        "subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
+        "owners": [
+          "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter"
+        ],
+        "op": "BooleanConnectiveSwap",
+        "edit": "|| -> &&",
+        "occurrence": 2,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 12,
+        "disqualifiedRows": 0,
+        "executedRows": 12,
+        "siteReached": true,
+        "inDenominator": true,
+        "rowNote": null
+      },
+      {
+        "subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
+        "owners": [
+          "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter"
+        ],
+        "op": "BooleanConnectiveSwap",
+        "edit": "|| -> &&",
+        "occurrence": 3,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 12,
+        "disqualifiedRows": 0,
+        "executedRows": 12,
         "siteReached": true,
         "inDenominator": true,
         "rowNote": null
@@ -27604,9 +27648,9 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 4,
+        "oracleRows": 12,
         "disqualifiedRows": 0,
-        "executedRows": 4,
+        "executedRows": 12,
         "siteReached": true,
         "inDenominator": true,
         "rowNote": null
@@ -27626,9 +27670,31 @@
         "witness": null,
         "row": null,
         "sampling": null,
-        "oracleRows": 4,
+        "oracleRows": 12,
         "disqualifiedRows": 0,
-        "executedRows": 4,
+        "executedRows": 12,
+        "siteReached": true,
+        "inDenominator": true,
+        "rowNote": null
+      },
+      {
+        "subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
+        "owners": [
+          "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter"
+        ],
+        "op": "RelationalSwap",
+        "edit": "== -> !=",
+        "occurrence": 3,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 12,
+        "disqualifiedRows": 0,
+        "executedRows": 12,
         "siteReached": true,
         "inDenominator": true,
         "rowNote": null
@@ -29719,6 +29785,28 @@
         "oracleRows": 8,
         "disqualifiedRows": 0,
         "executedRows": 8,
+        "siteReached": true,
+        "inDenominator": true,
+        "rowNote": null
+      },
+      {
+        "subject": "Trulic.Verification.NumericEvidencePolicy.EncodesDecimalGrid",
+        "owners": [
+          "Trulic.Verification.NumericEvidencePolicy.EncodesDecimalGrid"
+        ],
+        "op": "RelationalSwap",
+        "edit": "<= -> <",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 6,
+        "disqualifiedRows": 0,
+        "executedRows": 6,
         "siteReached": true,
         "inDenominator": true,
         "rowNote": null
@@ -104204,8 +104292,8 @@
           "none": 0
         },
         "mutation": {
-          "variants": 3,
-          "byRow": 3,
+          "variants": 6,
+          "byRow": 6,
           "byDefect": 0,
           "byAnalysis": 0,
           "byProof": 0,
@@ -104713,9 +104801,53 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 4,
+            "oracleRows": 12,
             "disqualifiedRows": 0,
-            "executedRows": 4,
+            "executedRows": 12,
+            "siteReached": true,
+            "inDenominator": true,
+            "rowNote": null
+          },
+          {
+            "subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
+            "owners": [
+              "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter"
+            ],
+            "op": "BooleanConnectiveSwap",
+            "edit": "|| -> &&",
+            "occurrence": 2,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 12,
+            "disqualifiedRows": 0,
+            "executedRows": 12,
+            "siteReached": true,
+            "inDenominator": true,
+            "rowNote": null
+          },
+          {
+            "subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
+            "owners": [
+              "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter"
+            ],
+            "op": "BooleanConnectiveSwap",
+            "edit": "|| -> &&",
+            "occurrence": 3,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 12,
+            "disqualifiedRows": 0,
+            "executedRows": 12,
             "siteReached": true,
             "inDenominator": true,
             "rowNote": null
@@ -104735,9 +104867,9 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 4,
+            "oracleRows": 12,
             "disqualifiedRows": 0,
-            "executedRows": 4,
+            "executedRows": 12,
             "siteReached": true,
             "inDenominator": true,
             "rowNote": null
@@ -104757,9 +104889,31 @@
             "witness": null,
             "row": null,
             "sampling": null,
-            "oracleRows": 4,
+            "oracleRows": 12,
             "disqualifiedRows": 0,
-            "executedRows": 4,
+            "executedRows": 12,
+            "siteReached": true,
+            "inDenominator": true,
+            "rowNote": null
+          },
+          {
+            "subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
+            "owners": [
+              "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter"
+            ],
+            "op": "RelationalSwap",
+            "edit": "== -> !=",
+            "occurrence": 3,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 12,
+            "disqualifiedRows": 0,
+            "executedRows": 12,
             "siteReached": true,
             "inDenominator": true,
             "rowNote": null
@@ -105328,8 +105482,8 @@
               "none": 0
             },
             "mutation": {
-              "variants": 3,
-              "byRow": 3,
+              "variants": 6,
+              "byRow": 6,
               "byDefect": 0,
               "byAnalysis": 0,
               "byProof": 0,
@@ -105356,9 +105510,53 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 4,
+                "oracleRows": 12,
                 "disqualifiedRows": 0,
-                "executedRows": 4,
+                "executedRows": 12,
+                "siteReached": true,
+                "inDenominator": true,
+                "rowNote": null
+              },
+              {
+                "subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
+                "owners": [
+                  "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter"
+                ],
+                "op": "BooleanConnectiveSwap",
+                "edit": "|| -> &&",
+                "occurrence": 2,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 12,
+                "disqualifiedRows": 0,
+                "executedRows": 12,
+                "siteReached": true,
+                "inDenominator": true,
+                "rowNote": null
+              },
+              {
+                "subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
+                "owners": [
+                  "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter"
+                ],
+                "op": "BooleanConnectiveSwap",
+                "edit": "|| -> &&",
+                "occurrence": 3,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 12,
+                "disqualifiedRows": 0,
+                "executedRows": 12,
                 "siteReached": true,
                 "inDenominator": true,
                 "rowNote": null
@@ -105378,9 +105576,9 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 4,
+                "oracleRows": 12,
                 "disqualifiedRows": 0,
-                "executedRows": 4,
+                "executedRows": 12,
                 "siteReached": true,
                 "inDenominator": true,
                 "rowNote": null
@@ -105400,9 +105598,31 @@
                 "witness": null,
                 "row": null,
                 "sampling": null,
-                "oracleRows": 4,
+                "oracleRows": 12,
                 "disqualifiedRows": 0,
-                "executedRows": 4,
+                "executedRows": 12,
+                "siteReached": true,
+                "inDenominator": true,
+                "rowNote": null
+              },
+              {
+                "subject": "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter",
+                "owners": [
+                  "Trulic.Compiler.CodeGen.TypeMappingPolicy.NeedsFieldConverter"
+                ],
+                "op": "RelationalSwap",
+                "edit": "== -> !=",
+                "occurrence": 3,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 12,
+                "disqualifiedRows": 0,
+                "executedRows": 12,
                 "siteReached": true,
                 "inDenominator": true,
                 "rowNote": null
@@ -105950,7 +106170,7 @@
         },
         {
           "name": "NeedsFieldConverter",
-          "docs": "The built-ins whose field wire representation differs from host serialization.",
+          "docs": "Field types that need Trulic wire handling or exact numeric validation.",
           "kind": "pure",
           "visibility": "public",
           "returns": "Boolean",
@@ -105965,6 +106185,10 @@
             {
               "name": "name",
               "type": "String"
+            },
+            {
+              "name": "opaque",
+              "type": "Boolean"
             }
           ],
           "verifications": [
@@ -105974,10 +106198,12 @@
               "assertions": [
                 {
                   "inputs": [
-                    "\"Map\""
+                    "\"Map\"",
+                    "false"
                   ],
                   "inputTypes": [
-                    "String"
+                    "String",
+                    "Boolean"
                   ],
                   "expected": {
                     "kind": "equality",
@@ -105987,10 +106213,12 @@
                 },
                 {
                   "inputs": [
-                    "\"Rational\""
+                    "\"Rational\"",
+                    "false"
                   ],
                   "inputTypes": [
-                    "String"
+                    "String",
+                    "Boolean"
                   ],
                   "expected": {
                     "kind": "equality",
@@ -106000,10 +106228,27 @@
                 },
                 {
                   "inputs": [
-                    "\"Decimal\""
+                    "\"Decimal\"",
+                    "false"
                   ],
                   "inputTypes": [
-                    "String"
+                    "String",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"List\"",
+                    "false"
+                  ],
+                  "inputTypes": [
+                    "String",
+                    "Boolean"
                   ],
                   "expected": {
                     "kind": "equality",
@@ -106013,14 +106258,121 @@
                 },
                 {
                   "inputs": [
-                    "\"List\""
+                    "\"String\"",
+                    "false"
                   ],
                   "inputTypes": [
-                    "String"
+                    "String",
+                    "Boolean"
                   ],
                   "expected": {
                     "kind": "equality",
                     "value": "false",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"T\"",
+                    "false"
+                  ],
+                  "inputTypes": [
+                    "String",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Map\"",
+                    "true"
+                  ],
+                  "inputTypes": [
+                    "String",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Rational\"",
+                    "true"
+                  ],
+                  "inputTypes": [
+                    "String",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Decimal\"",
+                    "true"
+                  ],
+                  "inputTypes": [
+                    "String",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"List\"",
+                    "true"
+                  ],
+                  "inputTypes": [
+                    "String",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"String\"",
+                    "true"
+                  ],
+                  "inputTypes": [
+                    "String",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"T\"",
+                    "true"
+                  ],
+                  "inputTypes": [
+                    "String",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true",
                     "valueType": "Boolean"
                   }
                 }
@@ -129552,7 +129904,7 @@
       "name": "Trulic.Verification.NumericEvidencePolicy",
       "isExtern": false,
       "evidence": {
-        "cc": 2,
+        "cc": 3,
         "coverage": {
           "byExample": 0,
           "byProofOnly": 0,
@@ -129562,8 +129914,8 @@
           "none": 0
         },
         "mutation": {
-          "variants": 8,
-          "byRow": 6,
+          "variants": 9,
+          "byRow": 7,
           "byDefect": 0,
           "byAnalysis": 0,
           "byProof": 0,
@@ -129703,6 +130055,28 @@
             "oracleRows": 8,
             "disqualifiedRows": 0,
             "executedRows": 8,
+            "siteReached": true,
+            "inDenominator": true,
+            "rowNote": null
+          },
+          {
+            "subject": "Trulic.Verification.NumericEvidencePolicy.EncodesDecimalGrid",
+            "owners": [
+              "Trulic.Verification.NumericEvidencePolicy.EncodesDecimalGrid"
+            ],
+            "op": "RelationalSwap",
+            "edit": "<= -> <",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 6,
+            "disqualifiedRows": 0,
+            "executedRows": 6,
             "siteReached": true,
             "inDenominator": true,
             "rowNote": null
@@ -129995,6 +130369,61 @@
           },
           "lines": 1,
           "outcomes": 0
+        },
+        {
+          "target": "Trulic.Verification.NumericEvidencePolicy.EncodesDecimalGrid",
+          "kind": "function",
+          "cc": 1,
+          "evidence": {
+            "cc": 1,
+            "coverage": {
+              "byExample": 0,
+              "byProofOnly": 0,
+              "sampledOnly": 0,
+              "unverifiedOnly": 0,
+              "dead": 0,
+              "none": 0
+            },
+            "mutation": {
+              "variants": 1,
+              "byRow": 1,
+              "byDefect": 0,
+              "byAnalysis": 0,
+              "byProof": 0,
+              "equivalentZ3": 0,
+              "equivalentSampled": 0,
+              "survivors": 0,
+              "noIndependentOracle": 0,
+              "unassessed": 0
+            },
+            "outcomes": [],
+            "variants": [
+              {
+                "subject": "Trulic.Verification.NumericEvidencePolicy.EncodesDecimalGrid",
+                "owners": [
+                  "Trulic.Verification.NumericEvidencePolicy.EncodesDecimalGrid"
+                ],
+                "op": "RelationalSwap",
+                "edit": "<= -> <",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 6,
+                "disqualifiedRows": 0,
+                "executedRows": 6,
+                "siteReached": true,
+                "inDenominator": true,
+                "rowNote": null
+              }
+            ]
+          },
+          "lines": 1,
+          "outcomes": 0
         }
       ],
       "imports": [],
@@ -130264,6 +130693,112 @@
                   "expected": {
                     "kind": "equality",
                     "value": "true",
+                    "valueType": "Boolean"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "EncodesDecimalGrid",
+          "docs": "Bounds backend numeral work, not the mathematical value or runtime precision.",
+          "kind": "pure",
+          "visibility": "public",
+          "returns": "Boolean",
+          "obligations": {
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
+          "params": [
+            {
+              "name": "places",
+              "type": "Integer"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "encoding allocation boundary",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "0"
+                  ],
+                  "inputTypes": [
+                    "Integer"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "28"
+                  ],
+                  "inputTypes": [
+                    "Integer"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "1024"
+                  ],
+                  "inputTypes": [
+                    "Integer"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "1025"
+                  ],
+                  "inputTypes": [
+                    "Integer"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "10000000"
+                  ],
+                  "inputTypes": [
+                    "Integer"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "2147483647"
+                  ],
+                  "inputTypes": [
+                    "Integer"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false",
                     "valueType": "Boolean"
                   }
                 }

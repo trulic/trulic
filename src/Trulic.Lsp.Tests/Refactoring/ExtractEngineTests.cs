@@ -462,7 +462,7 @@ public class ExtractEngineTests
     }
 
     [Fact]
-    public void ExtractFunction_MixedNumericArithmetic_WidensToDecimal()
+    public void ExtractFunction_MixedNumericArithmetic_ProducesRational()
     {
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument("file:///body.trulic", BodyModule);
@@ -475,7 +475,7 @@ public class ExtractEngineTests
         Assert.NotNull(outcome.Edits);
 
         var combined = string.Join("\n", outcome.Edits.Select(e => e.NewText));
-        // Integer * Decimal widens to Decimal — emitting Integer would not compile
+        // Integer * Decimal computes an exact Rational result.
         Assert.Contains("): Rational", combined);
     }
 
@@ -508,6 +508,35 @@ public class ExtractEngineTests
         // Parameters and call arguments in source-appearance order
         Assert.Contains("Combined(taxRate: Decimal, rate: Decimal)", combined);
         Assert.Contains("Combined(taxRate, rate)", combined);
+    }
+
+    public static IEnumerable<object[]> RepeatedSelectionCells =>
+        from pair in new[] { ("Integer", "Rational"), ("Rational", "Integer"), ("Rational", "Rational") }
+        from whitespace in new[] { false, true }
+        from parentheses in new[] { false, true }
+        select new object[] { pair.Item1, pair.Item2, whitespace, parentheses };
+
+    [Theory]
+    [MemberData(nameof(RepeatedSelectionCells))]
+    public void ExtractFunction_RepeatedText_SelectsWrittenScope(string first, string second, bool whitespace, bool parentheses)
+    {
+        var expression = parentheses ? "(x / 2)" : "x / 2";
+        var source = $"module Ex.Scope\nunion Choice {{ First(Value: {first}), Second(Value: {second}) }}\n" +
+            "pure F(p: Choice): Rational {\n  return match p {\n" +
+            $"    First(x) => {expression}\n    Second(x) => {expression}\n  }};\n}}\n";
+        const string uri = "file:///scope.trulic";
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(uri, source);
+        var start = whitespace ? 17 : 18;
+        var end = 18 + expression.Length;
+        var outcome = ExtractEngine.ExtractFunction(workspace, uri, 6, start, 6, end, "Helper");
+        Assert.Null(outcome.Refusal);
+        var edits = Assert.IsAssignableFrom<IReadOnlyList<RangeEdit>>(outcome.Edits);
+        Assert.Equal(2, edits.Count);
+        Assert.Equal(new RangeEdit(uri, 6, start, 6, end, "Helper(x)"), edits[0]);
+        Assert.Equal($"\npure Helper(x: {second}): Rational\n{{\n  return {(whitespace ? " " : "")}{expression};\n}}\n", edits[1].NewText);
+        Assert.Equal(source.Replace($"Second(x) => {expression}", whitespace ? "Second(x) =>Helper(x)" : "Second(x) => Helper(x)") + edits[1].NewText,
+            ApplyEdits(source, edits));
     }
 
     /// <summary>

@@ -321,8 +321,20 @@ public class ParserEmitterTests
     {
         var every = Type(EmitAll(EveryScalar()), "Every");
 
+        var syntax = Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree.ParseText(every).GetRoot();
+        var record = syntax.DescendantNodes().OfType<Microsoft.CodeAnalysis.CSharp.Syntax.RecordDeclarationSyntax>()
+            .Single(node => node.Identifier.Text == "Every").ToFullString();
+        var converters = syntax.DescendantNodes().OfType<Microsoft.CodeAnalysis.CSharp.Syntax.ClassDeclarationSyntax>()
+            .Where(node => node.BaseList?.Types.Any(type => type.Type.ToString().StartsWith(
+                "global::System.Text.Json.Serialization.JsonConverter<", StringComparison.Ordinal)) == true).ToArray();
+        var expectedConverters = Scalars.Where(scalar => scalar.Type is "Decimal" or "Rational")
+            .Select(scalar => "__TrulicEvery_" + scalar.Field + "Form").Order().ToArray();
+        Assert.Equal(expectedConverters, converters.Select(node => node.Identifier.Text).Order().ToArray());
+        Assert.Equal(1, Occurrences(record, "out string __code_0"));
+        Assert.Equal(Scalars.Length - 1, Occurrences(record, ", \"InvalidFormat\", null, "));
+        Assert.All(converters, converter => Assert.Equal(1, Occurrences(converter.ToFullString(), ", \"InvalidFormat\", null, ")));
         Assert.Equal(1, Occurrences(every, "out string __code_0"));
-        Assert.Equal(Scalars.Length - 1, Occurrences(every, ", \"InvalidFormat\", null, "));
+        Assert.Equal(Scalars.Length - 1 + expectedConverters.Length, Occurrences(every, ", \"InvalidFormat\", null, "));
     }
 
     private static int Occurrences(string text, string needle)

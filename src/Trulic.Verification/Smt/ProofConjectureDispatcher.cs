@@ -494,7 +494,8 @@ public static class ProofConjectureDispatcher
         if (state == VerificationState.Verified)
         {
             lock (analysisGate)
-                reached = OutcomeReachability.ReachedByClaim(block, fn, module, analysis);
+                try { reached = OutcomeReachability.ReachedByClaim(block, fn, module, analysis); }
+                catch (EncoderResourceException) { reached = null; }
         }
         return new ClaimSlot(result, block.Name, verifiedProofQuery, WasMiss: true, reached);
     }

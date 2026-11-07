@@ -2063,7 +2063,7 @@ internal sealed partial class Typer
                     && _typed.SymbolOf(binding) is Symbol.Parameter =>
                     EventPayloadField(handled.Union, handled.Variant, access.MemberName),
                 MemberAccessExpr access when _typed.TypeOf(access.Object) is { } objectType
-                    && (_analysis.MemberTypeOf(objectType, access.MemberName) ?? AliasValue(objectType, access.MemberName)) is { } read =>
+                    && (_analysis.MemberTypeOf(objectType, access.MemberName) ?? ExpressionTypes.AliasValue(objectType, access.MemberName, _analysis)) is { } read =>
                     read,
                 MemberAccessExpr or QualifiedIdentifierExpr when _current is { } declaredSite
                     && ExpressionTypes.TypeNameOf(node, declaredSite.Scope, _analysis) is { } declared
@@ -2220,10 +2220,6 @@ internal sealed partial class Typer
             return _analysis.BuiltInType(leftName, arguments, at);
         }
 
-        /// <summary><c>x.Value</c> on an alias reads its base, one hop.</summary>
-        private BoundType? AliasValue(BoundType owner, string member) =>
-            member == "Value" && _analysis.ResolveBaseType(owner) is { AliasHops: >= 1, AliasPath: var path } ? path[1] : null;
-
         private BoundType? EventPayloadField(BoundType union, string variant, string member)
         {
             var field = _analysis.VariantDomainOf(union, typer.InjectionScope)?.PayloadOf(variant)?
@@ -2328,7 +2324,7 @@ internal sealed partial class Typer
             Symbol.LambdaParam parameter => _typed.TryGetLambdaParameter(parameter.Lambda, out var type) ? type : null,
             Symbol.Example example => _analysis.Relocate(example.Owner, node.Location),
             Symbol.Member { Owner: { } owner, Name: var member } =>
-                _analysis.MemberTypeOf(owner, member) ?? MemberRead(owner, member, node) ?? AliasValue(owner, member),
+                _analysis.MemberTypeOf(owner, member) ?? MemberRead(owner, member, node) ?? ExpressionTypes.AliasValue(owner, member, _analysis),
             Symbol.Capability capability when Capabilities.DeclaredType(capability.Name) is { } slot =>
                 _analysis.BindType(slot),
             _ => null,

@@ -2,6 +2,7 @@ using System.Reflection;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Syntax;
 using Trulic.Runtime;
@@ -16,6 +17,361 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </summary>
 public class EmittedCodeExecutionTests
 {
+    [Theory]
+    [InlineData("shape", "Decimal", "0.1234567890123456789012345678901")]
+    [InlineData("entity", "Decimal", "0.1234567890123456789012345678901")]
+    [InlineData("shape", "List<Decimal>", "[0.1234567890123456789012345678901]")]
+    [InlineData("shape", "Option<Decimal>", "0.1234567890123456789012345678901")]
+    public void DefaultJsonBoundary_RejectsInexactDecimal(string kind, string field, string json)
+    {
+        var assembly = LoadAssembly($"module Test.DefaultExact\n{kind} Input {{ Id: Integer, Amount: {field} }}");
+        var type = assembly.GetType("Test.DefaultExact.Input")!;
+        Assert.Throws<System.Text.Json.JsonException>(() =>
+            System.Text.Json.JsonSerializer.Deserialize("{\"Amount\":" + json + "}", type));
+    }
+
+    [Theory]
+    [InlineData(typeof(decimal))]
+    [InlineData(typeof(double))]
+    [InlineData(typeof(float))]
+    public void DefaultJsonBoundary_OpaqueTypeCannotBypassExactness(Type argument)
+    {
+        var assembly = LoadAssembly("module Test.DefaultGeneric\nshape Box<T> { Amount: T }");
+        var type = assembly.GetType("Test.DefaultGeneric.Box`1")!.MakeGenericType(argument);
+        Assert.Throws<System.Text.Json.JsonException>(() => System.Text.Json.JsonSerializer.Deserialize(
+            "{\"Amount\":0.1234567890123456789012345678901}", type));
+        if (argument != typeof(decimal))
+        {
+            var value = Activator.CreateInstance(type, Convert.ChangeType(0.1, argument))!;
+            Assert.Throws<System.Text.Json.JsonException>(() => System.Text.Json.JsonSerializer.Serialize(value, type));
+        }
+    }
+
+    [Theory]
+    [InlineData("shape", "Decimal", "1.25")]
+    [InlineData("entity", "Decimal", "1.25")]
+    [InlineData("shape", "List<Decimal>", "[1.25]")]
+    [InlineData("shape", "Option<Decimal>", "1.25")]
+    [InlineData("shape", "Map<String, Decimal>", "{\"a\":1.25}")]
+    [InlineData("entity", "List<Option<Decimal>>", "[1.25]")]
+    public void DefaultJsonBoundary_PreservesExactSuppliedDecimal(string kind, string field, string json)
+    {
+        var assembly = LoadAssembly($"module Test.DefaultRoundTrip\n{kind} Input {{ Id: Integer, Amount: {field} }}");
+        var type = assembly.GetType("Test.DefaultRoundTrip.Input")!;
+        var wire = "{\"Id\":1,\"Amount\":" + json + "}";
+        var value = System.Text.Json.JsonSerializer.Deserialize(wire, type)!;
+        Assert.Equal(wire, System.Text.Json.JsonSerializer.Serialize(value, type));
+    }
+
+    public static IEnumerable<object[]> OpaqueNumericKeyCells()
+    {
+        foreach (var root in SymbolTable.BuiltInTypeNames.Where(ConversionLattice.IsNumeric))
+        foreach (var kind in new[] { "shape", "entity" })
+        foreach (var route in new[] { "roundtrip", "json", "write" })
+        foreach (var text in root switch
+        {
+            "Integer" => new[] { "0", "-1", "-9223372036854775808", "9223372036854775807" },
+            "Decimal" => new[] { "0", "-1.25", "0.0000000000000000000000000001", "79228162514264337593543950335" },
+            "Rational" => new[] { "0", "-1/3", "1/1000003", "100000000000000000000000000000000001/3" },
+            _ => throw new InvalidOperationException(root),
+        }) yield return new object[] { root, kind, route, text };
+    }
+
+    public static IEnumerable<object[]> OpaqueInvalidNumericKeys()
+    {
+        foreach (var root in SymbolTable.BuiltInTypeNames.Where(ConversionLattice.IsNumeric))
+        foreach (var kind in new[] { "shape", "entity" })
+        foreach (var text in root switch
+        {
+            "Integer" => new[] { "0.1", "9223372036854775808", "not-a-number" },
+            "Decimal" => new[] { "0.1234567890123456789012345678901", "1/3", "79228162514264337593543950336" },
+            "Rational" => new[] { "1e3", "3//2", "not-a-number" },
+            _ => throw new InvalidOperationException(root),
+        }) yield return new object[] { root, kind, text };
+    }
+
+    [Fact]
+    public void OpaqueNumericKeyPopulation()
+    {
+        Assert.Equal(new[] { "Decimal", "Integer", "Rational" }, SymbolTable.BuiltInTypeNames.Where(ConversionLattice.IsNumeric).Order());
+        Assert.Equal(72, OpaqueNumericKeyCells().Count());
+        Assert.Equal(18, OpaqueInvalidNumericKeys().Count());
+    }
+
+    private static Type NumericHostType(string root) => root switch
+    {
+        "Integer" => typeof(long), "Decimal" => typeof(decimal), "Rational" => typeof(Rational),
+        _ => throw new InvalidOperationException(root),
+    };
+
+    [Theory]
+    [MemberData(nameof(OpaqueNumericKeyCells))]
+    public void OpaqueNumericKeys_PreserveExactValues(string root, string kind, string route, string text)
+    {
+        var scalarType = NumericHostType(root);
+        object scalar = root switch
+        {
+            "Integer" => (object)long.Parse(text, System.Globalization.CultureInfo.InvariantCulture),
+            "Decimal" => (object)decimal.Parse(text, System.Globalization.CultureInfo.InvariantCulture),
+            "Rational" => Rational.ParseExact(text),
+            _ => throw new InvalidOperationException(root),
+        };
+        var (argument, payload) = OpaquePayload(scalarType, "keys", scalar);
+        var assembly = LoadAssembly($"module Test.ExactKeys\n{kind} Input<T> {{ Id: Integer, Amount: T }}");
+        var type = assembly.GetType("Test.ExactKeys.Input`1")!.MakeGenericType(argument);
+        var wire = "{\"Id\":1,\"Amount\":{\"" + text + "\":7}}";
+        object model;
+        if (route == "roundtrip")
+        {
+            var original = Activator.CreateInstance(type, 1L, payload)!;
+            model = System.Text.Json.JsonSerializer.Deserialize(System.Text.Json.JsonSerializer.Serialize(original, type), type)!;
+        }
+        else model = route == "json" ? System.Text.Json.JsonSerializer.Deserialize(wire, type)!
+            : Activator.CreateInstance(type, 1L, payload)!;
+        var actual = Assert.IsAssignableFrom<System.Collections.IDictionary>(OpaqueProperty(model, "Amount"));
+        Assert.Equal(scalar, Assert.Single(actual.Keys.Cast<object>()));
+        Assert.Equal(7L, Assert.Single(actual.Values.Cast<object>()));
+        Assert.Equal(wire, System.Text.Json.JsonSerializer.Serialize(model, type));
+    }
+
+    [Theory]
+    [MemberData(nameof(OpaqueInvalidNumericKeys))]
+    public void OpaqueNumericKeys_RejectInexactOrInvalidText(string root, string kind, string text)
+    {
+        var argument = typeof(Dictionary<,>).MakeGenericType(NumericHostType(root), typeof(long));
+        var assembly = LoadAssembly($"module Test.InvalidKeys\n{kind} Input<T> {{ Id: Integer, Amount: T }}");
+        var type = assembly.GetType("Test.InvalidKeys.Input`1")!.MakeGenericType(argument);
+        Assert.Throws<System.Text.Json.JsonException>(() => System.Text.Json.JsonSerializer.Deserialize(
+            "{\"Id\":1,\"Amount\":{\"" + text + "\":7}}", type));
+    }
+
+    public static IEnumerable<object[]> OpaqueIntegerCells()
+    {
+        foreach (var kind in new[] { "shape", "entity" })
+        foreach (var carrier in new[] { "scalar", "list", "values", "keys" })
+        foreach (var route in new[] { "roundtrip", "json", "write" })
+        foreach (var value in new[] { "0", "-1", "123456789012345678901234567890123456789", "-123456789012345678901234567890123456789" })
+            yield return new object[] { kind, carrier, route, value };
+    }
+
+    public static Type[] ApproximateHostScalars() =>
+        new[] { typeof(double).Assembly, typeof(System.Numerics.Complex).Assembly, typeof(System.Runtime.InteropServices.NFloat).Assembly }
+            .Distinct().SelectMany(assembly => assembly.GetTypes())
+            .Where(type => type.IsPublic && type.IsValueType && !type.ContainsGenericParameters)
+            .Where(type => type.GetInterfaces().Any(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(System.Numerics.IFloatingPointIeee754<>))
+                || type.GetInterfaces().Any(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(System.Numerics.INumberBase<>))
+                && !type.GetInterfaces().Any(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(System.Numerics.INumber<>)))
+            .OrderBy(type => type.FullName, StringComparer.Ordinal).ToArray();
+
+    public static IEnumerable<object[]> OpaqueApproximateCells()
+    {
+        foreach (var type in ApproximateHostScalars())
+        foreach (var kind in new[] { "shape", "entity" })
+        foreach (var carrier in new[] { "scalar", "list", "values", "keys" })
+        foreach (var route in new[] { "roundtrip", "json", "write" })
+            yield return new object[] { type, kind, carrier, route };
+    }
+
+    [Fact]
+    public void OpaqueIntegerPopulation() => Assert.Equal(96, OpaqueIntegerCells().Count());
+
+    [Fact]
+    public void OpaqueApproximatePopulation()
+    {
+        Assert.Equal(new[] { "System.Double", "System.Half", "System.Numerics.Complex", "System.Runtime.InteropServices.NFloat", "System.Single" },
+            ApproximateHostScalars().Select(type => type.FullName));
+        Assert.Equal(120, OpaqueApproximateCells().Count());
+    }
+
+    [Theory]
+    [MemberData(nameof(OpaqueIntegerCells))]
+    public void OpaqueIntegerBoundary_PreservesTheWholeValue(string kind, string carrier, string route, string digits)
+    {
+        var integer = System.Numerics.BigInteger.Parse(digits, System.Globalization.CultureInfo.InvariantCulture);
+        var (argument, payload) = OpaquePayload(typeof(System.Numerics.BigInteger), carrier, integer);
+        var assembly = LoadAssembly($"module Test.OpaqueInteger\n{kind} Input<T> {{ Id: Integer, Amount: T }}");
+        var type = assembly.GetType("Test.OpaqueInteger.Input`1")!.MakeGenericType(argument);
+        var wire = "{\"Id\":1,\"Amount\":" + OpaqueJson(carrier, digits, digits) + "}";
+        object model;
+        if (route == "roundtrip")
+        {
+            var original = Activator.CreateInstance(type, 1L, payload)!;
+            var serialized = System.Text.Json.JsonSerializer.Serialize(original, type);
+            model = System.Text.Json.JsonSerializer.Deserialize(serialized, type)!;
+        }
+        else model = route == "json" ? System.Text.Json.JsonSerializer.Deserialize(wire, type)!
+            : Activator.CreateInstance(type, 1L, payload)!;
+        var actual = OpaqueProperty(model, "Amount")!;
+        var observed = carrier switch
+        {
+            "scalar" => Assert.IsType<System.Numerics.BigInteger>(actual),
+            "list" => Assert.Single(Assert.IsType<List<System.Numerics.BigInteger>>(actual)),
+            "values" => Assert.Single(Assert.IsType<Dictionary<string, System.Numerics.BigInteger>>(actual)).Value,
+            "keys" => Assert.Single(Assert.IsType<Dictionary<System.Numerics.BigInteger, long>>(actual)).Key,
+            _ => throw new InvalidOperationException(carrier),
+        };
+        Assert.Equal(integer, observed);
+        Assert.Equal(wire, System.Text.Json.JsonSerializer.Serialize(model, type));
+    }
+
+    [Theory]
+    [InlineData("shape", "0.1")]
+    [InlineData("entity", "0.1")]
+    [InlineData("shape", "1e3")]
+    [InlineData("entity", "1e3")]
+    [InlineData("shape", "{\"IsZero\":false}")]
+    [InlineData("entity", "{\"IsZero\":false}")]
+    [InlineData("shape", "\"1.5\"")]
+    [InlineData("entity", "\"1.5\"")]
+    [InlineData("shape", "\"1/3\"")]
+    [InlineData("entity", "\"1/3\"")]
+    public void OpaqueIntegerBoundary_RejectsNonIntegerWireForms(string kind, string payload)
+    {
+        var assembly = LoadAssembly($"module Test.IntegerReject\n{kind} Input<T> {{ Id: Integer, Amount: T }}");
+        var type = assembly.GetType("Test.IntegerReject.Input`1")!.MakeGenericType(typeof(System.Numerics.BigInteger));
+        Assert.Throws<System.Text.Json.JsonException>(() => System.Text.Json.JsonSerializer.Deserialize("{\"Id\":1,\"Amount\":" + payload + "}", type));
+    }
+
+    [Fact]
+    public void OpaqueIntegerBoundary_MapsEveryJsonKind()
+    {
+        var assembly = LoadAssembly("module Test.IntegerKinds\nshape Input<T> { Amount: T }");
+        var type = assembly.GetType("Test.IntegerKinds.Input`1")!.MakeGenericType(typeof(System.Numerics.BigInteger));
+        var rows = new[] { ("123456789012345678901234567890", true), ("\"123456789012345678901234567890\"", true),
+            ("{}", false), ("[]", false), ("true", false), ("false", false), ("null", false) };
+        var observed = new List<System.Text.Json.JsonValueKind>();
+        foreach (var (json, accepted) in rows)
+        {
+            using var document = System.Text.Json.JsonDocument.Parse(json);
+            observed.Add(document.RootElement.ValueKind);
+            var wire = "{\"Amount\":" + json + "}";
+            if (accepted)
+            {
+                var value = System.Text.Json.JsonSerializer.Deserialize(wire, type)!;
+                Assert.Equal(System.Numerics.BigInteger.Parse("123456789012345678901234567890"), OpaqueProperty(value, "Amount"));
+            }
+            else Assert.Throws<System.Text.Json.JsonException>(() => System.Text.Json.JsonSerializer.Deserialize(wire, type));
+        }
+        Assert.Equal(Enum.GetValues<System.Text.Json.JsonValueKind>().Where(kind => kind != System.Text.Json.JsonValueKind.Undefined).Order(), observed.Order());
+        Assert.Equal(2, rows.Count(row => row.Item2));
+        Assert.Equal(5, rows.Count(row => !row.Item2));
+    }
+
+    [Theory]
+    [MemberData(nameof(OpaqueApproximateCells))]
+    public void OpaqueApproximateBoundary_RejectsEveryPlatformScalar(Type scalarType, string kind, string carrier, string route)
+    {
+        object scalar = scalarType.FullName switch
+        {
+            "System.Double" => 0.1d,
+            "System.Single" => 0.1f,
+            "System.Half" => (Half)0.1f,
+            "System.Runtime.InteropServices.NFloat" => new System.Runtime.InteropServices.NFloat(0.1d),
+            "System.Numerics.Complex" => new System.Numerics.Complex(1.25, 2.5),
+            _ => throw new InvalidOperationException(scalarType.FullName),
+        };
+        var (argument, payload) = OpaquePayload(scalarType, carrier, scalar);
+        var assembly = LoadAssembly($"module Test.OpaqueApproximate\n{kind} Input<T> {{ Id: Integer, Amount: T }}");
+        var type = assembly.GetType("Test.OpaqueApproximate.Input`1")!.MakeGenericType(argument);
+        if (route == "roundtrip")
+        {
+            var model = Activator.CreateInstance(type, 1L, payload)!;
+            Assert.Throws<System.Text.Json.JsonException>(() =>
+                System.Text.Json.JsonSerializer.Deserialize(System.Text.Json.JsonSerializer.Serialize(model, type), type));
+        }
+        else if (route == "json")
+        {
+            var scalarJson = scalarType == typeof(System.Numerics.Complex) ? "{\"Real\":0.1,\"Imaginary\":0.2}"
+                : scalarType == typeof(System.Runtime.InteropServices.NFloat) ? "{\"Value\":0.1}" : "0.1234567890123456789012345678901";
+            var wire = "{\"Id\":1,\"Amount\":" + OpaqueJson(carrier, scalarJson, "0.1234567890123456789012345678901") + "}";
+            Assert.Throws<System.Text.Json.JsonException>(() => System.Text.Json.JsonSerializer.Deserialize(wire, type));
+        }
+        else
+        {
+            var model = Activator.CreateInstance(type, 1L, payload)!;
+            Assert.Throws<System.Text.Json.JsonException>(() => System.Text.Json.JsonSerializer.Serialize(model, type));
+        }
+    }
+
+    private static object? OpaqueProperty(object value, string name) => value.GetType().GetProperty(name)!.GetValue(value);
+
+    private static (Type Type, object Payload) OpaquePayload(Type scalarType, string carrier, object scalar)
+    {
+        var type = carrier switch
+        {
+            "scalar" => scalarType,
+            "list" => typeof(List<>).MakeGenericType(scalarType),
+            "values" => typeof(Dictionary<,>).MakeGenericType(typeof(string), scalarType),
+            "keys" => typeof(Dictionary<,>).MakeGenericType(scalarType, typeof(long)),
+            _ => throw new InvalidOperationException(carrier),
+        };
+        if (carrier == "scalar") return (type, scalar);
+        var payload = Activator.CreateInstance(type)!;
+        if (payload is System.Collections.IList list) list.Add(scalar);
+        else if (carrier == "values") ((System.Collections.IDictionary)payload).Add("one", scalar);
+        else ((System.Collections.IDictionary)payload).Add(scalar, 7L);
+        return (type, payload);
+    }
+
+    private static string OpaqueJson(string carrier, string value, string key) => carrier switch
+    {
+        "scalar" => value,
+        "list" => "[" + value + "]",
+        "values" => "{\"one\":" + value + "}",
+        "keys" => "{\"" + key + "\":7}",
+        _ => throw new InvalidOperationException(carrier),
+    };
+
+    [Fact]
+    public void ExactJsonOptions_ReuseMetadataWithHostResolver()
+    {
+        var assembly = LoadAssembly("module Test.Options\nshape Box<T> { Amount: T }");
+        var support = assembly.GetType("Test.Options.__TrulicParseSupport")!;
+        var exactOptions = support.GetMethod("ExactOptions", BindingFlags.NonPublic | BindingFlags.Static)!;
+        var resolver = new CountingResolver();
+        var source = new System.Text.Json.JsonSerializerOptions { TypeInfoResolver = resolver };
+        for (var i = 0; i < 3; i++)
+        {
+            var options = (System.Text.Json.JsonSerializerOptions)exactOptions.Invoke(null, [source])!;
+            Assert.Equal("{\"Name\":\"test\"}", System.Text.Json.JsonSerializer.Serialize(new MetadataValue("test"), options));
+        }
+        Assert.Equal(1, resolver.Counts[typeof(MetadataValue)]);
+        source.PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase;
+        var changed = (System.Text.Json.JsonSerializerOptions)exactOptions.Invoke(null, [source])!;
+        Assert.Equal("{\"name\":\"test\"}", System.Text.Json.JsonSerializer.Serialize(new MetadataValue("test"), changed));
+        source.MakeReadOnly();
+        var frozen = (System.Text.Json.JsonSerializerOptions)exactOptions.Invoke(null, [source])!;
+        var nested = (System.Text.Json.JsonSerializerOptions)exactOptions.Invoke(null, [frozen])!;
+        Assert.Same(frozen, nested);
+        Assert.Equal(4, frozen.Converters.Count);
+        var numericFactory = Assert.IsAssignableFrom<System.Text.Json.Serialization.JsonConverterFactory>(frozen.Converters[0]);
+        var exact = new[] { typeof(sbyte), typeof(byte), typeof(short), typeof(ushort), typeof(int), typeof(uint), typeof(long), typeof(ulong),
+            typeof(Int128), typeof(UInt128), typeof(decimal), typeof(System.Numerics.BigInteger), typeof(Rational), typeof(char), typeof(string), typeof(bool) };
+        Assert.Equal(16, exact.Length);
+        Assert.All(exact, type => Assert.False(numericFactory.CanConvert(type)));
+        var unsupported = ApproximateHostScalars().Concat(new[] { typeof(IntPtr), typeof(UIntPtr) }).ToArray();
+        Assert.Equal(7, unsupported.Length);
+        Assert.All(unsupported, type => Assert.True(numericFactory.CanConvert(type)));
+        var partial = new System.Text.Json.JsonSerializerOptions();
+        partial.Converters.Add(frozen.Converters[2]);
+        var repaired = (System.Text.Json.JsonSerializerOptions)exactOptions.Invoke(null, [partial])!;
+        Assert.Throws<System.Text.Json.JsonException>(() => System.Text.Json.JsonSerializer.Serialize(0.1d, repaired));
+        Parallel.For(0, 16, _ => Assert.Equal("{\"name\":\"test\"}",
+            System.Text.Json.JsonSerializer.Serialize(new MetadataValue("test"), nested)));
+    }
+
+    private sealed record MetadataValue(string Name);
+    private sealed class CountingResolver : System.Text.Json.Serialization.Metadata.IJsonTypeInfoResolver
+    {
+        private readonly System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver _inner = new();
+        public Dictionary<Type, int> Counts { get; } = new();
+        public System.Text.Json.Serialization.Metadata.JsonTypeInfo? GetTypeInfo(Type type, System.Text.Json.JsonSerializerOptions options)
+        {
+            Counts[type] = Counts.GetValueOrDefault(type) + 1;
+            return _inner.GetTypeInfo(type, options);
+        }
+    }
+
     [Fact]
     public void WeightedSettlement_ExactHostInputSettlesAndSerializesWithoutLoss()
     {
@@ -1001,13 +1357,13 @@ public class EmittedCodeExecutionTests
     }
 
     /// <summary>
-    /// #531 non-regression: division whose result is genuinely <c>Decimal</c> —
+    /// #531 non-regression: division whose result is <c>Rational</c> —
     /// <c>Integer / Integer</c> (2.5), <c>Integer / Decimal</c>, and
-    /// <c>Decimal / Decimal</c> — still emits valid, executing code. The narrowing
-    /// refusal applies only to a Decimal result forced into an integer position.
+    /// <c>Decimal / Decimal</c> — still emits valid, executing code. A bounded result
+    /// requires an explicit exact conversion.
     /// </summary>
     [Fact]
-    public void Division_DecimalResults_CompileAndExecuteUnchanged()
+    public void Division_RationalResults_CompileAndExecute()
     {
         var asm = LoadAssembly("""
             module Test.DivMix

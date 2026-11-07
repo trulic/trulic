@@ -398,11 +398,17 @@ internal sealed class TypedModule
     /// against where the node's type does not convert to it; null where the
     /// node fits its slot, or fills none.</summary>
     internal BoundType? MisfitSlotAt(AstNode node) =>
-        _misfits.TryGetValue(node, out var slot) ? slot : null;
+        _misfits.TryGetValue(node, out var slot) ? slot
+            : _misfitsAt.TryGetValue(SiteKey.Of(node), out slot) ? slot : null;
 
-    internal void RecordMisfit(AstNode node, BoundType slot) => _misfits[node] = slot;
+    internal void RecordMisfit(AstNode node, BoundType slot)
+    {
+        _misfits[node] = slot;
+        _misfitsAt[SiteKey.Of(node)] = slot;
+    }
 
     private readonly Dictionary<AstNode, BoundType> _misfits = new(ByReference.Instance);
+    private readonly Dictionary<SiteKey, BoundType> _misfitsAt = new();
 
     private readonly Dictionary<AstNode, IReadOnlyList<RowSlot>> _rows = new(ByReference.Instance);
     private readonly Dictionary<SiteKey, IReadOnlyList<RowSlot>> _rowsAt = new();

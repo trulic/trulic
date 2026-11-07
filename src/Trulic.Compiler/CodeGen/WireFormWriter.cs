@@ -135,8 +135,8 @@ internal static class WireFormWriter
         sb.AppendLine($"            {EmittedFrameworkTypeNames.JsonSerializerOptions} exact = {EmittedTypeNames.ParseSupportClass}.ExactOptions(options);");
         sb.AppendLine($"            byte[] json = raw is {EmittedFrameworkTypeNames.JsonElement} element");
         sb.AppendLine($"                ? {EmittedFrameworkTypeNames.Encoding}.UTF8.GetBytes(element.GetRawText())");
-        sb.AppendLine($"                : {EmittedFrameworkTypeNames.JsonSerializer}.SerializeToUtf8Bytes(raw, exact);");
-        sb.AppendLine($"            __TArgument? value = {EmittedFrameworkTypeNames.JsonSerializer}.Deserialize<__TArgument>(json, exact);");
+        sb.AppendLine($"                : {EmittedFrameworkTypeNames.JsonSerializer}.SerializeToUtf8Bytes<object?>(raw, exact);");
+        sb.AppendLine($"            __TArgument? value = {EmittedFrameworkTypeNames.JsonSerializer}.Deserialize<__TArgument>(new {EmittedFrameworkTypeNames.ReadOnlySpan}<byte>(json), exact);");
         sb.AppendLine($"            if (value is not null) return {EmittedTypeNames.ParseResult}.Success<__TArgument>(value);");
         sb.AppendLine("        }");
         sb.AppendLine($"        catch ({EmittedFrameworkTypeNames.JsonException})");
@@ -206,10 +206,15 @@ internal static class WireFormWriter
     private static bool Uses(TypeRef type, string parameter) =>
         string.Equals(type.Name, parameter, StringComparison.Ordinal) || type.TypeArgs.Any(t => Uses(t, parameter));
 
-    private static bool NeedsFieldConverter(BoundType type, ModuleAnalysis analysis) =>
-        analysis.ResolveBaseType(type)?.Base is { } resolved
-        && (TypeMappingPolicy.TypeMappingPolicyFunctions.NeedsFieldConverter(resolved.Type.Name)
-            || resolved.TypeArguments.Any(argument => NeedsFieldConverter(argument, analysis)));
+    private static bool NeedsFieldConverter(BoundType type, ModuleAnalysis analysis)
+    {
+        if (type.Identity is BoundTypeIdentity.TypeParameter)
+            return TypeMappingPolicy.TypeMappingPolicyFunctions.NeedsFieldConverter(type.Type.Name, true);
+        return analysis.ResolveBaseType(type)?.Base is { } resolved
+            && (TypeMappingPolicy.TypeMappingPolicyFunctions.NeedsFieldConverter(resolved.Type.Name,
+                    resolved.Identity is BoundTypeIdentity.TypeParameter)
+                || resolved.TypeArguments.Any(argument => NeedsFieldConverter(argument, analysis)));
+    }
 
     private sealed class Writers(ParserEmitter.Registry registry, Func<string, string?>? substitute = null)
     {
@@ -311,7 +316,7 @@ internal static class WireFormWriter
                         return;
                     }
                 }
-                HostForm(sb, ind);
+                HostForm(sb, ind, type);
                 return;
             }
 
@@ -335,7 +340,7 @@ internal static class WireFormWriter
                     InlineBody(sb, ind, type, (UnionDecl)node!, declaration!.Module.Name);
                     return;
             }
-            HostForm(sb, ind);
+            HostForm(sb, ind, type);
         }
 
         /// <summary>What a declaration is written as. Read apart from the
@@ -388,7 +393,7 @@ internal static class WireFormWriter
                 }
                 else
                 {
-                    sb.AppendLine($"{ind}        {EmittedFrameworkTypeNames.JsonSerializer}.Serialize(writer, value.Value, {EmittedTypeNames.ParseSupportClass}.ExactOptions(options));");
+                    sb.AppendLine($"{ind}        {EmittedFrameworkTypeNames.JsonSerializer}.Serialize<object?>(writer, value.Value, {EmittedTypeNames.ParseSupportClass}.ExactOptions(options));");
                 }
                 sb.AppendLine($"{ind}        break;");
             }
@@ -504,8 +509,8 @@ internal static class WireFormWriter
             ["Bytes"] = expr => $"{EmittedFrameworkTypeNames.Convert}.ToBase64String({expr}.ToArray())",
         };
 
-        private static void HostForm(StringBuilder sb, string ind) =>
-            sb.AppendLine($"{ind}{EmittedFrameworkTypeNames.JsonSerializer}.Serialize(writer, value, {EmittedTypeNames.ParseSupportClass}.ExactOptions(options));");
+        private void HostForm(StringBuilder sb, string ind, BoundType type) =>
+            sb.AppendLine($"{ind}{EmittedFrameworkTypeNames.JsonSerializer}.Serialize<{Render(type)}>(writer, value, {EmittedTypeNames.ParseSupportClass}.ExactOptions(options));");
 
         private string Local() => "__w" + (_locals++).ToString(System.Globalization.CultureInfo.InvariantCulture);
 

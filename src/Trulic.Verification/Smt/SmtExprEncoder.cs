@@ -144,6 +144,18 @@ internal sealed class SmtExprEncoder
     {
         var value = ToArith(Encode(rounded.Operand, env));
         var real = value is IntExpr whole ? _ctx.MkInt2Real(whole) : (RealExpr)value;
+        if (rounded.Increment is null)
+        {
+            // Conditional conversions can retag a term; only declared Decimal input axioms justify this shortcut.
+            if (value is IntExpr || _decimalInputSeen.Contains(value.Id) && rounded.DecimalPlaces >= 28
+                || DecimalGridContains(real, rounded.DecimalPlaces))
+            {
+                SeedBaseType(real, "Rational");
+                return real;
+            }
+            if (!NumericEvidencePolicy.NumericEvidencePolicyFunctions.EncodesDecimalGrid(rounded.DecimalPlaces))
+                throw new EncoderResourceException("decimal grid exceeds the backend numeral encoding budget");
+        }
         var gridValue = rounded.Increment is not null
             ? ToArith(Encode(rounded.Increment, env))
             : _ctx.MkReal("1/" + System.Numerics.BigInteger.Pow(10, rounded.DecimalPlaces).ToString(CultureInfo.InvariantCulture));
@@ -173,6 +185,17 @@ internal sealed class SmtExprEncoder
         var result = _ctx.MkMul(_ctx.MkInt2Real((IntExpr)selected), grid);
         SeedBaseType(result, "Rational");
         return result;
+    }
+
+    private static bool DecimalGridContains(Expr value, int places)
+    {
+        if (value.Simplify() is not RatNum number) return false;
+        var denominator = System.Numerics.BigInteger.Parse(number.Denominator.ToString(), CultureInfo.InvariantCulture);
+        var twos = 0;
+        var fives = 0;
+        while (denominator % 2 == 0) { denominator /= 2; twos++; }
+        while (denominator % 5 == 0) { denominator /= 5; fives++; }
+        return denominator.IsOne && places >= Math.Max(twos, fives);
     }
 
     // ADR-0009 defect-freedom: every integer `+ - *` (and unary `-`) result is
@@ -695,7 +718,7 @@ internal sealed class SmtExprEncoder
                     _domainAxioms.AddRange(axioms);
                     _recordAxioms.AddRange(axioms.Select(axiom => (axiom, type.Name)));
                 }
-                catch (Exception ex) when (ex is EncoderUnknownException or Z3Exception)
+                catch (Exception ex) when (ex is not EncoderResourceException && (ex is EncoderUnknownException or Z3Exception))
                 {
                     // A check Z3 does not read is no fact about the record.
                 }
@@ -1516,14 +1539,12 @@ internal sealed class SmtExprEncoder
     // nothing seeded one.
     private string DescribeSort(Expr e) => BaseTypeOf(e) ?? NameForSort(e.Sort);
 
-    // A literal seeds no base type, so the interpreted sorts must map back to
-    // the name the author would have written. Reporting Z3's `Int` for a `5`
-    // names a type appearing nowhere in the program — the #729 defect, and the
-    // very thing these refusals exist to avoid.
+    // An untagged Real sort cannot distinguish Decimal storage from Rational
+    // arithmetic. Preserve that uncertainty in diagnostics.
     private string NameForSort(Sort sort)
     {
         if (sort == _ctx.IntSort) return "Integer";
-        if (sort == _ctx.RealSort) return "Decimal";
+        if (sort == _ctx.RealSort) return "Real (untyped numeric term)";
         if (sort == _ctx.BoolSort) return "Boolean";
         if (sort is SeqSort) return "List";
         // An uninterpreted sort is built as `MkUninterpretedSort(typeName)`, so
@@ -1537,8 +1558,8 @@ internal sealed class SmtExprEncoder
     /// The question is NOT whether the two <c>Sort</c> handles are the same
     /// object, and keying on the handle was a defect: `Int` and `Real` are
     /// distinct handles that Z3 unifies by coercing the `Int` side with
-    /// <c>to_real</c>, which is exact. The emitted C# widens the `long` to
-    /// `decimal`, which is exact too. So `if (c) { n } else { d }` over an
+    /// <c>to_real</c>, which is exact. The language's numeric join selects the exact common representation
+    /// independently of the solver sort. So `if (c) { n } else { d }` over an
     /// `Integer` and a `Decimal` compiles, runs, and must still discharge.
     /// Two arithmetic terms always meet; everything else must match exactly.
     /// </para>
@@ -2490,7 +2511,7 @@ internal sealed class SmtExprEncoder
             {
                 into.Add((field, read()));
             }
-            catch (EncoderUnknownException)
+            catch (EncoderUnknownException resourceCandidate) when (resourceCandidate is not EncoderResourceException)
             {
                 // Left out: the counter-example shows the case without it.
             }

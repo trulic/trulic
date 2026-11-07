@@ -181,7 +181,7 @@ internal sealed partial class SmtEncoder
             // credits or reaches an outcome.
             AssumeAntecedentObligations(0, domain);
         }
-        catch (EncoderUnknownException)
+        catch (EncoderUnknownException resourceCandidate) when (resourceCandidate is not EncoderResourceException)
         {
             return null;
         }
@@ -293,7 +293,7 @@ internal sealed partial class SmtEncoder
                 rowChecks[row] = [.. landingChecks, .. checks];
                 EncodeFunctionBody(Function, callEnv);
             }
-            catch (Exception e) when (e is EncoderUnknownException or Z3Exception)
+            catch (Exception e) when (e is not EncoderResourceException && (e is EncoderUnknownException or Z3Exception))
             {
                 // The body stopped encoding here; the outcomes entered so far
                 // stand, and the rest are not listed.
@@ -376,7 +376,7 @@ internal sealed partial class SmtEncoder
             {
                 fieldEnv.Bind(field.Name, Encode(access, env));
             }
-            catch (EncoderUnknownException)
+            catch (EncoderUnknownException resourceCandidate) when (resourceCandidate is not EncoderResourceException)
             {
                 // A strict caller stops if a check reads this field. A row
                 // landing caller drops only that check's unavailable fact.
@@ -418,7 +418,7 @@ internal sealed partial class SmtEncoder
                 {
                     EncodeCheck();
                 }
-                catch (Exception ex) when (ex is EncoderUnknownException or Z3Exception)
+                catch (Exception ex) when (ex is not EncoderResourceException && (ex is EncoderUnknownException or Z3Exception))
                 {
                     // A row landing check Z3 does not read contributes no fact.
                     _exprEncoder.DropObligationsSince(mark);

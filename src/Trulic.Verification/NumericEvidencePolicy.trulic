@@ -27,3 +27,17 @@ pure RequiresUniversalDefinedness(unsatisfiable: Boolean, hasOperations: Boolean
 {
   return unsatisfiable && hasOperations;
 }
+
+/// Bounds backend numeral work, not the mathematical value or runtime precision.
+pure EncodesDecimalGrid(places: Integer): Boolean
+  verify "encoding allocation boundary" {
+    (0) == true
+    (28) == true
+    (1024) == true
+    (1025) == false
+    (10000000) == false
+    (2147483647) == false
+  }
+{
+  return places <= 1024;
+}

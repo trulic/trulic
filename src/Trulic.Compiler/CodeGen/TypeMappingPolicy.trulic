@@ -102,14 +102,22 @@ pure IsOrderable(name: String): Boolean
   };
 }
 
-/// The built-ins whose field wire representation differs from host serialization.
-pure NeedsFieldConverter(name: String): Boolean
+/// Field types that need Trulic wire handling or exact numeric validation.
+pure NeedsFieldConverter(name: String, opaque: Boolean): Boolean
   verify "wire forms" {
-    ("Map") == true
-    ("Rational") == true
-    ("Decimal") == false
-    ("List") == false
+    ("Map", false) == true
+    ("Rational", false) == true
+    ("Decimal", false) == true
+    ("List", false) == false
+    ("String", false) == false
+    ("T", false) == false
+    ("Map", true) == true
+    ("Rational", true) == true
+    ("Decimal", true) == true
+    ("List", true) == true
+    ("String", true) == true
+    ("T", true) == true
   }
 {
-  return name == "Map" || name == "Rational";
+  return opaque || name == "Map" || name == "Rational" || name == "Decimal";
 }

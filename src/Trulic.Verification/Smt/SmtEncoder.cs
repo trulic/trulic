@@ -431,6 +431,8 @@ internal sealed partial class SmtEncoder : IDisposable
         }
         catch (EncoderRefusalException ex)
         {
+            if (ex.Reason == VerificationFailureReason.OperationalResourceFailure)
+                return new DischargeResult(DischargeStatus.Unverified, ex.Message, ex.Reason);
             // A deliberate decline, not a gap in the translator, so it Refuses
             // rather than discharging against a sort whose `=` is not the
             // declared equality (#367). The reason comes from the SITE, which
@@ -441,7 +443,7 @@ internal sealed partial class SmtEncoder : IDisposable
             // every one of them an equality.
             return new DischargeResult(DischargeStatus.Refused, ex.Message, ex.Reason);
         }
-        catch (EncoderUnknownException ex)
+        catch (EncoderUnknownException ex) when (ex is not EncoderResourceException)
         {
             return new DischargeResult(DischargeStatus.Unverified,
                 $"encoder could not translate construct: {ex.Message}",
@@ -1179,7 +1181,7 @@ internal sealed partial class SmtEncoder : IDisposable
             {
                 fields.Add((param, fieldPath, Encode(access, env)));
             }
-            catch (EncoderUnknownException)
+            catch (EncoderUnknownException resourceCandidate) when (resourceCandidate is not EncoderResourceException)
             {
                 // Left out: the witness of this parameter names no row.
             }
@@ -1351,7 +1353,7 @@ internal sealed partial class SmtEncoder : IDisposable
             {
                 AssumeChecks([check], aliasEnv, stated);
             }
-            catch (Exception ex) when (tolerateUnknownChecks && (ex is EncoderUnknownException or Z3Exception))
+            catch (Exception ex) when (tolerateUnknownChecks && ex is not EncoderResourceException && (ex is EncoderUnknownException or Z3Exception))
             {
                 _exprEncoder.DropObligationsSince(mark);
                 continue;
@@ -1381,7 +1383,7 @@ internal sealed partial class SmtEncoder : IDisposable
                 tolerateUnknownChecks: tolerateUnknownChecks,
                 preserveCheckObligations: true);
         }
-        catch (Exception ex) when (tolerateUnknownChecks && (ex is EncoderUnknownException or Z3Exception))
+        catch (Exception ex) when (tolerateUnknownChecks && ex is not EncoderResourceException && (ex is EncoderUnknownException or Z3Exception))
         {
             _exprEncoder.DropObligationsSince(recordMark);
             recordChecks.Clear();
@@ -2751,3 +2753,6 @@ internal sealed class SlotObligationRefusalException : EncoderUnknownException
 {
     public SlotObligationRefusalException(string message) : base(message) { }
 }
+
+internal sealed class EncoderResourceException(string message)
+    : EncoderRefusalException(message, VerificationFailureReason.OperationalResourceFailure);
