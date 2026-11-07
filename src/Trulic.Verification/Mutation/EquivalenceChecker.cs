@@ -39,15 +39,95 @@ internal sealed class EquivalenceChecker(IEquivalenceProver? prover = null) : IE
         MutationVariant variant, CancellationToken cancellationToken)
     {
         var assessment = _prover.Check(originalModule, allModules, variant, cancellationToken);
-        if (assessment.Verdict != EquivalenceVerdict.Refused) return assessment;
         cancellationToken.ThrowIfCancellationRequested();
-        if (variant.SubjectKind is not (MutationSubjectKind.Unknown or MutationSubjectKind.Function)) return assessment;
+        var checkedAssessment = assessment.Verdict switch
+        {
+            EquivalenceVerdict.Refused => SampleRefusal(assessment, originalModule, allModules, variant, cancellationToken),
+            EquivalenceVerdict.Proved => CrossCheckProof(assessment, originalModule, allModules, variant, cancellationToken),
+            EquivalenceVerdict.Disproved => CrossCheckDisproof(assessment, originalModule, allModules, variant),
+            _ => assessment,
+        };
+        // Z3's input values are the prover's hand-off to the cross-check; the
+        // witness text carries the same input onward.
+        return checkedAssessment with { Arguments = null, ArgumentsComplete = false };
+    }
+
+    /// <summary>Samples a variant Z3 refused to decide, so the variant is
+    /// equivalent by sampling or told apart at a drawn input.</summary>
+    private static EquivalenceAssessment SampleRefusal(EquivalenceAssessment assessment, ModuleDecl originalModule,
+        IReadOnlyList<ModuleDecl> allModules, MutationVariant variant, CancellationToken cancellationToken)
+    {
+        var (pair, tainted) = Prepare(originalModule, allModules, variant);
+        if (tainted) return EquivalenceAssessment.Refused(DiagnosticCodes.ProofTaintedByExtern, "extern-tainted equivalence has only the row oracle");
+        if (pair is null) return assessment;
+        var sampled = Sample(pair, cancellationToken);
+        return sampled with { Sampling = sampled.Sampling! with
+            { ProverDiagnosticCode = assessment.DiagnosticCode, ProverCause = assessment.Cause } };
+    }
+
+    /// <summary>
+    /// Samples a variant Z3 proved equivalent (#1049). Sampling that agrees
+    /// stays a proof, with the samples as its cross-check; sampling that
+    /// cannot run stays a proof, with the reason in the evidence; a drawn input
+    /// that tells the two apart makes the variant a survivor at that input,
+    /// with <c>TRULIC3024</c>, because Z3 and the run disagree.
+    /// </summary>
+    private static EquivalenceAssessment CrossCheckProof(EquivalenceAssessment assessment, ModuleDecl originalModule,
+        IReadOnlyList<ModuleDecl> allModules, MutationVariant variant, CancellationToken cancellationToken)
+    {
+        var (pair, _) = Prepare(originalModule, allModules, variant);
+        if (pair is null) return assessment;
+        var sampled = Sample(pair, cancellationToken);
+        return sampled.Verdict == EquivalenceVerdict.Disproved
+            ? sampled with
+            {
+                DiagnosticCode = DiagnosticCodes.ToolchainDisagreement,
+                Cause = $"Z3 proved the variant equivalent, and the run tells it apart at {sampled.Witness}",
+            }
+            : assessment with { Sampling = sampled.Sampling };
+    }
+
+    /// <summary>
+    /// Runs both functions at the input Z3 chose to tell them apart (#1049).
+    /// When the two differ there, Z3 is confirmed and the disproof stands.
+    /// When they agree, Z3 and the run disagree: the variant is not counted
+    /// as told apart, and it carries <c>TRULIC3024</c>. A run that cannot
+    /// answer leaves the disproof as it is, with the reason as its cause.
+    /// </summary>
+    private static EquivalenceAssessment CrossCheckDisproof(EquivalenceAssessment assessment, ModuleDecl originalModule,
+        IReadOnlyList<ModuleDecl> allModules, MutationVariant variant)
+    {
+        if (assessment.Arguments is not { } arguments)
+            return assessment with { Cause = "not cross-checked: Z3's input holds a value the interpreter cannot build" };
+        var (pair, _) = Prepare(originalModule, allModules, variant);
+        if (pair is null) return assessment with { Cause = "not cross-checked: the interpreter cannot run this function" };
+        var edited = SmtEquivalenceProver.EditedCheck(pair.Original, pair.Candidate)?.Index;
+        var replay = ConjectureSampler.ReplayEquivalence(pair.Original, pair.Candidate, pair.OriginalAnalysis,
+            pair.CandidateAnalysis, arguments, edited);
+        EquivalenceAssessment Disputed(string what) => EquivalenceAssessment.Refused(DiagnosticCodes.ToolchainDisagreement,
+            $"Z3 found an input that tells the variant apart, and {what}: {replay.Detail}") with { Witness = assessment.Witness };
+        return replay.Kind switch
+        {
+            ConjectureSampler.ReplayKind.Falsified => assessment,
+            ConjectureSampler.ReplayKind.Held => Disputed("the run gives the same result for both there"),
+            ConjectureSampler.ReplayKind.OutsideDomain when assessment.ArgumentsComplete =>
+                Disputed("that input is outside the function's checks when run"),
+            _ => assessment with { Cause = $"not cross-checked: {replay.Detail}" },
+        };
+    }
+
+    /// <summary>The original and the variant's function, each lowered in its
+    /// own scope as the sampler runs them; null when it is not a pure,
+    /// bodied function with a parameter. <c>Tainted</c> is true when either
+    /// reaches an extern.</summary>
+    private static (Pair? Pair, bool Tainted) Prepare(ModuleDecl originalModule, IReadOnlyList<ModuleDecl> allModules,
+        MutationVariant variant)
+    {
+        if (variant.SubjectKind is not (MutationSubjectKind.Unknown or MutationSubjectKind.Function)) return (null, false);
         var originalScope = allModules.ToArray();
         var candidateScope = allModules.Select(module => ReferenceEquals(module, originalModule) ? variant.Module : module).ToArray();
-        var originalTaint = ExternTaintAnalyzer.Analyze(originalScope);
-        var candidateTaint = ExternTaintAnalyzer.Analyze(candidateScope);
-        if (originalTaint.ReachesExtern(variant.TargetFqn) || candidateTaint.ReachesExtern(variant.TargetFqn))
-            return EquivalenceAssessment.Refused(DiagnosticCodes.ProofTaintedByExtern, "extern-tainted equivalence has only the row oracle");
+        if (ExternTaintAnalyzer.Analyze(originalScope).ReachesExtern(variant.TargetFqn)
+            || ExternTaintAnalyzer.Analyze(candidateScope).ReachesExtern(variant.TargetFqn)) return (null, true);
         var name = variant.TargetFqn[(variant.TargetFqn.LastIndexOf('.') + 1)..];
         originalScope = originalScope.Select(module => Lower(module, originalScope)).ToArray();
         candidateScope = candidateScope.Select(module => Lower(module, candidateScope)).ToArray();
@@ -56,16 +136,18 @@ internal sealed class EquivalenceChecker(IEquivalenceProver? prover = null) : IE
         var left = original.Declarations.OfType<FunctionDecl>().SingleOrDefault(function => function.Name == name);
         var right = candidate.Declarations.OfType<FunctionDecl>().SingleOrDefault(function => function.Name == name);
         if (left is null || right is null || left.Kind != FunctionKind.Pure || right.Kind != FunctionKind.Pure
-            || left.Body is null || right.Body is null || left.Params.Count == 0) return assessment;
-        var originalAnalysis = ModuleAnalysis.Build(original, originalScope);
-        var candidateAnalysis = ModuleAnalysis.Build(candidate, candidateScope);
+            || left.Body is null || right.Body is null || left.Params.Count == 0) return (null, false);
         var literals = Literals(originalScope, variant.TargetFqn).Concat(Literals(candidateScope, variant.TargetFqn)).ToArray();
-        var sampled = ConjectureSampler.SampleEquivalence(left, right, originalAnalysis, candidateAnalysis,
-            literals,
-            (ulong)Policy.EquivalenceSampling.Seed, (int)Policy.EquivalenceSampling.Cases, cancellationToken);
-        return sampled with { Sampling = sampled.Sampling! with
-            { ProverDiagnosticCode = assessment.DiagnosticCode, ProverCause = assessment.Cause } };
+        return (new Pair(left, right, ModuleAnalysis.Build(original, originalScope),
+            ModuleAnalysis.Build(candidate, candidateScope), literals), false);
     }
+
+    private static EquivalenceAssessment Sample(Pair pair, CancellationToken cancellationToken) =>
+        ConjectureSampler.SampleEquivalence(pair.Original, pair.Candidate, pair.OriginalAnalysis, pair.CandidateAnalysis,
+            pair.Literals, (ulong)Policy.EquivalenceSampling.Seed, (int)Policy.EquivalenceSampling.Cases, cancellationToken);
+
+    private sealed record Pair(FunctionDecl Original, FunctionDecl Candidate, ModuleAnalysis OriginalAnalysis,
+        ModuleAnalysis CandidateAnalysis, IReadOnlyList<LiteralExpr> Literals);
 
     private static ModuleDecl Lower(ModuleDecl module, IReadOnlyList<ModuleDecl> scope) =>
         UfcsRewriter.RewriteModule(module, allModules: scope, moduleLookup: UfcsRewriter.BuildModuleLookup(scope),

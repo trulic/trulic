@@ -1,0 +1,554 @@
+using System.Linq;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
+using Trulic.Verification.Smt;
+using Xunit;
+
+namespace Trulic.Verification.Tests.Smt;
+
+/// <summary>
+/// The run checks every answer Z3 gives a forall claim (#1049): Z3's
+/// counterexample is replayed, and a proven claim is sampled. A seeded
+/// encoder fault (<see cref="SmtExprEncoder.SeedMultiplyFault"/>)
+/// makes Z3 answer wrongly, and the run must say so.
+/// </summary>
+public sealed class ClaimCrossCheckTests
+{
+    private static ProofConjectureDispatcher.Output Run(string source) =>
+        ProofConjectureDispatcher.Run([Parsed(source)], ["crosscheck.trulic"]);
+
+    /// <summary>The fixture's module, once it parses and analyzes without an
+    /// error.</summary>
+    private static ModuleDecl Parsed(string source)
+    {
+        var (module, diagnostics) = TrulicParser.TryParse(source);
+        Assert.NotNull(module);
+        Assert.DoesNotContain(diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.DoesNotContain(Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error);
+        return module;
+    }
+
+    private static VerificationResult Single(ProofConjectureDispatcher.Output output) =>
+        Assert.Single(output.Results);
+
+    private const string Doubling = """
+        module Test.CrossCheck
+
+        pure Double(n: Integer): Integer
+          verify "base" { (2) == 4 }
+          verify "doubling equals self addition" forall (n) where n >= -1000 && n <= 1000 {
+            (n) == n + n
+          }
+        {
+          return n * 2;
+        }
+        """;
+
+    private const string AddsTwo = """
+        module Test.CrossCheck
+
+        pure Double(n: Integer): Integer
+          verify "base" { (2) == 4 }
+          verify "doubling adds two" forall (n) where n >= -1000 && n <= 1000 {
+            (n) == n + 2
+          }
+        {
+          return n * 2;
+        }
+        """;
+
+    [Fact]
+    public void AProvenClaim_IsSampled_AndTheRunConfirmsIt()
+    {
+        var output = Run(Doubling);
+        var result = Single(output);
+
+        Assert.Equal(VerificationState.Verified, result.State);
+        Assert.Null(result.SampledCases);
+        var check = Assert.IsType<CrossCheck>(result.CrossCheck);
+        Assert.Equal(CrossCheckKind.Confirmed, check.Kind);
+        Assert.True(check.Cases > 0);
+        Assert.Empty(output.Diagnostics);
+    }
+
+    [Fact]
+    public void AFalseClaim_ReplaysZ3sCounterexample_AndTheRunConfirmsIt()
+    {
+        var output = Run(AddsTwo);
+        var result = Single(output);
+
+        Assert.Equal(VerificationState.Failed, result.State);
+        Assert.Equal(VerificationFailureReason.ProofDisproven, result.Reason);
+        var check = Assert.IsType<CrossCheck>(result.CrossCheck);
+        Assert.Equal(CrossCheckKind.Confirmed, check.Kind);
+        Assert.Equal(1, check.Cases);
+        Assert.StartsWith("Z3's counterexample fails when run: n = ", check.Detail, System.StringComparison.Ordinal);
+        Assert.Empty(output.Diagnostics);
+    }
+
+    [Fact]
+    public void ASeededFault_ThatProvesAFalseClaim_IsFailedByTheRun_WithTrulic3024()
+    {
+        ProofConjectureDispatcher.Output output;
+        using (SmtExprEncoder.SeedMultiplyFault())
+            output = Run(AddsTwo);
+        var result = Single(output);
+
+        Assert.Equal(VerificationState.Failed, result.State);
+        Assert.Equal(VerificationFailureReason.ToolchainDisagreement, result.Reason);
+        var check = Assert.IsType<CrossCheck>(result.CrossCheck);
+        Assert.Equal(CrossCheckKind.Disputed, check.Kind);
+        Assert.Null(check.Cases);
+        Assert.Equal(check.Detail, result.Message);
+        Assert.StartsWith("Z3 proved the claim, and the run falsifies it: counter-example at case ", check.Detail, System.StringComparison.Ordinal);
+        var diagnostic = Assert.Single(output.Diagnostics);
+        Assert.Equal(DiagnosticCodes.ToolchainDisagreement, diagnostic.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.Equal(
+            $"Forall claim 'doubling adds two' on `Test.CrossCheck.Double`: Z3 and the run disagree, so the toolchain is wrong here: {check.Detail}. Report it with this claim; trulic.json cannot lower it",
+            diagnostic.Message);
+    }
+
+    [Fact]
+    public void ASeededFault_ThatFailsATrueClaim_LeavesItUnverified_WithTrulic3024()
+    {
+        ProofConjectureDispatcher.Output output;
+        using (SmtExprEncoder.SeedMultiplyFault())
+            output = Run(Doubling);
+        var result = Single(output);
+
+        Assert.Equal(VerificationState.Unverified, result.State);
+        Assert.Equal(VerificationFailureReason.ToolchainDisagreement, result.Reason);
+        var check = Assert.IsType<CrossCheck>(result.CrossCheck);
+        Assert.Equal(CrossCheckKind.Disputed, check.Kind);
+        Assert.StartsWith("Z3's counterexample holds when run: n = ", check.Detail, System.StringComparison.Ordinal);
+        Assert.Equal(check.Detail, result.Message);
+        Assert.Null(result.Witness);
+        var diagnostic = Assert.Single(output.Diagnostics);
+        Assert.Equal(DiagnosticCodes.ToolchainDisagreement, diagnostic.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+    }
+
+    [Fact]
+    public void AProvenClaimOverAStringBinding_IsNotRun_AndSaysWhy()
+    {
+        // The sampler draws no raw `String`, so Z3 gives an input (D5), and
+        // the interpreter cannot run a binding the sampler cannot draw.
+        var output = Run(StringIdentity("""verify "identity" forall (s, n) { (s, n) == s }"""));
+        var result = Single(output);
+
+        Assert.Equal(VerificationState.Verified, result.State);
+        var check = Assert.IsType<CrossCheck>(result.CrossCheck);
+        Assert.Equal(CrossCheckKind.NotRun, check.Kind);
+        Assert.Null(check.Cases);
+        Assert.Equal(
+            "no sample ran in the claim's domain, and the interpreter cannot judge Z3's input: "
+            + "binding `s` is `String`; raw String is not in the day-one generator set (#279)",
+            check.Detail);
+        Assert.Empty(output.Diagnostics);
+    }
+
+    [Fact]
+    public void AProvenClaimOverAStringBindingWithAnEmptyDomain_HoldsVacuously_WithTrulic3025()
+    {
+        var output = Run(StringIdentity("""verify "never" forall (s, n) where n > 0 && n < 0 { (s, n) == s }"""));
+
+        AssertVacuous(output, "never", "Same");
+    }
+
+    [Fact]
+    public void AProvenClaimOverADecimalDomainFinerThanTheType_HoldsVacuously_WithTrulic3025()
+    {
+        // No `Decimal` lies strictly between 0 and 10^-28, though a Real does.
+        var output = Run("""
+            module Test.CrossCheck
+
+            pure Same(d: Decimal): Decimal
+              verify "base" { (1.5) == 1.5 }
+              verify "finer" forall (d) where d > 0.0 && d < 0.0000000000000000000000000001 { (d) == d }
+            {
+              return d;
+            }
+            """);
+        AssertVacuous(output, "finer", "Same");
+    }
+
+    [Fact]
+    public void AProvenDecimalClaimNoSampleReaches_RunsZ3sDomainInput_AndTheRunConfirmsIt()
+    {
+        var output = Run("""
+            module Test.CrossCheck
+
+            pure Same(d: Decimal): Decimal
+              verify "base" { (1.5) == 1.5 }
+              verify "rare" forall (d) where d == 1234567.891 { (d) == d }
+            {
+              return d;
+            }
+            """);
+        var result = Single(output);
+
+        Assert.Equal(VerificationState.Verified, result.State);
+        Assert.Equal(
+            new CrossCheck(CrossCheckKind.Confirmed, "no sample ran in the domain, and Z3's input holds when run: d = 1234567.891", Cases: 1),
+            result.CrossCheck);
+        Assert.Empty(output.Diagnostics);
+    }
+
+    /// <summary>The claim stays proven, holds vacuously, and reports the
+    /// error TRULIC3025.</summary>
+    private static void AssertVacuous(ProofConjectureDispatcher.Output output, string claim, string function)
+    {
+        var result = Single(output);
+        Assert.Equal(VerificationState.Verified, result.State);
+        Assert.Equal(
+            new CrossCheck(CrossCheckKind.EmptyDomain,
+                "no input satisfies the claim's domain (its `where` clause, its bindings' checks and a row's preconditions)"),
+            result.CrossCheck);
+        var diagnostic = Assert.Single(output.Diagnostics);
+        Assert.Equal(DiagnosticCodes.EmptyClaimDomain, diagnostic.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.Equal(
+            $"Forall claim '{claim}' on `Test.CrossCheck.{function}` holds vacuously: no input satisfies the claim's domain "
+            + "(its `where` clause, its bindings' checks and a row's preconditions). "
+            + "Widen the `where` clause or the checks so that some input reaches a row",
+            diagnostic.Message);
+    }
+
+    private static string StringIdentity(string claim) => $$"""
+        module Test.CrossCheck
+
+        pure Same(s: String, n: Integer): String
+          verify "base" { (s: "a", n: 1) == "a" }
+          {{claim}}
+        {
+          return s;
+        }
+        """;
+
+    private static string Claim(string claim) => $$"""
+        module Test.CrossCheck
+
+        pure Double(n: Integer): Integer
+          verify "base" { (2) == 4 }
+          {{claim}}
+        {
+          return n * 2;
+        }
+        """;
+
+    [Fact]
+    public void AProvenClaimOverAnEmptyDomain_HoldsVacuously_WithTrulic3025()
+    {
+        var output = Run(Claim("""verify "never" forall (n) where n == n + 1 { (n) == 0 }"""));
+        var result = Single(output);
+
+        Assert.Equal(VerificationState.Verified, result.State);
+        var check = Assert.IsType<CrossCheck>(result.CrossCheck);
+        Assert.Equal(CrossCheckKind.EmptyDomain, check.Kind);
+        Assert.Null(check.Cases);
+        var diagnostic = Assert.Single(output.Diagnostics);
+        Assert.Equal(DiagnosticCodes.EmptyClaimDomain, diagnostic.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.Equal(
+            "Forall claim 'never' on `Test.CrossCheck.Double` holds vacuously: no input satisfies the claim's domain "
+            + "(its `where` clause, its bindings' checks and a row's preconditions). "
+            + "Widen the `where` clause or the checks so that some input reaches a row",
+            diagnostic.Message);
+    }
+
+    [Fact]
+    public void AProvenClaimNoSampleReaches_RunsZ3sDomainInput_AndTheRunConfirmsIt()
+    {
+        var output = Run(Claim("""verify "rare" forall (n) where n == 123456789 { (n) == n + n }"""));
+        var result = Single(output);
+
+        Assert.Equal(VerificationState.Verified, result.State);
+        var check = Assert.IsType<CrossCheck>(result.CrossCheck);
+        Assert.Equal(CrossCheckKind.Confirmed, check.Kind);
+        Assert.Equal(1, check.Cases);
+        Assert.Equal("no sample ran in the domain, and Z3's input holds when run: n = 123456789", check.Detail);
+        Assert.Empty(output.Diagnostics);
+    }
+
+    [Fact]
+    public void ASeededFault_ThatProvesAFalseClaimNoSampleReaches_IsFailedByZ3sDomainInput_WithTrulic3024()
+    {
+        ProofConjectureDispatcher.Output output;
+        using (SmtExprEncoder.SeedMultiplyFault())
+            output = Run(Claim("""verify "rare" forall (n) where n == 123456789 { (n) == n + 2 }"""));
+        var result = Single(output);
+
+        Assert.Equal(VerificationState.Failed, result.State);
+        Assert.Equal(VerificationFailureReason.ToolchainDisagreement, result.Reason);
+        var check = Assert.IsType<CrossCheck>(result.CrossCheck);
+        Assert.Equal(CrossCheckKind.Disputed, check.Kind);
+        Assert.Equal("Z3 proved the claim, and its domain input fails when run: n = 123456789", check.Detail);
+        Assert.Equal(DiagnosticCodes.ToolchainDisagreement, Assert.Single(output.Diagnostics).Code);
+    }
+
+    private static string Function(string signature, string body, string claim, string extra = "") => $$"""
+        module Test.CrossCheck
+
+        {{extra}}
+        pure {{signature}}
+          verify "base" { (6) == 0 }
+          {{claim}}
+        {
+          {{body}}
+        }
+        """;
+
+    [Fact]
+    public void ASeededFault_WhoseCounterexampleTheRunPutsOutsideTheDomain_IsDisputed()
+    {
+        // The fault reads `n * 2 == 6` as `n + 2 == 6`, so Z3's counterexample
+        // is n = 4, which the run's `where` excludes.
+        ProofConjectureDispatcher.Output output;
+        using (SmtExprEncoder.SeedMultiplyFault())
+            output = Run(Function("Zero(n: Integer): Integer", "return 0;",
+                """verify "one" forall (n) where n * 2 == 6 { (n) == 1 }"""));
+        var result = Single(output);
+
+        Assert.Equal(VerificationState.Unverified, result.State);
+        Assert.Equal(VerificationFailureReason.ToolchainDisagreement, result.Reason);
+        Assert.Equal(
+            new CrossCheck(CrossCheckKind.Disputed, "Z3's counterexample is outside the claim's domain when run: n = 4"),
+            result.CrossCheck);
+        Assert.Equal(DiagnosticCodes.ToolchainDisagreement, Assert.Single(output.Diagnostics).Code);
+    }
+
+    [Fact]
+    public void ASeededFault_WhoseCounterexampleEveryRowRejects_IsDisputed()
+    {
+        // The fault reads the check `n * 2 <= 10` as `n + 2 <= 10`, so Z3's
+        // counterexample is in 6..8, which the run's check rejects.
+        ProofConjectureDispatcher.Output output;
+        using (SmtExprEncoder.SeedMultiplyFault())
+            output = Run(Function("Small(n: Integer): Integer\n  rejects SizeError\n  check n * 2 <= 10 rejects SizeError.TooBig",
+                "return 0;",
+                """verify "one" forall (n) where n >= 6 && n <= 8 { (n) == 1 }""",
+                "error SizeError {\n  TooBig\n}\n").Replace("verify \"base\" { (6) == 0 }",
+                    "verify \"base\" { (1) == 0 }\n  verify \"big\" { (6) rejects SizeError.TooBig }", System.StringComparison.Ordinal));
+        var result = Single(output);
+
+        Assert.Equal(VerificationState.Unverified, result.State);
+        var check = Assert.IsType<CrossCheck>(result.CrossCheck);
+        Assert.Equal(CrossCheckKind.Disputed, check.Kind);
+        Assert.StartsWith("every row rejects Z3's counterexample when run: n = ", check.Detail, System.StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AProvenClaimWhoseBodyRejectsEveryDomainInput_HoldsVacuously_WithTrulic3025()
+    {
+        // The body's landing rejects every n > 100, so no input reaches the
+        // row: Z3 must count the body's rejections out of the domain, or its
+        // domain input is one the run rejects, and the run would blame the
+        // toolchain for a claim that is merely vacuous.
+        var output = Run("""
+            module Test.CrossCheck
+
+            error PercentError {
+              OutOfRange
+            }
+
+            type Percent: Integer
+              check value >= 0 && value <= 100 rejects PercentError.OutOfRange
+
+            pure AsPercent(n: Integer): Percent
+              rejects PercentError
+              verify "base" { (5) == 5 }
+              verify "too big" { (101) rejects PercentError.OutOfRange }
+              verify "over" forall (n) where n > 100 { (n) == 0 }
+            {
+              return n;
+            }
+            """);
+        var result = Single(output);
+
+        Assert.Equal(VerificationState.Verified, result.State);
+        Assert.Equal(CrossCheckKind.EmptyDomain, result.CrossCheck?.Kind);
+        Assert.Equal(DiagnosticCodes.EmptyClaimDomain, Assert.Single(output.Diagnostics).Code);
+    }
+
+    [Fact]
+    public void ACachedDisputedClaim_KeepsItsCrossCheck_AndItsTrulic3024()
+    {
+        var root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "trulic-crosscheck-" + System.Guid.NewGuid().ToString("N"));
+        try
+        {
+            var module = Parsed(AddsTwo);
+            var hashes = LogicHasher.ComputeTargetHashes([module]);
+            ProofConjectureDispatcher.Output first;
+            using (SmtExprEncoder.SeedMultiplyFault())
+            {
+                var cache = ProofCache.ForRoot(root);
+                first = ProofConjectureDispatcher.Run([module], ["crosscheck.trulic"], cache, hashes);
+                cache.Flush();
+            }
+            // No fault now: only the cache can carry the dispute.
+            var second = ProofConjectureDispatcher.Run([module], ["crosscheck.trulic"], ProofCache.ForRoot(root), hashes);
+
+            Assert.Equal(Single(first).CrossCheck, Single(second).CrossCheck);
+            Assert.Equal(CrossCheckKind.Disputed, Single(second).CrossCheck?.Kind);
+            Assert.Equal(VerificationState.Failed, Single(second).State);
+            Assert.Equal(DiagnosticCodes.ToolchainDisagreement, Assert.Single(second.Diagnostics).Code);
+        }
+        finally
+        {
+            if (System.IO.Directory.Exists(root)) System.IO.Directory.Delete(root, recursive: true);
+        }
+    }
+
+    private static readonly ConjectureSampler.ReplayKind[] Kinds = System.Enum.GetValues<ConjectureSampler.ReplayKind>();
+
+    /// <summary>Every run of Z3's counterexample, by kind and by whether the
+    /// model gave every value, and what it says about Z3's answer.</summary>
+    [Fact]
+    public void ACounterexampleRun_MapsEveryKind()
+    {
+        var mapped = Kinds.SelectMany(kind => new[] { true, false }.Select(complete =>
+            $"{kind} {(complete ? "complete" : "partial")} -> {ClaimCrossCheck.OfCounterexample(new(kind, "x"), complete).Kind}"));
+
+        Assert.Equal(
+            [
+                "Falsified complete -> Confirmed", "Falsified partial -> Confirmed",
+                "Held complete -> Disputed", "Held partial -> Disputed",
+                "OutsideDomain complete -> Disputed", "OutsideDomain partial -> NotRun",
+                "Unreached complete -> Disputed", "Unreached partial -> NotRun",
+                "LandingThrew complete -> NotRun", "LandingThrew partial -> NotRun",
+                "Unknown complete -> NotRun", "Unknown partial -> NotRun",
+            ],
+            mapped);
+    }
+
+    /// <summary>Every run of Z3's domain input, as for a counterexample.</summary>
+    [Fact]
+    public void ADomainInputRun_MapsEveryKind()
+    {
+        var mapped = Kinds.SelectMany(kind => new[] { true, false }.Select(complete =>
+            $"{kind} {(complete ? "complete" : "partial")} -> {ClaimCrossCheck.OfDomainInput(new(kind, "x"), complete).Kind}"));
+
+        Assert.Equal(
+            [
+                "Falsified complete -> Disputed", "Falsified partial -> Disputed",
+                "Held complete -> Confirmed", "Held partial -> Confirmed",
+                "OutsideDomain complete -> Disputed", "OutsideDomain partial -> NotRun",
+                "Unreached complete -> Disputed", "Unreached partial -> NotRun",
+                "LandingThrew complete -> NotRun", "LandingThrew partial -> NotRun",
+                "Unknown complete -> NotRun", "Unknown partial -> NotRun",
+            ],
+            mapped);
+    }
+
+    /// <summary>Each answer Z3 gives about the domain, before any run.</summary>
+    [Fact]
+    public void ADomainAnswer_ThatIsNotAnInput_MapsWithoutARun()
+    {
+        var module = Parsed(Doubling);
+        var analysis = ModuleAnalysis.Build(module);
+        var fn = module.Declarations.OfType<FunctionDecl>().Single();
+        var block = fn.ForallBlocks.Single();
+
+        Assert.Equal(CrossCheckKind.EmptyDomain, ClaimCrossCheck.CheckDomain(block, fn, analysis,
+            new(ProofDischargeEngine.DomainAnswer.Empty, null, null), "none reached").Kind);
+        Assert.Equal(
+            new CrossCheck(CrossCheckKind.NotRun, "no sample ran in the claim's domain (none reached), and Z3 could not find an input in it: timeout"),
+            ClaimCrossCheck.CheckDomain(block, fn, analysis, new(ProofDischargeEngine.DomainAnswer.Unknown, null, "timeout"), "none reached"));
+    }
+
+    [Fact]
+    public void AProvenClaimWhoseDomainHoldsOnlyUnderAFreeRounding_HoldsVacuously()
+    {
+        // `d * 3.0 == 1.0` holds in Z3 only when the product's rounding is
+        // free: the host computes no such product. The domain query reads its
+        // model against the host's rounding, so it finds the domain empty,
+        // where Z3's first model alone would give an input the run excludes.
+        var output = Run("""
+            module Test.CrossCheck
+
+            pure Same(d: Decimal): Decimal
+              verify "base" { (1.5) == 1.5 }
+              verify "third" forall (d) where d * 3.0 == 1.0 { (d) == d }
+            {
+              return d;
+            }
+            """);
+        var result = Single(output);
+
+        Assert.Equal(VerificationState.Verified, result.State);
+        Assert.Equal(CrossCheckKind.EmptyDomain, result.CrossCheck?.Kind);
+        Assert.Equal(DiagnosticCodes.EmptyClaimDomain, Assert.Single(output.Diagnostics).Code);
+    }
+
+    [Fact]
+    public void AWhereClauseThatRejects_PutsZ3sCounterexampleOutsideTheDomain()
+    {
+        // The fault reads `Small(n * 2)` as `Small(n + 2)`, so Z3's
+        // counterexample is n = 4. When run, `Small(8)` rejects inside the
+        // `where` clause: the input is outside the domain, and no row ran.
+        ProofConjectureDispatcher.Output output;
+        using (SmtExprEncoder.SeedMultiplyFault())
+            output = Run("""
+                module Test.CrossCheck
+
+                error SizeError {
+                  TooBig
+                }
+
+                pure Small(n: Integer): Integer
+                  rejects SizeError
+                  check n <= 6 rejects SizeError.TooBig
+                  verify "small" { (4) == 4 }
+                  verify "big" { (7) rejects SizeError.TooBig }
+                {
+                  return n;
+                }
+
+                pure Zero(n: Integer): Integer
+                  verify "base" { (1) == 0 }
+                  verify "one" forall (n) where n >= 0 && n <= 10 && Small(n * 2) == 6 { (n) == 1 }
+                {
+                  return 0;
+                }
+                """);
+        var result = output.Results.Single(r => r.EntryName == "forall_Zero_one");
+
+        Assert.Equal(
+            new CrossCheck(CrossCheckKind.Disputed, "Z3's counterexample is outside the claim's domain when run: n = 4"),
+            result.CrossCheck);
+    }
+
+    [Fact]
+    public void ADomainQueryZ3GivesUpOnUnderLoad_IsNotCached_SoTheNextRunAsksAgain()
+    {
+        var root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "trulic-crosscheck-" + System.Guid.NewGuid().ToString("N"));
+        try
+        {
+            var module = Parsed(Claim("""verify "rare" forall (n) where n == 123456789 { (n) == n + n }"""));
+            var hashes = LogicHasher.ComputeTargetHashes([module]);
+            ProofConjectureDispatcher.Output first;
+            using (SmtEncoder.LimitDomainQuery(1))
+            {
+                var cache = ProofCache.ForRoot(root);
+                first = ProofConjectureDispatcher.Run([module], ["crosscheck.trulic"], cache, hashes);
+                cache.Flush();
+            }
+            var second = ProofConjectureDispatcher.Run([module], ["crosscheck.trulic"], ProofCache.ForRoot(root), hashes);
+
+            var given = Assert.IsType<CrossCheck>(Single(first).CrossCheck);
+            Assert.Equal(CrossCheckKind.NotRun, given.Kind);
+            Assert.Contains("Z3 could not find an input in it", given.Detail, System.StringComparison.Ordinal);
+            Assert.Equal(
+                new CrossCheck(CrossCheckKind.Confirmed, "no sample ran in the domain, and Z3's input holds when run: n = 123456789", Cases: 1),
+                Single(second).CrossCheck);
+        }
+        finally
+        {
+            if (System.IO.Directory.Exists(root)) System.IO.Directory.Delete(root, recursive: true);
+        }
+    }
+}

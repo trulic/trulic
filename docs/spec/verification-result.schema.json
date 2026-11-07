@@ -2,8 +2,8 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://trulic.dev/spec/verification-result.schema.json",
   "title": "Trulic Verification Result",
-  "description": "Schema for the `VerificationResult` record produced by the unified verification runtime (`Trulic.Verification`, ADR-0002). One record per executed verify assertion, per `verify … forall` claim, and per whole-module verification condition (ADR-0003). Property names and enum values mirror the C# record verbatim, matching the runtime's `System.Text.Json` serialization (PascalCase property names, string-valued enums). Frozen at schemaVersion 0.12; external consumers can rely on the shape described here. Any change MUST bump `schemaVersion` and add an entry to the accompanying CHANGELOG (`verification-result.CHANGELOG.md`).",
-  "schemaVersion": "0.12",
+  "description": "Schema for the `VerificationResult` record produced by the unified verification runtime (`Trulic.Verification`, ADR-0002). One record per executed verify assertion, per `verify … forall` claim, and per whole-module verification condition (ADR-0003). Property names and enum values mirror the C# record verbatim, matching the runtime's `System.Text.Json` serialization (PascalCase property names, string-valued enums). Frozen at schemaVersion 0.13; external consumers can rely on the shape described here. Any change MUST bump `schemaVersion` and add an entry to the accompanying CHANGELOG (`verification-result.CHANGELOG.md`).",
+  "schemaVersion": "0.13",
   "type": "object",
   "required": ["EntryName", "SourceFile", "Line", "Column", "State", "TargetFunction", "Claim"],
   "additionalProperties": false,
@@ -119,6 +119,13 @@
         { "$ref": "#/$defs/callSpan" }
       ],
       "description": "Which of `Calls` the row's subject made, as its run marked them (review B6): a function row's call of its function and the calls inside it, or the calls a transition row's guards and updates made. Alias rows mark the conversion after their input evaluates. Null when the run marked no subject: a row whose input threw before its subject began, or a run that never executed. Coverage credits a function only with the calls inside it; a call on the row's input or expected side credits nothing. Diagnostic-only: excluded from record equality, like `Calls`."
+    },
+    "CrossCheck": {
+      "oneOf": [
+        { "type": "null" },
+        { "$ref": "#/$defs/crossCheck" }
+      ],
+      "description": "What the sampler's interpreter said about a `verify … forall` claim Z3 answered (#1049): Z3's counterexample replayed, or the proven claim sampled. Null on a claim Z3 did not answer, on a verify row and on a module VC."
     }
   },
   "$defs": {
@@ -160,9 +167,10 @@
         "TableCoverageGap",
         "TableRowUnreachable",
         "TableDomainOpen",
-        "TransitionArrowUnreachable"
+        "TransitionArrowUnreachable",
+        "ToolchainDisagreement"
       ],
-      "description": "Why a non-`Verified` outcome occurred. Set on every result whose `State` is not `Verified`, with one named exception: an EXECUTED `verify` assertion reports through `Actual` / `Expected` instead, because it was answered rather than declined. Notable members: `RejectionProducibilityUnknown` (rejection-completeness discharged symbolically but the solver could not decide the guard's satisfiability — Refused, ADR-0010); `SolverIncomplete` (Z3 `unknown` from an incomplete fragment, a stable property of the goal, distinct from the transient `TimeoutInDischarge`); `DefectFreedomUnproven` (a universal claim holds over unbounded ℤ but overflow-freedom could not be established over the domain — Refused, ADR-0009); `ExternTaint` (a universal claim transitively reaches an `extern` the SMT encoder cannot see through — Unverified, TRULIC3013); `RecursiveEnvelope` (the obligation's subject is a self-referential shape/entity the single-uninterpreted-sort encoding cannot model — Refused, #399); `TableCoverageGap` (a decision table leaves a bounded hole in its input domain — Failed with a witness, #394); `TableRowUnreachable` (a decision-table row is fully shadowed under first-match — Failed, #394); `TableDomainOpen` (a decision table's uncovered region is an unbounded tail, so totality needs a wildcard row — Refused, deferring to the TRULIC2014 warning, #394); `TransitionArrowUnreachable` (a member of a transition's `when` chain is never taken under first match: a fully shadowed arrow, or an `otherwise` no input reaches — Failed, #744); `EqualityInexpressible` (the obligation reaches an `==` whose §3.7.5 declared equality the encoder cannot expand — a collection, envelope, union, trait, bare type parameter, a type not visible to the module, an ambiguity-poisoned name, or an expansion past the encoder's comparison budget — Refused, #367; the reason is the equality family and nothing else, so an ordering, a projection, an operand or a slot the tier declines carries `RefusedOperator` instead. A self-referential envelope met while an `==` is expanded reports here too, not under `RecursiveEnvelope`, which answers for an obligation whose SUBJECT is one); `RefusedOperator` (a construct the tier cannot state — an operator, an ordering, an operand, a projection, a slot. Not uniformly widenable: a civil component of a date is permanent by ADR-0029 and a non-exact `Decimal` division by #268, while most of the family is a can't-yet. Which is which is the dogfooded `RefusalOwnershipOf` decision in `src/Trulic.Verification/SmtEncodingPolicy.trulic`, not a property of this member); `OutOfModuleCall` (the claim reaches a body the tier cannot read and the callee is not an `extern` — an imported pure helper Z3 does not inline (#66), or a target that declares no body for the sampler to run — Refused; distinct from `RefusedOperator`, which is a construct the tier cannot state, and from `ExternTaint`, which is permanent)."
+      "description": "Why a non-`Verified` outcome occurred. Set on every result whose `State` is not `Verified`, with one named exception: an EXECUTED `verify` assertion reports through `Actual` / `Expected` instead, because it was answered rather than declined. Notable members: `RejectionProducibilityUnknown` (rejection-completeness discharged symbolically but the solver could not decide the guard's satisfiability — Refused, ADR-0010); `SolverIncomplete` (Z3 `unknown` from an incomplete fragment, a stable property of the goal, distinct from the transient `TimeoutInDischarge`); `DefectFreedomUnproven` (a universal claim holds over unbounded ℤ but overflow-freedom could not be established over the domain — Refused, ADR-0009); `ExternTaint` (a universal claim transitively reaches an `extern` the SMT encoder cannot see through — Unverified, TRULIC3013); `RecursiveEnvelope` (the obligation's subject is a self-referential shape/entity the single-uninterpreted-sort encoding cannot model — Refused, #399); `TableCoverageGap` (a decision table leaves a bounded hole in its input domain — Failed with a witness, #394); `TableRowUnreachable` (a decision-table row is fully shadowed under first-match — Failed, #394); `TableDomainOpen` (a decision table's uncovered region is an unbounded tail, so totality needs a wildcard row — Refused, deferring to the TRULIC2014 warning, #394); `TransitionArrowUnreachable` (a member of a transition's `when` chain is never taken under first match: a fully shadowed arrow, or an `otherwise` no input reaches — Failed, #744); `ToolchainDisagreement` (the sampler's interpreter contradicts Z3 on a forall claim: Z3's counterexample holds when run — Unverified — or a sample fails a claim Z3 proved — Failed with the run's counterexample; TRULIC3024, #1049); `EqualityInexpressible` (the obligation reaches an `==` whose §3.7.5 declared equality the encoder cannot expand — a collection, envelope, union, trait, bare type parameter, a type not visible to the module, an ambiguity-poisoned name, or an expansion past the encoder's comparison budget — Refused, #367; the reason is the equality family and nothing else, so an ordering, a projection, an operand or a slot the tier declines carries `RefusedOperator` instead. A self-referential envelope met while an `==` is expanded reports here too, not under `RecursiveEnvelope`, which answers for an obligation whose SUBJECT is one); `RefusedOperator` (a construct the tier cannot state — an operator, an ordering, an operand, a projection, a slot. Not uniformly widenable: a civil component of a date is permanent by ADR-0029 and a non-exact `Decimal` division by #268, while most of the family is a can't-yet. Which is which is the dogfooded `RefusalOwnershipOf` decision in `src/Trulic.Verification/SmtEncodingPolicy.trulic`, not a property of this member); `OutOfModuleCall` (the claim reaches a body the tier cannot read and the callee is not an `extern` — an imported pure helper Z3 does not inline (#66), or a target that declares no body for the sampler to run — Refused; distinct from `RefusedOperator`, which is a construct the tier cannot state, and from `ExternTaint`, which is permanent)."
     },
     "consumedRef": {
       "type": "object",
@@ -391,6 +399,28 @@
         }
       },
       "description": "One call's body-entry record (#1281)."
+    },
+    "crossCheckKind": {
+      "type": "string",
+      "enum": ["Confirmed", "Disputed", "NotRun", "EmptyDomain"],
+      "description": "`Confirmed`: the run agrees with Z3 (its counterexample fails when run, every sample of a proven claim holds, or the domain input Z3 supplies holds when no sample reached the domain). `Disputed`: the run contradicts Z3, and TRULIC3024 reports it. `NotRun`: the run could not answer; `Detail` says why. `EmptyDomain`: no input satisfies a proven claim's domain, so it holds vacuously, and TRULIC3025 reports it."
+    },
+    "crossCheck": {
+      "type": "object",
+      "required": ["Kind", "Detail"],
+      "additionalProperties": false,
+      "properties": {
+        "Kind": { "$ref": "#/$defs/crossCheckKind" },
+        "Detail": {
+          "type": "string",
+          "description": "What ran and what it showed, or why nothing ran."
+        },
+        "Cases": {
+          "type": ["integer", "null"],
+          "minimum": 1,
+          "description": "The runs that agreed with Z3: one for a confirmed counterexample or a domain input Z3 supplied, the sampled cases for a proven claim. Null when nothing ran, the run disagreed, or the domain is empty."
+        }
+      }
     },
     "callSpan": {
       "type": "object",

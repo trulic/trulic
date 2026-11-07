@@ -62,6 +62,12 @@ public static class ProofConjectureDispatcher
         public IReadOnlyList<SkippedClaim> Skipped { get; init; } = [];
 
         /// <summary>
+        /// <see cref="Diagnostics"/>, each with the module of its claim, so
+        /// that the build prints the claim's file beside its position.
+        /// </summary>
+        public IReadOnlyList<ModuleDiagnostic> ModuleDiagnostics { get; init; } = [];
+
+        /// <summary>
         /// The body outcomes each claim credits, keyed
         /// <c>TargetFunction::EntryName</c>: for a proven claim, those its
         /// domain reaches (<see cref="OutcomeReachability.ReachedByClaim"/>).
@@ -350,12 +356,13 @@ public static class ProofConjectureDispatcher
 
         var results = new List<VerificationResult>(work.Count);
         var diagnostics = new List<Diagnostic>();
+        var moduleDiagnostics = new List<ModuleDiagnostic>();
         var claimOutcomes = new Dictionary<string, IReadOnlyList<OutcomeKey>>(StringComparer.Ordinal);
         for (var i = 0; i < work.Count; i++)
         {
             var slot = slots[i];
             var claim = work[i];
-            if (slot.WasMiss && IsCacheable(slot.Result.State))
+            if (slot.WasMiss && slot.Cacheable && IsCacheable(slot.Result.State))
             {
                 cache?.PutClaim(
                     claim.ModuleName,
@@ -375,7 +382,11 @@ public static class ProofConjectureDispatcher
 
             results.Add(slot.Result);
             var diag = DiagnosticFor(slot.Result, slot.BlockName);
-            if (diag is not null) diagnostics.Add(diag);
+            if (diag is not null)
+            {
+                diagnostics.Add(diag);
+                moduleDiagnostics.Add(new ModuleDiagnostic(claim.ModuleName, diag));
+            }
         }
 
         // Reconcile each walked module against the claims that actually exist
@@ -385,7 +396,7 @@ public static class ProofConjectureDispatcher
         foreach (var (name, keys) in moduleKeys)
             cache?.ReconcileModule(name, keys);
 
-        return new Output(results, diagnostics) { Skipped = skipped, ClaimOutcomes = claimOutcomes };
+        return new Output(results, diagnostics) { Skipped = skipped, ClaimOutcomes = claimOutcomes, ModuleDiagnostics = moduleDiagnostics };
     }
 
     // The cache names an outcome by its decision's place in the body, not by
@@ -428,7 +439,8 @@ public static class ProofConjectureDispatcher
         string BlockName,
         string? VerifiedProofQuery,
         bool WasMiss,
-        IReadOnlyList<OutcomeKey>? Reached = null);
+        IReadOnlyList<OutcomeKey>? Reached = null,
+        bool Cacheable = true);
 
     /// <summary>
     /// One forall claim: Z3 first; when Z3 refuses, the sampler answers
@@ -477,17 +489,65 @@ public static class ProofConjectureDispatcher
         var evidenceMessage = ProofEvidenceFormatter.HasReportableEvidence(dischargeResult.ProofEvidence)
             ? ProofEvidenceFormatter.Format(block.Name, targetFunction, dischargeResult.ProofEvidence!)
             : null;
+        var message = dischargeResult.Detail ?? evidenceMessage;
+        var witness = dischargeResult.Witness;
+
+        // The run checks every answer Z3 gave (#1049).
+        CrossCheck? crossCheck = null;
+        // A domain query Z3 could not finish under load is not frozen into
+        // the cache, as an Unverified claim is not (#392): a later run asks
+        // again, and may find the domain empty (TRULIC3025).
+        var cacheable = true;
+        if (dischargeResult.Outcome == ProofDischargeEngine.Outcome.Failed)
+        {
+            lock (analysisGate)
+                crossCheck = ClaimCrossCheck.ReplayCounterexample(block, fn, analysis, witness);
+        }
+        else if (dischargeResult.Outcome == ProofDischargeEngine.Outcome.Verified)
+        {
+            lock (analysisGate)
+            {
+                var (check, sample) = ClaimCrossCheck.SampleProof(block, fn, module, analysis, seed);
+                // No sample ran in the domain, because none reached it or
+                // the sampler cannot draw a binding: Z3 supplies an input to
+                // run, or finds none, and the claim holds vacuously (D5).
+                if (sample.Declined is ConjectureSampler.Decline.NoSampleReached or ConjectureSampler.Decline.BindingDomain)
+                {
+                    var domain = ProofDischargeEngine.FindDomainInput(block, fn, module, analysis);
+                    cacheable = !domain.Transient;
+                    crossCheck = ClaimCrossCheck.CheckDomain(block, fn, analysis, domain, sample.Detail);
+                }
+                else
+                {
+                    crossCheck = check;
+                }
+            }
+        }
+        if (crossCheck?.Kind == CrossCheckKind.Disputed)
+        {
+            // A disputed answer is the toolchain's: a counterexample that
+            // holds leaves the claim unanswered, and a proof the run
+            // falsifies fails. Neither Z3's text nor its witness is shown.
+            state = dischargeResult.Outcome == ProofDischargeEngine.Outcome.Failed
+                ? VerificationState.Unverified
+                : VerificationState.Failed;
+            reason = VerificationFailureReason.ToolchainDisagreement;
+            message = crossCheck.Detail;
+            witness = null;
+        }
+
         var result = new VerificationResult(
             EntryName: entryName,
             SourceFile: sourceFile,
             Line: block.Location.Line,
             Column: block.Location.Column,
             State: state,
-            Message: dischargeResult.Detail ?? evidenceMessage,
+            Message: message,
             TargetFunction: targetFunction,
             Reason: reason,
-            Witness: dischargeResult.Witness,
-            ProofEvidence: dischargeResult.ProofEvidence);
+            Witness: witness,
+            ProofEvidence: dischargeResult.ProofEvidence,
+            CrossCheck: crossCheck);
         // A proof credits the outcomes its domain reaches (#1276); a failed
         // one credits nothing, its counterexample is a missing row.
         IReadOnlyList<OutcomeKey>? reached = null;
@@ -496,7 +556,7 @@ public static class ProofConjectureDispatcher
             lock (analysisGate)
                 reached = OutcomeReachability.ReachedByClaim(block, fn, module, analysis);
         }
-        return new ClaimSlot(result, block.Name, verifiedProofQuery, WasMiss: true, reached);
+        return new ClaimSlot(result, block.Name, verifiedProofQuery, WasMiss: true, reached, cacheable);
     }
 
     /// <summary>
@@ -670,7 +730,8 @@ public static class ProofConjectureDispatcher
             r.Reason == VerificationFailureReason.TimeoutInDischarge,
             r.Reason == VerificationFailureReason.DefectFreedomUnproven,
             ProofEvidenceFormatter.HasReportableEvidence(r.ProofEvidence),
-            r.SampledCases is not null);
+            r.SampledCases is not null,
+            CrossCheckFindingOf(r));
         if (choice is not VerificationPolicy.DiagnosticChoice.Variants.Emit emit)
             return null;
 
@@ -679,6 +740,22 @@ public static class ProofConjectureDispatcher
             return new Diagnostic(
                 emit.Code,
                 r.Message ?? $"Forall claim '{blockName}' has unsat-core assumption evidence",
+                VerificationDischargePolicy.FromPolicy(emit.Severity),
+                new SourceLocation(r.Line, r.Column));
+        }
+        if (emit.Code == DiagnosticCodes.EmptyClaimDomain)
+        {
+            return new Diagnostic(
+                emit.Code,
+                $"Forall claim '{blockName}' {EmptyDomainText(r)}",
+                VerificationDischargePolicy.FromPolicy(emit.Severity),
+                new SourceLocation(r.Line, r.Column));
+        }
+        if (emit.Code == DiagnosticCodes.ToolchainDisagreement)
+        {
+            return new Diagnostic(
+                emit.Code,
+                $"Forall claim '{blockName}' {DisagreementText(r)}",
                 VerificationDischargePolicy.FromPolicy(emit.Severity),
                 new SourceLocation(r.Line, r.Column));
         }
@@ -707,6 +784,27 @@ public static class ProofConjectureDispatcher
             new SourceLocation(r.Line, r.Column));
     }
 
+    /// <summary>What the run's check of Z3's answer found, as the diagnostic
+    /// policy reads it (#1049).</summary>
+    internal static VerificationPolicy.CrossCheckFinding CrossCheckFindingOf(VerificationResult r) => r.CrossCheck?.Kind switch
+    {
+        CrossCheckKind.Disputed => VerificationPolicy.CrossCheckFinding.Disputed,
+        CrossCheckKind.EmptyDomain => VerificationPolicy.CrossCheckFinding.EmptyDomain,
+        _ => VerificationPolicy.CrossCheckFinding.NoFinding,
+    };
+
+    /// <summary>The TRULIC3025 message after the claim's name, shared with the
+    /// editor's Problems panel.</summary>
+    internal static string EmptyDomainText(VerificationResult r) =>
+        $"on `{r.TargetFunction}` holds vacuously: {r.CrossCheck?.Detail}. "
+        + "Widen the `where` clause or the checks so that some input reaches a row";
+
+    /// <summary>The TRULIC3024 message after the claim's name, shared with the
+    /// editor's Problems panel.</summary>
+    internal static string DisagreementText(VerificationResult r) =>
+        $"on `{r.TargetFunction}`: Z3 and the run disagree, so the toolchain is wrong here: "
+        + $"{r.CrossCheck?.Detail}. Report it with this claim; trulic.json cannot lower it";
+
     /// <summary>
     /// Whether a claim outcome may be cached — decided by
     /// <c>VerificationPolicy.trulic</c> (IsCacheable): <c>Unverified</c> is
@@ -722,7 +820,7 @@ public static class ProofConjectureDispatcher
         string blockName,
         ulong? evidenceLocationFingerprint = null) =>
         new(r.EntryName, r.SourceFile, r.Line, r.Column, r.State, r.Message, r.TargetFunction, blockName, r.Reason,
-            r.ProofEvidence, evidenceLocationFingerprint, r.SampledCases);
+            r.ProofEvidence, evidenceLocationFingerprint, r.SampledCases, CrossCheck: r.CrossCheck);
 
     // The location comes from the live AST, not the cached claim: the cache
     // key is location-independent (the Logic Hash strips locations), so a hit
@@ -753,6 +851,7 @@ public static class ProofConjectureDispatcher
             TargetFunction: c.TargetFunction,
             Reason: c.Reason,
             ProofEvidence: collectProofEvidence ? c.ProofEvidence : null,
-            SampledCases: c.SampledCases);
+            SampledCases: c.SampledCases,
+            CrossCheck: c.CrossCheck);
     }
 }

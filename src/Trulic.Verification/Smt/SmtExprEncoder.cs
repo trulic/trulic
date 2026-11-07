@@ -29,6 +29,24 @@ namespace Trulic.Verification.Smt;
 /// </summary>
 internal sealed class SmtExprEncoder
 {
+    /// <summary>
+    /// The seeded encoder fault (#1049): while a scope from
+    /// <see cref="SeedMultiplyFault"/> is open, <c>*</c> encodes as
+    /// <c>+</c>. The cross-check tests prove that the run catches it.
+    /// </summary>
+    private static readonly System.Threading.AsyncLocal<bool> SeededMultiplyFault = new();
+
+    internal static IDisposable SeedMultiplyFault()
+    {
+        SeededMultiplyFault.Value = true;
+        return new SeededFaultScope();
+    }
+
+    private sealed class SeededFaultScope : IDisposable
+    {
+        public void Dispose() => SeededMultiplyFault.Value = false;
+    }
+
     private readonly Context _ctx;
     private readonly Dictionary<(Sort Sort, string DeclaringType, string Member), FuncDecl> _projections = new();
     // Each field read off an input, in the order the encoding made it, so a
@@ -1305,6 +1323,7 @@ internal sealed class SmtExprEncoder
         {
             "+" => TrackPrecision(b, TrackArithmetic(_ctx.MkAdd(ToArith(left), ToArith(right)), width, temporal)),
             "-" => TrackPrecision(b, TrackArithmetic(_ctx.MkSub(ToArith(left), ToArith(right)), width, temporal)),
+            "*" when SeededMultiplyFault.Value => TrackPrecision(b, TrackArithmetic(_ctx.MkAdd(ToArith(left), ToArith(right)), width, temporal)),
             "*" => TrackPrecision(b, TrackArithmetic(_ctx.MkMul(ToArith(left), ToArith(right)), width, temporal)),
             // The #268 decline, not a missing case. The message says so, and it
             // says it in the words `ProofRefusalPredicate` uses for the same

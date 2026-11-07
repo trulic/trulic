@@ -126,10 +126,13 @@ public sealed class DocsVerificationStatusTests
         var (input, output) = Workspace();
         File.WriteAllText(Path.Combine(input, "Module.trulic"), VacuousForallModule);
         File.WriteAllText(Path.Combine(input, "trulic.json"),
-            """{ "verify": { "collectProofEvidence": true }, "docs": { "formats": ["markdown", "json"] } }""");
+            """{ "verify": { "collectProofEvidence": true }, "docs": { "formats": ["markdown", "json"] }, "diagnostics": { "TRULIC3025": "warning" } }""");
 
-        var (exit, _) = Compile(input);
+        // The domain is empty, so the run's check reports TRULIC3025 (#1049);
+        // the project lowers it to keep the build green for its docs.
+        var (exit, text) = Compile(input);
         Assert.Equal(0, exit);
+        Assert.Equal(1, Occurrences(text, "WRN TRULIC3025"));
 
         var md = File.ReadAllText(Path.Combine(output, "Test.Docs.Vacuous.md"));
         Assert.Contains("Assumption evidence:", md);
@@ -143,13 +146,16 @@ public sealed class DocsVerificationStatusTests
         Assert.NotEmpty(Directory.GetFiles(
             Path.Combine(input, ".trulic", "proof-cache"), "*.json"));
 
-        var (cachedExit, _) = Compile(input);
+        // A cache hit keeps the run's check (#1049): the claim is not run
+        // again, and it still reports the empty domain.
+        var (cachedExit, cachedText) = Compile(input);
         Assert.Equal(0, cachedExit);
+        Assert.Equal(1, Occurrences(cachedText, "WRN TRULIC3025"));
         Assert.Equal(md, File.ReadAllText(Path.Combine(output, "Test.Docs.Vacuous.md")));
         Assert.Equal(json, File.ReadAllText(Path.Combine(output, "docs.json")));
 
         File.WriteAllText(Path.Combine(input, "trulic.json"),
-            """{ "verify": { "collectProofEvidence": false }, "docs": { "formats": ["markdown", "json"] } }""");
+            """{ "verify": { "collectProofEvidence": false }, "docs": { "formats": ["markdown", "json"] }, "diagnostics": { "TRULIC3025": "warning" } }""");
         var (defaultExit, _) = Compile(input);
         Assert.Equal(0, defaultExit);
         Assert.DoesNotContain("Assumption evidence:",
@@ -241,5 +247,13 @@ public sealed class DocsVerificationStatusTests
         var md = File.ReadAllText(Path.Combine(output, "Test.Docs.Skipped.md"));
         Assert.DoesNotContain("skipped", md, StringComparison.Ordinal);
         Assert.Contains("_[proven]_", md, StringComparison.Ordinal);
+    }
+
+    private static int Occurrences(string text, string value)
+    {
+        var count = 0;
+        for (var at = text.IndexOf(value, StringComparison.Ordinal); at >= 0; at = text.IndexOf(value, at + value.Length, StringComparison.Ordinal))
+            count++;
+        return count;
     }
 }

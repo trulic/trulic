@@ -395,7 +395,7 @@ public class ProseSeverityClaimTests
             "TRULIC2093", "TRULIC2094", "TRULIC2095", "TRULIC2097", "TRULIC2098", "TRULIC2099", "TRULIC2100",
             "TRULIC2101", "TRULIC2102", "TRULIC2103", "TRULIC2105", "TRULIC2106", "TRULIC2118",
             "TRULIC2119", "TRULIC2120", "TRULIC2122", "TRULIC2123", "TRULIC2124", "TRULIC2127", "TRULIC2128", "TRULIC2130", "TRULIC2131", "TRULIC2132", "TRULIC2133", "TRULIC2139", "TRULIC2141", "TRULIC2142", "TRULIC2143", "TRULIC2146", "TRULIC2147", "TRULIC2155", "TRULIC2156", "TRULIC2157", "TRULIC2166", "TRULIC2167", "TRULIC2169", "TRULIC2171", "TRULIC2172", "TRULIC2173", "TRULIC2175", "TRULIC3001", "TRULIC3002", "TRULIC3003", "TRULIC3004", "TRULIC3014",
-            "TRULIC3017", "TRULIC3019", "TRULIC3020", "TRULIC3023", "TRULIC4001", "TRULIC4003", "TRULIC4007", "TRULIC4010", "TRULIC4011", "TRULIC4012", "TRULIC4013",
+            "TRULIC3017", "TRULIC3019", "TRULIC3020", "TRULIC3023", "TRULIC3024", "TRULIC4001", "TRULIC4003", "TRULIC4007", "TRULIC4010", "TRULIC4011", "TRULIC4012", "TRULIC4013",
             "TRULIC4014",
         ];
 
@@ -405,7 +405,7 @@ public class ProseSeverityClaimTests
             claimedCodes,
             harvest.Claims.Select(c => c.Code).Distinct(StringComparer.Ordinal)
                 .OrderBy(c => c, StringComparer.Ordinal));
-        Assert.Equal(167, harvest.Claims.Count());
+        Assert.Equal(170, harvest.Claims.Count());
         Assert.Equal(26, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
     }
 
@@ -641,8 +641,11 @@ public class ProseSeverityClaimTests
             // site names it beside its severity. TRULIC3005 joins with the
             // outcome obligation (#302): the verifier's OutcomeObligationRule
             // raises it after the rows ran, outside the compiler too.
+            // TRULIC3025 joins with the run's check of a proof (#1049), and
+            // TRULIC3018 with the prose that sets it beside TRULIC3025: the
+            // verification policy picks both, outside the compiler.
             ["TRULIC1001", "TRULIC2054", "TRULIC2091", "TRULIC2107", "TRULIC2117", "TRULIC2126", "TRULIC2168", "TRULIC3005", "TRULIC3006", "TRULIC3007",
-             "TRULIC3008", "TRULIC3016", "TRULIC3021", "TRULIC5006", "TRULIC5007", "TRULIC6003", "TRULIC6004"],
+             "TRULIC3008", "TRULIC3016", "TRULIC3018", "TRULIC3021", "TRULIC3025", "TRULIC5006", "TRULIC5007", "TRULIC6003", "TRULIC6004"],
             HarvestProse(Breakers, DeclaredSeverities()).CodesWithNoDeclaredSeverity);
 
         var sites = RaiseSites().ToList();

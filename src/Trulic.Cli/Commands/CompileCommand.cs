@@ -188,7 +188,8 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         {
             if (result.State == VerificationState.Verified
                 && !settings.Verbose
-                && !ResultOutput.CarriesADomainNote(result))
+                && !ResultOutput.CarriesADomainNote(result)
+                && !ResultOutput.IsNotCrossChecked(result))
             {
                 continue;
             }
@@ -224,6 +225,20 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         summary.AddRow("Total", $"{run.Results.Count}");
         summary.AddRow("Time", $"{sw.ElapsedMilliseconds}ms");
         AnsiConsole.Write(summary);
+        var answered = run.Results.Where(r => r.CrossCheck is not null).ToList();
+        if (answered.Count > 0)
+        {
+            var confirmed = answered.Count(r => r.CrossCheck!.Kind == CrossCheckKind.Confirmed);
+            var disputed = answered.Count(r => r.CrossCheck!.Kind == CrossCheckKind.Disputed);
+            var vacuous = answered.Count(r => r.CrossCheck!.Kind == CrossCheckKind.EmptyDomain);
+            var notRun = answered.Count - confirmed - disputed - vacuous;
+            AnsiConsole.MarkupLine(
+                $"Cross-check: the run confirmed {confirmed} of {answered.Count} Z3 answer(s)"
+                + (disputed > 0 ? $", [red]disputed {disputed}[/]" : "")
+                + (vacuous > 0 ? $", [red]found {vacuous} vacuous[/]" : "")
+                + (notRun > 0 ? $", and could not run {notRun} (named above)" : "")
+                + ".");
+        }
 
         var failOnStates = config.Verify?.FailOn ?? VerifyConfig.DefaultFailOn;
         var failOn = new HashSet<VerificationState>(failOnStates.SelectMany(ToState));
