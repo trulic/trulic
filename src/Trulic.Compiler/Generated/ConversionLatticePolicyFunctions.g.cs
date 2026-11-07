@@ -19,7 +19,7 @@ namespace Trulic.Compiler.Analysis.ConversionLatticePolicy;
 public static class ConversionLatticePolicyFunctions
 {
     /// <summary>
-    /// The rank of a numeric scalar on the lattice: Integer, then Decimal. Zero
+    /// The rank of a numeric scalar: Integer, then Decimal, then Rational. Zero
     /// for a name that is not a number.
     /// </summary>
     public static long RankOf(string name)
@@ -53,7 +53,7 @@ public static class ConversionLatticePolicyFunctions
 
     /// <summary>
     /// The step a built-in scalar takes to fill a slot of another. An Integer
-    /// widens to a Decimal; every other pair of distinct names is refused.
+    /// widens to Decimal or Rational; Decimal widens to Rational. Other distinct pairs refuse.
     /// </summary>
     public static Step ScalarStep(string value, string slot)
     {
@@ -448,6 +448,32 @@ public static class ConversionLatticePolicyFunctions
     }
 
     /// <summary>
+    /// Numeric comparison joins recurse through value containers, not Result contracts.
+    /// </summary>
+    public static bool ComparisonCarrier(string name)
+    {
+        #line default
+        long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Trulic.Compiler.Analysis.ConversionLatticePolicy.ComparisonCarrier", 0, new object?[] { name }) : -1;
+        long __stage = 0;
+        long __line = 0;
+        try
+        {
+            #line default
+            #line default
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "name", name);
+            #line default
+            __line = 242;
+            #line 242 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (((global::Trulic.Runtime.TrulicEquality.AreEqual<string>(name, "List")) || (global::Trulic.Runtime.TrulicEquality.AreEqual<string>(name, "Option"))) || (global::Trulic.Runtime.TrulicEquality.AreEqual<string>(name, "Map"))));
+            #line default
+        }
+        catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
+        {
+            throw;
+        }
+    }
+
+    /// <summary>
     /// Numeric equality compares exact values at their common numeric representation.
     /// </summary>
     public static bool EqualityAccepts(string left, string right)
@@ -464,8 +490,8 @@ public static class ConversionLatticePolicyFunctions
             #line default
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(1, "right", right);
             #line default
-            __line = 238;
-            #line 238 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
+            __line = 261;
+            #line 261 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
             return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, ((global::Trulic.Runtime.TrulicEquality.AreEqual<string>(left, right)) || ((RankOf(left) > 0) && (RankOf(right) > 0))));
             #line default
         }

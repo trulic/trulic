@@ -879,7 +879,7 @@ public class CSharpEmitterTests
             }
             """);
         Assert.Contains("switch", output);
-        Assert.Contains("> 100", output);
+        Assert.Contains(".ParseExact(\"100.00\")", output);
         // The synthetic `_` placeholder of the comparison pattern must not leak
         // into the emitted relational pattern.
         Assert.DoesNotContain("_ > 100", output);

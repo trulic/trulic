@@ -442,8 +442,8 @@ public static class MatchDestructureFunctions
             __line = 25;
             return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, s switch
         {
-            Shape.Variants.Circle { Radius: long r } => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? checked(checked(r * r) * 3) : default!),
-            Shape.Variants.Rect { Width: long w, Height: long h } => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? checked(w * h) : default!),
+            Shape.Variants.Circle { Radius: long r } => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? global::Trulic.Runtime.TrulicMath.MultiplyInteger(global::Trulic.Runtime.TrulicMath.MultiplyInteger(r, r), 3) : default!),
+            Shape.Variants.Rect { Width: long w, Height: long h } => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? global::Trulic.Runtime.TrulicMath.MultiplyInteger(w, h) : default!),
             Shape.Variants.Point => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 2) ? 0 : default!),
             _ => throw new global::System.InvalidOperationException("Non-exhaustive match")
         });
@@ -501,7 +501,7 @@ public static class MatchDestructureFunctions
             __line = 67;
             switch (s)
             {
-                case Shape.Variants.Circle { Radius: 0 }:
+                case Shape.Variants.Circle { Radius: long __m0 } when ((global::Trulic.Runtime.Rational)(__m0)) == global::Trulic.Runtime.Rational.ParseExact("0"):
                 {
                     global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(0, 0);
                     __line = 69;
@@ -613,9 +613,9 @@ public static class MatchDestructureFunctions
             __line = 151;
             return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, (s, urgent) switch
         {
-            (Shape.Variants.Circle { Radius: long r }, true) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? checked(r * 2) : default!),
+            (Shape.Variants.Circle { Radius: long r }, true) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? global::Trulic.Runtime.TrulicMath.MultiplyInteger(r, 2) : default!),
             (Shape.Variants.Circle { Radius: long r }, false) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? r : default!),
-            (Shape.Variants.Rect { Width: long w, Height: long h }, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 2) ? checked(w * h) : default!),
+            (Shape.Variants.Rect { Width: long w, Height: long h }, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 2) ? global::Trulic.Runtime.TrulicMath.MultiplyInteger(w, h) : default!),
             (_, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 3) ? 0 : default!),
         });
         }
@@ -713,9 +713,7 @@ internal static class __TrulicParseSupport
             case global::System.Text.Json.JsonValueKind.Null:
             case global::System.Text.Json.JsonValueKind.Undefined: return null;
             case global::System.Text.Json.JsonValueKind.Number:
-                if (je.TryGetInt64(out long __l)) return __l;
-                if (je.TryGetDecimal(out decimal __m)) return __m;
-                return je.GetDouble();
+                return je;
             default: return je;
         }
     }
@@ -766,45 +764,90 @@ internal static class __TrulicParseSupport
             case ushort us: value = us; return true;
             case uint ui: value = ui; return true;
             case ulong ul when ul <= long.MaxValue: value = (long)ul; return true;
-            // Numeric values boxed as decimal/double by JSON and dynamic
-            // hosts: accept only when integral and within the long range —
-            // a non-integral value (e.g. 5.5) is InvalidFormat, never truncated.
             case decimal d when d >= long.MinValue && d <= long.MaxValue && decimal.Truncate(d) == d: value = (long)d; return true;
-            // A double carries integers losslessly only within the
-            // safe-integer range |n| <= 2^53 - 1 (9007199254740991). 2^53
-            // is representable, but 2^53 + 1 rounds to 2^53.0 under
-            // round-to-nearest-even, so accepting 2^53.0 could not tell the
-            // two apart — a source integer of 9007199254740993 arrives as
-            // 9007199254740992.0 and would coerce to the wrong long. Bound
-            // the magnitude at 2^53 - 1: genuine large integers arrive as
-            // long/decimal (handled above) and bind exactly, while a double
-            // past the safe range is unfaithful input and falls through to
-            // InvalidFormat rather than truncating.
-            case double db when !double.IsNaN(db) && !double.IsInfinity(db) && global::System.Math.Abs(db) <= 9007199254740991.0 && global::System.Math.Floor(db) == db: value = (long)db; return true;
+            case global::System.Text.Json.JsonElement number when number.ValueKind == global::System.Text.Json.JsonValueKind.Number:
+                if (TryRational(number, out global::Trulic.Runtime.Rational rational))
+                {
+                    try { value = rational.ToIntegerExact(); return true; }
+                    catch (global::System.InvalidOperationException) { }
+                    catch (global::System.OverflowException) { }
+                }
+                break;
         }
         if (raw is string s && long.TryParse(s, global::System.Globalization.NumberStyles.Integer, global::System.Globalization.CultureInfo.InvariantCulture, out long p)) { value = p; return true; }
         value = 0; return false;
     }
 
-    internal static bool TryDecimal(object? raw, out decimal value)
+    internal static bool TryRational(object? raw, out global::Trulic.Runtime.Rational value)
     {
         raw = Unwrap(raw);
         switch (raw)
         {
-            case decimal d: value = d; return true;
-            case int i: value = i; return true;
-            case long l: value = l; return true;
-            // Guard the decimal conversion: NaN/Infinity and out-of-range
-            // magnitudes throw OverflowException rather than coerce, which
-            // would crash the parser instead of yielding InvalidFormat.
-            // Bounds are strict: (double)decimal.MaxValue rounds up to 2^96
-            // (> decimal.MaxValue), so `<=` would let exactly 2^96 through
-            // and the cast would still throw.
-            case double db when !double.IsNaN(db) && !double.IsInfinity(db) && db > (double)decimal.MinValue && db < (double)decimal.MaxValue: value = (decimal)db; return true;
-            case float f when !float.IsNaN(f) && !float.IsInfinity(f) && f > (float)decimal.MinValue && f < (float)decimal.MaxValue: value = (decimal)f; return true;
+            case global::System.Text.Json.JsonElement number when number.ValueKind == global::System.Text.Json.JsonValueKind.Number:
+                return TryRational(number.GetRawText(), out value);
+            case byte b: value = new global::Trulic.Runtime.Rational((global::System.Numerics.BigInteger)b); return true;
+            case sbyte b: value = new global::Trulic.Runtime.Rational((global::System.Numerics.BigInteger)b); return true;
+            case short sh: value = new global::Trulic.Runtime.Rational((global::System.Numerics.BigInteger)sh); return true;
+            case ushort sh: value = new global::Trulic.Runtime.Rational((global::System.Numerics.BigInteger)sh); return true;
+            case uint u: value = new global::Trulic.Runtime.Rational((global::System.Numerics.BigInteger)u); return true;
+            case ulong u: value = new global::Trulic.Runtime.Rational((global::System.Numerics.BigInteger)u); return true;
+            case global::Trulic.Runtime.Rational r: value = r; return true;
+            case decimal d: value = global::Trulic.Runtime.Rational.FromDecimal(d); return true;
+            case int i: value = new global::Trulic.Runtime.Rational((global::System.Numerics.BigInteger)i); return true;
+            case long l: value = new global::Trulic.Runtime.Rational((global::System.Numerics.BigInteger)l); return true;
+            case string s:
+                try { value = global::Trulic.Runtime.Rational.ParseExact(s); return true; }
+                catch (global::System.FormatException) { break; }
+                catch (global::System.DivideByZeroException) { break; }
         }
-        if (raw is string s && decimal.TryParse(s, global::System.Globalization.NumberStyles.Number, global::System.Globalization.CultureInfo.InvariantCulture, out decimal p)) { value = p; return true; }
-        value = 0m; return false;
+        value = default; return false;
+    }
+
+    internal static bool TryDecimal(object? raw, out decimal value)
+    {
+        if (TryRational(raw, out global::Trulic.Runtime.Rational rational))
+        {
+            try { value = rational.ToDecimalExact(); return true; }
+            catch (global::System.InvalidOperationException) { }
+            catch (global::System.OverflowException) { }
+        }
+        value = default; return false;
+    }
+
+    internal static global::System.Text.Json.JsonSerializerOptions ExactOptions(global::System.Text.Json.JsonSerializerOptions options)
+    {
+        global::System.Text.Json.JsonSerializerOptions exact = new global::System.Text.Json.JsonSerializerOptions(options);
+        exact.Converters.Insert(0, new __ExactDecimal());
+        exact.Converters.Insert(0, new __ExactRational());
+        exact.Converters.Insert(0, new __NoApproximation<double>());
+        exact.Converters.Insert(0, new __NoApproximation<float>());
+        return exact;
+    }
+
+    private sealed class __ExactDecimal : global::System.Text.Json.Serialization.JsonConverter<decimal>
+    {
+        public override decimal Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type type, global::System.Text.Json.JsonSerializerOptions options)
+        {
+            using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+            if (__TrulicParseSupport.TryDecimal(document.RootElement, out decimal value)) return value;
+            throw new global::System.Text.Json.JsonException("not an exact Decimal");
+        }
+        public override void Write(global::System.Text.Json.Utf8JsonWriter writer, decimal value, global::System.Text.Json.JsonSerializerOptions options) => writer.WriteNumberValue(value);
+    }
+    private sealed class __ExactRational : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Runtime.Rational>
+    {
+        public override global::Trulic.Runtime.Rational Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type type, global::System.Text.Json.JsonSerializerOptions options)
+        {
+            using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+            if (__TrulicParseSupport.TryRational(document.RootElement, out global::Trulic.Runtime.Rational value)) return value;
+            throw new global::System.Text.Json.JsonException("not an exact Rational");
+        }
+        public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Runtime.Rational value, global::System.Text.Json.JsonSerializerOptions options) => writer.WriteStringValue(value.ToString());
+    }
+    private sealed class __NoApproximation<T> : global::System.Text.Json.Serialization.JsonConverter<T>
+    {
+        public override T Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type type, global::System.Text.Json.JsonSerializerOptions options) => throw new global::System.Text.Json.JsonException("approximate numeric inputs are unsupported");
+        public override void Write(global::System.Text.Json.Utf8JsonWriter writer, T value, global::System.Text.Json.JsonSerializerOptions options) => throw new global::System.Text.Json.JsonException("approximate numeric inputs are unsupported");
     }
 
     internal static bool TryBool(object? raw, out bool value)

@@ -154,10 +154,10 @@ public class NumericNarrowingAnalyzerTests
             """);
 
         var d = Assert.Single(diags);
-        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExplicitRounding, d.Code);
+        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExactConversion, d.Code);
         Assert.Equal(DiagnosticSeverity.Error, d.Severity);
         Assert.Contains("'Integer'", d.Message);
-        Assert.Contains("rounded Floor to 0", d.Help ?? "");
+        Assert.Contains(".toIntegerExact()", d.Help ?? "");
         Assert.True(d.Location.Line > 0 && d.Location.Column > 0, "location should be populated");
     }
 
@@ -174,7 +174,7 @@ public class NumericNarrowingAnalyzerTests
             """);
 
         var d = Assert.Single(diags);
-        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExplicitRounding, d.Code);
+        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExactConversion, d.Code);
         Assert.Contains($"'{returnType}'", d.Message);
     }
 
@@ -191,7 +191,7 @@ public class NumericNarrowingAnalyzerTests
             """);
 
         var d = Assert.Single(diags);
-        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExplicitRounding, d.Code);
+        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExactConversion, d.Code);
         Assert.Contains("'Integer'", d.Message);
     }
 
@@ -206,7 +206,7 @@ public class NumericNarrowingAnalyzerTests
             """);
 
         var d = Assert.Single(diags);
-        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExplicitRounding, d.Code);
+        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExactConversion, d.Code);
         Assert.Contains("'Integer'", d.Message);
     }
 
@@ -223,7 +223,7 @@ public class NumericNarrowingAnalyzerTests
             """);
 
         var d = Assert.Single(diags);
-        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExplicitRounding, d.Code);
+        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExactConversion, d.Code);
         Assert.Contains("'Count'", d.Message);
     }
 
@@ -239,7 +239,7 @@ public class NumericNarrowingAnalyzerTests
             """);
 
         var d = Assert.Single(diags);
-        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExplicitRounding, d.Code);
+        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExactConversion, d.Code);
     }
 
     [Fact]
@@ -252,7 +252,7 @@ public class NumericNarrowingAnalyzerTests
             """);
 
         var d = Assert.Single(diags);
-        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExplicitRounding, d.Code);
+        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExactConversion, d.Code);
     }
 
     // --- Completeness gaps ----------------------------------------------------
@@ -271,7 +271,7 @@ public class NumericNarrowingAnalyzerTests
             """);
 
         var d = Assert.Single(diags);
-        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExplicitRounding, d.Code);
+        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExactConversion, d.Code);
     }
 
     [Fact]
@@ -291,7 +291,7 @@ public class NumericNarrowingAnalyzerTests
             """);
 
         var d = Assert.Single(diags);
-        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExplicitRounding, d.Code);
+        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExactConversion, d.Code);
     }
 
     [Fact]
@@ -311,7 +311,7 @@ public class NumericNarrowingAnalyzerTests
             """);
 
         var d = Assert.Single(diags);
-        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExplicitRounding, d.Code);
+        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExactConversion, d.Code);
     }
 
     [Fact]
@@ -329,7 +329,7 @@ public class NumericNarrowingAnalyzerTests
             """);
 
         var d = Assert.Single(diags);
-        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExplicitRounding, d.Code);
+        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExactConversion, d.Code);
     }
 
     [Fact]
@@ -341,11 +341,11 @@ public class NumericNarrowingAnalyzerTests
         var diags = Analyze("""
             module Test.Narrow
             pure Sink(n: Integer): Integer { return n; }
-            pure Caller(a: Integer): Decimal { return Sink(a / 2) + 0.0; }
+            pure Caller(a: Integer): Rational { return Sink(a / 2) + 0.0; }
             """);
 
         var d = Assert.Single(diags);
-        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExplicitRounding, d.Code);
+        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExactConversion, d.Code);
         Assert.Contains("'Integer'", d.Message);
     }
 
@@ -365,7 +365,7 @@ public class NumericNarrowingAnalyzerTests
             """);
 
         var d = Assert.Single(diags);
-        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExplicitRounding, d.Code);
+        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExactConversion, d.Code);
         Assert.Contains("'Integer'", d.Message);
     }
 
@@ -394,7 +394,7 @@ public class NumericNarrowingAnalyzerTests
             """);
 
         var d = Assert.Single(diags);
-        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExplicitRounding, d.Code);
+        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExactConversion, d.Code);
         Assert.Contains("'Integer'", d.Message);
     }
 
@@ -415,7 +415,7 @@ public class NumericNarrowingAnalyzerTests
             """);
 
         var d = Assert.Single(diags);
-        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExplicitRounding, d.Code);
+        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExactConversion, d.Code);
     }
 
     // --- Guardrails: these must NOT be flagged --------------------------------
@@ -427,8 +427,8 @@ public class NumericNarrowingAnalyzerTests
         // a Decimal parameter, so neither the arm nor the argument narrows.
         Assert.Empty(Analyze("""
             module Test.Narrow
-            pure Wrap(x: Decimal): Decimal { return x; }
-            pure P(a: Integer, flag: Boolean): Decimal
+            pure Wrap(x: Rational): Rational { return x; }
+            pure P(a: Integer, flag: Boolean): Rational
             {
               return match (flag) {
                 true => Wrap(a / 2)
@@ -446,7 +446,7 @@ public class NumericNarrowingAnalyzerTests
         Assert.Empty(Analyze("""
             module Test.Narrow
             error E { Bad }
-            pure F(a: Integer): Decimal
+            pure F(a: Integer): Rational
               rejects E
               check a / 2 > 0.0 rejects E.Bad
             { return a / 2; }
@@ -458,8 +458,8 @@ public class NumericNarrowingAnalyzerTests
     {
         Assert.Empty(Analyze("""
             module Test.Narrow
-            pure Sink(x: Decimal): Decimal { return x; }
-            pure Caller(a: Integer): Decimal { return Sink(a / 2); }
+            pure Sink(x: Rational): Rational { return x; }
+            pure Caller(a: Integer): Rational { return Sink(a / 2); }
             """));
     }
 
@@ -470,7 +470,7 @@ public class NumericNarrowingAnalyzerTests
     {
         Assert.Empty(Analyze("""
             module Test.Narrow
-            pure Div(a: Integer): Decimal
+            pure Div(a: Integer): Rational
             { return a / 2; }
             """));
     }
@@ -483,7 +483,7 @@ public class NumericNarrowingAnalyzerTests
         Assert.Empty(Analyze("""
             module Test.Narrow
             pure Div(a: Integer): Integer
-            { return a / 2 rounded Floor to 0; }
+            { return (a / 2 rounded Floor to 0).toIntegerExact(); }
             """));
     }
 
@@ -494,7 +494,7 @@ public class NumericNarrowingAnalyzerTests
         // not a narrowing at all.
         Assert.Empty(Analyze("""
             module Test.Narrow
-            type Money: Decimal
+            type Money: Rational
             pure Split(total: Money): Money
             { return total / 2; }
             """));
@@ -512,11 +512,11 @@ public class NumericNarrowingAnalyzerTests
     }
 
     [Fact]
-    public void DecoratedDivisionToPlaces_ReturnedAsDecimal_IsAccepted()
+    public void DecoratedDivisionToPlaces_ReturnedAsRational_IsAccepted()
     {
         Assert.Empty(Analyze("""
             module Test.Narrow
-            pure Ratio(a: Integer): Decimal
+            pure Ratio(a: Integer): Rational
             { return a / 2 rounded HalfUp to 2; }
             """));
     }
@@ -543,7 +543,7 @@ public class NumericNarrowingAnalyzerTests
             """);
 
         var d = Assert.Single(diags);
-        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExplicitRounding, d.Code);
+        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExactConversion, d.Code);
         Assert.Equal(DiagnosticSeverity.Error, d.Severity);
         Assert.Contains("'Integer'", d.Message);
         // The row's tuple binds positionally, so the author never wrote the
@@ -575,24 +575,9 @@ public class NumericNarrowingAnalyzerTests
 
         var help = Assert.Single(Analyze(narrowing)).Help ?? "";
 
-        if (surface == RowSurface.VerifyRow)
-        {
-            // A `verify` row is EXECUTED, not discharged, so the rounded
-            // remedy is honest there — and this is the half that proves the
-            // claim wording is not simply the wording everywhere.
-            Assert.Contains("rounded Floor to 0", help);
-            return;
-        }
+        Assert.Contains(".toIntegerExact()", help, StringComparison.Ordinal);
+        Assert.DoesNotContain("sampled", help, StringComparison.Ordinal);
 
-        // A forall claim is proven by Z3 or, when Z3 refuses, sampled. The
-        // rounded remedy reaches the sampler, so the help offers it and says
-        // what it costs: the claim is sampled, not proven. No removed keyword
-        // is offered as an escape hatch.
-        Assert.Contains("rounded Floor to 0", help, StringComparison.Ordinal);
-        Assert.Contains("Z3", help, StringComparison.Ordinal);
-        Assert.Contains("sampled", help, StringComparison.Ordinal);
-        Assert.DoesNotContain("conjecture", help, StringComparison.Ordinal);
-        Assert.DoesNotContain("proof", help, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -607,7 +592,7 @@ public class NumericNarrowingAnalyzerTests
             Assert.Single(Analyze(BuildCell(surface, NarrowingLandingSite.ImplicitInputTuple,
                 narrowing: true, BindingAnnotation.Spelled)!)).Help ?? "";
 
-        Assert.NotEqual(HelpOn(RowSurface.VerifyRow), HelpOn(RowSurface.ForallRow));
+        Assert.Equal(HelpOn(RowSurface.VerifyRow), HelpOn(RowSurface.ForallRow));
     }
 
     [Fact]
@@ -619,7 +604,7 @@ public class NumericNarrowingAnalyzerTests
             { return a / 2; }
             """));
 
-        Assert.Contains("rounded Floor to 0", d.Help ?? "");
+        Assert.Contains(".toIntegerExact()", d.Help ?? "");
     }
 
     // --- The derived surface × landing-site grid ------------------------------
@@ -826,7 +811,7 @@ public class NumericNarrowingAnalyzerTests
         Assert.Empty(Analyze(BuildCell(surface, site, narrowing: false, annotation)!));
 
         var d = Assert.Single(Analyze(narrowing));
-        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExplicitRounding, d.Code);
+        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExactConversion, d.Code);
         Assert.Equal(DiagnosticSeverity.Error, d.Severity);
         Assert.Contains("'Integer'", d.Message);
         Assert.True(d.Location.Line > 0 && d.Location.Column > 0, "location should be populated");
@@ -1144,7 +1129,7 @@ public class NumericNarrowingAnalyzerTests
     public void EveryWalkedPosition_ReportsANarrowing(WalkedPosition position)
     {
         var d = Assert.Single(Analyze(PositionFixture(position)));
-        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExplicitRounding, d.Code);
+        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExactConversion, d.Code);
         Assert.Contains("'Integer'", d.Message);
     }
 
@@ -1200,7 +1185,7 @@ public class NumericNarrowingAnalyzerTests
         symbols.Register(patched);
 
         var d = Assert.Single(NumericNarrowingAnalyzer.Analyze(patched, symbols));
-        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExplicitRounding, d.Code);
+        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExactConversion, d.Code);
     }
 
     // --- Pattern edges are binders, not call sites ----------------------------
@@ -1401,7 +1386,7 @@ public class NumericNarrowingAnalyzerTests
         }
 
         var d = Assert.Single(diags);
-        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExplicitRounding, d.Code);
+        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExactConversion, d.Code);
         Assert.Contains(
             spelling == PatternSpelling.Positional ? "'Ready(1)'" : "'Ready.Amount'",
             d.Message,
@@ -1648,7 +1633,7 @@ public class NumericNarrowingAnalyzerTests
         }
 
         var d = Assert.Single(diags);
-        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExplicitRounding, d.Code);
+        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExactConversion, d.Code);
         Assert.Contains("'Integer'", d.Message);
         Assert.True(d.Location.Line > 0 && d.Location.Column > 0, "location should be populated");
     }
@@ -1863,7 +1848,7 @@ public class NumericNarrowingAnalyzerTests
         }
 
         var d = Assert.Single(diags);
-        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExplicitRounding, d.Code);
+        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExactConversion, d.Code);
         Assert.Contains("'Integer'", d.Message);
     }
 
@@ -1903,9 +1888,9 @@ public class NumericNarrowingAnalyzerTests
     /// explicitly rather than inferred from a clean sweep.
     /// </summary>
     [Theory]
-    [InlineData("Integer", "6 / 2 rounded Floor to 0")]
-    [InlineData("Decimal", "6 / 2")]
-    [InlineData("Decimal", "a / 2")]
+    [InlineData("Integer", "(6 / 2 rounded Floor to 0).toIntegerExact()")]
+    [InlineData("Rational", "6 / 2")]
+    [InlineData("Rational", "a / 2")]
     [InlineData("Integer", "a + 1")]
     public void Silence_AQualifiedVariantConstruction_WhosePayloadFits_IsAccepted(
         string payload, string value)
@@ -1921,8 +1906,8 @@ public class NumericNarrowingAnalyzerTests
     }
 
     [Theory]
-    [InlineData("Integer", "6 / 2 rounded Floor to 0")]
-    [InlineData("Decimal", "a / 2")]
+    [InlineData("Integer", "(6 / 2 rounded Floor to 0).toIntegerExact()")]
+    [InlineData("Rational", "a / 2")]
     [InlineData("Integer", "a + 1")]
     public void Silence_AQualifiedErrorForm_WhosePayloadFits_IsAccepted(
         string payload, string value)
@@ -1983,7 +1968,7 @@ public class NumericNarrowingAnalyzerTests
             pure F(a: Integer): Integer { return Ready(a / 2); }
             """));
 
-        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExplicitRounding, d.Code);
+        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExactConversion, d.Code);
         // The FUNCTION's slot, not the variant's `Decimal` payload — the
         // variant's payload would accept the division and report nothing.
         Assert.Contains("parameter 'k'", d.Message, StringComparison.Ordinal);
@@ -2003,7 +1988,7 @@ public class NumericNarrowingAnalyzerTests
         var modules = libraries.Select(TrulicParser.Parse).ToList();
         modules.Add(TrulicParser.Parse(consumer));
         return SemanticAnalyzer.Analyze(modules).Diagnostics
-            .Where(d => d.Code == DiagnosticCodes.DivisionResultRequiresExplicitRounding)
+            .Where(d => d.Code == DiagnosticCodes.DivisionResultRequiresExactConversion)
             .ToList();
     }
 
@@ -2020,10 +2005,10 @@ public class NumericNarrowingAnalyzerTests
         var d = Assert.Single(Analyze("""
             module Test.Narrow
             pure Sink(a: Integer, b: List<String>): Integer { return a; }
-            pure F(n: Integer, xs: List<String>): Decimal { return Sink(n / 2, xs) + 0.0; }
+            pure F(n: Integer, xs: List<String>): Rational { return Sink(n / 2, xs) + 0.0; }
             """));
 
-        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExplicitRounding, d.Code);
+        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExactConversion, d.Code);
         Assert.Contains("parameter 'a'", d.Message);
     }
 
@@ -2068,7 +2053,7 @@ public class NumericNarrowingAnalyzerTests
             pure Sink(k: Integer): Integer { return k; }
             """));
 
-        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExplicitRounding, d.Code);
+        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExactConversion, d.Code);
     }
 
     /// <summary>
@@ -2101,7 +2086,7 @@ public class NumericNarrowingAnalyzerTests
             pure Ready(k: Integer): Integer { return k; }
             """));
 
-        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExplicitRounding, d.Code);
+        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExactConversion, d.Code);
         Assert.Contains("parameter 'k'", d.Message, StringComparison.Ordinal);
     }
 
@@ -2124,7 +2109,7 @@ public class NumericNarrowingAnalyzerTests
             { return TopN(rows, total / 2); }
             """));
 
-        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExplicitRounding, d.Code);
+        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExactConversion, d.Code);
         Assert.Contains("parameter 'n'", d.Message);
     }
 
@@ -2143,7 +2128,7 @@ public class NumericNarrowingAnalyzerTests
             { return TopN(rows, total / 2); }
             """));
 
-        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExplicitRounding, d.Code);
+        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExactConversion, d.Code);
         Assert.Contains("parameter 'n'", d.Message);
     }
 
@@ -2175,7 +2160,7 @@ public class NumericNarrowingAnalyzerTests
             pure F(a: Integer): Integer { return Close(a / 2); }
             """));
 
-        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExplicitRounding, d.Code);
+        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExactConversion, d.Code);
         Assert.Contains("parameter 'k'", d.Message);
     }
 
@@ -2192,7 +2177,7 @@ public class NumericNarrowingAnalyzerTests
             pure F(a: Integer): Integer { return Monday(a / 2); }
             """));
 
-        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExplicitRounding, d.Code);
+        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExactConversion, d.Code);
         Assert.Contains("parameter 'k'", d.Message);
     }
 
@@ -2303,14 +2288,14 @@ public class NumericNarrowingAnalyzerTests
             entity Order {
               Id: Uuid
               Status: St
-              Amount: Decimal
+              Amount: Rational
               example Open {
                 Id: "11111111-1111-1111-1111-111111111111"
                 Status: St.Open
                 Amount: 0.00
               }
               transitions on Status {
-                Pay(amount: Decimal) {
+                Pay(amount: Rational) {
                   Open => Paid
                     with { Amount: amount }
                 }
@@ -2355,7 +2340,7 @@ public class NumericNarrowingAnalyzerTests
             { return q + q; }
             """));
 
-        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExplicitRounding, d.Code);
+        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExactConversion, d.Code);
         Assert.Contains("'Quantity'", d.Message);
     }
 
@@ -2364,7 +2349,7 @@ public class NumericNarrowingAnalyzerTests
     {
         Assert.Empty(Analyze("""
             module Test.Narrow
-            pure Half(x: Decimal): Decimal
+            pure Half(x: Rational): Rational
               verify "half is at or below x" forall (x: Decimal) where x >= 0.0 {
                 (x / 2) <= x
               }
@@ -2381,7 +2366,7 @@ public class NumericNarrowingAnalyzerTests
             module Test.Narrow
             pure Twice(n: Integer): Integer
               verify "twice is at or above n" forall (n: Integer) where n >= 0 {
-                (n / 2 rounded Floor to 0) <= n
+                ((n / 2 rounded Floor to 0).toIntegerExact()) <= n
               }
             { return n + n; }
             """));
@@ -2405,7 +2390,7 @@ public class NumericNarrowingAnalyzerTests
     {
         Assert.Empty(Analyze("""
             module Test.Narrow
-            pure Scale(x: Decimal): Decimal
+            pure Scale(x: Decimal): Rational
               verify "scaling keeps the sign" forall (x: Decimal) where x / 2 >= 0.0 {
                 (x) >= 0.0
               }
@@ -2436,7 +2421,7 @@ public class NumericNarrowingAnalyzerTests
         // narrowing — on the surface the check newly reaches.
         Assert.Empty(Analyze("""
             module Test.Narrow
-            pure Wrap(x: Decimal): Decimal { return x; }
+            pure Wrap(x: Rational): Rational { return x; }
             pure Twice(n: Integer): Integer
               verify "twice is at or above n" forall (n: Integer) where Wrap(n / 1) >= 0.0 {
                 (n) >= n
@@ -2481,7 +2466,7 @@ public class NumericNarrowingAnalyzerTests
               };
             }
             """)]).Diagnostics
-            .Where(d => d.Code == DiagnosticCodes.DivisionResultRequiresExplicitRounding)
+            .Where(d => d.Code == DiagnosticCodes.DivisionResultRequiresExactConversion)
             .ToList();
         Assert.Equal(expected, diagnostics.Count);
     }
@@ -2506,7 +2491,7 @@ public class NumericNarrowingAnalyzerTests
             """;
         var diagnostics = SemanticAnalyzer.Analyze(
                 [TrulicParser.Parse(HandlingFormNarrowing), TrulicParser.Parse(consumer)]).Diagnostics
-            .Where(d => d.Code == DiagnosticCodes.DivisionResultRequiresExplicitRounding)
+            .Where(d => d.Code == DiagnosticCodes.DivisionResultRequiresExactConversion)
             .ToList();
         Assert.Single(diagnostics);
     }

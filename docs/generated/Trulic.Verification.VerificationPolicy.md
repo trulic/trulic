@@ -1,5 +1,7 @@
 # Module: Trulic.Verification.VerificationPolicy
 
+_Numeric model: `exact-rational-v1` (language reference §4.8)._
+
 ## Rationale
 
 > Single source of truth for how the four-state verification outcome model
@@ -29,6 +31,7 @@ tier that reports a defect names it from this set.
 - **`ArithmeticOverflow`**
 - **`DivisionByZero`**
 - **`OutOfBoundsIndex`**
+- **`NonRepresentableConversion`**
 
 ### `ClaimKind`
 
@@ -130,7 +133,7 @@ a reader of a row learns which partial operation the run reached, and every
 tier that names a defect reads the same phrase: the sampler's failed row
 and the Z3 tier's refusal both render from here.
 
-**Evidence:** 3 outcomes · 3 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 3
+**Evidence:** 4 outcomes · 4 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 4
 
 **Mutation:** no variants
 
@@ -140,6 +143,7 @@ and the Z3 tier's refusal both render from here.
   - `DefectKind.ArithmeticOverflow` == "arithmetic overflow"
   - `DefectKind.DivisionByZero` == "division by zero"
   - `DefectKind.OutOfBoundsIndex` == "out-of-bounds indexing"
+  - `DefectKind.NonRepresentableConversion` == "non-representable conversion"
 
 ### `pure TrxOutcome(state: VerificationState): String`
 
@@ -484,13 +488,13 @@ by the `verify.failOn` policy occurred.
 
 ## Module evidence
 
-**Evidence:** 79 outcomes · 79 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 76
+**Evidence:** 80 outcomes · 80 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 77
 
 **Mutation:** 60 variants · 58 by rows · 0 by defect · 0 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)
 
 ## Trust
 
-**Totals:** 79 outcomes · 79 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 76; mutation: 60 variants · 58 by rows · 0 by defect · 0 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)
+**Totals:** 80 outcomes · 80 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 77; mutation: 60 variants · 58 by rows · 0 by defect · 0 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 

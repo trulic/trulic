@@ -1,5 +1,7 @@
 # Module: Test.FullCoverage
 
+_Numeric model: `exact-rational-v1` (language reference §4.8)._
+
 ## Rationale
 
 > Full-coverage fixture for the documentation pipeline.

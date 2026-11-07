@@ -37,9 +37,9 @@ public static class BranchInstrumentationFunctions
                 global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(0, 0);
             }
             __line = 18;
-            return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, n switch
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, ((long)(n)) switch
         {
-            >= 10 => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(1, 0) ? "big" : default!),
+            long __m0 when ((global::Trulic.Runtime.Rational)(__m0)) >= global::Trulic.Runtime.Rational.ParseExact("10") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(1, 0) ? "big" : default!),
             _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(1, 1) ? "small" : default!),
         });
         }
@@ -60,8 +60,8 @@ public static class BranchInstrumentationFunctions
             __line = 31;
             return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, n switch
         {
-            0 => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? 0 : default!),
-            1 => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? 1 : default!),
+            long __m1 when ((global::Trulic.Runtime.Rational)(__m1)) == global::Trulic.Runtime.Rational.ParseExact("0") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? 0 : default!),
+            long __m2 when ((global::Trulic.Runtime.Rational)(__m2)) == global::Trulic.Runtime.Rational.ParseExact("1") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? 1 : default!),
             _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 2) ? checked(-(1)) : default!),
         });
         }

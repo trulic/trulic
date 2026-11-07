@@ -72,7 +72,7 @@ public class SlotObligationTests
             .Where(d => d.Severity == DiagnosticSeverity.Error)
             .ToList();
         var authorTier = errors
-            .Where(d => d.Code == DiagnosticCodes.DivisionResultRequiresExplicitRounding
+            .Where(d => d.Code == DiagnosticCodes.DivisionResultRequiresExactConversion
                      || d.Code == DiagnosticCodes.ScalarSlotTypeMismatch)
             .ToList();
 

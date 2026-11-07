@@ -1,5 +1,7 @@
 # Module: Trulic.Compiler.Analysis.ObligationPolicy
 
+_Numeric model: `exact-rational-v1` (language reference §4.8)._
+
 ## Rationale
 
 > Single source of truth for the happy-path obligation of a function

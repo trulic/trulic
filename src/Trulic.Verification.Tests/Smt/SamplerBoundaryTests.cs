@@ -843,6 +843,18 @@ pure Id(a: Amount): Rational
         Assert.Equal(numeric, ExpectedSets.Keys.OrderBy(t => t, StringComparer.Ordinal));
     }
 
+    [Fact]
+    public void DecimalRandomDraw_ConstructsAnExactCoefficientAndScale()
+    {
+        Assert.Equal(0.001m, ConjectureSampler.Draw("Decimal", [], new CoefficientAndScaleRandom(),
+            caseIdx: 100_000, crossedRank: 0, crossedCount: 1, sweepRadix: 1));
+    }
+
+    private sealed class CoefficientAndScaleRandom : Random
+    {
+        public override int Next(int minValue, int maxValue) => minValue < 0 ? 1 : 3;
+    }
+
     /// <summary>A draw past the boundary phase, which is the random arm.</summary>
     private static object RandomDraw(string typeName) =>
         ConjectureSampler.Draw(

@@ -74,6 +74,20 @@ internal static class NativePolicyMutationCatalog
 
     private static readonly NativeMutationSite[] CliSites =
     [
+        new("NeedsCompileDefault", "ParameterTransposition",
+            "pure NeedsCompileDefault(command: String, startsWithOption: Boolean, requestsHelp: Boolean)",
+            "startsWithOption: Boolean, requestsHelp: Boolean", "requestsHelp: Boolean, startsWithOption: Boolean",
+            "(startsWithOption: Boolean, requestsHelp: Boolean)", "(requestsHelp: Boolean, startsWithOption: Boolean)",
+            Body: new("return command == \"compile\" && startsWithOption && !requestsHelp;",
+                "startsWithOption && !requestsHelp", "requestsHelp && !startsWithOption")),
+        new("NeedsCompileDefault", "BooleanConnectiveSwap", "return command == \"compile\" && startsWithOption && !requestsHelp;",
+            "command == \"compile\" && startsWithOption && !requestsHelp", "command == \"compile\" && startsWithOption || !requestsHelp", "&&", "||"),
+        new("NeedsCompileDefault", "BooleanConnectiveSwap", "return command == \"compile\" && startsWithOption && !requestsHelp;",
+            "command == \"compile\" && startsWithOption", "(command == \"compile\" || startsWithOption)", "&&", "||"),
+        new("NeedsCompileDefault", "RelationalSwap", "return command == \"compile\" && startsWithOption && !requestsHelp;",
+            "command == \"compile\"", "command != \"compile\"", "==", "!="),
+        new("NeedsCompileDefault", "NegationRemoval", "return command == \"compile\" && startsWithOption && !requestsHelp;",
+            "!requestsHelp", "requestsHelp"),
         Arm("ReportKindOf", "\"junit\"", "ReportKind.Junit", "ReportKind.Trx"),
         Arm("ReportKindOf", "\"trx\"", "ReportKind.Trx", "ReportKind.Cobertura"),
         Arm("ReportKindOf", "\"cobertura\"", "ReportKind.Cobertura", "ReportKind.Proofs"),

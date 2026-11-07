@@ -20,7 +20,7 @@ public sealed class IntrinsicArgumentTypeTests
         [.. Trulic.Compiler.CodeGen.CommonEmitter.StringLiteralScalarNames.Order(StringComparer.Ordinal)];
 
     /// <summary>The element and value types the axis crosses.</summary>
-    internal static readonly string[] SlotTypes = ["Integer", "Decimal", "String", .. LiteralScalars];
+    internal static readonly string[] SlotTypes = ["Integer", "Decimal", "Rational", "String", .. LiteralScalars];
 
     /// <summary>The key types the axis crosses. A literal scalar is a key
     /// over one value type, so the map axis does not square.</summary>
@@ -34,6 +34,9 @@ public sealed class IntrinsicArgumentTypeTests
     internal static readonly Dictionary<string, string[]> Declared = new(StringComparer.Ordinal)
     {
         ["String"] = ["String"],
+        ["Integer"] = ["Integer"],
+        ["Decimal"] = ["Decimal"],
+        ["Rational"] = ["Rational"],
         ["List"] = [.. SlotTypes.Select(element => $"List<{element}>")],
         ["Map"] =
         [
@@ -93,11 +96,12 @@ public sealed class IntrinsicArgumentTypeTests
     {
         (_, "variable") when Variable(type) is { } variable => variable,
         _ when LiteralText(type) is { } text => $"\"{text}\"",
-        ("Integer", "literal") or ("Decimal", "literal") => "1",
+        ("Integer", "literal") or ("Decimal", "literal") or ("Rational", "literal") => "1",
         ("Integer", "negative") => "-1",
-        ("Decimal", "negative") => "-2.5",
+        ("Decimal", "negative") or ("Rational", "negative") => "-2.5",
         ("Integer", _) => "i",
         ("Decimal", _) => "d",
+        ("Rational", _) => "q",
         ("String", "variable") => "s",
         ("String", _) => "\"a\"",
         ("Locale", _) => "Locale.Invariant",
@@ -143,8 +147,9 @@ public sealed class IntrinsicArgumentTypeTests
     /// parts join to a legal text.</summary>
     internal static (string Text, string Type)[] NotFitting(string type) => type switch
     {
-        "Integer" => [("\"a\"", "String"), ("d", "Decimal"), ("2.5", "Decimal")],
-        "Decimal" => [("\"a\"", "String")],
+        "Integer" => [("\"a\"", "String"), ("d", "Decimal"), ("2.5", "Rational")],
+        "Decimal" => [("\"a\"", "String"), ("q", "Rational")],
+        "Rational" => [("\"a\"", "String")],
         _ when LiteralText(type) is { } text =>
         [
             ("1", "Integer"), ($"\"{MalformedText(type)}\"", "String"), ("s", "String"),
@@ -195,7 +200,7 @@ public sealed class IntrinsicArgumentTypeTests
     internal static string Program(string declared, string call) => $$"""
         module Probe.Arguments
 
-        pure F(r: {{declared}}, dur: Duration, i: Integer, d: Decimal, s: String,
+        pure F(r: {{declared}}, dur: Duration, i: Integer, d: Decimal, q: Rational, s: String,
           u: Uuid, at: Instant, dt: LocalDateTime, day: Date, tm: Time): Integer {
           let x = r.{{call}};
           return 0;
@@ -285,7 +290,7 @@ public sealed class IntrinsicArgumentTypeTests
         var data = new TheoryData<string, string, int>();
         foreach (var (kind, member, arguments) in Rows())
         {
-            data.Add(kind, member, arguments.Count - 1);
+            if (arguments.Count > 0) data.Add(kind, member, arguments.Count - 1);
             data.Add(kind, member, arguments.Count + 1);
         }
         return data;
@@ -298,7 +303,7 @@ public sealed class IntrinsicArgumentTypeTests
         var arguments = IntrinsicCallSignatures.ArgumentsOf(kind, member)!;
         var declared = DeclaredFor(kind, member).First();
         var written = Enumerable.Range(0, count)
-            .Select(i => Fitting(SlotType(arguments[Math.Min(i, arguments.Count - 1)], declared), "literal"));
+            .Select(i => arguments.Count == 0 ? "1" : Fitting(SlotType(arguments[Math.Min(i, arguments.Count - 1)], declared), "literal"));
         var call = $"{member}({string.Join(", ", written)})";
 
         var diagnostic = Assert.Single(Errors(Program(declared, call)));
@@ -326,7 +331,7 @@ public sealed class IntrinsicArgumentTypeTests
             where IntrinsicReceivers.NotJudgedBecause(kind) is null
             from member in IntrinsicReceivers.MembersOf(kind)
             where TemporalMembers.Of(kind, member) is null
-            where IntrinsicReceivers.CompletionsFor(member).Any(way => way.Arity > 0 && !way.Arguments.Contains("=>"))
+            where IntrinsicReceivers.CompletionsFor(member).Any(way => (way.Arity > 0 || member is "toDecimalExact" or "toIntegerExact") && !way.Arguments.Contains("=>"))
             select $"{kind}.{member}").Order(StringComparer.Ordinal).ToList();
         var rows = Rows().Select(row => $"{row.Kind}.{row.Member}").Order(StringComparer.Ordinal).ToList();
 

@@ -12,7 +12,9 @@ pure AdmitsModel(algebraic: Boolean, realQuantifier: Boolean, completeQuery: Boo
     (algebraic: false, realQuantifier: true, completeQuery: false) == false
     (algebraic: true, realQuantifier: true, completeQuery: false) == false
   }
-{ return !algebraic && !realQuantifier && completeQuery; }
+{
+  return !algebraic && !realQuantifier && completeQuery;
+}
 
 /// An absence query must also prove that excluded operational defects cannot occur.
 pure RequiresUniversalDefinedness(unsatisfiable: Boolean, hasOperations: Boolean): Boolean
@@ -22,4 +24,6 @@ pure RequiresUniversalDefinedness(unsatisfiable: Boolean, hasOperations: Boolean
     (unsatisfiable: true, hasOperations: false) == false
     (unsatisfiable: true, hasOperations: true) == true
   }
-{ return unsatisfiable && hasOperations; }
+{
+  return unsatisfiable && hasOperations;
+}

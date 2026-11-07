@@ -1,5 +1,7 @@
 # Module: Examples.EventsAndProjections
 
+_Numeric model: `exact-rational-v1` (language reference §4.8)._
+
 ## Rationale
 
 > This file groups event emission and projection patterns in one compact,

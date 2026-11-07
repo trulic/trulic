@@ -175,7 +175,7 @@ public class OperandTypeGridTests
         "Boolean|Boolean", "Bytes|Bytes", "CalendarDuration|CalendarDuration",
         "Date|Date", "LocalDateTime|LocalDateTime", "LocalDateTime|Instant",
         "DayOfWeek|DayOfWeek", "Decimal|Decimal", "Duration|Duration", "Instant|Instant",
-        "Integer|Decimal", "Integer|Integer",
+        "Integer|Decimal", "Integer|Integer", "Integer|Rational", "Decimal|Rational", "Rational|Rational",
         "String|String", "Time|Time", "Uuid|Uuid", "Zone|Zone",
     };
 
@@ -198,7 +198,7 @@ public class OperandTypeGridTests
     /// </summary>
     private static readonly HashSet<string> MergeAlsoAccepts = new(StringComparer.Ordinal)
     {
-        "Decimal|Integer", "Instant|LocalDateTime",
+        "Decimal|Integer", "Rational|Integer", "Rational|Decimal", "Instant|LocalDateTime",
     };
 
     /// <summary>
@@ -286,7 +286,7 @@ public class OperandTypeGridTests
     /// </summary>
     private static readonly HashSet<string> BareLiteralNames = new(StringComparer.Ordinal)
     {
-        "Boolean", "Decimal", "Integer", "String",
+        "Boolean", "Decimal", "Integer", "Rational", "String",
     };
 
     // ---------------------------------------------------------------------
@@ -664,15 +664,15 @@ public class OperandTypeGridTests
     {
         var expected = new SortedDictionary<string, int>(StringComparer.Ordinal)
         {
-            ["accepted"] = 688,
-            ["literal-target-typed"] = 5,
-            ["not-classified-here"] = 980,
-            ["slot-type-mismatch"] = 6474,
-            ["merge-no-common-type"] = 1068,
+            ["accepted"] = 849,
+            ["literal-target-typed"] = 16,
+            ["not-classified-here"] = 1125,
+            ["slot-type-mismatch"] = 7403,
+            ["merge-no-common-type"] = 1212,
             // LocalDateTime beside Instant with no slot: no lattice step (#835).
             ["merge-no-lattice-step"] = 12,
             // row-operator mismatched governed scalars (#789 P4).
-            ["mismatched-scalar-equality"] = 721,
+            ["mismatched-scalar-equality"] = 810,
             ["literal-text-" + DiagnosticCodes.InstantLiteralWithoutOffset] = 8,
             ["literal-text-" + DiagnosticCodes.ZonedDateTimeLiteral] = 8,
             ["literal-text-" + DiagnosticCodes.DurationLiteralNotADuration] = 8,
@@ -710,7 +710,7 @@ public class OperandTypeGridTests
             + $"move this figure with the reason.\n" + NewTotalsWithheld);
     }
 
-    private const int ExpectedTotalCells = 9996;
+    private const int ExpectedTotalCells = 11475;
 
     private const int MovedCellsShown = 6;
 
@@ -1331,7 +1331,7 @@ public class OperandTypeGridTests
 
         Assert.True(
             string.Equals(
-                $"rejected [{DiagnosticCodes.DivisionResultRequiresExplicitRounding}]",
+                $"rejected [{DiagnosticCodes.DivisionResultRequiresExactConversion}]",
                 outcome.Render(),
                 StringComparison.Ordinal),
             $"The `{half}` half of WalkStructureMembers no longer refuses a division into an "
@@ -1502,7 +1502,7 @@ public class OperandTypeGridTests
             """)]);
 
         Assert.Equal("rejected", outcome.Status);
-        Assert.Contains(DiagnosticCodes.DivisionResultRequiresExplicitRounding, outcome.DiagnosticCodes);
+        Assert.Contains(DiagnosticCodes.DivisionResultRequiresExactConversion, outcome.DiagnosticCodes);
     }
 
     // ---------------------------------------------------------------------
@@ -1770,12 +1770,9 @@ public class OperandTypeGridTests
     {
         var expected = new SortedDictionary<string, int>(StringComparer.Ordinal)
         {
-            // Every cell but the temporal and rendering ones, #882: the four
-            // that were clean (`Uuid` ordered against itself, an ordering the
-            // host defined and the language never did), the ten `/` cells the
-            // host refused at its `decimal` conversion, and the sixty-five it
-            // refused at the operator lookup.
-            ["scalar-refusal"] = 63,
+            // Uuid crosses 15 right names and eight operators: 48 temporal,
+            // one rendering and 71 scalar refusals.
+            ["scalar-refusal"] = 71,
             ["implicit-rendering"] = 1,
             ["temporal-refusal"] = 48,
         };
@@ -1808,7 +1805,7 @@ public class OperandTypeGridTests
             + "move this figure with the reason.\n" + NewTotalsWithheld);
     }
 
-    private const int ExpectedOperatorCells = 112;
+    private const int ExpectedOperatorCells = 120;
 
     /// <summary>
     /// The claim the guarded divisor rests on, measured from both sides: the

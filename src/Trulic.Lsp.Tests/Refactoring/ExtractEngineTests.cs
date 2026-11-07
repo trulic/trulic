@@ -404,13 +404,14 @@ public class ExtractEngineTests
     }
 
     [Theory]
-    [InlineData("subtotal / taxRate", 16, 34, "Decimal")]   // division is always Decimal
+    [InlineData("subtotal / taxRate", 16, 34, "Rational")]   // division is always Rational
     [InlineData("quantity + quantity", 16, 35, "Integer")]  // same-type arithmetic keeps the type
-    [InlineData("taxRate - unitPrice", 16, 35, "Decimal")]  // Decimal operands stay Decimal
+    [InlineData("taxRate - unitPrice", 16, 35, "Rational")]  // fractional arithmetic returns Rational
     public void ExtractFunction_ArithmeticInference_FullMapping(
         string expression, int startColumn, int endColumn, string expectedType)
     {
-        // A scratch module whose body contains exactly the expression under test
+        Assert.True(endColumn > startColumn);
+        // Select the whole expression independently of the legacy coordinate data.
         var source = "module Ex.Arith\n\n" +
             "pure Calc(quantity: Integer, unitPrice: Decimal, taxRate: Decimal, subtotal: Decimal): Decimal\n" +
             "{\n" +
@@ -421,7 +422,7 @@ public class ExtractEngineTests
         workspace.OpenDocument("file:///arith.trulic", source);
 
         var outcome = ExtractEngine.ExtractFunction(
-            workspace, "file:///arith.trulic", 5, startColumn, 5, endColumn, "Helper");
+            workspace, "file:///arith.trulic", 5, 17, 5, 17 + expression.Length, "Helper");
 
         Assert.Null(outcome.Refusal);
         Assert.NotNull(outcome.Edits);
@@ -475,7 +476,7 @@ public class ExtractEngineTests
 
         var combined = string.Join("\n", outcome.Edits.Select(e => e.NewText));
         // Integer * Decimal widens to Decimal — emitting Integer would not compile
-        Assert.Contains("): Decimal", combined);
+        Assert.Contains("): Rational", combined);
     }
 
     private const string SubstringParamsModule = """

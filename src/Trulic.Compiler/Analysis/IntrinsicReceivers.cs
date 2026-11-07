@@ -130,6 +130,11 @@ public static class IntrinsicReceivers
     /// <c>String</c>, an entry, or a <c>List</c> of entries.
     /// </para>
     /// </summary>
+    private static readonly string[] NumericCalls = IntrinsicMemberCalls.All
+        .SelectMany(IntrinsicCallSignatures.Named)
+        .Where(signature => signature.ReceiverKind == IntrinsicReceiverKind.Numeric)
+        .Select(signature => signature.Name).Distinct(StringComparer.Ordinal).ToArray();
+
     private static readonly (string Receiver, string[] Members)[] Owned =
     [
         ("String", ["Length", "split", "startsWith", "endsWith", "slice", "toLower", "toUpper",
@@ -149,7 +154,8 @@ public static class IntrinsicReceivers
         ("LocalDateTime", ["add"]),
         ("Time", ["add"]),
         ("Duration", ["add"]),
-        ("Rational", ["toDecimalExact", "toIntegerExact"]),
+        .. SymbolTable.BuiltInTypeNames.Where(ConversionLattice.IsNumeric)
+            .OrderBy(name => name, StringComparer.Ordinal).Select(name => (name, NumericCalls)),
     ];
 
     private static readonly Dictionary<string, HashSet<string>> OwnedByReceiver =
@@ -268,8 +274,8 @@ public static class IntrinsicReceivers
     /// </summary>
     private static readonly string[] CarriesNothing =
     [
-        "Boolean", "CalendarDuration", "DayOfWeek", "Decimal",
-        "Integer", "Locale", "Option", "Result", "Uuid",
+        "Boolean", "CalendarDuration", "DayOfWeek",
+        "Locale", "Option", "Result", "Uuid",
         "Zone",
         // A map's entry (#1103) is read through its fields, `Key` and `Value`.
         MapEntry.TypeName,

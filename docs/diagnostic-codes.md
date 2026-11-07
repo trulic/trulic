@@ -101,7 +101,7 @@
 | TRULIC2073 | AmbiguousFolderCasing |
 | TRULIC2074 | DuplicateCheckLabel |
 | TRULIC2075 | InvalidCheckLabelFormat |
-| TRULIC2076 | DivisionResultRequiresExplicitRounding |
+| TRULIC2076 | DivisionResultRequiresExactConversion |
 | TRULIC2077 | NonExhaustiveVariantMatch |
 | TRULIC2078 | TraitAliasShadowsField |
 | TRULIC2079 | TraitOperandEquality |
@@ -176,7 +176,6 @@
 | TRULIC2152 | ConstructionOfNonRecord |
 | TRULIC2153 | ConstructionMissingField |
 | TRULIC2154 | AliasOverTrait |
-| TRULIC2155 | RoundedWholeNumberNoOp |
 | TRULIC2156 | DuplicateVerifyLabel |
 | TRULIC2157 | TypeNotInferred |
 | TRULIC2158 | PatternOperandNotConstant |

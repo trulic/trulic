@@ -84,11 +84,12 @@ internal sealed record EquivalenceAssessment(
 /// <para>
 /// The fragment is deliberately narrow, and everything outside it refuses
 /// positively: only a <c>pure</c>, bodied function with at least one
-/// parameter whose body rejects nothing itself is attempted (a zero-parameter
+/// parameter whose body rejects nothing itself is attempted for body edits (a zero-parameter
 /// function quantifies over nothing, and a rejecting body is a partiality the
 /// encoder does not model); everything else — unencodable parameter types,
 /// out-of-module calls, non-exact operators, unmodelled defects — is
-/// refused by the engine itself.
+/// refused by the engine itself. Check edits compare predicates independently
+/// of the unchanged body; checked aliases use <see cref="CheckOwners"/> parameters.
 /// </para>
 /// <para>
 /// A disproof carries Z3's input and, where it can be spelled, the row that
@@ -140,6 +141,8 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
     private static EquivalenceAssessment CheckCore(
         ModuleDecl originalModule, IReadOnlyList<ModuleDecl> allModules, MutationVariant variant)
     {
+        if (variant.SubjectKind == MutationSubjectKind.TypeAlias)
+            return CheckAlias(originalModule, allModules, variant);
         if (KindName(variant.SubjectKind) is { } kind)
             return Refused($"the target `{variant.TargetFqn}` is {kind}, and the equivalence check decides functions only");
         var targetName = SimpleName(variant.TargetFqn);
@@ -153,10 +156,9 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
         if (original.Kind != FunctionKind.Pure) return Refused("the target function is not pure");
         if (original.Body is null || mutated.Body is null) return Refused("the target function has no body");
         if (original.Params.Count == 0) return Refused("the target function has no parameter to quantify");
-        if (BodyRejects(original.Body))
-            return Refused("the target function's body rejects; the equivalence check models its `check` preconditions, not a body's rejections");
-
         var edited = EditedCheck(original, mutated);
+        if (edited is null && BodyRejects(original.Body))
+            return Refused("the target function's body rejects; the equivalence check models its `check` preconditions, not a body's rejections");
         if (edited is { ConditionChanged: false })
             return Refused("the variant changes the error a check rejects with; the equivalence check decides where a check passes, not which error it names");
 
@@ -282,6 +284,46 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
                 result.Detail ?? "the SMT solver did not decide the equivalence assertion"),
             _ => throw new InvalidOperationException($"Unmapped equivalence outcome: {result.Outcome}"),
         };
+    }
+
+    private static EquivalenceAssessment CheckAlias(
+        ModuleDecl originalModule, IReadOnlyList<ModuleDecl> allModules, MutationVariant variant)
+    {
+        var name = SimpleName(variant.TargetFqn);
+        var original = CheckOwners.Functions(originalModule)
+            .SingleOrDefault(owner => owner.IsCheckOwnerProjection && owner.Name == name);
+        var candidate = CheckOwners.Functions(variant.Module)
+            .SingleOrDefault(owner => owner.IsCheckOwnerProjection && owner.Name == name);
+        if (original is null || candidate is null)
+            return Refused("the alias has no checked evaluation owner");
+        if (original.Checks.Count != candidate.Checks.Count
+            || original.Checks.Zip(candidate.Checks, (left, right) =>
+                !SameText(left.Condition, right.Condition) || !SameText(left.RejectsExpr, right.RejectsExpr)).Count(changed => changed) != 1)
+            return Refused("the alias variant does not edit one existing check");
+
+        const string projectionName = "__TrulicEquivalenceAlias";
+        FunctionDecl Project(FunctionDecl owner) => owner with
+        {
+            Name = projectionName,
+            IsCheckOwnerProjection = false,
+            VerifyBlocks = Array.Empty<VerifyBlock>(),
+        };
+        var projected = originalModule with
+        {
+            Declarations = originalModule.Declarations.Concat(new AstNode[] { Project(original) }).ToArray(),
+        };
+        var changed = originalModule with
+        {
+            Declarations = originalModule.Declarations.Concat(new AstNode[] { Project(candidate) }).ToArray(),
+        };
+        var assessment = CheckCore(projected, Substitute(allModules, originalModule, projected), variant with
+        {
+            Module = changed,
+            TargetFqn = originalModule.Name + "." + projectionName,
+            SubjectKind = MutationSubjectKind.Function,
+        });
+        // A Boolean predicate row is not a checked-alias constructor row.
+        return assessment with { Row = null, RowNote = null };
     }
 
     private static EquivalenceAssessment Disproved(

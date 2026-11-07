@@ -45,10 +45,6 @@
 + probe:842-call-in-a-decision-table-row-condition	Error TRULIC2158 36:6 # the same, the undivided spelling
 + probe:680-pattern-head-not-the-subject	Error TRULIC2147 26:5 # a destructuring head of another shape than the subject's (#680, #1241); the probe flips from invariant-violation CS8121
 + probe:680-payload-alias-out-of-scope	Error TRULIC2101 23:12 # the field's alias is read in its declaring module, so the literal is checked against its base (#680, #1241); the probe flips from invariant-violation CS0029
-+ probe:763-identical-aliases-in-two-scopes-decline	Error TRULIC2076 25:23 # the quotient is checked at the payload slot the Typer reads in the library's scope (#763, #1241); the probe flips from invariant-violation CS1503
-+ probe:763-identical-field-aliases-in-two-scopes-decline	Error TRULIC2076 28:26 # the same, at a field (#763, #1241); the probe flips from invariant-violation CS1503
-+ probe:763-identical-parameter-aliases-in-two-scopes-decline	Error TRULIC2076 28:15 # the same, at a parameter (#763, #1241); the probe flips from invariant-violation CS1503
-+ probe:961-check-clause-argument-narrowing	Error TRULIC2076 22:19 # a byte string member's count is a typed slot in a check clause too (#961, #1241); the probe flips from invariant-violation CS1503
 + probe:989-payload-at-an-alias-over-a-scalar	Error TRULIC2115 14:22 # a text at an alias-over-Decimal payload field is refused (#989, #1241); the probe flips from invariant-violation CS0029
 + probe:794-time-literal-in-pattern-position	Error TRULIC2158 27:5 # a call of a built-in constructor is no constant pattern (#794, #1241); the probe flips from invariant-violation CS0246
 + probe:996-comparison-pattern-over-a-string-subject	Error TRULIC2101 13:5 # a comparison pattern orders numbers (#996, #1241); the probe flips from invariant-violation CS8781
@@ -101,7 +97,6 @@
 - probe:1109-a-bare-name-over-a-let-from-a-rejecting-call	Error TRULIC2157 33:5 # D16 (#1241): a lowercase name at the top of an arm binds the subject, so the arm is legal and the `_` after it is unreachable; the comment grew by two lines
 - probe:1109-a-bare-name-over-a-let-from-a-rejecting-call	Warning TRULIC3003 24:1 # D16 (#1241): a lowercase name at the top of an arm binds the subject, so the arm is legal and the `_` after it is unreachable; the comment grew by two lines
 + probe:1109-a-bare-name-over-a-let-from-a-rejecting-call	Warning TRULIC2049 36:5 # D16 (#1241): a lowercase name at the top of an arm binds the subject, so the arm is legal and the `_` after it is unreachable; the comment grew by two lines
-+ probe:1109-a-bare-name-over-a-let-from-a-rejecting-call	Warning TRULIC3003 26:1 # D16 (#1241): a lowercase name at the top of an arm binds the subject, so the arm is legal and the `_` after it is unreachable; the comment grew by two lines
 - probe:1105-a-bare-name-over-a-zero-argument-call-form	Error TRULIC2100 13:5 # D16 (#1241): a lowercase name at the top of an arm binds the subject, so the arm is legal and the `_` after it is unreachable; the comment grew by two lines
 + probe:1105-a-bare-name-over-a-zero-argument-call-form	Warning TRULIC2049 16:5 # D16 (#1241): a lowercase name at the top of an arm binds the subject, so the arm is legal and the `_` after it is unreachable; the comment grew by two lines
 - probe:990-same-named-union-literal-refusal	Error TRULIC2101 26:13 # each pattern reads its slot type from the typed table, the library union in its own module, so `V` is a Boolean and the literals fit (#644, #1241)
@@ -141,7 +136,7 @@
 + probe:1304-private-foreign-shape-channel	Warning TRULIC3003 3:1 # #1304: a foreign private channel owner is refused; the unused declared rejection remains visible
 // #748 adds the same-type positional-row advisory. These flips enumerate every corpus diagnostic the
 // independent current-verdict oracle adds; the frozen pre-typed-table baseline remains unchanged.
-+ doc:docs/language-reference.md#block-f362f902	Warning TRULIC6006 5:6 # #748 advises the exact-type positional row input
++ doc:docs/language-reference.md#block-bc4052bc	Warning TRULIC6006 5:6 # #748 advises the exact-type positional row input
 + doc:docs/language-reference.md#Docs.OptionOrder	Warning TRULIC6006 5:6 # #748 advises the first exact-type positional row input
 + doc:docs/language-reference.md#Docs.OptionOrder	Warning TRULIC6006 6:6 # #748 advises the second exact-type positional row input
 + doc:docs/language-reference.md#Docs.OptionOrder	Warning TRULIC6006 7:6 # #748 advises the third exact-type positional row input
@@ -149,7 +144,7 @@
 + doc:docs/language-reference.md#Docs.PatternOperand	Warning TRULIC6006 6:6 # #748 advises the second exact-type positional row input
 + doc:docs/planning/unknown-unknowns-audit-2026-09.md#Audit.ShortCircuitGuard	Warning TRULIC6006 4:35 # #748 advises the first exact-type positional row input
 + doc:docs/planning/unknown-unknowns-audit-2026-09.md#Audit.ShortCircuitGuard	Warning TRULIC6006 5:32 # #748 advises the second exact-type positional row input
-+ doc:docs/usage-guide.md#block-4461c073	Warning TRULIC6006 4:27 # #748 advises the exact-type positional row input
++ doc:docs/usage-guide.md#block-a1ab280d	Warning TRULIC6006 4:27 # #748 advises the exact-type positional row input
 + probe:602-boolean-match-guarded-extra-arm	Warning TRULIC6006 9:6 # #748 advises the first exact-type positional row input
 + probe:602-boolean-match-guarded-extra-arm	Warning TRULIC6006 10:6 # #748 advises the second exact-type positional row input
 + probe:602-boolean-match-statement-shaped	Warning TRULIC6006 8:6 # #748 advises the first exact-type positional row input
@@ -222,3 +217,32 @@
 + probe:1030-bare-variant-pattern-in-a-lambda	Info TRULIC6008 36:10 # #745 suggests count(p) for the length of a filtered list
 + probe:1030-bare-variant-pattern-in-a-lambda	Info TRULIC6008 49:10 # #745 suggests count(p) for the length of a filtered list
 + probe:1032-variant-pattern-over-a-map-callback	Info TRULIC6008 55:10 # #745 suggests count(p) for the length of a filtered list
+
+
+// Rational production migration: original baselines remain; each changed verdict is explicit.
+- probe:860-a-rejecting-call-rendered-in-place	Warning TRULIC3003 37:1 # Forwarded callee rejections count toward the whole-error contract (CarriedRejection_IsUsedForWholeAndMemberChannels)
++ probe:874-division-in-an-is-expectation-payload	Error TRULIC2115 16:28 # Rational migration preserves exact source arithmetic and explicit numeric slots (R02/R03)
+- probe:1154-option-payload-types-must-join	Error TRULIC2116 13:10 # Exact numeric Option comparison joins; retained true/false/None rows execute
+- probe:1154-option-payload-types-must-join	Error TRULIC2116 9:10 # Exact numeric Option comparison joins; retained true/false/None rows execute
+- probe:1154-option-payload-types-must-join	Error TRULIC3001 12:1 # Exact numeric Option comparison joins; retained true/false/None rows execute
+- probe:1154-option-payload-types-must-join	Error TRULIC3001 8:1 # Exact numeric Option comparison joins; retained true/false/None rows execute
++ probe:789-divisor-shadowed-by-an-arm-binder	Error TRULIC2115 20:17 # Rational migration preserves exact source arithmetic and explicit numeric slots (R02/R03)
+- probe:798-a-rejecting-shift-chained-and-passed	Warning TRULIC3003 55:1 # Forwarded callee rejections count toward the whole-error contract (CarriedRejection_IsUsedForWholeAndMemberChannels)
+- probe:798-a-rejecting-shift-chained-and-passed	Warning TRULIC3003 66:1 # Forwarded callee rejections count toward the whole-error contract (CarriedRejection_IsUsedForWholeAndMemberChannels)
+- probe:971-runtime-rejection-channel	Warning TRULIC3003 13:1 # Forwarded callee rejections count toward the whole-error contract (CarriedRejection_IsUsedForWholeAndMemberChannels)
+- probe:707-a-rejecting-call-in-expression-position	Warning TRULIC3003 39:1 # Forwarded callee rejections count toward the whole-error contract (CarriedRejection_IsUsedForWholeAndMemberChannels)
+- probe:707-a-rejecting-call-in-expression-position	Warning TRULIC3003 50:1 # Forwarded callee rejections count toward the whole-error contract (CarriedRejection_IsUsedForWholeAndMemberChannels)
+- probe:707-a-rejecting-call-in-expression-position	Warning TRULIC3003 66:1 # Forwarded callee rejections count toward the whole-error contract (CarriedRejection_IsUsedForWholeAndMemberChannels)
++ probe:763-identical-field-aliases-in-two-scopes-decline	Error TRULIC2115 28:26 # Rational migration preserves exact source arithmetic and explicit numeric slots (R02/R03)
++ doc:docs/language-reference.md#Docs.NumericCapture	Error TRULIC2076 5:6 # The former ignored example now checks its explicit conversion error
++ probe:763-identical-parameter-aliases-in-two-scopes-decline	Error TRULIC2115 28:15 # Rational migration preserves exact source arithmetic and explicit numeric slots (R02/R03)
+- probe:1168-a-verify-expectation-with-an-option-constant-that-does-not-fit	Error TRULIC2116 11:19 # Rational migration preserves exact source arithmetic and explicit numeric slots (R02/R03)
++ probe:1168-a-verify-expectation-with-an-option-constant-that-does-not-fit	Error TRULIC2115 11:37 # Rational migration preserves exact source arithmetic and explicit numeric slots (R02/R03)
+- probe:718-namespace-using-ignores-import-list	Warning TRULIC3003 23:1 # Forwarded callee rejections count toward the whole-error contract (CarriedRejection_IsUsedForWholeAndMemberChannels)
+- probe:796-rejecting-callee-timeline-arithmetic	Warning TRULIC3003 50:1 # Forwarded callee rejections count toward the whole-error contract (CarriedRejection_IsUsedForWholeAndMemberChannels)
++ probe:961-check-clause-argument-narrowing	Error TRULIC2115 22:19 # Rational migration preserves exact source arithmetic and explicit numeric slots (R02/R03)
++ probe:763-identical-aliases-in-two-scopes-decline	Error TRULIC2115 25:23 # Rational migration preserves exact source arithmetic and explicit numeric slots (R02/R03)
+- probe:714-aliased-import-spellings	Warning TRULIC3003 35:1 # Forwarded callee rejections count toward the whole-error contract (CarriedRejection_IsUsedForWholeAndMemberChannels)
+- probe:694-an-effectful-call-in-a-conditional-position	Warning TRULIC3003 51:1 # Forwarded callee rejections count toward the whole-error contract (CarriedRejection_IsUsedForWholeAndMemberChannels)
+- probe:694-an-effectful-call-in-a-conditional-position	Warning TRULIC3003 70:1 # Forwarded callee rejections count toward the whole-error contract (CarriedRejection_IsUsedForWholeAndMemberChannels)
+- doc:docs/language-reference.md#Docs.GuardedSplit	Error TRULIC3001 4:1 # The partial SplitEvenly example gains executable verification rows

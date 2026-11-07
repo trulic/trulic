@@ -275,14 +275,7 @@ internal sealed partial class Typer
         return null;
     }
 
-    private static string? LiteralTypeName(LiteralKind kind) => kind switch
-    {
-        LiteralKind.Integer => "Integer",
-        LiteralKind.Decimal => "Rational",
-        LiteralKind.String => "String",
-        LiteralKind.Boolean => "Boolean",
-        _ => null,
-    };
+    private static string? LiteralTypeName(LiteralKind kind) => ExpressionTypes.DefaultLiteralTypeName(kind);
 
     private static AstNode Unwrap(AstNode node) => node is ExprStatement { Expression: var inner } ? inner : node;
 

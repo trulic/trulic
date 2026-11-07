@@ -87,16 +87,17 @@ public sealed class DocsIndexTests : IDisposable
     private const string RefusedModule = """
         module Test.Index.Refused
 
-        pure Half(n: Decimal, note: String): Decimal
+        pure Half(n: Decimal, note: String): Rational
           verify "concrete case" {
             (10.0, "a") == 5.00
           }
-          verify "halving rounds" forall (n, note) {
+          verify "halving rounds" forall (n, note, scope: SampleScope) where scope.Values == scope.Values {
             (n, note) == n / 2.0 rounded HalfUp to 2
           }
         {
           return n / 2.0 rounded HalfUp to 2;
         }
+        shape SampleScope { Values: List<Integer> }
         """;
 
     // The only claim this module makes hangs off the shape, not off a

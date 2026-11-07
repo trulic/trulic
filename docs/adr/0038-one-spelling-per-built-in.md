@@ -49,7 +49,7 @@ literal, `[0x00, 0xff]`, is judged as a constant in 0..255 (`TRULIC2142`).
 (`System.DateTime` with `Kind.Unspecified`), its literal forms and its boundary
 parsing do not change. Only the name moves, to one that says it is a label.
 
-**Each built-in has exactly one spelling.** `Integer`, `Decimal`, `Boolean` and
+**Each built-in has exactly one spelling.** `Integer`, `Decimal`, `Rational`, `Boolean` and
 `String` stay as words; there is no `Int`, `Bool` or `Text`. `Uuid` stays; there
 is no `Guid`. A known foreign spelling in a type position, or as a literal
 constructor head, is the error `TRULIC2159`, and the message names the Trulic
@@ -61,7 +61,7 @@ type to write. The table is `TypeSpellingPolicy.trulic`:
 | `DateTime` | it names no zone; write `LocalDateTime`, or `Instant` for a point in time |
 | `Guid` | write `Uuid` |
 | `string`, `bool`, `decimal` | write `String`, `Boolean`, `Decimal` |
-| `double`, `float` | Trulic has no floating point (ADR-0007); write `Decimal` |
+| `double`, `float` | Trulic has no floating point (ADR-0007); write `Rational` for exact arithmetic, or `Decimal` for bounded storage (ADR-0044) |
 
 A declaration of one of those names is the author's own and wins, as a
 declaration of a built-in scalar's name does. `trulic compile fix` renames
@@ -75,7 +75,7 @@ states the range the rule cares about.
 ## Consequences
 
 - The width rules leave with the widths. `TRULIC2115` keeps the scalar-kind
-  cases and the one narrowing that remains, a `Decimal` at an `Integer` slot.
+  cases and refuses implicit numeric narrowing under ADR-0044.
   `TRULIC2142` refuses a whole-number constant past the 64-bit range, naming
   `Decimal`, and a `Bytes` literal element that is not a constant in 0..255.
   `TRULIC2054` reads
@@ -87,7 +87,7 @@ states the range the rule cares about.
   (#19).
 - The sentence of ADR-0008 that names `Int64` as `Integer`'s explicit spelling
   and `Int32` as a second lowering is superseded here. ADR-0008's split between
-  a 64-bit run-time model and an unbounded proof model stands.
+  a bounded Integer representation remains; ADR-0044 amends proof inputs and checked-operation obligations.
 - ADR-0029's zoneless `DateTime` is this ADR's `LocalDateTime`.
 - A system that used a width keeps compiling only after its author writes
   `Integer` and, where the domain has one, the bound. The pointing error names
@@ -96,8 +96,8 @@ states the range the rule cares about.
 ## Related
 
 - **ADR-0007** — no floating-point types. It stands; `double` and `float` point
-  at `Decimal`.
-- **ADR-0008** — bounded run-time integers, unbounded verification integers.
+  at exact arithmetic and bounded storage choices under ADR-0044.
+- **ADR-0008** — bounded Integer inputs and checked operations, amended by ADR-0044.
   This ADR supersedes its width sentence.
 - **ADR-0029** — the time model. `LocalDateTime` is its zoneless label.
 - **ADR-0033** — `Bytes` is an immutable value type, so no buffer needs a byte

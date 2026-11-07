@@ -752,9 +752,8 @@ public sealed partial class ConjectureSampler
     /// random arm — so a type reaches all three or none.
     /// </summary>
     /// <param name="Smallest">Equal to <paramref name="One"/> for a
-    /// whole-number type; for a <c>Decimal</c> it is one unit at the scale
-    /// limit, where the type loses information rather than throwing (language
-    /// reference §3.1.4).</param>
+    /// whole-number type; for a <c>Decimal</c> it is one unit at the
+    /// representation's scale limit (language reference §3.1.4).</param>
     private readonly record struct NumericDomain(
         decimal Min, decimal Max, decimal One, decimal Smallest, bool Fractional);
 
@@ -799,7 +798,7 @@ public sealed partial class ConjectureSampler
                     1m,
                     UnitAtScale(DecimalScaleLimit),
                     Fractional: true),
-                RandomDecimal),
+                rng => RandomDecimal(rng)),
             // A Boolean has no magnitude, so its table is written out. `false`
             // is the smoke value AND a crossed coordinate: without the repeat
             // it would take the only non-zero slot, `true` would never be
@@ -1101,14 +1100,11 @@ public sealed partial class ConjectureSampler
 
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness",
         Justification = "Conjecture sampling generates property-test inputs to hunt counter-examples; it is not a security context. The seed is reported for reproducibility.")]
-    private static object RandomDecimal(Random rng)
+    private static decimal RandomDecimal(Random rng)
     {
-        // Build a fraction with a small denominator so the value is exactly
-        // representable as a Decimal (avoids the precision-mismatch class
-        // of false failures conjecture must not surface).
-        var numerator = rng.Next(-1024, 1025);
-        var denom = rng.Next(1, 17);
-        return (decimal)numerator / denom;
+        var coefficient = rng.Next(-1024, 1025);
+        var scale = (byte)rng.Next(0, DecimalScaleLimit + 1);
+        return new decimal(Math.Abs(coefficient), 0, 0, coefficient < 0, scale);
     }
 
     private static string FormatAssignment(Dictionary<string, object> a) =>
@@ -2229,10 +2225,9 @@ public sealed partial class ConjectureSampler
             }
 
             var operand = Eval(rounded.Operand, env);
-            var grid = rounded.Increment is not null
-                ? ToRational(Eval(rounded.Increment, env))
-                : new Trulic.Runtime.Rational(BigInteger.One, BigInteger.Pow(10, rounded.DecimalPlaces));
-            return ToRational(operand).Round(grid, mode);
+            return rounded.Increment is { } increment
+                ? ToRational(operand).Round(ToRational(Eval(increment, env)), mode)
+                : Trulic.Runtime.TrulicMath.Round(ToRational(operand), rounded.DecimalPlaces, mode);
         }
 
         private object EvalUnary(UnaryExpr u, Dictionary<string, object> env)
@@ -2433,7 +2428,7 @@ public sealed partial class ConjectureSampler
         {
             if (v is BigInteger bi) return GuardOverflow(-bi);
             if (v is Trulic.Runtime.Rational rational) return -rational;
-            if (v is decimal d) return -d;  // negation of a representable Decimal is representable
+            if (v is decimal d) return -Trulic.Runtime.Rational.FromDecimal(d);
             throw new InterpreterUnknownException($"cannot negate {v.GetType().Name}");
         }
 

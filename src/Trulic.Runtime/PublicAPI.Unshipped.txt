@@ -124,8 +124,8 @@ Trulic.Runtime.TrulicRounding.HalfDown = 2 -> Trulic.Runtime.TrulicRounding
 Trulic.Runtime.TrulicRounding.HalfEven = 1 -> Trulic.Runtime.TrulicRounding
 Trulic.Runtime.TrulicRounding.HalfUp = 0 -> Trulic.Runtime.TrulicRounding
 Trulic.Runtime.TrulicRounding.Truncate = 3 -> Trulic.Runtime.TrulicRounding
-static Trulic.Runtime.TrulicMath.Round(decimal value, int decimals, Trulic.Runtime.TrulicRounding mode) -> decimal
-static Trulic.Runtime.TrulicMath.RoundToIncrement(decimal value, decimal increment, Trulic.Runtime.TrulicRounding mode) -> decimal
+static Trulic.Runtime.TrulicMath.Round(Trulic.Runtime.Rational value, int decimals, Trulic.Runtime.TrulicRounding mode) -> Trulic.Runtime.Rational
+static Trulic.Runtime.TrulicMath.RoundToIncrement(Trulic.Runtime.Rational value, Trulic.Runtime.Rational increment, Trulic.Runtime.TrulicRounding mode) -> Trulic.Runtime.Rational
 static Trulic.Runtime.TrulicList.Repeat<T>(T item, long count) -> Trulic.Runtime.TrulicList<T>
 static Trulic.Runtime.TrulicList.From<T>(System.Collections.Generic.IEnumerable<T>! items) -> Trulic.Runtime.TrulicList<T>
 static Trulic.Runtime.TrulicList.Flatten<T>(Trulic.Runtime.TrulicList<Trulic.Runtime.TrulicList<T>> lists) -> Trulic.Runtime.TrulicList<T>

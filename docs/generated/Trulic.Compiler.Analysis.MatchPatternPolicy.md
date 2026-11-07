@@ -1,5 +1,7 @@
 # Module: Trulic.Compiler.Analysis.MatchPatternPolicy
 
+_Numeric model: `exact-rational-v1` (language reference §4.8)._
+
 ## Rationale
 
 > Whether a match arm's literal pattern can ever match its subject. Both
@@ -94,6 +96,7 @@ through unnoticed.
   - `"Boolean"` == ScalarClass.Bool
   - `"Integer"` == ScalarClass.Integral
   - `"Decimal"` == ScalarClass.Fractional
+  - `"Rational"` == ScalarClass.Fractional
   - `"String"` == ScalarClass.Text
   - `"Date"` == ScalarClass.Opaque
   - `"Time"` == ScalarClass.Opaque
@@ -255,13 +258,13 @@ TRULIC2101, for every built-in subject in each covered class.
 
 ## Module evidence
 
-**Evidence:** 40 outcomes · 40 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 40
+**Evidence:** 35 outcomes · 35 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 35
 
-**Mutation:** 35 variants · 35 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 34 variants · 34 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 ## Trust
 
-**Totals:** 40 outcomes · 40 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 40; mutation: 35 variants · 35 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Totals:** 35 outcomes · 35 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 35; mutation: 34 variants · 34 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 

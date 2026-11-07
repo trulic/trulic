@@ -681,13 +681,7 @@ public sealed class SemanticAnalyzer
                 module, tables[module.Name], rewrittenModules, analyses.For(module), refusedHeads));
         }
 
-        // Phase 18: refuse a Decimal division result flowing into an integer
-        // position (#531). `/` always yields Decimal and never truncates, so
-        // `return a / b` in an Integer function (or an integer let/field) must
-        // narrow explicitly (`… rounded Floor to 0`) rather than lower to
-        // uncompilable C#. Runs on the rewritten AST that codegen sees, with the
-        // module's symbol table so alias chains (`type Quantity: Integer`) and
-        // construction field types resolve as the emitter resolves them.
+        // Slot diagnostics use the same rewritten binding map as emission.
         for (var moduleIndex = 0; moduleIndex < rewrittenModules.Count; moduleIndex++)
             AddModuleDiagnostics(rewrittenModules[moduleIndex].Name, slotOwnerDiagnostics[moduleIndex]);
 

@@ -381,7 +381,7 @@ public static class ScalarEqualityAnalyzer
             ExpressionTypes.SiteTypes site,
             ModuleAnalysis analysis) =>
         ExpressionTypes.OptionPayloadConstant(node, scope, site, analysis) is { } payload
-            ? TransitionAnalyzer.LiteralOutsideHostRange(payload.ElementBase, payload.Payload, out var range)
+            ? TransitionAnalyzer.LiteralOutsideHostRepresentation(payload.ElementBase, payload.Payload, out var range)
                 ? (payload.Payload, payload.Depth, payload.Compared, payload.Element, payload.ElementBase, range)
                 : null
             : FoldedPayloadOutsideElementRange(node, scope, site, analysis);

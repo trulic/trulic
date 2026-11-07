@@ -99,10 +99,18 @@ internal static class MutationGate
 
         var baseline = baselineResult.Value;
         var current = MutationRatchet.Current(baseline.Modules, baseline.UntakenOutcomes);
-        bool Changed(string target) => storedCatalog != MutationRatchet.CatalogVersion
-            || MutationRatchet.IsChanged(target, current, stored)
-            || stored[target].Verdicts is null || stored[target].Variants is null
-            || stored[target].Variants!.Any(variant => variant.Verdict == DocMutationVerdict.Unassessed);
+        var currentMeasurements = MutationResults.Read(system.Directory);
+        bool Changed(string target)
+        {
+            var hasCurrent = currentMeasurements.TryGetValue(target, out var live)
+                && live.Logic == current[target].Logic && live.Rows == current[target].Rows;
+            var complete = hasCurrent && live!.Verdicts is { } counts && live.Details is { } variants
+                && counts == DocMutationCounts.Of(variants)
+                && variants.All(variant => variant.Verdict != DocMutationVerdict.Unassessed);
+            return !Trulic.Verification.MutationPolicy.MutationPolicyFunctions.ReuseEvidence(
+                storedCatalog == MutationRatchet.CatalogVersion,
+                !MutationRatchet.IsChanged(target, current, stored), hasCurrent, complete);
+        }
         using var runner = new MutationRunner();
         var report = runner.Run(baseline, new MutationRunOptions
         {
@@ -120,7 +128,11 @@ internal static class MutationGate
         foreach (var (target, entry) in current)
         {
             if (baseline.SkippedDeclarations.Contains(target)) continue;
-            if (!Changed(target)) evidence[target] = stored[target];
+            if (!Changed(target))
+            {
+                var live = currentMeasurements[target];
+                evidence[target] = entry with { Verdicts = live.Verdicts, Variants = live.Details };
+            }
             else
             {
                 var variants = measured.GetValueOrDefault(target) ?? [];

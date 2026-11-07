@@ -14,15 +14,33 @@ namespace Trulic.Compiler.Analysis.Binding;
 /// </summary>
 internal static class WholeNumberConstants
 {
-    /// <summary>The value of a whole-number constant, folded exactly; null for
-    /// any other node, a fractional literal and a hexadecimal one among them.
-    /// An <c>ExprStatement</c> wrapper is looked through.</summary>
-    public static BigInteger? Fold(AstNode node) => node switch
+    /// <summary>Reads a decimal or hexadecimal whole literal, with its optional sign.</summary>
+    internal static bool TryLiteral(AstNode node, out BigInteger value)
+    {
+        value = default;
+        if (node is ExprStatement statement)
+            return TryLiteral(statement.Expression, out value);
+        if (node is UnaryExpr { Operator: "-", Operand: LiteralExpr } negative
+            && TryLiteral(negative.Operand, out var magnitude))
+        {
+            value = -magnitude;
+            return true;
+        }
+        return node switch
+        {
+            LiteralExpr { Kind: LiteralKind.Integer, RawValue: var raw } =>
+                BigInteger.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out value),
+            LiteralExpr { Kind: LiteralKind.HexByte, RawValue: var raw } =>
+                BigInteger.TryParse("0" + raw.Substring(2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out value),
+            _ => false,
+        };
+    }
+
+    /// <summary>The mathematical value of whole constant arithmetic, independent
+    /// of whether its checked runtime evaluation is defined.</summary>
+    public static BigInteger? Fold(AstNode node) => TryLiteral(node, out var literal) ? literal : node switch
     {
         ExprStatement statement => Fold(statement.Expression),
-        LiteralExpr { Kind: LiteralKind.Integer, RawValue: var raw }
-            when BigInteger.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out var value)
-            => value,
         UnaryExpr { Operator: "-", Operand: var negated } => -Fold(negated),
         BinaryExpr { Operator: "+" or "-" or "*" } binary
             when Fold(binary.Left) is { } left && Fold(binary.Right) is { } right

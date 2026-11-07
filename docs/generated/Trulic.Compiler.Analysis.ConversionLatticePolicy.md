@@ -1,5 +1,7 @@
 # Module: Trulic.Compiler.Analysis.ConversionLatticePolicy
 
+_Numeric model: `exact-rational-v1` (language reference §4.8)._
+
 ## Rationale
 
 > The conversion lattice of the typing pass (#1241, the language reference's
@@ -58,10 +60,10 @@ Which case of a union a value fills (#1241, D8b).
 
 ### `pure RankOf(name: String): Integer`
 
-The rank of a numeric scalar on the lattice: Integer, then Decimal. Zero
+The rank of a numeric scalar: Integer, then Decimal, then Rational. Zero
 for a name that is not a number.
 
-**Evidence:** 3 outcomes · 3 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 3
+**Evidence:** 4 outcomes · 4 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 4
 
 **Mutation:** no variants
 
@@ -70,12 +72,13 @@ for a name that is not a number.
 - **numeric ranks** _[verified]_
   - `"Integer"` == 1
   - `"Decimal"` == 2
+  - `"Rational"` == 3
   - `"String"` == 0
 
 ### `pure ScalarStep(value: String, slot: String): Step`
 
 The step a built-in scalar takes to fill a slot of another. An Integer
-widens to a Decimal; every other pair of distinct names is refused.
+widens to Decimal or Rational; Decimal widens to Rational. Other distinct pairs refuse.
 
 **Evidence:** 10 outcomes · 10 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 5
 
@@ -191,19 +194,64 @@ case is the value's own type.
   - `(ownType: 0, converting: 2)` == CaseFit.Ambiguous
   - `(ownType: 0, converting: 0)` == CaseFit.NoCase
 
+### `pure ComparisonCarrier(name: String): Boolean`
+
+Numeric comparison joins recurse through value containers, not Result contracts.
+
+**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+
+**Mutation:** 5 variants · 5 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
+**Verified behaviors:**
+
+- **comparison carriers** _[verified]_
+  - `"List"` == true
+  - `"Option"` == true
+  - `"Map"` == true
+  - `"Result"` == false
+  - `"Integer"` == false
+  - `"Decimal"` == false
+  - `"Rational"` == false
+  - `"String"` == false
+  - `"Scalar"` == false
+
+### `pure EqualityAccepts(left: String, right: String): Boolean`
+
+Numeric equality compares exact values at their common numeric representation.
+
+**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+
+**Mutation:** 6 variants · 5 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 1 equivalent (Sampled)
+
+**Verified behaviors:**
+
+- **equality domains** _[verified]_
+  - `(left: "Integer", right: "Integer")` == true
+  - `(left: "Integer", right: "Decimal")` == true
+  - `(left: "Decimal", right: "Rational")` == true
+  - `(left: "Rational", right: "Integer")` == true
+  - `(left: "Rational", right: "String")` == false
+  - `(left: "String", right: "String")` == true
+  - `(left: "", right: "Decimal")` == false
+  - `(left: "Decimal", right: "")` == false
+  - `(left: "String", right: "Integer")` == false
+  - `(left: "Integer", right: "String")` == false
+  - `(left: "String", right: "Boolean")` == false
+
 ## Module evidence
 
-**Evidence:** 42 outcomes · 42 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 29
+**Evidence:** 43 outcomes · 43 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 32
 
-**Mutation:** 47 variants · 44 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 3 equivalent (Sampled)
+**Mutation:** 58 variants · 54 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 4 equivalent (Sampled)
 
 ## Trust
 
-**Totals:** 42 outcomes · 42 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 29; mutation: 47 variants · 44 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 3 equivalent (Sampled)
+**Totals:** 43 outcomes · 43 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 32; mutation: 58 variants · 54 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 4 equivalent (Sampled)
 
 | Kind | Declaration | Rests on | Reason |
 |------|-------------|----------|--------|
-| sampled equivalence | `NumericJoin` | `ParameterTransposition (left: String, right: String) -> (right: String, left: String) #1` | equivalent on 1000 sampled inputs; seed 1285; seed 1285; 1000 compared of 1000/1000 attempted; 0 excluded; 0 lost; 9 required boundary cases; inputs: left = "", right = ""; left = "", right = ""; left = "Decimal", right = ""; left = "Integer", right = ""; left = "__trulic_unseen", right = ""; left = "", right = ""; left = "", right = "Decimal"; left = "", right = "Integer"; left = "", right = "__trulic_unseen"; input SHA-256 024e068847ff27c69b7860fdd908de12c5dc4f29d656eaacc66497fa15cc1d1e |
-| sampled equivalence | `NumericJoin` | `RelationalSwap < -> <= #1` | equivalent on 1000 sampled inputs; seed 1285; seed 1285; 1000 compared of 1000/1000 attempted; 0 excluded; 0 lost; 9 required boundary cases; inputs: left = "", right = ""; left = "", right = ""; left = "Decimal", right = ""; left = "Integer", right = ""; left = "__trulic_unseen", right = ""; left = "", right = ""; left = "", right = "Decimal"; left = "", right = "Integer"; left = "", right = "__trulic_unseen"; input SHA-256 024e068847ff27c69b7860fdd908de12c5dc4f29d656eaacc66497fa15cc1d1e |
-| sampled equivalence | `ScalarStep` | `RelationalSwap > -> >= #1` | equivalent on 1000 sampled inputs; seed 1285; seed 1285; 1000 compared of 1000/1000 attempted; 0 excluded; 0 lost; 9 required boundary cases; inputs: value = "", slot = ""; value = "", slot = ""; value = "Decimal", slot = ""; value = "Integer", slot = ""; value = "__trulic_unseen", slot = ""; value = "", slot = ""; value = "", slot = "Decimal"; value = "", slot = "Integer"; value = "", slot = "__trulic_unseen"; input SHA-256 4c48b11a6028371236bce8e56035d336aa5d55cc0772fd32131201822ce16a1d |
+| sampled equivalence | `EqualityAccepts` | `ParameterTransposition (left: String, right: String) -> (right: String, left: String) #1` | equivalent on 1000 sampled inputs; seed 1285; seed 1285; 1000 compared of 1000/1000 attempted; 0 excluded; 0 lost; 11 required boundary cases; inputs: left = "", right = ""; left = "", right = ""; left = "Decimal", right = ""; left = "Integer", right = ""; left = "Rational", right = ""; left = "__trulic_unseen", right = ""; left = "", right = ""; left = "", right = "Decimal"; left = "", right = "Integer"; left = "", right = "Rational"; left = "", right = "__trulic_unseen"; input SHA-256 41a3d4d077d6b952e1e5a04c80481e1bc8c198ba4969fe4984c0073461527b27 |
+| sampled equivalence | `NumericJoin` | `ParameterTransposition (left: String, right: String) -> (right: String, left: String) #1` | equivalent on 1000 sampled inputs; seed 1285; seed 1285; 1000 compared of 1000/1000 attempted; 0 excluded; 0 lost; 11 required boundary cases; inputs: left = "", right = ""; left = "", right = ""; left = "Decimal", right = ""; left = "Integer", right = ""; left = "Rational", right = ""; left = "__trulic_unseen", right = ""; left = "", right = ""; left = "", right = "Decimal"; left = "", right = "Integer"; left = "", right = "Rational"; left = "", right = "__trulic_unseen"; input SHA-256 41a3d4d077d6b952e1e5a04c80481e1bc8c198ba4969fe4984c0073461527b27 |
+| sampled equivalence | `NumericJoin` | `RelationalSwap < -> <= #1` | equivalent on 1000 sampled inputs; seed 1285; seed 1285; 1000 compared of 1000/1000 attempted; 0 excluded; 0 lost; 11 required boundary cases; inputs: left = "", right = ""; left = "", right = ""; left = "Decimal", right = ""; left = "Integer", right = ""; left = "Rational", right = ""; left = "__trulic_unseen", right = ""; left = "", right = ""; left = "", right = "Decimal"; left = "", right = "Integer"; left = "", right = "Rational"; left = "", right = "__trulic_unseen"; input SHA-256 41a3d4d077d6b952e1e5a04c80481e1bc8c198ba4969fe4984c0073461527b27 |
+| sampled equivalence | `ScalarStep` | `RelationalSwap > -> >= #1` | equivalent on 1000 sampled inputs; seed 1285; seed 1285; 1000 compared of 1000/1000 attempted; 0 excluded; 0 lost; 11 required boundary cases; inputs: value = "", slot = ""; value = "", slot = ""; value = "Decimal", slot = ""; value = "Integer", slot = ""; value = "Rational", slot = ""; value = "__trulic_unseen", slot = ""; value = "", slot = ""; value = "", slot = "Decimal"; value = "", slot = "Integer"; value = "", slot = "Rational"; value = "", slot = "__trulic_unseen"; input SHA-256 e15c584d248ca4edea75d3371d92880c7c9d2792482b94e307d9b60b6a7dc516 |
 

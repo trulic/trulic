@@ -1,5 +1,7 @@
 # Module: Trulic.Verification.CoveragePolicy
 
+_Numeric model: `exact-rational-v1` (language reference §4.8)._
+
 ## Rationale
 
 > Single source of truth for which evidence source coverage credits a

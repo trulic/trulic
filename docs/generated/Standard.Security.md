@@ -1,5 +1,7 @@
 # Extern module: Standard.Security
 
+_Numeric model: `exact-rational-v1` (language reference §4.8)._
+
 _Implemented by: `Security.impl.cs`_
 
 ## Rationale

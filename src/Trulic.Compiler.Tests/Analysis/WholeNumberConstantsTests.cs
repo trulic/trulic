@@ -11,6 +11,7 @@ public class WholeNumberConstantsTests
     [Theory]
     [InlineData("0", "0")]
     [InlineData("-42", "-42")]
+    [InlineData("0x2A", "42")]
     [InlineData("(17 - 23) * -7", "42")]
     [InlineData("-(9223372036854775808 + 7 * 3)", "-9223372036854775829")]
     [InlineData("9223372036854775808 * 9223372036854775808", "85070591730234615865843651857942052864")]
@@ -25,7 +26,6 @@ public class WholeNumberConstantsTests
     [InlineData("1 + value")]
     [InlineData("7 / 2")]
     [InlineData("2.5")]
-    [InlineData("0x2A")]
     [InlineData("true")]
     public void Fold_DeclinesValuesOutsideWholeNumberConstants(string source)
     {

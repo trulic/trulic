@@ -30,7 +30,7 @@ public class RejectionObligationIsBindingTests
 
         error DivisionError { DivideByZero }
 
-        pure Ratio(a: Integer, b: Integer): Decimal
+        pure Ratio(a: Integer, b: Integer): Rational
           rejects DivisionError
           check b != 0 rejects DivisionError.DivideByZero
           verify "happy only" {

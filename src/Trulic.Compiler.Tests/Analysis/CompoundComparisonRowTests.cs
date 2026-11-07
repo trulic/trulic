@@ -52,7 +52,7 @@ public class CompoundComparisonRowTests
             equalityOperand => AssertDiagnostic(
                 equalityOperand,
                 DiagnosticCodes.TypeMismatch,
-                "An operand of `||` must be a `Boolean`, but `1.0` has the type `Decimal`",
+                "An operand of `||` must be a `Boolean`, but `1.0` has the type `Rational`",
                 13, 14));
     }
 

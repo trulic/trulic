@@ -198,15 +198,11 @@ internal static class MatchArmSubsumption
     private enum GuardSort { None, Number, Boolean }
 
     /// <summary>Whether a decimal literal is the value the run time holds: plain
-    /// digits around one point, at most 28 of them. The run time rounds a
-    /// longer literal, which the proof reads exactly.</summary>
-    private static bool ExactDecimal(string raw)
-    {
-        var magnitude = raw.StartsWith("-", System.StringComparison.Ordinal) ? raw[1..] : raw;
-        return magnitude.Count(c => c == '.') <= 1
-               && magnitude.All(c => c == '.' || c is >= '0' and <= '9')
-               && magnitude.Count(c => c is >= '0' and <= '9') <= 28;
-    }
+    /// digits around one point, captured exactly as Rational.</summary>
+    private static bool ExactDecimal(string raw) =>
+        raw.TrimStart('-', '+').Count(c => c == '.') <= 1
+        && raw.TrimStart('-', '+').All(c => c == '.' || c is >= '0' and <= '9')
+        && raw.Any(c => c is >= '0' and <= '9');
 
     private static bool StatedPattern(
         AstNode pattern,

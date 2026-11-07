@@ -9,9 +9,8 @@ namespace Trulic.Verification;
 /// </summary>
 public enum DefectKind
 {
-    /// <summary>An arithmetic result outside the runtime range of its type — an
-    /// integer width, or the <c>Decimal</c> value bound (language reference
-    /// §3.1.4).</summary>
+    /// <summary>Checked arithmetic outside its runtime range. Bounded representation
+    /// checks use <see cref="NonRepresentableConversion"/>.</summary>
     ArithmeticOverflow,
 
     DivisionByZero,

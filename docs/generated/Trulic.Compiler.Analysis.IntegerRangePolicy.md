@@ -1,5 +1,7 @@
 # Module: Trulic.Compiler.Analysis.IntegerRangePolicy
 
+_Numeric model: `exact-rational-v1` (language reference §4.8)._
+
 ## Rationale
 
 > IntegerRangeAnalyzer supplies range facts from the bound operand and the

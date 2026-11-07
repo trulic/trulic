@@ -102,7 +102,7 @@ The four verification kinds (`verify`, `proof`, `conjecture`, whole-module VCs) 
 This ADR covers the v0.2 verification-cluster substrate:
 
 - **#264** — the runtime itself, command-line surface, build integration, exporter policy.
-- **#200** — the four-state failure model, narrow SMT tier (linear integer arithmetic, booleans, datatypes, equality on strings), Decimal-as-Real-with-refusal encoding, Z3-always-bundled packaging, the cache key (see **Cache**, amended 2026-09-20), the recursion ban (no induction), refusal of `conjecture` on raw `String`.
+- **#200** — the four-state failure model, narrow SMT tier (linear integer arithmetic, booleans, datatypes, equality on strings), typed Decimal/Rational Real encoding with evidence rules from ADR-0044, Z3-always-bundled packaging, the cache key (see **Cache**, amended 2026-09-20), the recursion ban (no induction), refusal of `conjecture` on raw `String`.
 - **#201** — encoder reuse and severity defaults only. The specific catalog of synthesized module-level VCs (rejection completeness, invariant preservation, forbidden-state unreachability per the issue's stated examples) is decided separately on #201 before implementation.
 
 ## Decisions
@@ -148,13 +148,13 @@ Locked by #200's grilling (2026-05-26):
 | `verified` | Runner executed and assertion held | — / — / — |
 | `failed` | Runner executed and assertion did not hold | error / error / error |
 | `unverified` | Runner timeout, runtime defect inside an assertion body, or undischargeable `proof` | error / error / warning |
-| `refused` | Encoder or runner deliberately declined (e.g. Decimal rounding refusal, raw-`String` `conjecture`) | warning / warning / warning |
+| `refused` | Encoder or runner deliberately declined (e.g. unsupported quantified Real evidence or an unsampled raw String domain) | warning / warning / warning |
 
 All severities overridable per #194.
 
 ### Cache — `{logicHash, toolchainVersion}`, shared with #207 (amended 2026-09-20)
 
-The version axis is `<trulicVersion>+<toolchainFingerprint>` (`TrulicVersion.ProofCacheKey`). `trulicVersion` is the release MinVer stamps from the git tag. The fingerprint is a 64-bit XxHash64 over the module version ids of `Trulic.Verification` and its reference closure restricted to `Trulic.*` and `Microsoft.Z3`: the binder and Logic Hash, the runtime the conjecture sampler executes against, the verification policy module, the encoder, and the solver binding (whose native library the package pins by version and hash). Roslyn and the .NET runtime stay outside the fingerprint; a Roslyn package bump rebuilds `Trulic.Verification` and moves its MVID, and a host runtime patch is the accepted residual. A deterministic compilation keeps its MVID, so a rebuild of the same source in the same configuration and directory keeps the cache warm; a different configuration, checkout directory, or CI path normalization produces a conservative miss, never a false hit. Any code change to the prover drops every entry. The 64-bit width accepts the same collision rate as the claim key.
+The version axis is `<trulicVersion>+<toolchainFingerprint>` (`TrulicVersion.ProofCacheKey`). `trulicVersion` is the release MinVer stamps from the git tag. The fingerprint is a 64-bit XxHash64 over the module version ids of `Trulic.Verification` and its reference closure restricted to `Trulic.*` and `Microsoft.Z3`: the binder and Logic Hash, the runtime the conjecture sampler executes against, the verification policy module, the encoder, and the solver binding (whose native library the package pins by version and hash). The loaded Decimal and BigInteger implementation assemblies also enter the fingerprint, so a runtime numeric implementation change invalidates evidence without rebuilding Trulic. Roslyn stays outside the fingerprint; a Roslyn package bump rebuilds `Trulic.Verification` and moves its MVID. See `ProofCacheTests.ToolchainAssemblies_IncludeTheLoadedNumericImplementation` and the [numeric upgrade gate](../testing/numeric-runtime-upgrade.md). A deterministic compilation keeps its MVID, so a rebuild of the same source in the same configuration and directory keeps the cache warm; a different configuration, checkout directory, or CI path normalization produces a conservative miss, never a false hit. Any code change to the prover drops every entry. The 64-bit width accepts the same collision rate as the claim key.
 
 The original decision (2026-05-27) keyed on `trulicVersion` alone and rejected a separate `z3Version` or `encoderVersion`, because a hand-bumped constant invites silent re-trust: forget the bump and a corrected encoder keeps replaying the old verdict. That reasoning stands; the fingerprint honours it by being derived, not maintained. What changed is the evidence (#786): between releases the version axis is constant and the Logic Hash covers only Trulic source, so `trulic compile` replayed a refusal produced by an encoder build that no longer existed, and a claim cached `Verified` under an encoder later found unsound would have stayed `Verified`. The cost is one re-discharge per toolchain build that changes prover bytes; for an adopter on a released package that is the same one-per-release the original decision accepted. Rejected alternative: MinVer's `+<sha>` build metadata in non-release keys — a dirty tree does not move the sha, and encoder development is exactly the dirty-tree case. Cache directory layout shared with #207's proof cache.
 
@@ -212,7 +212,7 @@ A formal JSON schema in `docs/spec/` from day one (mirroring `doc-artifact.schem
 - IDE Test Explorer integration is unavailable until a dedicated Trulic Test Explorer adapter ships. Adopters bridge the gap with LSP decorations (#276).
 - `Trulic.Cli` and `Trulic.Lsp` both gain a transitive dependency on Z3. The installed `trulic` tool grows by Z3's native binary size, one library per runtime identifier over six of them at Microsoft.Z3 5.1.0 ([ADR-0031](0031-solver-package-from-the-upstream-release.md)); `Z3PackageAcquisitionTests` asserts the sizes.
 - The analyze-only signal stays cheap and Z3-free in the editor and the source generator; since #922 there is no separate `compile check` command.
-- The runtime becomes the convergence point for the v0.2 verification cluster: #268's Decimal refusal predicate, #42's trace fingerprinting (now bundled into the same PR per the 2026-05-27 grilling), #207's proof discharge + caching, and #276's live LSP feedback all consume or extend the same runtime surface.
+- The runtime becomes the convergence point for the v0.2 verification cluster: typed numeric evidence admission (ADR-0044), #42's trace fingerprinting (now bundled into the same PR per the 2026-05-27 grilling), #207's proof discharge + caching, and #276's live LSP feedback all consume or extend the same runtime surface.
 - The pre-1.0 schema-pinning debt (#293) is taken on knowingly.
 - The MSBuild-integration question (#294) is deferred, not foreclosed.
 - `XUnitTestEmitter.cs` and `GeneratedTestExecutionTests.cs` are deleted in the cutover PR. The `Trulic.Compiler/TestGen/` directory shrinks to support code for any future exporters; no test-generation logic remains in `Trulic.Compiler`.
@@ -233,7 +233,7 @@ A formal JSON schema in `docs/spec/` from day one (mirroring `doc-artifact.schem
 - **#201** — whole-module formal verification; ADR-0002 commits to encoder substrate and severity defaults; #201 owns claim catalog.
 - **#207** — proof runner; shares cache directory layout established here.
 - **#42** — trace fingerprinting; feeds incremental targeting under the runtime.
-- **#268** — Decimal SMT encoding with refusal predicate; consumes the runtime's `refused` state.
+- **#268** — the historical Decimal refusal policy, superseded by ADR-0044's typed Decimal/Rational encoding and evidence rules; unsupported cases consume the runtime's `refused` state.
 - **#276** — live LSP verification; consumes runtime results directly through the `Trulic.Verification` API.
 - **#293** — pre-1.0 follow-up: pin `VerificationResult` schema in `docs/spec/`.
 - **#294** — follow-up: revisit MSBuild build-time gating (A2).

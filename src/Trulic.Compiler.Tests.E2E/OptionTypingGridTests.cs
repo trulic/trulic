@@ -52,7 +52,7 @@ public sealed class OptionTypingGridTests
     /// <summary>The one narrowing, from <c>Decimal</c>, which would drop a
     /// fraction: <c>TRULIC2115</c>.</summary>
     private static readonly HashSet<string> RefusedNarrowings =
-        new(StringComparer.Ordinal) { "Decimal|Integer" };
+        new(StringComparer.Ordinal) { "Decimal|Integer", "Rational|Integer", "Rational|Decimal" };
 
     /// <summary>A value past the 32-bit range, which both numbers hold.</summary>
     private const string Big = "3000000000";
@@ -270,8 +270,8 @@ public sealed class OptionTypingGridTests
         Assert.Equal(DiagnosticCodes.ScalarSlotTypeMismatch, diagnostic.Code);
         Assert.Equal(
             "A value of type `Option<Decimal>` cannot fill the `Option<Integer>` slot required here: "
-            + "a `Decimal` payload would lose its fraction in an `Integer` payload. "
-            + "Declare the payload as an `Integer`, or widen the slot.",
+            + "a `Decimal` holds values an `Integer` cannot. Narrowing is never implicit here. "
+            + "Write `.toIntegerExact()` to check exact representability, or widen the slot.",
             diagnostic.Message);
     }
 
@@ -288,6 +288,7 @@ public sealed class OptionTypingGridTests
             ["Date"] = ("\"2026-01-01\"", "\"2026-01-02\""),
             ["LocalDateTime"] = ("\"2026-01-01T09:30\"", "\"2026-01-01T10:30\""),
             ["Decimal"] = ("1.5", "2.5"),
+            ["Rational"] = ("1.5", "2.5"),
             ["Duration"] = ("\"PT1H\"", "\"PT2H\""),
             ["Instant"] = ("\"2026-01-01T00:00:00Z\"", "\"2026-01-02T00:00:00Z\""),
             ["Integer"] = ("4", "5"),
@@ -834,8 +835,8 @@ public sealed class OptionTypingGridTests
     /// judged at the inner payload, as the emitter writes it.
     /// </summary>
     [Theory]
-    [InlineData("Option<Integer>", "Some(1.5)", "Some(1.5)", "Option<Integer>", "a `Decimal` payload would lose its fraction in an `Integer` payload. Declare the payload as an `Integer`, or widen the slot")]
-    [InlineData("Option<Option<Integer>>", "Some(Some(1.5))", "Some(1.5)", "Option<Integer>", "a `Decimal` payload would lose its fraction in an `Integer` payload. Declare the payload as an `Integer`, or widen the slot")]
+    [InlineData("Option<Integer>", "Some(1.5)", "Some(1.5)", "Option<Integer>", "a `Rational` holds values an `Integer` cannot. Narrowing is never implicit here. Write `.toIntegerExact()` to check exact representability, or widen the slot")]
+    [InlineData("Option<Option<Integer>>", "Some(Some(1.5))", "Some(1.5)", "Option<Integer>", "a `Rational` holds values an `Integer` cannot. Narrowing is never implicit here. Write `.toIntegerExact()` to check exact representability, or widen the slot")]
     [InlineData("Option<Integer>", "Some(\"x\")", "Some(\"x\")", "Option<Integer>", "a `String` is not an `Integer`, and this language defines no conversion between them")]
     public void AConstantPayloadThatDoesNotSpellItsSlot_IsRefused(
         string slot, string value, string judged, string judgedSlot, string remedy)
@@ -882,7 +883,7 @@ public sealed class OptionTypingGridTests
     [Fact]
     public void TheWrittenTables_CoverTheDerivedAxes()
     {
-        Assert.Equal(["Decimal", "Integer"], Numerics);
+        Assert.Equal(["Decimal", "Integer", "Rational"], Numerics);
 
         var narrowings = (from value in Numerics
                           from slot in Numerics
@@ -896,8 +897,8 @@ public sealed class OptionTypingGridTests
             CommonEmitter.HostMappedScalarNames.Order(StringComparer.Ordinal).ToList(),
             OrderedPayloads.Keys.Concat(UnorderedPayloads).Order(StringComparer.Ordinal).ToList());
 
-        Assert.Equal(4 * 10 * 2, PayloadCells().Count);
-        Assert.Equal(8 * 5, OrderingCells().Count);
+        Assert.Equal(9 * 10 * 2, PayloadCells().Count);
+        Assert.Equal(9 * 5, OrderingCells().Count);
         Assert.Equal(6 * 3 + 7, RefusedOrderings().Count);
         Assert.Equal(5 * 3 * 2, PatternCells().Count);
     }

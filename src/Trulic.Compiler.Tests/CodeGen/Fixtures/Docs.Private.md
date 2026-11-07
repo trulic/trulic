@@ -1,5 +1,7 @@
 # Module: Docs.Private
 
+_Numeric model: `exact-rational-v1` (language reference §4.8)._
+
 ## Shapes
 
 ### `PublicS`

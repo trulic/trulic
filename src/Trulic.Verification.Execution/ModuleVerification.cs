@@ -121,8 +121,8 @@ public enum VerificationFailureReason
 
     /// <summary>
     /// The obligation reaches a construct this tier cannot state, so the
-    /// outcome is <c>Refused</c> carrying this reason. Covers a non-exact
-    /// <c>Decimal</c> operation, a construct the translator has no case for,
+    /// outcome is <c>Refused</c> carrying this reason. Covers unsupported numeric encoding or evidence,
+    /// a construct the translator has no case for,
     /// and an ORDERING the tier cannot state — over a sort it cannot order (a
     /// <c>String</c>, a <c>LocalDateTime</c>, a shape, an entity, a list or a map),
     /// over a pair with no common sort, or over two timeline names that
@@ -133,9 +133,8 @@ public enum VerificationFailureReason
     /// it carries is a "can't-yet" — the claim may be true and the encoder is
     /// what is narrow. Some of it is permanent by a language decision: reading a
     /// civil component off a temporal value is not linear integer arithmetic
-    /// (ADR-0029), and a non-exact <c>Decimal</c> division would let the solver
-    /// accept a model the runtime rounds or rejects (#268), so a wider encoder
-    /// would make those answers wrong rather than better.
+    /// (ADR-0029). Numeric encoding must preserve typed bounds, exact
+    /// representation checks and Rational evidence admission (ADR-0044).
     /// </para>
     /// <para>
     /// Which is which is not read off this member. The dogfooded

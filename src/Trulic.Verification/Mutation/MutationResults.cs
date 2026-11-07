@@ -41,11 +41,6 @@ internal static class MutationResults
                 if (file is { Declarations: not null } && file.SchemaVersion == SchemaVersion
                     && file.Toolchain == TrulicVersion.ProofCacheKey && file.Catalog == MutationRatchet.CatalogVersion) results = file.Declarations;
             }
-            else if (File.Exists(Path.Combine(root, MutationRatchet.FileName)))
-            {
-                var (stored, _) = MutationRatchet.Read(File.ReadAllText(Path.Combine(root, MutationRatchet.FileName)));
-                if (stored is not null && stored.Catalog == MutationRatchet.CatalogVersion) results = Project(stored.Entries, new Dictionary<(string, string, string, int), Diagnostic>());
-            }
             return true;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException)

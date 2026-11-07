@@ -3,7 +3,7 @@ module Probe.K1Ctl
 import Test.LibK as Signal { Ready }
 
 // The control: no local `Count`, so the parameter's type name cannot drift and
-// the slot is answered as the library's `Decimal`. Nothing else varies from
+// the slot is answered as the library's `Rational`. Nothing else varies from
 // `K1.trulic`.
 
 union Signal {
@@ -11,7 +11,7 @@ union Signal {
   Ready(Amount: Integer)
 }
 
-pure Emit(a: Integer): Decimal
+pure Emit(a: Integer): Rational
   verify "emits" {
     (4) == 2.0
   }

@@ -366,6 +366,7 @@ public static class DocumentationMarkdownEmitter
         var sb = new StringBuilder();
         var header = module.IsExtern ? "# Extern module: " : "# Module: ";
         sb.Append(header).Append(module.Name).Append("\n\n");
+        sb.Append("_Numeric model: `").Append(DocumentationJsonEmitter.NumericModel).Append("` (language reference §4.8)._\n\n");
 
         // #306: surface the resolved emit namespace when a prefix moves the
         // generated C# away from the module name. The header keeps the Trulic

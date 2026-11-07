@@ -1,10 +1,12 @@
 # Module: Trulic.Verification.SmtEncodingPolicy
 
+_Numeric model: `exact-rational-v1` (language reference §4.8)._
+
 ## Rationale
 
 > The #268 proof-encoding contract: which SMT sort family each Trulic
 > type name is discharged under. Integer widths share the unbounded Int
-> sort; Decimal encodes as Real; List encodes as a sequence, so length and slicing carry
+> sort; Decimal and Rational encode as Real; List encodes as a sequence, so length and slicing carry
 > (#729, ADR-0028); everything else — strings, shapes, traits, maps — is
 > a per-name uninterpreted sort. Alongside it, the #367 equality
 > contract: which declared equality (§3.7.5) the encoder expands at an
@@ -88,8 +90,6 @@ that kind rather than that the census cannot see it.
 - **`UnencodedCapabilityInput`** — A verify row supplies a capability value that the proof tier does not encode. The tier refuses the whole row instead of dropping that value.
 - **`UnencodableTableColumn`** — A decision-table column whose declared type reaches no encodable sort — a union, an enum, a date. A datatype sort for the column closes it.
 - **`StringRefinementBeyondEquality`** — A `String` column carries a refinement the string-hybrid solver cannot state. It states equality and membership over string literals, and `.Length` against an integer literal; what remains is format (`matches`), prefix and suffix tests, ordering between strings, a comparison against a non-literal, and any relation between two string columns. The string theory closes those.
-- **`NonExactDecimalDivision`** — `/` whose operands are not statically exact. Under the Decimal-as-Real encoding the solver would accept a model the runtime rounds or rejects, so the tier declines (#268).
-- **`InexactDecimalArithmetic`** — `+`, `-` or `*` over `Decimal` whose exact result can need more than a `Decimal` holds: more than 28 decimal places, or more digits than its 96-bit mantissa. The solver states the exact real and the host rounds it, so a claim could hold in one and fail in the other. The landing gate also reads `/` and `rounded … to N` as the host's rounding; a counterexample there that leans on a value the host rounds past what a `Decimal` holds is this cause too.
 - **`CivilConversion`** — Reading a civil component off a temporal value. Civil conversion reads a table of calendar and zone rules, which is not linear integer arithmetic, so no term over the count the value encodes as gives the component (ADR-0029).
 - **`DefectFreedomUnproven`** — An arithmetic intermediate can leave its runtime width over the quantified domain, so `Verified` cannot promise defect-freedom (ADR-0009). The author bounds the domain with a `where` clause or a `check`.
 
@@ -121,9 +121,9 @@ Each row here is named, not derived from the scalar ABI table. The ABI
 answers which host type carries a value. This function answers whether the
 encoder has arithmetic for it. `Zone` holds an ABI row and no arithmetic.
 
-**Evidence:** 9 outcomes · 9 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 9
+**Evidence:** 10 outcomes · 10 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 10
 
-**Mutation:** 9 variants · 9 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 10 variants · 10 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -131,6 +131,7 @@ encoder has arithmetic for it. `Zone` holds an ABI row and no arithmetic.
   - `"Integer"` == SmtSort.IntSort
   - `"Boolean"` == SmtSort.BoolSort
   - `"Decimal"` == SmtSort.RealSort
+  - `"Rational"` == SmtSort.RealSort
   - `"String"` == SmtSort.Uninterpreted
   - `"Invoice"` == SmtSort.Uninterpreted
   - `"List"` == SmtSort.SeqSort
@@ -273,17 +274,13 @@ Which side of the boundary a refusal cause sits on.
 
 Every missing encoding is the encoder's: an expression form with no case, a
 member with no terms to work over, and a column sort with no datatype. The
-four language-intended causes are answers the language chose: a non-exact
-division, and a product past the host's scale, must not be modelled as
-exact rational arithmetic (#268, #910), civil
-conversion is not linear integer arithmetic (ADR-0029), and a claim over an
-unbounded domain must not promise defect-freedom the runtime does not give
-(ADR-0009). Widening the encoder for one of those four would make the
-answer wrong rather than better.
+language-intended causes cover civil conversion and unproved checked
+arithmetic definedness. Exact fractional arithmetic has no storage-rounding
+refusal; explicit conversions retain their representability obligations.
 
-**Evidence:** 15 outcomes · 15 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 15
+**Evidence:** 13 outcomes · 13 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 13
 
-**Mutation:** 15 variants · 15 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 13 variants · 13 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -301,20 +298,53 @@ answer wrong rather than better.
   - `RefusalCause.UnencodableTableColumn` == RefusalOwnership.EncoderOwned
   - `RefusalCause.StringRefinementBeyondEquality` == RefusalOwnership.EncoderOwned
 - **The language intends an answer a wider encoder would make wrong** _[verified]_
-  - `RefusalCause.NonExactDecimalDivision` == RefusalOwnership.LanguageIntended
-  - `RefusalCause.InexactDecimalArithmetic` == RefusalOwnership.LanguageIntended
   - `RefusalCause.CivilConversion` == RefusalOwnership.LanguageIntended
   - `RefusalCause.DefectFreedomUnproven` == RefusalOwnership.LanguageIntended
 
+### `pure HasDecimalDomain(typeName: String): Boolean`
+
+A runtime Decimal representation carries bounds; Rational arithmetic does not.
+
+**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+
+**Mutation:** 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
+**Verified behaviors:**
+
+- **representation bounds** _[verified]_
+  - `"Decimal"` == true
+  - `"Rational"` == false
+  - `"Integer"` == false
+
+### `pure SizeHasHostWidth(receiver: String, member: String): Boolean`
+
+Supplied host collections and text expose a signed 32-bit length.
+
+**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+
+**Mutation:** 12 variants · 12 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
+**Verified behaviors:**
+
+- **size projection ownership** _[verified]_
+  - `(receiver: "String", member: "Length")` == true
+  - `(receiver: "Bytes", member: "Length")` == true
+  - `(receiver: "List", member: "Length")` == true
+  - `(receiver: "Map", member: "Length")` == true
+  - `(receiver: "Set", member: "Length")` == true
+  - `(receiver: "Wallet", member: "Length")` == false
+  - `(receiver: "Rational", member: "Length")` == false
+  - `(receiver: "String", member: "Value")` == false
+
 ## Module evidence
 
-**Evidence:** 51 outcomes · 51 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 51
+**Evidence:** 50 outcomes · 50 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 52
 
-**Mutation:** 44 variants · 44 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 56 variants · 56 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 ## Trust
 
-**Totals:** 51 outcomes · 51 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 51; mutation: 44 variants · 44 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Totals:** 50 outcomes · 50 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 52; mutation: 56 variants · 56 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 

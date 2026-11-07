@@ -121,7 +121,7 @@ over an untyped subject, a branch join whose types are unknown or different,
 and a qualified value with no owned declaration or example; on one of those no
 site is recorded and no diagnostic is written. A `with` expression preserves
 its base's owned type. Established operators preserve built-in result identity,
-and a list literal widens only built-in `Integer` and `Decimal`.
+and numeric list literals use the exact conversion lattice (ADR-0044).
 Declining is the rule
 (`AGENTS.md`: determine positively, or decline) — the fault is not the silence
 but what fills it. A site no rule claims is answered by the emitter's member

@@ -2510,7 +2510,8 @@ internal sealed partial class Typer
                             _lambdaHints[combine] = element;
                         var slot = slots is not null && i < slots.Count ? slots[i] : null;
                         if (i == seedIndex && slot is null)
-                            slot = expected ?? _analysis.FoldSlotOf(call);
+                            slot = FoldAccumulator(call, call.Arguments[seedIndex], expected, intrinsic?.Receiver)
+                                ?? expected ?? _analysis.FoldSlotOf(call);
                         Value(call.Arguments[i], env, slot);
                     }
                     return;
@@ -2555,7 +2556,8 @@ internal sealed partial class Typer
                     var comparison = equality || binary.Operator is "<" or "<=" or ">" or ">=";
                     bool Takes(AstNode operand) => HoleShaped(operand)
                         || equality && TakesItsSlot(operand, env)
-                        || comparison && LiteralShaped(operand);
+                        || comparison && LiteralShaped(operand) && ExpressionTypes.AsNumericLiteral(operand) is null
+                            && !WholeNumberConstants.TryLiteral(operand, out _);
                     // A hole takes before a literal: `None < Some(2)`.
                     if (Takes(binary.Left)
                         && (!Takes(binary.Right) || HoleShaped(binary.Left) && !HoleShaped(binary.Right)))
@@ -3428,11 +3430,13 @@ internal sealed partial class Typer
                     : null;
             }
             return value.Name == "Decimal" && held.Name == "Integer"
-                ? (DiagnosticCodes.DivisionResultRequiresExplicitRounding,
+                ? (DiagnosticCodes.DivisionResultRequiresExactConversion,
                     $"`{spelled}` is `Decimal`, and this slot is `{slot.Type.Format()}`, a whole number; "
                     + "use `.toIntegerExact()` after selecting any required rounding grid")
                 : (DiagnosticCodes.ScalarSlotTypeMismatch,
-                    $"`{spelled}` is `{type.Type.Format()}`, and this slot is `{slot.Type.Format()}`, which it does not convert to");
+                    $"`{spelled}` is `{type.Type.Format()}`, and this slot is `{slot.Type.Format()}`, which it does not convert to"
+                    + (ConversionLattice.IsNumeric(value.Name) && ConversionLattice.IsNumeric(held.Name)
+                        ? ": " + TypeProse.Remedy(value.Name, held.Name) : ""));
         }
 
         /// <summary>

@@ -79,16 +79,17 @@ public sealed class CompileCommandTests
     private const string RefusedModule = """
         module Test.Verify.Refused
 
-        pure Half(n: Decimal, note: String): Decimal
+        pure Half(n: Decimal, note: String): Rational
           verify "concrete case" {
             (10.0, "a") == 5.00
           }
-          verify "refused: neither tier answers" forall (n, note) {
+          verify "refused: neither tier answers" forall (n, note, scope: SampleScope) where scope.Values == scope.Values {
             (n, note) == n / 2.0 rounded HalfUp to 2
           }
         {
           return n / 2.0 rounded HalfUp to 2;
         }
+        shape SampleScope { Values: List<Integer> }
         """;
 
     // Z3 cannot represent a `List` result, so the claim lands Unverified (and
@@ -210,7 +211,7 @@ public sealed class CompileCommandTests
         InTempWorkspace("""
             module Test.RowLabels
 
-            pure Margin(revenue: Decimal, cost: Decimal): Decimal
+            pure Margin(revenue: Decimal, cost: Decimal): Rational
               verify "row" { (1000.0, 600.0) == 400.0 }
             {
               return revenue - cost;
@@ -1486,17 +1487,18 @@ public sealed class CompileCommandTests
     private const string PartiallyExcludedModule = """
         module Test.Verify.Excluded
 
-        pure Id(a: Decimal): Decimal
+        pure Id(a: Decimal): Rational
           verify "concrete case" {
             (1.0) == 0.5
           }
-          verify "halves" forall (a)
-            where a + 79228162514264337593543950335.0 >= 0.0 {
+          verify "halves" forall (a, scope: SampleScope)
+            where (a + 79228162514264337593543950335.0).toDecimalExact() >= 0.0 && scope.Values == scope.Values {
             (a) == a / 2.0
           }
         {
           return a / 2.0;
         }
+        shape SampleScope { Values: List<Integer> }
         """;
 
     /// <summary>
@@ -1546,16 +1548,17 @@ public sealed class CompileCommandTests
     private const string CleanSampledModule = """
         module Test.Verify.Clean
 
-        pure Id(n: Decimal): Decimal
+        pure Id(n: Decimal): Rational
           verify "concrete case" {
             (1.0) == 0.5
           }
-          verify "halves" forall (n) {
+          verify "halves" forall (n, scope: SampleScope) where scope.Values == scope.Values {
             (n) == n / 2.0
           }
         {
           return n / 2.0;
         }
+        shape SampleScope { Values: List<Integer> }
         """;
 
     [Fact]
@@ -1653,16 +1656,17 @@ public sealed class CompileCommandTests
             (1000001.0) rejects AmountError.OutOfRange
           }
 
-        pure Add(a: Amount, b: Amount): Decimal
+        pure Add(a: Amount, b: Amount): Rational
           verify "concrete case" {
             (1.0, 2.0) == 1.5
           }
-          verify "the mean commutes" forall (a, b) {
+          verify "the mean commutes" forall (a, b, scope: SampleScope) where scope.Values == scope.Values {
             (a, b) == (b + a) / 2.0
           }
         {
           return (a + b) / 2.0;
         }
+        shape SampleScope { Values: List<Integer> }
         """;
 
     /// <summary>The OTHER note a passing row can carry reaches the console the

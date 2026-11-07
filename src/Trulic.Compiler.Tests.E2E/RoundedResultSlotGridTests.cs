@@ -37,21 +37,21 @@ public class RoundedResultSlotGridTests
     /// value. The position axis is hand-kept too.</summary>
     private static readonly (string Id, string Value, string Plain)[] Values =
     [
-        ("whole-of-decimal", "d rounded HalfUp to 0", "n"),
-        ("whole-grid-of-integer", "n rounded HalfUp by 10", "n"),
-        ("whole-grid-of-decimal", "d rounded HalfUp by 10", "d"),
-        ("places", "d rounded HalfUp to 2", "d"),
-        ("fractional-grid-of-integer", "n rounded HalfUp by 0.3", "d"),
-        ("quotient", "n / 4", "d"),
-        ("rounded-quotient", "n / 4 rounded Floor to 0", "n"),
-        ("whole-term-in-sum", "n + (d rounded HalfUp to 0)", "n + n"),
-        ("places-term-in-sum", "n + (d rounded HalfUp to 2)", "n + d"),
-        ("quotient-in-sum", "n + d / 2", "n + d"),
-        ("whole-grid-of-mixed-branch", "(if (n > 0) { n } else { k }) rounded HalfUp by 10", "n"),
-        ("mixed-branch-of-whole-term", "if (n > 0) { k } else { d rounded HalfUp to 0 }", "if (n > 0) { k } else { n }"),
-        ("mixed-branch-of-places-term", "if (n > 0) { k } else { d rounded HalfUp to 2 }", "if (n > 0) { k } else { d }"),
-        ("arm-binder-branch-of-whole-term", "match o { Some(j) => j, None => d rounded HalfUp to 0 }", "match o { Some(j) => j, None => n }"),
-        ("whole-grid-of-arm-binder-branch", "(match o { Some(j) => j, None => n }) rounded HalfUp by 10", "n"),
+        ("whole-of-decimal", "d rounded HalfUp to 0", "q"),
+        ("whole-grid-of-integer", "n rounded HalfUp by 10", "q"),
+        ("whole-grid-of-decimal", "d rounded HalfUp by 10", "q"),
+        ("places", "d rounded HalfUp to 2", "q"),
+        ("fractional-grid-of-integer", "n rounded HalfUp by 0.3", "q"),
+        ("quotient", "n / 4", "q"),
+        ("rounded-quotient", "n / 4 rounded Floor to 0", "q"),
+        ("whole-term-in-sum", "n + (d rounded HalfUp to 0)", "q"),
+        ("places-term-in-sum", "n + (d rounded HalfUp to 2)", "q"),
+        ("quotient-in-sum", "n + d / 2", "q"),
+        ("whole-grid-of-mixed-branch", "(if (n > 0) { n } else { k }) rounded HalfUp by 10", "q"),
+        ("mixed-branch-of-whole-term", "if (n > 0) { k } else { d rounded HalfUp to 0 }", "q"),
+        ("mixed-branch-of-places-term", "if (n > 0) { k } else { d rounded HalfUp to 2 }", "q"),
+        ("arm-binder-branch-of-whole-term", "match o { Some(j) => j, None => d rounded HalfUp to 0 }", "q"),
+        ("whole-grid-of-arm-binder-branch", "(match o { Some(j) => j, None => n }) rounded HalfUp by 10", "q"),
     ];
 
     /// <summary>The position axis. A banded <c>let</c> rounds the name again,
@@ -76,7 +76,7 @@ public class RoundedResultSlotGridTests
     };
 
     private static readonly HashSet<string> SlotCodes =
-        new(StringComparer.Ordinal) { DiagnosticCodes.ScalarSlotTypeMismatch, DiagnosticCodes.DivisionResultRequiresExplicitRounding };
+        new(StringComparer.Ordinal) { DiagnosticCodes.ScalarSlotTypeMismatch, DiagnosticCodes.DivisionResultRequiresExactConversion };
 
     [Theory]
     [MemberData(nameof(Cells))]
@@ -91,7 +91,7 @@ public class RoundedResultSlotGridTests
               return v;
             }
 
-            pure F(n: Integer, k: Integer, d: Decimal, o: Option<Integer>): {{returns}} {
+            pure F(n: Integer, k: Integer, d: Decimal, q: Rational, o: Option<Integer>): {{returns}} {
               {{body}}
             }
             """);
@@ -167,7 +167,7 @@ public class RoundedResultSlotGridTests
               return v;
             }
 
-            pure F(n: Integer, k: Integer, d: Decimal, o: Option<Integer>): {{returns}} {
+            pure F(n: Integer, k: Integer, d: Decimal, q: Rational, o: Option<Integer>): {{returns}} {
               {{body}}
             }
             """;
@@ -188,8 +188,8 @@ public class RoundedResultSlotGridTests
     [Fact]
     public void EachFamily_IsTheWholeCrossOfItsAxes()
     {
-        Assert.Equal(1_260, Distinct(Cells()));
-        Assert.Equal(5_250, Distinct(ContainerCells()));
+        Assert.Equal(1_350, Distinct(Cells()));
+        Assert.Equal(5_625, Distinct(ContainerCells()));
 
         static int Distinct(IEnumerable<object[]> cells) =>
             cells.Select(cell => string.Join("|", cell)).Distinct(StringComparer.Ordinal).Count();

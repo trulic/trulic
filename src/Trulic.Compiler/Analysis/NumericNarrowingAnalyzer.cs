@@ -6,72 +6,12 @@ using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>
-/// Refuses a <c>Decimal</c> division result flowing into an integer-typed
-/// position (#531). Trulic's <c>/</c> always yields a <c>Decimal</c> — it never
-/// silently truncates — so a division reaching an integer landing site (an
-/// <c>Integer</c> return, an integer-annotated
-/// <c>let</c>, an integer-typed construction field, or an integer parameter of a
-/// call) is a narrowing the author must make explicit. Left implicit it lowered
-/// to uncompilable C# (<c>decimal</c> assigned to a <c>long</c>); flagged here it
-/// is a located <see cref="DiagnosticCodes.DivisionResultRequiresExplicitRounding"/>
-/// pointing at decorated division (<c>… rounded Floor to 0</c>), whose <c>to 0</c>
-/// whole-number result is usable where an integer is required.
-/// The same target walk reports
-/// <see cref="DiagnosticCodes.ListLiteralNeedsElementType"/> when a list literal
-/// has known conflicting element types and no direct <c>List&lt;T&gt;</c> target,
-/// and when an empty list literal sits where nothing types it — the value of
-/// an unannotated <c>let</c>, the seed of a <c>fold</c> no declared type
-/// reaches (#784).
-///
-/// <para>
-/// <b>Soundness goal.</b> No plain <c>/</c> whose <c>Decimal</c> result lands in
-/// an integer-typed position may reach codegen OR the SMT encoder unflagged.
-/// Landing sites split by where their required type comes from.
-/// <list type="bullet">
-///   <item><b>Declaration-typed</b> — the slot's type is a property of the
-///   DECLARATION, not of the expression's own surroundings, so it is paired
-///   here: a return (walked with the shared <see cref="BlockReturnSemantics"/>
-///   rule, so the analyzer sees exactly the expressions the emitter turns into
-///   <c>return …;</c>, nested <c>if</c>-expression branches and
-///   <c>ExprStatement</c>-wrapped match-arm bodies included), an
-///   integer-annotated <c>let</c>, a field default, an <c>example</c> or
-///   transition <c>with</c> assignment, and a specification row's implicit
-///   input tuple.</item>
-///   <item><b>Self-typed</b> — a construction field and a call argument carry
-///   their required type on the field / parameter they resolve to, so they are
-///   found by walking expressions with no context. That walk rides
-///   <see cref="ExpressionRootEnumerator"/>, the owner of "every expression
-///   this module carries", so the unlowered <c>forall</c> rows and their
-///   <c>where</c> filters are inherited rather than re-derived
-///   (#839). A field default is walked directly beside it: no emitter lowers
-///   one, so it is legitimately not an enumerator root.</item>
-/// </list>
-/// Bare trailing-expression block values (a block-valued <c>if</c>/match
-/// branch) are handled defensively but are not producible from valid source —
-/// the parser requires an explicit <c>return</c>.
-/// </para>
-///
-/// <para>
-/// The analyzer stands up the minimum numeric-type inference the rule needs: a
-/// three-value classification (<see cref="NumericClass.Integer"/> /
-/// <see cref="NumericClass.Decimal"/> / <see cref="NumericClass.Unknown"/>) over
-/// arithmetic expression forms — literals, <c>/ + - *</c>, unary minus, and
-/// decorated division — with <c>/</c> fixed to <see cref="NumericClass.Decimal"/>.
-/// Operand-typed inference is deliberately shallow: identifiers, member access,
-/// and calls are <see cref="NumericClass.Unknown"/> (not flagged), so this is not
-/// a general type engine — it types just enough arithmetic to see a division
-/// result reach an integer requirement. A required type is classified by
-/// following type aliases (<c>type Quantity: Integer</c>) to their base scalar.
-/// </para>
-/// </summary>
+/// <summary>Checks numeric slots, list builders and declared payloads using the shared binder.</summary>
 public static class NumericNarrowingAnalyzer
 {
-    private enum NumericClass { Unknown, Integer, Decimal }
-
     /// <summary>
     /// What the offending slot is part of, which decides the REMEDY. An
-    /// executable slot runs, so decorated division fixes it. A <c>forall</c>
+    /// executable slot runs, so exact conversion fixes it. A <c>forall</c>
     /// row is not lowered: Z3 proves it, and the sampler evaluates it when Z3
     /// refuses, so its advice names both.
     /// </summary>
@@ -852,7 +792,8 @@ public static class NumericNarrowingAnalyzer
             case SomeExpr some when OptionPayloadOf(requiredType, ctx) is { } containerPayload
                                     && (ListElementTarget(containerPayload, ctx) is not null
                                         || IsOptionSlot(containerPayload, ctx)
-                                        || IsBytesSlot(containerPayload, ctx)):
+                                        || IsBytesSlot(containerPayload, ctx)
+                                        || ResultFlow.Branches(some.Value)):
                 // A `Some` at an `Option` of a list, of an `Option` or of a
                 // `Bytes` lowers its payload at the payload type (EmitSomeAt),
                 // so the payload takes that type as a bare value does: a fold's
@@ -882,8 +823,7 @@ public static class NumericNarrowingAnalyzer
         if (literalRange.Count == 0)
             ReportIfConstantOutsideRange(unwrapped, requiredType, ctx, source);
         ReportIfByteElementOutsideRange(unwrapped, requiredType, ctx, source);
-        // A quotient is a `Decimal` to both rules (#749); the division
-        // rule names its remedy, so the slot rule stays silent after it.
+        // Division has its specific exact-conversion remedy.
         if (!ReportIfNarrowing(unwrapped, requiredType, ctx, source))
             ReportIfSlotMismatch(unwrapped, requiredType, ctx, source);
     }
@@ -1071,9 +1011,7 @@ public static class NumericNarrowingAnalyzer
     /// arithmetic at <c>int</c> (CS0220).</summary>
     private static void ReportIfInferredLetConstantOutsideRange(LetStatement let, Context ctx)
     {
-        // The width is the host's, so only the executable surface is
-        // refused: a `forall` row is not lowered, and its
-        // whole numbers are unbounded (as ReportUntypedEmptyList declines).
+        // Computed-constant execution checks stay separate from VC definedness.
         if (ctx.Surface != Surface.Executable)
             return;
         // A value that branches is each of its results, as CheckValue reads
@@ -1082,8 +1020,7 @@ public static class NumericNarrowingAnalyzer
         {
             ReportConstantOutsideRange(
                 leaf, "Integer", TypeProse.Describe("Integer"), leaf, "Integer",
-                "here by a `let` that states no type, which binds a whole number as an `Integer`", ctx,
-                widen: "annotate the `let` as");
+                "here by a `let` that states no type, which binds a whole number as an `Integer`", ctx);
         }
     }
 
@@ -1105,15 +1042,14 @@ public static class NumericNarrowingAnalyzer
             ReportConstantOutsideRange(
                 leaf, "Integer", TypeProse.Describe("Integer"), leaf, "Integer",
                 "here by a `map` callback that no declared list reaches, which gives a whole number as an `Integer`",
-                ctx, widen: "fill a declared `List` whose element is");
+                ctx);
         }
     }
 
     /// <summary>A whole-number constant beside a whole-number operand that
     /// is no constant (#1212). The host runs the operation at <c>long</c>, so
     /// a constant past that range has no host spelling (CS0220, CS1021, or an ambiguous <c>ulong</c>).
-    /// Beside a <c>Decimal</c> the emitter folds it as a decimal
-    /// (<c>ExpressionEmitter.EmitOperandBeside</c>).</summary>
+    /// The operand's own type determines checked arithmetic.</summary>
     private static void ReportIfConstantOperandPastTheHost(BinaryExpr operation, Context ctx)
     {
         if (ctx.Surface != Surface.Executable || ctx.Analysis is not { } analysis)
@@ -1123,8 +1059,7 @@ public static class NumericNarrowingAnalyzer
             : (operation.Right, operation.Left);
         if (WholeNumberConstants.Fold(constant) is null || WholeNumberConstants.Fold(other) is not null)
             return;
-        // A plain literal in a comparison is IntegerRangeAnalyzer's, and `/`
-        // runs as `decimal`, which holds one.
+        // Plain literals belong to IntegerRangeAnalyzer.
         if (operation.Operator is not ("+" or "-" or "*") && !WholeNumberConstants.IsArithmetic(constant))
             return;
         if (Binding.ExpressionTypes.Read(
@@ -1139,25 +1074,25 @@ public static class NumericNarrowingAnalyzer
         ReportConstantOutsideRange(
             constant, "Integer", TypeProse.Describe("Integer"), constant, "Integer",
             beside,
-            ctx,
-            widen: "make the other operand");
+            ctx);
     }
 
     private static void ReportConstantOutsideRange(
-        AstNode constant, string width, string holdsLead, AstNode at, string slotSpelling, string where, Context ctx,
-        string widen = "widen the slot to")
+        AstNode constant, string width, string holdsLead, AstNode at, string slotSpelling, string where, Context ctx)
     {
-        // The range table, not `IsTheBuiltInItself`, says which names are
-        // bounded numbers.
+        // Bare Integer literals belong to IntegerRangeAnalyzer, including
+        // uncaptured values. This owner retains computed-constant diagnostics.
+        if (width == "Integer" && !WholeNumberConstants.IsArithmetic(constant))
+            return;
         if (WholeNumberConstants.Fold(constant) is not { } value || HostRangeOf(width) is not var (lo, hi))
             return;
         if (value >= lo && value <= hi)
             return;
         var spelled = CodeGen.TrulicExpressionFormatter.Format(at);
         var folded = WholeNumberConstants.IsArithmetic(constant) ? $" (its value is {value})" : string.Empty;
-        var remedy = NarrowestHolderOf(value) is { } holder
-            ? $"Write a value in that range, or {widen} {TypeProse.Describe(holder)}, which holds it"
-            : "Write a value in that range; no built-in number holds this one";
+        var remedy = WholeNumberConstants.IsArithmetic(constant)
+            ? "Use a `Rational` operand before arithmetic, then choose a destination that represents the result exactly"
+            : "Write a value in that range, or use a `Rational` destination";
         ctx.Diagnostics.Add(new Diagnostic(
             DiagnosticCodes.WholeNumberConstantOutsideSlotRange,
             $"`{spelled}`{folded} cannot fill the `{slotSpelling}` slot required {where}: {holdsLead} holds {lo} to {hi}. {remedy}.",
@@ -1199,14 +1134,6 @@ public static class NumericNarrowingAnalyzer
             "decimal" => (new System.Numerics.BigInteger(decimal.MinValue), new System.Numerics.BigInteger(decimal.MaxValue)),
             _ => null,
         };
-
-    /// <summary>The narrowest built-in width whose range holds
-    /// <paramref name="value"/>, for the remedy; null past <c>Decimal</c>.</summary>
-    private static string? NarrowestHolderOf(System.Numerics.BigInteger value) =>
-        WidthsNarrowestFirst
-            .FirstOrDefault(width => HostRangeOf(width) is var (lo, hi) && value >= lo && value <= hi);
-
-    private static readonly string[] WidthsNarrowestFirst = ["Integer", "Decimal"];
 
     /// <summary>Marks each list literal of a row's expected value as typed by
     /// the slot it fills, without judging the value against the slot.</summary>
@@ -2088,7 +2015,7 @@ public static class NumericNarrowingAnalyzer
             analysis.Typed.PatternSlotOf(pattern),
             describes: null,
             analysis,
-            static node => ClassifyExpr(node) is not NumericClass.Unknown
+            node => ClassifyExpr(node, ctx) is "Integer" or "Decimal" or "Rational"
                            || ContainsPlainDivision(node),
             positions);
 
@@ -2402,9 +2329,7 @@ public static class NumericNarrowingAnalyzer
         var baseOf = BaseOfParts(Scopes.At(value, ctx), ctx);
         // A slot that holds no number refuses a rounded result or a quotient
         // as it refuses any other number (#749). The name-keyed reading types
-        // neither, so the type is the one the emitter writes
-        // (the typed table): an `Integer` for a whole
-        // rounded result, else a `Decimal`.
+        // neither, so the shared typed table supplies the Rational result.
         if (!ConversionLattice.IsNumeric(slotName)
             && !Binding.ResultFlow.Branches(Unwrap(value))
             && Binding.ExpressionTypes.HoldsDivisionOrRounding(value))
@@ -2425,23 +2350,7 @@ public static class NumericNarrowingAnalyzer
                     "Use an explicit exact representation conversion after rounding");
             return;
         }
-        string? declared;
-        if (ConversionLattice.IsNumeric(slotName)
-            && Binding.ExpressionTypes.FoldCallbackAtSlot(
-                Unwrap(value), slotName, ctx.ScopeAt(value), ctx.TypesAt(value),
-                ctx.BoundTypesAt(value), ctx.Analysis, ctx.BindersAt(value)) is { } callback)
-        {
-            // A fold whose seed is an integer literal accumulates at the slot,
-            // as the literal would, so its callback must fit the slot (#1083).
-            declared = ValueType(callback.Body, new Scopes(
-                callback.Scope, callback.Types, callback.BoundTypes, callback.Binders), ctx);
-            if (declared is null)
-                return;
-        }
-        else
-        {
-            declared = ValueType(value, Scopes.At(value, ctx), ctx);
-        }
+        var declared = ValueType(value, Scopes.At(value, ctx), ctx);
         declared ??= HostJoinedLetType(value, ctx);
         if (declared is null || !IsTheBuiltInItself(declared, ctx))
             return;
@@ -3044,8 +2953,7 @@ public static class NumericNarrowingAnalyzer
     };
 
     /// <summary>The built-in base of the type the typed table records for a
-    /// value: a quotient is a <c>Decimal</c>, a whole rounded result an
-    /// <c>Integer</c> (#749).</summary>
+    /// value, including exact fractional computation.</summary>
     private static string? TableBase(AstNode node, Scopes scopes, Context ctx) =>
         Binding.ExpressionTypes.BoundBuiltInBase(
             node, scopes.Scope, scopes.Types, scopes.BoundTypes, ctx.Analysis!, scopes.Binders);
@@ -3061,72 +2969,9 @@ public static class NumericNarrowingAnalyzer
             : Binding.ExpressionTypes.TypeNameOf(value, scopes.Scope, ctx.Analysis!)
               ?? IntrinsicResultType(value, scopes, ctx);
 
-    /// <summary>
-    /// The numeric type of <c>+ - *</c> or unary <c>-</c> where every operand
-    /// is positively a number, or null. An integer literal takes the other
-    /// operand's type, as the host gives it; two literals are a constant, which
-    /// target-types. The result is the wider operand. The declared reading
-    /// answers the LEFT operand for two whole numbers, and the host widens.
-    /// A <c>+</c> of string literals is a <c>String</c>: only a bare literal
-    /// target-types to a scalar (<see cref="ConstantSpellsSlot"/>).
-    /// </summary>
-    private static string? ArithmeticType(AstNode node, Scopes scopes, Context ctx)
-    {
-        const string Literal = "";
-        var type = Operand(node);
-        return string.IsNullOrEmpty(type) ? null : type;
-
-        string? Operand(AstNode operand)
-        {
-            switch (Unwrap(operand))
-            {
-                case LiteralExpr { Kind: LiteralKind.Integer or LiteralKind.HexByte }:
-                    return Literal;
-                case LiteralExpr { Kind: LiteralKind.Decimal }:
-                    return "Decimal";
-                case LiteralExpr { Kind: LiteralKind.String }:
-                    return "String";
-                case UnaryExpr { Operator: "-" } negated:
-                    return Operand(negated.Operand) is "String" ? null : Operand(negated.Operand);
-                // A rounded operand is what the emitter writes for it (#749).
-                // A whole result is cast to the width of the slot, as a
-                // literal takes the slot's type. Otherwise it is a Decimal.
-                case RoundedExpr rounded:
-                    return TableBase(rounded, scopes, ctx) switch
-                    {
-                        null => null,
-                        "Decimal" => "Decimal",
-                        _ => Literal,
-                    };
-                // A quotient is the `Decimal` the emitter writes for it (#749).
-                case BinaryExpr { Operator: "/" } quotient:
-                    return TableBase(quotient, scopes, ctx);
-                case BinaryExpr { Operator: "+" or "-" or "*" } binary:
-                {
-                    var left = Operand(binary.Left);
-                    var right = Operand(binary.Right);
-                    if (left is null || right is null) return null;
-                    if (left == "String" || right == "String")
-                        return left == "String" && right == "String" && binary.Operator == "+" ? "String" : null;
-                    if (left == Literal) return right;
-                    if (right == Literal) return left;
-                    return ConversionLattice.Accepts(left, right) ? right
-                        : ConversionLattice.Accepts(right, left) ? left
-                        : null;
-                }
-                default:
-                {
-                    var declared = Binding.ExpressionTypes.TypeNameOf(
-                            operand, scopes.Scope, ctx.Analysis!)
-                        ?? IntrinsicResultType(operand, scopes, ctx);
-                    if (declared is null || !ConversionLattice.IsNumeric(declared)
-                        || !IsTheBuiltInItself(declared, ctx))
-                        return null;
-                    return declared;
-                }
-            }
-        }
-    }
+    private static string? ArithmeticType(AstNode node, Scopes scopes, Context ctx) =>
+        Binding.ExpressionTypes.BoundBuiltInBase(node, scopes.Scope, scopes.Types,
+            scopes.BoundTypes, ctx.Analysis!, scopes.Binders);
 
     /// <summary>
     /// The built-in type the binder gives an intrinsic member's result, such as
@@ -3186,7 +3031,7 @@ public static class NumericNarrowingAnalyzer
         foreach (var leaf in ResultFlow.Leaves(bound))
         {
             var type = LeafType(leaf);
-            if (type is not ("Integer" or "Decimal"))
+            if (type is null || !ConversionLattice.IsNumeric(type))
                 return null;
             if (widest is null || !ConversionLattice.Accepts(type, widest))
                 widest = type;
@@ -3197,8 +3042,7 @@ public static class NumericNarrowingAnalyzer
         {
             if (WholeNumberConstants.Fold(leaf) is not null)
                 return "Integer";
-            // A `/` or a rounded term is what the emitter writes in a `let`
-            // (#749): a Decimal, or a whole rounded result as an Integer.
+            // Division and rounding retain the shared table's Rational type.
             if (Binding.ExpressionTypes.HoldsDivisionOrRounding(leaf))
             {
                 return TableBase(leaf, Scopes.At(leaf, ctx), ctx);
@@ -3212,9 +3056,9 @@ public static class NumericNarrowingAnalyzer
     private static bool ReportIfNarrowing(
         AstNode value, TypeRef requiredType, Context ctx, string? source)
     {
-        if (ClassifyType(requiredType, ctx.Symbols) != NumericClass.Integer)
+        if (ctx.Analysis!.BaseTypeName(requiredType) != "Integer")
             return false;
-        if (ClassifyExpr(value) != NumericClass.Decimal)
+        if (ClassifyExpr(value, ctx) != "Rational")
             return false;
         // Require an actual `/` on the value path so the diagnostic is precisely
         // about division, never a bare Decimal.
@@ -3227,8 +3071,8 @@ public static class NumericNarrowingAnalyzer
         var where = source is null ? "here" : $"here by {source}";
 
         ctx.Diagnostics.Add(new Diagnostic(
-            DiagnosticCodes.DivisionResultRequiresExplicitRounding,
-            $"this division produces a Decimal, but a value of type '{requiredType.Format()}' is " +
+            DiagnosticCodes.DivisionResultRequiresExactConversion,
+            $"this division produces a Rational, but a value of type '{requiredType.Format()}' is " +
             $"required {where}; `/` never truncates, so the narrowing must be explicit",
             DiagnosticSeverity.Error,
             value.Location)
@@ -3243,65 +3087,16 @@ public static class NumericNarrowingAnalyzer
     }
 
     private const string ExecutableHelp =
-        "convert with decorated division — `… rounded Floor to 0` (truncate toward negative " +
-        "infinity) or `… rounded HalfUp to 0` (nearest); the `to 0` whole-number result is " +
-        "usable where an integer is required";
+        "select any required grid, then use `.toIntegerExact()`; rounding retains Rational";
 
-    /// <summary>
-    /// The remedy for a <c>forall</c> row. Such a row is not lowered: Z3 proves
-    /// it, and refuses a rounding <c>ExactIntegerDivision</c> does not model, in
-    /// which case <c>ConjectureSampler</c> evaluates the row with the runtime
-    /// rounding semantics. The sentence names both, so it promises no outcome
-    /// the tiers cannot reach.
-    /// </summary>
-    private const string ForallHelp =
-        "write the input at the slot's declared type, or use explicit decorated division such " +
-        "as `rounded Floor to 0`; Z3 refuses a rounding it cannot model exactly, and the claim " +
-        "is then sampled with the runtime rounding semantics";
+    private const string ForallHelp = ExecutableHelp;
 
-    /// <summary>The numeric class an arithmetic expression evaluates to.
-    /// <c>/</c> is fixed to <see cref="NumericClass.Decimal"/> (Trulic division
-    /// never truncates); <c>+ - *</c> widen to Decimal if either operand is
-    /// Decimal; `… rounded … to 0` is a whole number (Integer), and so is a
-    /// whole increment over a whole number (<see cref="Rounding.YieldsWholeNumber"/>).</summary>
-    private static NumericClass ClassifyExpr(AstNode node) => node switch
-    {
-        LiteralExpr { Kind: LiteralKind.Integer } => NumericClass.Integer,
-        LiteralExpr { Kind: LiteralKind.Decimal } => NumericClass.Decimal,
-        BinaryExpr { Operator: "/" } => NumericClass.Decimal,
-        BinaryExpr { Operator: "+" or "-" or "*" } bin => CombineArithmetic(
-            ClassifyExpr(bin.Left), ClassifyExpr(bin.Right)),
-        UnaryExpr { Operator: "-" } neg => ClassifyExpr(neg.Operand),
-        RoundedExpr rounded => ClassifyRounded(rounded),
-        _ => NumericClass.Unknown,
-    };
-
-    private static NumericClass ClassifyRounded(RoundedExpr rounded)
-    {
-        if (Rounding.YieldsWholeNumber(rounded, wholeOperand: false))
-            return NumericClass.Integer;
-        if (!Rounding.YieldsWholeNumber(rounded, wholeOperand: true))
-            return NumericClass.Decimal;
-        // A whole increment: the operand decides.
-        return ClassifyExpr(rounded.Operand) switch
-        {
-            NumericClass.Integer => NumericClass.Integer,
-            NumericClass.Decimal => NumericClass.Decimal,
-            _ => NumericClass.Unknown,
-        };
-    }
-
-    private static NumericClass CombineArithmetic(NumericClass left, NumericClass right)
-    {
-        if (left == NumericClass.Decimal || right == NumericClass.Decimal)
-            return NumericClass.Decimal;
-        if (left == NumericClass.Integer && right == NumericClass.Integer)
-            return NumericClass.Integer;
-        return NumericClass.Unknown;
-    }
+    private static string? ClassifyExpr(AstNode node, Context ctx) =>
+        Binding.ExpressionTypes.BoundBuiltInBase(node, ctx.ScopeAt(node),
+            ctx.TypesAt(node), ctx.BoundTypesAt(node), ctx.Analysis!, ctx.BindersAt(node));
 
     /// <summary>True when the value-producing path reaches a plain <c>/</c> — a
-    /// division whose Decimal result becomes the value (not one consumed by a
+    /// division whose Rational result becomes the value (not one consumed by a
     /// call, index, or already-decorated <c>rounded</c> form).</summary>
     private static bool ContainsPlainDivision(AstNode node) => node switch
     {
@@ -3312,33 +3107,4 @@ public static class NumericNarrowingAnalyzer
         _ => false,
     };
 
-    /// <summary>Classifies a required type by following alias chains
-    /// (<c>type Quantity: Integer</c>) to their base scalar. Non-numeric or
-    /// unresolvable types are <see cref="NumericClass.Unknown"/>.</summary>
-    private static NumericClass ClassifyType(TypeRef type, SymbolTable symbols)
-    {
-        var name = type.Name;
-        // TRULIC2127 refuses a cycle, but this phase still runs on the refused
-        // module, so the depth cap ends the walk.
-        for (var depth = 0; depth < 32; depth++)
-        {
-            switch (name)
-            {
-                case "Integer":
-                    return NumericClass.Integer;
-                case "Decimal":
-                    return NumericClass.Decimal;
-            }
-
-            if (symbols.ResolveType(name)?.Declaration is TypeAliasDecl alias)
-            {
-                name = alias.BaseType.Name;
-                continue;
-            }
-
-            return NumericClass.Unknown;
-        }
-
-        return NumericClass.Unknown;
-    }
 }

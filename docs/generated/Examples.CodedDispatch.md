@@ -1,5 +1,7 @@
 # Module: Examples.CodedDispatch
 
+_Numeric model: `exact-rational-v1` (language reference §4.8)._
+
 ## Rationale
 
 > Coded dispatch rules validate fixed fields and maintain immutable routing

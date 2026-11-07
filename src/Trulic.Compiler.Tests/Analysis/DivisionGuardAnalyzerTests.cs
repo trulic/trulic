@@ -26,7 +26,7 @@ public class DivisionGuardAnalyzerTests
     {
         var diags = Analyze("""
             module Test.Div
-            pure Ratio(a: Integer, b: Integer): Decimal
+            pure Ratio(a: Integer, b: Integer): Rational
             { return a / b; }
             """);
 
@@ -44,7 +44,7 @@ public class DivisionGuardAnalyzerTests
         // in one expression); both unguarded divisors must be flagged.
         var diags = Analyze("""
             module Test.Div
-            pure Two(a: Integer, b: Integer, c: Integer): Decimal
+            pure Two(a: Integer, b: Integer, c: Integer): Rational
             {
               let half = a / b;
               return half / c;
@@ -76,7 +76,7 @@ public class DivisionGuardAnalyzerTests
         // must be guarded.
         Assert.Empty(Analyze("""
             module Test.Div
-            pure Snap(a: Decimal, d: Decimal): Decimal
+            pure Snap(a: Decimal, d: Decimal): Rational
               rejects MathError
               check d != 0 rejects MathError.DivideByZero
             { return a / d rounded HalfUp by 0.05; }
@@ -90,7 +90,7 @@ public class DivisionGuardAnalyzerTests
         // divisor's value.
         Assert.Single(Analyze("""
             module Test.Div
-            pure Ratio(a: Integer, b: Integer, ready: Bool): Decimal
+            pure Ratio(a: Integer, b: Integer, ready: Bool): Rational
               rejects MathError
               check ready rejects MathError.DivideByZero
             { return a / b; }
@@ -103,7 +103,7 @@ public class DivisionGuardAnalyzerTests
         // `b >= 0` admits b == 0, so it is not a guard.
         var diags = Analyze("""
             module Test.Div
-            pure Ratio(a: Integer, b: Integer): Decimal
+            pure Ratio(a: Integer, b: Integer): Rational
               check b >= 0 rejects MathError.DivideByZero
             { return a / b; }
             """);
@@ -118,7 +118,7 @@ public class DivisionGuardAnalyzerTests
     {
         Assert.Empty(Analyze("""
             module Test.Div
-            pure Half(a: Integer): Decimal
+            pure Half(a: Integer): Rational
             { return a / 2; }
             """));
     }
@@ -141,7 +141,7 @@ public class DivisionGuardAnalyzerTests
     {
         Assert.Empty(Analyze($$"""
             module Test.Div
-            pure Ratio(a: Integer, b: Integer): Decimal
+            pure Ratio(a: Integer, b: Integer): Rational
               rejects MathError
               check {{condition}} rejects MathError.DivideByZero
             { return a / b; }
@@ -163,7 +163,7 @@ public class DivisionGuardAnalyzerTests
     {
         Assert.Empty(Analyze($$"""
             module Test.Div
-            pure Ratio(a: Integer, b: Integer): Decimal
+            pure Ratio(a: Integer, b: Integer): Rational
               rejects MathError
             {
               if ({{condition}}) { reject MathError.DivideByZero; }
@@ -179,13 +179,13 @@ public class DivisionGuardAnalyzerTests
         // so `b != 0` is not established for the division that follows.
         var diags = Analyze("""
             module Test.Div
-            pure Trailing(a: Integer, b: Integer): Decimal
+            pure Trailing(a: Integer, b: Integer): Rational
               rejects MathError
             {
               if (b == 0) { a; }
               return a / b;
             }
-            pure Empty(a: Integer, b: Integer): Decimal
+            pure Empty(a: Integer, b: Integer): Rational
               rejects MathError
             {
               if (b == 0) { }
@@ -203,7 +203,7 @@ public class DivisionGuardAnalyzerTests
     {
         Assert.Empty(Analyze("""
             module Test.Div
-            pure Ratio(a: Integer, b: Integer): Decimal
+            pure Ratio(a: Integer, b: Integer): Rational
               rejects MathError
             {
               if (b != 0) { return a / b; }
@@ -218,7 +218,7 @@ public class DivisionGuardAnalyzerTests
         // The division sits in the else-branch, where b == 0 holds.
         var diags = Analyze("""
             module Test.Div
-            pure Ratio(a: Integer, b: Integer): Decimal
+            pure Ratio(a: Integer, b: Integer): Rational
               rejects MathError
             {
               if (b == 0) { return a / b; }
@@ -237,7 +237,7 @@ public class DivisionGuardAnalyzerTests
         // `b != 0 && a > 0` splits into both conjuncts; the `b != 0` one guards.
         Assert.Empty(Analyze("""
             module Test.Div
-            pure Ratio(a: Integer, b: Integer): Decimal
+            pure Ratio(a: Integer, b: Integer): Rational
               rejects MathError
               check b != 0 && a > 0 rejects MathError.DivideByZero
             { return a / b; }
@@ -250,7 +250,7 @@ public class DivisionGuardAnalyzerTests
         // `!(b == 0)` is equivalent to `b != 0`.
         Assert.Empty(Analyze("""
             module Test.Div
-            pure Ratio(a: Integer, b: Integer): Decimal
+            pure Ratio(a: Integer, b: Integer): Rational
               rejects MathError
               check !(b == 0) rejects MathError.DivideByZero
             { return a / b; }
@@ -263,7 +263,7 @@ public class DivisionGuardAnalyzerTests
         // `b != 0 || a > 0` does not on its own establish `b != 0`.
         Assert.Single(Analyze("""
             module Test.Div
-            pure Ratio(a: Integer, b: Integer): Decimal
+            pure Ratio(a: Integer, b: Integer): Rational
               rejects MathError
               check b != 0 || a > 0 rejects MathError.DivideByZero
             { return a / b; }
@@ -276,7 +276,7 @@ public class DivisionGuardAnalyzerTests
         // A guard on `a` says nothing about the divisor `b`.
         Assert.Single(Analyze("""
             module Test.Div
-            pure Ratio(a: Integer, b: Integer): Decimal
+            pure Ratio(a: Integer, b: Integer): Rational
               rejects MathError
               check a != 0 rejects MathError.DivideByZero
             { return a / b; }
@@ -289,7 +289,7 @@ public class DivisionGuardAnalyzerTests
         // `!(b == 0 || a == 0)` ≡ `b != 0 && a != 0`, so the later division is safe.
         Assert.Empty(Analyze("""
             module Test.Div
-            pure Ratio(a: Integer, b: Integer): Decimal
+            pure Ratio(a: Integer, b: Integer): Rational
               rejects MathError
             {
               if (b == 0 || a == 0) { reject MathError.DivideByZero; }
@@ -305,7 +305,7 @@ public class DivisionGuardAnalyzerTests
         // the whole guard diverges and `b != 0` holds afterwards.
         Assert.Empty(Analyze("""
             module Test.Div
-            pure Ratio(a: Integer, b: Integer): Decimal
+            pure Ratio(a: Integer, b: Integer): Rational
               rejects MathError
             {
               if (b == 0) {
@@ -324,7 +324,7 @@ public class DivisionGuardAnalyzerTests
         // because the if-expression condition holds there.
         Assert.Empty(Analyze("""
             module Test.Div
-            pure Ratio(a: Integer, b: Integer): Decimal
+            pure Ratio(a: Integer, b: Integer): Rational
               rejects MathError
             { return if (b != 0) { a / b } else { 0 }; }
             """));
@@ -336,7 +336,7 @@ public class DivisionGuardAnalyzerTests
         // The condition (`a > 0`) says nothing about the divisor `b`.
         Assert.Single(Analyze("""
             module Test.Div
-            pure Ratio(a: Integer, b: Integer): Decimal
+            pure Ratio(a: Integer, b: Integer): Rational
               rejects MathError
             { return if (a > 0) { a / b } else { 0 }; }
             """));
@@ -349,23 +349,23 @@ public class DivisionGuardAnalyzerTests
     {
         Assert.Empty(Analyze("""
             module Test.Div
-            pure ByMember(cfg: Config, a: Integer): Decimal
+            pure ByMember(cfg: Config, a: Integer): Rational
               rejects MathError
               check cfg.size != 0 rejects MathError.DivideByZero
             { return a / cfg.size; }
-            pure ByIndex(weights: List<Integer>, a: Integer): Decimal
+            pure ByIndex(weights: List<Integer>, a: Integer): Rational
               rejects MathError
               check weights[0] != 0 rejects MathError.DivideByZero
             { return a / weights[0]; }
-            pure BySum(a: Integer, b: Integer, c: Integer): Decimal
+            pure BySum(a: Integer, b: Integer, c: Integer): Rational
               rejects MathError
               check (a + b) != 0 rejects MathError.DivideByZero
             { return c / (a + b); }
-            pure ByCall(items: List<Integer>, a: Integer): Decimal
+            pure ByCall(items: List<Integer>, a: Integer): Rational
               rejects MathError
               check Count(items) != 0 rejects MathError.DivideByZero
             { return a / Count(items); }
-            pure ByNeg(a: Integer, b: Integer): Decimal
+            pure ByNeg(a: Integer, b: Integer): Rational
               rejects MathError
               check (-b) != 0 rejects MathError.DivideByZero
             { return a / (-b); }
@@ -379,31 +379,31 @@ public class DivisionGuardAnalyzerTests
         // none of them prove the divisor non-zero.
         var diags = Analyze("""
             module Test.Div
-            pure ByMember(cfg: Config, a: Integer): Decimal
+            pure ByMember(cfg: Config, a: Integer): Rational
               rejects MathError
               check cfg.width != 0 rejects MathError.DivideByZero
             { return a / cfg.size; }
-            pure ByIndex(weights: List<Integer>, a: Integer): Decimal
+            pure ByIndex(weights: List<Integer>, a: Integer): Rational
               rejects MathError
               check weights[0] != 0 rejects MathError.DivideByZero
             { return a / weights[1]; }
-            pure BySum(a: Integer, b: Integer, c: Integer): Decimal
+            pure BySum(a: Integer, b: Integer, c: Integer): Rational
               rejects MathError
               check (a + c) != 0 rejects MathError.DivideByZero
             { return c / (a + b); }
-            pure ByCall(items: List<Integer>, others: List<Integer>, a: Integer): Decimal
+            pure ByCall(items: List<Integer>, others: List<Integer>, a: Integer): Rational
               rejects MathError
               check Count(items) != 0 rejects MathError.DivideByZero
             { return a / Count(others); }
-            pure ByCallArity(items: List<Integer>, a: Integer): Decimal
+            pure ByCallArity(items: List<Integer>, a: Integer): Rational
               rejects MathError
               check Count(items, a) != 0 rejects MathError.DivideByZero
             { return a / Count(items); }
-            pure ByCallTarget(items: List<Integer>, a: Integer): Decimal
+            pure ByCallTarget(items: List<Integer>, a: Integer): Rational
               rejects MathError
               check Size(items) != 0 rejects MathError.DivideByZero
             { return a / Count(items); }
-            pure ByNeg(a: Integer, b: Integer): Decimal
+            pure ByNeg(a: Integer, b: Integer): Rational
               rejects MathError
               check (-a) != 0 rejects MathError.DivideByZero
             { return a / (-b); }
@@ -435,7 +435,7 @@ public class DivisionGuardAnalyzerTests
     [Theory]
     [InlineData("let", """
         module Test.Div
-        pure Ratio(a: Decimal, b: LocalDateTime, n: Integer): Decimal
+        pure Ratio(a: Decimal, b: LocalDateTime, n: Integer): Rational
         {
           let b = n;
           return a / b;
@@ -447,7 +447,7 @@ public class DivisionGuardAnalyzerTests
           Ready(Amount: Decimal)
           Missing
         }
-        pure Ratio(a: Decimal, b: LocalDateTime, p: Payload): Decimal
+        pure Ratio(a: Decimal, b: LocalDateTime, p: Payload): Rational
         {
           return match p {
             Ready(b) => a / b
@@ -457,7 +457,7 @@ public class DivisionGuardAnalyzerTests
         """)]
     [InlineData("lambda", """
         module Test.Div
-        pure Ratios(a: Decimal, b: LocalDateTime, xs: List<Decimal>): List<Decimal>
+        pure Ratios(a: Decimal, b: LocalDateTime, xs: List<Decimal>): List<Rational>
         {
           return xs.map(b => a / b);
         }
@@ -468,7 +468,7 @@ public class DivisionGuardAnalyzerTests
           Ready(Amount: Decimal)
           Missing
         }
-        pure Ratio(a: Decimal, b: LocalDateTime, p: Payload): Decimal
+        pure Ratio(a: Decimal, b: LocalDateTime, p: Payload): Rational
         {
           return table (p) {
             (Ready(b)) => a / b
@@ -496,7 +496,7 @@ public class DivisionGuardAnalyzerTests
     {
         Assert.Empty(Analyze("""
             module Test.Div
-            pure Ratio(a: Decimal, b: LocalDateTime, n: Integer): Decimal
+            pure Ratio(a: Decimal, b: LocalDateTime, n: Integer): Rational
             {
               if (n > 0) {
                 let b = n;
@@ -592,7 +592,7 @@ public class DivisionGuardAnalyzerTests
               R(A: Decimal)
               M
             }
-            pure Ratio(a: Decimal, b: LocalDateTime, p: P): Decimal
+            pure Ratio(a: Decimal, b: LocalDateTime, p: P): Rational
             {
               match p {
                 {{arm}}
@@ -640,14 +640,14 @@ public class DivisionGuardAnalyzerTests
     /// </summary>
     [Theory]
     [InlineData("lambda", "if-expression", """
-        pure Ratios(a: Decimal, xs: List<Decimal>): List<Decimal>
+        pure Ratios(a: Decimal, xs: List<Decimal>): List<Rational>
           verify "the guarded element" { (4.0, [2.0]) == [2.0] }
         {
           return xs.map(b => if (b != 0.0) { a / b } else { 0.0 });
         }
         """)]
     [InlineData("table-row", "if-expression", """
-        pure Ratio(a: Decimal, p: P): Decimal
+        pure Ratio(a: Decimal, p: P): Rational
           verify "both rows" {
             (4.0, P.R(2.0)) == 2.0
             (4.0, P.M) == 0.0
@@ -660,7 +660,7 @@ public class DivisionGuardAnalyzerTests
         }
         """)]
     [InlineData("expression-arm", "if-expression", """
-        pure Ratio(a: Decimal, p: P): Decimal
+        pure Ratio(a: Decimal, p: P): Rational
           verify "the guarded arm" { (4.0, P.R(2.0)) == 2.0 }
         {
           return match p {
@@ -743,13 +743,13 @@ public class DivisionGuardAnalyzerTests
     /// </summary>
     [Theory]
     [InlineData("lambda", """
-        pure Ratios(a: Decimal, xs: List<Decimal>): List<Decimal>
+        pure Ratios(a: Decimal, xs: List<Decimal>): List<Rational>
         {
           return xs.map(b => a / b);
         }
         """)]
     [InlineData("table-row", """
-        pure Ratio(a: Decimal, p: P): Decimal
+        pure Ratio(a: Decimal, p: P): Rational
         {
           return table (p) {
             (R(b)) => a / b
@@ -758,7 +758,7 @@ public class DivisionGuardAnalyzerTests
         }
         """)]
     [InlineData("expression-arm", """
-        pure Ratio(a: Decimal, p: P): Decimal
+        pure Ratio(a: Decimal, p: P): Rational
         {
           return match p {
             R(b) => a / b
@@ -817,7 +817,7 @@ public class DivisionGuardAnalyzerTests
               Ready(Value: LocalDateTime)
               Missing
             }
-            pure Scale(a: Decimal, b: LocalDateTime, p: Payload): Decimal
+            pure Scale(a: Decimal, b: LocalDateTime, p: Payload): Rational
             {
               {{body}}
             }
@@ -845,7 +845,7 @@ public class DivisionGuardAnalyzerTests
     {
         Assert.True(Analyze("""
             module Test.Div
-            pure F(a: Decimal, b: Uuid): Decimal
+            pure F(a: Decimal, b: Uuid): Rational
             {
               let b = b;
               return a / b;
@@ -882,7 +882,7 @@ public class DivisionGuardAnalyzerTests
               R(A: Decimal)
               M
             }
-            pure Ratio(a: Decimal, b: Decimal, p: P): Decimal
+            pure Ratio(a: Decimal, b: Decimal, p: P): Rational
               rejects MathError
               check b != 0.0 rejects MathError.DivideByZero
             {
@@ -922,7 +922,7 @@ public class DivisionGuardAnalyzerTests
               Wrapped(V: Decimal)
               Empty
             }
-            pure Ratio(a: Decimal, b: Uuid, w: {{subject}}): Decimal
+            pure Ratio(a: Decimal, b: Uuid, w: {{subject}}): Rational
             {
               return match w {
                 {{pattern}} => a / b
@@ -953,7 +953,7 @@ public class DivisionGuardAnalyzerTests
               Ready(Value: LocalDateTime)
               Missing
             }
-            pure Ratio(a: Decimal, b: LocalDateTime, p: Payload): Decimal
+            pure Ratio(a: Decimal, b: LocalDateTime, p: Payload): Rational
             {
               return match p {
                 Ready(b) => a / b
@@ -977,7 +977,7 @@ public class DivisionGuardAnalyzerTests
     {
         Assert.Empty(Analyze("""
             module Test.Div
-            pure Ratio(self: LocalDateTime, a: Decimal): Decimal
+            pure Ratio(self: LocalDateTime, a: Decimal): Rational
             { return a / self; }
             """));
     }
@@ -1087,7 +1087,7 @@ public class DivisionGuardAnalyzerTests
     {
         Assert.Empty(Analyze("""
             module Test.Div
-            pure Ratio(a: Decimal, b: LocalDateTime): Decimal
+            pure Ratio(a: Decimal, b: LocalDateTime): Rational
             { return a / b; }
             """));
     }
@@ -1100,7 +1100,7 @@ public class DivisionGuardAnalyzerTests
         // proven non-zero for the division that follows.
         var diags = Analyze("""
             module Test.Div
-            pure Ratio(a: Integer, b: Integer): Decimal
+            pure Ratio(a: Integer, b: Integer): Rational
               rejects MathError
             {
               if (b == 0) {
@@ -1279,7 +1279,7 @@ public class DivisionGuardAnalyzerTests
     {
         var help = Assert.Single(Analyze("""
             module Test.Div
-            pure Ratio(a: Decimal, b: Decimal): Decimal
+            pure Ratio(a: Decimal, b: Decimal): Rational
             { return a / b; }
             """)).Help;
 
@@ -1311,7 +1311,7 @@ public class DivisionGuardAnalyzerTests
               R(A: Decimal)
               M
             }
-            pure Ratio(a: Decimal, p: P): Decimal
+            pure Ratio(a: Decimal, p: P): Rational
             {
               return match p {
                 R(b) => b != 0.0 && a / b > 1.0
@@ -1532,7 +1532,7 @@ public class DivisionGuardAnalyzerTests
               check value != 0.0 rejects E.Bad
               check 1.0 / value > 0.0 rejects E.Bad
 
-            pure F(a: Decimal, b: Decimal): Decimal
+            pure F(a: Decimal, b: Decimal): Rational
               rejects E
               check b != 0.0 rejects E.Bad
               check a / b > 0.0 rejects E.Bad
@@ -1579,7 +1579,7 @@ public class DivisionGuardAnalyzerTests
             type Ratio: Decimal
               check value == 0.0 rejects E.Bad(1.0 / value)
 
-            pure F(a: Decimal, b: Decimal): Decimal
+            pure F(a: Decimal, b: Decimal): Rational
               rejects E
               check b == 0.0 rejects E.Bad(a / b)
             { return a; }
@@ -1638,7 +1638,7 @@ public class DivisionGuardAnalyzerTests
     {
         Assert.DoesNotContain(Analyze("""
             module Test.DivisionRoots
-            pure F(d: LocalDateTime): Decimal
+            pure F(d: LocalDateTime): Rational
               verify "claim scope" forall (x: Decimal, d) { (x) == 1.0 / d }
             { return 1.0; }
             """), diagnostic => diagnostic.Code == DiagnosticCodes.DivisionByZeroNotGuarded);
@@ -1649,7 +1649,7 @@ public class DivisionGuardAnalyzerTests
     {
         var diagnostic = Assert.Single(Analyze("""
             module Test.DivisionRoots
-            pure F(d: LocalDateTime): Decimal
+            pure F(d: LocalDateTime): Rational
               verify "claim scope" forall (d: Decimal) { (d) == 1.0 / d }
             { return 1.0; }
             """));
@@ -1662,19 +1662,19 @@ public class DivisionGuardAnalyzerTests
     {
         SharedRootPosition.FunctionBody => $$"""
             module Test.DivisionRoots
-            pure F(): Decimal { return 1.0 / {{divisor}}; }
+            pure F(): Rational { return 1.0 / {{divisor}}; }
             """,
         SharedRootPosition.FunctionCheckCondition => $$"""
             module Test.DivisionRoots
             error E { Bad }
-            pure F(): Decimal rejects E
+            pure F(): Rational rejects E
               check 1.0 / {{divisor}} > 0.0 rejects E.Bad
             { return 1.0; }
             """,
         SharedRootPosition.FunctionCheckRejectsPayload => $$"""
             module Test.DivisionRoots
             error E { Bad(Amount: Decimal) }
-            pure F(a: Decimal): Decimal rejects E
+            pure F(a: Decimal): Rational rejects E
               check a > 0.0 rejects E.Bad(1.0 / {{divisor}})
             { return a; }
             """,
@@ -1745,27 +1745,27 @@ public class DivisionGuardAnalyzerTests
             """,
         SharedRootPosition.VerifyInput => $$"""
             module Test.DivisionRoots
-            pure F(a: Decimal): Decimal
+            pure F(a: Decimal): Rational
               verify "row" { (1.0 / {{divisor}}) == 1.0 }
             { return a; }
             """,
         SharedRootPosition.VerifyEqualityExpectation => $$"""
             module Test.DivisionRoots
-            pure F(a: Decimal): Decimal
+            pure F(a: Decimal): Rational
               verify "row" { (1.0) == 1.0 / {{divisor}} }
             { return a; }
             """,
         SharedRootPosition.VerifyRejectsExpectation => $$"""
             module Test.DivisionRoots
             error E { Bad(Amount: Decimal) }
-            pure F(a: Decimal): Decimal rejects E
+            pure F(a: Decimal): Rational rejects E
               verify "row" { (a) rejects E.Bad(1.0 / {{divisor}}) }
             { return a; }
             """,
         SharedRootPosition.VerifyEmitsExpectation => $$"""
             module Test.DivisionRoots
             union Ev { Done(Amount: Decimal) }
-            pure F(a: Decimal): Decimal
+            pure F(a: Decimal): Rational
               verify "row" { (a) == a emits [Ev.Done(1.0 / {{divisor}})] }
             { return a; }
             """,
@@ -1790,32 +1790,32 @@ public class DivisionGuardAnalyzerTests
             """,
         SharedRootPosition.VerifyPatternPredicate => $$"""
             module Test.DivisionRoots
-            pure F(a: Decimal): Decimal
+            pure F(a: Decimal): Rational
               verify "row" { (a) is { 1.0 / {{divisor}} > 0.0 } }
             { return a; }
             """,
         SharedRootPosition.VerifyTagArgumentExpectation => $$"""
             module Test.DivisionRoots
             tag Owner { Amount: Decimal }
-            pure F(a: Decimal): Decimal
+            pure F(a: Decimal): Rational
               verify "row" { (a) is a tagged [@Owner(Amount: 1.0 / {{divisor}})] }
             { return a; }
             """,
         SharedRootPosition.ForallInput => $$"""
             module Test.DivisionRoots
-            pure F(a: Decimal): Decimal
+            pure F(a: Decimal): Rational
               verify "row" forall (d: Decimal) { (1.0 / {{divisor}}) == d }
             { return a; }
             """,
         SharedRootPosition.ForallWhere => $$"""
             module Test.DivisionRoots
-            pure F(a: Decimal): Decimal
+            pure F(a: Decimal): Rational
               verify "row" forall (d: Decimal) where 1.0 / {{divisor}} > 0.0 { (d) == d }
             { return a; }
             """,
         SharedRootPosition.ForallExpectation => $$"""
             module Test.DivisionRoots
-            pure F(a: Decimal): Decimal
+            pure F(a: Decimal): Rational
               verify "row" forall (a: Decimal) { (a) == 1.0 / {{divisor}} }
             { return a; }
             """,
@@ -1890,7 +1890,7 @@ public class DivisionGuardAnalyzerTests
         "function-parameter" => $$"""
             module Test.DivisionRoots
             tag Owner { Amount: Decimal }
-            pure F(a: @Owner(Amount: 1.0 / {{divisor}}) Decimal): Decimal
+            pure F(a: @Owner(Amount: 1.0 / {{divisor}}) Decimal): Rational
             { return a; }
             """,
         "shape-transition-parameter" => TagArgumentTransitionFixture("shape", divisor),
@@ -1940,7 +1940,7 @@ public class DivisionGuardAnalyzerTests
           @Owner(Amount: 1.0 / {{divisor}})
           Amount: Decimal
         }
-        pure FunctionOwner(a: @Owner(Amount: 1.0 / {{divisor}}) Decimal): Decimal
+        pure FunctionOwner(a: @Owner(Amount: 1.0 / {{divisor}}) Decimal): Rational
         { return a; }
         shape ShapeTransitionOwner {
           Status: St

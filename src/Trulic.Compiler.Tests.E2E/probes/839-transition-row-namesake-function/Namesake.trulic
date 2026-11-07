@@ -4,7 +4,7 @@ module Probe.Namesake
 // name, receiver-first. Read as a function call it resolves `Pay` to the
 // function below and pairs the receiver with `a`, so `10 / 4` lands in `b:
 // Integer` — a non-overridable TRULIC2076 at a position where the declared slot
-// is `amount: Decimal`. Renaming only the function silences it, which is what
+// is `amount: Rational`. Renaming only the function silences it, which is what
 // isolates the namesake resolution as the cause.
 
 union Status {
@@ -21,7 +21,7 @@ pure Pay(a: Integer, b: Integer): Integer
 entity Order {
   Id: Uuid
   Status: Status
-  Amount: Decimal
+  Amount: Rational
 
   example Open {
     Id: "11111111-1111-1111-1111-111111111111"
@@ -30,7 +30,7 @@ entity Order {
   }
 
   transitions on Status {
-    Pay(amount: Decimal) {
+    Pay(amount: Rational) {
       Open => Paid
         with { Amount: amount }
     }

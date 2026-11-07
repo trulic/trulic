@@ -1201,7 +1201,7 @@ public static class ParserEmitter
                     case ulong ul when ul <= long.MaxValue: value = (long)ul; return true;
                     case decimal d when d >= long.MinValue && d <= long.MaxValue && decimal.Truncate(d) == d: value = (long)d; return true;
                     case {{EmittedFrameworkTypeNames.JsonElement}} number when number.ValueKind == {{EmittedFrameworkTypeNames.JsonValueKind}}.Number:
-                        if (TryRational(number, out var rational))
+                        if (TryRational(number, out global::Trulic.Runtime.Rational rational))
                         {
                             try { value = rational.ToIntegerExact(); return true; }
                             catch (global::System.InvalidOperationException) { }
@@ -1220,16 +1220,16 @@ public static class ParserEmitter
                 {
                     case {{EmittedFrameworkTypeNames.JsonElement}} number when number.ValueKind == {{EmittedFrameworkTypeNames.JsonValueKind}}.Number:
                         return TryRational(number.GetRawText(), out value);
-                    case byte b: value = new global::Trulic.Runtime.Rational(b); return true;
-                    case sbyte b: value = new global::Trulic.Runtime.Rational(b); return true;
-                    case short sh: value = new global::Trulic.Runtime.Rational(sh); return true;
-                    case ushort sh: value = new global::Trulic.Runtime.Rational(sh); return true;
-                    case uint u: value = new global::Trulic.Runtime.Rational(u); return true;
-                    case ulong u: value = new global::Trulic.Runtime.Rational(u); return true;
+                    case byte b: value = new global::Trulic.Runtime.Rational((global::System.Numerics.BigInteger)b); return true;
+                    case sbyte b: value = new global::Trulic.Runtime.Rational((global::System.Numerics.BigInteger)b); return true;
+                    case short sh: value = new global::Trulic.Runtime.Rational((global::System.Numerics.BigInteger)sh); return true;
+                    case ushort sh: value = new global::Trulic.Runtime.Rational((global::System.Numerics.BigInteger)sh); return true;
+                    case uint u: value = new global::Trulic.Runtime.Rational((global::System.Numerics.BigInteger)u); return true;
+                    case ulong u: value = new global::Trulic.Runtime.Rational((global::System.Numerics.BigInteger)u); return true;
                     case global::Trulic.Runtime.Rational r: value = r; return true;
                     case decimal d: value = global::Trulic.Runtime.Rational.FromDecimal(d); return true;
-                    case int i: value = new global::Trulic.Runtime.Rational(i); return true;
-                    case long l: value = new global::Trulic.Runtime.Rational(l); return true;
+                    case int i: value = new global::Trulic.Runtime.Rational((global::System.Numerics.BigInteger)i); return true;
+                    case long l: value = new global::Trulic.Runtime.Rational((global::System.Numerics.BigInteger)l); return true;
                     case string s:
                         try { value = global::Trulic.Runtime.Rational.ParseExact(s); return true; }
                         catch (global::System.FormatException) { break; }
@@ -1240,7 +1240,7 @@ public static class ParserEmitter
 
             internal static bool TryDecimal(object? raw, out decimal value)
             {
-                if (TryRational(raw, out var rational))
+                if (TryRational(raw, out global::Trulic.Runtime.Rational rational))
                 {
                     try { value = rational.ToDecimalExact(); return true; }
                     catch (global::System.InvalidOperationException) { }
@@ -1251,7 +1251,7 @@ public static class ParserEmitter
 
             internal static global::System.Text.Json.JsonSerializerOptions ExactOptions(global::System.Text.Json.JsonSerializerOptions options)
             {
-                var exact = new global::System.Text.Json.JsonSerializerOptions(options);
+                global::System.Text.Json.JsonSerializerOptions exact = new global::System.Text.Json.JsonSerializerOptions(options);
                 exact.Converters.Insert(0, new __ExactDecimal());
                 exact.Converters.Insert(0, new __ExactRational());
                 exact.Converters.Insert(0, new __NoApproximation<double>());
@@ -1263,8 +1263,8 @@ public static class ParserEmitter
             {
                 public override decimal Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type type, global::System.Text.Json.JsonSerializerOptions options)
                 {
-                    using var document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-                    if (__TrulicParseSupport.TryDecimal(document.RootElement, out var value)) return value;
+                    using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+                    if (__TrulicParseSupport.TryDecimal(document.RootElement, out decimal value)) return value;
                     throw new global::System.Text.Json.JsonException("not an exact Decimal");
                 }
                 public override void Write(global::System.Text.Json.Utf8JsonWriter writer, decimal value, global::System.Text.Json.JsonSerializerOptions options) => writer.WriteNumberValue(value);
@@ -1273,8 +1273,8 @@ public static class ParserEmitter
             {
                 public override global::Trulic.Runtime.Rational Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type type, global::System.Text.Json.JsonSerializerOptions options)
                 {
-                    using var document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
-                    if (__TrulicParseSupport.TryRational(document.RootElement, out var value)) return value;
+                    using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+                    if (__TrulicParseSupport.TryRational(document.RootElement, out global::Trulic.Runtime.Rational value)) return value;
                     throw new global::System.Text.Json.JsonException("not an exact Rational");
                 }
                 public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Runtime.Rational value, global::System.Text.Json.JsonSerializerOptions options) => writer.WriteStringValue(value.ToString());

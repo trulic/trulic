@@ -829,12 +829,13 @@ public class TrulicCoverageTests : IDisposable
     /// The run's errors are exactly the untaken outcomes listed (TRULIC3005,
     /// #302): the fixture leaves them untaken on purpose.
     /// </summary>
-    private static void AssertErrorsAreTheUntakenOutcomes(VerifyRun run, params string[] untaken) =>
-        Assert.Equal(
-            untaken,
-            run.Diagnostics
-                .Where(d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error)
-                .Select(d => $"{d.Code} ({d.Location.Line},{d.Location.Column}): {d.Message}"));
+    private static void AssertErrorsAreTheUntakenOutcomes(VerifyRun run, params string[] untaken)
+    {
+        var actual = run.Diagnostics.Where(d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .Select(d => $"{d.Code} ({d.Location.Line},{d.Location.Column}): {d.Message}").ToArray();
+        Assert.True(untaken.SequenceEqual(actual), "Expected:\n" + string.Join("\n", untaken)
+            + "\nActual:\n" + string.Join("\n", actual));
+    }
 
     [Fact]
     public void PartiallyVerifiedMatch_ReportsExactlyTheTakenArm()
@@ -1349,9 +1350,9 @@ public class TrulicCoverageTests : IDisposable
         Assert.Equal(
             new object[]
             {
-                (110, 1, 1, 0, 1, 2, CoverageEvidence.ByExample, "110:3:If:1=ByExample 110:3:If:0=ByProofOnly"),
-                (111, 1, 0, 0, 0, 0, CoverageEvidence.ByExample, ""),
-                (113, 0, 1, 0, 0, 0, CoverageEvidence.ByProofOnly, ""),
+                (82, 1, 1, 0, 1, 2, CoverageEvidence.ByExample, "82:3:If:1=ByExample 82:3:If:0=ByProofOnly"),
+                (83, 1, 0, 0, 0, 0, CoverageEvidence.ByExample, ""),
+                (85, 0, 1, 0, 0, 0, CoverageEvidence.ByProofOnly, ""),
             },
             Pin(abs));
     }
@@ -1425,11 +1426,11 @@ public class TrulicCoverageTests : IDisposable
     private const string SampledHalfSource = """
         module Test.CoverageSampled
 
-        pure Halve(x: Decimal): Decimal
+        pure Halve(x: Decimal): Rational
           verify "a small amount is scaled" {
             (1.0) == 0.5
           }
-          verify "a large amount never grows" forall (x: Decimal) where x > 100.0 {
+          verify "a large amount never grows" forall (x: Decimal, scope: SampleScope) where x > 100.0 && scope.Values == scope.Values {
             (x) <= x
           }
         {
@@ -1439,6 +1440,7 @@ public class TrulicCoverageTests : IDisposable
             return x * 0.5;
           }
         }
+        shape SampleScope { Values: List<Integer> }
         """;
 
     [Fact]
@@ -1482,18 +1484,17 @@ public class TrulicCoverageTests : IDisposable
         // table lists, at the same site. Only what ran is credited, and the
         // `where` leaves one side of each two-way decision untaken, so a
         // swapped number names the other: x > 50 never takes the last arm
-        // (12:11:Match:2) or the if-expression's else (14:24:If:0), and no
-        // sample draws x >= 1000, so the second leaf's false side
-        // (13:12:Guard:2) is not run either.
+        // (12:11:Match:2) or the if-expression's else (14:24:If:0).
+        // The seeded sample axis crosses the reachable guard sides.
         var run = RunSource("Grade.trulic", """
             module Test.CoverageSampledSites
 
-            pure Grade(x: Decimal): Decimal
+            pure Grade(x: Decimal): Rational
               verify "a small amount is halved" {
                 (1.0) == 0.5
                 (20.0) == 10.0
               }
-              verify "a positive amount at most doubles" forall (x: Decimal) where x > 50.0 && x < 1000000.0 {
+              verify "a positive amount at most doubles" forall (x: Decimal, scope: SampleScope) where (x > 50.0) && scope.Values == scope.Values {
                 (x) <= x * 2.0
               }
             {
@@ -1504,22 +1505,38 @@ public class TrulicCoverageTests : IDisposable
               };
               return x / 2.0 * y;
             }
+            shape SampleScope { Values: List<Integer> }
             """);
         Assert.Contains(run.Results, r => VerificationStatePolicy.IsForall(r) && r.SampledCases is > 0);
 
-        var taken = Assert.Single(run.ClaimOutcomes).Value;
+        var module = Assert.Single(run.Modules);
+        var function = Assert.Single(module.Declarations.OfType<Trulic.Compiler.Ast.FunctionDecl>());
         var sites = run.BranchTables["Test.CoverageSampledSites.Grade"];
+        var taken = new HashSet<OutcomeKey>();
+        foreach (var seed in Enumerable.Range(0, 8))
+        {
+            var sampled = Trulic.Verification.Smt.ConjectureSampler.Sample(
+                function.ForallBlocks[0], function, module, (ulong)seed, caseCount: 2000);
+            Assert.Equal(Trulic.Verification.Smt.ConjectureSampler.Outcome.Verified, sampled.Outcome);
+            Assert.Equal((ulong)seed, sampled.Seed);
+            Assert.True(sampled.CasesRun > 0);
+            Assert.NotNull(sampled.Taken);
+            taken.UnionWith(sampled.Taken);
+        }
+        foreach (var key in Assert.Single(run.ClaimOutcomes).Value)
+            Assert.Contains(key, taken);
         Assert.All(taken, key => Assert.Contains(sites, site =>
             site.Location.Line == key.Line && site.Location.Column == key.Column && site.Kind == key.Kind
             && site.Outcomes.Any(o => o.OutcomeId == key.OutcomeId)));
         Assert.Equal(
-            "12:11:Match:0 12:11:Match:1 13:12:Guard:0 13:12:Guard:1 13:12:Guard:3"
+            "12:11:Match:0 12:11:Match:1 13:12:Guard:0 13:12:Guard:1 13:12:Guard:2 13:12:Guard:3"
             + " 14:12:Guard:1 14:24:If:1",
-            string.Join(" ", taken.Select(k => $"{k.Line}:{k.Column}:{k.Kind}:{k.OutcomeId}")));
+            string.Join(" ", taken.OrderBy(k => k.Line).ThenBy(k => k.Column).ThenBy(k => k.Kind).ThenBy(k => k.OutcomeId)
+                .Select(k => $"{k.Line}:{k.Column}:{k.Kind}:{k.OutcomeId}")));
     }
 
-    // Line numbers are load-bearing. Z3 refuses the claim (a `Decimal` `/`),
-    // so the sampler answers it. The if-expression is the sort key, in the
+    // Line numbers are load-bearing. Opaque list equality keeps this a
+    // finite sampling fixture. The if-expression is the sort key, in the
     // body's own lambda, and only the claim's samples take its then side.
     private const string SampledLambdaSource = """
         module Test.CoverageSampledLambda
@@ -1529,12 +1546,13 @@ public class TrulicCoverageTests : IDisposable
           verify "a small amount" {
             (1.0, "en") == ["b", "a"]
           }
-          verify "a large amount sorts the names" forall (x: Decimal) where x > 100.0 {
+          verify "a large amount sorts the names" forall (x: Decimal, scope: SampleScope) where (x > 100.0) && scope.Values == scope.Values {
             (x) == ["a", "b"]
           }
         {
           return ["b", "a"].sort(s => if (x / 2.0 > 50.0) { s } else { "z" }, Collation);
         }
+        shape SampleScope { Values: List<Integer> }
         """;
 
     private static string ClaimCredits(VerifyRun run) => string.Join("; ", run.ClaimOutcomes.Select(kv =>
@@ -1584,11 +1602,11 @@ public class TrulicCoverageTests : IDisposable
         var run = RunSource("WhereCalls.trulic", """
             module Test.CoverageSampledWhere
 
-            pure Halve(x: Decimal): Decimal
+            pure Halve(x: Decimal): Rational
               verify "a small amount is scaled" {
                 (1.0) == 0.5
               }
-              verify "an amount halving keeps small stays small" forall (x: Decimal) where Halve(x) < 50.0 {
+              verify "an amount halving keeps small stays small" forall (x: Decimal, scope: SampleScope) where (Halve(x) < 50.0) && scope.Values == scope.Values {
                 (x) < 50.0
               }
             {
@@ -1598,6 +1616,7 @@ public class TrulicCoverageTests : IDisposable
                 return x * 0.5;
               }
             }
+            shape SampleScope { Values: List<Integer> }
             """);
         Assert.Contains(run.Results, r => VerificationStatePolicy.IsForall(r)
             && r.State == VerificationState.Verified && r.SampledCases is > 0);
@@ -1617,13 +1636,13 @@ public class TrulicCoverageTests : IDisposable
 
             error E { Negative }
 
-            pure Scale(x: Decimal): Decimal
+            pure Scale(x: Decimal): Rational
               rejects E
               verify "a small amount is halved" {
                 (1.0) == 0.5
                 (-1.0) rejects E.Negative
               }
-              verify "a sample stays within its bounds" forall (x: Decimal) where x > -1000.0 && x < 1000.0 {
+              verify "a sample stays within its bounds" forall (x: Decimal, scope: SampleScope) where (x > -1000.0 && x < 1000.0) && scope.Values == scope.Values {
                 (x) < 1000.0
               }
             {
@@ -1633,7 +1652,7 @@ public class TrulicCoverageTests : IDisposable
               return x / 2.0;
             }
 
-            pure Root(x: Decimal): Decimal
+            pure Root(x: Decimal): Rational
               rejects E
               check x >= 0.0 rejects E.Negative
               verify "root" {
@@ -1643,6 +1662,7 @@ public class TrulicCoverageTests : IDisposable
             {
               return x / 2.0;
             }
+            shape SampleScope { Values: List<Integer> }
             """);
         Assert.Contains(run.Results, r => VerificationStatePolicy.IsForall(r)
             && r.State == VerificationState.Verified && r.SampledCases is > 0);
@@ -1691,14 +1711,14 @@ public class TrulicCoverageTests : IDisposable
     private const string ProofAndSampleSource = """
         module Test.CoverageProofAndSample
 
-        pure Shrink(x: Decimal): Decimal
+        pure Shrink(x: Decimal): Rational
           verify "a negative amount is kept" {
             (-1.0) == -1.0
           }
           verify "a positive amount stays non-negative" forall (x: Decimal) where x > 0.0 {
             (x) >= 0.0
           }
-          verify "a large amount shrinks by a third at least" forall (x: Decimal) where x > 100.0 {
+          verify "a large amount shrinks by a third at least" forall (x: Decimal, scope: SampleScope) where (x > 100.0) && scope.Values == scope.Values {
             (x) <= x / 1.5
           }
         {
@@ -1708,6 +1728,7 @@ public class TrulicCoverageTests : IDisposable
             return x;
           }
         }
+        shape SampleScope { Values: List<Integer> }
         """;
 
     [Fact]
@@ -2084,7 +2105,7 @@ public class TrulicCoverageTests : IDisposable
         AssertErrorsAreTheUntakenOutcomes(
             run,
             "TRULIC3005 (8,3): Route: the false side of `if (n > 100)` (line 8) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested",
-            "TRULIC3005 (10,7): Route: arm `>= 1000 => { \u2026 }` (line 10) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested");
+            "TRULIC3005 (10,7): Route: arm `>= 1000 => { \u2026 }` (line 10) is reached by no verify row. The inputs (n = 1000) reach it: `trulic compile fix` adds the row `(1000) == ___`, and the expected value is yours to state");
 
         var coverage = TrulicCoverage.Compute(run.Modules, run.ModulePaths, run.Results, run.BranchTables);
         var fn = Assert.Single(coverage);
@@ -2936,7 +2957,7 @@ public class TrulicCoverageTests : IDisposable
         // overflows first.
         AssertErrorsAreTheUntakenOutcomes(
             run,
-            "TRULIC3005 (17,7): Measure: arm `< 0 => 0 - 1` (line 17) is reached by no verify row. The verifier could not name inputs a row can write that reach it, so no row is suggested");
+            "TRULIC3005 (17,7): Measure: arm `< 0 => 0 - 1` (line 17) is reached by no verify row. The inputs (n = -1) reach it: `trulic compile fix` adds the row `(-1) == ___`, and the expected value is yours to state");
         Assert.Equal(VerificationState.Unverified, Row(run, "Test.CoverageThrowMidStatement.Measure", 11).State);
 
         var fn = Assert.Single(TrulicCoverage.Compute(run));

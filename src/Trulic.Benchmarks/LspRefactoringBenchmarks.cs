@@ -33,7 +33,7 @@ public class LspRefactoringBenchmarks
         _coreContent = """
             module Bench.Core
 
-            type Money: Decimal
+            type Money: Rational
 
             shape Item {
               Price: Money
@@ -117,7 +117,7 @@ public class LspRefactoringBenchmarks
     [Benchmark(Description = "PrepareRename warm: refusal path (built-in type)")]
     public bool PrepareRename_BuiltInRefusal()
     {
-        // "Decimal" on line 3 is a built-in: exercises the refusal path
+        // "Rational" on line 3 is a built-in: exercises the refusal path
         var outcome = RenameEngine.PrepareRename(_workspace, _coreUri, 3, 14);
         return outcome.Refusal is not null;
     }

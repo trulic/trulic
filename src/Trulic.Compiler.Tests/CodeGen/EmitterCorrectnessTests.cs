@@ -102,7 +102,7 @@ public class EmitterCorrectnessTests
             }
             """);
 
-        Assert.Contains("x + 1", code);
+        Assert.Contains("global::Trulic.Runtime.TrulicMath.AddInteger(x, 1)", code);
         Assert.DoesNotContain("1L", code);
     }
 
@@ -380,10 +380,10 @@ public class EmitterCorrectnessTests
             module Test.Rounding
 
             pure Pages(x: Integer, y: Integer): Integer {
-              return x / y rounded Ceiling to 0;
+              return (x / y rounded Ceiling to 0).toIntegerExact();
             }
             """);
 
-        Assert.Contains("(long)global::Trulic.Runtime.TrulicMath.Round", code);
+        Assert.Contains(".ToIntegerExact()", code);
     }
 }

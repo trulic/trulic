@@ -172,11 +172,11 @@ public class ManifestEmitterTests
             """);
 
         Assert.Contains(
-            "global::Trulic.Runtime.TrulicOrdering.Compare<decimal>((decimal)(__actual), (decimal)(__expected)) <= 0",
+            "global::Trulic.Runtime.TrulicOrdering.Compare<long>((long)(__comparisonActual), (long)(__expected)) <= 0",
             code);
         // The ordering operator must not fall back to the equality path.
         Assert.DoesNotContain(
-            "EqualityComparer<decimal>.Default.Equals((decimal)(__actual), (decimal)(__expected))",
+            "global::Trulic.Runtime.TrulicEquality.AreEqual",
             code);
     }
 
@@ -363,7 +363,7 @@ public class ManifestEmitterTests
         Assert.Contains("__mismatch", code);
         // Predicate members are rooted at the result variable.
         Assert.Contains("__value.Total", code);
-        Assert.Contains("> 50.00m", code);
+        Assert.Contains("global::Trulic.Runtime.Rational.ParseExact(\"50.00\")", code);
         Assert.Contains("__value.Items.Contains(", code);
         // The mismatch label preserves the predicate's source text.
         Assert.Contains("Total > 50.00", code);

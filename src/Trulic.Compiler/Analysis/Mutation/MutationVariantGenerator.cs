@@ -539,21 +539,18 @@ internal static class MutationVariantGenerator
     // ---- Rounding precision steps ----------------------------------------------
 
     /// <summary>
-    /// Step a rounding's precision one place each way: <c>to N</c> to
-    /// <c>to N-1</c> (never below 0) and <c>to N+1</c> (never above the 28
-    /// places a Decimal holds, the parser's limit); a literal <c>by</c>
-    /// increment to a tenth and to ten times itself. A step across the whole
-    /// number boundary changes the result's type, and analysis judges it.
+    /// Step a grid exponent within its host width, or a literal increment
+    /// to a tenth and to ten times itself. Every variant is retyped.
     /// </summary>
     private static void AddRoundingDigitSteps(Context ctx, RoundedExpr rounded, string targetFqn)
     {
         if (rounded.Increment is null)
         {
             var places = rounded.DecimalPlaces;
-            foreach (var step in new[] { places - 1, places + 1 })
+            foreach (var step in new[] { (long)places - 1, (long)places + 1 })
             {
-                if (step is < 0 or > MaxDecimalPlaces) continue;
-                Emit(ctx, rounded, rounded with { DecimalPlaces = step }, MutationOp.RoundingDigitStep,
+                if (step is < 0 or > int.MaxValue) continue;
+                Emit(ctx, rounded, rounded with { DecimalPlaces = (int)step }, MutationOp.RoundingDigitStep,
                     targetFqn, $"to {places}", $"to {step}");
             }
             return;
@@ -568,8 +565,6 @@ internal static class MutationVariantGenerator
         }
     }
 
-    private const int MaxDecimalPlaces = 28;
-
     private static LiteralExpr IncrementLiteral(LiteralExpr written, bool up)
     {
         var point = written.RawValue.IndexOf('.');
@@ -579,6 +574,8 @@ internal static class MutationVariantGenerator
         var text = point <= 0 ? "0." + new string('0', -point) + digits
             : point >= digits.Length ? digits + new string('0', point - digits.Length) + ".0"
             : digits.Insert(point, ".");
+        text = text.TrimStart('0');
+        if (text.StartsWith(".", StringComparison.Ordinal)) text = "0" + text;
         return written with { Kind = LiteralKind.Decimal, RawValue = text };
     }
 

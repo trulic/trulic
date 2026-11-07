@@ -8,7 +8,7 @@ public readonly struct Rational : IComparable<Rational>, IEquatable<Rational>
 {
     private readonly BigInteger _denominatorMinusOne;
     public BigInteger Numerator { get; }
-    public BigInteger Denominator => _denominatorMinusOne + BigInteger.One;
+    public BigInteger Denominator => BigIntegerAllocation.Add(_denominatorMinusOne, BigInteger.One);
 
     public Rational(BigInteger numerator) : this(numerator, BigInteger.One) { }
 
@@ -27,7 +27,7 @@ public readonly struct Rational : IComparable<Rational>, IEquatable<Rational>
         var coefficient = (BigInteger)(uint)bits[0]
             + ((BigInteger)(uint)bits[1] << 32) + ((BigInteger)(uint)bits[2] << 64);
         if (bits[3] < 0) coefficient = -coefficient;
-        return new(coefficient, BigInteger.Pow(10, (bits[3] >> 16) & 255));
+        return new(coefficient, BigIntegerAllocation.Power(10, (bits[3] >> 16) & 255));
     }
 
     public static Rational ParseExact(string text)
@@ -45,9 +45,9 @@ public readonly struct Rational : IComparable<Rational>, IEquatable<Rational>
         if (coefficient.Length == 0 || coefficient.Any(c => c is < '0' or > '9')
             || point == 0 || point == digits.Length - 1)
             throw new FormatException("Expected decimal digits with an optional fractional part.");
-        var numerator = BigInteger.Parse(coefficient, CultureInfo.InvariantCulture);
+        var numerator = BigIntegerAllocation.ParseInteger(coefficient);
         if (text.StartsWith("-", StringComparison.Ordinal)) numerator = -numerator;
-        return new(numerator, BigInteger.Pow(10, point < 0 ? 0 : digits.Length - point - 1));
+        return new(numerator, BigIntegerAllocation.Power(10, point < 0 ? 0 : digits.Length - point - 1));
     }
 
     public decimal ToDecimalExact()
@@ -61,8 +61,10 @@ public readonly struct Rational : IComparable<Rational>, IEquatable<Rational>
             throw new InvalidOperationException("The fraction has no finite decimal expansion.");
         var scale = Math.Max(twos, fives);
         if (scale > 28) throw new OverflowException("The exact value exceeds Decimal precision.");
+        if (BigInteger.Abs(Numerator) > (BigInteger.One << 96) - 1)
+            throw new OverflowException("The exact value exceeds Decimal range.");
         var coefficient = BigInteger.Abs(Numerator)
-            * BigInteger.Pow(2, scale - twos) * BigInteger.Pow(5, scale - fives);
+            * BigIntegerAllocation.Power(2, scale - twos) * BigIntegerAllocation.Power(5, scale - fives);
         if (coefficient > (BigInteger.One << 96) - 1)
             throw new OverflowException("The exact value exceeds Decimal range.");
         return new decimal(unchecked((int)(uint)(coefficient & uint.MaxValue)),
@@ -77,11 +79,10 @@ public readonly struct Rational : IComparable<Rational>, IEquatable<Rational>
     public Rational Round(Rational grid, TrulicRounding mode)
     {
         if (grid.Numerator.Sign <= 0) throw new ArgumentOutOfRangeException(nameof(grid));
-        if (mode < TrulicRounding.HalfUp || mode > TrulicRounding.Away)
-            throw new ArgumentOutOfRangeException(nameof(mode));
+        ValidateRoundingMode(mode);
         var units = this / grid;
         var quotient = BigInteger.DivRem(BigInteger.Abs(units.Numerator), units.Denominator, out var remainder);
-        var midpoint = (remainder * 2).CompareTo(units.Denominator);
+        var midpoint = BigIntegerAllocation.Multiply(remainder, 2).CompareTo(units.Denominator);
         var increment = !remainder.IsZero && mode switch
         {
             TrulicRounding.Floor => units.Numerator.Sign < 0,
@@ -93,8 +94,14 @@ public readonly struct Rational : IComparable<Rational>, IEquatable<Rational>
             TrulicRounding.HalfEven => midpoint > 0 || (midpoint == 0 && !quotient.IsEven),
             _ => throw new ArgumentOutOfRangeException(nameof(mode)),
         };
-        if (increment) quotient++;
-        return new Rational(quotient * units.Numerator.Sign) * grid;
+        if (increment) quotient = BigIntegerAllocation.Add(quotient, BigInteger.One);
+        return new Rational(BigIntegerAllocation.Multiply(quotient, units.Numerator.Sign)) * grid;
+    }
+
+    internal static void ValidateRoundingMode(TrulicRounding mode)
+    {
+        if (mode < TrulicRounding.HalfUp || mode > TrulicRounding.Away)
+            throw new ArgumentOutOfRangeException(nameof(mode));
     }
 
     public bool IsOnGrid(Rational grid)
@@ -120,18 +127,20 @@ public readonly struct Rational : IComparable<Rational>, IEquatable<Rational>
     public static bool operator !=(Rational left, Rational right) => !left.Equals(right);
 
     public int CompareTo(Rational other) =>
-        (Numerator * other.Denominator).CompareTo(other.Numerator * Denominator);
+        BigIntegerAllocation.Multiply(Numerator, other.Denominator).CompareTo(BigIntegerAllocation.Multiply(other.Numerator, Denominator));
 
     public static Rational operator +(Rational a, Rational b) =>
-        new(a.Numerator * b.Denominator + b.Numerator * a.Denominator, a.Denominator * b.Denominator);
+        new(BigIntegerAllocation.Add(BigIntegerAllocation.Multiply(a.Numerator, b.Denominator),
+                BigIntegerAllocation.Multiply(b.Numerator, a.Denominator)),
+            BigIntegerAllocation.Multiply(a.Denominator, b.Denominator));
     public static Rational operator -(Rational a, Rational b) => a + -b;
     public static Rational operator -(Rational a) => new(-a.Numerator, a.Denominator);
     public static Rational operator *(Rational a, Rational b)
     {
         var first = BigInteger.GreatestCommonDivisor(BigInteger.Abs(a.Numerator), b.Denominator);
         var second = BigInteger.GreatestCommonDivisor(BigInteger.Abs(b.Numerator), a.Denominator);
-        return new((a.Numerator / first) * (b.Numerator / second),
-            (a.Denominator / second) * (b.Denominator / first));
+        return new(BigIntegerAllocation.Multiply(a.Numerator / first, b.Numerator / second),
+            BigIntegerAllocation.Multiply(a.Denominator / second, b.Denominator / first));
     }
     public static Rational operator /(Rational a, Rational b) =>
         a * new Rational(b.Denominator, b.Numerator);

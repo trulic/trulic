@@ -30,7 +30,7 @@ public sealed class IntegerRangeE2ETests
             pure DecimalRange(v: Decimal): Boolean
               verify "inside" { (1.0) == true }
             {
-              return v < 79228162514264337593543950335;
+              return v < 79228162514264337593543950335.0;
             }
 
             pure Total(): Boolean

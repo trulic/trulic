@@ -30,6 +30,8 @@ public class IntrinsicReferenceTableTests
     private static readonly IReadOnlyDictionary<string, string> Catalog =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
+            ["toDecimalExact"] = "Exact Decimal representation; fails when the value has no bounded Decimal representation (�4.8)",
+            ["toIntegerExact"] = "Exact Integer representation; fails for a fraction or an out-of-range value (�4.8)",
             ["add"] = "Append an element to a list, returning a new list — a map "
                 + "inserts with `set`; on a time value or a `Duration`, the same value "
                 + "shifted by a `Duration`, lowered to the host's own `Add`, so what "
@@ -58,7 +60,7 @@ public class IntrinsicReferenceTableTests
             ["all"] = "Every element matches a predicate → `Boolean`",
             ["forall"] = "Alias of `all`",
             ["every"] = "Alias of `all`",
-            ["sum"] = "Total of a numeric selector → `Integer` for a whole-number selector, `Decimal` for a decimal one; an empty sequence totals to zero, and an `Integer` total overflows as `Integer` arithmetic does (§3.11)",
+            ["sum"] = "Total of a numeric selector → `Integer` for a whole-number selector, `Rational` for a fractional one; an empty sequence totals to zero, and an `Integer` total overflows as `Integer` arithmetic does (§3.11)",
             ["count"] = "Number of elements matching a predicate → `Integer`",
             ["min"] = "The first element with the lowest key → `Option<T>` over a `List`, an `Option` of an entry over a `Map`; `None` when empty, and the key orders as a `sort` key does (§3.12)",
             ["max"] = "The first element with the highest key → `Option<T>` over a `List`, an `Option` of an entry over a `Map`; `None` when empty, and the key orders as a `sort` key does (§3.12)",

@@ -11,6 +11,51 @@ namespace Trulic.Verification.Tests.Mutation;
 
 public class RationalMutationTests
 {
+    public static IEnumerable<object[]> ExistingGridPointMutants =>
+        from type in SymbolTable.BuiltInTypeNames.Order(StringComparer.Ordinal)
+        where Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.RankOf(type) > 0
+        from sign in new[] { -1, 1 }
+        select new object[] { type, sign };
+
+    [Theory]
+    [MemberData(nameof(ExistingGridPointMutants))]
+    public void GridPointPrecisionMutants_AreRetypedAndKilledByRows(string type, int sign)
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "rational-grid-mutants-" + Guid.NewGuid());
+        Directory.CreateDirectory(directory);
+        try
+        {
+            var path = Path.Combine(directory, "Round.trulic");
+            File.WriteAllText(path, $$"""
+                module GridPointMutants
+                pure Round(n: {{type}}): Rational
+                  verify "signed grid and tie" {
+                    ({{14 * sign}}) == {{10 * sign}}.0
+                    ({{25 * sign}}) == {{30 * sign}}.0
+                  }
+                { return n rounded HalfUp by 10; }
+                """);
+            var baseline = MutationBaseline.Run([path]);
+            Assert.True(baseline.IsOk, baseline.IsError ? baseline.Error.ToString() : "");
+            using var runner = new MutationRunner();
+            var report = runner.Run(baseline.Value);
+            var precision = report.Variants.Where(variant => variant.Variant.Op == MutationOp.RoundingDigitStep).ToArray();
+            Assert.Equal(2, precision.Length);
+            Assert.All(precision, variant =>
+            {
+                Assert.Equal(MutationVariantOutcome.DistinguishedByRowFailure, variant.Outcome);
+                Assert.Equal(2, variant.OracleRowCount);
+                Assert.Equal(2, variant.ExecutedRowCount);
+                Assert.Equal(0, variant.DisqualifiedRowCount);
+                Assert.True(variant.SiteReached);
+            });
+            Assert.Equal(report.Variants.Count, report.DistinguishedCount);
+            Assert.Equal(0, report.IndistinguishableCount);
+            Assert.Equal(6, ExistingGridPointMutants.Count());
+        }
+        finally { Directory.Delete(directory, recursive: true); }
+    }
+
     [Theory]
     [InlineData(3)]
     [InlineData(1000003)]
@@ -117,6 +162,26 @@ public class RationalMutationTests
             var killed = Assert.Single(runner.Run(replay.Value).Variants);
             Assert.Equal(MutationVariantOutcome.DistinguishedByRowFailure, killed.Outcome);
             Assert.Equal(2, killed.ExecutedRowCount);
+        }
+        finally { Directory.Delete(directory, recursive: true); }
+    }
+
+    [Fact]
+    public void CommittedProjection_WithoutCurrentSemanticIdentityIsStale()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "rational-committed-cache-" + Guid.NewGuid());
+        Directory.CreateDirectory(directory);
+        try
+        {
+            var evidence = new Dictionary<string, MutationRatchet.Entry>
+            {
+                ["M.F"] = new("0000000000000001", "0000000000000002",
+                    Trulic.Compiler.CodeGen.DocMutationCounts.Of([]), []),
+            };
+            var text = MutationRatchet.Write(evidence);
+            Assert.NotNull(MutationRatchet.Read(text).Stored);
+            File.WriteAllText(Path.Combine(directory, MutationRatchet.FileName), text);
+            Assert.Empty(MutationResults.Read(directory));
         }
         finally { Directory.Delete(directory, recursive: true); }
     }

@@ -1,5 +1,7 @@
 # Module: Trulic.Compiler.Analysis.ScalarArithmeticPolicy
 
+_Numeric model: `exact-rational-v1` (language reference §4.8)._
+
 ## Rationale
 
 > What an operator over two built-in scalars denotes, and which names are
@@ -25,7 +27,8 @@ name, and such a name fits a slot only by identity.
 
 ### `NumericKind`
 
-The closed operand domain of numeric arithmetic.
+Arithmetic distinguishes whole operands from fractional operands.
+Decimal names the fractional class, which includes Rational.
 
 - **`Integer`**
 - **`Decimal`**
@@ -45,15 +48,16 @@ statement that no value of any type is denoted, not "unknown".
 The width of a numeric scalar name, and the single owner of which names
 are numbers.
 
-**Evidence:** 3 outcomes · 3 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 3
+**Evidence:** 4 outcomes · 4 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 4
 
-**Mutation:** 3 variants · 3 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 4 variants · 4 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
 - **numeric widths** _[verified]_
   - `"Integer"` == NumericWidth.Whole
   - `"Decimal"` == NumericWidth.Real
+  - `"Rational"` == NumericWidth.Real
   - `"String"` == NumericWidth.NotNumeric
   - `"Duration"` == NumericWidth.NotNumeric
 
@@ -94,10 +98,8 @@ analyzers that read them and the row rule ask one set (#908).
 ### `pure NumericResult(op: String, left: NumericKind, right: NumericKind): ArithmeticResult`
 
 What an operator over two numeric scalars denotes (#882). Every pairing
-carries +, -, *, / and ordering, because the host widens an Integer
-beside a Decimal and section 3.1 says the same. / is real division and
-denotes a Decimal whatever the operands (section 4.8). A sum, difference
-or product over a Decimal is a Decimal, and otherwise an Integer.
+carries +, -, *, / and ordering. Division and arithmetic with any
+fractional operand denote Rational; Integer-only +, -, * stay checked.
 
 **Evidence:** 5 outcomes · 5 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 5
 
@@ -106,13 +108,13 @@ or product over a Decimal is a Decimal, and otherwise an Integer.
 **Verified behaviors:**
 
 - **numeric arithmetic** _[verified]_
-  - `(op: "/", left: NumericKind.Integer, right: NumericKind.Integer)` == ArithmeticResult.Denotes("Decimal")
+  - `(op: "/", left: NumericKind.Integer, right: NumericKind.Integer)` == ArithmeticResult.Denotes("Rational")
   - `(op: "+", left: NumericKind.Integer, right: NumericKind.Integer)` == ArithmeticResult.Denotes("Integer")
   - `(op: "-", left: NumericKind.Integer, right: NumericKind.Integer)` == ArithmeticResult.Denotes("Integer")
   - `(op: "*", left: NumericKind.Integer, right: NumericKind.Integer)` == ArithmeticResult.Denotes("Integer")
-  - `(op: "+", left: NumericKind.Decimal, right: NumericKind.Integer)` == ArithmeticResult.Denotes("Decimal")
-  - `(op: "-", left: NumericKind.Integer, right: NumericKind.Decimal)` == ArithmeticResult.Denotes("Decimal")
-  - `(op: "*", left: NumericKind.Integer, right: NumericKind.Decimal)` == ArithmeticResult.Denotes("Decimal")
+  - `(op: "+", left: NumericKind.Decimal, right: NumericKind.Integer)` == ArithmeticResult.Denotes("Rational")
+  - `(op: "-", left: NumericKind.Integer, right: NumericKind.Decimal)` == ArithmeticResult.Denotes("Rational")
+  - `(op: "*", left: NumericKind.Integer, right: NumericKind.Decimal)` == ArithmeticResult.Denotes("Rational")
   - `(op: "<", left: NumericKind.Integer, right: NumericKind.Decimal)` == ArithmeticResult.Denotes("Boolean")
   - `(op: ">=", left: NumericKind.Integer, right: NumericKind.Integer)` == ArithmeticResult.Denotes("Boolean")
   - `(op: "%", left: NumericKind.Integer, right: NumericKind.Integer)` == ArithmeticResult.Refused
@@ -128,8 +130,8 @@ The type a sum, difference or product over two numbers denotes.
 **Verified behaviors:**
 
 - **sum result** _[verified]_
-  - `(left: NumericKind.Decimal, right: NumericKind.Integer)` == ArithmeticResult.Denotes("Decimal")
-  - `(left: NumericKind.Integer, right: NumericKind.Decimal)` == ArithmeticResult.Denotes("Decimal")
+  - `(left: NumericKind.Decimal, right: NumericKind.Integer)` == ArithmeticResult.Denotes("Rational")
+  - `(left: NumericKind.Integer, right: NumericKind.Decimal)` == ArithmeticResult.Denotes("Rational")
   - `(left: NumericKind.Integer, right: NumericKind.Integer)` == ArithmeticResult.Denotes("Integer")
 
 ### `pure OrderingResult(op: String): ArithmeticResult`
@@ -258,23 +260,88 @@ round, and the language names no rounding mode there.
   - `"Decimal"` == ArithmeticResult.Refused
   - `"Duration"` == ArithmeticResult.Refused
 
+### `pure IntegerMethod(op: String): String`
+
+The checked runtime operation for Integer arithmetic.
+
+**Evidence:** 4 outcomes · 4 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 4
+
+**Mutation:** no variants
+
+**Verified behaviors:**
+
+- **integer operations** _[verified]_
+  - `"+"` == "AddInteger"
+  - `"-"` == "SubtractInteger"
+  - `"*"` == "MultiplyInteger"
+  - `"/"` == ""
+
+### `pure GuardExcludesZero(op: String, boundSign: Integer): Boolean`
+
+Whether a comparison against the bound's exact sign excludes zero.
+
+**Evidence:** 7 outcomes · 7 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 7
+
+**Mutation:** 6 variants · 6 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
+**Verified behaviors:**
+
+- **comparison signs** _[verified]_
+  - `(op: "==", boundSign: -1)` == true
+  - `(op: "==", boundSign: 0)` == false
+  - `(op: "==", boundSign: 1)` == true
+  - `(op: "!=", boundSign: -1)` == false
+  - `(op: "!=", boundSign: 0)` == true
+  - `(op: "!=", boundSign: 1)` == false
+  - `(op: "<", boundSign: -1)` == true
+  - `(op: "<", boundSign: 0)` == true
+  - `(op: "<", boundSign: 1)` == false
+  - `(op: "<=", boundSign: -1)` == true
+  - `(op: "<=", boundSign: 0)` == false
+  - `(op: "<=", boundSign: 1)` == false
+  - `(op: ">", boundSign: -1)` == false
+  - `(op: ">", boundSign: 0)` == true
+  - `(op: ">", boundSign: 1)` == true
+  - `(op: ">=", boundSign: -1)` == false
+  - `(op: ">=", boundSign: 0)` == false
+  - `(op: ">=", boundSign: 1)` == true
+  - `(op: "unknown", boundSign: 0)` == false
+
+### `pure MirrorComparison(op: String): String`
+
+The comparison with its operands exchanged.
+
+**Evidence:** 5 outcomes · 5 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 5
+
+**Mutation:** no variants
+
+**Verified behaviors:**
+
+- **mirrored comparisons** _[verified]_
+  - `"<"` == ">"
+  - `">"` == "<"
+  - `"<="` == ">="
+  - `">="` == "<="
+  - `"=="` == "=="
+  - `"!="` == "!="
+
 ## Module evidence
 
-**Evidence:** 47 outcomes · 47 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 42
+**Evidence:** 64 outcomes · 64 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 59
 
-**Mutation:** 27 variants · 20 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 7 equivalent (Sampled)
+**Mutation:** 34 variants · 27 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 7 equivalent (Sampled)
 
 ## Trust
 
-**Totals:** 47 outcomes · 47 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 42; mutation: 27 variants · 20 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 7 equivalent (Sampled)
+**Totals:** 64 outcomes · 64 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 59; mutation: 34 variants · 27 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 7 equivalent (Sampled)
 
 | Kind | Declaration | Rests on | Reason |
 |------|-------------|----------|--------|
-| sampled equivalence | `NumericResult` | `ArgumentTransposition SumResult(left, right) -> SumResult(right, left) #1` | equivalent on 1000 sampled inputs; seed 1285; seed 1285; 1000 compared of 1000/1000 attempted; 0 excluded; 0 lost; 18 required boundary cases; inputs: op = "", left = Integer, right = Integer; op = "", left = Integer, right = Integer; op = "*", left = Integer, right = Integer; op = "\u002B", left = Integer, right = Integer; op = "-", left = Integer, right = Integer; op = "/", left = Integer, right = Integer; op = "\u003C", left = Integer, right = Integer; op = "\u003C=", left = Integer, right = Integer; op = "\u003E", left = Integer, right = Integer; op = "\u003E=", left = Integer, right = Integer; op = "Boolean", left = Integer, right = Integer; op = "Decimal", left = Integer, right = Integer; op = "Integer", left = Integer, right = Integer; op = "__trulic_unseen", left = Integer, right = Integer; op = "", left = Integer, right = Integer; op = "", left = Decimal, right = Integer; op = "", left = Integer, right = Integer; op = "", left = Integer, right = Decimal; input SHA-256 6c3debd3b47e1862b3784835139b3ebdaf25f7bf7c734e58994686912c2597f0 |
-| sampled equivalence | `NumericResult` | `ArgumentTransposition SumResult(left, right) -> SumResult(right, left) #2` | equivalent on 1000 sampled inputs; seed 1285; seed 1285; 1000 compared of 1000/1000 attempted; 0 excluded; 0 lost; 18 required boundary cases; inputs: op = "", left = Integer, right = Integer; op = "", left = Integer, right = Integer; op = "*", left = Integer, right = Integer; op = "\u002B", left = Integer, right = Integer; op = "-", left = Integer, right = Integer; op = "/", left = Integer, right = Integer; op = "\u003C", left = Integer, right = Integer; op = "\u003C=", left = Integer, right = Integer; op = "\u003E", left = Integer, right = Integer; op = "\u003E=", left = Integer, right = Integer; op = "Boolean", left = Integer, right = Integer; op = "Decimal", left = Integer, right = Integer; op = "Integer", left = Integer, right = Integer; op = "__trulic_unseen", left = Integer, right = Integer; op = "", left = Integer, right = Integer; op = "", left = Decimal, right = Integer; op = "", left = Integer, right = Integer; op = "", left = Integer, right = Decimal; input SHA-256 6c3debd3b47e1862b3784835139b3ebdaf25f7bf7c734e58994686912c2597f0 |
-| sampled equivalence | `NumericResult` | `ArgumentTransposition SumResult(left, right) -> SumResult(right, left) #3` | equivalent on 1000 sampled inputs; seed 1285; seed 1285; 1000 compared of 1000/1000 attempted; 0 excluded; 0 lost; 18 required boundary cases; inputs: op = "", left = Integer, right = Integer; op = "", left = Integer, right = Integer; op = "*", left = Integer, right = Integer; op = "\u002B", left = Integer, right = Integer; op = "-", left = Integer, right = Integer; op = "/", left = Integer, right = Integer; op = "\u003C", left = Integer, right = Integer; op = "\u003C=", left = Integer, right = Integer; op = "\u003E", left = Integer, right = Integer; op = "\u003E=", left = Integer, right = Integer; op = "Boolean", left = Integer, right = Integer; op = "Decimal", left = Integer, right = Integer; op = "Integer", left = Integer, right = Integer; op = "__trulic_unseen", left = Integer, right = Integer; op = "", left = Integer, right = Integer; op = "", left = Decimal, right = Integer; op = "", left = Integer, right = Integer; op = "", left = Integer, right = Decimal; input SHA-256 6c3debd3b47e1862b3784835139b3ebdaf25f7bf7c734e58994686912c2597f0 |
-| sampled equivalence | `NumericResult` | `ParameterTransposition (left: NumericKind, right: NumericKind) -> (right: NumericKind, left: NumericKind) #1` | equivalent on 1000 sampled inputs; seed 1285; seed 1285; 1000 compared of 1000/1000 attempted; 0 excluded; 0 lost; 18 required boundary cases; inputs: op = "", left = Integer, right = Integer; op = "", left = Integer, right = Integer; op = "*", left = Integer, right = Integer; op = "\u002B", left = Integer, right = Integer; op = "-", left = Integer, right = Integer; op = "/", left = Integer, right = Integer; op = "\u003C", left = Integer, right = Integer; op = "\u003C=", left = Integer, right = Integer; op = "\u003E", left = Integer, right = Integer; op = "\u003E=", left = Integer, right = Integer; op = "Boolean", left = Integer, right = Integer; op = "Decimal", left = Integer, right = Integer; op = "Integer", left = Integer, right = Integer; op = "__trulic_unseen", left = Integer, right = Integer; op = "", left = Integer, right = Integer; op = "", left = Decimal, right = Integer; op = "", left = Integer, right = Integer; op = "", left = Integer, right = Decimal; input SHA-256 6c3debd3b47e1862b3784835139b3ebdaf25f7bf7c734e58994686912c2597f0 |
+| sampled equivalence | `NumericResult` | `ArgumentTransposition SumResult(left, right) -> SumResult(right, left) #1` | equivalent on 1000 sampled inputs; seed 1285; seed 1285; 1000 compared of 1000/1000 attempted; 0 excluded; 0 lost; 18 required boundary cases; inputs: op = "", left = Integer, right = Integer; op = "", left = Integer, right = Integer; op = "*", left = Integer, right = Integer; op = "\u002B", left = Integer, right = Integer; op = "-", left = Integer, right = Integer; op = "/", left = Integer, right = Integer; op = "\u003C", left = Integer, right = Integer; op = "\u003C=", left = Integer, right = Integer; op = "\u003E", left = Integer, right = Integer; op = "\u003E=", left = Integer, right = Integer; op = "Boolean", left = Integer, right = Integer; op = "Integer", left = Integer, right = Integer; op = "Rational", left = Integer, right = Integer; op = "__trulic_unseen", left = Integer, right = Integer; op = "", left = Integer, right = Integer; op = "", left = Decimal, right = Integer; op = "", left = Integer, right = Integer; op = "", left = Integer, right = Decimal; input SHA-256 9c9c543738552260673433ad537ec532b0c655cb6e5f160b77eb10cd5ff6c0d6 |
+| sampled equivalence | `NumericResult` | `ArgumentTransposition SumResult(left, right) -> SumResult(right, left) #2` | equivalent on 1000 sampled inputs; seed 1285; seed 1285; 1000 compared of 1000/1000 attempted; 0 excluded; 0 lost; 18 required boundary cases; inputs: op = "", left = Integer, right = Integer; op = "", left = Integer, right = Integer; op = "*", left = Integer, right = Integer; op = "\u002B", left = Integer, right = Integer; op = "-", left = Integer, right = Integer; op = "/", left = Integer, right = Integer; op = "\u003C", left = Integer, right = Integer; op = "\u003C=", left = Integer, right = Integer; op = "\u003E", left = Integer, right = Integer; op = "\u003E=", left = Integer, right = Integer; op = "Boolean", left = Integer, right = Integer; op = "Integer", left = Integer, right = Integer; op = "Rational", left = Integer, right = Integer; op = "__trulic_unseen", left = Integer, right = Integer; op = "", left = Integer, right = Integer; op = "", left = Decimal, right = Integer; op = "", left = Integer, right = Integer; op = "", left = Integer, right = Decimal; input SHA-256 9c9c543738552260673433ad537ec532b0c655cb6e5f160b77eb10cd5ff6c0d6 |
+| sampled equivalence | `NumericResult` | `ArgumentTransposition SumResult(left, right) -> SumResult(right, left) #3` | equivalent on 1000 sampled inputs; seed 1285; seed 1285; 1000 compared of 1000/1000 attempted; 0 excluded; 0 lost; 18 required boundary cases; inputs: op = "", left = Integer, right = Integer; op = "", left = Integer, right = Integer; op = "*", left = Integer, right = Integer; op = "\u002B", left = Integer, right = Integer; op = "-", left = Integer, right = Integer; op = "/", left = Integer, right = Integer; op = "\u003C", left = Integer, right = Integer; op = "\u003C=", left = Integer, right = Integer; op = "\u003E", left = Integer, right = Integer; op = "\u003E=", left = Integer, right = Integer; op = "Boolean", left = Integer, right = Integer; op = "Integer", left = Integer, right = Integer; op = "Rational", left = Integer, right = Integer; op = "__trulic_unseen", left = Integer, right = Integer; op = "", left = Integer, right = Integer; op = "", left = Decimal, right = Integer; op = "", left = Integer, right = Integer; op = "", left = Integer, right = Decimal; input SHA-256 9c9c543738552260673433ad537ec532b0c655cb6e5f160b77eb10cd5ff6c0d6 |
+| sampled equivalence | `NumericResult` | `ParameterTransposition (left: NumericKind, right: NumericKind) -> (right: NumericKind, left: NumericKind) #1` | equivalent on 1000 sampled inputs; seed 1285; seed 1285; 1000 compared of 1000/1000 attempted; 0 excluded; 0 lost; 18 required boundary cases; inputs: op = "", left = Integer, right = Integer; op = "", left = Integer, right = Integer; op = "*", left = Integer, right = Integer; op = "\u002B", left = Integer, right = Integer; op = "-", left = Integer, right = Integer; op = "/", left = Integer, right = Integer; op = "\u003C", left = Integer, right = Integer; op = "\u003C=", left = Integer, right = Integer; op = "\u003E", left = Integer, right = Integer; op = "\u003E=", left = Integer, right = Integer; op = "Boolean", left = Integer, right = Integer; op = "Integer", left = Integer, right = Integer; op = "Rational", left = Integer, right = Integer; op = "__trulic_unseen", left = Integer, right = Integer; op = "", left = Integer, right = Integer; op = "", left = Decimal, right = Integer; op = "", left = Integer, right = Integer; op = "", left = Integer, right = Decimal; input SHA-256 9c9c543738552260673433ad537ec532b0c655cb6e5f160b77eb10cd5ff6c0d6 |
 | sampled equivalence | `SumResult` | `ParameterTransposition (left: NumericKind, right: NumericKind) -> (right: NumericKind, left: NumericKind) #1` | equivalent on 1000 sampled inputs; seed 1285; seed 1285; 1000 compared of 1000/1000 attempted; 0 excluded; 0 lost; 5 required boundary cases; inputs: left = Integer, right = Integer; left = Integer, right = Integer; left = Decimal, right = Integer; left = Integer, right = Integer; left = Integer, right = Decimal; input SHA-256 32335f3441b57e0ebb27dbadda3ff95b68268213d472e57c817a1b4bdf1cd089 |
-| sampled equivalence | `TemporalResult` | `ArgumentTransposition TimelineOrderResult(op, left, right) -> TimelineOrderResult(op, right, left) #1` | equivalent on 1000 sampled inputs; seed 1285; seed 1285; 1000 compared of 1000/1000 attempted; 0 excluded; 0 lost; 52 required boundary cases; inputs: op = "", left = "", right = ""; op = "", left = "", right = ""; op = "*", left = "", right = ""; op = "\u002B", left = "", right = ""; op = "-", left = "", right = ""; op = "\u003C", left = "", right = ""; op = "\u003C=", left = "", right = ""; op = "\u003E", left = "", right = ""; op = "\u003E=", left = "", right = ""; op = "Boolean", left = "", right = ""; op = "Date", left = "", right = ""; op = "Decimal", left = "", right = ""; op = "Duration", left = "", right = ""; op = "Instant", left = "", right = ""; op = "Integer", left = "", right = ""; op = "LocalDateTime", left = "", right = ""; op = "Time", left = "", right = ""; op = "__trulic_unseen", left = "", right = ""; op = "", left = "", right = ""; op = "", left = "*", right = ""; op = "", left = "\u002B", right = ""; op = "", left = "-", right = ""; op = "", left = "\u003C", right = ""; op = "", left = "\u003C=", right = ""; op = "", left = "\u003E", right = ""; op = "", left = "\u003E=", right = ""; op = "", left = "Boolean", right = ""; op = "", left = "Date", right = ""; op = "", left = "Decimal", right = ""; op = "", left = "Duration", right = ""; op = "", left = "Instant", right = ""; op = "", left = "Integer", right = ""; op = "", left = "LocalDateTime", right = ""; op = "", left = "Time", right = ""; op = "", left = "__trulic_unseen", right = ""; op = "", left = "", right = ""; op = "", left = "", right = "*"; op = "", left = "", right = "\u002B"; op = "", left = "", right = "-"; op = "", left = "", right = "\u003C"; op = "", left = "", right = "\u003C="; op = "", left = "", right = "\u003E"; op = "", left = "", right = "\u003E="; op = "", left = "", right = "Boolean"; op = "", left = "", right = "Date"; op = "", left = "", right = "Decimal"; op = "", left = "", right = "Duration"; op = "", left = "", right = "Instant"; op = "", left = "", right = "Integer"; op = "", left = "", right = "LocalDateTime"; op = "", left = "", right = "Time"; op = "", left = "", right = "__trulic_unseen"; input SHA-256 636b0a03ce0a27e023b262d275b2af80cda83b2f4fd31b890bd7afacb15e723f |
+| sampled equivalence | `TemporalResult` | `ArgumentTransposition TimelineOrderResult(op, left, right) -> TimelineOrderResult(op, right, left) #1` | equivalent on 1000 sampled inputs; seed 1285; seed 1285; 1000 compared of 1000/1000 attempted; 0 excluded; 0 lost; 55 required boundary cases; inputs: op = "", left = "", right = ""; op = "", left = "", right = ""; op = "*", left = "", right = ""; op = "\u002B", left = "", right = ""; op = "-", left = "", right = ""; op = "\u003C", left = "", right = ""; op = "\u003C=", left = "", right = ""; op = "\u003E", left = "", right = ""; op = "\u003E=", left = "", right = ""; op = "Boolean", left = "", right = ""; op = "Date", left = "", right = ""; op = "Decimal", left = "", right = ""; op = "Duration", left = "", right = ""; op = "Instant", left = "", right = ""; op = "Integer", left = "", right = ""; op = "LocalDateTime", left = "", right = ""; op = "Rational", left = "", right = ""; op = "Time", left = "", right = ""; op = "__trulic_unseen", left = "", right = ""; op = "", left = "", right = ""; op = "", left = "*", right = ""; op = "", left = "\u002B", right = ""; op = "", left = "-", right = ""; op = "", left = "\u003C", right = ""; op = "", left = "\u003C=", right = ""; op = "", left = "\u003E", right = ""; op = "", left = "\u003E=", right = ""; op = "", left = "Boolean", right = ""; op = "", left = "Date", right = ""; op = "", left = "Decimal", right = ""; op = "", left = "Duration", right = ""; op = "", left = "Instant", right = ""; op = "", left = "Integer", right = ""; op = "", left = "LocalDateTime", right = ""; op = "", left = "Rational", right = ""; op = "", left = "Time", right = ""; op = "", left = "__trulic_unseen", right = ""; op = "", left = "", right = ""; op = "", left = "", right = "*"; op = "", left = "", right = "\u002B"; op = "", left = "", right = "-"; op = "", left = "", right = "\u003C"; op = "", left = "", right = "\u003C="; op = "", left = "", right = "\u003E"; op = "", left = "", right = "\u003E="; op = "", left = "", right = "Boolean"; op = "", left = "", right = "Date"; op = "", left = "", right = "Decimal"; op = "", left = "", right = "Duration"; op = "", left = "", right = "Instant"; op = "", left = "", right = "Integer"; op = "", left = "", right = "LocalDateTime"; op = "", left = "", right = "Rational"; op = "", left = "", right = "Time"; op = "", left = "", right = "__trulic_unseen"; input SHA-256 a2990cd5b3e330d402b5c159578b601af655532675b405d95de0b0ce844c1a62 |
 | sampled equivalence | `TimelineOrderResult` | `ParameterTransposition (left: String, right: String) -> (right: String, left: String) #1` | equivalent on 1000 sampled inputs; seed 1285; seed 1285; 1000 compared of 1000/1000 attempted; 0 excluded; 0 lost; 37 required boundary cases; inputs: op = "", left = "", right = ""; op = "", left = "", right = ""; op = "\u003C", left = "", right = ""; op = "\u003C=", left = "", right = ""; op = "\u003E", left = "", right = ""; op = "\u003E=", left = "", right = ""; op = "Boolean", left = "", right = ""; op = "Date", left = "", right = ""; op = "Duration", left = "", right = ""; op = "Instant", left = "", right = ""; op = "LocalDateTime", left = "", right = ""; op = "Time", left = "", right = ""; op = "__trulic_unseen", left = "", right = ""; op = "", left = "", right = ""; op = "", left = "\u003C", right = ""; op = "", left = "\u003C=", right = ""; op = "", left = "\u003E", right = ""; op = "", left = "\u003E=", right = ""; op = "", left = "Boolean", right = ""; op = "", left = "Date", right = ""; op = "", left = "Duration", right = ""; op = "", left = "Instant", right = ""; op = "", left = "LocalDateTime", right = ""; op = "", left = "Time", right = ""; op = "", left = "__trulic_unseen", right = ""; op = "", left = "", right = ""; op = "", left = "", right = "\u003C"; op = "", left = "", right = "\u003C="; op = "", left = "", right = "\u003E"; op = "", left = "", right = "\u003E="; op = "", left = "", right = "Boolean"; op = "", left = "", right = "Date"; op = "", left = "", right = "Duration"; op = "", left = "", right = "Instant"; op = "", left = "", right = "LocalDateTime"; op = "", left = "", right = "Time"; op = "", left = "", right = "__trulic_unseen"; input SHA-256 b5b994b7039c1a7cf3a0be22b988bb22b09e854981ca6dbad1292c44d412d589 |
 

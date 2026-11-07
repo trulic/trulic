@@ -329,7 +329,7 @@ pure SplitEvenly(total: Money, parts: Quantity): Money
 /// Note: Integer/Integer division returns Decimal (0.25 = 1/4).
 /// A divisor must be guarded against zero (`check planned != 0`); the rejection
 /// carries the author's chosen error.
-pure CompletionRatio(done: Quantity, planned: Integer): Decimal
+pure CompletionRatio(done: Quantity, planned: Integer): Rational
   rejects MathError
   check planned != 0 rejects MathError.DivideByZero
   verify "Integer division returns Decimal" {
@@ -349,7 +349,7 @@ pure PageCount(totalItems: Quantity, itemsPerPage: Integer): Integer
     (100, 0) rejects MathError.DivideByZero
   }
 {
-  return totalItems / itemsPerPage rounded Ceiling to 0;
+  return (totalItems / itemsPerPage rounded Ceiling to 0).toIntegerExact();
 }
 
 pure SplitBill(totalBill: Money, guestCount: Quantity): Money

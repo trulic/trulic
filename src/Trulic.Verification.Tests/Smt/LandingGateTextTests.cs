@@ -79,19 +79,25 @@ public class LandingGateTextTests
                     yield return [value, places, mode];
     }
 
-    /// <summary>
-    /// The gate's rounding of a value the host holds is the host's: each mode,
-    /// at a tie, either side of one and on a value already held, on both
-    /// signs, against <see cref="TrulicMath.Round"/> itself.
-    /// </summary>
     [Theory]
     [MemberData(nameof(RoundingCases))]
     public void ARoundedValue_IsTheOneTheHostComputes(string value, int places, string mode)
     {
-        var host = TrulicMath.Round(decimal.Parse(value, CultureInfo.InvariantCulture), places, Enum.Parse<TrulicRounding>(mode));
-        Assert.Equal(
-            Rational.FromDecimal(host),
-            Rational.ParseExact(value).Round(new Rational(1, BigInteger.Pow(10, places)), Enum.Parse<TrulicRounding>(mode)));
+        var expected = TrulicMath.Round(decimal.Parse(value, CultureInfo.InvariantCulture), places, Enum.Parse<TrulicRounding>(mode));
+        var module = Trulic.Compiler.Syntax.TrulicParser.Parse($$"""
+            module RoundingDifferential
+            pure Round(x: Rational): Rational
+              verify "zero" { (0.0) == 0.0 }
+              verify "point" forall (x) where x == {{value}} {
+                (x) == {{expected.Numerator}}.0 / {{expected.Denominator}}.0
+              }
+            { return x rounded {{mode}} to {{places}}; }
+            """);
+        Assert.DoesNotContain(Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([module]).Diagnostics,
+            diagnostic => diagnostic.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+        var function = Assert.Single(module.Declarations.OfType<Trulic.Compiler.Ast.FunctionDecl>());
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified,
+            ProofDischargeEngine.Discharge(function.ForallBlocks[0], function, module).Outcome);
     }
 
     [Fact]

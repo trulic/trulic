@@ -11,9 +11,8 @@ namespace Trulic.Compiler.Analysis.Binding;
 /// the payload of <c>None</c>) takes <c>Integer</c>. So
 /// <c>[None] == [Some(1)]</c> compares as
 /// <c>List&lt;Option&lt;Integer&gt;&gt;</c> and <c>[] == []</c> as
-/// <c>List&lt;Integer&gt;</c>. Two numbers join only when their types are the
-/// same, as the scalar rule for <c>==</c> asks (TRULIC2116), so
-/// <c>[1] == [1.5]</c> gives no type. A branch of an <c>if</c> or an arm of a
+/// <c>List&lt;Integer&gt;</c>. Numeric elements meet at their exact scalar
+/// join. A branch of an <c>if</c> or an arm of a
 /// <c>match</c> joins with the others. Language reference §3.7.5 states the
 /// rule.
 /// </summary>
@@ -104,10 +103,19 @@ internal static class ConstantListJoin
         (Hole, _) => right,
         (_, Hole) => left,
         (Known a, Known b) when ModuleAnalysis.SameType(a.Type, b.Type) => a,
+        (Known a, Known b) when NumericJoin(a.Type, b.Type) is { } numeric => new Known(numeric),
         (Wrap a, Wrap b) when a.Name == b.Name && Join(a.Argument, b.Argument) is { } argument =>
             new Wrap(a.Name, argument),
         _ => null,
     };
+
+    private static BoundType? NumericJoin(BoundType left, BoundType right) =>
+        left.Identity is BoundTypeIdentity.BuiltIn { Name: var from }
+        && right.Identity is BoundTypeIdentity.BuiltIn { Name: var to }
+        && ConversionLattice.IsNumeric(from) && ConversionLattice.IsNumeric(to)
+        && ConversionLattice.NumericJoin(from, to) is { } common
+            ? new BoundType(TypeRef.Simple(common, left.Type.Location), new BoundTypeIdentity.BuiltIn(common), [])
+            : null;
 
     private static BoundType Fill(Shape shape, SourceLocation location, ModuleAnalysis analysis) => shape switch
     {

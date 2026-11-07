@@ -1,3 +1,5 @@
+using Trulic.Compiler.Analysis.Binding;
+
 namespace Trulic.Lsp.Refactoring;
 
 /// <summary>Outcome of an extract refactor: either Edits or Refusal.</summary>
@@ -275,7 +277,15 @@ public static class ExtractEngine
 
         // The selected text must parse as an expression
         var selectedText = ExtractText(lines, startLine, startColumn, endLine, endColumn);
-        var expression = TryParseExpression(selectedText);
+        var analysis = ModuleAnalysis.Build(module, workspace.GetAllModules());
+        var site = CodeRootEnumerator.Enumerate(module, enclosing, workspace.GetAllModules())
+            .Where(root => root.Kind == CodeRootKind.FunctionBody)
+            .SelectMany(root => BoundSites.Collect(root, analysis, node => node.End is not null))
+            .Where(candidate => candidate.Node.End is { } end
+                && ExtractText(lines, (candidate.Node.WrittenLocation ?? candidate.Node.Location).Line, (candidate.Node.WrittenLocation ?? candidate.Node.Location).Column,
+                    end.Line, end.Column).Trim() == selectedText.Trim())
+            .Cast<BoundSite?>().FirstOrDefault();
+        var expression = site?.Node;
         if (expression is null)
         {
             return ExtractOutcome.Refused(new RenameRefusal(
@@ -293,14 +303,14 @@ public static class ExtractEngine
 
         var capabilities = enclosing.Capabilities.Where(orderedDistinct.Contains).ToList();
 
-        var paramTypes = BuildLocalTypeMap(enclosing);
+        var paramTypes = site!.Value.Types.ToDictionary(pair => pair.Key, pair => (string?)pair.Value.Format());
         var freeVariables = orderedDistinct
-            .Where(name => paramTypes.ContainsKey(name) && !capabilities.Contains(name))
+            .Where(name => site.Value.Binders.Contains(name) && !capabilities.Contains(name))
             .ToList();
 
         // Refuse-when-unsafe: a free variable whose type cannot be determined
         // would force a guessed parameter type and produce uncompilable code
-        var untyped = freeVariables.FirstOrDefault(name => paramTypes[name] is null);
+        var untyped = freeVariables.FirstOrDefault(name => !paramTypes.TryGetValue(name, out var type) || type is null);
         if (untyped is not null)
         {
             return ExtractOutcome.Refused(new RenameRefusal(
@@ -312,7 +322,9 @@ public static class ExtractEngine
         // Build the new function
         var kind = capabilities.Count > 0 ? "contextual" : "pure";
         var paramList = string.Join(", ", freeVariables.Select(v => $"{v}: {paramTypes[v]}"));
-        var returnType = InferReturnType(expression, paramTypes, enclosing);
+        var bound = site!.Value;
+        var returnType = ExpressionTypes.Read(expression, bound.Scope, bound.Types,
+            bound.BoundTypes, analysis, bound.Binders)?.Type.Format();
         if (returnType is null)
         {
             return ExtractOutcome.Refused(new RenameRefusal(
@@ -355,175 +367,15 @@ public static class ExtractEngine
         return null;
     }
 
-    /// <summary>
-    /// Parameter and let-binding types visible in a function body. A null value
-    /// means the local exists but its type cannot be determined — extraction
-    /// refuses rather than guessing.
-    /// </summary>
-    private static Dictionary<string, string?> BuildLocalTypeMap(FunctionDecl function)
-    {
-        var types = new Dictionary<string, string?>();
-
-        foreach (var param in function.Params)
-            types[param.Name] = param.Type.Name;
-
-        if (function.Body is not null)
-        {
-            foreach (var statement in function.Body.Statements.OfType<LetStatement>())
-            {
-                types[statement.Name] = statement.TypeAnnotation?.Name
-                    ?? InferSimpleType(statement.Value, types);
-            }
-        }
-
-        return types;
-    }
-
-    /// <summary>
-    /// The extracted function's return type, or null when it cannot be
-    /// determined (the caller refuses rather than guessing).
-    /// </summary>
-    private static string? InferReturnType(
-        AstNode expression, Dictionary<string, string?> localTypes, FunctionDecl enclosing)
-    {
-        return InferSimpleType(expression, localTypes) ?? enclosing.ReturnType?.Name;
-    }
-
-    /// <summary>Shallow type inference over locals; null when unknown.</summary>
-    private static string? InferSimpleType(AstNode expression, Dictionary<string, string?> localTypes) =>
-        expression switch
-        {
-            IdentifierExpr id => localTypes.TryGetValue(id.Name, out var type) ? type : null,
-            WithExpr with => InferSimpleType(with.Base, localTypes),
-            ConstructExpr construct => construct.Type?.Name,
-            BinaryExpr binary => InferBinaryType(binary, localTypes),
-            _ => null,
-        };
-
-    /// <summary>
-    /// Result type of a binary expression: comparisons/logical operators are
-    /// Boolean, division is always Decimal (Trulic's Integer/Integer == Decimal
-    /// rule), mixed numeric arithmetic widens to Decimal, and same-type
-    /// arithmetic keeps the operand type.
-    /// </summary>
-    private static string? InferBinaryType(BinaryExpr binary, Dictionary<string, string?> localTypes)
-    {
-        if (IsBooleanOperator(binary.Operator))
-            return "Boolean";
-
-        if (binary.Operator == "/")
-            return "Decimal";
-
-        var left = InferSimpleType(binary.Left, localTypes);
-        var right = InferSimpleType(binary.Right, localTypes);
-
-        if (left == "Decimal" || right == "Decimal")
-            return "Decimal";
-        if (left is not null && (right is null || left == right))
-            return left;
-        return right;
-    }
-
-    private static readonly HashSet<string> BooleanOperators = new(StringComparer.Ordinal)
-    {
-        "==", "!=", "<", "<=", ">", ">=", "&&", "||", "and", "or",
-    };
-
-    private static bool IsBooleanOperator(string op) => BooleanOperators.Contains(op);
-
-    /// <summary>
-    /// Parses text as a standalone expression by wrapping it in a synthetic
-    /// function and parsing the result. Null when it doesn't parse cleanly.
-    /// </summary>
-    private static AstNode? TryParseExpression(string text)
-    {
-        if (string.IsNullOrWhiteSpace(text))
-            return null;
-
-        var wrapped = $"module Tmp.Wrapper\n\npure Wrapped(): Integer\n{{\n  return {text};\n}}\n";
-        var (module, diagnostics) = TrulicParser.TryParse(wrapped);
-
-        if (module is null || diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error))
-            return null;
-
-        var function = module.Declarations.OfType<FunctionDecl>().FirstOrDefault();
-        var statement = function?.Body?.Statements is { Count: > 0 } statements ? statements[0] : null;
-        return statement is ReturnStatement returnStatement ? returnStatement.Value : null;
-    }
-
     // -------------------------------------------------------------------------
     // Shared helpers
     // -------------------------------------------------------------------------
 
     private static void CollectIdentifiers(AstNode? node, ICollection<string> into)
     {
-        switch (node)
-        {
-            case null:
-                break;
-            case IdentifierExpr id:
-                into.Add(id.Name);
-                break;
-            case QualifiedIdentifierExpr qualified:
-                if (qualified.Parts.Count > 0)
-                    into.Add(qualified.Parts[0]);
-                break;
-            case BinaryExpr binary:
-                CollectIdentifiers(binary.Left, into);
-                CollectIdentifiers(binary.Right, into);
-                break;
-            case UnaryExpr unary:
-                CollectIdentifiers(unary.Operand, into);
-                break;
-            case CallExpr call:
-                CollectIdentifiers(call.Target, into);
-                foreach (var argument in call.Arguments)
-                    CollectIdentifiers(argument, into);
-                break;
-            case MemberAccessExpr member:
-                CollectIdentifiers(member.Object, into);
-                break;
-            case IndexExpr index:
-                CollectIdentifiers(index.Collection, into);
-                CollectIdentifiers(index.Index, into);
-                break;
-            case WithExpr with:
-                CollectIdentifiers(with.Base, into);
-                foreach (var assignment in with.Assignments)
-                    CollectIdentifiers(assignment, into);
-                break;
-            case FieldAssignment assignment:
-                CollectIdentifiers(assignment.Value, into);
-                break;
-            case IndexedFieldAssignment indexed:
-                CollectIdentifiers(indexed.Value, into);
-                foreach (var segment in indexed.Segments)
-                    CollectIdentifiers(segment.Index, into);
-                break;
-            case SomeExpr some:
-                CollectIdentifiers(some.Value, into);
-                break;
-            case IfExpr ifExpr:
-                CollectIdentifiers(ifExpr.Condition, into);
-                CollectIdentifiers(ifExpr.ThenBranch, into);
-                CollectIdentifiers(ifExpr.ElseBranch, into);
-                break;
-            case ListExpr list:
-                foreach (var element in list.Elements)
-                    CollectIdentifiers(element, into);
-                break;
-            case RoundedExpr rounded:
-                CollectIdentifiers(rounded.Operand, into);
-                break;
-            case MatchExpr match:
-                CollectIdentifiers(match.Subject, into);
-                foreach (var arm in match.Arms)
-                {
-                    CollectIdentifiers(arm.Guard, into);
-                    CollectIdentifiers(arm.Body, into);
-                }
-                break;
-        }
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        FreeIdentifiers.CollectEvaluatedHeads(node, names);
+        foreach (var name in names) into.Add(name);
     }
 
     private static bool IsValidTypeName(string name) =>

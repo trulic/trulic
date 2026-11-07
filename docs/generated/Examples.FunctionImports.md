@@ -1,5 +1,7 @@
 # Module: Examples.FunctionImports
 
+_Numeric model: `exact-rational-v1` (language reference §4.8)._
+
 ## Rationale
 
 > Demonstrates cross-module function imports and the two call forms

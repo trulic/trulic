@@ -51,7 +51,7 @@ union JoinOutcome {
   Ambiguous
 }
 
-/// The rank of a numeric scalar on the lattice: Integer, then Decimal. Zero
+/// The rank of a numeric scalar: Integer, then Decimal, then Rational. Zero
 /// for a name that is not a number.
 pure RankOf(name: String): Integer
   verify "numeric ranks" {
@@ -70,7 +70,7 @@ pure RankOf(name: String): Integer
 }
 
 /// The step a built-in scalar takes to fill a slot of another. An Integer
-/// widens to a Decimal; every other pair of distinct names is refused.
+/// widens to Decimal or Rational; Decimal widens to Rational. Other distinct pairs refuse.
 pure ScalarStep(value: String, slot: String): Step
   verify "scalar steps" {
     (value: "Integer", slot: "Integer") == Step.Identity
@@ -225,14 +225,38 @@ pure CaseFitOf(ownType: Integer, converting: Integer): CaseFit
   return CaseFit.Ambiguous;
 }
 
+/// Numeric comparison joins recurse through value containers, not Result contracts.
+pure ComparisonCarrier(name: String): Boolean
+  verify "comparison carriers" {
+    ("List") == true
+    ("Option") == true
+    ("Map") == true
+    ("Result") == false
+    ("Integer") == false
+    ("Decimal") == false
+    ("Rational") == false
+    ("String") == false
+    ("Scalar") == false
+  }
+{
+  return name == "List" || name == "Option" || name == "Map";
+}
+
 /// Numeric equality compares exact values at their common numeric representation.
 pure EqualityAccepts(left: String, right: String): Boolean
   verify "equality domains" {
-    ("Integer", "Integer") == true
-    ("Integer", "Decimal") == true
-    ("Decimal", "Rational") == true
-    ("Rational", "Integer") == true
-    ("Rational", "String") == false
-    ("String", "String") == true
+    (left: "Integer", right: "Integer") == true
+    (left: "Integer", right: "Decimal") == true
+    (left: "Decimal", right: "Rational") == true
+    (left: "Rational", right: "Integer") == true
+    (left: "Rational", right: "String") == false
+    (left: "String", right: "String") == true
+    (left: "", right: "Decimal") == false
+    (left: "Decimal", right: "") == false
+    (left: "String", right: "Integer") == false
+    (left: "Integer", right: "String") == false
+    (left: "String", right: "Boolean") == false
   }
-{ return left == right || (RankOf(left) > 0 && RankOf(right) > 0); }
+{
+  return left == right || RankOf(left) > 0 && RankOf(right) > 0;
+}

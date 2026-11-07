@@ -17,6 +17,100 @@ namespace Trulic.Compiler.Tests.E2E;
 public class EmittedCodeExecutionTests
 {
     [Fact]
+    public void WeightedSettlement_ExactHostInputSettlesAndSerializesWithoutLoss()
+    {
+        var assembly = LoadAssembly(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "examples", "WeightedSettlement.trulic")));
+        var requestType = assembly.GetType("Examples.WeightedSettlement.AllocationRequest")!;
+        var allocate = assembly.GetType("Examples.WeightedSettlement.WeightedSettlementFunctions")!.GetMethod("AllocateStored")!;
+        static object Get(object value, string name) => value.GetType().GetProperty(name)!.GetValue(value)!;
+        object Parse(object total, object first, object second) => requestType.GetMethod("Parse")!.Invoke(null,
+            [new Dictionary<string, object?> { ["Total"] = total, ["FirstWeight"] = first, ["SecondWeight"] = second }])!;
+        foreach (var weights in new (object First, object Second)[]
+        {
+            (0.1m, 0.2m), ("1/1000003", "2/1000003"),
+            (new Rational(System.Numerics.BigInteger.Pow(10, 100)), new Rational(2 * System.Numerics.BigInteger.Pow(10, 100))),
+        })
+        {
+            var parsed = Parse(10m, weights.First, weights.Second);
+            Assert.Equal(true, Get(parsed, "IsSuccess"));
+            var result = allocate.Invoke(null, [Get(parsed, "Value")])!;
+            Assert.Equal(true, Get(result, "IsOk"));
+            var settled = Get(result, "Value");
+            Assert.Equal(3.33m, Get(settled, "First"));
+            Assert.Equal(6.67m, Get(settled, "Second"));
+            Assert.Equal(new Rational(10, 3), Get(settled, "ExactFirst"));
+            Assert.Equal(10m, (decimal)Get(settled, "First") + (decimal)Get(settled, "Second"));
+            Assert.Equal("{\"First\":3.33,\"Second\":6.67,\"ExactFirst\":\"10/3\"}",
+                System.Text.Json.JsonSerializer.Serialize(settled, settled.GetType()));
+        }
+        foreach (var approximate in new object[] { 0.1d, 0.1f })
+        {
+            var parsed = Parse(10m, approximate, 1m);
+            Assert.Equal(false, Get(parsed, "IsSuccess"));
+            var error = Assert.Single((IEnumerable<ParseError>)Get(parsed, "Errors"));
+            Assert.Equal(("FirstWeight", "InvalidFormat"), (error.Path, error.Code));
+        }
+        Assert.Equal(false, Get(Parse(0.001m, 1m, 1m), "IsSuccess"));
+        foreach (var (first, second, expected) in new[] { (-1m, 2m, "NegativeWeight"), (1m, -2m, "NegativeWeight"), (0m, 0m, "ZeroWeight") })
+        {
+            var parsed = Parse(10m, first, second);
+            Assert.Equal(true, Get(parsed, "IsSuccess"));
+            var result = allocate.Invoke(null, [Get(parsed, "Value")])!;
+            Assert.Equal(true, Get(result, "IsError"));
+            Assert.Equal(expected + " { }", Get(result, "Error").ToString());
+        }
+    }
+
+    [Fact]
+    public void RationalRuntimeType_CannotBeCapturedByAUserNamespaceHead()
+    {
+        var assembly = LoadAssembly("""
+            module Capture
+            shape Trulic { Value: Integer }
+            pure Third(): Rational verify "third" { () == 1 / 3 } { return 1 / 3; }
+            """);
+        Assert.Equal(new Rational(1, 3), assembly.GetType("Capture.CaptureFunctions")!.GetMethod("Third")!.Invoke(null, null));
+    }
+
+    [Theory]
+    [InlineData("Integer", "1.5", false)]
+    [InlineData("Integer", "1.0", true)]
+    [InlineData("Decimal", "1.0000000000000000000000000000001", false)]
+    [InlineData("Decimal", "1.00", true)]
+    [InlineData("Rational", "1.5", false)]
+    [InlineData("Rational", "1.0", true)]
+    public void NumericLiteralComparison_WidensExactlyWithoutNarrowingTheLiteral(string type, string literal, bool expected)
+    {
+        var assembly = LoadAssembly($$"""
+            module Test.ExactComparison
+            pure Equal(x: {{type}}): Boolean
+              verify "one" { (1) == {{expected.ToString().ToLowerInvariant()}} }
+            { return x == {{literal}}; }
+            """);
+        object input = type switch { "Integer" => (object)1L, "Decimal" => (object)1m, _ => new Rational(1) };
+        Assert.Equal(expected, assembly.GetType("Test.ExactComparison.ExactComparisonFunctions")!.GetMethod("Equal")!.Invoke(null, [input]));
+    }
+
+    [Theory]
+    [InlineData("Integer")]
+    [InlineData("Decimal")]
+    [InlineData("Rational")]
+    public void NumericFold_DestinationDoesNotChooseArithmeticOrOverflow(string destination)
+    {
+        var assembly = LoadAssembly($$"""
+            module Test.FoldDestination
+            pure Total(xs: List<Integer>): {{destination}}
+              verify "sum" { ([1, 2]) == 3 }
+            { return xs.fold(0, acc => item => acc + item); }
+            """);
+        var total = assembly.GetType("Test.FoldDestination.FoldDestinationFunctions")!.GetMethod("Total")!;
+        object expected = destination switch { "Integer" => (object)3L, "Decimal" => (object)3m, _ => new Rational(3) };
+        Assert.Equal(expected, total.Invoke(null, [TrulicList.Of(1L, 2L)]));
+        Assert.IsType<OverflowException>(Assert.Throws<TargetInvocationException>(() => total.Invoke(null,
+            [TrulicList.Of(long.MaxValue, 1L)])).InnerException);
+    }
+
+    [Fact]
     public void RationalLiteral_ContextRetainsAllDigits()
     {
         var method = LoadFunction("""
@@ -78,6 +172,10 @@ public class EmittedCodeExecutionTests
         }
         Assert.Equal(new Rational(1, 3), Amount(new Rational(1, 3)));
         Assert.Equal(new Rational(1, 10), Amount(0.1m));
+        var supplied = 0.1000000000000000055511151231m;
+        var suppliedExpected = new Rational(System.Numerics.BigInteger.Parse("1000000000000000055511151231"), System.Numerics.BigInteger.Pow(10, 28));
+        Assert.Equal(suppliedExpected, Amount(supplied));
+        Assert.NotEqual(new Rational(1, 10), Amount(supplied));
         Assert.Equal(new Rational(1, 3), Amount("1/3"));
         var instance = Value(Parse("Input", "1/3"));
         Assert.Equal("{\"Amount\":\"1/3\"}", System.Text.Json.JsonSerializer.Serialize(instance, instance.GetType()));
@@ -680,43 +778,43 @@ public class EmittedCodeExecutionTests
         var asm = LoadAssembly("""
             module Test.Round749
             type Count: Integer
-            pure Capped(d: Decimal): Decimal
+            pure Capped(d: Decimal): Rational
               verify "two places, ties to even" { (2.345) == 2.34 }
             { return d rounded HalfEven to 2; }
-            pure Percent(share: Decimal): Decimal
+            pure Percent(share: Decimal): Rational
               verify "rounds the product" { (0.12345) == 12.3 }
             { return share * 100.0 rounded HalfEven to 1; }
-            pure Sum(a: Decimal, b: Decimal): Decimal
+            pure Sum(a: Decimal, b: Decimal): Rational
               verify "rounds the sum" { (1.004, 1.004) == 2.01 }
             { return (a + b) rounded HalfUp to 2; }
-            pure Term(a: Decimal, b: Decimal): Decimal
+            pure Term(a: Decimal, b: Decimal): Rational
               verify "rounds one term" { (1.004, 1.004) == 2.004 }
             { return a + (b rounded HalfUp to 2); }
-            pure Whole(d: Decimal): Integer
+            pure Whole(d: Decimal): Rational
               verify "nearest whole" { (2.5) == 3 }
             { return d rounded HalfUp to 0; }
-            pure Band(n: Integer): Integer
+            pure Band(n: Integer): Rational
               verify "nearest ten" { (125) == 130 }
             { return n rounded HalfUp by 10; }
-            pure BandNegative(n: Integer): Integer
+            pure BandNegative(n: Integer): Rational
               verify "nearest ten below zero" { (-125) == -130 }
             { return n rounded HalfUp by 10; }
-            pure Grid(n: Integer): Decimal
+            pure Grid(n: Integer): Rational
               verify "a step that does not divide 1" { (1) == 0.9 }
             { return n rounded HalfUp by 0.3; }
-            pure Nickel(price: Decimal): Decimal
+            pure Nickel(price: Decimal): Rational
               verify "nearest nickel" { (1.02) == 1.00 }
             { return price rounded HalfUp by 0.05; }
-            pure Share(done: Integer): Decimal
+            pure Share(done: Integer): Rational
               verify "a quotient in the chain is a Decimal" { (1) == 33.3 }
             { return done / 3 * 100 rounded HalfUp to 1; }
-            pure Twice(n: Integer): Integer
+            pure Twice(n: Integer): Rational
               verify "a band of a band" { (123) == 100 }
             { return (n rounded HalfUp by 10) rounded HalfUp by 100; }
-            pure WholeBand(d: Decimal): Integer
+            pure WholeBand(d: Decimal): Rational
               verify "whole, then a band" { (123.4) == 120 }
             { return (d rounded HalfUp to 0) rounded HalfUp by 10; }
-            pure Mixed(n: Integer, k: Integer): Integer
+            pure Mixed(n: Integer, k: Integer): Rational
               verify "a whole product" { (12, 13) == 160 }
             { return n * k rounded HalfUp by 10; }
             pure Echo(n: Integer): Integer
@@ -724,56 +822,56 @@ public class EmittedCodeExecutionTests
             { return n; }
             pure AtArgument(n: Integer): Boolean
               verify "an Integer argument takes a long" { (123) == true }
-            { return Echo(n rounded HalfUp by 10) == 120; }
+            { return Echo((n rounded HalfUp by 10).toIntegerExact()) == 120; }
             pure InSum(d: Decimal, k: Integer): Boolean
               verify "a whole term in an Integer sum" { (2.5, 1) == true }
-            { return Echo(k + (d rounded HalfUp to 0)) == 4; }
-            pure DecimalTerm(n: Integer, d: Decimal): Decimal
+            { return Echo((k + (d rounded HalfUp to 0)).toIntegerExact()) == 4; }
+            pure DecimalTerm(n: Integer, d: Decimal): Rational
               verify "a Decimal term makes a Decimal sum" { (1, 2.345) == 3.35 }
             { return n + (d rounded HalfUp to 2); }
-            pure LetBand(d: Decimal): Integer
+            pure LetBand(d: Decimal): Rational
               verify "a band over a whole let" { (123.4) == 120 }
             {
               let m = d rounded HalfUp to 0;
               return m rounded HalfUp by 10;
             }
-            pure LetQuotient(n: Integer): Decimal
+            pure LetQuotient(n: Integer): Rational
               verify "a quotient let is a Decimal" { (1) == 0.25 }
             {
               let s = n / 4;
               return s;
             }
-            pure LetSum(n: Integer, d: Decimal): Integer
+            pure LetSum(n: Integer, d: Decimal): Rational
               verify "a whole term in a sum let" { (1, 2.5) == 4 }
             {
               let s = n + (d rounded HalfUp to 0);
               return s;
             }
-            pure LetBranch(n: Integer, d: Decimal): Integer
+            pure LetBranch(n: Integer, d: Decimal): Rational
               verify "branches agree on an Integer" { (0, 123.4) == 120 }
             {
               let m = if (n > 0) { n } else { d rounded HalfUp to 0 };
               return m rounded HalfUp by 10;
             }
-            pure LetArm(o: Option<Integer>, d: Decimal): Integer
+            pure LetArm(o: Option<Integer>, d: Decimal): Rational
               verify "an arm's binder beside a whole rounded result" { (None, 123.4) == 120 }
             {
               let m = match o { Some(j) => j, None => d rounded HalfUp to 0 };
               return m rounded HalfUp by 10;
             }
-            pure LetAnnotated(d: Decimal): Integer
+            pure LetAnnotated(d: Decimal): Rational
               verify "an annotated let takes the whole result" { (2.5) == 3 }
             {
-              let m: Integer = d rounded HalfUp to 0;
+              let m: Integer = (d rounded HalfUp to 0).toIntegerExact();
               return m;
             }
-            pure LetHex(b: Integer): Integer
+            pure LetHex(b: Integer): Rational
               verify "a band over a hex argument" { (0x7B) == 120 }
             {
               let m = b rounded HalfUp by 10;
               return m;
             }
-            pure AliasBranch(c: Count, d: Decimal, p: Boolean): Integer
+            pure AliasBranch(c: Count, d: Decimal, p: Boolean): Rational
               verify "an alias beside a whole rounded result" { (Count(5), 2.5, false) == 3 }
             {
               let x = if (p) { c } else { d rounded HalfUp to 0 };
@@ -784,7 +882,7 @@ public class EmittedCodeExecutionTests
             {
               return (if (p) { c } else { d rounded HalfUp to 0 }) == 3;
             }
-            pure Size(xs: List<Integer>): Integer
+            pure Size(xs: List<Rational>): Integer
               verify "v" { ([1, 2]) == 2 }
             {
               return xs.Length;
@@ -794,68 +892,68 @@ public class EmittedCodeExecutionTests
             {
               return x;
             }
-            pure ListInInteger(d: Decimal, xs: List<Decimal>): Integer
+            pure ListInInteger(d: Decimal, xs: List<Decimal>): Rational
               verify "a list of whole results is a List<Integer>" { (2.5, [1.5]) == 2 }
             {
               let ys = [d rounded HalfUp to 0];
               return if (Size(ys) + Size(xs.map(x => x rounded HalfUp to 0)) > 1) { 2 } else { 0 };
             }
-            pure FoldAtArgument(xs: List<Decimal>): Decimal
+            pure FoldAtArgument(xs: List<Decimal>): Rational
               verify "the step accumulates at the argument's type" { ([2.5, 1.2]) == 6.0 }
             {
-              return Thin(xs.fold(0, acc => x => acc + (x rounded HalfUp to 0))) * 1.5;
+              return Thin(xs.fold(0, acc => x => acc + (x rounded HalfUp to 0).toIntegerExact())) * 1.5;
             }
-            pure ReduceAtElement(ks: List<Integer>): Decimal
+            pure ReduceAtElement(ks: List<Integer>): Rational
               verify "the step accumulates at the element's type" { ([12, 3]) == 18.0 }
             {
-              return Thin(ks.reduce(acc => k => acc + (k rounded HalfUp by 10))) * 1.5;
+              return Thin(ks.reduce(acc => k => acc + (k rounded HalfUp by 10).toIntegerExact())) * 1.5;
             }
             """);
         var t = asm.GetType("Test.Round749.Round749Functions")!;
         object Call(string name, params object[] args) => t.GetMethod(name)!.Invoke(null, args)!;
 
-        Assert.Equal(2.34m, (decimal)Call("Capped", 2.345m));
-        Assert.Equal(12.3m, (decimal)Call("Percent", 0.12345m));
-        Assert.Equal(2.01m, (decimal)Call("Sum", 1.004m, 1.004m));
-        Assert.Equal(2.004m, (decimal)Call("Term", 1.004m, 1.004m));
-        Assert.Equal(3L, (long)Call("Whole", 2.5m));
-        Assert.Equal(130L, (long)Call("Band", 125L));
-        Assert.Equal(-130L, (long)Call("BandNegative", -125L));
-        Assert.Equal(typeof(long), t.GetMethod("BandNegative")!.ReturnType);
-        Assert.Equal(0.9m, (decimal)Call("Grid", 1L));
-        Assert.Equal(1.00m, (decimal)Call("Nickel", 1.02m));
-        Assert.Equal(33.3m, (decimal)Call("Share", 1L));
-        Assert.Equal(100L, (long)Call("Twice", 123L));
-        Assert.Equal(120L, (long)Call("WholeBand", 123.4m));
-        Assert.Equal(160L, (long)Call("Mixed", 12L, 13L));
+        Assert.Equal(Rational.ParseExact("2.34"), (Rational)Call("Capped", 2.345m));
+        Assert.Equal(Rational.ParseExact("12.3"), (Rational)Call("Percent", 0.12345m));
+        Assert.Equal(Rational.ParseExact("2.01"), (Rational)Call("Sum", 1.004m, 1.004m));
+        Assert.Equal(Rational.ParseExact("2.004"), (Rational)Call("Term", 1.004m, 1.004m));
+        Assert.Equal(Rational.ParseExact("3"), (Rational)Call("Whole", 2.5m));
+        Assert.Equal(Rational.ParseExact("130"), (Rational)Call("Band", 125L));
+        Assert.Equal(Rational.ParseExact("-130"), (Rational)Call("BandNegative", -125L));
+        Assert.Equal(typeof(Rational), t.GetMethod("BandNegative")!.ReturnType);
+        Assert.Equal(Rational.ParseExact("0.9"), (Rational)Call("Grid", 1L));
+        Assert.Equal(Rational.ParseExact("1.00"), (Rational)Call("Nickel", 1.02m));
+        Assert.Equal(Rational.ParseExact("33.3"), (Rational)Call("Share", 1L));
+        Assert.Equal(Rational.ParseExact("100"), (Rational)Call("Twice", 123L));
+        Assert.Equal(Rational.ParseExact("120"), (Rational)Call("WholeBand", 123.4m));
+        Assert.Equal(Rational.ParseExact("160"), (Rational)Call("Mixed", 12L, 13L));
         Assert.True((bool)Call("AtArgument", 123L));
         Assert.True((bool)Call("InSum", 2.5m, 1L));
-        Assert.Equal(3.35m, (decimal)Call("DecimalTerm", 1L, 2.345m));
-        Assert.Equal(120L, (long)Call("LetBand", 123.4m));
-        Assert.Equal(0.25m, (decimal)Call("LetQuotient", 1L));
-        Assert.Equal(4L, (long)Call("LetSum", 1L, 2.5m));
-        Assert.Equal(120L, (long)Call("LetBranch", 0L, 123.4m));
-        Assert.Equal(130L, (long)Call("LetBranch", 125L, 0m));
-        Assert.Equal(130L, (long)Call("LetArm", Option.Some(125L), 0m));
-        Assert.Equal(120L, (long)Call("LetArm", Option.None<long>(), 123.4m));
-        Assert.Equal(3L, (long)Call("LetAnnotated", 2.5m));
-        Assert.Equal(120L, (long)Call("LetHex", 123L));
+        Assert.Equal(Rational.ParseExact("3.35"), (Rational)Call("DecimalTerm", 1L, 2.345m));
+        Assert.Equal(Rational.ParseExact("120"), (Rational)Call("LetBand", 123.4m));
+        Assert.Equal(Rational.ParseExact("0.25"), (Rational)Call("LetQuotient", 1L));
+        Assert.Equal(Rational.ParseExact("4"), (Rational)Call("LetSum", 1L, 2.5m));
+        Assert.Equal(Rational.ParseExact("120"), (Rational)Call("LetBranch", 0L, 123.4m));
+        Assert.Equal(Rational.ParseExact("130"), (Rational)Call("LetBranch", 125L, 0m));
+        Assert.Equal(Rational.ParseExact("130"), (Rational)Call("LetArm", Option.Some(125L), 0m));
+        Assert.Equal(Rational.ParseExact("120"), (Rational)Call("LetArm", Option.None<long>(), 123.4m));
+        Assert.Equal(Rational.ParseExact("3"), (Rational)Call("LetAnnotated", 2.5m));
+        Assert.Equal(Rational.ParseExact("120"), (Rational)Call("LetHex", 123L));
         // An alias and a whole rounded result join at `Integer`, where the
         // host refused `Count` beside `long` (CS0172).
         var countType = asm.GetType("Test.Round749.Count")!;
         var count = countType.GetMethods(BindingFlags.Public | BindingFlags.Static)
             .Single(m => m.Name == "op_Implicit" && m.ReturnType == countType)
             .Invoke(null, [5L])!;
-        Assert.Equal(5L, (long)Call("AliasBranch", count, 2.5m, true));
-        Assert.Equal(3L, (long)Call("AliasBranch", count, 2.5m, false));
+        Assert.Equal(Rational.ParseExact("5"), (Rational)Call("AliasBranch", count, 2.5m, true));
+        Assert.Equal(Rational.ParseExact("3"), (Rational)Call("AliasBranch", count, 2.5m, false));
         Assert.True((bool)Call("AliasBranchEquals", count, 2.5m, false));
         Assert.False((bool)Call("AliasBranchEquals", count, 2.5m, true));
         // A whole rounded result takes the type of the slot it fills: the list
         // and the callback result are `List<Integer>`, and a step takes its
         // accumulator's type.
-        Assert.Equal(2L, (long)Call("ListInInteger", 2.5m, TrulicList.Of(1.5m)));
-        Assert.Equal(6.0m, (decimal)Call("FoldAtArgument", TrulicList.Of(2.5m, 1.2m)));
-        Assert.Equal(18.0m, (decimal)Call("ReduceAtElement", TrulicList.Of(12L, 3L)));
+        Assert.Equal(Rational.ParseExact("2"), (Rational)Call("ListInInteger", 2.5m, TrulicList.Of(1.5m)));
+        Assert.Equal(Rational.ParseExact("6.0"), (Rational)Call("FoldAtArgument", TrulicList.Of(2.5m, 1.2m)));
+        Assert.Equal(Rational.ParseExact("18.0"), (Rational)Call("ReduceAtElement", TrulicList.Of(12L, 3L)));
     }
 
     /// <summary>
@@ -871,7 +969,7 @@ public class EmittedCodeExecutionTests
             module Test.Div531
             pure Half(a: Integer): Integer
               verify "halves toward negative infinity" { (6) == 3 }
-            { return a / 2 rounded Floor to 0; }
+            { return (a / 2 rounded Floor to 0).toIntegerExact(); }
             """, "Test.Div531.Div531Functions", "Half");
 
         Assert.Equal(3L, (long)half.Invoke(null, new object[] { 6L })!);
@@ -899,7 +997,7 @@ public class EmittedCodeExecutionTests
             .ToList();
 
         Assert.Contains(errors, d =>
-            d.Code == Diagnostics.DiagnosticCodes.DivisionResultRequiresExplicitRounding);
+            d.Code == Diagnostics.DiagnosticCodes.DivisionResultRequiresExactConversion);
     }
 
     /// <summary>
@@ -913,21 +1011,21 @@ public class EmittedCodeExecutionTests
     {
         var asm = LoadAssembly("""
             module Test.DivMix
-            pure IntRatio(a: Integer): Decimal
+            pure IntRatio(a: Integer): Rational
               verify "5/2 = 2.5" { (5) == 2.5 }
             { return a / 2; }
-            pure IntByDecimal(a: Integer): Decimal
+            pure IntByDecimal(a: Integer): Rational
               verify "1/4.0 = 0.25" { (1) == 0.25 }
             { return a / 4.0; }
-            pure DecByDecimal(a: Decimal): Decimal
+            pure DecByDecimal(a: Decimal): Rational
               verify "1.0/4.0 = 0.25" { (1.0) == 0.25 }
             { return a / 4.0; }
             """);
         var t = asm.GetType("Test.DivMix.DivMixFunctions")!;
 
-        Assert.Equal(2.5m, (decimal)t.GetMethod("IntRatio")!.Invoke(null, new object[] { 5L })!);
-        Assert.Equal(0.25m, (decimal)t.GetMethod("IntByDecimal")!.Invoke(null, new object[] { 1L })!);
-        Assert.Equal(0.25m, (decimal)t.GetMethod("DecByDecimal")!.Invoke(null, new object[] { 1.0m })!);
+        Assert.Equal(Rational.ParseExact("2.5"), (Rational)t.GetMethod("IntRatio")!.Invoke(null, new object[] { 5L })!);
+        Assert.Equal(Rational.ParseExact("0.25"), (Rational)t.GetMethod("IntByDecimal")!.Invoke(null, new object[] { 1L })!);
+        Assert.Equal(Rational.ParseExact("0.25"), (Rational)t.GetMethod("DecByDecimal")!.Invoke(null, new object[] { 1.0m })!);
     }
 
     /// <summary>
@@ -948,7 +1046,7 @@ public class EmittedCodeExecutionTests
             { return Sink(a / 2); }
             """)]).Diagnostics.Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error).ToList();
         Assert.Contains(implicitErrors, d =>
-            d.Code == Diagnostics.DiagnosticCodes.DivisionResultRequiresExplicitRounding);
+            d.Code == Diagnostics.DiagnosticCodes.DivisionResultRequiresExactConversion);
 
         var caller = LoadFunction("""
             module Test.Arg531
@@ -957,7 +1055,7 @@ public class EmittedCodeExecutionTests
             { return n; }
             pure Caller(a: Integer): Integer
               verify "halves via sink" { (6) == 3 }
-            { return Sink(a / 2 rounded Floor to 0); }
+            { return Sink((a / 2 rounded Floor to 0).toIntegerExact()); }
             """, "Test.Arg531.Arg531Functions", "Caller");
         Assert.Equal(3L, (long)caller.Invoke(null, new object[] { 6L })!);
     }

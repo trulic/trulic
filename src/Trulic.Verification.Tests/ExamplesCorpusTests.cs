@@ -98,11 +98,11 @@ public class ExamplesCorpusTests
             .ToArray();
 
         Assert.Equal(baselineVerdicts.Length, optedInVerdicts.Length);
-        Assert.Equal(203, baselineVerdicts.Length);
+        Assert.Equal(230, baselineVerdicts.Length);
         Assert.Equal(baselineVerdicts, optedInVerdicts);
         var expectedCounts = new Dictionary<VerificationState, int>
         {
-            [VerificationState.Verified] = 202,
+            [VerificationState.Verified] = 229,
             [VerificationState.Failed] = 0,
             [VerificationState.Unverified] = 0,
             [VerificationState.Refused] = 1,
@@ -118,13 +118,13 @@ public class ExamplesCorpusTests
         // Evidence comes from a Z3 proof only. No forall claim in the
         // examples is sampled: ApplyDiscount's `amount * (1.0 - rate)` and
         // Sum's commuted `a + b` were (#910, #751), and the solver now reads
-        // each as the host's rounding of the exact value (R2.11), so both
+        // each as exact Rational arithmetic, so both
         // prove and evidence covers every forall claim.
         Assert.DoesNotContain(optedIn.Results, r => r.SampledCases is not null);
         var verifiedProofs = optedIn.Results
             .Where(VerificationStatePolicy.IsProven)
             .ToArray();
-        Assert.Equal(9, verifiedProofs.Length);
+        Assert.Equal(12, verifiedProofs.Length);
         Assert.All(verifiedProofs, r => Assert.NotNull(r.ProofEvidence));
         Assert.All(optedIn.Results.Except(verifiedProofs), r => Assert.Null(r.ProofEvidence));
     }
@@ -148,6 +148,6 @@ public class ExamplesCorpusTests
 
         Assert.Equal(sequential.Results, parallel.Results);
         Assert.Equal(sequential.Diagnostics, parallel.Diagnostics);
-        Assert.Equal(203, sequential.Results.Count);
+        Assert.Equal(230, sequential.Results.Count);
     }
 }

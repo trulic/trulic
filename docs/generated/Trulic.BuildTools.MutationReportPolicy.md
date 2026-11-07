@@ -1,5 +1,7 @@
 # Module: Trulic.BuildTools.MutationReportPolicy
 
+_Numeric model: `exact-rational-v1` (language reference §4.8)._
+
 ## Functions
 
 ### `pure Detected(status: String): Boolean`
@@ -57,7 +59,7 @@ The matrix result must positively establish success.
   - `"skipped"` == false
   - `""` == false
 
-### `pure FloorFault(faults: Integer, score: Decimal, floor: Decimal): Boolean`
+### `pure FloorFault(faults: Integer, score: Rational, floor: Rational): Boolean`
 
 The floor applies only after all completeness faults have been collected.
 
@@ -188,7 +190,7 @@ Only an aggregate without faults may rewrite the publication surface.
   - `0` == true
   - `1` == false
 
-### `pure Badge(score: Decimal): String`
+### `pure Badge(score: Rational): String`
 
 **Evidence:** 8 outcomes · 8 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 5
 
@@ -218,7 +220,7 @@ Only an aggregate without faults may rewrite the publication surface.
   - `(start: 4, end: 7, otherStart: 0, otherEnd: 3)` == false
   - `(start: 0, end: 7, otherStart: 2, otherEnd: 4)` == true
 
-### `pure TargetMet(score: Decimal, target: Decimal): Boolean`
+### `pure TargetMet(score: Rational, target: Rational): Boolean`
 
 **Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
 
@@ -231,15 +233,73 @@ Only an aggregate without faults may rewrite the publication surface.
   - `(score: 90.0, target: 90.0)` == true
   - `(score: 91.0, target: 90.0)` == true
 
+### `pure Score(detected: Integer, scored: Integer): Option<Rational>`
+
+An absent denominator is missing evidence, distinct from a measured zero score.
+
+**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
+
+**Mutation:** 4 variants · 3 by rows · 0 by defect · 1 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
+**Verified behaviors:**
+
+- **exact ratios and absence** _[verified]_
+  - `(detected: 2, scored: 3)` == Some(200.0 / 3.0) — inferred: `Some(200.0 / 3.0): Option<Rational>`
+  - `(detected: 0, scored: 3)` == Some(0.0)
+  - `(detected: 13, scored: 20)` == Some(65.0)
+  - `(detected: 0, scored: 0)` == None — inferred: `None: Option<Rational>`
+  - `(detected: 0, scored: -1)` == None — inferred: `None: Option<Rational>`
+
+### `pure SummaryPercentage(score: Rational): Rational`
+
+**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+
+**Mutation:** 3 variants · 3 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
+**Verified behaviors:**
+
+- **two display places** _[verified]_
+  - `65.445` == 65.44
+  - `65.455` == 65.46
+  - `100.0` == 100.0
+
+### `pure BadgePercentage(score: Rational): Rational`
+
+**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+
+**Mutation:** 3 variants · 3 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
+**Verified behaviors:**
+
+- **one display place** _[verified]_
+  - `65.45` == 65.4
+  - `65.55` == 65.6
+  - `66.45` == 66.4
+  - `66.95` == 67.0
+  - `100.0` == 100.0
+
+### `pure WholePercentage(score: Rational): Rational`
+
+**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+
+**Mutation:** 2 variants · 2 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
+**Verified behaviors:**
+
+- **whole display point** _[verified]_
+  - `64.5` == 64.0
+  - `65.5` == 66.0
+  - `100.0` == 100.0
+
 ## Module evidence
 
-**Evidence:** 14 outcomes · 14 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 22
+**Evidence:** 16 outcomes · 16 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 27
 
-**Mutation:** 47 variants · 44 by rows · 0 by defect · 0 by analysis · 0 by proof · 3 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 59 variants · 55 by rows · 0 by defect · 1 by analysis · 0 by proof · 3 equivalent (Z3) · 0 equivalent (Sampled)
 
 ## Trust
 
-**Totals:** 14 outcomes · 14 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 22; mutation: 47 variants · 44 by rows · 0 by defect · 0 by analysis · 0 by proof · 3 equivalent (Z3) · 0 equivalent (Sampled)
+**Totals:** 16 outcomes · 16 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 27; mutation: 59 variants · 55 by rows · 0 by defect · 1 by analysis · 0 by proof · 3 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 

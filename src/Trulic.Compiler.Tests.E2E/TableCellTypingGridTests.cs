@@ -284,7 +284,7 @@ public class TableCellTypingGridTests
             {
                 var roslynErrors = LiteralPatternTypingGridTests.RoslynErrors(module);
                 Assert.True(
-                    refused == (roslynErrors.Length > 0),
+                    refused == (LiteralPatternTypingGridTests.NumericDomainRefusal(module, type, literal) ?? (roslynErrors.Length > 0)),
                     $"{construct} / {where}: TRULIC2101 "
                     + $"{(refused ? "fired" : "declined")}, Roslyn reported "
                     + (roslynErrors.Length == 0 ? "nothing" : string.Join(",", roslynErrors)));

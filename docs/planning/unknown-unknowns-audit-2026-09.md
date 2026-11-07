@@ -166,7 +166,7 @@ The reference §3.11 says the defect category "is closed: exactly arithmetic ove
 ```trulic
 module S3
 
-pure Pow(a: Decimal): Decimal
+pure Pow(a: Decimal): Rational
   verify "v" { (1.0) == 1.0 }
   verify "nonneg" forall (a) where a >= 0.0 {
     (a) >= 0.0
@@ -254,7 +254,7 @@ pure Double(n: Integer): Integer
 pure Half(n: Integer): Integer
   verify "half" { (4) == 2 }
 {
-  return Double(n) / 4 rounded Floor to 0;
+  return (Double(n) / 4 rounded Floor to 0).toIntegerExact();
 }
 ```
 

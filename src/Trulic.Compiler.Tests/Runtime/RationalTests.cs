@@ -6,6 +6,31 @@ namespace Trulic.Compiler.Tests.Runtime;
 public class RationalTests
 {
     [Fact]
+    public void UpgradeGate_ExecutesOnTheRequestedRuntime()
+    {
+        var requested = Environment.GetEnvironmentVariable("TRULIC_EXPECT_RUNTIME_MAJOR");
+        var framework = (System.Runtime.Versioning.TargetFrameworkAttribute)Attribute.GetCustomAttribute(
+            typeof(RationalTests).Assembly, typeof(System.Runtime.Versioning.TargetFrameworkAttribute))!;
+        var target = new System.Runtime.Versioning.FrameworkName(framework.FrameworkName).Version.Major;
+        Assert.Equal(requested is null ? target : int.Parse(requested, System.Globalization.CultureInfo.InvariantCulture),
+            Environment.Version.Major);
+        if (Environment.GetEnvironmentVariable("TRULIC_EXPECT_FRAMEWORK_DESCRIPTION") is { } description)
+            Assert.Equal(description, System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription);
+    }
+
+    [Theory]
+    [InlineData("0.1", "1", 1)]
+    [InlineData("0.1000000000000000055511151231", "1000000000000000055511151231", 28)]
+    [InlineData("-0.1000000000000000055511151231", "-1000000000000000055511151231", 28)]
+    public void SuppliedDecimal_PreservesItsValueWithoutInferringItsProvenance(string text, string numerator, int scale)
+    {
+        var supplied = decimal.Parse(text, System.Globalization.CultureInfo.InvariantCulture);
+        var expected = new Rational(BigInteger.Parse(numerator, System.Globalization.CultureInfo.InvariantCulture), BigInteger.Pow(10, scale));
+        Assert.Equal(expected, Rational.FromDecimal(supplied));
+        Assert.Equal(supplied, expected.ToDecimalExact());
+    }
+
+    [Fact]
     public void CanonicalDefaultAndArithmetic_AreExact()
     {
         Assert.Equal(new Rational(0, 7), default);

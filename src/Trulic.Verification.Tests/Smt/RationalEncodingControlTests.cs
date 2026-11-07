@@ -2,10 +2,10 @@ using Microsoft.Z3;
 using Trulic.Runtime;
 using Xunit;
 
-namespace Trulic.Verification.Tests.Experiments;
+namespace Trulic.Verification.Tests.Smt;
 
-// These queries test a proposed encoding directly, not Trulic's VC generation or landing gate.
-public class RationalSolverPrototypeTests
+// These mathematical solver-domain controls complement production VC and replay tests.
+public class RationalEncodingControlTests
 {
     private static Solver SolverFor(Context context)
     {
@@ -16,7 +16,7 @@ public class RationalSolverPrototypeTests
         return solver;
     }
 
-    private static bool TryReadRational(Expr value, out PrototypeRational rational)
+    private static bool TryReadRational(Expr value, out Rational rational)
     {
         if (value is RatNum number)
         {
@@ -59,9 +59,9 @@ public class RationalSolverPrototypeTests
         using var model = solver.Model;
         Assert.True(TryReadRational(model.Evaluate(amount, true), out var a));
         Assert.True(TryReadRational(model.Evaluate(rate, true), out var r));
-        Assert.True(a >= default(PrototypeRational));
-        Assert.True(r >= default(PrototypeRational));
-        Assert.True(a * r - new PrototypeRational(1) < default(PrototypeRational));
+        Assert.True(a >= default(Rational));
+        Assert.True(r >= default(Rational));
+        Assert.True(a * r - new Rational(1) < default(Rational));
     }
 
     [Fact]
@@ -75,8 +75,8 @@ public class RationalSolverPrototypeTests
         using (var model = solver.Model)
         {
             Assert.True(TryReadRational(model.Evaluate(value, true), out var rational));
-            Assert.Equal(new PrototypeRational(1, 3), rational);
-            Assert.Equal(new PrototypeRational(1), rational * new PrototypeRational(3));
+            Assert.Equal(new Rational(1, 3), rational);
+            Assert.Equal(new Rational(1), rational * new Rational(3));
         }
         solver.Reset();
         solver.Assert(context.MkEq(context.MkMul(value, value), context.MkReal(2)));
@@ -99,9 +99,9 @@ public class RationalSolverPrototypeTests
         Assert.Equal(Status.SATISFIABLE, solver.Check());
         using var model = solver.Model;
         Assert.True(TryReadRational(model.Evaluate(input, true), out var witness));
-        Assert.Equal(new PrototypeRational(1, 3), witness);
-        Assert.Equal(new PrototypeRational(1), witness * new PrototypeRational(3));
-        Assert.Equal(new PrototypeRational(10, 3), witness + new PrototypeRational(3));
+        Assert.Equal(new Rational(1, 3), witness);
+        Assert.Equal(new Rational(1), witness * new Rational(3));
+        Assert.Equal(new Rational(10, 3), witness + new Rational(3));
     }
 
     [Fact]
@@ -124,7 +124,7 @@ public class RationalSolverPrototypeTests
         solver.Assert(context.MkNot(context.MkEq(input, context.MkReal(0))),
             context.MkNot(context.MkEq(context.MkDiv(input, input), context.MkReal(1))));
         Assert.Equal(Status.UNSATISFIABLE, solver.Check());
-        Assert.Throws<DivideByZeroException>(() => default(PrototypeRational) / default(PrototypeRational));
+        Assert.Throws<DivideByZeroException>(() => default(Rational) / default(Rational));
     }
 
     [Fact]
@@ -132,9 +132,9 @@ public class RationalSolverPrototypeTests
     {
         foreach (var sign in new[] { -1, 1 })
         {
-            var input = new PrototypeRational(sign, 200);
+            var input = new Rational(sign, 200);
             Assert.Equal(default, input.Round(new(1, 100), TrulicRounding.HalfEven));
-            Assert.Equal(new PrototypeRational(sign, 100), input.Round(new(1, 100), TrulicRounding.HalfUp));
+            Assert.Equal(new Rational(sign, 100), input.Round(new(1, 100), TrulicRounding.HalfUp));
         }
     }
 }

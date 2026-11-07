@@ -30,6 +30,8 @@ public sealed record CommandRegistration(IReadOnlyList<string> Path, Type Comman
 /// </summary>
 public static class CliApp
 {
+    internal static string[] PrepareArguments(string[] arguments) => Arguments(arguments);
+
     private const string CompileBranch = "compile";
     private const string CompileFix = "fix";
 

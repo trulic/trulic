@@ -16,6 +16,263 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </summary>
 public class CodeGenExecutionTests
 {
+    public static IEnumerable<object[]> NumericExpectedValueCells =>
+        from actual in Analysis.SymbolTable.BuiltInTypeNames.Order(StringComparer.Ordinal)
+        where Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.RankOf(actual) > 0
+        from expected in Analysis.SymbolTable.BuiltInTypeNames.Order(StringComparer.Ordinal)
+        where Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.RankOf(expected) > 0
+        from carrier in new[] { "Scalar", "List", "Option", "Map" }
+        from qualified in new[] { false, true }
+        select new object[] { actual, expected, carrier, qualified };
+
+    [Theory]
+    [MemberData(nameof(NumericExpectedValueCells))]
+    public void VerifyNumericRepresentations_CompareAtTheirExactJoin(
+        string actual, string expected, string carrier, bool qualified)
+    {
+        string Type(string numeric) => carrier switch
+        {
+            "Scalar" => numeric,
+            "List" => $"List<{numeric}>",
+            "Option" => $"Option<{numeric}>",
+            "Map" => $"Map<String, {numeric}>",
+            _ => throw new InvalidOperationException(carrier),
+        };
+        string Value(string numeric, string value)
+        {
+            return carrier switch
+            {
+                "Scalar" => value,
+                "List" => $"[{value}]",
+                "Option" => $"Some({value})",
+                "Map" => $"Map<String, {numeric}> {{ \"k\": {value} }}",
+                _ => throw new InvalidOperationException(carrier),
+            };
+        }
+        string Zero(string numeric) => Value(numeric, numeric == "Integer" ? "0" : "0.0");
+        (string Name, string Value, Rational Exact)[] exceptional = expected == "Rational" ?
+        [
+            ("Fraction", "(1.0 / 1000003.0)", new Rational(1, 1000003)),
+            ("Tiny", "(0.0000000000000000000000000001 * 0.0000000000000000000000000001)",
+                new Rational(System.Numerics.BigInteger.One, System.Numerics.BigInteger.Pow(10, 56))),
+            ("Huge", "(79228162514264337593543950335.0 + 1)",
+                new Rational(System.Numerics.BigInteger.One << 96, System.Numerics.BigInteger.One)),
+        ] : [];
+        var exceptionalHelpers = string.Join("\n", exceptional.Select(item => $$"""
+            pure {{item.Name}}(): {{Type(expected)}}
+              verify "{{item.Name}}Source" { () == {{Value(expected, item.Value)}} }
+            { return {{Value(expected, item.Value)}}; }
+            """));
+        var helper = $$"""
+            pure Expected(): {{Type(expected)}}
+              verify "source" { () == {{Zero(expected)}} }
+            { return {{Zero(expected)}}; }
+            {{exceptionalHelpers}}
+            """;
+        var subject = $$"""
+            module Test.NumericExpected
+            {{(qualified ? "import Test.NumericSource as Lib" : "")}}
+            pure Subject(): {{Type(actual)}}
+              verify "same" { () == {{(qualified ? "Lib." : "")}}Expected() }
+              verify "different" { () != {{(qualified ? "Lib." : "")}}Expected() }
+              {{string.Join("\n", exceptional.Select(item =>
+                  "verify \"" + item.Name + "Same\" { () == " + (qualified ? "Lib." : "") + item.Name + "() }\n"
+                  + "verify \"" + item.Name + "Different\" { () != " + (qualified ? "Lib." : "") + item.Name + "() }"))}}
+            { return {{Zero(actual)}}; }
+            {{(qualified ? "" : helper)}}
+            """;
+        var assembly = qualified
+            ? CompileModulesToAssembly(subject, "module Test.NumericSource\n" + helper)
+            : CompileModulesToAssembly(subject);
+        var entries = EmittedManifest.EntriesIn(assembly);
+        var results = Trulic.Verification.VerificationExecutor.Run(entries);
+        var wanted = new List<(string Block, Trulic.Verification.VerificationState State)>
+        {
+            ("different", Trulic.Verification.VerificationState.Failed),
+            ("same", Trulic.Verification.VerificationState.Verified),
+            ("source", Trulic.Verification.VerificationState.Verified),
+        };
+        foreach (var item in exceptional)
+        {
+            wanted.AddRange(
+            [
+                (item.Name + "Same", Trulic.Verification.VerificationState.Failed),
+                (item.Name + "Different", Trulic.Verification.VerificationState.Verified),
+                (item.Name + "Source", Trulic.Verification.VerificationState.Verified),
+            ]);
+            var result = GetFunction(assembly, qualified ? "Test.NumericSource" : "Test.NumericExpected", item.Name)
+                .Invoke(null, null);
+            var exact = carrier switch
+            {
+                "Scalar" => Assert.IsType<Rational>(result),
+                "List" => Assert.Single(Assert.IsType<TrulicList<Rational>>(result)),
+                "Option" => Assert.IsType<Option<Rational>>(result).Value,
+                "Map" => Assert.Single(Assert.IsType<TrulicMap<string, Rational>>(result)).Value,
+                _ => throw new InvalidOperationException(carrier),
+            };
+            Assert.Equal(item.Exact, exact);
+        }
+        Assert.Equal(wanted.Count, entries.Count);
+        Assert.Equal(wanted.Count, results.Count);
+        Assert.Equal(wanted.OrderBy(row => row.Block, StringComparer.Ordinal),
+            entries.Select((entry, index) => (entry.Block, results[index].State)).OrderBy(row => row.Block, StringComparer.Ordinal));
+        Assert.Equal(72, NumericExpectedValueCells.Count());
+    }
+
+    public static IEnumerable<object[]> NumericExpectationRootCells =>
+        from actual in Analysis.SymbolTable.BuiltInTypeNames.Order(StringComparer.Ordinal)
+        where Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.RankOf(actual) > 0
+        from expected in Analysis.SymbolTable.BuiltInTypeNames.Order(StringComparer.Ordinal)
+        where Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.RankOf(expected) > 0
+        from root in new[] { "AliasFunction", "AliasRow", "EmitsResult", "PatternField", "PayloadField" }
+        select new object[] { actual, expected, root };
+
+    [Theory]
+    [MemberData(nameof(NumericExpectationRootCells))]
+    public void NumericExpectationRoots_PreserveTheComparedValues(string actual, string expected, string root)
+    {
+        var helper = $$"""
+            pure Expected(n: Integer): {{expected}}
+              verify "source" { (0) == 0 }
+            { return if (n == 0) { 0 } else { 1 }; }
+            """;
+        var declaration = root switch
+        {
+            "AliasFunction" => $$"""
+                type Number: {{actual}}
+                pure Subject(): Number
+                  verify "same" { () == Expected(0) }
+                  verify "different" { () == Expected(1) }
+                { return 0; }
+                """,
+            "AliasRow" => $$"""
+                type Number: {{actual}}
+                  verify "same" { (0) == Expected(0) }
+                  verify "different" { (0) == Expected(1) }
+                """,
+            "EmitsResult" => $$"""
+                union Event { Done }
+                pure Subject(): {{actual}}
+                  verify "same" { () == Expected(0) emits [ Event.Done ] }
+                  verify "different" { () == Expected(1) emits [ Event.Done ] }
+                { emit Event.Done; return 0; }
+                """,
+            "PatternField" => $$"""
+                shape Item { Number: {{actual}} }
+                pure Subject(): Item
+                  verify "same" { () is { Number: Expected(0) } }
+                  verify "different" { () is { Number: Expected(1) } }
+                { return Item { Number: 0 }; }
+                """,
+            "PayloadField" => $$"""
+                error Fault { Bad(Number: {{actual}}) }
+                pure Subject(n: Boolean): Integer rejects Fault
+                  verify "same" { (true) rejects Fault.Bad { Number: Expected(0) } }
+                  verify "different" { (true) rejects Fault.Bad { Number: Expected(1) } }
+                  verify "success" { (false) == 0 }
+                { if (n) { reject Fault.Bad { Number: 0 }; } return 0; }
+                """,
+            _ => throw new InvalidOperationException(root),
+        };
+        var source = "module Test.NumericExpectationRoots\n" + helper + declaration;
+        var narrows = Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.RankOf(expected)
+            > Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.RankOf(actual);
+        if (narrows && root is "AliasRow" or "PatternField" or "PayloadField")
+        {
+            var diagnostics = Analysis.SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
+                .Where(diagnostic => diagnostic.Severity == Diagnostics.DiagnosticSeverity.Error).ToList();
+            var codes = root == "AliasRow" ? new[] { "TRULIC2004", "TRULIC2004", "TRULIC2115", "TRULIC2115" }
+                : root == "PatternField" && expected == "Decimal" ? new[] { "TRULIC2076", "TRULIC2076" }
+                : new[] { "TRULIC2115", "TRULIC2115" };
+            Assert.Equal(codes, diagnostics.Select(diagnostic => diagnostic.Code).Order(StringComparer.Ordinal));
+            Assert.Equal(2, diagnostics.Count(diagnostic => diagnostic.Message.Contains(
+                actual == "Integer" ? ".toIntegerExact()" : ".toDecimalExact()", StringComparison.Ordinal)));
+            Assert.Equal(45, NumericExpectationRootCells.Count());
+            return;
+        }
+        var assembly = CompileModulesToAssembly(source);
+        var entries = EmittedManifest.EntriesIn(assembly);
+        var results = Trulic.Verification.VerificationExecutor.Run(entries);
+        var wanted = new List<(string Block, Trulic.Verification.VerificationState State)>
+        {
+            ("different", Trulic.Verification.VerificationState.Failed),
+            ("same", Trulic.Verification.VerificationState.Verified),
+            ("source", Trulic.Verification.VerificationState.Verified),
+        };
+        if (root == "PayloadField") wanted.Add(("success", Trulic.Verification.VerificationState.Verified));
+        Assert.Equal(wanted.Count, entries.Count);
+        Assert.Equal(wanted.Count, results.Count);
+        Assert.Equal(wanted.OrderBy(row => row.Block, StringComparer.Ordinal),
+            entries.Select((entry, index) => (entry.Block, results[index].State)).OrderBy(row => row.Block, StringComparer.Ordinal));
+        Assert.Equal(45, NumericExpectationRootCells.Count());
+    }
+
+    public static IEnumerable<object[]> QuantizationNumericCells =>
+        from type in Analysis.SymbolTable.BuiltInTypeNames.Order(StringComparer.Ordinal)
+        where Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.RankOf(type) > 0
+        from mode in Enum.GetNames<TrulicRounding>()
+        select new object[] { type, mode };
+
+    [Theory]
+    [MemberData(nameof(QuantizationNumericCells))]
+    public void QuantizationOfAnExistingGridPoint_StillSelectsRationalArithmetic(string type, string mode)
+    {
+        var assembly = CompileModulesToAssembly($$"""
+            module Test.GridArithmetic
+            pure Add(n: {{type}}): Rational
+              verify "zero" { (0) == 1.0 }
+            {
+              let settled = n rounded {{mode}} to 0;
+              return settled + 1;
+            }
+            pure AddBeforeSettlement(n: {{type}}): Rational
+              verify "zero" { (0) == 1.0 }
+            { return (n + 1) rounded {{mode}} to 0; }
+            """);
+        object input = type switch
+        {
+            "Integer" => (object)long.MaxValue,
+            "Decimal" => (object)decimal.MaxValue,
+            "Rational" => Rational.ParseExact("79228162514264337593543950335"),
+            _ => throw new InvalidOperationException(type),
+        };
+        var actual = GetFunction(assembly, "Test.GridArithmetic", "Add").Invoke(null, [input]);
+        Assert.Equal(Rational.ParseExact(type == "Integer"
+            ? "9223372036854775808" : "79228162514264337593543950336"), Assert.IsType<Rational>(actual));
+        var late = GetFunction(assembly, "Test.GridArithmetic", "AddBeforeSettlement");
+        if (type == "Integer")
+            Assert.IsType<OverflowException>(Assert.Throws<TargetInvocationException>(() => late.Invoke(null, [input])).InnerException);
+        else
+            Assert.Equal(Rational.ParseExact("79228162514264337593543950336"), Assert.IsType<Rational>(late.Invoke(null, [input])));
+        Assert.Equal(21, QuantizationNumericCells.Count());
+    }
+
+    public static IEnumerable<object[]> WholeLiteralCaptureCases =>
+        (from type in Analysis.SymbolTable.BuiltInTypeNames.Order(StringComparer.Ordinal)
+         where Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.RankOf(type) > 1
+         from spelling in new[] { "20000000000000000000", "0x1158e460913d00000" }
+         from negative in new[] { false, true }
+         select new object[] { type, (negative ? "-" : "") + spelling })
+        .Append(new object[] { "Integer", "-0x8000000000000000" });
+
+    [Theory]
+    [MemberData(nameof(WholeLiteralCaptureCases))]
+    public void WholeLiteralCapture_PreservesEachExactSpelling(string type, string literal)
+    {
+        var assembly = CompileModulesToAssembly($$"""
+            module Test.ExactWholeCapture
+            pure F(): {{type}}
+              verify "capture" { () == {{literal}} }
+            { return {{literal}}; }
+            """);
+        var actual = GetFunction(assembly, "Test.ExactWholeCapture", "F").Invoke(null, null);
+        object expected = type == "Integer" ? (object)long.MinValue
+            : type == "Decimal" ? (object)(literal.StartsWith('-') ? -20000000000000000000m : 20000000000000000000m)
+            : Rational.ParseExact(literal.StartsWith('-') ? "-20000000000000000000" : "20000000000000000000");
+        Assert.Equal(expected, actual);
+        Assert.Equal(9, WholeLiteralCaptureCases.Count());
+    }
+
     /// <summary>
     /// Covers the source-reachable later-path subcube: List container and
     /// element aliases, Map key and value aliases, and an alias-wrapped record.
@@ -218,10 +475,10 @@ public class CodeGenExecutionTests
             module Test.ListComposition
             type Quantity: Integer
 
-            pure ReadSecond(values: List<Decimal>): Decimal { return values[1]; }
-            pure Numeric(): Decimal { return match [1, 2.5].Last { Some(value) => value, None => 0.0 }; }
-            pure NumericReverse(): Decimal { return match [2.5, 1].Last { Some(value) => value, None => 0.0 }; }
-            pure NumericUfcs(): Decimal { return [1, 2.5].ReadSecond(); }
+            pure ReadSecond(values: List<Rational>): Rational { return values[1]; }
+            pure Numeric(): Rational { return match [1, 2.5].Last { Some(value) => value, None => 0.0 }; }
+            pure NumericReverse(): Rational { return match [2.5, 1].Last { Some(value) => value, None => 0.0 }; }
+            pure NumericUfcs(): Rational { return [1, 2.5].ReadSecond(); }
             pure Alias(): Integer {
               let q: Quantity = 2;
               let values: List<Quantity> = [1, q];
@@ -234,9 +491,9 @@ public class CodeGenExecutionTests
             }
             """);
 
-        Assert.Equal(2.5m, GetFunction(asm, "Test.ListComposition", "Numeric").Invoke(null, null));
-        Assert.Equal(1m, GetFunction(asm, "Test.ListComposition", "NumericReverse").Invoke(null, null));
-        Assert.Equal(2.5m, GetFunction(asm, "Test.ListComposition", "NumericUfcs").Invoke(null, null));
+        Assert.Equal(Rational.FromDecimal(2.5m), GetFunction(asm, "Test.ListComposition", "Numeric").Invoke(null, null));
+        Assert.Equal(new Rational(1, 1), GetFunction(asm, "Test.ListComposition", "NumericReverse").Invoke(null, null));
+        Assert.Equal(Rational.FromDecimal(2.5m), GetFunction(asm, "Test.ListComposition", "NumericUfcs").Invoke(null, null));
         Assert.Equal(2L, GetFunction(asm, "Test.ListComposition", "Alias").Invoke(null, null));
         Assert.Equal(2L, GetFunction(asm, "Test.ListComposition", "Base").Invoke(null, null));
     }
@@ -339,6 +596,75 @@ public class CodeGenExecutionTests
             withAsm, "Test.WithResults", "DirectWith").Invoke(null, null));
         Assert.Equal(true, GetFunction(
             withAsm, "Test.WithResults", "UfcsWith").Invoke(null, null));
+    }
+
+    public static IEnumerable<object[]> AliasBranchCells() =>
+        from scalar in Trulic.Compiler.Analysis.SymbolTable.BuiltInTypeNames
+            .Where(name => name == "String" || Trulic.Compiler.Analysis.Binding.ConversionLattice.IsNumeric(name)).Order(StringComparer.Ordinal)
+        from depth in new[] { 0, 1, 2 }
+        from branch in new[] { "if", "match", "table" }
+        from route in new[] { "return", "argument", "field", "intrinsic" }
+        select new object[] { scalar, depth, branch, route };
+
+    [Fact]
+    public void AliasBranchAxes_CrossTheNumericAndTextPopulation()
+    {
+        var cells = AliasBranchCells().ToArray();
+        Assert.Equal(144, cells.Length);
+        Assert.Equal(["Decimal", "Integer", "Rational", "String"], cells.Select(cell => (string)cell[0]).Distinct().ToArray());
+        Assert.Equal(48, cells.Count(cell => (int)cell[1] == 0));
+        Assert.Equal(48, cells.Count(cell => (int)cell[1] == 1));
+        Assert.Equal(48, cells.Count(cell => (int)cell[1] == 2));
+    }
+
+    [Theory]
+    [MemberData(nameof(AliasBranchCells))]
+    public void AnAliasBranch_ConvertsOnceAtEverySlot(string scalar, int depth, string branch, string route)
+    {
+        var selected = branch switch
+        {
+            "if" => "if (flag) { left } else { right }",
+            "match" => "match flag { true => left, false => right }",
+            "table" => "table (flag) { (true) => left, (false) => right }",
+            _ => throw new ArgumentOutOfRangeException(nameof(branch)),
+        };
+        var (one, two) = scalar switch
+        {
+            "String" => ("\"a\"", "\"z\""),
+            "Integer" => ("1", "2"),
+            _ => ("1.5", "2.5"),
+        };
+        var result = scalar;
+        var expectedOne = one;
+        var expectedTwo = two;
+        var expression = route switch
+        {
+            "return" => selected,
+            "argument" => $"Keep({selected})",
+            "field" => $"(Box {{ Value: {selected} }}).Value",
+            "intrinsic" when scalar == "String" => $"\"alpha\".startsWith({selected})",
+            "intrinsic" => $"({selected}).toDecimalExact()",
+            _ => throw new ArgumentOutOfRangeException(nameof(route)),
+        };
+        if (route == "intrinsic")
+        {
+            result = scalar == "String" ? "Boolean" : "Decimal";
+            if (scalar == "String") (expectedOne, expectedTwo) = ("true", "false");
+        }
+        var input = depth == 0 ? scalar : "Level" + depth;
+        BuiltInHeadE2ETests.AssertEveryRowPasses(3, $$"""
+            module Probe.AliasBranch
+            type Level1: {{scalar}}
+            type Level2: Level1
+            shape Box { Value: {{scalar}} }
+            pure Keep(value: {{scalar}}): {{scalar}}
+              verify "keeps" { ({{one}}) == {{one}} }
+            { return value; }
+            pure Choose(flag: Boolean, left: {{input}}, right: {{input}}): {{result}}
+              verify "first" { (true, {{one}}, {{two}}) == {{expectedOne}} }
+              verify "second" { (false, {{one}}, {{two}}) == {{expectedTwo}} }
+            { return {{expression}}; }
+            """);
     }
 
     private static Assembly CompileToAssembly(string trulicSource, params string[] csharpSources)
@@ -1117,7 +1443,7 @@ public class CodeGenExecutionTests
               }
             }
 
-            pure ApplyDiscount(item: Billable, rate: Decimal): Decimal
+            pure ApplyDiscount(item: Billable, rate: Decimal): Rational
               verify "10% off a subscription" {
                 (Subscription.Basic, 0.10) == 9.00
               }
@@ -1140,7 +1466,7 @@ public class CodeGenExecutionTests
               }
             }
 
-            pure DiscountedTotal(invoice: Invoice, rate: Decimal): Decimal
+            pure DiscountedTotal(invoice: Invoice, rate: Decimal): Rational
               verify "10% off an invoice" {
                 (Invoice.Sample, 0.10) == 90.00
               }
@@ -1160,11 +1486,11 @@ public class CodeGenExecutionTests
         // Cross-module call: App.Invoicing's function passes its own shape to
         // Lib.Billing's trait-typed function.
         var viaConsumer = GetFunction(asm, "App.Invoicing", "DiscountedTotal").Invoke(null, [invoice, 0.10m]);
-        Assert.Equal(90.00m, viaConsumer);
+        Assert.Equal(new Rational(90, 1), viaConsumer);
 
         // Direct polymorphic call into the declaring module.
         var direct = GetFunction(asm, "Lib.Billing", "ApplyDiscount").Invoke(null, [invoice, 0.50m]);
-        Assert.Equal(50.00m, direct);
+        Assert.Equal(new Rational(50, 1), direct);
     }
 
     // -----------------------------------------------------------------

@@ -114,7 +114,7 @@ public class ScalarEqualityAnalyzerTests
         var outcome = InvariantClassifier.ClassifySources([("Cell.trulic", """
             module Test.NegatedLiteralRow
 
-            pure Negate(a: Decimal): Decimal
+            pure Negate(a: Decimal): Rational
               verify "negation" {
                 (7) == -7
               }

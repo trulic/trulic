@@ -1,6 +1,6 @@
 module Probe.B0
 
-// `Signal.Ready`'s payload is `Count`, which the LIBRARY declares as `Decimal`.
+// `Signal.Ready`'s payload is `Count`, which the LIBRARY declares as `Rational`.
 // The index carries that as a bare NAME, so a consumer declaring its own
 // unrelated `type Count: Integer` — selectively imported, so the library's
 // alias never enters this scope — re-resolved it and made a legal construction

@@ -92,7 +92,7 @@ namespace Snapshot.Functions;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public static class FunctionsFunctions
 {
-    public static global::Trulic.Runtime.Result<decimal, DivisionError> Divide(long numerator, long denominator)
+    public static global::Trulic.Runtime.Result<global::Trulic.Runtime.Rational, DivisionError> Divide(long numerator, long denominator)
     {
         long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCall("Snapshot.Functions.Divide", 1, new object?[] { numerator, denominator }) : -1;
         long __stage = 0;
@@ -103,11 +103,11 @@ public static class FunctionsFunctions
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "denominator", denominator);
             if (!(global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(0, 0, 1, (!global::Trulic.Runtime.TrulicEquality.AreEqual<long>(denominator, 0)))))
             {
-                return global::Trulic.Runtime.Verification.VerificationContext.Exited<decimal, DivisionError>(__call, __stage, __line, global::Trulic.Runtime.Result.Error<decimal, DivisionError>(DivisionError.DivideByZero(numerator)));
+                return global::Trulic.Runtime.Verification.VerificationContext.Exited<global::Trulic.Runtime.Rational, DivisionError>(__call, __stage, __line, global::Trulic.Runtime.Result.Error<global::Trulic.Runtime.Rational, DivisionError>(DivisionError.DivideByZero(numerator)));
             }
             __stage = 1;
             __line = 20;
-            return global::Trulic.Runtime.Verification.VerificationContext.Exited<decimal, DivisionError>(__call, __stage, __line, global::Trulic.Runtime.Result.Ok<decimal, DivisionError>(((decimal)(numerator) / (denominator))));
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<global::Trulic.Runtime.Rational, DivisionError>(__call, __stage, __line, global::Trulic.Runtime.Result.Ok<global::Trulic.Runtime.Rational, DivisionError>((((global::Trulic.Runtime.Rational)(numerator)) / ((global::Trulic.Runtime.Rational)(denominator)))));
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
         {

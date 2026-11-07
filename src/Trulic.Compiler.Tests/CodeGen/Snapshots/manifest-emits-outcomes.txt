@@ -31,12 +31,13 @@ internal static class __TrulicVerificationManifest
                     long __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<long>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Snapshot.EmitOutcomes.Double"), global::Snapshot.EmitOutcomes.EmitOutcomesFunctions.Double(21));
                     long __actual = __result;
                     long __expected = 42;
-                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<decimal>((decimal)(__actual), (decimal)(__expected)))
+                    long __comparisonActual = __actual;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<long>((long)(__comparisonActual), (long)(__expected)))
                         ctx.Pass();
                     else
-                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__comparisonActual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -83,7 +84,7 @@ internal static class __TrulicVerificationManifest
                     {
                         __evtExp0_0 = "ORD-1";
                     }
-                    catch (global::System.Exception __refusal) when (__refusal is not global::System.OperationCanceledException)
+                    catch (global::System.Exception __refusal) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__refusal))
                     {
                         ctx.Unverified("events[0].OrderId states a value the slot refused: " + __refusal.Message);
                         return;
@@ -98,7 +99,7 @@ internal static class __TrulicVerificationManifest
                     {
                         __evtExp0_1 = 10;
                     }
-                    catch (global::System.Exception __refusal) when (__refusal is not global::System.OperationCanceledException)
+                    catch (global::System.Exception __refusal) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__refusal))
                     {
                         ctx.Unverified("events[0].Total states a value the slot refused: " + __refusal.Message);
                         return;
@@ -110,7 +111,7 @@ internal static class __TrulicVerificationManifest
                     }
                     ctx.Pass();
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -140,7 +141,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -167,12 +168,12 @@ internal static class __TrulicVerificationManifest
                     string? __mismatch = null;
                     if (__mismatch is null && !global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__value.OrderId), (string)("ORD-3")))
                         __mismatch = "OrderId";
-                    if (__mismatch is null && !global::Trulic.Runtime.TrulicEquality.AreEqual<decimal>((decimal)(__value.Total), (decimal)(7)))
+                    if (__mismatch is null && !global::Trulic.Runtime.TrulicEquality.AreEqual<global::Trulic.Runtime.Rational>((global::Trulic.Runtime.Rational)(__value.Total), (global::Trulic.Runtime.Rational)(7)))
                         __mismatch = "Total";
                     if (__mismatch is null) ctx.Pass();
                     else ctx.Fail($"mismatch at {__mismatch}", "<pattern>");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -224,7 +225,7 @@ internal static class __TrulicVerificationManifest
                     {
                         __evtExp0_0 = "ORD-4";
                     }
-                    catch (global::System.Exception __refusal) when (__refusal is not global::System.OperationCanceledException)
+                    catch (global::System.Exception __refusal) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__refusal))
                     {
                         ctx.Unverified("events[0].OrderId states a value the slot refused: " + __refusal.Message);
                         return;
@@ -239,7 +240,7 @@ internal static class __TrulicVerificationManifest
                     {
                         __evtExp0_1 = 0;
                     }
-                    catch (global::System.Exception __refusal) when (__refusal is not global::System.OperationCanceledException)
+                    catch (global::System.Exception __refusal) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__refusal))
                     {
                         ctx.Unverified("events[0].Total states a value the slot refused: " + __refusal.Message);
                         return;
@@ -251,7 +252,7 @@ internal static class __TrulicVerificationManifest
                     }
                     ctx.Pass();
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -286,7 +287,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -321,7 +322,7 @@ internal static class __TrulicVerificationManifest
                     }
                     ctx.Pass();
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -351,7 +352,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }

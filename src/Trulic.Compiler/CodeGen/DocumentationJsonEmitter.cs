@@ -15,7 +15,9 @@ namespace Trulic.Compiler.CodeGen;
 /// </summary>
 public static class DocumentationJsonEmitter
 {
-    internal const string ArtifactVersion = "0.32";
+    internal const string ArtifactVersion = "0.33";
+
+    internal const string NumericModel = "exact-rational-v1";
 
     private static readonly JsonWriterOptions WriterOptions = new()
     {
@@ -49,6 +51,7 @@ public static class DocumentationJsonEmitter
         {
             w.WriteStartObject();
             w.WriteString("version", ArtifactVersion);
+            w.WriteString("numericModel", NumericModel);
             if (evidence is not null) DocEvidenceReport.Write(w, "evidence", evidence.Total());
 
             // Cross-module extern-taint, computed once: surfaces the

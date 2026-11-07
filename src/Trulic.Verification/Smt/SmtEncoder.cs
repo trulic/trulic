@@ -13,21 +13,9 @@ using BindingSymbol = Trulic.Compiler.Analysis.Binding.Symbol;
 namespace Trulic.Verification.Smt;
 
 /// <summary>
-/// Encodes a Trulic <c>verify … forall</c> claim body into a Z3 formula whose unsatisfiability
-/// means the proof is discharged. The encoder is intentionally narrow on
-/// day one: it covers linear arithmetic over <c>Integer</c> / <c>Decimal</c>,
-/// boolean connectives, equality / ordering comparisons, member access (as
-/// uninterpreted projections), conditional expressions, and call inlining
-/// for in-module functions whose bodies survive the refusal predicate.
-///
-/// <para>The encoder assumes the refusal predicate has already cleared the
-/// proof — division and rounded operators are not handled here and trigger
-/// an <see cref="EncoderUnknownException"/> if encountered.</para>
-///
-/// <para>The unit of work is a single <c>verify … forall</c> claim over a single enclosing
-/// <see cref="FunctionDecl"/>. Each call constructs a fresh Z3
-/// <see cref="Context"/>; callers dispose the result so native resources
-/// are released even when the discharge throws.</para>
+/// Encodes universal claims as typed Z3 obligations. <see cref="SmtExprEncoder"/>
+/// owns numeric operations and their definedness; ADR-0044 governs evidence
+/// admission over the Real overapproximation of Rational.
 /// </summary>
 internal sealed partial class SmtEncoder : IDisposable
 {

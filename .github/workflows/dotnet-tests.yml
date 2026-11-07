@@ -367,7 +367,7 @@ jobs:
   #    #1275), and the
   #    mutation step runs against the root mutation-baseline.json (ADR-0019;
   #    not Stryker, which mutation.yml runs over the C# sources). A declaration
-  #    whose Logic Hash or rows hash changed is mutated, and a survivor fails
+  #    without current-producer evidence is mutated (ADR-0044), and a survivor fails
   #    the build (TRULIC3017). The baseline stores measured verdicts and
   #    deterministic sample evidence. A stored survivor remains an error.
   #    The flag also rewrites the baseline, so step 3 sees a stale

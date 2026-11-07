@@ -113,7 +113,7 @@ public class MutationDeclineTests
         var variants = Generate("""
             module Probe.DecimalMoney
 
-            type Money: Decimal
+            type Money: Rational
 
             pure Add(a: Money, b: Money): Money
               verify "added" { (1.0, 2.0) == 3.0 }

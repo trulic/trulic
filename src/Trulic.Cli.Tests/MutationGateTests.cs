@@ -10,9 +10,9 @@ namespace Trulic.Cli.Tests;
 
 /// <summary>
 /// The mutation step of <c>trulic compile</c> (#922, ADR-0019): incremental
-/// mutation against the root <c>mutation-baseline.json</c>. Only declarations
-/// whose Logic Hash or rows hash changed since the baseline, or that it does
-/// not name, are mutated; a survivor among them fails the build with
+/// mutation against the root <c>mutation-baseline.json</c>. A declaration needs
+/// matching complete current-producer evidence to reuse verdicts; otherwise
+/// the mutation pipeline measures it. A survivor fails the build with
 /// TRULIC3017. A disproved survivor names the row that kills it and is never
 /// treated as equivalent; a refused one remains a real survivor. Each test pins what the build prints after its summary table whole,
 /// because that is everything the step says.
@@ -295,6 +295,38 @@ public sealed class MutationGateTests : IDisposable
 
     }
 
+    [Theory]
+    [InlineData("missing")]
+    [InlineData("Toolchain")]
+    [InlineData("Catalog")]
+    [InlineData("SchemaVersion")]
+    public void CommittedEvidence_RequiresCurrentRuntimeMeasurement(string invalidated)
+    {
+        Write("Strong.trulic", StrengthenedSource);
+        Assert.Equal(0, Compile("--update-baseline").ExitCode);
+        var livePath = Path.Combine(_dir, ".trulic", "mutation-results.json");
+        Assert.True(File.Exists(livePath));
+        if (invalidated == "missing") File.Delete(livePath);
+        else
+        {
+            var live = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(livePath))!;
+            live[invalidated] = invalidated == "Catalog"
+                ? System.Text.Json.Nodes.JsonValue.Create(-1)
+                : System.Text.Json.Nodes.JsonValue.Create("retired-producer");
+            File.WriteAllText(livePath, live.ToJsonString());
+        }
+        var (exit, output) = Compile();
+        Assert.Equal(0, exit);
+        Assert.Equal(
+            "Mutation: 1 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 0 survivor(s).\n"
+            + "Build passed.\n", AfterSummary(output));
+        var warm = Compile();
+        Assert.Equal(0, warm.ExitCode);
+        Assert.Equal(
+            "Mutation: 0 variant(s) from 0 changed declaration(s) with variants (against mutation-baseline.json), 0 survivor(s).\n"
+            + "Build passed.\n", AfterSummary(warm.Output));
+    }
+
     [Fact]
     public void UpdateBaseline_StoresBothHashes_AndAnUnchangedBuildMutatesNothing()
     {
@@ -536,7 +568,7 @@ public sealed class MutationGateTests : IDisposable
         Compile();
 
         using var json = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(_dir, ".trulic", "mutation-results.json")));
-        Assert.Equal("2", json.RootElement.GetProperty("SchemaVersion").GetString());
+        Assert.Equal("3", json.RootElement.GetProperty("SchemaVersion").GetString());
         var entry = json.RootElement.GetProperty("Declarations").GetProperty("Examples.MutationUnderConstrained.ParcelFee");
         Assert.Equal(1, entry.GetProperty("Variants").GetInt32());
         Assert.Equal(1, entry.GetProperty("Verdicts").GetProperty("Survivors").GetInt32());
@@ -747,16 +779,16 @@ public sealed class MutationGateTests : IDisposable
         Write("trulic.json", "{ \"diagnostics\": { \"TRULIC3006\": \"" + severity + "\" } }");
         Write("Sample.trulic", """
             module Probe.SampledGate
-            pure Adjust(n: Decimal): Decimal
+            pure Adjust(n: Decimal): Rational
               verify "quotient" {
                 (0.0) == 0.0
                 (3.0) == 1.0
               }
-            { return (n + 0.0) / 3.0; }
+            { return table (n) { (_) => (n + 0.0) / 3.0 }; }
             """);
         var result = Compile("--update-baseline");
         Assert.Equal(expectedExit, result.ExitCode);
-        var diagnostic = severity == "none" ? "" : $"  {(severity == "error" ? "ERR" : "WRN")} TRULIC3006 Sample.trulic(7,11): Sampled mutation equivalence of 'Probe.SampledGate.Adjust': equivalent on 1000 sampled inputs; seed 1285.\n";
+        var diagnostic = severity == "none" ? "" : $"  {(severity == "error" ? "ERR" : "WRN")} TRULIC3006 Sample.trulic(7,30): Sampled mutation equivalence of 'Probe.SampledGate.Adjust': equivalent on 1000 sampled inputs; seed 1285.\n";
         var measured = "changed declaration(s)";
         var verdict = expectedExit == 0 ? "Build passed.\n" : "Build failed.\n";
         var summary = $"Mutation: 2 variant(s) from 1 {measured} with variants (against mutation-baseline.json), 0 survivor(s).\n";
@@ -775,18 +807,18 @@ public sealed class MutationGateTests : IDisposable
     {
         Write("Sample.trulic", """
             module Probe.SampledWitness
-            pure Grade(n: Decimal): Decimal
+            pure Grade(n: Decimal): Rational
               verify "sides" {
                 (3.0) == 1.0
                 (20.0) == 5.0
               }
-            { return if (n < 10.0) { n / 3.0 } else { n / 4.0 }; }
+            { return table (n) { (_) => if (n < 10.0) { n / 3.0 } else { n / 4.0 } }; }
             """);
         Write("mutation-baseline.json", EmptyBaseline);
         var result = Compile();
         Assert.Equal(1, result.ExitCode);
         Assert.Equal(
-            "  ERR TRULIC3017 Sample.trulic(7,14): Indistinguishable mutation variant of 'Probe.SampledWitness.Grade': `<` -> `<=` \u2014 2 oracle row(s) ran and passed. Sampling found an input that tells it apart (n =\n"
+            "  ERR TRULIC3017 Sample.trulic(7,33): Indistinguishable mutation variant of 'Probe.SampledWitness.Grade': `<` -> `<=` \u2014 2 oracle row(s) ran and passed. Sampling found an input that tells it apart (n =\n"
             + "10.0): add the row `(10.0) == ___` to a verify block of `Grade` and fill its expected side from the rule.\n"
             + "Mutation: 3 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 1 survivor(s).\nBuild failed.\n",
             AfterSummary(result.Output));

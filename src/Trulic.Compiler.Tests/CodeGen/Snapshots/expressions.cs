@@ -22,7 +22,7 @@ public static class ExprSnapshotFunctions
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "b", b);
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(2, "c", c);
             __line = 15;
-            return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, checked(a + checked(b * c)));
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, global::Trulic.Runtime.TrulicMath.AddInteger(a, global::Trulic.Runtime.TrulicMath.MultiplyInteger(b, c)));
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
         {
@@ -93,7 +93,7 @@ public static class ExprSnapshotFunctions
         {
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<global::Trulic.Runtime.TrulicList<long>>(0, "items", items);
             __line = 47;
-            return global::Trulic.Runtime.Verification.VerificationContext.Exited<global::Trulic.Runtime.TrulicList<long>>(__call, __stage, __line, global::Trulic.Runtime.TrulicList.From<long>(global::Trulic.Runtime.TrulicSequence.Elements<long>(items).Select<long, long>((long x) => checked(x + 1))));
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<global::Trulic.Runtime.TrulicList<long>>(__call, __stage, __line, global::Trulic.Runtime.TrulicList.From<long>(global::Trulic.Runtime.TrulicSequence.Elements<long>(items).Select<long, long>((long x) => global::Trulic.Runtime.TrulicMath.AddInteger(x, 1))));
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
         {

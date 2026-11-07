@@ -5,9 +5,9 @@
 gate, audit table or paragraph, and is the one place either is written (#864).
 This file records what was decided about each way that answer comes back no.
 
-There are five axes. Each carries a decision — a **mechanism**, an **audit
+There are six axes. Each carries a decision — a **mechanism**, an **audit
 table**, or an **accepted limit** with the reason — and the place that decision
-lives. A sixth instance belongs in one of those places, and
+lives. A further instance belongs in one of those places, and
 `UnfalsifiableSurfaceTaxonomyTests` holds that: every document under
 `docs/testing/`, at any depth, is the home of exactly one axis here, so a new
 file arriving beside them fails until an axis claims it.
@@ -21,6 +21,17 @@ file arriving beside them fails until an axis claims it.
 | **Cannot generate the input** | the sweep derives its inputs from the implementation, so it certifies that implementation's blind spots instead of probing them | audit table | [mutation-blind-spot-map.md](mutation-blind-spot-map.md) |
 | **No executable counterpart** | the claim is prose, and no edit to the code can make prose fail | mechanism | `ProseSeverityClaimTests` |
 | **Never executed** | the assertions exist, compile, and nothing runs them | mechanism | `DocsSnippetsCompilationTests` |
+| **Different producer** | the test uses a different build SDK or runtime from the behavior it claims to validate | accepted limit | [numeric-runtime-upgrade.md](numeric-runtime-upgrade.md) |
+
+### Different producer
+
+An older target framework does not identify the SDK that folds its constants or
+the runtime that executes its numeric conversions. The numeric upgrade gate
+records both producers and runs their matrix without changing the target first.
+Unavailable runtime cells remain unexecuted; passing another cell supplies no
+evidence for them. `RationalTests` checks the requested runtime identity, and
+`NumericPlatformConversionTests` rejects affected conversion routes in emitted
+code. Hand-written host conversions retain a separate supplied-value audit.
 
 ### Pins nothing
 
@@ -134,8 +145,8 @@ summaries alone do not establish those properties.
 
 Scheduler cancellation tests do not protect history writes by diagnostic readers. `CallerRowGatingTests.OlderDiagnostic_CannotReplaceTheLatestVerifiedCaller` gates an older diagnostic computation while newer reports arrive; `CallerContextTests.SharedWording_DoesNotReplaceAdmittedCallerContext` checks the shared wording reader separately.
 
-`RationalSolverPrototypeTests` exercises proposed arithmetic directly in Z3;
-`RationalGridPrototypeTests` exercises a test-only host implementation. Neither
+`RationalEncodingControlTests` exercises proposed arithmetic directly in Z3;
+`ExactRationalRegressionTests` exercises a test-only host implementation. Neither
 establishes that Trulic parses, infers, emits or verifies Rational programs, or
 that its mutation pipeline handles them. The [prototype report](../research/exact-rational-arithmetic-2026-11-05.md)
 keeps those integration claims outside the experiment's evidence.
@@ -604,10 +615,10 @@ cannot be renamed away.
 that owns it. Nothing here re-derives what those owners already hold, and each
 of the three homes states its own gated and ungated halves.
 
-**Neither, and knowingly so.** The five axes are judgement. The gate asserts
-that there are five and fails when that stops being true, but nothing derives
+**Neither, and knowingly so.** The six axes are judgement. The gate asserts
+that there are six and fails when that stops being true, but nothing derives
 that these are the right cuts, or that a new instance belongs to one of them
-rather than to a sixth — and the day a sixth is real, the honest edit is a new
+rather than to a seventh — and the day a seventh is real, the honest edit is a new
 row, not a new file. This file cannot close that from
 inside, because the judgement half of a taxonomy has no owner above it to ask.
 What a gate can do is bound the POPULATION and say which half is which, and

@@ -38,7 +38,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </para>
 /// <para>
 /// The scope is a STATEMENT, not a set of exception types. Only the assignment
-/// the manifest guards is caught, and everything that assignment can raise says
+/// the manifest guards is caught, and a non-operational failure in that assignment says
 /// one thing: the row wrote a value the alias does not admit. A refusal and an
 /// index inside a <c>check</c> both fall back the same way. A row that throws
 /// ANYWHERE ELSE reports
@@ -670,6 +670,47 @@ public class AliasExpectationRefusalE2ETests
 
     // -------------------------------------------------------------------------
 
+    public static TheoryData<string, string, string> OperationalExpectationCells()
+    {
+        var cells = new TheoryData<string, string, string>();
+        foreach (var numeric in SymbolTable.BuiltInTypeNames.Where(Trulic.Compiler.Analysis.Binding.ConversionLattice.IsNumeric).Order(StringComparer.Ordinal))
+        foreach (var route in new[] { "row", "field", "emits", "rejects" })
+        foreach (var failure in new[] { "OutOfMemoryException", "TimeoutException", "OperationCanceledException" })
+            cells.Add(numeric, route, failure);
+        return cells;
+    }
+
+    [Fact]
+    public void TheOperationalExpectationGrid_CrossesAllRoutesAndFailureKinds()
+    {
+        var cells = OperationalExpectationCells();
+        Assert.Equal(36, cells.Count);
+        Assert.Equal(["Decimal", "Integer", "Rational"], cells.Select(cell => (string)cell[0]).Distinct().ToArray());
+        Assert.Equal(4, cells.Select(cell => cell[1]).Distinct().Count());
+        Assert.Equal(3, cells.Select(cell => cell[2]).Distinct().Count());
+    }
+
+    [Theory]
+    [MemberData(nameof(OperationalExpectationCells))]
+    public void AnOperationalFailureInAnExpectation_IsLossNotARefusal(string numeric, string route, string failure)
+    {
+        var subject = route switch
+        {
+            "row" => "pure Subject(): Positive verify \"resources\" { () != -1 } { return 1; }",
+            "field" => "shape Ticket { Price: Positive } pure Subject(): Ticket verify \"resources\" { () is { Price: -1 } } { return Ticket { Price: 1 }; }",
+            "emits" => "union Event { Submitted(Amount: Positive) } pure Subject(): Integer verify \"resources\" { () == 1 emits [Event.Submitted { Amount: -1 }] } { emit Event.Submitted { Amount: 1 }; return 1; }",
+            "rejects" => "error E { Bad(Amount: Positive) } pure Subject(n: Integer): Integer rejects E check n > 0 rejects E.Bad(1) verify \"resources\" { (0) rejects E.Bad { Amount: -1 } } verify \"happy\" { (1) == 1 } { return n; }",
+            _ => throw new ArgumentOutOfRangeException(nameof(route)),
+        };
+        var entries = CompileManifest("module Probe.OperationalExpectation\n"
+            + $"type Positive: {numeric}\n  check value > 0 rejects InvalidPositive(\"must be positive\")\n"
+            + subject, failure);
+        var entry = Assert.Single(entries, row => row.Block == "resources");
+        var result = Assert.Single(Trulic.Verification.VerificationExecutor.Run([entry]));
+        Assert.Equal(Trulic.Verification.VerificationState.Unverified, result.State);
+        Assert.Equal(Trulic.Verification.VerificationFailureReason.OperationalResourceFailure, result.Reason);
+    }
+
     private static VerifyEntry RowOf(string block) =>
         CompileManifest(AliasRows).Single(entry => entry.Block == block);
 
@@ -692,7 +733,7 @@ public class AliasExpectationRefusalE2ETests
         Assert.Equal(expected, result.Expected);
     }
 
-    private static IReadOnlyList<VerifyEntry> CompileManifest(string source)
+    private static IReadOnlyList<VerifyEntry> CompileManifest(string source, string? injectedOperationalFailure = null)
     {
         var module = TrulicParser.Parse(source);
 
@@ -706,6 +747,17 @@ public class AliasExpectationRefusalE2ETests
         var emitted = CSharpEmitter.Emit(module)
             .Concat(ManifestEmitter.Emit(module))
             .ToList();
+
+        if (injectedOperationalFailure is not null)
+        {
+            var index = emitted.FindIndex(file => file.HintName == "Positive.g.cs");
+            Assert.True(index >= 0);
+            var file = emitted[index];
+            var factory = new System.Text.RegularExpressions.Regex(@"(private static Positive Checked\([^)]* value\)\s*\{)");
+            Assert.Single(factory.Matches(file.SourceText));
+            emitted[index] = (file.HintName, factory.Replace(file.SourceText,
+                "$1\n        if (value < 0) throw new global::System." + injectedOperationalFailure + "(\"injected operational failure\");"));
+        }
 
         var compilation = CSharpCompilation.Create(
             "AliasExpectation_" + Guid.NewGuid().ToString("N"),

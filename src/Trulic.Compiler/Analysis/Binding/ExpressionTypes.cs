@@ -197,15 +197,9 @@ internal static class ExpressionTypes
         if (_known?.Invoke(node) is { } known)
             return known;
         if (node is LiteralExpr literal)
-            return literal.Kind switch
-            {
-                LiteralKind.String => analysis.BuiltInType("String", literal.Location),
-                LiteralKind.Integer => analysis.BuiltInType("Integer", literal.Location),
-                LiteralKind.Decimal => analysis.BuiltInType("Rational", literal.Location),
-                LiteralKind.Boolean => analysis.BuiltInType("Boolean", literal.Location),
-                LiteralKind.HexByte => analysis.BuiltInType("Integer", literal.Location),
-                _ => null,
-            };
+            return DefaultLiteralTypeName(literal.Kind) is { } name
+                ? analysis.BuiltInType(name, literal.Location)
+                : null;
 
         if (node is IdentifierExpr boundId
             && boundTypes is not null
@@ -289,10 +283,7 @@ internal static class ExpressionTypes
             }
         }
 
-        // A rounded term and a quotient are the type the host gives them
-        // (#749, ArithmeticResult): a whole rounded result is an `Integer`,
-        // and another rounded result or a quotient is a `Decimal`. So a list,
-        // an option or a callback result built from one has a type too.
+        // Grid operations and division preserve Rational through containers.
         if (node is RoundedExpr or BinaryExpr { Operator: "/" })
         {
             return ArithmeticResult(node, BuiltInBaseOfParts(node, scope, types, boundTypes, analysis, binders))
@@ -312,7 +303,7 @@ internal static class ExpressionTypes
                 var operandBase = BuiltInBaseName(operand, analysis);
                 return operandBase is not null
                        && ConversionLattice.IsNumeric(operandBase)
-                    ? analysis.BuiltInType(operandBase, unary.Location)
+                    ? analysis.BuiltInType(NegatedBase(operandBase)!, unary.Location)
                     : null;
             }
         }
@@ -1158,40 +1149,6 @@ internal static class ExpressionTypes
         IReadOnlyDictionary<string, BoundType> BoundTypes,
         ISet<string>? Binders);
 
-    /// <summary>
-    /// The callback of a <c>fold</c> call with an integer-literal seed at a slot
-    /// of <paramref name="slotTypeName"/>, read with an accumulator of that type,
-    /// or null where the call is no such fold or its receiver gives no element.
-    /// </summary>
-    internal static FoldCallbackBody? FoldCallbackAtSlot(
-        AstNode node,
-        string slotTypeName,
-        IReadOnlyDictionary<string, string> scope,
-        IReadOnlyDictionary<string, TypeRef> types,
-        IReadOnlyDictionary<string, BoundType>? boundTypes,
-        ModuleAnalysis analysis,
-        ISet<string>? binders)
-    {
-        if (node is not CallExpr call
-            || BytesMembers.AsMemberPath(call.Target, scope) is not { } member
-            || IntrinsicCallSignatures.CollectionOperation(member.MemberName) is not
-                { ResultKind: CollectionResultKind.FoldSeed } contract
-            || !IntrinsicCallSignatures.Accepts(contract, call.Arguments.Count)
-            || contract.SeedArgumentIndex >= call.Arguments.Count
-            || !IsIntegerLiteralSeed(call.Arguments[contract.SeedArgumentIndex])
-            || contract.CallbackArgumentIndex >= call.Arguments.Count
-            || call.Arguments[contract.CallbackArgumentIndex] is not LambdaExpr { Body: LambdaExpr inner } outer)
-            return null;
-        var receiver = Read(member.Object, scope, types, boundTypes, analysis, binders);
-        if ((receiver is null
-                ? null
-                : IntrinsicCallSignatures.ResolveCollectionReceiver(contract, receiver, analysis))?.Element
-            is not { } element)
-            return null;
-        return FoldCallbackIn(
-            outer, inner, analysis.BuiltInType(slotTypeName, call.Location), element, scope, types, boundTypes, binders);
-    }
-
     public static IReadOnlyList<TypeRef?> CollectionLambdaParameterTypes(
         CallExpr call,
         int argumentIndex,
@@ -1460,7 +1417,7 @@ internal static class ExpressionTypes
                 // over a value no rule produces.
                 return IsTemporalBase(operandBase) || IsGovernedNonNumeric(operandBase)
                     ? null
-                    : Synthesised(operandBase, analysis);
+                    : Synthesised(NegatedBase(operandBase), analysis);
             }
             // Relational, equality and logical operators yield Boolean whatever
             // their operands are, so the result type is known even when the
@@ -1535,16 +1492,7 @@ internal static class ExpressionTypes
                     ? ctor.Type.Name
                     : null;
             case LiteralExpr lit:
-                return Synthesised(
-                    lit.Kind switch
-                    {
-                        LiteralKind.Integer => "Integer",
-                        LiteralKind.Decimal => "Rational",
-                        LiteralKind.Boolean => "Boolean",
-                        LiteralKind.String => "String",
-                        _ => null,
-                    },
-                    analysis);
+                return Synthesised(DefaultLiteralTypeName(lit.Kind), analysis);
             default:
                 return null;
         }
@@ -2086,36 +2034,14 @@ internal static class ExpressionTypes
         return literal is null ? null : (literal, some.Value, 1);
     }
 
-    /// <summary>
-    /// A bare hexadecimal operand beside a number is that number: it is a
-    /// whole number written in another base, so it spells any number as a
-    /// decimal one does, and it keeps its own spelling at emission
-    /// (<c>0xFF</c> beside a <c>decimal</c> is legal C#, where <c>0xFFm</c> is
-    /// not). It is no <see cref="AsNumericLiteral"/> for that reason, and this
-    /// is where an equality reads it.
-    /// </summary>
-    private static (string? Left, string? Right) HexOperandBesideANumber(
-        BinaryExpr node, string? left, string? right)
-    {
-        if (!ScalarLiteralOperands.IsTargetTypingOperator(node.Operator))
-            return (left, right);
-        if (IsHexOperand(node.Left) && right is not null && ConversionLattice.IsNumeric(right))
-            return (right, right);
-        if (IsHexOperand(node.Right) && left is not null && ConversionLattice.IsNumeric(left))
-            return (left, left);
-        return (left, right);
-
-        static bool IsHexOperand(AstNode side) => side is LiteralExpr { Kind: LiteralKind.HexByte }
-            or UnaryExpr { Operator: "-", Operand: LiteralExpr { Kind: LiteralKind.HexByte } };
-    }
-
     /// <summary>The base a literal denotes on its own, where it spells no slot.</summary>
-    private static string OwnBase(LiteralExpr literal) => literal.Kind switch
+    private static string OwnBase(LiteralExpr literal) => DefaultLiteralTypeName(literal.Kind) ?? "";
+
+    internal static string? DefaultLiteralTypeName(LiteralKind kind)
     {
-        LiteralKind.String => "String",
-        LiteralKind.Decimal => "Rational",
-        _ => "Integer",
-    };
+        var name = TypeSpellingPolicy.TypeSpellingPolicyFunctions.DefaultLiteralType(kind.ToString());
+        return name.Length == 0 ? null : name;
+    }
 
     /// <summary>
     /// Whether a bare literal SPELLS <paramref name="slotBase"/> under the
@@ -2176,8 +2102,9 @@ internal static class ExpressionTypes
         IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
     {
         var baseType = BaseTypeOf(other, scope, analysis);
-        return baseType is not null && LiteralSpellsBase(literal, baseType)
-            ? new ScalarLiteralOperands.TargetTypedLiteral(literal, baseType)
+        return baseType is not null && ConversionLattice.IsNumeric(baseType)
+               && ConversionLattice.NumericJoin(OwnBase(literal), baseType) is { } common
+            ? new ScalarLiteralOperands.TargetTypedLiteral(literal, common)
             : null;
     }
 
@@ -2196,7 +2123,7 @@ internal static class ExpressionTypes
         var left = BaseTypeOf(node.Left, scope, analysis);
         var right = BaseTypeOf(node.Right, scope, analysis);
         if (TargetTypedLiteralOperand(node, scope, analysis) is not { } hit)
-            return HexOperandBesideANumber(node, left, right);
+            return (left, right);
         return SideHostsLiteral(node.Left, hit.Literal)
             ? (hit.TypeName, right)
             : (left, hit.TypeName);
@@ -2337,12 +2264,9 @@ internal static class ExpressionTypes
     /// the SINGLE owner of it. The binder declines to type a refused pair from
     /// it, and the analyzer refuses from it, so the two cannot disagree.
     /// <para>
-    /// The numeric scalars — <c>Integer</c> and <c>Decimal</c> — carry
-    /// <c>+</c>, <c>-</c>, <c>*</c>, <c>/</c> and ordering in every pairing:
-    /// the host widens an <c>Integer</c> beside a <c>Decimal</c> and §3.1
-    /// says the same. <c>/</c> is real division and denotes a <c>Decimal</c>
-    /// whatever the operands (§4.8). The sum, difference and product are a
-    /// <c>Decimal</c> over a <c>Decimal</c>, and an <c>Integer</c> otherwise.
+    /// Numeric operators read <see cref="ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions"/>.
+    /// Division and fractional arithmetic preserve Rational; Integer-only
+    /// addition, subtraction and multiplication remain checked.
     /// </para>
     /// <para>
     /// A <c>String</c> carries <c>+</c> with another <c>String</c> and
@@ -2407,6 +2331,12 @@ internal static class ExpressionTypes
 
         return new ScalarArithmeticFit(true, null);
     }
+
+    private static string? NegatedBase(string? name) =>
+        name is not null && NumericKindOf(name) is { } kind
+            ? DenotedName(ArithmeticPolicy.ScalarArithmeticPolicyFunctions.NumericResult(
+                "-", ArithmeticPolicy.NumericKind.Integer, kind))
+            : null;
 
     private static ArithmeticPolicy.NumericKind? NumericKindOf(string name) =>
         ArithmeticPolicy.ScalarArithmeticPolicyFunctions.WidthOf(name) switch
@@ -2699,7 +2629,7 @@ internal static class ExpressionTypes
             case UnaryExpr { Operator: "-" } negation:
                 return ArithmeticResult(negation.Operand, baseOf) is { } negated
                        && ConversionLattice.IsNumeric(negated)
-                    ? negated
+                    ? NegatedBase(negated)
                     : null;
             default:
                 return baseOf(node);

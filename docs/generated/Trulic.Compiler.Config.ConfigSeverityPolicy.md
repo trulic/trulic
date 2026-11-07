@@ -1,5 +1,7 @@
 # Module: Trulic.Compiler.Config.ConfigSeverityPolicy
 
+_Numeric model: `exact-rational-v1` (language reference §4.8)._
+
 ## Rationale
 
 > Single source of truth for the trulic.json diagnostic-severity rules:

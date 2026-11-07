@@ -21,12 +21,15 @@ public sealed class IntrinsicArgumentTypeE2ETests
     /// instantiations compile a literal there.</summary>
     private static readonly string[] LiteralScalars =
         [.. CommonEmitter.StringLiteralScalarNames.Order(StringComparer.Ordinal)];
-    private static readonly string[] SlotTypes = ["Integer", "Decimal", "String", .. LiteralScalars];
+    private static readonly string[] SlotTypes = ["Integer", "Decimal", "Rational", "String", .. LiteralScalars];
     private static readonly string[] KeyTypes = ["String", "Integer"];
 
     private static readonly Dictionary<string, string[]> Declared = new(StringComparer.Ordinal)
     {
         ["String"] = ["String"],
+        ["Integer"] = ["Integer"],
+        ["Decimal"] = ["Decimal"],
+        ["Rational"] = ["Rational"],
         ["List"] = [.. SlotTypes.Select(element => $"List<{element}>")],
         ["Map"] =
         [
@@ -61,8 +64,10 @@ public sealed class IntrinsicArgumentTypeE2ETests
             (_, false) when Variable(type) is { } variable => variable,
             ("Integer", true) => "-1",
             ("Decimal", true) => "1",
+            ("Rational", true) => "1 / 3",
             ("Integer", false) => "i",
             ("Decimal", false) => "d",
+            ("Rational", false) => "q",
             ("String", true) => "\"a\"",
             ("String", false) => "s",
             ("Locale", _) => "Locale.Invariant",
@@ -97,7 +102,7 @@ public sealed class IntrinsicArgumentTypeE2ETests
     };
 
     private const string Parameters =
-        "dur: Duration, i: Integer, d: Decimal, s: String, "
+        "dur: Duration, i: Integer, d: Decimal, q: Rational, s: String, "
         + "u: Uuid, at: Instant, dt: LocalDateTime, day: Date, tm: Time";
 
     public static TheoryData<string, string, bool> Instantiations()
@@ -159,13 +164,14 @@ public sealed class IntrinsicArgumentTypeE2ETests
     {
         "Integer" => "0",
         "Decimal" => "1",
+        "Rational" => "1 / 3",
         "String" => "\"a\"",
         _ when LiteralText(type) is { } text => $"{type}(\"{text}\")",
         _ => throw new ArgumentOutOfRangeException(nameof(type), type),
     };
 
     private static string RowArguments =>
-        string.Join(", ", new[] { "Duration", "Integer", "Decimal", "String", "Uuid", "Instant", "LocalDateTime", "Date", "Time" }
+        string.Join(", ", new[] { "Duration", "Integer", "Decimal", "Rational", "String", "Uuid", "Instant", "LocalDateTime", "Date", "Time" }
             .Select(RowValue));
 
     private static string ReceiverValue(string declared)

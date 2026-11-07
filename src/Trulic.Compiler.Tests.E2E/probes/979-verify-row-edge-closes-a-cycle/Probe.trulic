@@ -14,5 +14,5 @@ pure Double(n: Integer): Integer
 pure Half(n: Integer): Integer
   verify "half" { (4) == 2 }
 {
-  return Double(n) / 4 rounded Floor to 0;
+  return (Double(n) / 4 rounded Floor to 0).toIntegerExact();
 }

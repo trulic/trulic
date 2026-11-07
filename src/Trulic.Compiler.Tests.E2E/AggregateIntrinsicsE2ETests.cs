@@ -69,7 +69,7 @@ public class AggregateIntrinsicsE2ETests
           Live: Live
         }
 
-        pure Spent(entries: List<Entry>): Decimal
+        pure Spent(entries: List<Entry>): Rational
         {
           return entries.sum(e => e.Spent);
         }
@@ -79,12 +79,12 @@ public class AggregateIntrinsicsE2ETests
           return entries.sum(e => e.Units);
         }
 
-        pure Priced(entries: List<Entry>): Decimal
+        pure Priced(entries: List<Entry>): Rational
         {
           return entries.sum(e => e.Price);
         }
 
-        pure Tiered(entries: List<Entry>): Decimal
+        pure Tiered(entries: List<Entry>): Rational
         {
           return entries.sum(e => e.Tier);
         }
@@ -124,7 +124,7 @@ public class AggregateIntrinsicsE2ETests
           return entries.min(e => e.Label);
         }
 
-        pure Chained(entries: List<Entry>): Decimal
+        pure Chained(entries: List<Entry>): Rational
         {
           return entries.filter(e => e.Units > 1).sum(e => e.Spent);
         }
@@ -185,8 +185,8 @@ public class AggregateIntrinsicsE2ETests
         var (asm, full, empty) = Fixture();
         var spent = GetFunction(asm, "Test.Aggregate", "Spent");
 
-        Assert.Equal(5.5m, (decimal)spent.Invoke(null, [full])!);
-        Assert.Equal(0m, (decimal)spent.Invoke(null, [empty])!);
+        Assert.Equal(Rational.FromDecimal(5.5m), (Rational)spent.Invoke(null, [full])!);
+        Assert.Equal(default(Rational), (Rational)spent.Invoke(null, [empty])!);
     }
 
     [Fact]
@@ -206,10 +206,10 @@ public class AggregateIntrinsicsE2ETests
     {
         var (asm, full, _) = Fixture();
 
-        Assert.Equal(5.5m, (decimal)GetFunction(asm, "Test.Aggregate", "Priced").Invoke(null, [full])!);
+        Assert.Equal(Rational.FromDecimal(5.5m), (Rational)GetFunction(asm, "Test.Aggregate", "Priced").Invoke(null, [full])!);
         // An alias of an alias totals the same way: the emitted struct
         // converts to every type in its chain, not only its direct base.
-        Assert.Equal(5.5m, (decimal)GetFunction(asm, "Test.Aggregate", "Tiered").Invoke(null, [full])!);
+        Assert.Equal(Rational.FromDecimal(5.5m), (Rational)GetFunction(asm, "Test.Aggregate", "Tiered").Invoke(null, [full])!);
         // The whole-number overload and a predicate meet the same conversion.
         Assert.Equal(6L, (long)GetFunction(asm, "Test.Aggregate", "Scored").Invoke(null, [full])!);
         Assert.Equal(2L, (long)GetFunction(asm, "Test.Aggregate", "Lively").Invoke(null, [full])!);
@@ -220,7 +220,7 @@ public class AggregateIntrinsicsE2ETests
     {
         var (asm, full, _) = Fixture();
 
-        Assert.Equal(5.0m, (decimal)GetFunction(asm, "Test.Aggregate", "Chained").Invoke(null, [full])!);
+        Assert.Equal(new Rational(5, 1), (Rational)GetFunction(asm, "Test.Aggregate", "Chained").Invoke(null, [full])!);
     }
 
     [Fact]

@@ -395,7 +395,7 @@ public class CollectionMapIntrinsicsE2ETests
         // seed needs no pin (it already carries the `m` suffix).
         var asm = CompileToAssembly("""
             module Test.Coll
-            pure Total(xs: List<Decimal>): Decimal
+            pure Total(xs: List<Decimal>): Rational
             {
               return xs.fold(0, acc => x => acc + x);
             }
@@ -403,9 +403,9 @@ public class CollectionMapIntrinsicsE2ETests
 
         var method = GetFunction(asm, "Test.Coll", "Total");
         var input = TrulicList.Of(1.5m, 2.5m);
-        var result = (decimal)method.Invoke(null, [input])!;
+        var result = (Trulic.Runtime.Rational)method.Invoke(null, [input])!;
 
-        Assert.Equal(4.0m, result);
+        Assert.Equal(new Trulic.Runtime.Rational(4), result);
     }
 
     [Theory]
@@ -931,7 +931,7 @@ public class CollectionMapIntrinsicsE2ETests
         // the `[]` literal cannot infer its element type on its own.
         var asm = CompileToAssembly("""
             module Test.Coll
-            pure Total(xs: List<Decimal>): Decimal
+            pure Total(xs: List<Decimal>): Rational
             {
               let doubled = xs.fold(List.Repeat(0.0, 0), acc => x => acc.add(x * 2.0));
               return doubled.fold(0.0, acc => x => acc + x);
@@ -940,7 +940,7 @@ public class CollectionMapIntrinsicsE2ETests
 
         var method = GetFunction(asm, "Test.Coll", "Total");
 
-        Assert.Equal(12.0m, (decimal)method.Invoke(null, [TrulicList.Of(1.0m, 2.0m, 3.0m)])!);
+        Assert.Equal(new Trulic.Runtime.Rational(12), (Trulic.Runtime.Rational)method.Invoke(null, [TrulicList.Of(1.0m, 2.0m, 3.0m)])!);
     }
 
     /// <summary>

@@ -362,4 +362,35 @@ pure ExecutedRowReason(noOutcome: Boolean, operationalFailure: Boolean): RowReas
     (noOutcome: false, operationalFailure: true) == RowReason.Infrastructure
     (noOutcome: true, operationalFailure: true) == RowReason.Infrastructure
   }
-{ return if (noOutcome || operationalFailure) { RowReason.Infrastructure } else { RowReason.Defect }; }
+{
+  return if (noOutcome || operationalFailure) { RowReason.Infrastructure } else { RowReason.Defect };
+}
+
+/// Reuse requires current producer evidence, matching source and a complete assessment.
+pure ReuseEvidence(
+  catalogMatches: Boolean,
+  sourceMatches: Boolean,
+  currentMeasurement: Boolean,
+  complete: Boolean
+): Boolean
+  verify "all reuse states" {
+    (catalogMatches: false, sourceMatches: false, currentMeasurement: false, complete: false) == false
+    (catalogMatches: false, sourceMatches: false, currentMeasurement: false, complete: true) == false
+    (catalogMatches: false, sourceMatches: false, currentMeasurement: true, complete: false) == false
+    (catalogMatches: false, sourceMatches: false, currentMeasurement: true, complete: true) == false
+    (catalogMatches: false, sourceMatches: true, currentMeasurement: false, complete: false) == false
+    (catalogMatches: false, sourceMatches: true, currentMeasurement: false, complete: true) == false
+    (catalogMatches: false, sourceMatches: true, currentMeasurement: true, complete: false) == false
+    (catalogMatches: false, sourceMatches: true, currentMeasurement: true, complete: true) == false
+    (catalogMatches: true, sourceMatches: false, currentMeasurement: false, complete: false) == false
+    (catalogMatches: true, sourceMatches: false, currentMeasurement: false, complete: true) == false
+    (catalogMatches: true, sourceMatches: false, currentMeasurement: true, complete: false) == false
+    (catalogMatches: true, sourceMatches: false, currentMeasurement: true, complete: true) == false
+    (catalogMatches: true, sourceMatches: true, currentMeasurement: false, complete: false) == false
+    (catalogMatches: true, sourceMatches: true, currentMeasurement: false, complete: true) == false
+    (catalogMatches: true, sourceMatches: true, currentMeasurement: true, complete: false) == false
+    (catalogMatches: true, sourceMatches: true, currentMeasurement: true, complete: true) == true
+  }
+{
+  return catalogMatches && sourceMatches && currentMeasurement && complete;
+}

@@ -140,7 +140,7 @@ public class GuardCoverAgreementTests : IDisposable
               };
             }
             """ },
-        { "decimal-literal-past-28-digits", false, """
+        { "decimal-literal-past-28-digits", true, """
             pure F(d: Decimal): Integer
               verify "big" { (2.0) == 1 }
             {

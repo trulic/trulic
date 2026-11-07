@@ -38,11 +38,11 @@ public static class ConfigSeverityPolicyFunctions
             #line 53 "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic"
             return global::Trulic.Runtime.Verification.VerificationContext.Exited<SeverityParse>(__call, __stage, __line, token switch
         {
-            "error" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(54, 0) ? SeverityParse.Recognized(ConfigSeverity.Error) : default!),
-            "warning" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(54, 1) ? SeverityParse.Recognized(ConfigSeverity.Warning) : default!),
-            "info" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(54, 2) ? SeverityParse.Recognized(ConfigSeverity.Info) : default!),
-            "none" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(54, 3) ? SeverityParse.Recognized(ConfigSeverity.Suppressed) : default!),
-            _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(54, 4) ? SeverityParse.Unrecognized : default!),
+            "error" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(57, 0) ? SeverityParse.Recognized(ConfigSeverity.Error) : default!),
+            "warning" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(57, 1) ? SeverityParse.Recognized(ConfigSeverity.Warning) : default!),
+            "info" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(57, 2) ? SeverityParse.Recognized(ConfigSeverity.Info) : default!),
+            "none" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(57, 3) ? SeverityParse.Recognized(ConfigSeverity.Suppressed) : default!),
+            _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(57, 4) ? SeverityParse.Unrecognized : default!),
         });
             #line default
         }
@@ -73,9 +73,9 @@ public static class ConfigSeverityPolicyFunctions
             #line 73 "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic"
             return global::Trulic.Runtime.Verification.VerificationContext.Exited<RenderedSeverity>(__call, __stage, __line, o switch
         {
-            ConfigSeverity.Variants.Error => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(55, 0) ? RenderedSeverity.Error : default!),
-            ConfigSeverity.Variants.Warning => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(55, 1) ? RenderedSeverity.Warning : default!),
-            _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(55, 2) ? RenderedSeverity.Info : default!),
+            ConfigSeverity.Variants.Error => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(58, 0) ? RenderedSeverity.Error : default!),
+            ConfigSeverity.Variants.Warning => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(58, 1) ? RenderedSeverity.Warning : default!),
+            _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(58, 2) ? RenderedSeverity.Info : default!),
         });
             #line default
         }
@@ -104,8 +104,8 @@ public static class ConfigSeverityPolicyFunctions
             #line 89 "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic"
             return global::Trulic.Runtime.Verification.VerificationContext.Exited<OverrideEffect>(__call, __stage, __line, o switch
         {
-            ConfigSeverity.Variants.Suppressed => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(56, 0) ? OverrideEffect.Dropped : default!),
-            _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(56, 1) ? OverrideEffect.Adjusted(RenderSeverity(o)) : default!),
+            ConfigSeverity.Variants.Suppressed => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(59, 0) ? OverrideEffect.Dropped : default!),
+            _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(59, 1) ? OverrideEffect.Adjusted(RenderSeverity(o)) : default!),
         });
             #line default
         }
@@ -160,20 +160,20 @@ public static class ConfigSeverityPolicyFunctions
             #line 155 "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic"
             return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (band, code) switch
         {
-            (var __m0, _) when ((global::Trulic.Runtime.Rational)(__m0)) == global::Trulic.Runtime.Rational.ParseExact("1") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(57, 0) ? false : default!),
-            (var __m1, "TRULIC2030") when ((global::Trulic.Runtime.Rational)(__m1)) == global::Trulic.Runtime.Rational.ParseExact("2") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(57, 1) ? true : default!),
-            (var __m2, "TRULIC2051") when ((global::Trulic.Runtime.Rational)(__m2)) == global::Trulic.Runtime.Rational.ParseExact("2") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(57, 2) ? true : default!),
-            (var __m3, "TRULIC2086") when ((global::Trulic.Runtime.Rational)(__m3)) == global::Trulic.Runtime.Rational.ParseExact("2") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(57, 3) ? true : default!),
-            (var __m4, "TRULIC2102") when ((global::Trulic.Runtime.Rational)(__m4)) == global::Trulic.Runtime.Rational.ParseExact("2") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(57, 4) ? true : default!),
-            (var __m5, _) when ((global::Trulic.Runtime.Rational)(__m5)) == global::Trulic.Runtime.Rational.ParseExact("2") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(57, 5) ? false : default!),
-            (_, "TRULIC3002") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(57, 6) ? false : default!),
-            (_, "TRULIC3011") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(57, 7) ? false : default!),
-            (_, "TRULIC3020") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(57, 8) ? false : default!),
-            (_, "TRULIC3021") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(57, 9) ? false : default!),
-            (_, "TRULIC0001") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(57, 10) ? false : default!),
-            (_, "TRULIC3004") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(57, 11) ? false : default!),
-            (_, "TRULIC3012") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(57, 12) ? false : default!),
-            (_, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(57, 13) ? true : default!),
+            (long __m0, _) when ((global::Trulic.Runtime.Rational)(__m0)) == global::Trulic.Runtime.Rational.ParseExact("1") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(60, 0) ? false : default!),
+            (long __m1, "TRULIC2030") when ((global::Trulic.Runtime.Rational)(__m1)) == global::Trulic.Runtime.Rational.ParseExact("2") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(60, 1) ? true : default!),
+            (long __m2, "TRULIC2051") when ((global::Trulic.Runtime.Rational)(__m2)) == global::Trulic.Runtime.Rational.ParseExact("2") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(60, 2) ? true : default!),
+            (long __m3, "TRULIC2086") when ((global::Trulic.Runtime.Rational)(__m3)) == global::Trulic.Runtime.Rational.ParseExact("2") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(60, 3) ? true : default!),
+            (long __m4, "TRULIC2102") when ((global::Trulic.Runtime.Rational)(__m4)) == global::Trulic.Runtime.Rational.ParseExact("2") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(60, 4) ? true : default!),
+            (long __m5, _) when ((global::Trulic.Runtime.Rational)(__m5)) == global::Trulic.Runtime.Rational.ParseExact("2") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(60, 5) ? false : default!),
+            (_, "TRULIC3002") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(60, 6) ? false : default!),
+            (_, "TRULIC3011") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(60, 7) ? false : default!),
+            (_, "TRULIC3020") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(60, 8) ? false : default!),
+            (_, "TRULIC3021") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(60, 9) ? false : default!),
+            (_, "TRULIC0001") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(60, 10) ? false : default!),
+            (_, "TRULIC3004") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(60, 11) ? false : default!),
+            (_, "TRULIC3012") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(60, 12) ? false : default!),
+            (_, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(60, 13) ? true : default!),
         });
             #line default
         }
