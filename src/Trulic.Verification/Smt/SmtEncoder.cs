@@ -503,12 +503,28 @@ internal sealed partial class SmtEncoder : IDisposable
 
     private bool _findDomainInput;
 
+    /// <summary>A resource limit for the domain query alone, so a test can
+    /// make Z3 give up on it as a loaded machine would; zero is the default
+    /// bound.</summary>
+    private static readonly System.Threading.AsyncLocal<uint> DomainQueryRlimit = new();
+
+    internal static IDisposable LimitDomainQuery(uint rlimit)
+    {
+        DomainQueryRlimit.Value = rlimit;
+        return new DomainQueryLimitScope();
+    }
+
+    private sealed class DomainQueryLimitScope : IDisposable
+    {
+        public void Dispose() => DomainQueryRlimit.Value = 0;
+    }
+
     private DischargeResult DomainInput(
         IReadOnlyList<BoolExpr> assumptions, IReadOnlyList<RowEncoding> rows, IReadOnlyList<BoolExpr> goals,
         Expr[] evaluations, ForallBlock proof, IReadOnlyList<(string Param, IReadOnlyList<string> Path, Expr Value)> recordFields,
         IReadOnlyList<UnionInput> unionInputs, IReadOnlyList<RecordInput> recordInputs)
     {
-        using var solver = SolverBounds.NewSolver(_ctx);
+        using var solver = SolverBounds.NewSolver(_ctx, DomainQueryRlimit.Value);
         foreach (var assumption in assumptions) solver.Assert(assumption);
         foreach (var bound in _inputWidthBounds) solver.Assert(bound);
         if (rows.Count > 0)

@@ -302,6 +302,10 @@ public class AliasLandingProofTests : IDisposable
         var negative = Claim(run, "forall_F_never_negative");
         Assert.Equal(VerificationState.Failed, negative.State);
         Assert.Contains("i = ", negative.Message, StringComparison.Ordinal);
+        // Z3's counterexample runs into the same throwing landing, which
+        // says nothing about the claim: not run, never a confirmation (#1049).
+        Assert.Equal(CrossCheckKind.NotRun, negative.CrossCheck?.Kind);
+        Assert.StartsWith("a landing threw when run", negative.CrossCheck!.Detail, StringComparison.Ordinal);
     }
 
     [Fact]

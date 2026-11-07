@@ -362,7 +362,7 @@ public static class ProofConjectureDispatcher
         {
             var slot = slots[i];
             var claim = work[i];
-            if (slot.WasMiss && IsCacheable(slot.Result.State))
+            if (slot.WasMiss && slot.Cacheable && IsCacheable(slot.Result.State))
             {
                 cache?.PutClaim(
                     claim.ModuleName,
@@ -439,7 +439,8 @@ public static class ProofConjectureDispatcher
         string BlockName,
         string? VerifiedProofQuery,
         bool WasMiss,
-        IReadOnlyList<OutcomeKey>? Reached = null);
+        IReadOnlyList<OutcomeKey>? Reached = null,
+        bool Cacheable = true);
 
     /// <summary>
     /// One forall claim: Z3 first; when Z3 refuses, the sampler answers
@@ -496,6 +497,10 @@ public static class ProofConjectureDispatcher
         // unanswered, and a proof the run falsifies fails with the run's
         // counterexample.
         CrossCheck? crossCheck = null;
+        // A domain query Z3 could not finish under load is not frozen into
+        // the cache, as an Unverified claim is not (#392): a later run asks
+        // again, and may find the domain empty (TRULIC3025).
+        var cacheable = true;
         if (dischargeResult.Outcome == ProofDischargeEngine.Outcome.Failed)
         {
             lock (analysisGate)
@@ -517,10 +522,16 @@ public static class ProofConjectureDispatcher
                 var (check, sample) = ClaimCrossCheck.SampleProof(block, fn, module, analysis, seed);
                 // No sample reached the domain: Z3 supplies an input to run,
                 // or finds none, and the claim holds vacuously (D5).
-                crossCheck = sample.Declined == ConjectureSampler.Decline.NoSampleReached
-                    ? ClaimCrossCheck.CheckDomain(block, fn, analysis,
-                        ProofDischargeEngine.FindDomainInput(block, fn, module, analysis), sample.Detail)
-                    : check;
+                if (sample.Declined == ConjectureSampler.Decline.NoSampleReached)
+                {
+                    var domain = ProofDischargeEngine.FindDomainInput(block, fn, module, analysis);
+                    cacheable = !domain.Transient;
+                    crossCheck = ClaimCrossCheck.CheckDomain(block, fn, analysis, domain, sample.Detail);
+                }
+                else
+                {
+                    crossCheck = check;
+                }
             }
             if (crossCheck.Kind == CrossCheckKind.Disputed)
             {
@@ -551,7 +562,7 @@ public static class ProofConjectureDispatcher
             lock (analysisGate)
                 reached = OutcomeReachability.ReachedByClaim(block, fn, module, analysis);
         }
-        return new ClaimSlot(result, block.Name, verifiedProofQuery, WasMiss: true, reached);
+        return new ClaimSlot(result, block.Name, verifiedProofQuery, WasMiss: true, reached, cacheable);
     }
 
     /// <summary>

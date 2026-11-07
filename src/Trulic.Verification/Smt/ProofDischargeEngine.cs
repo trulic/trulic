@@ -58,7 +58,10 @@ public static class ProofDischargeEngine
         Unknown,
     }
 
-    internal readonly record struct DomainInput(DomainAnswer Answer, WitnessModel? Witness, string? Detail);
+    /// <summary>Z3's answer about a claim's domain. <c>Transient</c> marks an
+    /// <see cref="DomainAnswer.Unknown"/> from a time or resource bound, which
+    /// another run may answer.</summary>
+    internal readonly record struct DomainInput(DomainAnswer Answer, WitnessModel? Witness, string? Detail, bool Transient = false);
 
     /// <summary>
     /// Asks Z3 for one input in the domain of a claim it proved
@@ -75,7 +78,8 @@ public static class ProofDischargeEngine
         {
             SmtEncoder.DischargeStatus.Failed => new DomainInput(DomainAnswer.Input, found.Witness, null),
             SmtEncoder.DischargeStatus.Verified => new DomainInput(DomainAnswer.Empty, null, null),
-            _ => new DomainInput(DomainAnswer.Unknown, null, found.Detail),
+            _ => new DomainInput(DomainAnswer.Unknown, null, found.Detail,
+                Transient: found.Reason == VerificationFailureReason.TimeoutInDischarge),
         };
     }
 

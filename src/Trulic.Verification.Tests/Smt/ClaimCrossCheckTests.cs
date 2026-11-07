@@ -379,4 +379,96 @@ public sealed class ClaimCrossCheckTests
             new CrossCheck(CrossCheckKind.NotRun, "no sample reached the claim's domain (none reached), and Z3 could not find an input in it: timeout"),
             ClaimCrossCheck.CheckDomain(block, fn, analysis, new(ProofDischargeEngine.DomainAnswer.Unknown, null, "timeout"), "none reached"));
     }
+
+    [Fact]
+    public void AProvenClaimWhoseDomainHoldsOnlyUnderAFreeRounding_HoldsVacuously()
+    {
+        // `d * 3.0 == 1.0` holds in Z3 only when the product's rounding is
+        // free: the host computes no such product. The domain query reads its
+        // model against the host's rounding, so it finds the domain empty,
+        // where Z3's first model alone would give an input the run excludes.
+        var output = Run("""
+            module Test.CrossCheck
+
+            pure Same(d: Decimal): Decimal
+              verify "base" { (1.5) == 1.5 }
+              verify "third" forall (d) where d * 3.0 == 1.0 { (d) == d }
+            {
+              return d;
+            }
+            """);
+        var result = Single(output);
+
+        Assert.Equal(VerificationState.Verified, result.State);
+        Assert.Equal(CrossCheckKind.EmptyDomain, result.CrossCheck?.Kind);
+        Assert.Equal(DiagnosticCodes.EmptyClaimDomain, Assert.Single(output.Diagnostics).Code);
+    }
+
+    [Fact]
+    public void AWhereClauseThatRejects_PutsZ3sCounterexampleOutsideTheDomain()
+    {
+        // The fault reads `Small(n * 2)` as `Small(n + 2)`, so Z3's
+        // counterexample is n = 4. When run, `Small(8)` rejects inside the
+        // `where` clause: the input is outside the domain, and no row ran.
+        ProofConjectureDispatcher.Output output;
+        using (SmtExprEncoder.SeedMultiplyFault())
+            output = Run("""
+                module Test.CrossCheck
+
+                error SizeError {
+                  TooBig
+                }
+
+                pure Small(n: Integer): Integer
+                  rejects SizeError
+                  check n <= 6 rejects SizeError.TooBig
+                  verify "small" { (4) == 4 }
+                  verify "big" { (7) rejects SizeError.TooBig }
+                {
+                  return n;
+                }
+
+                pure Zero(n: Integer): Integer
+                  verify "base" { (1) == 0 }
+                  verify "one" forall (n) where n >= 0 && n <= 10 && Small(n * 2) == 6 { (n) == 1 }
+                {
+                  return 0;
+                }
+                """);
+        var result = output.Results.Single(r => r.EntryName == "forall_Zero_one");
+
+        Assert.Equal(
+            new CrossCheck(CrossCheckKind.Disputed, "Z3's counterexample is outside the claim's domain when run: n = 4"),
+            result.CrossCheck);
+    }
+
+    [Fact]
+    public void ADomainQueryZ3GivesUpOnUnderLoad_IsNotCached_SoTheNextRunAsksAgain()
+    {
+        var root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "trulic-crosscheck-" + System.Guid.NewGuid().ToString("N"));
+        try
+        {
+            var (module, _) = TrulicParser.TryParse(Claim("""verify "rare" forall (n) where n == 123456789 { (n) == n + n }"""));
+            var hashes = LogicHasher.ComputeTargetHashes([module!]);
+            ProofConjectureDispatcher.Output first;
+            using (SmtEncoder.LimitDomainQuery(1))
+            {
+                var cache = ProofCache.ForRoot(root);
+                first = ProofConjectureDispatcher.Run([module!], ["crosscheck.trulic"], cache, hashes);
+                cache.Flush();
+            }
+            var second = ProofConjectureDispatcher.Run([module!], ["crosscheck.trulic"], ProofCache.ForRoot(root), hashes);
+
+            var given = Assert.IsType<CrossCheck>(Single(first).CrossCheck);
+            Assert.Equal(CrossCheckKind.NotRun, given.Kind);
+            Assert.Contains("Z3 could not find an input in it", given.Detail, System.StringComparison.Ordinal);
+            Assert.Equal(
+                new CrossCheck(CrossCheckKind.Confirmed, "no sample reached the domain, and Z3's input holds when run: n = 123456789", Cases: 1),
+                Single(second).CrossCheck);
+        }
+        finally
+        {
+            if (System.IO.Directory.Exists(root)) System.IO.Directory.Delete(root, recursive: true);
+        }
+    }
 }
