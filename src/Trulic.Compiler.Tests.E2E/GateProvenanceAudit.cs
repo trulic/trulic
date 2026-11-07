@@ -1322,8 +1322,8 @@ internal static class GateProvenanceAudit
                 + "derived from them, and the class names each omitted cell with its reason. "
                 + "A new pattern position or kind of subject is not crossed until a value names it"),
             ["PatternQualificationCorrectionTests"] = new(
-                StatedUnowned, "ScalarMemberCases_QualifyInsideOptionUnionAndShapePositions",
-                "the three nested positions and two foreign-alias collisions are the review's "
+                StatedUnowned, "ForeignAliasPatterns_QualifyEveryHeadCaseAndImportShape",
+                "the head, nested-case, position and import-collision axes are the reviews' "
                 + "hand-kept regression set; the scalar member population is derived from "
                 + "TemporalMembers.All, but no owner supplies every nested pattern position"),
             ["PatternTemplatesTests"] = new(

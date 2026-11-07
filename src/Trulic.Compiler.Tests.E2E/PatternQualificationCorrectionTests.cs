@@ -14,10 +14,30 @@ public class PatternQualificationCorrectionTests
 
         shape Box<T> { V: T }
         type BoolBox: Box<Boolean>
+        type DateBox: Box<Date>
+
+        union Signal { On, Off }
+        type SignalBox: Box<Signal>
 
         pure TrueBox(): BoolBox
           verify "true box" { () is { V: true } }
         { return BoolBox(Box<Boolean> { V: true }); }
+
+        pure SaturdayBox(): DateBox
+          verify "Saturday" { () == DateBox(Box<Date> { V: Date("2026-02-07") }) }
+        { return DateBox(Box<Date> { V: Date("2026-02-07") }); }
+
+        pure SundayBox(): DateBox
+          verify "Sunday" { () == DateBox(Box<Date> { V: Date("2026-02-08") }) }
+        { return DateBox(Box<Date> { V: Date("2026-02-08") }); }
+
+        pure OnBox(): SignalBox
+          verify "on" { () == SignalBox(Box<Signal> { V: Signal.On }) }
+        { return SignalBox(Box<Signal> { V: Signal.On }); }
+
+        pure OffBox(): SignalBox
+          verify "off" { () == SignalBox(Box<Signal> { V: Signal.Off }) }
+        { return SignalBox(Box<Signal> { V: Signal.Off }); }
         """;
 
     public static TheoryData<string> ForeignAliasHeadConsumers => new()
@@ -52,6 +72,66 @@ public class PatternQualificationCorrectionTests
     [MemberData(nameof(ForeignAliasHeadConsumers))]
     public void ForeignGenericAliasHeads_KeepTheDeclaringModuleIdentity(string consumer) =>
         Compile(GenericAliasLibrary, consumer);
+
+    public static TheoryData<string, string, string> ForeignAliasPatternCells
+    {
+        get
+        {
+            var cells = new TheoryData<string, string, string>();
+            foreach (var head in new[] { "Named", "Headless", "NestedHeadless" })
+            foreach (var nestedCase in new[] { "DayOfWeek", "Variant" })
+            foreach (var importShape in new[] { "HiddenBase", "LocalCollision" })
+                cells.Add(head, nestedCase, importShape);
+            return cells;
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(ForeignAliasPatternCells))]
+    public void ForeignAliasPatterns_QualifyEveryHeadCaseAndImportShape(
+        string head,
+        string nestedCase,
+        string importShape)
+    {
+        var alias = nestedCase == "DayOfWeek" ? "DateBox" : "SignalBox";
+        var matchingFactory = nestedCase == "DayOfWeek" ? "SaturdayBox" : "OnBox";
+        var missingFactory = nestedCase == "DayOfWeek" ? "SundayBox" : "OffBox";
+        var nestedPattern = nestedCase == "DayOfWeek"
+            ? "Date { DayOfWeek: Saturday }"
+            : "On";
+        var subjectType = head == "NestedHeadless" ? $"Option<{alias}>" : alias;
+        var pattern = head switch
+        {
+            "Named" => $"{alias} {{ V: {nestedPattern} }}",
+            "Headless" => $"{{ V: {nestedPattern} }}",
+            _ => $"Some({{ V: {nestedPattern} }})",
+        };
+        var matchingValue = head == "NestedHeadless" ? $"Some({matchingFactory}())" : $"{matchingFactory}()";
+        var missingValue = head == "NestedHeadless" ? $"Some({missingFactory}())" : $"{missingFactory}()";
+        var localCollision = importShape == "LocalCollision"
+            ? "shape Box<T> { Other: T }"
+            : "";
+        var moduleName = $"Corrections.Extension.{head}{nestedCase}{importShape}";
+        var assembly = Compile(GenericAliasLibrary, $$"""
+            module {{moduleName}}
+
+            import Corrections.Library { {{alias}}, {{matchingFactory}}, {{missingFactory}} }
+
+            {{localCollision}}
+
+            pure Pick(value: {{subjectType}}): Integer
+              verify "matching" { ({{matchingValue}}) == 1 }
+              verify "missing" { ({{missingValue}}) == 0 }
+            { return match value { {{pattern}} => 1, _ => 0 }; }
+
+            pure Run(): Integer
+              verify "foreign alias pattern" { () == 10 }
+            { return Pick({{matchingValue}}) * 10 + Pick({{missingValue}}); }
+            """);
+
+        var functions = assembly.GetType($"{moduleName}.{head}{nestedCase}{importShape}Functions", throwOnError: true)!;
+        Assert.Equal(10L, functions.GetMethod("Run")!.Invoke(null, []));
+    }
 
     public static TheoryData<string, string> ScalarMemberCasePositions => new()
     {

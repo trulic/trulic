@@ -3252,10 +3252,6 @@ internal static class UfcsRewriter
         }
         if (subject is null || _moduleAnalysis?.ResolveBaseType(subject)?.Base is not { } resolved)
             return pattern;
-        // A destructure with no head reads the subject's own shape
-        // (#1241, D16): the shape is written in, as at a slot (D14).
-        if (pattern is ConstructExpr { Bare: true, Type.Name.Length: 0 } bare)
-            pattern = bare with { Type = bare.Type with { Name = resolved.Type.Name, TypeArgs = resolved.Type.TypeArgs } };
         if (pattern is SomeExpr
             && resolved is
             {
@@ -3277,27 +3273,27 @@ internal static class UfcsRewriter
     /// </summary>
     private static ConstructExpr QualifyAggregatePattern(ConstructExpr ctor, BoundType aggregate)
     {
-        if (ctor is { Bare: true, Type.Name.Length: 0 })
-            ctor = ctor with { Type = ctor.Type with { Name = aggregate.Type.Name, TypeArgs = aggregate.Type.TypeArgs } };
         if (_moduleAnalysis is not { } analysis)
             return ctor;
-        var written = analysis.BindType(ctor.Type);
-        var namesAggregate = written is not null
+        var headless = ctor is { Bare: true, Type.Name.Length: 0 };
+        var written = headless ? null : analysis.BindType(ctor.Type);
+        var namesAggregate = headless || (written is not null
             ? analysis.ResolveBaseType(written)?.Base is { } writtenBase
               && ModuleAnalysis.SameType(writtenBase, aggregate)
             : string.Equals(
-                analysis.BaseTypeName(ctor.Type), aggregate.Type.Name, StringComparison.Ordinal);
-        if (_csharpEmissionPath
-            && aggregate.Identity is BoundTypeIdentity.Declared aggregateDeclared
-            && !string.Equals(ctor.Type.Name, aggregateDeclared.Name, StringComparison.Ordinal)
-            && namesAggregate
-            && analysis.DeclarationOf(aggregate)?.Declaration is ShapeDecl or EntityDecl)
+                analysis.BaseTypeName(ctor.Type), aggregate.Type.Name, StringComparison.Ordinal));
+        var aggregateDeclared = aggregate.Identity as BoundTypeIdentity.Declared;
+        var aggregateDeclaration = aggregateDeclared is not null
+            && analysis.DeclarationOf(aggregate)?.Declaration is ShapeDecl or EntityDecl;
+        if (_csharpEmissionPath && aggregateDeclaration && namesAggregate
+            && aggregateDeclared is { } declared
+            && (headless || !string.Equals(ctor.Type.Name, declared.Name, StringComparison.Ordinal)))
         {
             ctor = ctor with
             {
                 Type = ctor.Type with
                 {
-                    Name = EmittedUnionName(aggregateDeclared.Name, aggregateDeclared.ModuleName),
+                    Name = EmittedUnionName(declared.Name, declared.ModuleName),
                     TypeArgs = aggregate.Type.TypeArgs,
                 },
             };
@@ -3306,13 +3302,8 @@ internal static class UfcsRewriter
         var scalar = ScalarMemberPatterns.IsScalarPattern(ctor)
             ? ScalarMemberPatterns.ScalarOf(aggregate, analysis)
             : null;
-        if (scalar is null
-            && (aggregate.Identity is not BoundTypeIdentity.Declared declared
-                || !string.Equals(ctor.Type.Name, declared.Name, StringComparison.Ordinal)
-                || analysis.DeclarationOf(aggregate)?.Declaration is not (ShapeDecl or EntityDecl)))
-        {
+        if (scalar is null && (!aggregateDeclaration || !namesAggregate))
             return ctor;
-        }
         BoundType? FieldType(string name) =>
             scalar is null ? analysis.MemberTypeOf(aggregate, name)
             : ScalarMemberPatterns.Reads(scalar, name)
