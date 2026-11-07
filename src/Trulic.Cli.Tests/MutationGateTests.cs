@@ -666,6 +666,34 @@ public sealed class MutationGateTests : IDisposable
     }
 
     [Fact]
+    public void ABaselineFromCatalog2_IsReMeasured_SoItsStoredVerdictsMeetTheRun()
+    {
+        // #1049: catalog 3 re-measures every declaration a catalog-2 baseline
+        // holds, so a stored verdict from before the cross-check is not
+        // copied forward. The stored TRULIC3024 below is gone once the
+        // declaration is measured again.
+        Write("Weak.trulic", WeakSource);
+        Write("trulic.json", """{ "diagnostics": { "TRULIC3017": "none" } }""");
+        Assert.Equal(0, Compile("--update-baseline").ExitCode);
+        var baseline = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(BaselinePath))!;
+        baseline["Catalog"] = 2;
+        var survivor = baseline["Declarations"]!["Examples.MutationUnderConstrained.ParcelFee"]!["Variants"]!.AsArray()
+            .Single(variant => (string?)variant!["Verdict"] == "Indistinguishable")!;
+        survivor["Equivalence"] = "Refused";
+        survivor["DiagnosticCode"] = "TRULIC3024";
+        survivor["Cause"] = "stored before the cross-check";
+        File.WriteAllText(BaselinePath, baseline.ToJsonString());
+
+        var (exit, output) = Compile();
+
+        Assert.Equal(0, exit);
+        Assert.Equal(
+            "Mutation: 1 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 1 survivor(s).\n"
+            + "Build passed.\n",
+            AfterSummary(output));
+    }
+
+    [Fact]
     public void Trulic3017_SetToNone_DropsTheLine_ButTheSummaryCountsTheSurvivor()
     {
         Write("Weak.trulic", WeakSource);

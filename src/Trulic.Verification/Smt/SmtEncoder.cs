@@ -527,14 +527,24 @@ internal sealed partial class SmtEncoder : IDisposable
         using var solver = SolverBounds.NewSolver(_ctx, DomainQueryRlimit.Value);
         foreach (var assumption in assumptions) solver.Assert(assumption);
         foreach (var bound in _inputWidthBounds) solver.Assert(bound);
-        // The input is run, so a `Decimal` input is one the host holds: its
-        // magnitude bound alone admits a Real finer than 28 places.
-        foreach (var input in _exprEncoder.DecimalInputs) solver.Assert(_exprEncoder.HeldExactly(input));
         if (rows.Count > 0)
             solver.Assert(_ctx.MkOr(rows.Select(RowDomain).ToArray()));
         // R2.11: an input that satisfies the domain only under a rounding the
         // host would not compute is no input the run can reach.
-        var answer = RoundingRefinement.Check(_ctx, solver, _exprEncoder, evaluations);
+        // The model's `Decimal` inputs are read below, so the check asks for them.
+        var asked = evaluations.Concat(_exprEncoder.DecimalInputs).ToArray();
+        var answer = RoundingRefinement.Check(_ctx, solver, _exprEncoder, asked);
+        // The input is run, so a `Decimal` input is one the host holds: its
+        // magnitude bound alone admits a Real finer than 28 places. The fact
+        // is stated only for a model that needs it, as the rounding check
+        // states its own, to keep integer reasoning out of other queries.
+        if (answer is { Status: Status.SATISFIABLE, Leans: false }
+            && _exprEncoder.DecimalInputs.Any(input =>
+                Z3Values.Rational(solver.Model.Eval(input)) is not { } value || !RoundingRefinement.HeldExactly(value)))
+        {
+            foreach (var input in _exprEncoder.DecimalInputs) solver.Assert(_exprEncoder.HeldExactly(input));
+            answer = RoundingRefinement.Check(_ctx, solver, _exprEncoder, asked);
+        }
         if (answer.Status == Status.SATISFIABLE && answer.Leans)
             return new DischargeResult(DischargeStatus.Unverified, SmtExprEncoder.InexactArithmeticRefusal);
         return answer.Status switch

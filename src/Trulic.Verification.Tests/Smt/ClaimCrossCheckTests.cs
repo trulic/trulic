@@ -155,11 +155,8 @@ public sealed class ClaimCrossCheckTests
     public void AProvenClaimOverAStringBindingWithAnEmptyDomain_HoldsVacuously_WithTrulic3025()
     {
         var output = Run(StringIdentity("""verify "never" forall (s, n) where n > 0 && n < 0 { (s, n) == s }"""));
-        var result = Single(output);
 
-        Assert.Equal(VerificationState.Verified, result.State);
-        Assert.Equal(CrossCheckKind.EmptyDomain, Assert.IsType<CrossCheck>(result.CrossCheck).Kind);
-        Assert.Equal(DiagnosticCodes.EmptyClaimDomain, Assert.Single(output.Diagnostics).Code);
+        AssertVacuous(output, "never", "Same");
     }
 
     [Fact]
@@ -176,11 +173,49 @@ public sealed class ClaimCrossCheckTests
               return d;
             }
             """);
+        AssertVacuous(output, "finer", "Same");
+    }
+
+    [Fact]
+    public void AProvenDecimalClaimNoSampleReaches_RunsZ3sDomainInput_AndTheRunConfirmsIt()
+    {
+        var output = Run("""
+            module Test.CrossCheck
+
+            pure Same(d: Decimal): Decimal
+              verify "base" { (1.5) == 1.5 }
+              verify "rare" forall (d) where d == 1234567.891 { (d) == d }
+            {
+              return d;
+            }
+            """);
         var result = Single(output);
 
         Assert.Equal(VerificationState.Verified, result.State);
-        Assert.Equal(CrossCheckKind.EmptyDomain, Assert.IsType<CrossCheck>(result.CrossCheck).Kind);
-        Assert.Equal(DiagnosticCodes.EmptyClaimDomain, Assert.Single(output.Diagnostics).Code);
+        Assert.Equal(
+            new CrossCheck(CrossCheckKind.Confirmed, "no sample ran in the domain, and Z3's input holds when run: d = 1234567.891", Cases: 1),
+            result.CrossCheck);
+        Assert.Empty(output.Diagnostics);
+    }
+
+    /// <summary>The claim stays proven, holds vacuously, and reports the
+    /// error TRULIC3025.</summary>
+    private static void AssertVacuous(ProofConjectureDispatcher.Output output, string claim, string function)
+    {
+        var result = Single(output);
+        Assert.Equal(VerificationState.Verified, result.State);
+        Assert.Equal(
+            new CrossCheck(CrossCheckKind.EmptyDomain,
+                "no input satisfies the claim's domain (its `where` clause, its bindings' checks and a row's preconditions)"),
+            result.CrossCheck);
+        var diagnostic = Assert.Single(output.Diagnostics);
+        Assert.Equal(DiagnosticCodes.EmptyClaimDomain, diagnostic.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.Equal(
+            $"Forall claim '{claim}' on `Test.CrossCheck.{function}` holds vacuously: no input satisfies the claim's domain "
+            + "(its `where` clause, its bindings' checks and a row's preconditions). "
+            + "Widen the `where` clause or the checks so that some input reaches a row",
+            diagnostic.Message);
     }
 
     private static string StringIdentity(string claim) => $$"""

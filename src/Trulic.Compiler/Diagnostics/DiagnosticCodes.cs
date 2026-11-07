@@ -329,7 +329,8 @@ public static class DiagnosticCodes
 
     /// <summary>
     /// A proven forall claim whose domain holds no input (#1049): no sample
-    /// reached it, and Z3 finds no input that satisfies the <c>where</c>
+    /// ran in it (none reached it, or the sampler cannot draw a binding), and
+    /// Z3 finds no input that satisfies the <c>where</c>
     /// clause, the bindings' checks and a row's preconditions together. The
     /// claim holds vacuously. An error that <c>trulic.json</c> can lower, as
     /// <see cref="UnreachableOutcome"/> is.
