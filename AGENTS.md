@@ -2,7 +2,7 @@ Trulic (Truth + Logic) is a domain-specific specification language for the busin
 
 - The repository includes a VS Code syntax-highlighting extension in `vscode-extension/`; keep it up to date with language and grammar changes
 - When you add or extend a language construct that's user-visible (a new AST field, declaration kind, or modifier — e.g. `module.IsExtern`), also surface it in (a) the doc emitters in `src/Trulic.Compiler/CodeGen/` (`DocumentationMarkdownEmitter`, `DocumentationJsonEmitter`) and (b) the JSON artifact schema at `docs/spec/doc-artifact.schema.json`. Otherwise the construct ships invisible to anyone reading the generated docs.
-- Keep descriptions concise, avoid verbosity
+- Keep descriptions concise. **Writing for people** sets the rules for text a person reads.
 - Use comments only for facts the code cannot express, such as a non-obvious constraint or the reason for a decline. Keep them to one or two sentences; remove comments that restate the code.
 - Keep revision history, rejected alternatives, and review narratives out of code comments and routine documentation.
 - Cite the test that re-takes a measurement instead of restating its result. See `CitationIntegrityTests.Citation_LimitIsRecordedNotHidden` and `docs/testing/unfalsifiable-surface-taxonomy.md`.
@@ -22,11 +22,24 @@ Trulic is in early development. **Breaking changes are allowed and expected.** P
 - **Argue from the design, not from compatibility.** "That would be a breaking change" is not a reason to prefer a worse shape. Say what the right shape is, then state the cost of moving to it as a separate number.
 - **An ADR is a record, not a lock.** `docs/adr/` says what was chosen and why at the time it was chosen. When a better solution is viable, reopen the decision: name the ADR you contradict, say what changed, and supersede it in the same PR that changes the behaviour (see `docs/agents/domain.md`). The same holds for anything else already written down in `CONTEXT.md`, the spec, or a prior PR.
 
+## Writing for people
+
+Trulic is technical, and a reviewer reads many changes in a day. Write each text for a person so that the reader can act after one screen. This applies to a PR title and body, a commit message, an issue, a review comment, and a report.
+
+- **Start with what a Trulic author sees.** Give the behaviour first: the module that now compiles, the diagnostic that changed, the CLI output. Then give only as much of the mechanism as the reviewer needs. A title names the effect in plain words, not the internal mechanism.
+- **Use the words of `CONTEXT.md`.** Do not make up a term in a PR or an issue. At its first use, link a `CONTEXT.md` term that a reader outside the compiler may not know. Words from a skill or a run (census, sub-cube, drift check, round numbers) stay in the records of that run.
+- **The diff tells how.** Tell what changed and why. Add what the diff cannot show: a decision and the alternative you rejected, a behaviour that changes on purpose, a thing you left out. Delete a sentence that restates a hunk, for example a list of the sites that the change touches.
+- **Proof stays where it is checked.** Suite counts, run logs and lists of passed cases stay in the validation record. CI runs them again. The PR names the test that proves the change, says that the test failed before the fix, and names each check that CI does not run.
+- **Budgets.** Problem: one paragraph and its example. Solution: one paragraph or a maximum of eight bullets, and its example. Each later section: a maximum of five lines. An issue: one screen and its reproduction. A review finding: one sentence for the claim, one for the evidence, and one for the fix. The [review guide](docs/agents/review.md) says what the evidence holds.
+- **Test each sentence.** If a reader who has the diff and the linked issue learns nothing from the sentence, delete it.
+- Leave out a section that has nothing to say. Do not write "none" or "N/A". The one exception is the "Nothing known" line under **Pull requests**.
+- Use the STE100 rules under **Pull requests** for all of these texts.
+
 ## Pull requests
 
 Request GitHub Copilot review at least once for every PR, on a validated head before merge. This is standing authorization for that review request. Wait for the review and resolve its findings; a local agent review does not replace it. If Copilot is unavailable, report the blocker instead of silently skipping it.
 
-Write the body of a pull request in ASD-STE100 Simplified Technical English. Give the **Problem** first and the **Solution** second. `.github/PULL_REQUEST_TEMPLATE.md` has the two sections in that order.
+Write the body of a pull request in ASD-STE100 Simplified Technical English. Give the **Problem** first and the **Solution** second. `.github/PULL_REQUEST_TEMPLATE.md` has the two sections in that order. Keep each section within the budgets in **Writing for people**. When the change moves structure, start the Solution with a sketch before the prose: a call tree, a file tree, or a diff of one. Use the smallest view that shows the change.
 
 These STE100 rules change the most text:
 

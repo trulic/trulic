@@ -33,11 +33,10 @@ the Problem section, as specified in AGENTS.md ("Pull requests").
 ## Test plan
 
 <!--
-What you ran locally to convince yourself this works:
-- [ ] `dotnet test src/Trulic.Compiler.Tests` clean
-- [ ] `dotnet test src/Trulic.Compiler.Tests.E2E` clean
-- [ ] Manual smoke test (describe if relevant)
-- [ ] Generated docs regenerated where applicable (`docs/generated/` is in sync)
+A maximum of five lines. Name the test that proves the change, and say that
+it failed before the fix. Name each check that CI does not run, and each gap.
+Suite counts and logs stay in the validation record: CI runs them again.
+AGENTS.md ("Writing for people") states the rule.
 
 What these checks would miss: name the behavior or failure that no test,
 gate, or review covers, or write "Nothing known" after you looked.
@@ -46,7 +45,6 @@ gate, or review covers, or write "Nothing known" after you looked.
 ## Notes for reviewers
 
 <!--
-Anything reviewers should focus on: design trade-offs, deferred follow-ups,
-known limitations, non-obvious cross-cutting effects, or "I'm not sure about X
-— would value your opinion."
+A maximum of five lines. Name what the reviewer must check or decide: a
+trade-off, a deferred item and its issue, a known limit, or a question.
 -->
