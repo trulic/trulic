@@ -42,6 +42,12 @@ When a Trulic module demonstrates the behavior change, show it before and after 
 
 STE100 applies to the whole body. It applies to the narration a code comment must not hold, to the alternatives you rejected, and to the statement of which claims CI re-checks and which you verified once by hand.
 
+In **Test plan**, name what the checks would miss: the behavior or failure that no test, gate, or review covers. Write "Nothing known" only after you looked.
+
+## Code review
+
+Before you review a change, read the [review guide](docs/agents/review.md). It ranks failures, sets the evidence for a finding, and lists what to skip.
+
 ## Agent skills
 
 ### Issue tracker

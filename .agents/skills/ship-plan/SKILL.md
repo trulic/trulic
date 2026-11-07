@@ -33,6 +33,9 @@ head that CI only confirms.
   [extra review](#choose-the-run-modes) answer adds one.
   Parallelize a second build only when its files and dependencies are
   independent and the expected saving justifies another worker.
+- Per review round, at most one finding verifier. Per PR, one simplifier
+  after the loop approves. [Verify findings](#verify-findings) and
+  [Simplify after approval](#simplify-after-approval) define them.
 - Per PR: a local review loop before the PR exists. Local rounds cost no
   Actions minutes, so the loop runs while it converges, not to a fixed count.
   **Review** below defines the rounds, when they stop converging, one bounded
@@ -125,8 +128,8 @@ neither, and make each checkpoint a handoff. Record every mode in `state.md`;
 they hold for every PR in the plan and survive resumption.
 
 Decide yourself still stops for an explicit user spending limit, an action
-outside the authorization, and a second extension of the same PR's correction
-allowance. Then mark that PR blocked, record the cause and the smallest next step,
+outside the authorization, a second extension of the same PR's correction
+allowance, and dropping a work item without a replacement. Then mark that PR blocked, record the cause and the smallest next step,
 continue other items, and report it in the final handoff. A blocked PR is not
 filed as an issue.
 
@@ -174,6 +177,52 @@ Keep `state.md` current: each admitted fix with its owner PR and acceptance
 criteria, and each open decision with its checkpoint or prepared issue.
 `deferred.md` lists only prepared decision issues.
 
+## Question the direction
+
+A plan and its solutions are hypotheses, not commitments. Code is cheap to
+write, so a fresh branch or a closed PR costs little. A wrong direction merged
+costs more. Work already done is never a reason to continue.
+
+Before you build a work item, write one line each in `state.md`:
+
+- **Problem:** the observable behavior that is wrong or missing, and who hits it.
+- **Cost of not doing it.**
+- **Cheapest direction:** the smallest way to solve it, including a
+  documentation change, an existing feature, or no change.
+
+If nothing hits the problem, or an existing feature already solves it, do not
+build. Send the item to the checkpoint with a recommendation to close or
+narrow it.
+
+Ask the question again when the work gives new information:
+
+- the cause is not where the plan put it;
+- the diff reaches subsystems that `state.md` did not expect, or grows to
+  about twice its expected size;
+- a reviewer, verifier, simplifier, or Copilot shows a clearly smaller or
+  better-fitting approach, or questions whether the change is needed;
+- a test or prototype shows that a requirement conflicts with a documented
+  contract or a Trulic guarantee; or
+- a change on `main`, or the user, changes the premise.
+
+Then stop new fixes on that item and compare the current approach with the
+alternatives, including no change. Judge each by the cost and risk that
+remain from here, not by the work done. Act on the result:
+
+- **Same requirements, another approach:** the coordinator chooses. Reshape
+  in place or redo from a fresh branch, and record the reason in `state.md`.
+  A redo starts at round 1, as
+  [Rounds that do not converge](#rounds-that-do-not-converge) defines.
+- **The requirements change, or the item leaves the plan:** go to the
+  checkpoint with the evidence, the options (narrow and close among them), and
+  the recommendation. A published PR can close too; close it with one line
+  that gives the reason and links any replacement.
+- **The direction holds:** record one line that says why, and continue.
+
+A solution can change freely within the agreed requirements. The goal is the
+user's: dropping an item, or changing what it must achieve, needs the
+checkpoint.
+
 ## Choose the smallest complete fix
 
 Start with a direct change in the code that owns the behavior. When a few lines
@@ -208,7 +257,9 @@ introduced by the change. Judge simplicity by how much code and how many
 concepts a maintainer must understand. Preserve shared ownership, necessary test
 seams, error handling, and required integration. A small diff must still fix
 the cause and cover affected callers. Do not compress readable code or omit
-required tests and documentation to achieve a lower line count.
+required tests and documentation to achieve a lower line count. After the loop
+approves, an independent agent checks this again under
+[Simplify after approval](#simplify-after-approval).
 
 ## Build
 
@@ -221,7 +272,8 @@ Editing agents use separate worktrees. Each worker brief includes:
 - Requirement IDs, scope, validation commands or evidence, authorized actions,
   spent review rounds, the ledger, correction allowance, and any user budget.
 - Links to the applicable instructions. Every worker reads **Set the contract**,
-  **Keep scope stable**, **Choose the smallest complete fix**, and **Build** in
+  **Keep scope stable**, **Question the direction**,
+  **Choose the smallest complete fix**, and **Build** in
   this skill. Builders and reviewers also read **Review** and its procedure.
 - The assigned phase, its completion condition, and report recipient or path.
   Before work, verify the checkout and read the named instructions and current
@@ -229,8 +281,12 @@ Editing agents use separate worktrees. Each worker brief includes:
 
 Use explicit Codex worker models: `gpt-5.6-sol` at medium effort for builds,
 `gpt-6.1-sol` at high effort for every review round, and `gpt-5.6-terra` at low
-effort for bounded extraction. Reserve `gpt-6-astra` for a named hard decision
-after cheaper investigation fails. In T3 Code, resolve the reviewer with
+effort for bounded extraction. The finding verifier is never the agent that
+raised the finding. Prefer another provider's flagship at high effort when the
+host reaches one, as the council's non-Codex delegates do; otherwise use
+`gpt-6.1-sol` at high effort in a fresh context. The simplifier is a fresh
+agent, never the builder, on `gpt-5.6-sol` at high effort. Reserve
+`gpt-6-astra` for a named hard decision after cheaper investigation fails. In T3 Code, resolve the reviewer with
 `orchestrator_capabilities` and start it with `delegate_task` (`role: "review"`,
 provider `codex`, `reasoningEffort: "high"`). Outside T3, use a native subagent
 that runs that model. If no route runs the reviewer model, report the blocker;
@@ -284,10 +340,13 @@ Review before the PR exists. Do not push to a PR during the loop.
   open findings.
 - The loop has no fixed round count. A round converges when it returns fewer
   open `blocker` and `should` findings than the round before, and none of its
-  new ones lie outside the code that the last fix changed.
+  new ones lie outside the code that the last fix changed. Count findings
+  after verification: a finding that the verifier did not confirm, or moved to
+  another work item, is not open in this PR.
   [Rounds that do not converge](#rounds-that-do-not-converge) defines the
-  analysis at round 4 and when the loop stops.
-- Batch each round's fixes, validate them, then start the next round. Stop
+  analysis at round 3 and when the loop stops.
+- Verify the round's larger findings under [Verify findings](#verify-findings).
+  Batch each round's fixes, validate them, then start the next round. Stop
   early when a round returns only nits. Declined nits need no new round.
   Edits qualify for no new round only under
   [Mechanical follow-through](#mechanical-follow-through). Review changes to
@@ -298,14 +357,60 @@ Review before the PR exists. Do not push to a PR during the loop.
   the checkpoint below. A loop that stops converging ends under
   [Rounds that do not converge](#rounds-that-do-not-converge).
 
+A `direction` finding questions whether the change is needed or proposes a
+clearly smaller approach. It goes to the coordinator under
+[Question the direction](#question-the-direction), not to the builder, and it
+does not count toward convergence.
+
 Fight scope growth in every round. Answer a finding with the smallest fix,
 prefer deleting or narrowing code, and decline out-of-scope work in one line.
 Do not agree with a finding only to end the loop. Status messages do not count
 as rounds.
 
+### Verify findings
+
+A reviewer can be wrong, raise an edge that no caller reaches, or flag code
+the change does not touch. Before the builder fixes a larger finding, one
+fresh agent tries to refute it. A larger finding is a `blocker` or `should`,
+or any finding whose fix adds a code path, a test file, a change in another
+project, or a public-contract change. The same rule covers confirmed bugs from
+personas and the findings from Copilot.
+
+Skip verification, and record why, when:
+
+- the evidence is an executed reproduction, such as a failing test or command
+  output, and the builder reruns it and sees it fail;
+- two or more council delegates raise the finding independently; or
+- the fix is [mechanical](#mechanical-follow-through).
+
+Send all of the round's remaining larger findings to one verifier with the
+[verifier brief](references/review.md#verifier-brief). Give it each claim,
+consequence, location, and evidence, but not the reviewer's severity or
+suggested fix. The builder can fix the other findings while it runs. Act on
+each verdict:
+
+- **Confirmed:** the builder fixes it at the verifier's severity, or at the
+  reviewer's when the builder shows that one is correct.
+- **Unreachable:** the trigger needs input, state, or configuration that no
+  caller, requirement, documented contract, or Trulic guarantee admits.
+  Decline it; a guard for it is speculative. A rare trigger that a caller can
+  reach is confirmed, not unreachable.
+- **Pre-existing:** the defect is in base code that the diff neither changes
+  nor relies on for its requirements. Add it to the plan as its own work item
+  under [Keep scope stable](#keep-scope-stable). A defect that the diff makes
+  reachable stays in this PR.
+- **Out of scope:** a preference, new behavior, or an explicit exclusion.
+  Decline it in one line.
+- **Refuted:** the claim is false. Decline it with the verifier's evidence.
+
+Record each verdict in the ledger. When the reviewer keeps a declined finding
+open with new evidence, verify that evidence once. If the reviewer still holds
+it open, it is a dispute under the stuck rule, and the verifier's evidence is
+the builder's reply.
+
 ### Rounds that do not converge
 
-When round 4 still returns a `blocker` or `should`, the rounds probably
+When round 3 still returns a `blocker` or `should`, the rounds probably
 describe one wrong decision from several angles. Hold that round's fixes,
 and the coordinator starts one read-only analysis agent. This is the named
 hard decision that `gpt-6-astra` is reserved for, not the checkpoint's
@@ -342,14 +447,38 @@ those findings and give it the earlier verdicts. Check the stop below first;
 a round that stops the loop gets no new analysis.
 
 After the first analysis, two rounds in a row that do not converge, or a
-`blocker` or `should` at round 10, mean that the shape of the change is wrong.
+`blocker` or `should` at round 6, mean that the shape of the change is wrong.
 Stop the fixes and choose one: split the PR along the seams where the findings
 cluster, re-scope it to the slice that converged, or redo it from a fresh
 branch. A re-scope makes the rest its own work item in the plan. Each choice
 starts again at round 1, with the round-1 brief plus the analysis verdicts,
 every open finding, and what the last attempt got wrong. The analysis at round
-4 and the stop count only the new attempt's rounds. The choice is the
+3 and the stop count only the new attempt's rounds. The choice is the
 coordinator's. Removing work from the plan goes to the checkpoint.
+
+### Simplify after approval
+
+The loop proves the change is correct, not that it is the smallest. After the
+loop approves, and before the rebase and the local CI gate, one fresh agent
+tries to make the diff smaller with the
+[simplifier brief](references/review.md#simplifier-brief). It works on the
+approved head in the PR's worktree, keeps behavior, and puts all its edits in
+one commit. It runs the affected checks. "No change" is a valid result.
+
+Skip it, and record why, when the diff has fewer than 40 changed lines outside
+tests, documentation, and generated files, or when every edit is
+[mechanical](#mechanical-follow-through). Run it once per approved loop. A
+split, a re-scope, or a redo gets its own pass.
+
+The existing reviewer then checks only the simplification delta: the same
+behavior, every requirement still met, no test or guard weakened. This check
+is one more round in the PR-body count, but it does not reopen the loop or
+spend the correction allowance. Revert each simplification that the check
+flags as a `blocker` or `should`; do not fix it forward. Ignore nits. A bug
+that the simplifier reports is a new finding. It goes through
+[Verify findings](#verify-findings) and the builder, and that does reopen the
+loop. A different approach that the simplifier proposes goes to
+[Question the direction](#question-the-direction).
 
 ### Correction batch
 
@@ -357,7 +486,8 @@ After the loop approves, allow one bounded correction batch without another
 owner decision. It is for the Copilot findings, a CI failure, or a defect found
 later. The cause and fix must be understood, affected behavior localized, and
 validation identified. It must fit the agreed scope, existing design,
-authorization, and remaining user budget. Record the reason, change, and
+authorization, and remaining user budget. Verify larger Copilot findings under
+[Verify findings](#verify-findings) first. Record the reason, change, and
 validation before editing, then have the reviewer check only the delta. This
 allowance is shared across all phases and is consumed once, even if its
 verification fails.
@@ -424,10 +554,15 @@ for information or pauses the work:
 - Build complete: start the next local review round, with the personas
   panel when it shares that round.
 - Round complete, once every source sharing the round has returned: send a
-  finding still disputed after two replies to the checkpoint. Send the other
-  open findings to the builder, unless
-  [Rounds that do not converge](#rounds-that-do-not-converge) holds them for
-  the analysis or stops the loop. After approval, rebase, run the local CI gate, open the draft, and
+  finding still disputed after two replies to the checkpoint. Start the
+  verifier for the larger findings under [Verify findings](#verify-findings).
+  Send the other open findings, and then the confirmed ones, to the builder,
+  unless [Rounds that do not converge](#rounds-that-do-not-converge) holds
+  them for the analysis or stops the loop. A direction concern goes to
+  [Question the direction](#question-the-direction) first.
+- Loop approved: start the simplifier under
+  [Simplify after approval](#simplify-after-approval), or record its skip.
+- Simplification checked: rebase, run the local CI gate, open the draft, and
   request Copilot.
 - Copilot review complete: apply one correction batch if needed, then apply
   publication checks and publish.
