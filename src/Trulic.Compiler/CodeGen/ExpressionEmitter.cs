@@ -3354,8 +3354,8 @@ public static partial class ExpressionEmitter
         }
         if (EmitOptionOrdering(bin) is { } optionOrdering)
             return optionOrdering;
-        var left = ScalarOperand(bin, bin.Left, bin.Right, EmitOperandBeside(bin.Left, bin.Right));
-        var right = ScalarOperand(bin, bin.Right, bin.Left, EmitOperandBeside(bin.Right, bin.Left));
+        var left = ScalarOperand(bin, bin.Left, bin.Right, EmitOperand(bin.Left));
+        var right = ScalarOperand(bin, bin.Right, bin.Left, EmitOperand(bin.Right));
         var op = CommonEmitter.MapOperator(bin.Operator);
         if (bin.Operator == "/" || bin.Operator is "+" or "-" or "*"
             && EmittedBaseName(bin) == "Rational")
@@ -3441,7 +3441,7 @@ public static partial class ExpressionEmitter
                 && Analysis.Binding.ConversionLattice.IsNumeric(leftNumeric)
                 && Analysis.Binding.ConversionLattice.IsNumeric(rightNumeric)))
             return IsConstantOperand(left) ? r : l;
-        if (ComparisonJoin(l, r, analysis) is { } joined)
+        if (Analysis.Binding.ConversionLattice.ComparisonJoin(l, r, analysis) is { } joined)
             return joined;
         return analysis.ResolveBaseType(l)?.Base is { Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: var ln } } lb
             && analysis.ResolveBaseType(r)?.Base is { Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: var rn } } rb
@@ -3577,8 +3577,6 @@ public static partial class ExpressionEmitter
                     ? $"(({CommonEmitter.ResolveType(target)})({ScalarRead(OperandType(side), EmitOperand(side))}))"
                     : EmitOperand(side);
 
-    private static string EmitOperandBeside(AstNode operand, AstNode other) => EmitOperand(operand);
-
     private static Analysis.BoundType? ComparisonContainerType(AstNode side, AstNode other)
     {
         if (_typeAnalysis is not { } analysis
@@ -3589,12 +3587,8 @@ public static partial class ExpressionEmitter
         {
             return null;
         }
-        return ComparisonJoin(left, right, analysis);
+        return Analysis.Binding.ConversionLattice.ComparisonJoin(left, right, analysis);
     }
-
-    private static Analysis.BoundType? ComparisonJoin(
-        Analysis.BoundType left, Analysis.BoundType right, Analysis.ModuleAnalysis analysis) =>
-        Analysis.Binding.ConversionLattice.ComparisonJoin(left, right, analysis);
 
     private static bool HasComputedConstant(AstNode value) => value switch
     {

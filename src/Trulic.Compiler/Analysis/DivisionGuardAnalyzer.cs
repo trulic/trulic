@@ -472,7 +472,7 @@ public static class DivisionGuardAnalyzer
         }
         else if (SameExpr(cmp.Right, divisor) && AsNumericLiteral(cmp.Left) is { } kl)
         {
-            op = Mirror(cmp.Operator);
+            op = ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.MirrorComparison(cmp.Operator);
             k = kl;
         }
         else
@@ -482,9 +482,6 @@ public static class DivisionGuardAnalyzer
 
         return ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.GuardExcludesZero(op, k.Numerator.Sign);
     }
-
-    /// <summary>Operator as seen when the operands are swapped (<c>0 &lt; d</c> ≡ <c>d &gt; 0</c>).</summary>
-    private static string Mirror(string op) => ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.MirrorComparison(op);
 
     private static Trulic.Runtime.Rational? AsNumericLiteral(AstNode node)
     {

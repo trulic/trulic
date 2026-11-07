@@ -261,7 +261,8 @@ internal sealed partial class Typer
         var node = Unwrap(result);
         if (depth > 16 || ResultFlow.Branches(node))
             return null;
-        if (node is LiteralExpr { Kind: var kind } literal && LiteralTypeName(kind) is { } name)
+        if (node is LiteralExpr { Kind: var kind } literal
+            && ExpressionTypes.DefaultLiteralTypeName(kind) is { } name)
             return analysis.BuiltInType(name, literal.Location);
         if (typeOf(node) is { } type)
             return type;
@@ -274,8 +275,6 @@ internal sealed partial class Typer
         }
         return null;
     }
-
-    private static string? LiteralTypeName(LiteralKind kind) => ExpressionTypes.DefaultLiteralTypeName(kind);
 
     private static AstNode Unwrap(AstNode node) => node is ExprStatement { Expression: var inner } ? inner : node;
 
