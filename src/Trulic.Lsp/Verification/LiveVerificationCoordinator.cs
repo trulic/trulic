@@ -433,6 +433,8 @@ public sealed class LiveVerificationCoordinator : IDisposable
         lock (_gate)
         {
             _historyGeneration++;
+            liveNames.UnionWith(CurrentDeadOutcomes(filePath)
+                .SelectMany(report => report.OperationalLosses).Select(result => result.EntryName));
             resultsPruned = _store.RetainForFile(filePath, liveNames);
             decorationsPruned = PruneDecorationsLocked(filePath, liveNames);
             // A location-only edit (e.g. a comment inserted above a verify)

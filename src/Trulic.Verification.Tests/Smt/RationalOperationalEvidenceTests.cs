@@ -72,7 +72,7 @@ public class RationalOperationalEvidenceTests
     }
 
     [Fact]
-    public void Suggestions_PreserveCancellation()
+    public void Suggestions_RejectAnAlreadyCancelledRequest()
     {
         using var cancellation = new System.Threading.CancellationTokenSource();
         cancellation.Cancel();
@@ -161,7 +161,8 @@ public class RationalOperationalEvidenceTests
             var loss = Assert.Single(run.Results, row => row.EntryName == "vc.outcomes.F");
             Assert.Equal(VerificationState.Unverified, loss.State);
             Assert.Equal(VerificationFailureReason.OperationalResourceFailure, loss.Reason);
-            Assert.NotEqual(ModuleVcClaim.None, loss.Claim);
+            Assert.Equal(ModuleVcClaim.OutcomeReachability, loss.Claim);
+            Assert.Equal("SuggestionBudget.F", loss.TargetFunction);
             Assert.Null(loss.Witness);
         }
         else Assert.NotEmpty(run.SuggestedRows);

@@ -27,6 +27,53 @@ namespace Trulic.Lsp.Tests.Verification;
 /// </summary>
 public class CallerRowGatingTests
 {
+    [Fact]
+    public async Task OutcomeLoss_FollowsItsEntryAcrossEdits()
+    {
+        const string source = """
+            module LossProbe
+            error NotFine { Coarse }
+            type Fine: Rational
+              check value rounded Floor to 2000 == value rejects NotFine.Coarse
+              verify "fine" {
+                (1) == 1
+                (1 / 3) rejects NotFine.Coarse
+              }
+            pure G(x: Integer): Integer
+              verify "g" { (1) == 1 }
+            { return x; }
+            """;
+        var module = Parse(source);
+        Assert.DoesNotContain(Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+        var publisher = new RecordingPublisher();
+        using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
+        coordinator.Initialize([("loss.trulic", module)]);
+        await coordinator.OnDocumentChangedAsync("loss.trulic", module);
+        await WaitUntilAsync(() => coordinator.States.SnapshotForFile("loss.trulic")
+            .Any(row => row.Claim == Trulic.Verification.ModuleVcClaim.OutcomeReachability));
+        var before = Assert.Single(coordinator.States.SnapshotForFile("loss.trulic"),
+            row => row.Claim == Trulic.Verification.ModuleVcClaim.OutcomeReachability);
+        Assert.Equal("check:LossProbe.Fine", before.TargetFunction);
+        Assert.Equal(Trulic.Verification.VerificationState.Unverified, before.State);
+        var decoration = Assert.Single(publisher.Notifications.Last().Decorations,
+            row => row.EntryName == before.EntryName);
+        Assert.Equal(LiveDecorationState.Unverified, decoration.State);
+
+        var edited = source.Replace("verify \"g\" { (1) == 1 }", "verify \"g\" { (2) == 2 }", System.StringComparison.Ordinal);
+        await coordinator.OnDocumentChangedAsync("loss.trulic", Parse(edited));
+        Assert.Equal(before, Assert.Single(coordinator.States.SnapshotForFile("loss.trulic"),
+            row => row.Claim == Trulic.Verification.ModuleVcClaim.OutcomeReachability));
+        Assert.Equal(decoration, Assert.Single(publisher.Notifications.Last().Decorations,
+            row => row.EntryName == before.EntryName));
+
+        await coordinator.OnDocumentChangedAsync("loss.trulic", Parse(edited.Replace("to 2000", "to 2", System.StringComparison.Ordinal)));
+        Assert.DoesNotContain(coordinator.States.SnapshotForFile("loss.trulic"),
+            row => row.Claim == Trulic.Verification.ModuleVcClaim.OutcomeReachability);
+        Assert.DoesNotContain(publisher.Notifications.Last().Decorations,
+            row => row.EntryName == before.EntryName);
+    }
+
     [Theory]
     [InlineData(2)]
     [InlineData(2000)]

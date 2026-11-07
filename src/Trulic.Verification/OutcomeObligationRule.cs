@@ -37,7 +37,6 @@ public static class OutcomeObligationRule
         /// (#1276 Q2), or null: none was asked for, or the verifier named no input a
         /// row can write.</summary>
         public RowSuggestion.Suggested? Row { get; init; }
-        public string? OperationalLoss { get; init; }
     }
 
     /// <summary>
@@ -145,7 +144,6 @@ public static class OutcomeObligationRule
             return f with
             {
                 Row = row,
-                OperationalLoss = loss,
                 Diagnostic = f.Diagnostic with
                 {
                     Message = $"{f.Diagnostic.Message}. {RowSuggestion.Sentence(row)}" + (loss is null ? "" : $"; outcome analysis could not complete: {loss}"),
