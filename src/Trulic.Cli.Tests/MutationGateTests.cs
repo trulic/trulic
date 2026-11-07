@@ -80,6 +80,8 @@ public sealed class MutationGateTests : IDisposable
     private static string Flat(string text) =>
         text.Replace("\r", "", StringComparison.Ordinal).Replace("\n", "", StringComparison.Ordinal);
 
+    private static string Spaceless(string text) => Flat(text).Replace(" ", "", StringComparison.Ordinal);
+
     private const string WeakSource = """
         module Examples.MutationUnderConstrained
 
@@ -631,6 +633,7 @@ public sealed class MutationGateTests : IDisposable
         // The variant is a survivor at that input, so beside the locked
         // TRULIC3024 it keeps the guidance to add the killing row.
         Write("Weak.trulic", WeakSource);
+        Write("trulic.json", """{ "diagnostics": { "TRULIC3017": "none" } }""");
         Assert.Equal(0, Compile("--update-baseline").ExitCode);
         var baseline = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(BaselinePath))!;
         var survivor = baseline["Declarations"]!["Examples.MutationUnderConstrained.ParcelFee"]!["Variants"]!.AsArray()
@@ -642,7 +645,7 @@ public sealed class MutationGateTests : IDisposable
         survivor["Row"] = "(20) == ___";
         survivor["Sampling"] = System.Text.Json.Nodes.JsonNode.Parse("""
             { "Seed": 1, "Requested": 10, "Attempted": 10, "Compared": 10, "Excluded": 0, "Lost": 0,
-              "RequiredBoundaryCases": 0, "BoundariesComplete": true, "BoundaryInputs": [], "InputDigest": "0",
+              "RequiredBoundaryCases": 0, "BoundariesComplete": false, "BoundaryInputs": [], "InputDigest": "0000000000000000000000000000000000000000000000000000000000000000",
               "ParameterDomains": [], "Limitation": null, "ProverDiagnosticCode": null, "ProverCause": null }
             """);
         File.WriteAllText(BaselinePath, baseline.ToJsonString());
@@ -650,14 +653,16 @@ public sealed class MutationGateTests : IDisposable
         var (exit, output) = Compile();
 
         Assert.Equal(1, exit);
+        // The console wraps this long line at a space and drops it, so the
+        // comparison ignores spaces.
         Assert.Equal(
-            Flat("  ERR TRULIC3024 Weak.trulic(10,14): Mutation equivalence of 'Examples.MutationUnderConstrained.ParcelFee' (`>` -> `>=`): Z3 proved "
+            Spaceless("  ERR TRULIC3024 Weak.trulic(10,14): Mutation equivalence of 'Examples.MutationUnderConstrained.ParcelFee' (`>` -> `>=`): Z3 proved "
             + "the variant equivalent, and the run tells it apart at weightKg = 20. Z3 and the run disagree, so the toolchain is wrong here. Report it "
             + "with this variant; trulic.json cannot lower it. Sampling found an input that tells it apart (weightKg = 20): add the row `(20) == ___` "
             + "to a verify block of `ParcelFee` and fill its expected side from the rule.\n"
             + "Mutation: 0 variant(s) from 0 changed declaration(s) with variants (against mutation-baseline.json), 1 survivor(s).\n"
             + "Build failed.\n"),
-            Flat(AfterSummary(output)));
+            Spaceless(AfterSummary(output)));
     }
 
     [Fact]

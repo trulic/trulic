@@ -396,9 +396,9 @@ public sealed class CompileCommandTests
             Assert.Contains($"ERR TRULIC3025 Module.trulic(5,3): {VacuousMessage}", Unwrapped(output), StringComparison.Ordinal);
             Assert.Contains(
                 "  PASS Module.trulic(5,3) forall_Identity_contradictory_domain"
-                + "       vacuous: no input satisfies the claim's domain (its `where` clause, its bindings' checks and a row's preconditions)"
-                + "Cross-check: the run confirmed 0 of 1 Z3 answer(s), found 1 vacuous.",
+                + "       vacuous: no input satisfies the claim's domain (its `where` clause, its bindings' checks and a row's preconditions)",
                 Unwrapped(output), StringComparison.Ordinal);
+            Assert.Contains("Cross-check: the run confirmed 0 of 1 Z3 answer(s), found 1 vacuous.", Unwrapped(output), StringComparison.Ordinal);
             Assert.DoesNotContain("TRULIC3018", output, StringComparison.Ordinal);
             Assert.Contains("Build failed.", output, StringComparison.Ordinal);
         });
