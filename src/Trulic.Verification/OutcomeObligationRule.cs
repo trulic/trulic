@@ -37,6 +37,7 @@ public static class OutcomeObligationRule
         /// (#1276 Q2), or null: none was asked for, or the verifier named no input a
         /// row can write.</summary>
         public RowSuggestion.Suggested? Row { get; init; }
+        public string? OperationalLoss { get; init; }
     }
 
     /// <summary>
@@ -140,12 +141,14 @@ public static class OutcomeObligationRule
         {
             if (f.Key is not { } key) return f;
             var row = suggested.GetValueOrDefault((f.Target, key));
+            var loss = (suggested as RowSuggestion.RowBatch)?.OperationalLosses.GetValueOrDefault(f.Target);
             return f with
             {
                 Row = row,
+                OperationalLoss = loss,
                 Diagnostic = f.Diagnostic with
                 {
-                    Message = $"{f.Diagnostic.Message}. {RowSuggestion.Sentence(row)}",
+                    Message = $"{f.Diagnostic.Message}. {RowSuggestion.Sentence(row)}" + (loss is null ? "" : $"; outcome analysis could not complete: {loss}"),
                     SuggestedRow = row is null ? null : new SuggestedVerifyRow(CheckOwners.LocalTarget(f.Target), row.Row),
                 },
             };

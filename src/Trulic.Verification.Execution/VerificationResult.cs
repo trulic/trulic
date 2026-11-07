@@ -22,8 +22,7 @@ public enum VerificationState
     Unverified,
 
     /// <summary>
-    /// Encoder or runner deliberately declined (e.g. Decimal rounding
-    /// refusal, raw-<c>String</c> sampling refusal).
+    /// Encoder or runner deliberately declined (e.g. raw-<c>String</c> sampling refusal).
     /// </summary>
     Refused,
 }

@@ -9,6 +9,165 @@ namespace Trulic.Verification.Tests.Smt;
 public class RationalOperationalEvidenceTests
 {
     [Theory]
+    [InlineData("shape")]
+    [InlineData("entity")]
+    public void RecordOutcomeLoss_KeepsCheckedNamespace(string kind)
+    {
+        var module = Trulic.Compiler.Syntax.TrulicParser.Parse($$"""
+            module RecordLoss
+            {{kind}} Fine {
+              Id: Integer
+              N: Rational
+              check N rounded Floor to 2000 == N rejects Coarse
+            }
+            pure Fine(): Integer verify "one" { () == 1 } { return 1; }
+            """);
+        Assert.DoesNotContain(Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+        var run = VerifyRunner.RunParsed([new ParsedSource("record.trulic", module, [])], null, null, null, null, default);
+        var loss = Assert.Single(run.Results, row => row.Claim == ModuleVcClaim.OutcomeReachability);
+        Assert.Equal("check:RecordLoss.Fine", loss.TargetFunction);
+        var concrete = Assert.Single(run.Results, row => VerificationStatePolicy.ClaimKindOf(row) == VerificationPolicy.ClaimKind.Verify);
+        Assert.Equal("RecordLoss.Fine", concrete.TargetFunction);
+        Assert.Equal(VerificationState.Verified, concrete.State);
+        Assert.Equal(VerificationState.Unverified, loss.State);
+        Assert.Equal(VerificationFailureReason.OperationalResourceFailure, loss.Reason);
+        Assert.Null(loss.Witness);
+    }
+
+    [Fact]
+    public void TransitionOutcomeLoss_IsNotAFailedConcreteRow()
+    {
+        const string source = """
+            module ArrowLoss
+
+            error Failure { Guard }
+
+            union Phase { Open }
+
+            shape Wallet {
+              Status: Phase
+              Balance: Rational
+              transitions on Status {
+                Set(x: Rational) {
+                  Open => Open when x >= 0 with { Balance: x rounded Floor to 2000 }
+                  otherwise rejects Failure.Guard
+                }
+                verify "zero" { Set(Wallet { Status: Phase.Open, Balance: 0 }, 0) is { Balance: 0 } }
+                verify "negative" { Set(Wallet { Status: Phase.Open, Balance: 0 }, -1) rejects Failure.Guard }
+              }
+            }
+            """;
+        var module = Trulic.Compiler.Syntax.TrulicParser.Parse(source);
+        Assert.DoesNotContain(Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+        var run = VerifyRunner.RunParsed([new ParsedSource("transition.trulic", module, [])], null, null, null, null, default);
+        var loss = Assert.Single(run.Results, row => row.Claim == ModuleVcClaim.OutcomeReachability);
+        Assert.Equal("ArrowLoss.Wallet.Set", loss.TargetFunction);
+        Assert.Equal(VerificationState.Unverified, loss.State);
+        Assert.Equal(VerificationFailureReason.OperationalResourceFailure, loss.Reason);
+        Assert.Equal(2, run.Results.Count(row => VerificationStatePolicy.ClaimKindOf(row) == VerificationPolicy.ClaimKind.Verify));
+        Assert.Empty(MutationBaseline.SkippedTargetsOf(run));
+        Assert.True(MutationBaseline.From(run, config: null).IsOk);
+    }
+
+    [Fact]
+    public void Suggestions_PreserveCancellation()
+    {
+        using var cancellation = new System.Threading.CancellationTokenSource();
+        cancellation.Cancel();
+        var module = Trulic.Compiler.Syntax.TrulicParser.Parse("module CancelSuggestion\npure F(): Integer { return 0; }");
+        var asked = new Dictionary<string, IReadOnlyList<Trulic.Verification.Coverage.OutcomeKey>> { ["CancelSuggestion.F"] = [] };
+        Assert.Throws<OperationCanceledException>(() => RowSuggestion.Rows([module], asked, cancellation.Token));
+    }
+
+    [Fact]
+    public void IncrementalOutcomeBudget_ReportsOperationalLossWithoutDeadCredit()
+    {
+        var module = Trulic.Compiler.Syntax.TrulicParser.Parse("""
+            module IncrementalBudget
+            pure F(x: Rational, flag: Boolean): Rational
+              verify "zero" { (1, false) == 0 }
+            { if (flag) { return x rounded Floor to 2000; } return 0; }
+            """);
+        Assert.DoesNotContain(Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+        using var driver = IncrementalDriver.Create([("budget.trulic", module)], configuredSeverities: null);
+        var entry = Assert.Single(driver.ListEntries(), e => e.Kind == EntryKind.DeadOutcomes);
+        var run = driver.ExecuteEntries([entry]);
+        var loss = Assert.Single(run.Results);
+        Assert.Equal(ModuleVcClaim.OutcomeReachability, loss.Claim);
+        Assert.Equal(VerificationState.Unverified, loss.State);
+        Assert.Equal(VerificationFailureReason.OperationalResourceFailure, loss.Reason);
+        var report = Assert.Single(run.DeadOutcomes);
+        Assert.Empty(report.Dead);
+        Assert.Same(loss, Assert.Single(report.OperationalLosses));
+    }
+
+    [Fact]
+    public void CheckedOutcomeLoss_KeepsCanonicalOwnerAndIsNotAConcreteRow()
+    {
+        const string source = """
+            module Probe
+            error NotFine { Coarse }
+            type Fine: Rational
+              check value rounded Floor to 2000 == value rejects NotFine.Coarse
+              verify "fine" {
+                (1) == 1
+                (1 / 3) rejects NotFine.Coarse
+              }
+            pure Fine(x: Integer): Integer
+              verify "one" { (1) == 1 }
+            { return x; }
+            """;
+        var module = Trulic.Compiler.Syntax.TrulicParser.Parse(source);
+        Assert.DoesNotContain(Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+        var run = VerifyRunner.RunParsed([new ParsedSource("budget.trulic", module, [])], null, null, null, null, default);
+        var loss = Assert.Single(run.Results, row => row.EntryName == "vc.outcomes.Fine");
+        Assert.Equal("check:Probe.Fine", loss.TargetFunction);
+        Assert.Equal("OutcomeReachability", loss.Claim.ToString());
+        Assert.Equal(VerificationPolicy.ClaimKind.ModuleVc, VerificationStatePolicy.ClaimKindOf(loss));
+        Assert.Equal(VerificationState.Unverified, loss.State);
+        Assert.Equal(VerificationFailureReason.OperationalResourceFailure, loss.Reason);
+        Assert.Null(loss.Witness);
+        Assert.Empty(MutationBaseline.SkippedTargetsOf(run));
+        Assert.True(MutationBaseline.From(run, config: null).IsOk);
+        Assert.Equal(3, run.Results.Count(row => VerificationStatePolicy.ClaimKindOf(row) == VerificationPolicy.ClaimKind.Verify));
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(2000)]
+    public void UntakenRoundingOutcome_PreservesObligationWithoutSuggestionCrash(int places)
+    {
+        var source = $$"""
+            module SuggestionBudget
+            pure F(x: Rational, flag: Boolean): Rational
+              verify "zero" { (1, false) == 0 }
+            { if (flag) { return x rounded Floor to {{places}}; } return 0; }
+            """;
+        var module = Trulic.Compiler.Syntax.TrulicParser.Parse(source);
+        Assert.DoesNotContain(Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+        var run = VerifyRunner.RunParsed([new ParsedSource("budget.trulic", module, [])], cacheRoot: null, config: null, configDirectory: null, verifiedProofQuerySink: null, cancellationToken: default);
+        Assert.Contains(run.Diagnostics, d => d.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.UntakenOutcome);
+        if (places == 2000)
+        {
+            Assert.Empty(run.SuggestedRows);
+            var rewritten = Assert.Single(RowSuggestion.Rewrite([source]));
+            Assert.Equal(0, rewritten.Applied);
+            Assert.Equal(source, rewritten.Output);
+            var loss = Assert.Single(run.Results, row => row.EntryName == "vc.outcomes.F");
+            Assert.Equal(VerificationState.Unverified, loss.State);
+            Assert.Equal(VerificationFailureReason.OperationalResourceFailure, loss.Reason);
+            Assert.NotEqual(ModuleVcClaim.None, loss.Claim);
+            Assert.Null(loss.Witness);
+        }
+        else Assert.NotEmpty(run.SuggestedRows);
+    }
+
+    [Theory]
     [InlineData(false, 2)]
     [InlineData(true, 2)]
     [InlineData(false, 1025)]

@@ -4,7 +4,7 @@ namespace Trulic.Verification;
 
 /// <summary>
 /// Whole-module VC claim families (ADR-0003). Attached to every
-/// <see cref="VerificationResult"/> produced by the module-VC generator,
+/// <see cref="VerificationResult"/> produced by symbolic module analysis,
 /// and left <see cref="None"/> on verify rows.
 /// </summary>
 public enum ModuleVcClaim
@@ -70,6 +70,9 @@ public enum ModuleVcClaim
     /// the locked error <c>TRULIC3020</c>.
     /// </summary>
     AliasLanding,
+
+    /// <summary>Whether an outcome has a legal reaching input; operational loss provides no evidence.</summary>
+    OutcomeReachability,
 }
 
 /// <summary>

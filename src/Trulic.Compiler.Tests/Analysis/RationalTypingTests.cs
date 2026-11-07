@@ -7,11 +7,35 @@ namespace Trulic.Compiler.Tests.Analysis;
 
 public class RationalTypingTests
 {
+    // Token arithmetic crosses whole and fractional literals. Bound Rational operands are crossed in ExpressionTypesBoundResultTests.
+    public static IEnumerable<object[]> LiteralComputationCells()
+    {
+        foreach (var left in new[] { "2", "0.1" })
+        foreach (var right in new[] { "3", "0.2" })
+        foreach (var op in new[] { "+", "-", "*", "/" })
+            yield return [left + " " + op + " " + right,
+                left == "2" && right == "3" && op != "/" ? "Integer" : "Rational"];
+        foreach (var input in new[] { "2", "0.1", "1 / 3" })
+        foreach (var mode in Enum.GetNames<Trulic.Runtime.TrulicRounding>())
+        foreach (var places in new[] { 0, 2 })
+        foreach (var operand in new[] { input, "(" + input + ")" })
+            yield return [$"{operand} rounded {mode} to {places}", "Rational"];
+        yield return ["1 / 3", "Rational"];
+        yield return ["4 / 2", "Rational"];
+    }
+
+    [Fact]
+    public void LiteralComputationPopulation()
+    {
+        var cells = LiteralComputationCells().ToArray();
+        Assert.Equal(102, cells.Length);
+        Assert.Equal(3, cells.Count(cell => (string)cell[1] == "Integer"));
+        Assert.Equal(99, cells.Count(cell => (string)cell[1] == "Rational"));
+    }
+
     [Theory]
-    [InlineData("1 / 3")]
-    [InlineData("0.1 * 0.2")]
-    [InlineData("1 / 3 rounded HalfEven to 0")]
-    public void FractionalComputation_HasRationalType(string expression)
+    [MemberData(nameof(LiteralComputationCells))]
+    public void FractionalComputation_HasRationalType(string expression, string expected)
     {
         var module = TrulicParser.Parse($$"""
             module RationalTyping
@@ -21,6 +45,12 @@ public class RationalTypingTests
             """);
         var result = SemanticAnalyzer.Analyze([module]);
         Assert.DoesNotContain(result.Diagnostics, d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+        var typedModule = Assert.Single(result.Analyses!.Modules);
+        var analysis = result.Analyses.For(typedModule);
+        var function = Assert.Single(typedModule.Declarations.OfType<FunctionDecl>());
+        var value = Assert.Single(function.Body!.Statements.OfType<ReturnStatement>()).Value;
+        Assert.Equal(expected, Assert.IsType<BoundType>(analysis.Typed.TypeOf(value)).Type.Name);
+        Assert.Equal(expected, ExpressionTypes.TypeNameOf(value, new Dictionary<string, string>(), analysis));
     }
     [Theory]
     [InlineData("Decimal")]

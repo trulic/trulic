@@ -20,6 +20,30 @@ namespace Trulic.Cli.Tests;
 [Collection("CliConsole")]
 public sealed class CompileCommandTests
 {
+    [Fact]
+    public void UntakenBudgetOutcome_ReportsRowsAndLossInsteadOfAborting()
+    {
+        const string source = """
+            module MissingBudget
+            pure F(x: Rational, flag: Boolean): Rational
+              verify "zero" { (1, false) == 0 }
+            { if (flag) { return x rounded Floor to 2000; } return 0; }
+            """;
+        InTempWorkspace(source, dir =>
+        {
+            var report = Path.Combine(dir, "loss.trx");
+            var (exit, output) = RunVerify(dir, "--report", "trx=" + report);
+            Assert.Equal(1, exit);
+            var rows = XDocument.Load(report).Descendants().Where(e => e.Name.LocalName == "UnitTestResult").ToArray();
+            Assert.Equal(2, rows.Length);
+            Assert.Equal(1, rows.Count(row => (string?)row.Attribute("outcome") == "Passed"));
+            Assert.Equal(1, rows.Count(row => (string?)row.Attribute("outcome") == "Failed"));
+            Assert.Equal(0, rows.Count(row => (string?)row.Attribute("outcome") == "NotExecuted"));
+            Assert.Contains("TRULIC3005", output, StringComparison.Ordinal);
+            Assert.Contains("backend numeral encoding budget", File.ReadAllText(report), StringComparison.Ordinal);
+        });
+    }
+
     [Theory]
     [InlineData(10000000)]
     [InlineData(2147483647)]

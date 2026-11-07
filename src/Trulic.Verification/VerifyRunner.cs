@@ -290,11 +290,7 @@ public static class VerifyRunner
         var maxParallelSmt = SmtParallelism.Resolve(config?.Verify?.MaxParallelSmt);
         var deadOutput = DeadOutcomeRule.Run(
             parsedModules, OutcomesTakenByRows(results, branchTables), maxParallelSmt, cancellationToken: cancellationToken);
-        results = results.Concat(deadOutput.OperationalLosses.Select(loss => new VerificationResult(
-            "vc.outcomes." + loss.Function.Name, modulePaths[loss.ModuleIndex],
-            loss.Function.Location.Line, loss.Function.Location.Column, VerificationState.Unverified,
-            loss.Message, TargetFunction: parsedModules[loss.ModuleIndex].Name + "." + loss.Function.Name,
-            Reason: VerificationFailureReason.OperationalResourceFailure))).ToArray();
+        results = results.Concat(DeadOutcomeRule.ResourceResults(deadOutput, parsedModules, modulePaths)).ToArray();
         deadOutcomes = deadOutput.Dead;
         AddAttributedDiagnostics(deadOutput.Findings.Select(f =>
             new ModuleDiagnostic(parsedModules[f.ModuleIndex].Name, f.Diagnostic)));

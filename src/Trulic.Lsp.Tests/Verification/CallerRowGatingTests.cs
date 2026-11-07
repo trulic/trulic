@@ -27,6 +27,37 @@ namespace Trulic.Lsp.Tests.Verification;
 /// </summary>
 public class CallerRowGatingTests
 {
+    [Theory]
+    [InlineData(2)]
+    [InlineData(2000)]
+    public void SuggestionResourceLoss_IsExplicitAndNeverMemoizedAsANegativeAnswer(int precision)
+    {
+        var module = Parse($$"""
+            module SuggestionLoss
+            pure F(x: Rational, flag: Boolean): Rational
+              verify "zero" { (1, false) == 0 }
+            { if (flag) { return x rounded Floor to {{precision}}; } return 0; }
+            """);
+        Assert.DoesNotContain(Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+        var function = Assert.Single(module.Declarations.OfType<FunctionDecl>());
+        var branch = Assert.Single(function.Body!.Statements.OfType<IfStatement>());
+        var location = branch.Location;
+        var key = new Trulic.Verification.Coverage.OutcomeKey(location.Line, location.Column,
+            Trulic.Compiler.CodeGen.BranchSiteKind.If, 1);
+        var asked = new System.Collections.Generic.Dictionary<string, System.Collections.Generic.IReadOnlyList<Trulic.Verification.Coverage.OutcomeKey>> { ["SuggestionLoss.F"] = new[] { key } };
+        var hashes = new System.Collections.Generic.Dictionary<string, ulong> { ["SuggestionLoss.F"] = 1 };
+        using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null);
+        var method = typeof(LiveVerificationCoordinator).GetMethod("SuggestedRows", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            var result = Assert.IsType<Trulic.Verification.RowSuggestion.RowBatch>(method.Invoke(coordinator, [new System.Collections.Generic.List<ModuleDecl> { module }, asked, hashes]));
+            Assert.Equal(precision == 2000 ? 1 : 0, result.OperationalLosses.Count);
+            Assert.Equal(precision == 2000 ? 0 : 1, result.Count);
+        }
+        Assert.Equal(precision == 2000 ? 2 : 1, coordinator.SuggestionSolves);
+    }
+
     [Fact]
     public async Task ADelegatedUnionEdit_RefreshesTheDecoratorsDeadEntryDomain()
     {

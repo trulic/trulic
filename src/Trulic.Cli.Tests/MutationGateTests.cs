@@ -20,6 +20,32 @@ namespace Trulic.Cli.Tests;
 [Collection("CliConsole")]
 public sealed class MutationGateTests : IDisposable
 {
+    [Fact]
+    public void OutcomeResourceLoss_DoesNotSkipChangedCheckedDeclaration()
+    {
+        Write("trulic.json", """{ "verify": { "failOn": ["failed"] } }""");
+        Write("Probe.trulic", """
+            module Probe
+            error NotFine { Coarse }
+            type Fine: Rational
+              check value rounded Floor to 2000 == value rejects NotFine.Coarse
+              verify "fine" {
+                (1) == 1
+                (1 / 3) rejects NotFine.Coarse
+              }
+            """);
+        var (exit, output) = Compile("--update-baseline");
+        var reportPath = Path.Combine(_dir, ".trulic", "mutation-results.json");
+        Assert.True(File.Exists(reportPath), output);
+        using var report = System.Text.Json.JsonDocument.Parse(File.ReadAllText(reportPath));
+        var declaration = report.RootElement.GetProperty("Declarations").GetProperty("Probe.Fine");
+        Assert.Equal(4, declaration.GetProperty("Variants").GetInt32());
+        Assert.Equal(4, declaration.GetProperty("Details").GetArrayLength());
+        Assert.Equal(declaration.GetProperty("Survivors").GetArrayLength() > 0 ? 1 : 0, exit);
+        Assert.DoesNotContain("skipped because their rows failed", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("verify row(s) failed or did not run", output, StringComparison.Ordinal);
+    }
+
     private const string EmptyBaseline = """{ "SchemaVersion": "0.4", "Catalog": 2, "Declarations": { } }""";
 
     private readonly string _dir;

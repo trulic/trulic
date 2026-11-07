@@ -927,7 +927,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
 
     /// <summary>The rows for <paramref name="asked"/>: those named before for
     /// the same hash, and Z3's answer for the rest.</summary>
-    private Dictionary<(string Target, OutcomeKey Key), RowSuggestion.Suggested> SuggestedRows(
+    private RowSuggestion.RowBatch SuggestedRows(
         IReadOnlyList<ModuleDecl> closure,
         IReadOnlyDictionary<string, IReadOnlyList<OutcomeKey>> asked,
         Dictionary<string, ulong> hashes)
@@ -948,13 +948,14 @@ public sealed class LiveVerificationCoordinator : IDisposable
                 if (unknown.Count > 0) missing[target] = unknown;
             }
         }
-        if (missing.Count == 0) return found;
+        if (missing.Count == 0) return new RowSuggestion.RowBatch(found);
         Interlocked.Increment(ref _suggestionSolves);
         var solved = RowSuggestion.Rows(closure, missing);
         lock (_gate)
         {
             foreach (var (target, keys) in missing)
             {
+                if (solved.OperationalLosses.ContainsKey(target)) continue;
                 if (!_suggestions.TryGetValue(target, out var memo) || memo.Hash != hashes[target])
                     _suggestions[target] = memo = (hashes[target], new Dictionary<OutcomeKey, RowSuggestion.Suggested?>());
                 foreach (var key in keys)
@@ -965,7 +966,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
                 }
             }
         }
-        return found;
+        return new RowSuggestion.RowBatch(found, solved.OperationalLosses);
     }
 
     private static bool SameDecisions(IReadOnlyList<EmittedBranchSite>? a, IReadOnlyList<EmittedBranchSite>? b)

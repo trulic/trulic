@@ -58,6 +58,15 @@ public static class DeadOutcomeRule
         public IReadOnlyList<(int ModuleIndex, FunctionDecl Function, string Message)> OperationalLosses { get; init; } = [];
     }
 
+    internal static IReadOnlyList<VerificationResult> ResourceResults(
+        Output output, IReadOnlyList<ModuleDecl> modules, IReadOnlyList<string> paths) =>
+        output.OperationalLosses.Select(loss => new VerificationResult(
+            "vc.outcomes." + loss.Function.Name, paths[loss.ModuleIndex],
+            loss.Function.Location.Line, loss.Function.Location.Column, VerificationState.Unverified,
+            loss.Message, TargetFunction: CheckOwners.Target(modules[loss.ModuleIndex], loss.Function),
+            Claim: ModuleVcClaim.OutcomeReachability,
+            Reason: VerificationFailureReason.OperationalResourceFailure)).ToArray();
+
     /// <summary>
     /// Asks every executable outcome owner in <paramref name="modules"/>, or only the
     /// <paramref name="targets"/> (<c>Module.Function</c>) when given: the

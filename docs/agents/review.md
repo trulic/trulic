@@ -19,6 +19,7 @@ Rank findings by these consequences, the worst first:
 - When a finding is one instance of a pattern, name the pattern and list every instance in the diff.
 - Mark a defect in code that the diff does not change as pre-existing.
 - When examples change, check corpus expectations in every consuming test project, including the LSP and extension.
+- Check changed source text as strict UTF-8 when generated punctuation differs across platforms.
 
 ## Skip
 
@@ -33,3 +34,5 @@ Report at most three nits. Report no nits when the review has a blocker.
 ## Summary
 
 Start the summary with the count, for example "3 findings: 1 blocker, 2 nits". When nothing needs a fix, write "No findings".
+
+For outcome-analysis changes, follow owner identity and claim kind into concrete-row filters, mutation baselines, suggestions and incremental reports. Inference tests must inspect the binder expression type independently of destination widening; include an arithmetic control that fits the destination with a different type.

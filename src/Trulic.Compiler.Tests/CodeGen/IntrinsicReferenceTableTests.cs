@@ -30,8 +30,8 @@ public class IntrinsicReferenceTableTests
     private static readonly IReadOnlyDictionary<string, string> Catalog =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            ["toDecimalExact"] = "Exact Decimal representation; fails when the value has no bounded Decimal representation (ง4.8)",
-            ["toIntegerExact"] = "Exact Integer representation; fails for a fraction or an out-of-range value (ง4.8)",
+            ["toDecimalExact"] = "Exact Decimal representation; fails when the value has no bounded Decimal representation (ยง4.8)",
+            ["toIntegerExact"] = "Exact Integer representation; fails for a fraction or an out-of-range value (ยง4.8)",
             ["add"] = "Append an element to a list, returning a new list โ€” a map "
                 + "inserts with `set`; on a time value or a `Duration`, the same value "
                 + "shifted by a `Duration`, lowered to the host's own `Add`, so what "
