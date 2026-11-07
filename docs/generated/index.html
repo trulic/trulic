@@ -154,7 +154,7 @@ blockquote { margin: 0; padding: 0 16px; border-left: 3px solid var(--line); col
 <li><a href="#governance">Tag Governance</a></li>
 </ul>
 <h2>System evidence</h2>
-<p><strong>Evidence:</strong> 694 outcomes · 691 by rows · 1 by proof · 0 sampled · 0 unverified · 0 dead · 2 without evidence (2 plain; no row owed) · CC 689; mutation: 633 variants · 581 by rows · 5 by defect · 28 by analysis · 0 by proof · 9 equivalent (Z3) · 10 equivalent (Sampled)</p>
+<p><strong>Evidence:</strong> 695 outcomes · 692 by rows · 1 by proof · 0 sampled · 0 unverified · 0 dead · 2 without evidence (2 plain; no row owed) · CC 690; mutation: 633 variants · 581 by rows · 5 by defect · 28 by analysis · 0 by proof · 9 equivalent (Z3) · 10 equivalent (Sampled)</p>
 </section>
 <section id="m-Examples.AdvancedPatterns" class="page module">
 <h1>Module: Examples.AdvancedPatterns</h1>
@@ -5026,6 +5026,7 @@ compile).</p>
 <li><code>(3, "TRULIC3019")</code> == true</li>
 <li><code>(3, "TRULIC3005")</code> == true</li>
 <li><code>(3, "TRULIC3018")</code> == true</li>
+<li><code>(3, "TRULIC3025")</code> == true</li>
 <li><code>(6, "TRULIC6006")</code> == true</li>
 <li><code>(9, "TRULIC9001")</code> == true</li>
 </ul>
@@ -5205,6 +5206,18 @@ a <code>verify … forall</code> block: Z3 proves it, or samples it when Z3 refu
 <li><strong><code>Verify</code></strong></li>
 <li><strong><code>Forall</code></strong></li>
 <li><strong><code>ModuleVc</code></strong></li>
+</ul>
+</div>
+<div class="decl" id="d-Trulic.Verification.VerificationPolicy.CrossCheckFinding" data-name="crosscheckfinding">
+<h3><code>CrossCheckFinding</code></h3>
+<p>What the run's check of Z3's answer to a forall claim found (#1049).
+Disputed: the run contradicts Z3, so the toolchain is wrong. EmptyDomain:
+no input satisfies the claim's domain, so Z3's proof holds vacuously, and
+the claim is the author's to fix.</p>
+<ul>
+<li><strong><code>NoFinding</code></strong></li>
+<li><strong><code>Disputed</code></strong></li>
+<li><strong><code>EmptyDomain</code></strong></li>
 </ul>
 </div>
 <div class="decl" id="d-Trulic.Verification.VerificationPolicy.DiagnosticSeverity" data-name="diagnosticseverity">
@@ -5551,8 +5564,8 @@ until the logic changes (#392).</p>
 </ul>
 </div>
 <div class="decl" id="d-Trulic.Verification.VerificationPolicy.DiagnosticFor" data-name="diagnosticfor">
-<h3><code>pure DiagnosticFor(kind: ClaimKind, state: VerificationState, externTaint: Boolean, transient: Boolean, defectReachable: Boolean, assumptionEvidence: Boolean, sampled: Boolean, disputed: Boolean): DiagnosticChoice</code></h3>
-<p>Which diagnostic a claim outcome surfaces (TRULIC3006/3007/3008/3010/3013/3015/3016/3018/3024).
+<h3><code>pure DiagnosticFor(kind: ClaimKind, state: VerificationState, externTaint: Boolean, transient: Boolean, defectReachable: Boolean, assumptionEvidence: Boolean, sampled: Boolean, crossCheck: CrossCheckFinding): DiagnosticChoice</code></h3>
+<p>Which diagnostic a claim outcome surfaces (TRULIC3006/3007/3008/3010/3013/3015/3016/3018/3024/3025).
 <code>sampled</code> marks a forall claim Z3 refused, which the sampler then ran. A
 refusal still warns when the sampler held: TRULIC3006, or TRULIC3016 when
 Z3 refused because defect-freedom could not be established (ADR-0009). A
@@ -5562,31 +5575,34 @@ outcomes and module-VC rows surface nothing here; Failed forall claims
 render through the result-failure path. <code>transient</code> splits an Unverified
 caused by a Z3 resource/time abort (retriable — reported at warning as
 TRULIC3015) from a genuinely undischarged claim (error, TRULIC3007).
-Extern taint dominates both. <code>disputed</code> marks a forall claim whose run
-contradicts Z3 (#1049), and that toolchain alarm, TRULIC3024, dominates
-every other choice.</p>
-<p><strong>Evidence:</strong> 14 outcomes · 14 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 14</p>
+Extern taint dominates both. <code>crossCheck</code> is what the run's check of Z3's
+answer found (#1049). A dispute is the toolchain alarm TRULIC3024, which
+dominates every other choice. An empty domain on a proven claim is
+TRULIC3025, which dominates the assumption-evidence note: the claim holds
+vacuously.</p>
+<p><strong>Evidence:</strong> 15 outcomes · 15 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 15</p>
 <p><strong>Mutation:</strong> 16 variants · 16 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Diagnostic selection</strong> <em>[verified]</em>
 <ul>
-<li><code>(ClaimKind.Forall, VerificationState.Verified, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: false, sampled: false, disputed: false)</code> == DiagnosticChoice.NoDiagnostic</li>
-<li><code>(ClaimKind.Forall, VerificationState.Unverified, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: false, sampled: false, disputed: true)</code> == DiagnosticChoice.Emit { Code: "TRULIC3024", Severity: DiagnosticSeverity.Error }</li>
-<li><code>(ClaimKind.Forall, VerificationState.Failed, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: false, sampled: false, disputed: true)</code> == DiagnosticChoice.Emit { Code: "TRULIC3024", Severity: DiagnosticSeverity.Error }</li>
-<li><code>(ClaimKind.Forall, VerificationState.Verified, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: true, sampled: false, disputed: false)</code> == DiagnosticChoice.Emit { Code: "TRULIC3018", Severity: DiagnosticSeverity.Info }</li>
-<li><code>(ClaimKind.Forall, VerificationState.Verified, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: false, sampled: true, disputed: false)</code> == DiagnosticChoice.Emit { Code: "TRULIC3006", Severity: DiagnosticSeverity.Warning }</li>
-<li><code>(ClaimKind.Forall, VerificationState.Verified, externTaint: false, transient: false, defectReachable: true, assumptionEvidence: false, sampled: true, disputed: false)</code> == DiagnosticChoice.Emit { Code: "TRULIC3016", Severity: DiagnosticSeverity.Warning }</li>
-<li><code>(ClaimKind.ModuleVc, VerificationState.Failed, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: false, sampled: false, disputed: false)</code> == DiagnosticChoice.NoDiagnostic</li>
-<li><code>(ClaimKind.Forall, VerificationState.Refused, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: false, sampled: false, disputed: false)</code> == DiagnosticChoice.Emit { Code: "TRULIC3006", Severity: DiagnosticSeverity.Warning }</li>
-<li><code>(ClaimKind.Forall, VerificationState.Refused, externTaint: false, transient: false, defectReachable: true, assumptionEvidence: false, sampled: false, disputed: false)</code> == DiagnosticChoice.Emit { Code: "TRULIC3016", Severity: DiagnosticSeverity.Warning }</li>
-<li><code>(ClaimKind.Forall, VerificationState.Refused, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: false, sampled: true, disputed: false)</code> == DiagnosticChoice.Emit { Code: "TRULIC3008", Severity: DiagnosticSeverity.Warning }</li>
-<li><code>(ClaimKind.Forall, VerificationState.Unverified, externTaint: true, transient: false, defectReachable: false, assumptionEvidence: false, sampled: false, disputed: false)</code> == DiagnosticChoice.Emit { Code: "TRULIC3013", Severity: DiagnosticSeverity.Error }</li>
-<li><code>(ClaimKind.Forall, VerificationState.Unverified, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: false, sampled: false, disputed: false)</code> == DiagnosticChoice.Emit { Code: "TRULIC3007", Severity: DiagnosticSeverity.Error }</li>
-<li><code>(ClaimKind.Forall, VerificationState.Unverified, externTaint: false, transient: true, defectReachable: false, assumptionEvidence: false, sampled: false, disputed: false)</code> == DiagnosticChoice.Emit { Code: "TRULIC3015", Severity: DiagnosticSeverity.Warning }</li>
-<li><code>(ClaimKind.Forall, VerificationState.Failed, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: false, sampled: false, disputed: false)</code> == DiagnosticChoice.NoDiagnostic</li>
-<li><code>(ClaimKind.Forall, VerificationState.Failed, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: false, sampled: true, disputed: false)</code> == DiagnosticChoice.NoDiagnostic</li>
-<li><code>(ClaimKind.Verify, VerificationState.Failed, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: false, sampled: false, disputed: false)</code> == DiagnosticChoice.Emit { Code: "TRULIC3010", Severity: DiagnosticSeverity.Error }</li>
+<li><code>(ClaimKind.Forall, VerificationState.Verified, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: false, sampled: false, crossCheck: CrossCheckFinding.NoFinding)</code> == DiagnosticChoice.NoDiagnostic</li>
+<li><code>(ClaimKind.Forall, VerificationState.Unverified, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: false, sampled: false, crossCheck: CrossCheckFinding.Disputed)</code> == DiagnosticChoice.Emit { Code: "TRULIC3024", Severity: DiagnosticSeverity.Error }</li>
+<li><code>(ClaimKind.Forall, VerificationState.Failed, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: false, sampled: false, crossCheck: CrossCheckFinding.Disputed)</code> == DiagnosticChoice.Emit { Code: "TRULIC3024", Severity: DiagnosticSeverity.Error }</li>
+<li><code>(ClaimKind.Forall, VerificationState.Verified, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: true, sampled: false, crossCheck: CrossCheckFinding.EmptyDomain)</code> == DiagnosticChoice.Emit { Code: "TRULIC3025", Severity: DiagnosticSeverity.Error }</li>
+<li><code>(ClaimKind.Forall, VerificationState.Verified, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: true, sampled: false, crossCheck: CrossCheckFinding.NoFinding)</code> == DiagnosticChoice.Emit { Code: "TRULIC3018", Severity: DiagnosticSeverity.Info }</li>
+<li><code>(ClaimKind.Forall, VerificationState.Verified, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: false, sampled: true, crossCheck: CrossCheckFinding.NoFinding)</code> == DiagnosticChoice.Emit { Code: "TRULIC3006", Severity: DiagnosticSeverity.Warning }</li>
+<li><code>(ClaimKind.Forall, VerificationState.Verified, externTaint: false, transient: false, defectReachable: true, assumptionEvidence: false, sampled: true, crossCheck: CrossCheckFinding.NoFinding)</code> == DiagnosticChoice.Emit { Code: "TRULIC3016", Severity: DiagnosticSeverity.Warning }</li>
+<li><code>(ClaimKind.ModuleVc, VerificationState.Failed, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: false, sampled: false, crossCheck: CrossCheckFinding.NoFinding)</code> == DiagnosticChoice.NoDiagnostic</li>
+<li><code>(ClaimKind.Forall, VerificationState.Refused, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: false, sampled: false, crossCheck: CrossCheckFinding.NoFinding)</code> == DiagnosticChoice.Emit { Code: "TRULIC3006", Severity: DiagnosticSeverity.Warning }</li>
+<li><code>(ClaimKind.Forall, VerificationState.Refused, externTaint: false, transient: false, defectReachable: true, assumptionEvidence: false, sampled: false, crossCheck: CrossCheckFinding.NoFinding)</code> == DiagnosticChoice.Emit { Code: "TRULIC3016", Severity: DiagnosticSeverity.Warning }</li>
+<li><code>(ClaimKind.Forall, VerificationState.Refused, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: false, sampled: true, crossCheck: CrossCheckFinding.NoFinding)</code> == DiagnosticChoice.Emit { Code: "TRULIC3008", Severity: DiagnosticSeverity.Warning }</li>
+<li><code>(ClaimKind.Forall, VerificationState.Unverified, externTaint: true, transient: false, defectReachable: false, assumptionEvidence: false, sampled: false, crossCheck: CrossCheckFinding.NoFinding)</code> == DiagnosticChoice.Emit { Code: "TRULIC3013", Severity: DiagnosticSeverity.Error }</li>
+<li><code>(ClaimKind.Forall, VerificationState.Unverified, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: false, sampled: false, crossCheck: CrossCheckFinding.NoFinding)</code> == DiagnosticChoice.Emit { Code: "TRULIC3007", Severity: DiagnosticSeverity.Error }</li>
+<li><code>(ClaimKind.Forall, VerificationState.Unverified, externTaint: false, transient: true, defectReachable: false, assumptionEvidence: false, sampled: false, crossCheck: CrossCheckFinding.NoFinding)</code> == DiagnosticChoice.Emit { Code: "TRULIC3015", Severity: DiagnosticSeverity.Warning }</li>
+<li><code>(ClaimKind.Forall, VerificationState.Failed, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: false, sampled: false, crossCheck: CrossCheckFinding.NoFinding)</code> == DiagnosticChoice.NoDiagnostic</li>
+<li><code>(ClaimKind.Forall, VerificationState.Failed, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: false, sampled: true, crossCheck: CrossCheckFinding.NoFinding)</code> == DiagnosticChoice.NoDiagnostic</li>
+<li><code>(ClaimKind.Verify, VerificationState.Failed, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: false, sampled: false, crossCheck: CrossCheckFinding.NoFinding)</code> == DiagnosticChoice.Emit { Code: "TRULIC3010", Severity: DiagnosticSeverity.Error }</li>
 </ul>
 </li>
 </ul>
@@ -5679,10 +5695,10 @@ by the <code>verify.failOn</code> policy occurred.</p>
 </ul>
 </div>
 <h2>Module evidence</h2>
-<p><strong>Evidence:</strong> 80 outcomes · 80 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 77</p>
+<p><strong>Evidence:</strong> 81 outcomes · 81 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 78</p>
 <p><strong>Mutation:</strong> 62 variants · 60 by rows · 0 by defect · 0 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)</p>
 <h2>Trust</h2>
-<p><strong>Totals:</strong> 80 outcomes · 80 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 77; mutation: 62 variants · 60 by rows · 0 by defect · 0 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)</p>
+<p><strong>Totals:</strong> 81 outcomes · 81 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 78; mutation: 62 variants · 60 by rows · 0 by defect · 0 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)</p>
 <p>No trust entries.</p>
 </section>
 <section id="m-Trulic.Verification.CoveragePolicy" class="page module">
@@ -7161,8 +7177,8 @@ DO NOT use for new systems. Retained only for legacy integration.</p>
 <tr><td>Trulic.Verification.CoveragePolicy</td><td>17 outcomes · 17 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 13</td><td>10 variants · 10 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
 <tr><td>Trulic.Verification.MutationPolicy</td><td>46 outcomes · 46 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 36</td><td>30 variants · 30 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
 <tr><td>Trulic.Verification.SmtEncodingPolicy</td><td>51 outcomes · 51 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 51</td><td>44 variants · 44 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
-<tr><td>Trulic.Verification.VerificationPolicy</td><td>80 outcomes · 80 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 77</td><td>62 variants · 60 by rows · 0 by defect · 0 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
-<tr><td>Total</td><td>694 outcomes · 691 by rows · 1 by proof · 0 sampled · 0 unverified · 0 dead · 2 without evidence (2 plain; no row owed) · CC 689</td><td>633 variants · 581 by rows · 5 by defect · 28 by analysis · 0 by proof · 9 equivalent (Z3) · 10 equivalent (Sampled)</td></tr>
+<tr><td>Trulic.Verification.VerificationPolicy</td><td>81 outcomes · 81 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 78</td><td>62 variants · 60 by rows · 0 by defect · 0 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
+<tr><td>Total</td><td>695 outcomes · 692 by rows · 1 by proof · 0 sampled · 0 unverified · 0 dead · 2 without evidence (2 plain; no row owed) · CC 690</td><td>633 variants · 581 by rows · 5 by defect · 28 by analysis · 0 by proof · 9 equivalent (Z3) · 10 equivalent (Sampled)</td></tr>
 </tbody></table>
 <table>
 <thead>
