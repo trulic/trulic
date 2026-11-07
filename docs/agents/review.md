@@ -20,6 +20,7 @@ Rank findings by these consequences, the worst first:
 - Mark a defect in code that the diff does not change as pre-existing.
 - When examples change, check corpus expectations in every consuming test project, including the LSP and extension.
 - Check changed source text as strict UTF-8 when generated punctuation differs across platforms.
+- When verification fixtures add or remove parser entry-point references, run `HarnessAltitudeAuditTests` and refresh its audited counts.
 
 ## Skip
 

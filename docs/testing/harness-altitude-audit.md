@@ -91,7 +91,7 @@ remediation guidance below is where it is named.
 | `RationalEvidenceConsumerGridTests` | 3 | named | low | Real Rational consumer questions use analyzed source and admitted witness evidence |
 | `RationalMutationTests` | 2 | named | low | Mutants are generated, retyped and executed through the production pipeline |
 | `RationalProductionTests` | 30 | named | medium | Mixes analyzed fixtures with direct-owner controls; the reciprocal match explicitly asserts analysis rejection and tests only the component backstop. `RationalVerificationPipelineTests` and `CompileCommandTests` provide admitted pipeline complements |
-| `RationalOperationalEvidenceTests` | 2 | named | low | Analyzed arrow and seed fixtures pin operational outcome reasons and mandatory errors; other controls exercise resource loss directly. `CompileCommandTests` covers the admitted public pipeline |
+| `RationalOperationalEvidenceTests` | 8 | named | low | Analyzed arrow and seed fixtures pin operational outcome reasons and mandatory errors; other controls exercise resource loss directly. `CompileCommandTests` covers the admitted public pipeline |
 | `ExactRationalRegressionTests` | 1 | named | low | Retained independent Rational cases execute production arithmetic; allocation parses, analyzes, emits and executes patterns/money.trulic through its owning test class |
 | `ListSequenceSortTests` | 2 | named | high | Asserts `Verified` against `Refused` per encoder member (#729, ADR-0028) on legacy ungated fixtures; the added exact-numeric boundary fixture is analyzed — the outcome pair production computes from analyzed modules |
 | `IntrinsicProofRefusalTests` | 1 | named | high | Gates its seven-intrinsic fixture with `SemanticAnalyzer` before asserting the exact `Refused` outcomes |
