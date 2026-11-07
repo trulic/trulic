@@ -3,6 +3,7 @@ using System.Text;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
@@ -12,8 +13,8 @@ namespace Trulic.Compiler.Tests.E2E;
 
 public class ScalarAliasHeadPatternGridTests
 {
-    [AxisWithNoOwner("The scalar head spells the base, the position's alias, or an alias of that alias.")]
-    public enum ScalarAliasHeadSpelling { Base, Alias, AliasOfAlias }
+    [AxisWithNoOwner("A base-chain head is accepted; a sibling head is refused.")]
+    public enum ScalarAliasHeadSpelling { Base, Alias, AliasOfAlias, Sibling }
     [AxisWithNoOwner("These are all scalar-pattern positions whose lowering consumes the typed meaning.")]
     public enum ScalarAliasPatternPosition { TopLevel, Payload, PositionalPayload, Some, ShapeField }
     [AxisWithNoOwner("The scalar pattern either closes its position or constrains one member.")]
@@ -45,7 +46,8 @@ public class ScalarAliasHeadPatternGridTests
 
             """.ReplaceLineEndings("\n"));
         var cells = new List<Cell>();
-        foreach (var spelling in Enum.GetValues<ScalarAliasHeadSpelling>())
+        foreach (var spelling in Enum.GetValues<ScalarAliasHeadSpelling>()
+                     .Where(value => value != ScalarAliasHeadSpelling.Sibling))
         foreach (var position in Enum.GetValues<ScalarAliasPatternPosition>())
         foreach (var completeness in Enum.GetValues<ScalarAliasPatternCompleteness>())
         foreach (var binder in Enum.GetValues<ScalarAliasBinderArm>())
@@ -55,7 +57,8 @@ public class ScalarAliasHeadPatternGridTests
             {
                 ScalarAliasHeadSpelling.Base => "String",
                 ScalarAliasHeadSpelling.Alias => "Name",
-                _ => "DisplayName",
+                ScalarAliasHeadSpelling.AliasOfAlias => "DisplayName",
+                _ => "SiblingName",
             };
             var method = $"Cell{spelling}{position}{completeness}{binder}{deadTail}";
             var total = completeness == ScalarAliasPatternCompleteness.Total;
@@ -210,26 +213,103 @@ public class ScalarAliasHeadPatternGridTests
         Assert.Equal(1L, run.Invoke(null, []));
     }
 
-    [Fact]
-    public void SiblingAliasHead_WithTheSameScalarBase_IsAccepted()
+    public static IEnumerable<object[]> SiblingCells()
     {
-        var assembly = AliasLandingE2ETests.CompileAndLoad("""
+        foreach (var position in Enum.GetValues<ScalarAliasPatternPosition>())
+        foreach (var completeness in Enum.GetValues<ScalarAliasPatternCompleteness>())
+        foreach (var binder in Enum.GetValues<ScalarAliasBinderArm>())
+        foreach (var deadTail in Enum.GetValues<ScalarAliasDeadTail>())
+            yield return [position, completeness, binder, deadTail];
+    }
+
+    [Theory]
+    [MemberData(nameof(SiblingCells))]
+    public void SiblingAliasHeads_AreRefusedAcrossEveryGridDimension(
+        ScalarAliasPatternPosition position,
+        ScalarAliasPatternCompleteness completeness,
+        ScalarAliasBinderArm binder,
+        ScalarAliasDeadTail deadTail)
+    {
+        var total = completeness == ScalarAliasPatternCompleteness.Total;
+        var principal = total
+            ? "SiblingName { Length: n } => n"
+            : "SiblingName { Length: 3 } => 3";
+        var (parameter, arms) = position switch
+        {
+            ScalarAliasPatternPosition.TopLevel => ("value: DisplayName", principal),
+            ScalarAliasPatternPosition.Payload => ("value: Holder",
+                total
+                    ? "Holds { Value: SiblingName { Length: n } } => n\n    Empty => 0"
+                    : "Holds { Value: SiblingName { Length: 3 } } => 3"),
+            ScalarAliasPatternPosition.PositionalPayload => ("value: Holder",
+                total
+                    ? "Holds(SiblingName { Length: n }) => n\n    Empty => 0"
+                    : "Holds(SiblingName { Length: 3 }) => 3"),
+            ScalarAliasPatternPosition.Some => ("value: Option<DisplayName>",
+                total
+                    ? "Some(SiblingName { Length: n }) => n\n    None => 0"
+                    : "Some(SiblingName { Length: 3 }) => 3"),
+            _ => ("value: Wrapper",
+                total
+                    ? "Wrapper { Value: SiblingName { Length: n } } => n"
+                    : "Wrapper { Value: SiblingName { Length: 3 } } => 3"),
+        };
+        if (!total)
+            arms += binder == ScalarAliasBinderArm.Binder ? "\n    other => 0" : "\n    _ => 0";
+        else if (binder == ScalarAliasBinderArm.Binder)
+            arms += "\n    other => 90";
+        if (deadTail == ScalarAliasDeadTail.DeadTail)
+            arms += "\n    _ => 80";
+
+        var module = TrulicParser.Parse($$"""
             module Test.SiblingAliasHead
             type Name: String
-            type Label: String
-            pure Pick(value: Name): Integer
-              verify "sibling head" { ("abc") == 3 }
-            {
+            type DisplayName: Name
+            type SiblingName: String
+            union Holder {
+              Holds(Value: DisplayName)
+              Empty
+            }
+            shape Wrapper { Value: DisplayName }
+            pure Pick({{parameter}}): Integer {
               return match value {
-                Label { Length: n } => n
+                {{arms}}
               };
             }
-            pure Run(): Integer verify "runs" { () == 3 } { return Pick("abc"); }
             """);
 
-        var run = assembly.GetType("Test.SiblingAliasHead.SiblingAliasHeadFunctions", true)!
-            .GetMethod("Run")!;
-        Assert.Equal(3L, run.Invoke(null, []));
+        var head = DescendantsAndSelf(module.Declarations.OfType<FunctionDecl>().Single().Body!)
+            .OfType<ConstructExpr>()
+            .Single(pattern => pattern.Type.Name == "SiblingName");
+        var mismatch = Assert.Single(SemanticAnalyzer.Analyze([module]).Diagnostics,
+            diagnostic => diagnostic.Code == DiagnosticCodes.DeclaredTypeMismatch);
+        Assert.Equal(head.Type.Location, mismatch.Location);
+        Assert.Contains("SiblingName", mismatch.Message, StringComparison.Ordinal);
+        Assert.Contains("DisplayName", mismatch.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void NarrowerAliasHead_OverBaseScalarPosition_IsRefused()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.NarrowerAliasHead
+            type Name: String
+            pure Pick(value: String): Integer {
+              return match value {
+                Name { Length: n } => n
+                _ => 0
+              };
+            }
+            """);
+        var head = DescendantsAndSelf(module.Declarations.OfType<FunctionDecl>().Single().Body!)
+            .OfType<ConstructExpr>()
+            .Single(pattern => pattern.Type.Name == "Name");
+
+        var mismatch = Assert.Single(SemanticAnalyzer.Analyze([module]).Diagnostics,
+            diagnostic => diagnostic.Code == DiagnosticCodes.DeclaredTypeMismatch);
+        Assert.Equal(head.Type.Location, mismatch.Location);
+        Assert.Contains("Name", mismatch.Message, StringComparison.Ordinal);
+        Assert.Contains("String", mismatch.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -279,5 +359,13 @@ public class ScalarAliasHeadPatternGridTests
             diagnostic => diagnostic.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.DeclaredTypeMismatch);
         Assert.Contains("Qty", mismatch.Message, StringComparison.Ordinal);
         Assert.Contains("Name", mismatch.Message, StringComparison.Ordinal);
+    }
+
+    private static IEnumerable<AstNode> DescendantsAndSelf(AstNode node)
+    {
+        yield return node;
+        foreach (var child in AstWalk.Children(node))
+        foreach (var descendant in DescendantsAndSelf(child))
+            yield return descendant;
     }
 }

@@ -3329,8 +3329,9 @@ internal sealed partial class Typer
                         ? _analysis.ResolveBaseType(subject)
                         : null;
                     var scalarHeadFits = scalarResolution is not null
-                        && scalarResolution.Base.Identity is BoundTypeIdentity.BuiltIn { Name: var baseName }
-                        && string.Equals(baseName, scalar, StringComparison.Ordinal);
+                        && writtenOwner is not null
+                        && scalarResolution.AliasPath.Any(step =>
+                            ModuleAnalysis.SameType(step, writtenOwner));
                     foreach (var assignment in construct.Assignments)
                     {
                         var name = assignment.Path.Count > 0 ? assignment.Path[0] : null;
