@@ -472,10 +472,13 @@ tests, documentation, and generated files, or when every edit is
 split, a re-scope, or a redo gets its own pass.
 
 The existing reviewer then checks only the simplification delta: the same
-behavior, every requirement still met, no test or guard weakened. This check
-is one more round in the PR-body count, but it does not reopen the loop or
-spend the correction allowance. Revert each simplification that the check
-flags as a `blocker` or `should`; do not fix it forward. Ignore nits. A bug
+behavior, every requirement still met, no test or guard weakened. Revert each
+simplification that the check flags as a `blocker` or `should`; do not fix it
+forward. Ignore nits. Kept edits can depend on reverted ones, so after a
+partial revert, run the affected checks and have the reviewer check the
+remaining delta once more. If that check flags a `blocker` or `should`, revert
+the whole simplification commit. Each check is one more round in the PR-body
+count, but neither reopens the loop or spends the correction allowance. A bug
 that the simplifier reports is a new finding. It goes through
 [Verify findings](#verify-findings) and the builder, and that does reopen the
 loop. A different approach that the simplifier proposes goes to
