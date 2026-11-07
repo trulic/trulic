@@ -33,8 +33,9 @@ the Problem section, as specified in AGENTS.md ("Pull requests").
 ## Test plan
 
 <!--
-A maximum of five lines. Name the test that proves the change, and say that
-it failed before the fix. Name each check that CI does not run, and each gap.
+A maximum of five lines. For a regression fix, name the test that proves the
+fix, and say that it failed before the fix. For another edit, name the check
+that fits it. Name each check that CI does not run, and each gap.
 Suite counts and logs stay in the validation record: CI runs them again.
 AGENTS.md ("Writing for people") states the rule.
 
