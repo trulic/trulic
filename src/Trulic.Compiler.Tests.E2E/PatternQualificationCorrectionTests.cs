@@ -145,21 +145,22 @@ public class PatternQualificationCorrectionTests
         Assert.Equal(10L, functions.GetMethod("Run")!.Invoke(null, []));
     }
 
-    public static TheoryData<string, string> HeadlessScalarSubjectCells
+    public static TheoryData<string, string, string> HeadlessScalarSubjectCells
     {
         get
         {
-            var cells = new TheoryData<string, string>();
+            var cells = new TheoryData<string, string, string>();
             foreach (var subject in new[] { "Date", "LocalAlias", "ImportedAlias" })
             foreach (var position in new[] { "TopLevel", "OptionPayload" })
-                cells.Add(subject, position);
+            foreach (var fallback in new[] { "Wildcard", "Binder", "GuardedBinder" })
+                cells.Add(subject, position, fallback);
             return cells;
         }
     }
 
     [Theory]
     [MemberData(nameof(HeadlessScalarSubjectCells))]
-    public void HeadlessPatterns_OverAScalarSubject_ReadItsMembers(string subject, string position)
+    public void HeadlessPatterns_OverAScalarSubject_ReadItsMembers(string subject, string position, string fallback)
     {
         var scalarType = subject switch
         {
@@ -174,7 +175,15 @@ public class PatternQualificationCorrectionTests
             : ($"Option<{scalarType}>", "Some({ DayOfWeek: Saturday })", "Some({0})");
         var saturday = string.Format(wrap, Value("2026-02-07"));
         var sunday = string.Format(wrap, Value("2026-02-08"));
-        var moduleName = $"Corrections.ScalarSubject.{subject}{position}";
+        // A name that binds the subject keeps an alias subject whole, so the
+        // other arms read through the alias.
+        var otherwise = fallback switch
+        {
+            "Wildcard" => "_ => 0",
+            "Binder" => "other => 0",
+            _ => "other when true => 0, _ => 0",
+        };
+        var moduleName = $"Corrections.ScalarSubject.{subject}{position}{fallback}";
         var assembly = Compile(GenericAliasLibrary, $$"""
             module {{moduleName}}
 
@@ -185,14 +194,14 @@ public class PatternQualificationCorrectionTests
             pure Pick(value: {{subjectType}}): Integer
               verify "matching" { ({{saturday}}) == 1 }
               verify "missing" { ({{sunday}}) == 0 }
-            { return match value { {{pattern}} => 1, _ => 0 }; }
+            { return match value { {{pattern}} => 1, {{otherwise}} }; }
 
             pure Run(): Integer
               verify "headless scalar pattern" { () == 10 }
             { return Pick({{saturday}}) * 10 + Pick({{sunday}}); }
             """);
 
-        var functions = assembly.GetType($"{moduleName}.{subject}{position}Functions", throwOnError: true)!;
+        var functions = assembly.GetType($"{moduleName}.{subject}{position}{fallback}Functions", throwOnError: true)!;
         Assert.Equal(10L, functions.GetMethod("Run")!.Invoke(null, []));
     }
 

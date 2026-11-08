@@ -1849,8 +1849,9 @@ internal static class UfcsRewriter
                     && arms.Any(arm => Binding.ExpressionTypes.TopBinder(arm.Pattern) is not null);
                 if (bindsAlias)
                     arms = arms
-                        .Select(arm => Binding.ExpressionTypes.TopBinder(arm.Pattern) is not null
-                                       || Binding.ExpressionTypes.IsWildcard(arm.Pattern)
+                        .Select((arm, i) => Binding.ExpressionTypes.TopBinder(arm.Pattern) is not null
+                                            || Binding.ExpressionTypes.IsWildcard(arm.Pattern)
+                                            || IsHeadlessScalarPattern(match.Arms[i].Pattern, subjectResolution!.Base)
                             ? arm
                             : arm with { Pattern = ThroughAliasValue(arm.Pattern, subjectResolution!) })
                         .ToList();
@@ -3332,8 +3333,11 @@ internal static class UfcsRewriter
         };
     }
 
-    /// <summary>Whether <paramref name="pattern"/> is a destructure with no
-    /// head at a position whose base is a built-in scalar.</summary>
+    /// <summary>Whether <paramref name="pattern"/>, as written, is a destructure
+    /// with no head at a position whose base is a built-in scalar. Such a
+    /// pattern is typed as its position, alias included, and its emitted
+    /// binder reads through the alias itself, so no alias <c>Value</c> wrap
+    /// goes around it.</summary>
     private static bool IsHeadlessScalarPattern(AstNode pattern, BoundType position) =>
         pattern is ConstructExpr { Bare: true, Type.Name.Length: 0 }
         && _moduleAnalysis is { } analysis
@@ -3405,8 +3409,6 @@ internal static class UfcsRewriter
         };
         // The `Value` wrap is the shape of the emitted alias record, so only the
         // C# path writes it; analysis reads the payload as the author wrote it.
-        // A scalar pattern with no head is typed as its position, alias
-        // included, and its emitted binder reads through the alias itself.
         if (!_csharpEmissionPath || IsHeadlessScalarPattern(subPattern, resolved.Base))
             return qualified;
         var overOption = resolved.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "Option" };
