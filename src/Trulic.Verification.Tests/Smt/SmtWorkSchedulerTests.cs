@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using Trulic.Testing;
@@ -59,8 +58,8 @@ public sealed class SmtWorkSchedulerTests
     {
         using var firstStarted = new ManualResetEventSlim(false);
         using var secondStarted = new ManualResetEventSlim(false);
-        // Parallel.For queues its second worker to TaskScheduler.Current. A
-        // thread per task keeps that worker off a thread pool that other tests load.
+        // The caller gets its own thread; the second iteration runs on the shared
+        // thread pool, which a loaded host can hold back, so the wait is HangGuard.Bound.
         await Task.Factory.StartNew(() =>
         {
             SmtWorkScheduler.For(2, 2, i =>
@@ -70,17 +69,7 @@ public sealed class SmtWorkSchedulerTests
                 Assert.True(other.Wait(HangGuard.Bound),
                     "degree 2 must overlap the two items; one item waited for the other to start.");
             });
-        }, CancellationToken.None, TaskCreationOptions.None, new ThreadPerTaskScheduler());
-    }
-
-    private sealed class ThreadPerTaskScheduler : TaskScheduler
-    {
-        protected override void QueueTask(Task task) =>
-            new Thread(() => TryExecuteTask(task)) { IsBackground = true }.Start();
-
-        protected override bool TryExecuteTaskInline(Task task, bool taskWasPreviouslyQueued) => false;
-
-        protected override IEnumerable<Task>? GetScheduledTasks() => null;
+        }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
     }
 
     [Fact]
