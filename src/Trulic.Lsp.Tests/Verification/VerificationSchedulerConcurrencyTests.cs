@@ -64,6 +64,9 @@ public class VerificationSchedulerConcurrencyTests
         var completed = await Task.WhenAny(dispose, Task.Delay(HangGuard.Bound));
         Assert.True(completed == dispose, "Dispose did not drain in bounded time.");
         await dispose; // surfaces any exception thrown during drain
+        // Dispose returns after its own drain bound whether or not it cancelled.
+        Assert.True(await Task.Run(() => SpinWait.SpinUntil(() => fake.LastExecuteWasCancelled, HangGuard.Bound)),
+            "Dispose did not cancel the in-flight discharge.");
 
         await edit;
     }
