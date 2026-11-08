@@ -4,6 +4,7 @@ using Microsoft.CodeAnalysis.CSharp;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Syntax;
+using Trulic.Runtime.Verification;
 using Trulic.Verification;
 
 namespace Trulic.Compiler.Tests.E2E;
@@ -231,78 +232,6 @@ public class MatchEmissionLoweringGridTests
             entry.Run(context);
             Assert.Equal(VerifyOutcome.Pass, context.Outcome);
         }
-    }
-
-    [Fact]
-    public void WholeStatementValueMatches_DoNotAllocate()
-    {
-        const string source = """
-            module Test.MatchAllocation
-
-            pure ReturnMatch(n: Integer): Integer {
-              return match n {
-                1 => 10
-                _ => 20
-              };
-            }
-
-            pure LetMatch(n: Integer): Integer {
-              let picked = match n {
-                1 => 10
-                _ => 20
-              };
-              return picked;
-            }
-
-            pure ShadowParam(n: Integer): Integer {
-              let n = match n {
-                1 => n
-                _ => 0
-              };
-              return n;
-            }
-            """;
-        var emitted = CodeGenPipeline.EmitProject(
-            SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Modules,
-            ["Allocation.trulic"], config: null).ToList();
-        const string probe = """
-            public static class AllocationProbe
-            {
-                public static long ReturnBytes()
-                {
-                    for (int i = 0; i < 10_000; i++)
-                        _ = Test.MatchAllocation.MatchAllocationFunctions.ReturnMatch(i);
-                    long before = global::System.GC.GetAllocatedBytesForCurrentThread();
-                    for (int i = 0; i < 10_000; i++)
-                        _ = Test.MatchAllocation.MatchAllocationFunctions.ReturnMatch(i);
-                    return global::System.GC.GetAllocatedBytesForCurrentThread() - before;
-                }
-
-                public static long LetBytes()
-                {
-                    for (int i = 0; i < 10_000; i++)
-                        _ = Test.MatchAllocation.MatchAllocationFunctions.LetMatch(i);
-                    long before = global::System.GC.GetAllocatedBytesForCurrentThread();
-                    for (int i = 0; i < 10_000; i++)
-                        _ = Test.MatchAllocation.MatchAllocationFunctions.LetMatch(i);
-                    return global::System.GC.GetAllocatedBytesForCurrentThread() - before;
-                }
-            }
-            """;
-        var compilation = CSharpCompilation.Create(
-            "MatchAllocation_" + Guid.NewGuid().ToString("N"),
-            emitted.Select(file => CSharpSyntaxTree.ParseText(file.SourceText, path: file.HintName))
-                .Append(CSharpSyntaxTree.ParseText(probe, path: "AllocationProbe.cs")),
-            RoslynReferences.Shared,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, optimizationLevel: OptimizationLevel.Release));
-        using var pe = new MemoryStream();
-        RoslynCompilationAssert.EmitOrFail(compilation, pe, emitted, "Allocation probe failed to compile");
-        var probeType = Assembly.Load(pe.ToArray()).GetType("AllocationProbe")!;
-
-        Assert.Equal(0L, (long)probeType.GetMethod("ReturnBytes")!.Invoke(null, null)!);
-        Assert.Equal(0L, (long)probeType.GetMethod("LetBytes")!.Invoke(null, null)!);
-        var functions = probeType.Assembly.GetType("Test.MatchAllocation.MatchAllocationFunctions")!;
-        Assert.Equal(1L, functions.GetMethod("ShadowParam")!.Invoke(null, [1L]));
     }
 
     [AxisWithNoOwner("representative finite, recursive, interval, and product domains selected by the emission contract")]
@@ -542,4 +471,93 @@ public class MatchEmissionLoweringGridTests
         FallbackSpelling.Binder => "rest",
         _ => null,
     };
+}
+
+/// <summary>Runs the allocation measurement alone. While any verification
+/// run is open, <see cref="VerificationContext.IsActive"/> is true for the
+/// whole process, and every generated call records itself, which allocates.</summary>
+[CollectionDefinition(Name, DisableParallelization = true)]
+public sealed class MatchAllocationIsolation
+{
+    public const string Name = "Match allocation";
+}
+
+/// <summary>A whole-value <c>return</c> or <c>let</c> match allocates nothing
+/// on the hot path.</summary>
+[Collection(MatchAllocationIsolation.Name)]
+public class MatchEmissionAllocationTests
+{
+    [Fact]
+    public void WholeStatementValueMatches_DoNotAllocate()
+    {
+        const string source = """
+            module Test.MatchAllocation
+
+            pure ReturnMatch(n: Integer): Integer {
+              return match n {
+                1 => 10
+                _ => 20
+              };
+            }
+
+            pure LetMatch(n: Integer): Integer {
+              let picked = match n {
+                1 => 10
+                _ => 20
+              };
+              return picked;
+            }
+
+            pure ShadowParam(n: Integer): Integer {
+              let n = match n {
+                1 => n
+                _ => 0
+              };
+              return n;
+            }
+            """;
+        var emitted = CodeGenPipeline.EmitProject(
+            SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Modules,
+            ["Allocation.trulic"], config: null).ToList();
+        const string probe = """
+            public static class AllocationProbe
+            {
+                public static long ReturnBytes()
+                {
+                    for (int i = 0; i < 10_000; i++)
+                        _ = Test.MatchAllocation.MatchAllocationFunctions.ReturnMatch(i);
+                    long before = global::System.GC.GetAllocatedBytesForCurrentThread();
+                    for (int i = 0; i < 10_000; i++)
+                        _ = Test.MatchAllocation.MatchAllocationFunctions.ReturnMatch(i);
+                    return global::System.GC.GetAllocatedBytesForCurrentThread() - before;
+                }
+
+                public static long LetBytes()
+                {
+                    for (int i = 0; i < 10_000; i++)
+                        _ = Test.MatchAllocation.MatchAllocationFunctions.LetMatch(i);
+                    long before = global::System.GC.GetAllocatedBytesForCurrentThread();
+                    for (int i = 0; i < 10_000; i++)
+                        _ = Test.MatchAllocation.MatchAllocationFunctions.LetMatch(i);
+                    return global::System.GC.GetAllocatedBytesForCurrentThread() - before;
+                }
+            }
+            """;
+        var compilation = CSharpCompilation.Create(
+            "MatchAllocation_" + Guid.NewGuid().ToString("N"),
+            emitted.Select(file => CSharpSyntaxTree.ParseText(file.SourceText, path: file.HintName))
+                .Append(CSharpSyntaxTree.ParseText(probe, path: "AllocationProbe.cs")),
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, optimizationLevel: OptimizationLevel.Release));
+        using var pe = new MemoryStream();
+        RoslynCompilationAssert.EmitOrFail(compilation, pe, emitted, "Allocation probe failed to compile");
+        var probeType = Assembly.Load(pe.ToArray()).GetType("AllocationProbe")!;
+
+        Assert.False(VerificationContext.IsActive,
+            "a verification run is open, so every generated call records itself and allocates");
+        Assert.Equal(0L, (long)probeType.GetMethod("ReturnBytes")!.Invoke(null, null)!);
+        Assert.Equal(0L, (long)probeType.GetMethod("LetBytes")!.Invoke(null, null)!);
+        var functions = probeType.Assembly.GetType("Test.MatchAllocation.MatchAllocationFunctions")!;
+        Assert.Equal(1L, functions.GetMethod("ShadowParam")!.Invoke(null, [1L]));
+    }
 }
