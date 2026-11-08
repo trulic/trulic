@@ -13,8 +13,8 @@ namespace Trulic.Compiler.Tests.E2E;
 
 public class ScalarAliasHeadPatternGridTests
 {
-    [AxisWithNoOwner("A base-chain head is accepted; a sibling head is refused.")]
-    public enum ScalarAliasHeadSpelling { Base, Alias, AliasOfAlias, Sibling }
+    [AxisWithNoOwner("A base-chain head or no head is accepted; a sibling head is refused.")]
+    public enum ScalarAliasHeadSpelling { Base, Alias, AliasOfAlias, Headless, Sibling }
     [AxisWithNoOwner("These are all scalar-pattern positions whose lowering consumes the typed meaning.")]
     public enum ScalarAliasPatternPosition { TopLevel, Payload, PositionalPayload, Some, ShapeField }
     [AxisWithNoOwner("The scalar pattern either closes its position or constrains one member.")]
@@ -58,6 +58,7 @@ public class ScalarAliasHeadPatternGridTests
                 ScalarAliasHeadSpelling.Base => "String",
                 ScalarAliasHeadSpelling.Alias => "Name",
                 ScalarAliasHeadSpelling.AliasOfAlias => "DisplayName",
+                ScalarAliasHeadSpelling.Headless => "",
                 _ => "SiblingName",
             };
             var method = $"Cell{spelling}{position}{completeness}{binder}{deadTail}";
@@ -149,7 +150,8 @@ public class ScalarAliasHeadPatternGridTests
                 Assert.Equal(expected, baseDead);
             }
         }
-        Assert.Equal(3 * 5 * 2 * 2 * 2, cells.Count);
+        Assert.Equal(4 * 5 * 2 * 2 * 2, cells.Count);
+
     }
 
     [Fact]

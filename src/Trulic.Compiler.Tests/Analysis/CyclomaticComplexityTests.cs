@@ -6,11 +6,8 @@ namespace Trulic.Compiler.Tests.Analysis;
 
 public class CyclomaticComplexityTests
 {
-    private static FunctionDecl ParseFunction(string source)
-    {
-        var module = TrulicParser.Parse(source);
-        return module.Declarations.OfType<FunctionDecl>().First();
-    }
+    private static FunctionDecl ParseFunction(string source) => FunctionMeasures.Parse(source);
+
 
     [Fact]
     public void CC_TransitionValueIncludesNestedDecision()

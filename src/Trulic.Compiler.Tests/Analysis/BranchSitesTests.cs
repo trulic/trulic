@@ -13,11 +13,7 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// </summary>
 public class BranchSitesTests
 {
-    private static FunctionDecl ParseFunction(string source)
-    {
-        var module = TrulicParser.Parse(source);
-        return module.Declarations.OfType<FunctionDecl>().First();
-    }
+    private static FunctionDecl ParseFunction(string source) => FunctionMeasures.Parse(source);
 
     [Fact]
     public void Pure_Function_With_No_Branches_Has_Zero_Sites()
@@ -594,8 +590,8 @@ public class BranchSitesTests
             pure Caller(n: Integer): Integer { return Helper(n) * 2; }
             """);
 
-        var caller = module.Declarations.OfType<FunctionDecl>()
-            .First(f => f.Name == "Caller");
+        var caller = FunctionMeasures.In(module).First(f => f.Name == "Caller");
+
         var sites = FunctionMeasures.Sites(caller).ToList();
 
         Assert.Empty(sites);

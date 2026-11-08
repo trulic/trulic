@@ -373,15 +373,30 @@ internal static class MatchArmSubsumption
 
     public static IReadOnlyList<(MatchArm Arm, int Index)> LiveArms(
         MatchExpr match, ModuleAnalysis analysis) =>
-        TypedLiveArmRows.GetValue(match, static _ => new())
-            .GetValue(analysis, _ => LiveArmsUnder(
-                match, match.SubjectIsBoolean, analysis, typed: null));
+        !ReadsAScalarMeaning(match, analysis.Typed)
+            ? LiveArms(match)
+            : TypedLiveArmRows.GetValue(match, static _ => new())
+                .GetValue(analysis, _ => LiveArmsUnder(
+                    match, match.SubjectIsBoolean, analysis, typed: null));
 
     internal static IReadOnlyList<(MatchArm Arm, int Index)> LiveArmsDuringTyping(
         MatchExpr match, bool subjectIsBoolean, Binding.TypedModule typed)
     {
         var effective = subjectIsBoolean || match.SubjectIsBoolean;
-        return LiveArmsUnder(match, effective, analysis: null, typed);
+        return !ReadsAScalarMeaning(match, typed)
+            ? LiveArms(match, effective, analysis: null)
+            : LiveArmsUnder(match, effective, analysis: null, typed);
+    }
+
+    /// <summary>Whether an arm pattern of <paramref name="match"/> holds a
+    /// scalar pattern the typing pass recorded. That meaning is the only fact
+    /// the typed coverage reads, so without one the typed answer is the
+    /// untyped one, which is computed once per match.</summary>
+    private static bool ReadsAScalarMeaning(MatchExpr match, Binding.TypedModule typed)
+    {
+        static bool Holds(AstNode node, Binding.TypedModule typed) =>
+            typed.ScalarPatternOf(node) is not null || AstWalk.Children(node).Any(child => Holds(child, typed));
+        return match.Arms.Any(arm => Holds(arm.Pattern, typed));
     }
 
     /// <summary>
@@ -485,8 +500,10 @@ internal static class MatchArmSubsumption
 
     public static int ClosingArmIndex(MatchExpr match) => ClosingArmIndexResult(match).Value;
 
-    public static int ClosingArmIndexFor(MatchExpr match, ModuleAnalysis? analysis) => analysis is null
+    public static int ClosingArmIndexFor(MatchExpr match, ModuleAnalysis? analysis) =>
+        analysis is null || !ReadsAScalarMeaning(match, analysis.Typed)
         ? ClosingArmIndex(match)
+
         : TypedClosingIndices.GetValue(match, static _ => new())
             .GetValue(analysis, _ => new StrongBox<int>(
                 ComputeClosingArmIndex(match, match.SubjectIsBoolean, analysis, typed: null))).Value;

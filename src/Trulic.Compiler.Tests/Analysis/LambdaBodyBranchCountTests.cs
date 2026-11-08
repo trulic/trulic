@@ -181,7 +181,7 @@ public class LambdaBodyBranchCountTests
     {
         var ret = func.Body!.Statements.OfType<ReturnStatement>().Single();
         var statements = func.Body.Statements.Select(s => ReferenceEquals(s, ret) ? ret with { Value = value } : s).ToList();
-        return func with { Body = func.Body with { Statements = statements } };
+        return FunctionMeasures.Replacing(func, func with { Body = func.Body with { Statements = statements } });
     }
 
     private static IEnumerable<AstNode> Descendants(AstNode node)
@@ -194,7 +194,8 @@ public class LambdaBodyBranchCountTests
     }
 
     private static FunctionDecl ParseFunction(string source) =>
-        TrulicParser.Parse(source).Declarations.OfType<FunctionDecl>().Single();
+        Assert.Single(FunctionMeasures.In(TrulicParser.Parse(source)));
+
 
     private static (int Cc, int Sites) Measure(string source) =>
         Measure(ParseFunction(source));

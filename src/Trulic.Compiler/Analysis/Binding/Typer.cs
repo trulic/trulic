@@ -3328,10 +3328,12 @@ internal sealed partial class Typer
                     var scalarResolution = scalar is not null && subject is not null
                         ? _analysis.ResolveBaseType(subject)
                         : null;
+                    // A destructure with no head is typed as its position.
                     var scalarHeadFits = scalarResolution is not null
-                        && writtenOwner is not null
-                        && scalarResolution.AliasPath.Any(step =>
-                            ModuleAnalysis.SameType(step, writtenOwner));
+                        && (construct is { Bare: true, Type.Name.Length: 0 }
+                            || writtenOwner is not null
+                            && scalarResolution.AliasPath.Any(step =>
+                                ModuleAnalysis.SameType(step, writtenOwner)));
                     foreach (var assignment in construct.Assignments)
                     {
                         var name = assignment.Path.Count > 0 ? assignment.Path[0] : null;
