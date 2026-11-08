@@ -1,5 +1,6 @@
 using Trulic.Compiler.Ast;
 using Trulic.Lsp.Verification;
+using Trulic.Testing;
 using Trulic.Verification;
 
 namespace Trulic.Lsp.Tests.Verification;
@@ -15,22 +16,22 @@ public sealed class SchedulerCancelledDrainTests
         try
         {
             await scheduler.ExecuteAllAsync();
-            await driver.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await driver.Entered.Task.WaitAsync(HangGuard.Bound);
             var remove = scheduler.RemoveModuleAsync("a.trulic");
-            await driver.Cancelled.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await driver.Cancelled.Task.WaitAsync(HangGuard.Bound);
             dispose = Task.Run(scheduler.Dispose);
             await Task.WhenAny(driver.Disposed.Task, Task.Delay(TimeSpan.FromSeconds(5)));
             driver.Release.Set();
-            var removalError = await Record.ExceptionAsync(() => remove.WaitAsync(TimeSpan.FromSeconds(5)));
-            await dispose.WaitAsync(TimeSpan.FromSeconds(5));
-            await driver.Disposed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            var removalError = await Record.ExceptionAsync(() => remove.WaitAsync(HangGuard.Bound));
+            await dispose.WaitAsync(HangGuard.Bound);
+            await driver.Disposed.Task.WaitAsync(HangGuard.Bound);
             Assert.Equal((false, true, 1, (string?)null),
                 (driver.DisposedWhileExecuting, driver.Removed, driver.DisposeCount, removalError?.GetType().Name));
         }
         finally
         {
             driver.Release.Set();
-            if (dispose is not null) await dispose.WaitAsync(TimeSpan.FromSeconds(5));
+            if (dispose is not null) await dispose.WaitAsync(HangGuard.Bound);
             else scheduler.Dispose();
         }
     }
@@ -57,11 +58,11 @@ public sealed class SchedulerCancelledDrainTests
         try
         {
             await scheduler.ExecuteAllAsync();
-            await driver.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await driver.Entered.Task.WaitAsync(HangGuard.Bound);
             var method = route switch { CancellationRoute.File => "CancelCyclesTouchingFile", CancellationRoute.Target => "CancelIntersectingCycles", _ => "CancelAllCycles" };
             object[]? args = route switch { CancellationRoute.File => ["a.trulic"], CancellationRoute.Target => [new HashSet<string> { "M.F" }], _ => null };
             typeof(VerificationScheduler).GetMethod(method, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(scheduler, args);
-            await driver.Cancelled.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await driver.Cancelled.Task.WaitAsync(HangGuard.Bound);
             Task waiter = operation switch
             {
                 WaitingOperation.Remove => scheduler.RemoveModuleAsync("a.trulic"),
@@ -71,9 +72,9 @@ public sealed class SchedulerCancelledDrainTests
             dispose = Task.Run(scheduler.Dispose);
             await Task.WhenAny(driver.Disposed.Task, Task.Delay(TimeSpan.FromSeconds(5)));
             driver.Release.Set();
-            var error = await Record.ExceptionAsync(() => waiter.WaitAsync(TimeSpan.FromSeconds(5)));
-            await dispose.WaitAsync(TimeSpan.FromSeconds(5));
-            await driver.Disposed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            var error = await Record.ExceptionAsync(() => waiter.WaitAsync(HangGuard.Bound));
+            await dispose.WaitAsync(HangGuard.Bound);
+            await driver.Disposed.Task.WaitAsync(HangGuard.Bound);
             Assert.Equal((false, 1, (string?)null), (driver.DisposedWhileExecuting, driver.DisposeCount, error?.GetType().Name));
             var pending = typeof(VerificationScheduler).GetField("_unfinished", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(scheduler)!;
             Assert.Equal(0, (int)pending.GetType().GetProperty("Count")!.GetValue(pending)!);
@@ -84,7 +85,7 @@ public sealed class SchedulerCancelledDrainTests
         finally
         {
             driver.Release.Set();
-            if (dispose is not null) await dispose.WaitAsync(TimeSpan.FromSeconds(5));
+            if (dispose is not null) await dispose.WaitAsync(HangGuard.Bound);
             else scheduler.Dispose();
         }
     }
@@ -99,15 +100,15 @@ public sealed class SchedulerCancelledDrainTests
         {
             var module = new ModuleDecl("M", [], [], null, new SourceLocation(1, 1));
             await pool.ApplyEditAsync([("a.trulic", module)], "a.trulic", module, CancellationToken.None);
-            await driver.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await driver.Entered.Task.WaitAsync(HangGuard.Bound);
             var remove = pool.RemoveModuleAsync([], "a.trulic");
-            await driver.Cancelled.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await driver.Cancelled.Task.WaitAsync(HangGuard.Bound);
             dispose = Task.Run(pool.Dispose);
             await Task.WhenAny(driver.Disposed.Task, Task.Delay(TimeSpan.FromSeconds(5)));
             driver.Release.Set();
-            var error = await Record.ExceptionAsync(() => remove.WaitAsync(TimeSpan.FromSeconds(5)));
-            await dispose.WaitAsync(TimeSpan.FromSeconds(5));
-            await driver.Disposed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            var error = await Record.ExceptionAsync(() => remove.WaitAsync(HangGuard.Bound));
+            await dispose.WaitAsync(HangGuard.Bound);
+            await driver.Disposed.Task.WaitAsync(HangGuard.Bound);
             Assert.Equal((false, true, 1, (string?)null),
                 (driver.DisposedWhileExecuting, driver.Removed, driver.DisposeCount, error?.GetType().Name));
             pool.Dispose();
@@ -116,7 +117,7 @@ public sealed class SchedulerCancelledDrainTests
         finally
         {
             driver.Release.Set();
-            if (dispose is not null) await dispose.WaitAsync(TimeSpan.FromSeconds(5));
+            if (dispose is not null) await dispose.WaitAsync(HangGuard.Bound);
             else pool.Dispose();
         }
     }
@@ -134,8 +135,8 @@ public sealed class SchedulerCancelledDrainTests
         var method = route switch { CancellationRoute.File => "CancelCyclesTouchingFile", CancellationRoute.Target => "CancelIntersectingCycles", _ => "CancelAllCycles" };
         object[]? args = route switch { CancellationRoute.File => ["a.trulic"], CancellationRoute.Target => [new HashSet<string> { "M.F" }], _ => null };
         typeof(VerificationScheduler).GetMethod(method, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(scheduler, args);
-        await Task.Run(scheduler.Dispose).WaitAsync(TimeSpan.FromSeconds(5));
-        await driver.Disposed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await Task.Run(scheduler.Dispose).WaitAsync(HangGuard.Bound);
+        await driver.Disposed.Task.WaitAsync(HangGuard.Bound);
         Assert.False(driver.Entered.Task.IsCompleted);
         Assert.Equal(1, driver.DisposeCount);
         Assert.Equal(0, worker.CurrentCount);

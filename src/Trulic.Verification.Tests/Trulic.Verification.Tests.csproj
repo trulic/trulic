@@ -30,6 +30,7 @@
          DeadOutcomeRuleTests pins the TRULIC3022 message under
          MessageSnapshots/ with it. -->
     <Compile Include="..\Trulic.Compiler.Tests\Testing\GoldenFile.cs" Link="Testing\GoldenFile.cs" />
+    <Compile Include="..\Trulic.Compiler.Tests\Testing\HangGuard.cs" Link="Testing\HangGuard.cs" />
   </ItemGroup>
   <ItemGroup>
     <!-- VerificationExecutionOutputTests reads the execution core's OWN build

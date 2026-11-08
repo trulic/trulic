@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+using Trulic.Testing;
 using Trulic.Verification.Smt;
 using Xunit;
 
@@ -57,25 +59,28 @@ public sealed class SmtWorkSchedulerTests
     {
         using var firstStarted = new ManualResetEventSlim(false);
         using var secondStarted = new ManualResetEventSlim(false);
-        // Blocking the caller must not consume a pool worker needed by Parallel.For.
+        // Parallel.For queues its second worker to TaskScheduler.Current. A
+        // thread per task keeps that worker off a thread pool that other tests load.
         await Task.Factory.StartNew(() =>
         {
             SmtWorkScheduler.For(2, 2, i =>
             {
-                if (i == 0)
-                {
-                    firstStarted.Set();
-                    Assert.True(secondStarted.Wait(TimeSpan.FromSeconds(5)),
-                        "degree 2 must overlap the two items; the second never started.");
-                }
-                else
-                {
-                    secondStarted.Set();
-                    Assert.True(firstStarted.Wait(TimeSpan.FromSeconds(5)),
-                        "degree 2 must overlap the two items; the first never started.");
-                }
+                var (mine, other) = i == 0 ? (firstStarted, secondStarted) : (secondStarted, firstStarted);
+                mine.Set();
+                Assert.True(other.Wait(HangGuard.Bound),
+                    "degree 2 must overlap the two items; one item waited for the other to start.");
             });
-        }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        }, CancellationToken.None, TaskCreationOptions.None, new ThreadPerTaskScheduler());
+    }
+
+    private sealed class ThreadPerTaskScheduler : TaskScheduler
+    {
+        protected override void QueueTask(Task task) =>
+            new Thread(() => TryExecuteTask(task)) { IsBackground = true }.Start();
+
+        protected override bool TryExecuteTaskInline(Task task, bool taskWasPreviouslyQueued) => false;
+
+        protected override IEnumerable<Task>? GetScheduledTasks() => null;
     }
 
     [Fact]

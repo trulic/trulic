@@ -30,6 +30,8 @@ A poll must assert the snapshot that satisfied its predicate. Re-evaluating a ge
 
 A drain test that cancels only during Dispose cannot detect prior cancellation dropping unfinished resource users. `SchedulerCancelledDrainTests.RemovalCancellation_DoesNotEndExecutionOwnership` demonstrates that ordering; `SchedulerCancelledDrainTests.PriorCancellation_KeepsAllResourceUsersDrainable` crosses cancellation route, resource ownership and waiting API. Queued-worker and empty-shutdown controls bound the adjacent states. The natural editor timeout causes remain separate, unproven claims.
 
+A gated fake that ends its own hold on a timer can complete the step that a stall test waits for. If the timer matches the test's bound, a component that never cancels can pass. The fakes hold for `HangGuard.GateBound`, which outlasts the test-side `HangGuard.Bound`, so `VerificationSchedulerConcurrencyTests.ReEditingSameTarget_PreemptsInFlightDischarge_WithoutStalling` fails when an edit waits for the driver lock without a cancel.
+
 A literal console prefix can hide a diagnostic behind SGR presentation. `CallerProvenanceTests.Messages_PresentationGrid` crosses color, wrapping and complete changed/missing/extra populations; `CallerProvenanceTests.Messages_ActualProcessPresentation` checks both explicit subprocess modes. Non-SGR content remains significant.
 
 Caller refresh alone does not assert former-row wording. `CallerRowGatingTests.AnEditOfTheCallersRow_RefreshesTheCalleesFile` pins both complete populations and the former identity; `CallerProvenanceTests.SeparateProcesses_RetainFormerRows_AndFixOnlyTheCallee` crosses process lifetime and the insertion destination.

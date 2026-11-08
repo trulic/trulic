@@ -1,6 +1,7 @@
 using System.Threading;
 using System.Threading.Tasks;
 using Trulic.Runtime.Verification;
+using Trulic.Testing;
 using Xunit;
 
 namespace Trulic.Verification.Tests;
@@ -21,7 +22,7 @@ public class VerificationContextActivityTests
     /// flag settles to false rather than turning false at once.</summary>
     private static void AssertSettlesInactive() =>
         Assert.True(
-            SpinWait.SpinUntil(() => !VerificationContext.IsActive, System.TimeSpan.FromSeconds(10)),
+            SpinWait.SpinUntil(() => !VerificationContext.IsActive, HangGuard.Bound),
             "VerificationContext.IsActive should settle to false once no flow has a context.");
 
     [Fact]
