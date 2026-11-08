@@ -581,6 +581,32 @@ public class GuardCoverAgreementTests : IDisposable
     }
 
     [Theory]
+    [InlineData("literal-cover", "1 => 10\n    2 => 20", VerificationState.Verified)]
+    [InlineData("literal-near-miss", "1 => 10", VerificationState.Failed)]
+    public void AnUnguardedLiteralMatchOverARefinedSubject_IsAnsweredByTheProof(
+        string name, string arms, VerificationState expected)
+    {
+        var source = $$"""
+            module Agree.RefinedLiteral
+            error RE { Bad }
+            type Small: Integer
+              check value >= 1 && value <= 2 rejects RE.Bad
+            pure F(s: Small): Integer
+              verify "one" { (1) == 10 }
+            {
+              return match s {
+                {{arms}}
+              };
+            }
+            """;
+        File.WriteAllText(Path.Combine(_tempDir, name + ".trulic"), source.ReplaceLineEndings("\n"));
+        var run = VerifyRunner.Run(_tempDir);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Code == DiagnosticCodes.NonExhaustiveValueMatch);
+        Assert.Equal(expected,
+            Assert.Single(run.Results, r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards).State);
+    }
+
+    [Theory]
     [InlineData("integer-below-three-billion", "k < 3000000000", false)]
     [InlineData("integer-at-or-below-the-maximum", "k <= 9223372036854775807", true)]
     public void TheProofReadsTheIntegerWidth(string name, string guard, bool total)

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using Trulic.Compiler.Analysis;
 
 namespace Trulic.Compiler.Tests.E2E;
 
@@ -184,7 +185,7 @@ internal static class MatchCoverageGrid
 
         /// <summary>
         /// What the LANGUAGE says <see cref="Source"/> answers for one driven
-        /// value, or null where no arm matches and the synthesised fallback
+        /// value, or null where no arm matches and the non-exhaustive path
         /// throws. Read from the axis values and the generator's own bodies: 7
         /// for the arm the cell is about, 8 for the total arm a guard may stand
         /// beside, 0 for every other variant.
@@ -335,6 +336,9 @@ internal static class MatchCoverageGrid
         /// <summary>A total <c>Some</c> beside a <c>None</c>.</summary>
         Option,
 
+        /// <summary>Three arms close two recursive <c>Option</c> layers.</summary>
+        NestedOption,
+
         /// <summary>Every variant of a nested union, qualified: <c>Inner.X</c>.</summary>
         NestedUnionQualified,
 
@@ -344,8 +348,26 @@ internal static class MatchCoverageGrid
         /// <summary>A relational pair that partitions a numeric field: <c>&gt; 0</c> and <c>&lt;= 0</c>.</summary>
         Relational,
 
+        /// <summary>A relational pair partitions the dense Decimal host range.</summary>
+        DecimalRelational,
+
         /// <summary>The CROSS of two closed fields: four arms over two Booleans.</summary>
         Cross,
+
+        /// <summary>An open String field closes only through the wildcard row.</summary>
+        OpenString,
+
+        /// <summary>Nested variants carry payloads but their bare heads cover each case.</summary>
+        NestedUnionPayload,
+
+        /// <summary>A generic union payload substitutes Boolean for its type parameter.</summary>
+        GenericBoolean,
+
+        /// <summary>A refined alias stays an Integer coverage column.</summary>
+        RefinedInteger,
+
+        /// <summary>A recursive union keeps its constructors at the recursive field.</summary>
+        RecursiveUnion,
     }
 
     /// <summary>How the constrained field's declared type reaches its domain.</summary>
@@ -395,18 +417,37 @@ internal static class MatchCoverageGrid
          from completeness in Enum.GetValues<Completeness>()
          select new ClosureCell(form, route, completeness)).ToArray();
 
+    public static MatchArmSubsumption.CoverageKind DomainKindOf(ClosureForm form) => form switch
+    {
+        ClosureForm.OpenString => MatchArmSubsumption.CoverageKind.Open,
+        ClosureForm.Boolean or ClosureForm.Cross => MatchArmSubsumption.CoverageKind.Boolean,
+        ClosureForm.Relational or ClosureForm.RefinedInteger => MatchArmSubsumption.CoverageKind.Integer,
+        ClosureForm.DecimalRelational => MatchArmSubsumption.CoverageKind.Decimal,
+        ClosureForm.Option or ClosureForm.NestedOption => MatchArmSubsumption.CoverageKind.Option,
+        _ => MatchArmSubsumption.CoverageKind.Union,
+    };
+
     /// <summary>The type the constrained field's domain comes from.</summary>
     private static string ClosableTypeOf(ClosureForm form) => form switch
     {
         ClosureForm.Boolean or ClosureForm.Cross => "Boolean",
         ClosureForm.Option => "Option<Integer>",
+        ClosureForm.NestedOption => "Option<Option<Integer>>",
+        ClosureForm.DecimalRelational => "Decimal",
         ClosureForm.Relational => "Integer",
+        ClosureForm.OpenString => "String",
+        ClosureForm.GenericBoolean => "Box<Boolean>",
+        ClosureForm.RefinedInteger => "Small",
         _ => "Inner",
     };
 
     /// <summary>The DECLARED type of the constrained field, per route.</summary>
-    private static string FieldTypeOf(ClosureCell cell) =>
-        cell.Route == FieldRoute.Direct ? ClosableTypeOf(cell.Form) : "Renamed";
+    private static string FieldTypeOf(ClosureCell cell) => cell switch
+    {
+        { Form: ClosureForm.GenericBoolean, Route: FieldRoute.ViaAlias } => "Box<Renamed>",
+        { Route: FieldRoute.Direct } => ClosableTypeOf(cell.Form),
+        _ => "Renamed",
+    };
 
     /// <summary>
     /// The SECOND payload field. Every non-cross form BINDS it, so every cell
@@ -423,9 +464,18 @@ internal static class MatchCoverageGrid
         {
             ClosureForm.Boolean => [("true", "n"), ("false", "n")],
             ClosureForm.Option => [("Some(v)", "n"), ("None", "n")],
+            ClosureForm.NestedOption => [("Some(Some(v))", "n"), ("Some(None)", "n"), ("None", "n")],
             ClosureForm.NestedUnionQualified => [("Inner.X", "n"), ("Inner.Y", "n")],
             ClosureForm.NestedUnionBare => [("X", "n"), ("Y", "n")],
             ClosureForm.Relational => [("> 0", "n"), ("<= 0", "n")],
+            ClosureForm.DecimalRelational => [("> 0.0", "n"), ("<= 0.0", "n")],
+            ClosureForm.OpenString => [("\"<open>\"", "n"), ("\"<OPEN>\"", "n"), ("_", "n")],
+            ClosureForm.NestedUnionPayload => [("A", "n"), ("B", "n")],
+            ClosureForm.GenericBoolean => [("Holds(true)", "n"), ("Holds(false)", "n"), ("Empty", "n")],
+            ClosureForm.RefinedInteger => [("> 0", "n"), ("<= 0", "n")],
+            ClosureForm.RecursiveUnion =>
+                [("Leaf", "n"), ("Node { Left: Leaf, Right: r }", "n"),
+                 ("Node { Left: Node, Right: r }", "n")],
             _ => [("true", "true"), ("true", "false"), ("false", "true"), ("false", "false")],
         };
 
@@ -444,11 +494,25 @@ internal static class MatchCoverageGrid
         arms.Add("    Other => 0");
 
         var alias = cell.Route == FieldRoute.ViaAlias
-            ? $"type Renamed: {ClosableTypeOf(cell.Form)}\n\n"
+            ? $"type Renamed: {(cell.Form == ClosureForm.GenericBoolean ? "Boolean" : ClosableTypeOf(cell.Form))}\n\n"
             : string.Empty;
 
+        var declarations = cell.Form switch
+        {
+            ClosureForm.GenericBoolean => "union Box<T> {\n  Holds(Value: T)\n  Empty\n}\n\n",
+            ClosureForm.RefinedInteger => "type Small: Integer\n  check value >= -9223372036854775808 rejects OutOfRange(\"in range\")\n\n",
+            _ => string.Empty,
+        };
+
         return "module Test.CoverageClosure\n\n"
-            + "union Inner {\n  X\n  Y\n}\n\n"
+            + (cell.Form switch
+            {
+                ClosureForm.NestedUnionPayload => "union Inner {\n  A(N: Integer)\n  B\n}\n\n",
+                ClosureForm.RecursiveUnion =>
+                    "union Inner {\n  Leaf\n  Node(Left: Inner, Right: Inner)\n}\n\n",
+                _ => "union Inner {\n  X\n  Y\n}\n\n",
+            })
+            + declarations
             + alias
             + "union Subject {\n"
             + $"  Payload(V: {FieldTypeOf(cell)}, N: {SecondFieldTypeOf(cell.Form)})\n"
@@ -463,7 +527,7 @@ internal static class MatchCoverageGrid
     /// <summary>
     /// One input to a closure cell: how to build the payload, and the answer the
     /// LANGUAGE gives for it. <c>null</c> means the arm set has nothing for this
-    /// value, so the emitted <c>switch</c> must throw.
+    /// value, so the emitted non-exhaustive path must throw.
     /// </summary>
     internal sealed record ClosureInput(
         string Description, string VariantName, string First, string Second, long? Answer);
@@ -480,7 +544,15 @@ internal static class MatchCoverageGrid
         {
             ClosureForm.Boolean => [("true", "0"), ("false", "0")],
             ClosureForm.Option => [("some", "0"), ("none", "0")],
+            ClosureForm.NestedOption => [("some-some", "0"), ("some-none", "0"), ("none", "0")],
             ClosureForm.Relational => [("1", "0"), ("0", "0")],
+            ClosureForm.DecimalRelational => [("1.0", "0"), ("0.0", "0")],
+            ClosureForm.OpenString => [("open-lower", "0"), ("open-upper", "0"), ("open-other", "0")],
+            ClosureForm.NestedUnionPayload => [("A", "0"), ("B", "0")],
+            ClosureForm.GenericBoolean => [("holds-true", "0"), ("holds-false", "0"), ("box-empty", "0")],
+            ClosureForm.RefinedInteger => [("1", "0"), ("0", "0")],
+            ClosureForm.RecursiveUnion =>
+                [("tree-leaf", "0"), ("tree-node-leaf", "0"), ("tree-node-node", "0")],
             ClosureForm.Cross =>
                 [("true", "true"), ("true", "false"), ("false", "true"), ("false", "false")],
             _ => [("X", "0"), ("Y", "0")],

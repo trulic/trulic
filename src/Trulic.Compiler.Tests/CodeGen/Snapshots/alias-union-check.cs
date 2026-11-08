@@ -23,13 +23,29 @@ public readonly record struct Accepted : global::System.IComparable<Accepted>
         long __call = global::Trulic.Runtime.Verification.VerificationContext.IsActive ? global::Trulic.Runtime.Verification.VerificationContext.EnterCheckCall("check:Test.AliasUnionCheck.Accepted", 0) : -1;
         try
         {
-            return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, 0, 24, global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(4, 0, 1, value switch
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, 0, 24, global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(4, 0, 1, ((global::System.Func<bool>)(() =>
         {
-            Grade.Variants.Pass => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(5, 0) ? true : default!),
-            Grade.Variants.Merit => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(5, 1) ? true : default!),
-            Grade.Variants.Fail => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(5, 2) ? false : default!),
-            _ => throw new global::System.InvalidOperationException("Non-exhaustive match")
-        }));
+            global::Test.AliasUnionCheck.Grade @__trulic_match_subject0 = value;
+            {
+                if (@__trulic_match_subject0 is Grade.Variants.Pass)
+                {
+                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(5, 0) ? true : default!);
+                }
+            }
+            {
+                if (@__trulic_match_subject0 is Grade.Variants.Merit)
+                {
+                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(5, 1) ? true : default!);
+                }
+            }
+            {
+                if (@__trulic_match_subject0 is Grade.Variants.Fail)
+                {
+                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(5, 2) ? false : default!);
+                }
+            }
+            throw new global::System.InvalidOperationException("Non-exhaustive match");
+        }))()));
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, 0, 20, __thrown))
         { throw; }

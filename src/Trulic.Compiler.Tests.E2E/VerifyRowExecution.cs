@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Threading;
 using Trulic.Runtime.Verification;
+using Trulic.Verification;
 
 namespace Trulic.Compiler.Tests.E2E;
 
@@ -43,6 +44,10 @@ internal static class EmittedManifest
 /// </summary>
 internal sealed class RecordingRunContext : IVerificationRunContext
 {
+    private readonly bool _capturesBindings;
+
+    public RecordingRunContext(bool capturesBindings = false) => _capturesBindings = capturesBindings;
+
     public VerifyOutcome Outcome { get; private set; } = VerifyOutcome.None;
     public string? Actual { get; private set; }
     public string? Expected { get; private set; }
@@ -53,7 +58,8 @@ internal sealed class RecordingRunContext : IVerificationRunContext
     public Trulic.Runtime.Collation Collation => Trulic.Runtime.Collation.Ordinal;
     public ulong Seed => 0;
     public CancellationToken CancellationToken => default;
-    public bool CapturesBindings => false;
+    public bool CapturesBindings => _capturesBindings;
+    public List<BindingValue> Bindings { get; } = [];
 
     public void Pass() => Outcome = VerifyOutcome.Pass;
 
@@ -68,7 +74,8 @@ internal sealed class RecordingRunContext : IVerificationRunContext
     public void Unverified(string reason) { Outcome = VerifyOutcome.Unverified; Message = reason; }
     public void Refused(string reason) { Outcome = VerifyOutcome.Refused; Message = reason; }
     public void RecordBranch(int branchId, int outcomeId) { }
-    public void RecordBinding(int bindingId, string name, string renderedValue, bool pii) { }
+    public void RecordBinding(int bindingId, string name, string renderedValue, bool pii) =>
+        Bindings.Add(new BindingValue(bindingId, name, renderedValue, pii));
     public int EnterCall(string function, int checks, object?[] arguments, string[] capabilityNames, object?[] capabilities) => -1;
     public void ExitCall(int call, int stage, int line, CallExit exit, object? value) { }
 

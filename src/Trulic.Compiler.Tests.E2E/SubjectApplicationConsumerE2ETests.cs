@@ -47,7 +47,7 @@ public class SubjectApplicationConsumerE2ETests
 
             """;
 
-        var manifest = AssertRowClassifies(source, "clean", fallbacks: 0);
+        var manifest = AssertRowClassifies(source, "clean", terminalThrows: 0);
         Assert.Contains("AppFunctions.Flip(true) switch", manifest, StringComparison.Ordinal);
     }
 
@@ -76,7 +76,7 @@ public class SubjectApplicationConsumerE2ETests
 
             """;
 
-        var manifest = AssertRowClassifies(source, "clean", fallbacks: 0);
+        var manifest = AssertRowClassifies(source, "clean", terminalThrows: 0);
         Assert.Contains(
             "AppFunctions.Flip((global::App.Flag)(true)).Value switch",
             manifest,
@@ -115,9 +115,9 @@ public class SubjectApplicationConsumerE2ETests
 
             """;
 
-        var manifest = AssertRowClassifies(source, "clean", fallbacks: 1);
-        Assert.Contains("Toggle.Variants.Set =>", manifest, StringComparison.Ordinal);
-        Assert.Contains("Toggle.Variants.Unset =>", manifest, StringComparison.Ordinal);
+        var manifest = AssertRowClassifies(source, "clean", terminalThrows: 1);
+        Assert.Contains("Toggle.Variants.Set", manifest, StringComparison.Ordinal);
+        Assert.Contains("Toggle.Variants.Unset", manifest, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -125,7 +125,7 @@ public class SubjectApplicationConsumerE2ETests
     /// fallback count, and hands the manifest text back so the caller can assert
     /// the text its own consumer produces.
     /// </summary>
-    private static string AssertRowClassifies(string source, string expected, int fallbacks)
+    private static string AssertRowClassifies(string source, string expected, int terminalThrows)
     {
         var outcome = InvariantClassifier.ClassifySources([("App.trulic", source)]);
         Assert.True(outcome.Status == expected,
@@ -137,11 +137,8 @@ public class SubjectApplicationConsumerE2ETests
             .SourceText;
 
         var actual = manifest
-            .Split("_ => throw new global::System.InvalidOperationException(\"Non-exhaustive match\")").Length - 1;
-        Assert.True(fallbacks == actual,
-            $"the manifest carries {actual} fallback arm(s), expected {fallbacks}. A fallback on a "
-            + "switch the arms already close is CS8510; a missing one on a switch they do not "
-            + "close drops an arm that can still run.");
+            .Split("throw new global::System.InvalidOperationException(\"Non-exhaustive match\")").Length - 1;
+        Assert.Equal(terminalThrows, actual);
 
         return manifest;
     }

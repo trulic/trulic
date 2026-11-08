@@ -474,9 +474,11 @@ public class ManifestEmitterTests
         // positional pattern lowers to a property pattern over the variant's
         // declared payload field — the emitted `Variants.Cancelled` record has
         // no `Deconstruct`, so `Cancelled(reason)` was not compilable C#.
+        Assert.Contains("Status.Variants.Cancelled", code);
+        Assert.Contains("Reason: string", code);
         Assert.Contains(
-            "Status.Variants.Cancelled { Reason: string reason } => "
-            + "(global::Trulic.Runtime.TrulicEquality.AreEqual<string>(reason, \"x\"))", code);
+            "global::Trulic.Runtime.TrulicEquality.AreEqual<string>(reason, \"x\")",
+            code);
         // The subject's field is not read.
         Assert.DoesNotContain("__value.Reason", code);
     }

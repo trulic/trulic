@@ -926,7 +926,7 @@ public class CallSiteEffectLoweringE2ETests
     [Theory]
     [InlineData("emitting-callee", "binary-operand", ".Intents", ".Result + 1")]
     [InlineData("rejecting-callee", "binary-operand", ".IsError", ".Value + 1")]
-    [InlineData("emitting-callee", "match-subject", ".Intents", ".Result switch")]
+    [InlineData("emitting-callee", "match-subject", ".Intents", ".Result;")]
     public void TheHoistedCall_IsReadThroughItsTemp(string callee, string positionId, string unwrap, string read)
     {
         var position = Positions.Single(p => p.Id == positionId);

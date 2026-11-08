@@ -618,17 +618,39 @@ public static class TallyTransitions
                 global::Test.ReadModelMatch.ReviewEvent.Variants.Scored evt = __fact;
                 return self switch
                 {
-                    _ => (((__line = 42) >= 0 && global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(2, 0)) ? self with { Passed = ((__line = 43) >= 0 ? evt.G switch
+                    _ => (((__line = 42) >= 0 && global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(2, 0)) ? self with { Passed = ((__line = 43) >= 0 ? ((global::System.Func<long>)(() =>
         {
-            Grade.Variants.Pass => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? checked(self.Passed + 1) : default!),
-            Grade.Variants.Fail => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? self.Passed : default!),
-            _ => throw new global::System.InvalidOperationException("Non-exhaustive match")
-        } : throw new global::System.InvalidOperationException()), Failed = ((__line = 47) >= 0 ? evt.G switch
+            global::Test.ReadModelMatch.Grade @__trulic_match_subject0 = evt.G;
+            {
+                if (@__trulic_match_subject0 is Grade.Variants.Pass)
+                {
+                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? checked(self.Passed + 1) : default!);
+                }
+            }
+            {
+                if (@__trulic_match_subject0 is Grade.Variants.Fail)
+                {
+                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? self.Passed : default!);
+                }
+            }
+            throw new global::System.InvalidOperationException("Non-exhaustive match");
+        }))() : throw new global::System.InvalidOperationException()), Failed = ((__line = 47) >= 0 ? ((global::System.Func<long>)(() =>
         {
-            Grade.Variants.Pass => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(1, 0) ? self.Failed : default!),
-            Grade.Variants.Fail => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(1, 1) ? checked(self.Failed + 1) : default!),
-            _ => throw new global::System.InvalidOperationException("Non-exhaustive match")
-        } : throw new global::System.InvalidOperationException()) } : throw new global::System.InvalidOperationException()),
+            global::Test.ReadModelMatch.Grade @__trulic_match_subject1 = evt.G;
+            {
+                if (@__trulic_match_subject1 is Grade.Variants.Pass)
+                {
+                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(1, 0) ? self.Failed : default!);
+                }
+            }
+            {
+                if (@__trulic_match_subject1 is Grade.Variants.Fail)
+                {
+                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(1, 1) ? checked(self.Failed + 1) : default!);
+                }
+            }
+            throw new global::System.InvalidOperationException("Non-exhaustive match");
+        }))() : throw new global::System.InvalidOperationException()) } : throw new global::System.InvalidOperationException()),
                 };
             }
             case global::Test.ReadModelMatch.ReviewEvent.Variants.Weighted __fact:
@@ -636,23 +658,61 @@ public static class TallyTransitions
                 global::Test.ReadModelMatch.ReviewEvent.Variants.Weighted evt = __fact;
                 return self switch
                 {
-                    _ => (((__line = 55) >= 0 && global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(7, 0)) ? self with { Passed = ((__line = 56) >= 0 ? evt.G switch
+                    _ => (((__line = 55) >= 0 && global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(7, 0)) ? self with { Passed = ((__line = 56) >= 0 ? ((global::System.Func<long>)(() =>
         {
-            Grade.Variants.Pass when global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(4, 0, 1, (evt.Weight > 10)) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(3, 0) ? checked(self.Passed + evt.Weight) : default!),
-            Grade.Variants.Pass => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(3, 1) ? self.Stage switch
+            global::Test.ReadModelMatch.Grade @__trulic_match_subject2 = evt.G;
+            {
+                if (@__trulic_match_subject2 is Grade.Variants.Pass && (global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(4, 0, 1, (evt.Weight > 10))))
+                {
+                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(3, 0) ? checked(self.Passed + evt.Weight) : default!);
+                }
+            }
+            {
+                if (@__trulic_match_subject2 is Grade.Variants.Pass)
+                {
+                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(3, 1) ? ((global::System.Func<long>)(() =>
         {
-            Phase.Variants.Open => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(5, 0) ? checked(self.Passed + 1) : default!),
-            Phase.Variants.Closed => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(5, 1) ? self.Passed : default!),
-            _ => throw new global::System.InvalidOperationException("Non-exhaustive match")
-        } : default!),
-            Grade.Variants.Fail => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(3, 2) ? self.Passed : default!),
-            _ => throw new global::System.InvalidOperationException("Non-exhaustive match")
-        } : throw new global::System.InvalidOperationException()), Failed = ((__line = 64) >= 0 ? evt.G switch
+            global::Test.ReadModelMatch.Phase @__trulic_match_subject3 = self.Stage;
+            {
+                if (@__trulic_match_subject3 is Phase.Variants.Open)
+                {
+                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(5, 0) ? checked(self.Passed + 1) : default!);
+                }
+            }
+            {
+                if (@__trulic_match_subject3 is Phase.Variants.Closed)
+                {
+                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(5, 1) ? self.Passed : default!);
+                }
+            }
+            throw new global::System.InvalidOperationException("Non-exhaustive match");
+        }))() : default!);
+                }
+            }
+            {
+                if (@__trulic_match_subject2 is Grade.Variants.Fail)
+                {
+                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(3, 2) ? self.Passed : default!);
+                }
+            }
+            throw new global::System.InvalidOperationException("Non-exhaustive match");
+        }))() : throw new global::System.InvalidOperationException()), Failed = ((__line = 64) >= 0 ? ((global::System.Func<long>)(() =>
         {
-            Grade.Variants.Pass => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(6, 0) ? self.Failed : default!),
-            Grade.Variants.Fail => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(6, 1) ? checked(self.Failed + 1) : default!),
-            _ => throw new global::System.InvalidOperationException("Non-exhaustive match")
-        } : throw new global::System.InvalidOperationException()) } : throw new global::System.InvalidOperationException()),
+            global::Test.ReadModelMatch.Grade @__trulic_match_subject4 = evt.G;
+            {
+                if (@__trulic_match_subject4 is Grade.Variants.Pass)
+                {
+                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(6, 0) ? self.Failed : default!);
+                }
+            }
+            {
+                if (@__trulic_match_subject4 is Grade.Variants.Fail)
+                {
+                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(6, 1) ? checked(self.Failed + 1) : default!);
+                }
+            }
+            throw new global::System.InvalidOperationException("Non-exhaustive match");
+        }))() : throw new global::System.InvalidOperationException()) } : throw new global::System.InvalidOperationException()),
                 };
             }
             case global::Test.ReadModelMatch.ReviewEvent.Variants.Tabled __fact:
@@ -668,29 +728,62 @@ public static class TallyTransitions
                 global::Test.ReadModelMatch.ReviewEvent.Variants.Bound evt = __fact;
                 return self switch
                 {
-                    _ => (((__line = 78) >= 0 && global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(11, 0)) ? self with { Passed = ((__line = 79) >= 0 ? evt.G switch
+                    _ => (((__line = 78) >= 0 && global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(11, 0)) ? self with { Passed = ((__line = 79) >= 0 ? ((global::System.Func<long>)(() =>
         {
-            Grade.Variants.Pass => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(9, 0) ? checked(self.Passed + 5) : default!),
-            Grade.Variants.Fail => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(9, 1) ? self.Passed : default!),
-            _ => throw new global::System.InvalidOperationException("Non-exhaustive match")
-        } : throw new global::System.InvalidOperationException()), Failed = ((__line = 83) >= 0 ? evt.G switch
+            global::Test.ReadModelMatch.Grade @__trulic_match_subject5 = evt.G;
+            {
+                if (@__trulic_match_subject5 is Grade.Variants.Pass)
+                {
+                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(9, 0) ? checked(self.Passed + 5) : default!);
+                }
+            }
+            {
+                if (@__trulic_match_subject5 is Grade.Variants.Fail)
+                {
+                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(9, 1) ? self.Passed : default!);
+                }
+            }
+            throw new global::System.InvalidOperationException("Non-exhaustive match");
+        }))() : throw new global::System.InvalidOperationException()), Failed = ((__line = 83) >= 0 ? ((global::System.Func<long>)(() =>
         {
-            Grade.Variants.Pass => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(10, 0) ? self.Failed : default!),
-            Grade.Variants.Fail => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(10, 1) ? checked(self.Failed + 5) : default!),
-            _ => throw new global::System.InvalidOperationException("Non-exhaustive match")
-        } : throw new global::System.InvalidOperationException()) } : throw new global::System.InvalidOperationException()),
+            global::Test.ReadModelMatch.Grade @__trulic_match_subject6 = evt.G;
+            {
+                if (@__trulic_match_subject6 is Grade.Variants.Pass)
+                {
+                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(10, 0) ? self.Failed : default!);
+                }
+            }
+            {
+                if (@__trulic_match_subject6 is Grade.Variants.Fail)
+                {
+                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(10, 1) ? checked(self.Failed + 5) : default!);
+                }
+            }
+            throw new global::System.InvalidOperationException("Non-exhaustive match");
+        }))() : throw new global::System.InvalidOperationException()) } : throw new global::System.InvalidOperationException()),
                 };
             }
             case global::Test.ReadModelMatch.ReviewEvent.Variants.Closed _:
             {
                 return self switch
                 {
-                    _ => (((__line = 90) >= 0 && global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(13, 0)) ? self with { Stage = ((__line = 91) >= 0 ? self.Stage switch
+                    _ => (((__line = 90) >= 0 && global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(13, 0)) ? self with { Stage = ((__line = 91) >= 0 ? ((global::System.Func<global::Test.ReadModelMatch.Phase>)(() =>
         {
-            Phase.Variants.Open => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(12, 0) ? Phase.Closed : default!),
-            Phase.Variants.Closed => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(12, 1) ? Phase.Closed : default!),
-            _ => throw new global::System.InvalidOperationException("Non-exhaustive match")
-        } : throw new global::System.InvalidOperationException()) } : throw new global::System.InvalidOperationException()),
+            global::Test.ReadModelMatch.Phase @__trulic_match_subject7 = self.Stage;
+            {
+                if (@__trulic_match_subject7 is Phase.Variants.Open)
+                {
+                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(12, 0) ? Phase.Closed : default!);
+                }
+            }
+            {
+                if (@__trulic_match_subject7 is Phase.Variants.Closed)
+                {
+                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(12, 1) ? Phase.Closed : default!);
+                }
+            }
+            throw new global::System.InvalidOperationException("Non-exhaustive match");
+        }))() : throw new global::System.InvalidOperationException()) } : throw new global::System.InvalidOperationException()),
                 };
             }
             default:
