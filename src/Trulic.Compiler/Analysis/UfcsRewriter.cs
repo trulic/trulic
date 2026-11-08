@@ -3275,6 +3275,14 @@ internal static class UfcsRewriter
     {
         if (_moduleAnalysis is not { } analysis)
             return ctor;
+        // A pattern with no head over a built-in scalar reads the scalar's
+        // members. No module declares a built-in name (TRULIC2003), so no
+        // import or local declaration can hide or shadow the head written in.
+        if (ctor is { Bare: true, Type.Name.Length: 0 }
+            && ScalarMemberPatterns.ScalarOf(aggregate, analysis) is { } headScalar)
+        {
+            ctor = ctor with { Type = ctor.Type with { Name = headScalar } };
+        }
         var headless = ctor is { Bare: true, Type.Name.Length: 0 };
         var written = headless ? null : analysis.BindType(ctor.Type);
         var namesAggregate = headless || (written is not null
@@ -3323,6 +3331,13 @@ internal static class UfcsRewriter
                 .ToList(),
         };
     }
+
+    /// <summary>Whether <paramref name="pattern"/> is a destructure with no
+    /// head at a position whose base is a built-in scalar.</summary>
+    private static bool IsHeadlessScalarPattern(AstNode pattern, BoundType position) =>
+        pattern is ConstructExpr { Bare: true, Type.Name.Length: 0 }
+        && _moduleAnalysis is { } analysis
+        && ScalarMemberPatterns.ScalarOf(position, analysis) is not null;
 
     /// <summary>A PascalCase name in a pattern: a case, which binds nothing
     /// (#1241, D16).</summary>
@@ -3377,7 +3392,8 @@ internal static class UfcsRewriter
                 some with { Value = QualifySubPattern(some.Value, resolved.Base.TypeArguments[0]) },
             ConstructExpr ctor when _moduleAnalysis.DeclarationOf(resolved.Base)?.Declaration
                     is ShapeDecl or EntityDecl
-                || ScalarMemberPatterns.IsScalarPattern(ctor) =>
+                || ScalarMemberPatterns.IsScalarPattern(ctor)
+                || IsHeadlessScalarPattern(ctor, resolved.Base) =>
                 QualifyAggregatePattern(ctor, resolved.Base),
             ConstructExpr or CallExpr or QualifiedIdentifierExpr =>
                 QualifyVariantPattern(subPattern, ResolveVariantDomain(resolved)),
@@ -3389,7 +3405,9 @@ internal static class UfcsRewriter
         };
         // The `Value` wrap is the shape of the emitted alias record, so only the
         // C# path writes it; analysis reads the payload as the author wrote it.
-        if (!_csharpEmissionPath)
+        // A scalar pattern with no head is typed as its position, alias
+        // included, and its emitted binder reads through the alias itself.
+        if (!_csharpEmissionPath || IsHeadlessScalarPattern(subPattern, resolved.Base))
             return qualified;
         var overOption = resolved.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "Option" };
         for (var i = resolved.AliasPath.Count - 2; i >= 0; i--)

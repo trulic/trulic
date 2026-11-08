@@ -19,6 +19,13 @@ public class PatternQualificationCorrectionTests
         union Signal { On, Off }
         type SignalBox: Box<Signal>
 
+        union DateSlot { Full(Value: DateBox), Empty }
+        union SignalSlot { Full(Value: SignalBox), Empty }
+        shape DatePair { Left: DateBox }
+        shape SignalPair { Left: SignalBox }
+
+        type Day: Date
+
         pure TrueBox(): BoolBox
           verify "true box" { () is { V: true } }
         { return BoolBox(Box<Boolean> { V: true }); }
@@ -78,8 +85,8 @@ public class PatternQualificationCorrectionTests
         get
         {
             var cells = new TheoryData<string, string, string>();
-            foreach (var head in new[] { "Named", "Headless", "NestedHeadless" })
-            foreach (var nestedCase in new[] { "DayOfWeek", "Variant" })
+            foreach (var head in new[] { "Named", "Headless", "OptionPayload", "UnionPayload", "ShapeField" })
+            foreach (var nestedCase in new[] { "DayOfWeek", "HeadlessDayOfWeek", "Variant" })
             foreach (var importShape in new[] { "HiddenBase", "LocalCollision" })
                 cells.Add(head, nestedCase, importShape);
             return cells;
@@ -93,21 +100,26 @@ public class PatternQualificationCorrectionTests
         string nestedCase,
         string importShape)
     {
-        var alias = nestedCase == "DayOfWeek" ? "DateBox" : "SignalBox";
-        var matchingFactory = nestedCase == "DayOfWeek" ? "SaturdayBox" : "OnBox";
-        var missingFactory = nestedCase == "DayOfWeek" ? "SundayBox" : "OffBox";
-        var nestedPattern = nestedCase == "DayOfWeek"
-            ? "Date { DayOfWeek: Saturday }"
-            : "On";
-        var subjectType = head == "NestedHeadless" ? $"Option<{alias}>" : alias;
-        var pattern = head switch
+        var kind = nestedCase == "Variant" ? "Signal" : "Date";
+        var alias = kind + "Box";
+        var matchingFactory = kind == "Date" ? "SaturdayBox" : "OnBox";
+        var missingFactory = kind == "Date" ? "SundayBox" : "OffBox";
+        var nestedPattern = nestedCase switch
         {
-            "Named" => $"{alias} {{ V: {nestedPattern} }}",
-            "Headless" => $"{{ V: {nestedPattern} }}",
-            _ => $"Some({{ V: {nestedPattern} }})",
+            "DayOfWeek" => "Date { DayOfWeek: Saturday }",
+            "HeadlessDayOfWeek" => "{ DayOfWeek: Saturday }",
+            _ => "On",
         };
-        var matchingValue = head == "NestedHeadless" ? $"Some({matchingFactory}())" : $"{matchingFactory}()";
-        var missingValue = head == "NestedHeadless" ? $"Some({missingFactory}())" : $"{missingFactory}()";
+        var (subjectType, pattern, wrap) = head switch
+        {
+            "Named" => (alias, $"{alias} {{ V: {nestedPattern} }}", "{0}"),
+            "Headless" => (alias, $"{{ V: {nestedPattern} }}", "{0}"),
+            "OptionPayload" => ($"Option<{alias}>", $"Some({{ V: {nestedPattern} }})", "Some({0})"),
+            "UnionPayload" => ($"{kind}Slot", $"Full {{ Value: {{ V: {nestedPattern} }} }}", $"{kind}Slot.Full({{0}})"),
+            _ => ($"{kind}Pair", $"{{ Left: {{ V: {nestedPattern} }} }}", $"{kind}Pair {{{{ Left: {{0}} }}}}"),
+        };
+        var matchingValue = string.Format(wrap, $"{matchingFactory}()");
+        var missingValue = string.Format(wrap, $"{missingFactory}()");
         var localCollision = importShape == "LocalCollision"
             ? "shape Box<T> { Other: T }"
             : "";
@@ -115,7 +127,7 @@ public class PatternQualificationCorrectionTests
         var assembly = Compile(GenericAliasLibrary, $$"""
             module {{moduleName}}
 
-            import Corrections.Library { {{alias}}, {{matchingFactory}}, {{missingFactory}} }
+            import Corrections.Library { {{alias}}, {{kind}}Slot, {{kind}}Pair, {{matchingFactory}}, {{missingFactory}} }
 
             {{localCollision}}
 
@@ -130,6 +142,57 @@ public class PatternQualificationCorrectionTests
             """);
 
         var functions = assembly.GetType($"{moduleName}.{head}{nestedCase}{importShape}Functions", throwOnError: true)!;
+        Assert.Equal(10L, functions.GetMethod("Run")!.Invoke(null, []));
+    }
+
+    public static TheoryData<string, string> HeadlessScalarSubjectCells
+    {
+        get
+        {
+            var cells = new TheoryData<string, string>();
+            foreach (var subject in new[] { "Date", "LocalAlias", "ImportedAlias" })
+            foreach (var position in new[] { "TopLevel", "OptionPayload" })
+                cells.Add(subject, position);
+            return cells;
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(HeadlessScalarSubjectCells))]
+    public void HeadlessPatterns_OverAScalarSubject_ReadItsMembers(string subject, string position)
+    {
+        var scalarType = subject switch
+        {
+            "Date" => "Date",
+            "LocalAlias" => "LocalDay",
+            _ => "Day",
+        };
+        string Value(string day) =>
+            subject == "Date" ? $"Date(\"{day}\")" : $"{scalarType}(Date(\"{day}\"))";
+        var (subjectType, pattern, wrap) = position == "TopLevel"
+            ? (scalarType, "{ DayOfWeek: Saturday }", "{0}")
+            : ($"Option<{scalarType}>", "Some({ DayOfWeek: Saturday })", "Some({0})");
+        var saturday = string.Format(wrap, Value("2026-02-07"));
+        var sunday = string.Format(wrap, Value("2026-02-08"));
+        var moduleName = $"Corrections.ScalarSubject.{subject}{position}";
+        var assembly = Compile(GenericAliasLibrary, $$"""
+            module {{moduleName}}
+
+            import Corrections.Library { Day }
+
+            type LocalDay: Date
+
+            pure Pick(value: {{subjectType}}): Integer
+              verify "matching" { ({{saturday}}) == 1 }
+              verify "missing" { ({{sunday}}) == 0 }
+            { return match value { {{pattern}} => 1, _ => 0 }; }
+
+            pure Run(): Integer
+              verify "headless scalar pattern" { () == 10 }
+            { return Pick({{saturday}}) * 10 + Pick({{sunday}}); }
+            """);
+
+        var functions = assembly.GetType($"{moduleName}.{subject}{position}Functions", throwOnError: true)!;
         Assert.Equal(10L, functions.GetMethod("Run")!.Invoke(null, []));
     }
 
