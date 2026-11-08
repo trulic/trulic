@@ -259,8 +259,7 @@ internal static class UfcsRewriter
     /// decline. Reporting the declared return type of a function whose emitted
     /// signature is a wrapper is a WRONG POSITIVE — it sets
     /// <c>SubjectIsBoolean</c>, closes the match on the literal pair, and drops
-    /// a live arm from both the emitted switch and TRULIC2049, which is round
-    /// 4's defect arriving by a different route.
+    /// a live arm from both emitted code and TRULIC2049.
     /// </para>
     /// </summary>
     [ThreadStatic]
@@ -609,9 +608,8 @@ internal static class UfcsRewriter
         // current-module-only, three lines above a comment documenting the
         // correct scope, and that is #602 itself surviving on an ordinary
         // program: a subject like `s.Enabled` where `s` is an IMPORTED shape
-        // could not be typed, so the Boolean pair did not close the match and
-        // the synthesised fallback made Roslyn refuse the emitted switch
-        // (CS8510). Measured on the shape, entity and unfiltered-import
+        // could not be typed, so the Boolean pair did not close the match.
+        // Measured on the shape, entity and unfiltered-import
         // spellings; the same program with the shape declared locally is always
         // clean, so the locality of the declaration is its own axis.
         //
@@ -1851,16 +1849,31 @@ internal static class UfcsRewriter
                     && arms.Any(arm => Binding.ExpressionTypes.TopBinder(arm.Pattern) is not null);
                 if (bindsAlias)
                     arms = arms
-                        .Select(arm => Binding.ExpressionTypes.TopBinder(arm.Pattern) is not null
-                                       || Binding.ExpressionTypes.IsWildcard(arm.Pattern)
+                        .Select((arm, i) => Binding.ExpressionTypes.TopBinder(arm.Pattern) is not null
+                                            || Binding.ExpressionTypes.IsWildcard(arm.Pattern)
+                                            || IsHeadlessScalarPattern(match.Arms[i].Pattern, subjectResolution!.Base)
                             ? arm
                             : arm with { Pattern = ThroughAliasValue(arm.Pattern, subjectResolution!) })
                         .ToList();
+                var declaredSubject = subjectBoundType
+                    ?? (subjectType is { } typedSubject ? _moduleAnalysis?.BindType(typedSubject) : null);
+                var emittedSubjectResolution = subjectResolution
+                    ?? (declaredSubject is null ? null : _moduleAnalysis?.ResolveBaseType(declaredSubject));
+                var emittedSubjectType = bindsAlias
+                    ? declaredSubject
+                    : emittedSubjectResolution?.Base ?? declaredSubject;
+                if (subject is CallExpr && emittedSubjectType is
+                    {
+                        Identity: BoundTypeIdentity.BuiltIn { Name: "Result" },
+                        TypeArguments: [var success, _],
+                    })
+                {
+                    emittedSubjectType = success;
+                }
                 return match with
                 {
-                    // #602: the emitter cannot see declared types, so the one
-                    // pass that already resolved this subject records whether it
-                    // is Boolean — the only domain a C# switch can exhaust.
+                    // #602: the pass that resolved the subject records Boolean
+                    // for semantic coverage and the exact direct-switch form.
                     SubjectIsBoolean = subjectResolution is not null
                         ? subjectResolution?.Base is
                             {
@@ -1872,6 +1885,12 @@ internal static class UfcsRewriter
                     SubjectIsScalar = handling is null && subjectResolution?.Base is { } subjectBase
                         && _moduleAnalysis is { } scalarAnalysis
                         && ScalarMemberPatterns.ScalarOf(subjectBase, scalarAnalysis) is not null,
+                    CoverageDomain = handling is null
+                        && subjectResolution?.Base is { } coverageBase
+                        && _moduleAnalysis is { } coverageAnalysis
+                            ? TransitionAnalyzer.CoverageDomainOf(coverageBase, coverageAnalysis)
+                            : null,
+                    EmissionSubjectType = handling is null ? emittedSubjectType : null,
                     Handling = handling,
                     Subject = handling is not null || bindsAlias ? subject : MaybeUnwrapMatchSubject(
                         match, subject, subjectType, subjectAlias.Entry,
@@ -2862,7 +2881,7 @@ internal static class UfcsRewriter
     /// import-qualifier strip already leaves such a path as a member access, so
     /// its emitted scrutinee is the field. A parameter named after an imported
     /// module (or its alias) is a legal, analysis-clean program, and declining
-    /// on that collision hands its emitted switch the fallback back (CS8510).
+    /// on that collision gives the emitted subject the wrong type.
     /// The rule that a qualified name must decline on a collision governs a
     /// consumer that REWRITES the path, where a guess changes what the code
     /// means; this one only annotates a type, where declining against the
@@ -3163,14 +3182,17 @@ internal static class UfcsRewriter
         {
             var parts = ctor.Type.Name.Split('.');
             var variant = parts[^1];
-            var ownerMatches = parts.Length < 2
+            var alreadyQualified = NamesVariantOf(ctor, domain);
+            var ownerMatches = alreadyQualified || parts.Length < 2
                 || (parts[^2] != "Variants" && QualifierNamesOwner(ctor, domain));
             if (ownerMatches && variants.Contains(variant))
             {
                 var payload = domain.Owner?.PayloadOf(variant);
                 return ctor with
                 {
-                    Type = ctor.Type with { Name = $"{emittedUnion}.Variants.{variant}" },
+                    Type = alreadyQualified
+                        ? ctor.Type
+                        : ctor.Type with { Name = $"{emittedUnion}.Variants.{variant}" },
                     Assignments = ctor.Assignments
                         .Select(a => a.Path.Count == 1
                             ? a with
@@ -3196,7 +3218,7 @@ internal static class UfcsRewriter
         if (pattern is CallExpr call)
         {
             var qualifiedTarget = QualifyVariantPattern(call.Target, domain);
-            if (!ReferenceEquals(qualifiedTarget, call.Target))
+            if (!ReferenceEquals(qualifiedTarget, call.Target) || NamesVariantOf(call, domain))
             {
                 var payload = MatchArmSubsumption.VariantName(call) is { } variant
                     ? domain.Owner?.PayloadOf(variant)
@@ -3231,10 +3253,6 @@ internal static class UfcsRewriter
         }
         if (subject is null || _moduleAnalysis?.ResolveBaseType(subject)?.Base is not { } resolved)
             return pattern;
-        // A destructure with no head reads the subject's own shape
-        // (#1241, D16): the shape is written in, as at a slot (D14).
-        if (pattern is ConstructExpr { Bare: true, Type.Name.Length: 0 } bare)
-            pattern = bare with { Type = bare.Type with { Name = resolved.Type.Name, TypeArgs = resolved.Type.TypeArgs } };
         if (pattern is SomeExpr
             && resolved is
             {
@@ -3256,21 +3274,45 @@ internal static class UfcsRewriter
     /// </summary>
     private static ConstructExpr QualifyAggregatePattern(ConstructExpr ctor, BoundType aggregate)
     {
-        if (ctor is { Bare: true, Type.Name.Length: 0 })
-            ctor = ctor with { Type = ctor.Type with { Name = aggregate.Type.Name, TypeArgs = aggregate.Type.TypeArgs } };
         if (_moduleAnalysis is not { } analysis)
             return ctor;
+        // A pattern with no head over a built-in scalar reads the scalar's
+        // members. No module declares a built-in name (TRULIC2003), so no
+        // import or local declaration can hide or shadow the head written in.
+        if (ctor is { Bare: true, Type.Name.Length: 0 }
+            && ScalarMemberPatterns.ScalarOf(aggregate, analysis) is { } headScalar)
+        {
+            ctor = ctor with { Type = ctor.Type with { Name = headScalar } };
+        }
+        var headless = ctor is { Bare: true, Type.Name.Length: 0 };
+        var written = headless ? null : analysis.BindType(ctor.Type);
+        var namesAggregate = headless || (written is not null
+            ? analysis.ResolveBaseType(written)?.Base is { } writtenBase
+              && ModuleAnalysis.SameType(writtenBase, aggregate)
+            : string.Equals(
+                analysis.BaseTypeName(ctor.Type), aggregate.Type.Name, StringComparison.Ordinal));
+        var aggregateDeclared = aggregate.Identity as BoundTypeIdentity.Declared;
+        var aggregateDeclaration = aggregateDeclared is not null
+            && analysis.DeclarationOf(aggregate)?.Declaration is ShapeDecl or EntityDecl;
+        if (_csharpEmissionPath && aggregateDeclaration && namesAggregate
+            && aggregateDeclared is { } declared
+            && (headless || !string.Equals(ctor.Type.Name, declared.Name, StringComparison.Ordinal)))
+        {
+            ctor = ctor with
+            {
+                Type = ctor.Type with
+                {
+                    Name = EmittedUnionName(declared.Name, declared.ModuleName),
+                    TypeArgs = aggregate.Type.TypeArgs,
+                },
+            };
+        }
         // A field over a built-in scalar is one of its members (#1249).
         var scalar = ScalarMemberPatterns.IsScalarPattern(ctor)
             ? ScalarMemberPatterns.ScalarOf(aggregate, analysis)
             : null;
-        if (scalar is null
-            && (aggregate.Identity is not BoundTypeIdentity.Declared declared
-                || !string.Equals(ctor.Type.Name, declared.Name, StringComparison.Ordinal)
-                || analysis.DeclarationOf(aggregate)?.Declaration is not (ShapeDecl or EntityDecl)))
-        {
+        if (scalar is null && (!aggregateDeclaration || !namesAggregate))
             return ctor;
-        }
         BoundType? FieldType(string name) =>
             scalar is null ? analysis.MemberTypeOf(aggregate, name)
             : ScalarMemberPatterns.Reads(scalar, name)
@@ -3290,6 +3332,16 @@ internal static class UfcsRewriter
                 .ToList(),
         };
     }
+
+    /// <summary>Whether <paramref name="pattern"/>, as written, is a destructure
+    /// with no head at a position whose base is a built-in scalar. Such a
+    /// pattern is typed as its position, alias included, and its emitted
+    /// binder reads through the alias itself, so no alias <c>Value</c> wrap
+    /// goes around it.</summary>
+    private static bool IsHeadlessScalarPattern(AstNode pattern, BoundType position) =>
+        pattern is ConstructExpr { Bare: true, Type.Name.Length: 0 }
+        && _moduleAnalysis is { } analysis
+        && ScalarMemberPatterns.ScalarOf(position, analysis) is not null;
 
     /// <summary>A PascalCase name in a pattern: a case, which binds nothing
     /// (#1241, D16).</summary>
@@ -3342,7 +3394,10 @@ internal static class UfcsRewriter
                     || IsCaseName(some.Value)
                     || PatternNeedsPrimitiveSubject(some.Value)) =>
                 some with { Value = QualifySubPattern(some.Value, resolved.Base.TypeArguments[0]) },
-            ConstructExpr ctor when ResolveVariantDomain(resolved) is null =>
+            ConstructExpr ctor when _moduleAnalysis.DeclarationOf(resolved.Base)?.Declaration
+                    is ShapeDecl or EntityDecl
+                || ScalarMemberPatterns.IsScalarPattern(ctor)
+                || IsHeadlessScalarPattern(ctor, resolved.Base) =>
                 QualifyAggregatePattern(ctor, resolved.Base),
             ConstructExpr or CallExpr or QualifiedIdentifierExpr =>
                 QualifyVariantPattern(subPattern, ResolveVariantDomain(resolved)),
@@ -3354,7 +3409,7 @@ internal static class UfcsRewriter
         };
         // The `Value` wrap is the shape of the emitted alias record, so only the
         // C# path writes it; analysis reads the payload as the author wrote it.
-        if (!_csharpEmissionPath)
+        if (!_csharpEmissionPath || IsHeadlessScalarPattern(subPattern, resolved.Base))
             return qualified;
         var overOption = resolved.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "Option" };
         for (var i = resolved.AliasPath.Count - 2; i >= 0; i--)

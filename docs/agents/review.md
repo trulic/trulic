@@ -18,6 +18,7 @@ Rank findings by these consequences, the worst first:
 - Give `file:line` and a trigger that a caller can reach. A guess from a name is not a finding.
 - When a finding is one instance of a pattern, name the pattern and list every instance in the diff.
 - Mark a defect in code that the diff does not change as pre-existing.
+- A change that rewrites or synthesizes a name, such as a pattern head or a qualified case, can lose the declaring module. Try it with a selective import that hides the declaration, a local declaration of the same name, and the name nested one level deeper.
 
 ## Skip
 

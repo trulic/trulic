@@ -1,14 +1,8 @@
 module Probe.TotalArmAfterARelationalPair
 
-// The same CS8510 from the other side of the credit. The coverage rule DECLINES
-// a relational pair — deciding it needs an interval solver, not a closure form
-// — so `Wide` is covered here only by arm 3, which is total. Roslyn refuses arm
-// 3 anyway, because `> 0` and `<= 0` partition `long` and it can see that.
-//
-// So the pair of probes brackets the gap: `990-total-arm-after-an-exhaustive-
-// pair` is a domain the analyzer closes and the emitter does not know about,
-// and this one is a domain the analyzer declines and the host closes. Neither
-// arrives at the emitted arm set, and both compile-check clean.
+// The interval pair closes `Wide` before arm 3. Ordered-test lowering keeps
+// Roslyn from treating that relationship as a switch error. The sibling probe
+// covers the same boundary with a Boolean payload.
 pure Read(s: Span): Integer
   verify "both sides of zero" {
     (Span.Wide(1)) == 1

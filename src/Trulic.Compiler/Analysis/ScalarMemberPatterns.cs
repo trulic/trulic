@@ -93,6 +93,12 @@ public static class ScalarMemberPatterns
     public static bool IsScalarPattern(AstNode pattern) =>
         pattern is ConstructExpr { Type: { TypeArgs.Count: 0 } head } && IsScalar(head.Name);
 
+    /// <summary>The built-in scalar a base-spelled field-pattern head names.</summary>
+    internal static string? ScalarOfPattern(AstNode pattern) =>
+        pattern is ConstructExpr { Type: { TypeArgs.Count: 0 } head } && IsScalar(head.Name)
+            ? head.Name
+            : null;
+
     /// <summary>Whether a field pattern over a scalar matches every value of
     /// it: each field binds a name or is <c>_</c>.</summary>
     public static bool MatchesEveryValue(AstNode pattern) =>
@@ -100,13 +106,6 @@ public static class ScalarMemberPatterns
         && ((ConstructExpr)pattern).Assignments.All(assignment =>
             assignment is FieldAssignment { Value: IdentifierExpr id }
             && (id.Name == "_" || Binding.ExpressionTypes.IsValueName(id.Name)));
-
-    /// <summary>Whether a field pattern over a scalar reads no member: each
-    /// field is <c>_</c>. Its emitted arm tests nothing in a <c>when</c>, so
-    /// the host switch reads it as total.</summary>
-    public static bool ReadsNoMember(AstNode pattern) =>
-        IsScalarPattern(pattern)
-        && ((ConstructExpr)pattern).Assignments.All(assignment => Binding.ExpressionTypes.IsWildcard(assignment.Value));
 
     /// <summary>The refusal of a field name the scalar does not let a
     /// pattern read, with the members it does.</summary>

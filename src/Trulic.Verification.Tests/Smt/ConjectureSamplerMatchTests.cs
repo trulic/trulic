@@ -609,47 +609,4 @@ public class ConjectureSamplerMatchTests : IDisposable
         Assert.Contains("Warning", rejected.Message, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// The gate's PIPELINE half, driven on its own. A total arm after a pair
-    /// that already exhausts its variant passes analysis at every severity,
-    /// and the host refuses the unreachable arm (CS8510, #990). So this
-    /// fixture reaches the second half, and only the second half can reject
-    /// it. A comparison arm over a parameter served here until TRULIC2158
-    /// refused it (#880, #1241).
-    /// </summary>
-    [Fact]
-    public void TheGate_RejectsAFixtureThatPassesAnalysisAndFailsToEmit()
-    {
-        const string TotalArmAfterAnExhaustivePair = """
-            module Test.TotalArmAfterAnExhaustivePair
-
-            union Flag {
-              On(V: Boolean)
-              Off
-            }
-
-            pure Read(f: Flag): Integer
-              verify "each arm" {
-                (Flag.On(true)) == 1
-                (Flag.On(false)) == 2
-                (Flag.Off) == 0
-              }
-            {
-              return match f {
-                On { V: true } => 1
-                On { V: false } => 2
-                On { V: v } => 3
-                Off => 0
-              };
-            }
-            """;
-
-        // The analysis half is silent on this one, which is what makes it a
-        // drive of the pipeline half rather than a repeat of the case above.
-        Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(TotalArmAfterAnExhaustivePair)]).Diagnostics);
-
-        var rejected = Assert.ThrowsAny<Xunit.Sdk.XunitException>(
-            () => Gate(TotalArmAfterAnExhaustivePair));
-        Assert.Contains("must EMIT and COMPILE", rejected.Message, StringComparison.Ordinal);
-    }
 }

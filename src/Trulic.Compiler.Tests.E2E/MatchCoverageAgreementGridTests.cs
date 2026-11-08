@@ -41,6 +41,674 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </summary>
 public class MatchCoverageAgreementGridTests
 {
+    public enum SignedZeroSite { Scalar, Product, Option }
+
+    [AxisWithNoOwner("A scalar member pattern either binds every written member or constrains one member.")]
+    public enum ScalarMemberCoverageKind { AllBinding, Constrained }
+
+    [AxisWithNoOwner("Scalar member patterns occur at the subject and through each product/constructor route.")]
+    public enum ScalarMemberCoveragePosition { Subject, OptionPayload, UnionPayload, ShapeField, Nested }
+
+    [AxisWithNoOwner("A later guarded fallback forces guarded-totality analysis to ask the same coverage owner.")]
+    public enum ScalarMemberCoverageGuard { None, GuardedFallback }
+
+    [AxisWithNoOwner("The scalar head either agrees with the position's scalar or names another built-in scalar.")]
+    public enum ScalarMemberHeadAgreement { Matching, Mismatching }
+
+    [AxisWithNoOwner("An alias of a generic aggregate can carry each nested pattern family.")]
+    public enum AliasGenericNestedPattern { ScalarMember, Aggregate, OptionPayload }
+
+    [AxisWithNoOwner(
+        "The product fixture supports the two aggregate declaration families; no compiler enum owns that test vocabulary.")]
+    public enum AggregateProductKind { Shape, Entity }
+
+    [AxisWithNoOwner(
+        "Direct and union-payload nesting are the two routes this regression introduced; no production enum names fixture routes.")]
+    public enum AggregateProductRoute { Direct, Nested }
+
+    [AxisWithNoOwner(
+        "The closed generic subject is spelled directly, through one alias, or through an alias chain; no production enum names source spellings.")]
+    public enum AggregateSubjectSpelling { Direct, AliasOfGeneric, AliasOfAlias }
+
+    [AxisWithNoOwner(
+        "These are authored source spellings for one resolved aggregate; the parser and binder do not expose a spelling enum.")]
+    public enum AggregateHeadSpelling
+    {
+        Declared,
+        Alias,
+        Bare,
+        GenericOmitted,
+        GenericExplicit,
+    }
+
+    private sealed record AggregateHeadCell(
+        string Name, int StartLine, int EndLine, bool Missing, bool Guarded,
+        AggregateProductKind Kind, AggregateHeadSpelling HeadSpelling,
+        AggregateSubjectSpelling SubjectSpelling, AggregateProductRoute Route);
+
+    private sealed record ScalarMemberCoverageCell(
+        string Name, int StartLine, int EndLine, long Expected,
+        string Scalar, ScalarMemberCoverageKind Kind,
+        ScalarMemberCoveragePosition Position, ScalarMemberCoverageGuard Guard);
+
+    [Fact]
+    public void ScalarMemberPatterns_AgreeAcrossKindPositionScalarAndGuard()
+    {
+        var source = new System.Text.StringBuilder("""
+            module Test.ScalarMemberCoverage
+
+            shape Wrapper<T> { Value: T }
+            union Slot<T> {
+              Full(Value: T)
+              Empty
+            }
+
+            """.ReplaceLineEndings("\n"));
+        var cells = new List<ScalarMemberCoverageCell>();
+        foreach (var scalar in ScalarMemberPatterns.Scalars.OrderBy(value => value, StringComparer.Ordinal))
+        foreach (var kind in Enum.GetValues<ScalarMemberCoverageKind>())
+        foreach (var position in Enum.GetValues<ScalarMemberCoveragePosition>())
+        foreach (var guard in Enum.GetValues<ScalarMemberCoverageGuard>())
+        {
+            var name = $"Cell{scalar}{kind}{position}{guard}";
+            var sample = ScalarSamples[scalar];
+            var scalarPattern = kind == ScalarMemberCoverageKind.AllBinding
+                ? $"{scalar} {{ {ScalarMemberPatterns.MembersOf(scalar)[0]}: bound }}"
+                : $"{scalar} {{ Text: \"__never_the_sample__\" }}";
+            var guarded = guard == ScalarMemberCoverageGuard.GuardedFallback
+                ? "    _ when flag => 3\n"
+                : "";
+            var fallback = kind == ScalarMemberCoverageKind.Constrained
+                ? "    _ => 4\n"
+                : "";
+            var (parameter, subject, principalPattern, otherArm, principalValue, otherValue) = position switch
+            {
+                ScalarMemberCoveragePosition.Subject => (
+                    $"value: {scalar}", "value", scalarPattern, "", sample, (string?)null),
+                ScalarMemberCoveragePosition.OptionPayload => (
+                    $"value: Option<{scalar}>", "value", $"Some({scalarPattern})", "    None => 2\n",
+                    $"Some({sample})", "None"),
+                ScalarMemberCoveragePosition.UnionPayload => (
+                    $"value: Slot<{scalar}>", "value", $"Full {{ Value: {scalarPattern} }}", "    Empty => 2\n",
+                    $"Slot<{scalar}>.Full({sample})", $"Slot<{scalar}>.Empty"),
+                ScalarMemberCoveragePosition.ShapeField => (
+                    $"value: Wrapper<{scalar}>", "value", $"Wrapper<{scalar}> {{ Value: {scalarPattern} }}", "",
+                    $"Wrapper<{scalar}> {{ Value: {sample} }}", (string?)null),
+                _ => (
+                    $"value: Option<Wrapper<{scalar}>>", "value",
+                    $"Some(Wrapper<{scalar}> {{ Value: {scalarPattern} }})", "    None => 2\n",
+                    $"Some(Wrapper<{scalar}> {{ Value: {sample} }})", "None"),
+            };
+            var firstFalse = kind == ScalarMemberCoverageKind.AllBinding ? 1L : 4L;
+            var firstTrue = kind == ScalarMemberCoverageKind.AllBinding
+                ? 1L
+                : guard == ScalarMemberCoverageGuard.GuardedFallback ? 3L : 4L;
+            var expected = firstFalse + firstTrue + (otherValue is null ? 0L : 2L);
+            var otherCall = otherValue is null ? "" : $" + {name}({otherValue}, false)";
+            var rendered = $$"""
+                pure {{name}}({{parameter}}, flag: Boolean): Integer {
+                  return match {{subject}} {
+                    {{principalPattern}} => 1
+                {{otherArm}}{{guarded}}{{fallback}}  };
+                }
+                pure Run{{name}}(): Integer {
+                  return {{name}}({{principalValue}}, false) + {{name}}({{principalValue}}, true){{otherCall}};
+                }
+
+                """.ReplaceLineEndings("\n");
+            var start = source.ToString().Count(ch => ch == '\n') + 1;
+            source.Append(rendered);
+            cells.Add(new ScalarMemberCoverageCell(
+                name, start, start + rendered.Count(ch => ch == '\n'), expected,
+                scalar, kind, position, guard));
+        }
+
+        var module = TrulicParser.Parse(source.ToString());
+        var analysis = SemanticAnalyzer.Analyze([module]);
+        foreach (var cell in cells)
+        {
+            var falseCoverage = analysis.Diagnostics
+                .Where(d => d.Location.Line >= cell.StartLine && d.Location.Line <= cell.EndLine)
+                .Where(d => d.Code is DiagnosticCodes.NonExhaustiveValueMatch
+                    or DiagnosticCodes.NonExhaustiveVariantMatch
+                    or DiagnosticCodes.GuardedArmCannotCloseMatch)
+                .ToList();
+            Assert.True(falseCoverage.Count == 0,
+                $"{cell.Name}: {string.Join(", ", falseCoverage.Select(d => d.Code + " " + d.Message))}");
+        }
+
+        var emitted = CSharpEmitter.Emit(module).ToList();
+        var compilation = CSharpCompilation.Create(
+            "ScalarMemberCoverage_" + Guid.NewGuid().ToString("N"),
+            emitted.Select(file => CSharpSyntaxTree.ParseText(file.SourceText, path: file.HintName)),
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        Assert.DoesNotContain(compilation.GetDiagnostics(), diagnostic =>
+            diagnostic.Severity is Microsoft.CodeAnalysis.DiagnosticSeverity.Warning
+                or Microsoft.CodeAnalysis.DiagnosticSeverity.Error);
+        using var pe = new MemoryStream();
+        RoslynCompilationAssert.EmitOrFail(compilation, pe, emitted, "scalar-member coverage grid");
+        var functions = Assembly.Load(pe.ToArray()).GetType(
+            "Test.ScalarMemberCoverage.ScalarMemberCoverageFunctions", throwOnError: true)!;
+        foreach (var cell in cells)
+            Assert.Equal(cell.Expected, functions.GetMethod("Run" + cell.Name)!.Invoke(null, []));
+
+        Assert.Equal(
+            ScalarMemberPatterns.Scalars.Count
+            * Enum.GetValues<ScalarMemberCoverageKind>().Length
+            * Enum.GetValues<ScalarMemberCoveragePosition>().Length
+            * Enum.GetValues<ScalarMemberCoverageGuard>().Length,
+            cells.Count);
+    }
+
+    [Fact]
+    public void ScalarMemberPatternHeads_AgreeWithEveryPositionScalar()
+    {
+        var modules = Enum.GetValues<ScalarMemberHeadAgreement>()
+            .SelectMany(agreement => Enum.GetValues<ScalarMemberCoverageGuard>()
+                .Select(guard => (agreement, guard)))
+            .ToDictionary(
+                axes => axes,
+                axes => new System.Text.StringBuilder(ScalarHeadModule($"{axes.Item1}{axes.Item2}")));
+        var cells = new List<(string Name, int Start, int End, ScalarMemberHeadAgreement Agreement,
+            ScalarMemberCoverageKind Kind, ScalarMemberCoverageGuard Guard)>();
+        foreach (var scalar in ScalarMemberPatterns.Scalars.OrderBy(value => value, StringComparer.Ordinal))
+        foreach (var agreement in Enum.GetValues<ScalarMemberHeadAgreement>())
+        foreach (var kind in Enum.GetValues<ScalarMemberCoverageKind>())
+        foreach (var position in Enum.GetValues<ScalarMemberCoveragePosition>())
+        foreach (var guard in Enum.GetValues<ScalarMemberCoverageGuard>())
+        {
+            var head = agreement == ScalarMemberHeadAgreement.Matching
+                ? scalar
+                : scalar == "String" ? "Date" : "String";
+            var pattern = kind == ScalarMemberCoverageKind.AllBinding
+                ? $"{head} {{ {ScalarMemberPatterns.MembersOf(head)[0]}: bound }}"
+                : $"{head} {{ Text: \"__never_the_sample__\" }}";
+            var name = $"Cell{scalar}{agreement}{kind}{position}";
+            var (parameter, subject, principal, other) = position switch
+            {
+                ScalarMemberCoveragePosition.Subject => ($"value: {scalar}", "value", pattern, ""),
+                ScalarMemberCoveragePosition.OptionPayload =>
+                    ($"value: Option<{scalar}>", "value", $"Some({pattern})", "    None => 2\n"),
+                ScalarMemberCoveragePosition.UnionPayload =>
+                    ($"value: Slot<{scalar}>", "value", $"Full {{ Value: {pattern} }}", "    Empty => 2\n"),
+                ScalarMemberCoveragePosition.ShapeField =>
+                    ($"value: Wrapper<{scalar}>", "value", $"Wrapper<{scalar}> {{ Value: {pattern} }}", ""),
+                _ => ($"value: Option<Wrapper<{scalar}>>", "value",
+                    $"Some(Wrapper<{scalar}> {{ Value: {pattern} }})", "    None => 2\n"),
+            };
+            var fallback = guard == ScalarMemberCoverageGuard.GuardedFallback
+                ? "    _ when flag => 4"
+                : "    _ => 4";
+            var flag = guard == ScalarMemberCoverageGuard.GuardedFallback ? ", flag: Boolean" : "";
+            var rendered = $$"""
+                pure {{name}}({{parameter}}{{flag}}): Integer {
+                  return match {{subject}} {
+                    {{principal}} => 1
+                {{other}}{{fallback}}
+                  };
+                }
+
+                """.ReplaceLineEndings("\n");
+            var target = modules[(agreement, guard)];
+            var start = target.ToString().Count(ch => ch == '\n') + 1;
+            target.Append(rendered);
+            cells.Add((name, start, start + rendered.Count(ch => ch == '\n'), agreement, kind, guard));
+        }
+
+        var matchingModule = TrulicParser.Parse(
+            modules[(ScalarMemberHeadAgreement.Matching, ScalarMemberCoverageGuard.None)].ToString());
+        var matchingAnalysis = SemanticAnalyzer.Analyze([matchingModule]);
+        Assert.DoesNotContain(matchingAnalysis.Diagnostics, diagnostic => diagnostic.Code is
+            DiagnosticCodes.DeclaredTypeMismatch or DiagnosticCodes.GuardedArmCannotCloseMatch
+                or DiagnosticCodes.NonExhaustiveValueMatch or DiagnosticCodes.NonExhaustiveVariantMatch);
+        var emitted = CSharpEmitter.Emit(matchingAnalysis.Modules.Single()).ToList();
+        var compilation = CSharpCompilation.Create(
+            "ScalarHeadAgreement_" + Guid.NewGuid().ToString("N"),
+            emitted.Select(file => CSharpSyntaxTree.ParseText(file.SourceText, path: file.HintName)),
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        Assert.DoesNotContain(compilation.GetDiagnostics(), diagnostic =>
+            diagnostic.Severity is Microsoft.CodeAnalysis.DiagnosticSeverity.Warning
+                or Microsoft.CodeAnalysis.DiagnosticSeverity.Error);
+
+        foreach (var axes in modules.Keys)
+        {
+            var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(modules[axes].ToString())]);
+            foreach (var cell in cells.Where(cell => (cell.Agreement, cell.Guard) == axes))
+            {
+                var diagnostics = analysis.Diagnostics
+                    .Where(diagnostic => diagnostic.Location.Line >= cell.Start && diagnostic.Location.Line < cell.End)
+                    .Where(diagnostic => diagnostic.Code is DiagnosticCodes.DeclaredTypeMismatch
+                        or DiagnosticCodes.GuardedArmCannotCloseMatch)
+                    .ToList();
+                var expected = cell.Agreement == ScalarMemberHeadAgreement.Mismatching
+                    && cell.Guard == ScalarMemberCoverageGuard.None
+                        ? DiagnosticCodes.DeclaredTypeMismatch
+                        : cell.Guard == ScalarMemberCoverageGuard.GuardedFallback
+                            && (cell.Agreement == ScalarMemberHeadAgreement.Mismatching
+                                || cell.Kind == ScalarMemberCoverageKind.Constrained)
+                                ? DiagnosticCodes.GuardedArmCannotCloseMatch
+                                : null;
+                if (expected is null)
+                    Assert.Empty(diagnostics);
+                else
+                    Assert.Collection(diagnostics, diagnostic => Assert.Equal(expected, diagnostic.Code));
+            }
+        }
+        Assert.Equal(
+            ScalarMemberPatterns.Scalars.Count
+            * Enum.GetValues<ScalarMemberHeadAgreement>().Length
+            * Enum.GetValues<ScalarMemberCoverageKind>().Length
+            * Enum.GetValues<ScalarMemberCoveragePosition>().Length
+            * Enum.GetValues<ScalarMemberCoverageGuard>().Length,
+            cells.Count);
+    }
+
+    [Fact]
+    public void AliasOfGenericAggregateHeads_EmitEveryNestedPatternFamily()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.AliasGenericNestedPatterns
+
+            shape Wrapper<T> { Value: T }
+            shape Inner<T> { Value: T }
+            type ScalarBox: Wrapper<String>
+            type AggregateBox: Wrapper<Inner<String>>
+            type MaybeString: Option<String>
+            type OptionBox: Wrapper<MaybeString>
+
+            pure Scalar(value: ScalarBox): Integer {
+              return match value { ScalarBox { Value: String { Length: n } } => n };
+            }
+            pure Aggregate(value: AggregateBox): Integer {
+              return match value {
+                AggregateBox { Value: Inner<String> { Value: String { Length: n } } } => n
+              };
+            }
+            pure Optional(value: OptionBox): Integer {
+              return match value {
+                OptionBox { Value: Some(String { Length: n }) } => n
+                OptionBox { Value: None } => 0
+              };
+            }
+            """);
+        var analysis = SemanticAnalyzer.Analyze([module]);
+        Assert.DoesNotContain(analysis.Diagnostics, diagnostic => diagnostic.Code is
+            DiagnosticCodes.DeclaredTypeMismatch or DiagnosticCodes.GuardedArmCannotCloseMatch
+                or DiagnosticCodes.NonExhaustiveValueMatch or DiagnosticCodes.NonExhaustiveVariantMatch);
+        var emitted = CSharpEmitter.Emit(analysis.Modules.Single()).ToList();
+        var compilation = CSharpCompilation.Create(
+            "AliasGenericNestedPatterns_" + Guid.NewGuid().ToString("N"),
+            emitted.Select(file => CSharpSyntaxTree.ParseText(file.SourceText, path: file.HintName)),
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        Assert.DoesNotContain(compilation.GetDiagnostics(), diagnostic =>
+            diagnostic.Severity is Microsoft.CodeAnalysis.DiagnosticSeverity.Warning
+                or Microsoft.CodeAnalysis.DiagnosticSeverity.Error);
+        using var pe = new MemoryStream();
+        RoslynCompilationAssert.EmitOrFail(compilation, pe, emitted, "alias generic nested-pattern grid");
+        var assembly = Assembly.Load(pe.ToArray());
+        var ns = "Test.AliasGenericNestedPatterns.";
+        var wrapper = assembly.GetType(ns + "Wrapper`1", throwOnError: true)!;
+        object Alias(string name, object value) =>
+            Activator.CreateInstance(assembly.GetType(ns + name, throwOnError: true)!, value)!;
+        var functions = assembly.GetType(ns + "AliasGenericNestedPatternsFunctions", throwOnError: true)!;
+
+        var scalarValue = Activator.CreateInstance(wrapper.MakeGenericType(typeof(string)), "abc")!;
+        Assert.Equal(3L, functions.GetMethod("Scalar")!.Invoke(null, [Alias("ScalarBox", scalarValue)]));
+
+        var innerType = assembly.GetType(ns + "Inner`1", throwOnError: true)!.MakeGenericType(typeof(string));
+        var inner = Activator.CreateInstance(innerType, "xy")!;
+        var aggregateValue = Activator.CreateInstance(wrapper.MakeGenericType(innerType), inner)!;
+        Assert.Equal(2L, functions.GetMethod("Aggregate")!.Invoke(null, [Alias("AggregateBox", aggregateValue)]));
+
+        var maybe = Alias("MaybeString", Trulic.Runtime.Option.Some("four"));
+        var optionValue = Activator.CreateInstance(wrapper.MakeGenericType(maybe.GetType()), maybe)!;
+        Assert.Equal(4L, functions.GetMethod("Optional")!.Invoke(null, [Alias("OptionBox", optionValue)]));
+        Assert.Equal(3, Enum.GetValues<AliasGenericNestedPattern>().Length);
+    }
+
+    private static string ScalarHeadModule(string suffix) => $$"""
+        module Test.ScalarHead{{suffix}}
+
+        shape Wrapper<T> { Value: T }
+        union Slot<T> {
+          Full(Value: T)
+          Empty
+        }
+
+        """.ReplaceLineEndings("\n");
+
+    [Fact]
+    public void AggregateProductHeads_AgreeAcrossEverySpellingGuardAndRoute()
+    {
+        var source = new System.Text.StringBuilder("""
+            module Test.AggregateProductHeads
+
+            shape ShapePt {
+              X: Integer
+              Y: Boolean
+            }
+            entity EntityPt(Id) {
+              Id: Integer
+              X: Integer
+              Y: Boolean
+            }
+            type ShapePoint: ShapePt
+            type EntityPoint: EntityPt
+            shape GenericShape<T> {
+              X: Integer
+              Y: T
+            }
+            entity GenericEntity<T>(Id) {
+              Id: Integer
+              X: Integer
+              Y: T
+            }
+            type GenericShapeSubject: GenericShape<Boolean>
+            type GenericShapeSubjectAlias: GenericShapeSubject
+            type GenericEntitySubject: GenericEntity<Boolean>
+            type GenericEntitySubjectAlias: GenericEntitySubject
+            union ShapeBox { Holds(Value: ShapePt), Empty }
+            union EntityBox { Holds(Value: EntityPt), Empty }
+            union GenericShapeBox { Holds(Value: GenericShape<Boolean>), Empty }
+            union GenericEntityBox { Holds(Value: GenericEntity<Boolean>), Empty }
+            union GenericShapeSubjectBox { Holds(Value: GenericShapeSubject), Empty }
+            union GenericShapeSubjectAliasBox { Holds(Value: GenericShapeSubjectAlias), Empty }
+            union GenericEntitySubjectBox { Holds(Value: GenericEntitySubject), Empty }
+            union GenericEntitySubjectAliasBox { Holds(Value: GenericEntitySubjectAlias), Empty }
+
+            """.ReplaceLineEndings("\n"));
+        var cells = new List<AggregateHeadCell>();
+        foreach (var kind in Enum.GetValues<AggregateProductKind>())
+        foreach (var spelling in Enum.GetValues<AggregateHeadSpelling>())
+        // AliasOfGeneric is meaningful only for the closed-generic head spellings;
+        // the existing non-generic cells retain their direct subject.
+        foreach (var subjectSpelling in spelling is AggregateHeadSpelling.GenericOmitted or AggregateHeadSpelling.GenericExplicit
+                     ? Enum.GetValues<AggregateSubjectSpelling>()
+                     : [AggregateSubjectSpelling.Direct])
+        foreach (var guarded in new[] { false, true })
+        foreach (var route in Enum.GetValues<AggregateProductRoute>())
+        foreach (var missing in new[] { false, true })
+        {
+            var generic = spelling is AggregateHeadSpelling.GenericOmitted or AggregateHeadSpelling.GenericExplicit;
+            var stem = kind == AggregateProductKind.Shape ? "Shape" : "Entity";
+            var declared = generic ? "Generic" + stem : stem + "Pt";
+            var closed = generic ? declared + "<Boolean>" : declared;
+            var subjectType = !generic || subjectSpelling == AggregateSubjectSpelling.Direct
+                ? closed
+                : "Generic" + stem + "Subject"
+                  + (subjectSpelling == AggregateSubjectSpelling.AliasOfAlias ? "Alias" : "");
+            var head = spelling switch
+            {
+                AggregateHeadSpelling.Alias => stem + "Point",
+                AggregateHeadSpelling.Bare => "",
+                AggregateHeadSpelling.GenericOmitted => declared,
+                AggregateHeadSpelling.GenericExplicit => closed,
+                _ => declared,
+            };
+            var box = generic
+                ? "Generic" + stem
+                  + (subjectSpelling == AggregateSubjectSpelling.Direct ? "" : "Subject"
+                    + (subjectSpelling == AggregateSubjectSpelling.AliasOfAlias ? "Alias" : ""))
+                  + "Box"
+                : stem + "Box";
+            var subject = route == AggregateProductRoute.Direct ? "aggregate" : $"{box}.Holds(aggregate)";
+            string Pattern(string fields) => head.Length == 0 ? $"{{ {fields} }}" : $"{head} {{ {fields} }}";
+            var wrap = route == AggregateProductRoute.Direct
+                ? (Func<string, string>)(pattern => pattern)
+                : pattern => $"Holds {{ Value: {pattern} }}";
+            var name = $"Cell{kind}{spelling}{subjectSpelling}{(guarded ? "Guarded" : "Unguarded")}{route}{(missing ? "Missing" : "Total")}";
+            var third = missing ? "> 0" : ">= 0";
+            var guard = guarded ? "    _ when flag => 99\n" : "";
+            var empty = route == AggregateProductRoute.Nested ? "    Empty => 0\n" : "";
+            var rendered = $$"""
+                pure {{name}}(aggregate: {{subjectType}}, flag: Boolean): Integer {
+                  return match {{subject}} {
+                {{guard}}    {{wrap(Pattern("X: < 0, Y: _"))}} => 1
+                    {{wrap(Pattern("X: >= 0, Y: true"))}} => 2
+                    {{wrap(Pattern($"X: {third}, Y: false"))}} => 3
+                {{empty}}  };
+                }
+
+                """.ReplaceLineEndings("\n");
+            var start = source.ToString().Count(ch => ch == '\n') + 1;
+            source.Append(rendered);
+            cells.Add(new AggregateHeadCell(
+                name, start, start + rendered.Count(ch => ch == '\n'), missing, guarded,
+                kind, spelling, subjectSpelling, route));
+        }
+
+        var parsed = TrulicParser.Parse(source.ToString());
+        var analysis = SemanticAnalyzer.Analyze([parsed]);
+        foreach (var cell in cells)
+        {
+            var codes = analysis.Diagnostics
+                .Where(d => d.Location.Line >= cell.StartLine && d.Location.Line <= cell.EndLine)
+                .Select(d => d.Code)
+                .ToList();
+            if (!cell.Missing)
+            {
+                var unexpected = codes.Where(code => code is
+                        DiagnosticCodes.NonExhaustiveValueMatch or
+                        DiagnosticCodes.NonExhaustiveVariantMatch or
+                        DiagnosticCodes.GuardedArmCannotCloseMatch)
+                    .ToList();
+                var function = analysis.Modules.Single().Declarations.OfType<FunctionDecl>()
+                    .Single(declaration => declaration.Name == cell.Name);
+                var rewrittenMatch = Assert.IsType<MatchExpr>(
+                    function.Body!.Statements.OfType<ReturnStatement>().Single().Value);
+                Assert.True(unexpected.Count == 0,
+                    $"{cell.Name}: {string.Join(", ", unexpected)}; "
+                    + string.Join(" | ", rewrittenMatch.Arms.Select(arm =>
+                        TrulicExpressionFormatter.Format(arm.Pattern))));
+            }
+            else if (cell.Route == AggregateProductRoute.Nested)
+            {
+                Assert.Contains(DiagnosticCodes.NonExhaustiveVariantMatch, codes);
+            }
+            else
+            {
+                Assert.Contains(
+                    cell.Guarded
+                        ? DiagnosticCodes.GuardedArmCannotCloseMatch
+                        : DiagnosticCodes.NonExhaustiveValueMatch,
+                    codes);
+            }
+        }
+
+        var emitted = CodeGenPipeline.EmitProject(
+            analysis.Modules, ["AggregateProductHeads.trulic"], config: null).ToList();
+        var compilation = CSharpCompilation.Create(
+            "AggregateProductHeads_" + Guid.NewGuid().ToString("N"),
+            emitted.Select(file => CSharpSyntaxTree.ParseText(file.SourceText, path: file.HintName)),
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        using var pe = new MemoryStream();
+        RoslynCompilationAssert.EmitOrFail(compilation, pe, emitted, "Aggregate product head grid failed to compile");
+        var functions = Assembly.Load(pe.ToArray())
+            .GetType("Test.AggregateProductHeads.AggregateProductHeadsFunctions")!;
+        foreach (var cell in cells)
+        {
+            var method = functions.GetMethod(cell.Name)!;
+            var generic = cell.HeadSpelling is AggregateHeadSpelling.GenericOmitted
+                or AggregateHeadSpelling.GenericExplicit;
+            var stem = cell.Kind == AggregateProductKind.Shape ? "Shape" : "Entity";
+            var declaredName = generic ? "Generic" + stem : stem + "Pt";
+            var declared = functions.Assembly.GetTypes().Single(type => type.Name == declaredName
+                || type.Name == declaredName + "`1");
+            if (generic) declared = declared.MakeGenericType(typeof(bool));
+            object aggregate = cell.Kind == AggregateProductKind.Shape
+                ? Activator.CreateInstance(declared, 0L, false)!
+                : Activator.CreateInstance(declared, 1L, 0L, false)!;
+            if (cell.SubjectSpelling != AggregateSubjectSpelling.Direct)
+            {
+                var alias = functions.Assembly.GetTypes().Single(type =>
+                    type.Name == "Generic" + stem + "Subject");
+                aggregate = alias.GetMethod("Create")!.Invoke(null, [aggregate])!;
+                if (cell.SubjectSpelling == AggregateSubjectSpelling.AliasOfAlias)
+                {
+                    var aliasOfAlias = functions.Assembly.GetTypes().Single(type =>
+                        type.Name == "Generic" + stem + "SubjectAlias");
+                    aggregate = aliasOfAlias.GetMethod("Create")!.Invoke(null, [aggregate])!;
+                }
+            }
+            if (cell.Missing)
+            {
+                var thrown = Assert.Throws<TargetInvocationException>(() => method.Invoke(null, [aggregate, false]));
+                Assert.IsType<InvalidOperationException>(thrown.InnerException);
+            }
+            else
+            {
+                Assert.Equal(3L, method.Invoke(null, [aggregate, false]));
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(AggregateProductKind.Shape, AggregateProductRoute.Direct, false)]
+    [InlineData(AggregateProductKind.Shape, AggregateProductRoute.Direct, true)]
+    [InlineData(AggregateProductKind.Shape, AggregateProductRoute.Nested, false)]
+    [InlineData(AggregateProductKind.Shape, AggregateProductRoute.Nested, true)]
+    [InlineData(AggregateProductKind.Entity, AggregateProductRoute.Direct, false)]
+    [InlineData(AggregateProductKind.Entity, AggregateProductRoute.Direct, true)]
+    [InlineData(AggregateProductKind.Entity, AggregateProductRoute.Nested, false)]
+    [InlineData(AggregateProductKind.Entity, AggregateProductRoute.Nested, true)]
+    public void AggregateProducts_AgreeAtDirectAndNestedSites(
+        AggregateProductKind kind, AggregateProductRoute route, bool missing)
+    {
+        var declaration = kind == AggregateProductKind.Shape
+            ? "shape Pt {\n  X: Integer\n  Y: Boolean\n}"
+            : "entity Pt(Id) {\n  Id: Integer\n  X: Integer\n  Y: Boolean\n}";
+        var parameter = route == AggregateProductRoute.Direct ? "p: Pt" : "p: Box";
+        var head = route == AggregateProductRoute.Direct ? "Pt" : "Holds { Value: Pt";
+        var tail = route == AggregateProductRoute.Direct ? "" : " }";
+        var third = missing ? "> 0" : ">= 0";
+        var empty = route == AggregateProductRoute.Nested ? "    Empty => 0\n" : "";
+        var guarded = route == AggregateProductRoute.Direct ? "    _ when p.X == 5 => 9\n" : "";
+        var source = $$"""
+            module Test.AggregateProduct
+            {{declaration}}
+            union Box { Holds(Value: Pt), Empty }
+            pure Pick({{parameter}}): Integer {
+              return match p {
+                {{head}} { X: < 0, Y: _ }{{tail}} => 1
+                {{head}} { X: >= 0, Y: true }{{tail}} => 2
+                {{head}} { X: {{third}}, Y: false }{{tail}} => 3
+            {{empty}}{{guarded}}  };
+            }
+            """;
+        var measured = Measure(
+            source,
+            "Test.AggregateProduct.AggregateProductFunctions",
+            "Pick",
+            method =>
+            {
+                var assembly = method.DeclaringType!.Assembly;
+                var point = assembly.GetTypes().Single(type => type.Name == "Pt");
+                object Point(long x, bool y) => kind == AggregateProductKind.Shape
+                    ? Activator.CreateInstance(point, x, y)!
+                    : Activator.CreateInstance(point, 1L, x, y)!;
+                object Wrap(object value)
+                {
+                    if (route == AggregateProductRoute.Direct) return value;
+                    var holds = assembly.GetTypes().Single(type => type.Name == "Holds");
+                    return Activator.CreateInstance(holds, value)!;
+                }
+                return DriveScalar(method,
+                [
+                    Wrap(Point(-1, false)),
+                    Wrap(Point(0, true)),
+                    Wrap(Point(0, false)),
+                    Wrap(Point(1, false)),
+                ]);
+            });
+
+        var expected = route == AggregateProductRoute.Direct && missing
+            ? Verdict.Refused
+            : Verdict.Agree;
+        AssertVerdict($"aggregate-product/{kind}/{route}/{(missing ? "missing" : "total")}",
+            expected, measured, source);
+    }
+
+    [Theory]
+    [InlineData(SignedZeroSite.Scalar, false)]
+    [InlineData(SignedZeroSite.Scalar, true)]
+    [InlineData(SignedZeroSite.Product, false)]
+    [InlineData(SignedZeroSite.Product, true)]
+    [InlineData(SignedZeroSite.Option, false)]
+    [InlineData(SignedZeroSite.Option, true)]
+    public void SignedZeroEndpoints_PreserveEveryRepresentableCell(
+        SignedZeroSite site, bool adjacent)
+    {
+        var upper = adjacent ? "0.0000000000000000000000000001" : "1.0";
+        var source = site switch
+        {
+            SignedZeroSite.Scalar => $$"""
+                module Test.SignedZero
+                pure Pick(value: Decimal): Integer {
+                  return match value {
+                    <= (-0.0) => 1
+                    >= {{upper}} => 2
+                  };
+                }
+                """,
+            SignedZeroSite.Product => $$"""
+                module Test.SignedZero
+                union U { P(X: Decimal, Y: Boolean) }
+                pure Pick(value: U): Integer {
+                  return match value {
+                    P { X: <= (-0.0), Y: _ } => 1
+                    P { X: >= {{upper}}, Y: _ } => 2
+                  };
+                }
+                """,
+            _ => $$"""
+                module Test.SignedZero
+                pure Pick(value: Option<Decimal>): Integer {
+                  return match value {
+                    Some(<= (-0.0)) => 1
+                    Some(>= {{upper}}) => 2
+                    None => 0
+                    {{(adjacent ? "" : "_ => 3")}}
+                  };
+                }
+                """,
+        };
+        var measured = Measure(
+            source,
+            "Test.SignedZero.SignedZeroFunctions",
+            "Pick",
+            method =>
+            {
+                IReadOnlyList<object> values = site switch
+                {
+                    SignedZeroSite.Scalar => [-1m, 0m, 0.5m, 1m],
+                    SignedZeroSite.Product =>
+                    [
+                        Activator.CreateInstance(method.DeclaringType!.Assembly.GetTypes()
+                            .Single(type => type.Name == "P"), -1m, true)!,
+                        Activator.CreateInstance(method.DeclaringType!.Assembly.GetTypes()
+                            .Single(type => type.Name == "P"), 0.5m, false)!,
+                        Activator.CreateInstance(method.DeclaringType!.Assembly.GetTypes()
+                            .Single(type => type.Name == "P"), 1m, true)!,
+                    ],
+                    _ =>
+                    [
+                        Trulic.Runtime.Option.None<decimal>(),
+                        Trulic.Runtime.Option.Some(-1m),
+                        Trulic.Runtime.Option.Some(0.5m),
+                        Trulic.Runtime.Option.Some(1m),
+                    ],
+                };
+                return DriveScalar(method, values);
+            });
+
+        AssertVerdict($"decimal-signed-zero/{site}/{(adjacent ? "adjacent" : "gap")}",
+            Verdict.Agree, measured, source);
+    }
+
     /// <summary>How the check side and the run-time side line up for one cell.</summary>
     public enum Verdict
     {
@@ -124,24 +792,20 @@ public class MatchCoverageAgreementGridTests
             // now lowers to the variant's type pattern, so the closed set is
             // total at run time while TRULIC2077 still asks for a fallback.
             // The missing-value twin agrees.
-            ["closure/NestedUnionQualified/Direct/Closed"] = (Verdict.WarnsButTotal, 696),
 
             // The BARE spelling names the variant (#1134), so it reads as the
             // qualified one: the closed set is total at run time while
             // TRULIC2077 still asks for a fallback, and the missing-value twin
             // agrees.
-            ["closure/NestedUnionBare/Direct/Closed"] = (Verdict.WarnsButTotal, 696),
 
             // A relational pair partitions the field, but deciding that needs an
             // interval solver rather than a closure form, so the owner declines
             // and TRULIC2077 over-fires. The near-miss twin agrees, which shows
             // the decline is the whole of the gap.
-            ["closure/Relational/Direct/Closed"] = (Verdict.WarnsButTotal, 696),
 
             // The CROSS of two closed fields. The owner credits ONE varying
             // field, because two need the product of their domains, and it
             // computes no product. Same cost as the relational decline.
-            ["closure/Cross/Direct/Closed"] = (Verdict.WarnsButTotal, 696),
 
             // Primitive alias sub-patterns now emit through their base value.
             // The closed relational and cross forms retain the coverage
@@ -149,14 +813,8 @@ public class MatchCoverageAgreementGridTests
             // The Option closure now reads through the alias wrapper at emission
             // (#1146), so its closed form is total at run time while TRULIC2077
             // still asks for a fallback, as the Boolean one is.
-            ["closure/Boolean/ViaAlias/Closed"] = (Verdict.WarnsButTotal, 696),
-            ["closure/Option/ViaAlias/Closed"] = (Verdict.WarnsButTotal, 696),
             // The missing-None form has no entry: it compiles through the alias
             // wrapper and both tiers reject the omitted value.
-            ["closure/NestedUnionQualified/ViaAlias/Closed"] = (Verdict.WarnsButTotal, 696),
-            ["closure/NestedUnionBare/ViaAlias/Closed"] = (Verdict.WarnsButTotal, 696),
-            ["closure/Relational/ViaAlias/Closed"] = (Verdict.WarnsButTotal, 696),
-            ["closure/Cross/ViaAlias/Closed"] = (Verdict.WarnsButTotal, 696),
         };
 
     /// <summary>
@@ -164,7 +822,7 @@ public class MatchCoverageAgreementGridTests
     /// because no accessor in this tree lists open issues; what the gate can
     /// take is that a cell never cites a number nobody chose.
     /// </summary>
-    private static readonly int[] CitableIssues = [688, 696];
+    private static readonly int[] CitableIssues = [688];
 
     // -----------------------------------------------------------------------
     // The population, and what bounds it
@@ -192,13 +850,13 @@ public class MatchCoverageAgreementGridTests
         Assert.Equal((3 * 1 + 1 * 3) * 3, byArity[2]);
         Assert.Equal(54, MatchCoverageGrid.Cells.Count);
 
-        // Six closure forms, two declared-type routes, both directions.
-        Assert.Equal(6 * 2 * 2, MatchCoverageGrid.ClosureCells.Count);
+        // Thirteen closure forms, two declared-type routes, both directions.
+        Assert.Equal(13 * 2 * 2, MatchCoverageGrid.ClosureCells.Count);
 
-        // Four hand-listed controls retain their constrained-pattern meaning.
+        // Nine hand-listed controls retain their constrained-pattern meaning.
         // The total-pattern axis derives two forms from every scalar member
         // pattern owner.
-        Assert.Equal(4, ScalarSources.Count);
+        Assert.Equal(9, ScalarSources.Count);
         Assert.Equal(2 * ScalarMemberPatterns.Scalars.Count, DerivedScalarSources.Length);
 
         // The type-case family is hand-listed for the same reason.
@@ -236,6 +894,7 @@ public class MatchCoverageAgreementGridTests
             .Concat(MatchCoverageGrid.ClosureCells
                 .Select(c => TrulicParser.Parse(MatchCoverageGrid.Source(c))))
             .Concat(TypeCaseSources.Values.Select(TrulicParser.Parse))
+            .Append(TrulicParser.Parse(IntegerBoundarySource))
             .SelectMany(m => PatternsOf(m).Select(p => p.GetType().Name))
             .ToHashSet(StringComparer.Ordinal);
 
@@ -399,6 +1058,61 @@ public class MatchCoverageAgreementGridTests
                   };
                 }
                 """, ["", "ab"]),
+
+            ["Integer/closed-intervals"] = ("""
+                module Test.ScalarCoverage
+                pure Kind(n: Integer): Integer {
+                  return match n {
+                    > 0 => 1
+                    <= 0 => 2
+                  };
+                }
+                """, [long.MinValue, -1L, 0L, 1L, long.MaxValue]),
+
+            ["Integer/zero-gap"] = ("""
+                module Test.ScalarCoverage
+                pure Kind(n: Integer): Integer {
+                  return match n {
+                    > 0 => 1
+                    < 0 => 2
+                  };
+                }
+                """, [-1L, 0L, 1L]),
+
+            ["Integer/upper-bound"] = ("""
+                module Test.ScalarCoverage
+                pure Kind(n: Integer): Integer {
+                  return match n {
+                    <= 9223372036854775807 => 1
+                  };
+                }
+                """, [long.MinValue, 0L, long.MaxValue]),
+
+            ["String/open-literals"] = ("""
+                module Test.ScalarCoverage
+                pure Kind(s: String): Integer {
+                  return match s {
+                    "<open>" => 1
+                    "<OPEN>" => 2
+                    _ => 3
+                  };
+                }
+                """, ["<open>", "<OPEN>", "other"]),
+
+            ["OptionBoolean/recursive-emission"] = ("""
+                module Test.ScalarCoverage
+                pure Kind(value: Option<Boolean>): Integer {
+                  return match value {
+                    Some(true) => 1
+                    Some(false) => 2
+                    None => 3
+                  };
+                }
+                """, [
+                    Trulic.Runtime.Option.Some(true),
+                    Trulic.Runtime.Option.Some(false),
+                    Trulic.Runtime.Option.None<bool>(),
+                ]),
         };
 
     private sealed record DerivedScalarSource(string Id, string Source);
@@ -495,6 +1209,221 @@ public class MatchCoverageAgreementGridTests
         Assert.False(measured.CheckReportsNonExhaustive, id);
     }
 
+    [Fact]
+    public void AFullUnionCover_KeepsTheExplicitWildcardForTheHostNullCase()
+    {
+        const string source = """
+            module Test.ReferenceFallback
+            union Shape {
+              Rect(Width: Integer, Height: Integer)
+              Circle(Radius: Integer)
+            }
+            pure Pick(value: Shape): Integer {
+              return match value {
+                Rect { Width: w, Height: h } => 1
+                Circle(r) => 2
+                _ => 0
+              };
+            }
+            """;
+        var measured = Measure(
+            source,
+            "Test.ReferenceFallback.ReferenceFallbackFunctions",
+            "Pick",
+            method =>
+            {
+                var (threw, answer) = Throws(method, [null!]);
+                return new Drive(threw, Equals(answer, 0L) ? null : $"null answered {answer}");
+            });
+
+        AssertVerdict("reference-fallback/full-cover", Verdict.Agree, measured, source);
+    }
+
+    [Theory]
+    [InlineData("_", "Option/wildcard")]
+    [InlineData("rest", "Option/binder")]
+    public void AnOptionCover_ReportsEitherDeadFallbackSpelling(string fallback, string id)
+    {
+        var source = $$"""
+            module Test.OptionFallback
+            pure Pick(value: Option<Boolean>): Integer {
+              return match value {
+                Some(true) => 1
+                Some(false) => 2
+                None => 3
+                {{fallback}} => 4
+              };
+            }
+            """;
+        var measured = Measure(
+            source,
+            "Test.OptionFallback.OptionFallbackFunctions",
+            "Pick",
+            method => DriveScalar(method, [
+                Trulic.Runtime.Option.Some(true),
+                Trulic.Runtime.Option.Some(false),
+                Trulic.Runtime.Option.None<bool>(),
+            ]));
+
+        AssertVerdict("explicit-fallback/" + id, Verdict.WarnsButTotal, measured, source);
+    }
+
+    [Fact]
+    public void AnOptionClosingPrefix_DropsALaterSomeBinder()
+    {
+        const string source = """
+            module Test.OptionPrefix
+            pure Pick(value: Option<Boolean>): Integer {
+              return match value {
+                None => 0
+                Some(true) => 1
+                Some(false) => 2
+                Some(rest) => 3
+              };
+            }
+            """;
+        var measured = Measure(
+            source,
+            "Test.OptionPrefix.OptionPrefixFunctions",
+            "Pick",
+            method => DriveScalar(method, [
+                Trulic.Runtime.Option.None<bool>(),
+                Trulic.Runtime.Option.Some(true),
+                Trulic.Runtime.Option.Some(false),
+            ]));
+
+        AssertVerdict("option-prefix/dead-some", Verdict.WarnsButTotal, measured, source);
+    }
+
+    [Theory]
+    [InlineData("> 0.0 => 1\n    >= 0.0 => 2\n    < 0.0 => 3\n    1.0 => 4", "_")]
+    [InlineData(">= 0.0 => 1\n    > 0.0 => 2\n    < 0.0 => 3\n    1.0 => 4", "rest")]
+    [InlineData("< 0.5 => 1\n    > 0.5 => 2\n    0.5 => 3", "_")]
+    [InlineData("> 0.5 => 1\n    < 0.5 => 2\n    0.5 => 3", "rest")]
+    public void DecimalEndpointOrder_CrossesTheFallbackSpelling(string prefix, string fallback)
+    {
+        var source = $$"""
+            module Test.DecimalFallback
+            pure Pick(value: Decimal): Integer {
+              return match value {
+                {{prefix}}
+                {{fallback}} => 5
+              };
+            }
+            """;
+        var measured = Measure(
+            source,
+            "Test.DecimalFallback.DecimalFallbackFunctions",
+            "Pick",
+            method => DriveScalar(method, [decimal.MinValue, -1m, 0m, 0.5m, 1m, decimal.MaxValue]));
+
+        AssertVerdict("decimal-order/" + fallback, Verdict.WarnsButTotal, measured, source);
+    }
+
+    [Theory]
+    [InlineData("<= 0.0 => 1\n    >= 0.0000000000000000000000000001 => 2", "")]
+    [InlineData(">= 0.0000000000000000000000000001 => 2\n    <= 0.0 => 1", "")]
+    [InlineData("<= 0.5 => 1\n    >= 0.5000000000000000000000000001 => 2", "")]
+    [InlineData(">= 0.5000000000000000000000000001 => 2\n    <= 0.5 => 1", "")]
+    [InlineData("<= 0.0 => 1\n    >= 0.0000000000000000000000000001 => 2", "_")]
+    [InlineData(">= 0.0000000000000000000000000001 => 2\n    <= 0.0 => 1", "rest")]
+    public void AdjacentDecimalEndpoints_CompileWithoutAHostGap(string prefix, string fallback)
+    {
+        var fallbackArm = fallback.Length == 0 ? "" : $"    {fallback} => 3\n";
+        var source = $$"""
+            module Test.DecimalAdjacentEmit
+            pure Pick(value: Decimal): Integer {
+              return match value {
+                {{prefix}}
+            {{fallbackArm}}  };
+            }
+            """;
+        var measured = Measure(
+            source,
+            "Test.DecimalAdjacentEmit.DecimalAdjacentEmitFunctions",
+            "Pick",
+            method => DriveScalar(method, [decimal.MinValue, 0m, 0.0000000000000000000000000001m,
+                0.5m, 0.5000000000000000000000000001m, decimal.MaxValue]));
+
+        AssertVerdict("decimal-adjacent/" + (fallback.Length == 0 ? "plain" : fallback),
+            fallback.Length == 0 ? Verdict.Agree : Verdict.WarnsButTotal, measured, source);
+    }
+
+    [Fact]
+    public void DecimalSuccessorAtANegativePrecisionBoundary_KeepsTheOnlyMatchingArm()
+    {
+        const string source = """
+            module Test.DecimalSuccessor
+            pure Pick(value: Decimal): Integer {
+              return match value {
+                <= (-7.922816251426433759354395034) => 1
+                >= (-7.922816251426433759354395033) => 2
+                -7.9228162514264337593543950335 => 3
+                _ => 4
+              };
+            }
+            """;
+
+        var measured = Measure(
+            source,
+            "Test.DecimalSuccessor.DecimalSuccessorFunctions",
+            "Pick",
+            method =>
+            {
+                var cells = new[]
+                {
+                    (-7.922816251426433759354395034m, 1L),
+                    (-7.922816251426433759354395033m, 2L),
+                    (-7.9228162514264337593543950335m, 3L),
+                };
+                foreach (var (input, expected) in cells)
+                {
+                    var actual = method.Invoke(null, [input]);
+                    if (!Equals(actual, expected))
+                        return new Drive(false, $"{input} answered {actual}, expected {expected}");
+                }
+                return new Drive(false, null);
+            });
+
+        AssertVerdict("Decimal/negative-successor", Verdict.Agree, measured, source);
+    }
+
+    [Fact]
+    public void AHandlingMatch_KeepsTheFallbackDespiteNumericSuccessArms()
+    {
+        const string source = """
+            module Test.HandlingFallback
+            error Problem { Bad }
+            pure Risky(n: Integer): Integer
+              rejects Problem
+              check n != 0 rejects Problem.Bad
+              verify "outcomes" {
+                (1) == 1
+                (0) rejects Problem.Bad
+              }
+            {
+              return n;
+            }
+            pure Pick(n: Integer): Integer {
+              return match Risky(n) {
+                Bad => 0
+                > 0 => 1
+                <= 0 => 2
+              };
+            }
+            """;
+        var module = TrulicParser.Parse(source);
+        var emitted = string.Concat(CSharpEmitter.Emit(module).Select(file => file.SourceText));
+        Assert.Contains("Non-exhaustive match", emitted, StringComparison.Ordinal);
+
+        var measured = Measure(
+            source,
+            "Test.HandlingFallback.HandlingFallbackFunctions",
+            "Pick",
+            method => DriveScalar(method, [-1L, 0L, 1L]));
+        AssertVerdict("handling-fallback/numeric-arms", Verdict.WarnsButTotal, measured, source);
+    }
+
     // -----------------------------------------------------------------------
     // The type-case family
     // -----------------------------------------------------------------------
@@ -555,6 +1484,28 @@ public class MatchCoverageAgreementGridTests
                 """,
         };
 
+    private const string IntegerBoundarySource = """
+        module Test.IntegerBoundaryCoverage
+
+        pure Pick(n: Integer): Integer {
+          return match n {
+            >= (-9223372036854775808) => 1
+          };
+        }
+        """;
+
+    [Fact]
+    public void AnIntegerBoundaryWithUnaryMinus_ClosesAndCompiles()
+    {
+        var measured = Measure(
+            IntegerBoundarySource,
+            "Test.IntegerBoundaryCoverage.IntegerBoundaryCoverageFunctions",
+            "Pick",
+            method => DriveScalar(method, [long.MinValue, 0L, long.MaxValue]));
+
+        AssertVerdict("integer-boundary/unary-minus", Verdict.Agree, measured, IntegerBoundarySource);
+    }
+
     [Theory]
     [MemberData(nameof(TypeCaseCells))]
     public void ATypeCaseCell_AgreesBetweenCheckAndRunTime(string id)
@@ -605,7 +1556,7 @@ public class MatchCoverageAgreementGridTests
             .OrderBy(k => k, StringComparer.Ordinal));
         Assert.All(KnownDisagreements,
             entry => Assert.Contains(entry.Value.Issue, CitableIssues));
-        Assert.Equal(10, KnownDisagreements.Count);
+        Assert.Empty(KnownDisagreements);
     }
 
     /// <summary>
@@ -645,32 +1596,17 @@ public class MatchCoverageAgreementGridTests
     [Fact]
     public void EveryClosureFormThisTypeNames_HasAPredicateAndCells()
     {
-        var domains = Enum.GetNames<MatchArmSubsumption.PayloadFieldDomain>()
-            .Where(n => n != nameof(MatchArmSubsumption.PayloadFieldDomain.Undetermined))
-            .ToHashSet(StringComparer.Ordinal);
-
-        // One `ClosureEvidence.Closes*` predicate per domain, so the owner
-        // cannot name a domain it has no way to decide.
-        var predicates = typeof(MatchArmSubsumption)
-            .GetNestedType("ClosureEvidence", BindingFlags.NonPublic)!
-            .GetProperties(BindingFlags.Public | BindingFlags.Instance)
-            .Select(x => x.Name)
-            .Where(n => n.StartsWith("Closes", StringComparison.Ordinal))
-            .Select(n => n["Closes".Length..])
-            .ToHashSet(StringComparer.Ordinal);
-        Assert.Equal(
-            domains.OrderBy(n => n, StringComparer.Ordinal),
-            predicates.OrderBy(n => n, StringComparer.Ordinal));
-
-        // And one closure form per domain, crossed against both routes and both
-        // directions.
-        var forms = MatchCoverageGrid.ClosureCells
-            .Select(c => c.Form.ToString()).ToHashSet(StringComparer.Ordinal);
-        Assert.Empty(domains.Except(forms));
-        Assert.All(domains, d => Assert.Equal(
-            Enum.GetValues<MatchCoverageGrid.FieldRoute>().Length
-                * Enum.GetValues<MatchCoverageGrid.Completeness>().Length,
-            MatchCoverageGrid.ClosureCells.Count(c => c.Form.ToString() == d)));
+        var routes = Enum.GetValues<MatchCoverageGrid.FieldRoute>();
+        var completeness = Enum.GetValues<MatchCoverageGrid.Completeness>();
+        foreach (var kind in Enum.GetValues<MatchArmSubsumption.CoverageKind>())
+        {
+            var forms = Enum.GetValues<MatchCoverageGrid.ClosureForm>()
+                .Where(form => MatchCoverageGrid.DomainKindOf(form) == kind).ToList();
+            Assert.NotEmpty(forms);
+            Assert.All(forms, form => Assert.Equal(
+                routes.Length * completeness.Length,
+                MatchCoverageGrid.ClosureCells.Count(cell => cell.Form == form)));
+        }
     }
 
     // -----------------------------------------------------------------------
@@ -729,10 +1665,12 @@ public class MatchCoverageAgreementGridTests
 
         using var peStream = new MemoryStream();
         var result = compilation.Emit(peStream);
-        if (!result.Success)
+        if (!result.Success || result.Diagnostics.Any(d =>
+                d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Warning))
         {
             var ids = result.Diagnostics
-                .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
+                .Where(d => d.Severity is Microsoft.CodeAnalysis.DiagnosticSeverity.Error
+                    or Microsoft.CodeAnalysis.DiagnosticSeverity.Warning)
                 .Select(d => d.Id).Distinct().OrderBy(i => i, StringComparer.Ordinal);
             return new Measurement(Verdict.EmitRefused, nonExhaustive,
                 "Roslyn refused: " + string.Join(" ", ids));
@@ -853,19 +1791,85 @@ public class MatchCoverageAgreementGridTests
     /// </summary>
     private static object Fit(Assembly assembly, string spelling, Type declared)
     {
+        if (spelling.StartsWith("tree-", StringComparison.Ordinal))
+        {
+            var tree = TreeValue(assembly, spelling);
+            if (declared.IsInstanceOfType(tree)) return tree;
+            var payload = declared.GetConstructors().Single().GetParameters().Single().ParameterType;
+            return Activator.CreateInstance(declared, Fit(assembly, spelling, payload))!;
+        }
+        if (spelling.StartsWith("some", StringComparison.Ordinal) || spelling == "none")
+            return OptionValue(declared, spelling);
+        if (spelling.StartsWith("holds-", StringComparison.Ordinal) || spelling == "box-empty")
+        {
+            var holds = declared.GetMethods(BindingFlags.Public | BindingFlags.Static)
+                .FirstOrDefault(method => method.Name == "Holds");
+            if (holds is not null)
+                return spelling == "box-empty"
+                    ? Singleton(declared)
+                    : holds.Invoke(null, [Fit(
+                        assembly,
+                        spelling == "holds-true" ? "true" : "false",
+                        holds.GetParameters().Single().ParameterType)])!;
+            var payload = declared.GetConstructors().Single().GetParameters().Single().ParameterType;
+            return Activator.CreateInstance(declared, Fit(assembly, spelling, payload))!;
+        }
         var raw = PayloadValue(assembly, spelling);
-        return declared.IsInstanceOfType(raw) ? raw : Activator.CreateInstance(declared, raw)!;
+        if (declared.IsInstanceOfType(raw)) return raw;
+        var parameter = declared.GetConstructors().Single().GetParameters().Single().ParameterType;
+        return Activator.CreateInstance(declared, Fit(assembly, spelling, parameter))!;
     }
 
-    private static object PayloadValue(Assembly assembly, string spelling) => spelling switch
+    private static object TreeValue(Assembly assembly, string spelling)
     {
-        "true" => true,
-        "false" => false,
-        "some" => Trulic.Runtime.Option.Some(5L),
-        "none" => Trulic.Runtime.Option.None<long>(),
-        "X" or "Y" => Singleton(assembly.GetTypes().Single(t => t.Name == spelling)),
-        _ => long.Parse(spelling, System.Globalization.CultureInfo.InvariantCulture),
-    };
+        var leaf = Singleton(assembly.GetTypes().Single(type => type.Name == "Leaf"));
+        if (spelling == "tree-leaf") return leaf;
+        var node = assembly.GetTypes().Single(type => type.Name == "Node");
+        var left = spelling == "tree-node-node"
+            ? Activator.CreateInstance(node, leaf, leaf)!
+            : leaf;
+        return Activator.CreateInstance(node, left, leaf)!;
+    }
+
+    private static object OptionValue(Type declared, string spelling)
+    {
+        if (!declared.IsGenericType || declared.GetGenericTypeDefinition() != typeof(Trulic.Runtime.Option<>))
+        {
+            var parameter = declared.GetConstructors().Single().GetParameters().Single().ParameterType;
+            return Activator.CreateInstance(declared, OptionValue(parameter, spelling))!;
+        }
+        var payload = declared.GetGenericArguments()[0];
+        var factory = declared.Assembly.GetType("Trulic.Runtime.Option")!;
+        if (spelling == "none")
+            return factory.GetMethod("None")!.MakeGenericMethod(payload).Invoke(null, null)!;
+        var inner = spelling == "some-some"
+            ? OptionValue(payload, "some")
+            : spelling == "some-none"
+                ? OptionValue(payload, "none")
+                : payload == typeof(long) ? 5L : Activator.CreateInstance(payload)!;
+        return factory.GetMethod("Some")!.MakeGenericMethod(payload).Invoke(null, [inner])!;
+    }
+
+    private static object PayloadValue(Assembly assembly, string spelling)
+    {
+        return spelling switch
+        {
+            "true" => true,
+            "false" => false,
+            "some" => Trulic.Runtime.Option.Some(5L),
+            "some-some" => Trulic.Runtime.Option.Some(Trulic.Runtime.Option.Some(5L)),
+            "some-none" => Trulic.Runtime.Option.Some(Trulic.Runtime.Option.None<long>()),
+            "none" => Trulic.Runtime.Option.None<long>(),
+            "X" or "Y" or "B" => Singleton(assembly.GetTypes().Single(t => t.Name == spelling)),
+            "A" => Activator.CreateInstance(assembly.GetTypes().Single(t => t.Name == spelling), 0L)!,
+            "open-lower" => "<open>",
+            "open-upper" => "<OPEN>",
+            "open-other" => "other",
+            _ when spelling.Contains('.', StringComparison.Ordinal) =>
+                decimal.Parse(spelling, System.Globalization.CultureInfo.InvariantCulture),
+            _ => long.Parse(spelling, System.Globalization.CultureInfo.InvariantCulture),
+        };
+    }
 
     /// <summary>The instance of a payload-free variant: a singleton, never a
     /// constructor — the emitter gives such a variant no parameterless one.</summary>

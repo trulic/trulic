@@ -44,9 +44,8 @@ pure PickTrueOnly(n: Boolean): Integer
   };
 }
 
-/// The statement form keeps its `default:` even though the arms exhaust the
-/// scrutinee: a switch statement's default label is never an unreachable
-/// pattern, and C# flow analysis needs it to see that every path returns.
+/// The statement form emits ordered tests and a terminal throw even though the
+/// arms exhaust the Trulic subject. Host exhaustiveness does not remove either.
 pure Route(n: Boolean): Integer
   verify "statement-shaped pair" {
     (true) == 1

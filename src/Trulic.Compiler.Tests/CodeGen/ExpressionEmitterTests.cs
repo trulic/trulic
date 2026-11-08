@@ -6,6 +6,33 @@ namespace Trulic.Compiler.Tests.CodeGen;
 
 public class ExpressionEmitterTests
 {
+    [Fact]
+    public void GeneralMatch_EmitsOrderedIndependentTests()
+    {
+        var code = EmitFunction("return match x {\n  > 0 => 1\n  <= 0 => 2\n};");
+
+        Assert.DoesNotContain("x switch", code, StringComparison.Ordinal);
+        Assert.Contains("if (", code, StringComparison.Ordinal);
+        Assert.Contains("Non-exhaustive match", code, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PlainBooleanPair_KeepsTheDirectSwitch()
+    {
+        var source = """
+            module Test.Expr
+            pure Fn(flag: Boolean): Integer {
+              return match flag {
+                true => 1
+                false => 0
+              };
+            }
+            """;
+        var code = string.Join("\n", CSharpEmitter.Emit(TrulicParser.Parse(source)).Select(o => o.SourceText));
+
+        Assert.Contains("flag switch", code, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("value.slice(0, 1)", "value.slice(0, 1)")]
     [InlineData("value.Last", "value.Last")]
@@ -828,14 +855,11 @@ public class ExpressionEmitterTests
     }
 
     [Fact]
-    public void StatementShapedMatch_WithGuardedArm_EmitsCaseWithWhenClause()
+    public void StatementShapedMatch_WithGuardedArm_EmitsOrderedGuardTests()
     {
         // The parser does not currently produce guarded match arms, but the
         // analyzer and rewriter layers do — so the statement-shaped
-        // lowering must carry `arm.Guard` through as a C# `when` clause.
-        // Without this, a guarded arm collapses to an unguarded case label,
-        // changing semantics (`_ when cond` becomes unconditional `default:`)
-        // and arms differing only by guard produce duplicate case labels.
+        // lowering must carry `arm.Guard` into the arm's independent test.
         var loc = new SourceLocation(0, 0);
         var match = new MatchExpr(
             new IdentifierExpr("x", loc),
@@ -867,24 +891,19 @@ public class ExpressionEmitterTests
 
         var code = ExpressionEmitter.EmitStatement(match);
 
-        Assert.Contains("switch (x)", code);
-        Assert.Contains("case 0 when (y > 0):", code);
-        // A guarded wildcard is `case object _ when …`: a bare `_` in a switch
-        // *statement* label is read as a constant expression by C# (CS0103),
-        // and `var _` would leave the type to C# (#1241).
-        Assert.Contains("case object _ when (y < 0):", code);
-        // Only the unguarded wildcard becomes the catch-all `default:`.
-        Assert.Contains("default:", code);
+        Assert.DoesNotContain("switch", code);
+        Assert.Contains("is 0 && ((y > 0))", code);
+        Assert.Contains("true && ((y < 0))", code);
+        Assert.Contains("if (!@__trulic_match_matched", code);
     }
 
     [Fact]
-    public void StatementShapedMatch_TrailingMatchWithNonExitingWildcard_OuterCaseStillBreaks()
+    public void StatementShapedMatch_TrailingNonExitingWildcard_PreservesOuterSelection()
     {
         // EmitArmBody must not treat every block with a TrailingExpr as
-        // "always exits": a trailing statement-shaped match lowers to
-        // an inline switch whose unguarded wildcard arm can fall through
-        // — when that happens the outer case must still emit `break;`
-        // rather than fall through to the next case.
+        // "always exits": a trailing statement-shaped match whose wildcard
+        // body continues must leave the outer match selected, so no later
+        // outer arm or non-exhaustive throw runs.
         var loc = new SourceLocation(0, 0);
         var innerWildcardBody = new Block(
             [new ExprStatement(new LiteralExpr(LiteralKind.Integer, "0", loc), loc)],
@@ -926,16 +945,11 @@ public class ExpressionEmitterTests
 
         var code = ExpressionEmitter.EmitStatement(outerMatch);
 
-        // The inner wildcard arm's block has no return and no trailing
-        // expression — its lowering ends with `break;` and the inner
-        // switch falls through. The OUTER case 0 must therefore still
-        // emit a trailing `break;` so the outer switch does not fall
-        // into the next arm. The marker `break;` followed by the outer
-        // case closing brace and the next outer case label proves the
-        // outer case did not fall through.
-        Assert.Contains(
-            "                break;\n            }\n            default:",
-            code.Replace("\r\n", "\n"));
+        Assert.DoesNotContain("switch", code);
+        Assert.Equal(2, code.Split("bool @__trulic_match_matched", StringSplitOptions.None).Length - 1);
+        Assert.Contains("@__trulic_match_matched1 = true;", code);
+        Assert.Contains("if (!@__trulic_match_matched1)", code);
+        Assert.Contains("throw new global::System.InvalidOperationException", code);
     }
 
     [Fact]

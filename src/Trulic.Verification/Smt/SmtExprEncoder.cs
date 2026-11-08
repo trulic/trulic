@@ -2451,7 +2451,8 @@ internal sealed class SmtExprEncoder
         if (!MatchArmSubsumption.ClosedByUnguardedArms(
                 match,
                 variants is null ? null : variants.Select(v => v.Name).ToList(),
-                match.SubjectIsBoolean))
+                match.SubjectIsBoolean,
+                subjectDomain: match.CoverageDomain as MatchArmSubsumption.CoverageDomain))
         {
             throw new EncoderUnknownException(
                 "match arms do not close the subject's domain, so the value of an unmatched "

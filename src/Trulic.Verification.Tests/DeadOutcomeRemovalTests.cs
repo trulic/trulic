@@ -589,7 +589,7 @@ public sealed class DeadOutcomeRemovalTests
         {
           return match n {
             >= 10 => 2
-            < 10 => 1
+            < 9 => 1
           };
         }
         """;

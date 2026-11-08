@@ -1242,6 +1242,14 @@ internal static class GateProvenanceAudit
                 + "values stay hand-listed. "
                 + "The pattern-kind axis IS derived, from the IL of the coverage owner the claim "
                 + "names"),
+            ["MatchEmissionAllocationTests"] = new(
+                NoClaim, "",
+                "one program, measured alone, with no verification run open"),
+            ["MatchEmissionLoweringGridTests"] = new(
+                StatedUnowned, "EveryClosureFamilyAndFallback_ExecutesInEveryEmissionPosition",
+                "the three local axes state why no external enum owns their representative members; "
+                + "the test crosses every member, rejects every Roslyn warning or error, and executes "
+                + "every emitted row"),
             ["MatchGuardSemanticsE2ETests"] = new(
                 NoClaim, "",
                 "two guarantees, each on its own program"),
@@ -1316,6 +1324,11 @@ internal static class GateProvenanceAudit
                 "the position, subject-kind and spelling axes are hand-kept; the cells are "
                 + "derived from them, and the class names each omitted cell with its reason. "
                 + "A new pattern position or kind of subject is not crossed until a value names it"),
+            ["PatternQualificationCorrectionTests"] = new(
+                StatedUnowned, "ForeignAliasPatterns_QualifyEveryHeadCaseAndImportShape",
+                "the head, nested-case, position and import-collision axes are the reviews' "
+                + "hand-kept regression set; the scalar member population is derived from "
+                + "TemporalMembers.All, but no owner supplies every nested pattern position"),
             ["PatternTemplatesTests"] = new(
                 Derived, "PatternTemplate_CompilesWithoutAnyDiagnostics",
                 "the templates are read from patterns/, so a new template is gated on the day it "

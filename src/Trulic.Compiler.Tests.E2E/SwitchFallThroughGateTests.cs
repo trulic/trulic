@@ -11,13 +11,9 @@ using TrulicSeverity = Trulic.Compiler.Diagnostics.DiagnosticSeverity;
 namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
-/// #587, emitted-code side. A <c>match</c> lowers to a C# <c>switch</c>, and
-/// whenever the source has no unguarded <c>_</c> the emitter synthesises a
-/// fallback that throws
-/// <c>InvalidOperationException("Non-exhaustive match")</c>. BOTH match shapes
-/// do this: the expression form appends a trailing <c>_ =&gt;</c> arm, the
-/// statement form a <c>default:</c> label. Neither silently falls out of the
-/// block — a statement-shaped match is not the softer case.
+/// #587, emitted-code side. A general <c>match</c> lowers to ordered tests and
+/// ends in <c>InvalidOperationException("Non-exhaustive match")</c>. Neither
+/// expression nor statement position can silently fall through.
 /// <para>
 /// So codegen already has a <i>defined</i> lowering for a non-total match; what
 /// it does not have is any way to avoid the host exception. Reaching either
@@ -35,23 +31,10 @@ namespace Trulic.Compiler.Tests.E2E;
 public class SwitchFallThroughGateTests
 {
     /// <summary>
-    /// The exact synthesised fallback arm of an EXPRESSION-shaped match. Pinned
-    /// as a whole line: it is one of the two points where a non-total match
-    /// becomes a host-level throw, so a change to its form (or a silent drop
-    /// leaving a bare <c>SwitchExpressionException</c>) must be a reviewed edit.
+    /// The terminal throw shared by both general-match lowerings.
     /// </summary>
     private const string SynthesisedFallback =
-        "            _ => throw new global::System.InvalidOperationException(\"Non-exhaustive match\")\n";
-
-    /// <summary>
-    /// The STATEMENT-shaped counterpart. Pinned separately because it is emitted
-    /// by a different method (<c>EmitMatchStatement</c>) with a different form —
-    /// a <c>default:</c> label, not an arm — so the expression pin above cannot
-    /// catch a drift here. Its indent is the one a body takes inside the call
-    /// record frame every function with a body is emitted in (#1278 D).
-    /// </summary>
-    private const string SynthesisedStatementFallback =
-        "default:\n                    throw new global::System.InvalidOperationException(\"Non-exhaustive match\");\n";
+        "throw new global::System.InvalidOperationException(\"Non-exhaustive match\")";
 
     private static IEnumerable<string> CorpusFiles()
     {
@@ -158,9 +141,7 @@ public class SwitchFallThroughGateTests
         Assert.Equal(TrulicSeverity.Error, error.Severity);
 
         var functions = EmitFunctions(module);
-        Assert.Contains(SynthesisedStatementFallback, functions, StringComparison.Ordinal);
-        // It is the statement lowering, not the expression one.
-        Assert.DoesNotContain(SynthesisedFallback, functions, StringComparison.Ordinal);
+        Assert.Contains(SynthesisedFallback, functions, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -198,8 +179,7 @@ public class SwitchFallThroughGateTests
             SemanticAnalyzer.Analyze([module]).Diagnostics,
             d => d.Severity == TrulicSeverity.Error);
 
-        // No fallback is synthesised: the source's own `_` closes the switch.
-        Assert.DoesNotContain(SynthesisedFallback, EmitFunctions(module), StringComparison.Ordinal);
+        Assert.Contains(SynthesisedFallback, EmitFunctions(module), StringComparison.Ordinal);
 
         var pick = Compile(module).GetType("Test.Veto.VetoFunctions")!
             .GetMethod("Pick", BindingFlags.Public | BindingFlags.Static)!;
@@ -309,7 +289,7 @@ public class SwitchFallThroughGateTests
         Assert.DoesNotContain(
             SemanticAnalyzer.Analyze([module]).Diagnostics,
             d => d.Code == DiagnosticCodes.GuardedArmCannotCloseMatch);
-        Assert.DoesNotContain(SynthesisedFallback, EmitFunctions(module), StringComparison.Ordinal);
+        Assert.Contains(SynthesisedFallback, EmitFunctions(module), StringComparison.Ordinal);
 
         var describe = Compile(module).GetType("Test.Gap.GapFunctions")!
             .GetMethod("Describe", BindingFlags.Public | BindingFlags.Static)!;

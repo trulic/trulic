@@ -12,7 +12,7 @@ public static class BlockReturnSemantics
     /// <summary>
     /// Whether a block's trailing expression is emitted as <c>return ...;</c>.
     /// Every trailing expression returns, except a statement-shaped match —
-    /// that lowers to a switch statement whose arms drive control flow
+    /// whose ordered arm tests drive control flow
     /// themselves (each arm block's own trailing expression returns instead).
     /// </summary>
     public static bool TrailingExpressionReturns(Block block) =>
@@ -21,16 +21,16 @@ public static class BlockReturnSemantics
 
     /// <summary>
     /// A match is statement-shaped when any arm body is a STATEMENT — such
-    /// arms cannot appear in a C# switch expression, so the match lowers to a
-    /// switch statement and its arm bodies become independent control flow.
+    /// arms cannot produce one expression value, so the match lowers to
+    /// ordered statement tests and its arm bodies become independent control flow.
     /// <para>
     /// The set is the complete statement enumeration of the AST
     /// (<c>Statements.cs</c>) minus <see cref="ExprStatement"/>, which is
     /// transparent — it wraps an expression and stays expression-emittable.
     /// A list short of a statement kind classifies a
     /// TRAILING match whose arms are all that kind as
-    /// expression-shaped, and <c>EmitBlock</c> emits a switch EXPRESSION over
-    /// them — at which point <c>ExpressionEmitter.Emit</c> throws
+    /// expression-shaped, and <c>EmitBlock</c> emits an expression over them —
+    /// at which point <c>ExpressionEmitter.Emit</c> throws
     /// "cannot lower IfStatement as a C# expression" and codegen dies on a
     /// program that passed analysis. A mid-block statement match is
     /// unaffected, because <c>EmitStatement</c> routes an

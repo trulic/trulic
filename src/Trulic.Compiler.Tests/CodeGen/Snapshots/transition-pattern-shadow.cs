@@ -469,12 +469,23 @@ public static class BoxTransitions
         {
             Phase.Variants.Closed => (((__line = 42) >= 0 && global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0)) ? global::Trulic.Runtime.Result.Ok<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>>(self with { Stage = ((__line = 42) >= 0 ? Phase.Closed : throw new global::System.InvalidOperationException()) }) : throw new global::System.InvalidOperationException()),
             Phase.Variants.Open =>
-                (((__line = 43) >= 0 && global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(1, 0)) ? !(((__line = 44) >= 0 && (global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(2, 0, 1, self.Body switch
+                (((__line = 43) >= 0 && global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(1, 0)) ? !(((__line = 44) >= 0 && (global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(2, 0, 1, ((global::System.Func<bool>)(() =>
         {
-            Payload.Variants.Wrapped { V: long v } => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(3, 0) ? (v > 100) : default!),
-            Payload.Variants.Empty => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(3, 1) ? false : default!),
-            _ => throw new global::System.InvalidOperationException("Non-exhaustive match")
-        }))))
+            global::Test.TransitionPatternShadow.Payload @__trulic_match_subject0 = self.Body;
+            {
+                if (@__trulic_match_subject0 is Payload.Variants.Wrapped { V: long v })
+                {
+                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(3, 0) ? (v > 100) : default!);
+                }
+            }
+            {
+                if (@__trulic_match_subject0 is Payload.Variants.Empty)
+                {
+                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(3, 1) ? false : default!);
+                }
+            }
+            throw new global::System.InvalidOperationException("Non-exhaustive match");
+        }))()))))
                     ? global::Trulic.Runtime.Result.Error<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>>(new global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>.Rejected(ShadowError.TooSmall("payload too small")))
                     :
                 global::Trulic.Runtime.Result.Ok<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>>(self with { Stage = ((__line = 43) >= 0 ? Phase.Closed : throw new global::System.InvalidOperationException()) }) : throw new global::System.InvalidOperationException()),
@@ -503,13 +514,29 @@ public static class BoxTransitions
         {
             Phase.Variants.Closed => (((__line = 52) >= 0 && global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0)) ? global::Trulic.Runtime.Result.Ok<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>>(self with { Stage = ((__line = 52) >= 0 ? Phase.Closed : throw new global::System.InvalidOperationException()) }) : throw new global::System.InvalidOperationException()),
             Phase.Variants.Open =>
-                (((__line = 53) >= 0 && global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(1, 0)) ? !(((__line = 54) >= 0 && (global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(2, 0, 1, self.Body switch
+                (((__line = 53) >= 0 && global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(1, 0)) ? !(((__line = 54) >= 0 && (global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(2, 0, 1, ((global::System.Func<bool>)(() =>
         {
-            Payload.Variants.Wrapped { V: long v } when global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(4, 0, 1, (v > 100)) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(3, 0) ? true : default!),
-            Payload.Variants.Wrapped { V: _ } => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(3, 1) ? false : default!),
-            Payload.Variants.Empty => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(3, 2) ? false : default!),
-            _ => throw new global::System.InvalidOperationException("Non-exhaustive match")
-        }))))
+            global::Test.TransitionPatternShadow.Payload @__trulic_match_subject1 = self.Body;
+            {
+                if (@__trulic_match_subject1 is Payload.Variants.Wrapped { V: long v } && (global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(4, 0, 1, (v > 100))))
+                {
+                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(3, 0) ? true : default!);
+                }
+            }
+            {
+                if (@__trulic_match_subject1 is Payload.Variants.Wrapped { V: _ })
+                {
+                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(3, 1) ? false : default!);
+                }
+            }
+            {
+                if (@__trulic_match_subject1 is Payload.Variants.Empty)
+                {
+                    return (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(3, 2) ? false : default!);
+                }
+            }
+            throw new global::System.InvalidOperationException("Non-exhaustive match");
+        }))()))))
                     ? global::Trulic.Runtime.Result.Error<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>>(new global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>.Rejected(ShadowError.TooSmall("payload too small")))
                     :
                 global::Trulic.Runtime.Result.Ok<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>>(self with { Stage = ((__line = 53) >= 0 ? Phase.Closed : throw new global::System.InvalidOperationException()) }) : throw new global::System.InvalidOperationException()),

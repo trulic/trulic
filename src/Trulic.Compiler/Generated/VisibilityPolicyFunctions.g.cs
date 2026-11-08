@@ -103,13 +103,20 @@ public static class VisibilityPolicyFunctions
             #line default
             __line = 51;
             #line 51 "src/Trulic.Compiler/Analysis/VisibilityPolicy.trulic"
-            return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, value switch
-        {
-            DeclarationVisibility.Public => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(49, 0) ? "public" : default!),
-            DeclarationVisibility.Internal => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(49, 1) ? "internal" : default!),
-            DeclarationVisibility.Private => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(49, 2) ? "private" : default!),
-            _ => throw new global::System.InvalidOperationException("Non-exhaustive match")
-        });
+            global::Trulic.Compiler.Analysis.VisibilityPolicy.DeclarationVisibility @__trulic_match_subject0 = value;
+            {
+                if (@__trulic_match_subject0 is DeclarationVisibility.Public)
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(49, 0) ? "public" : default!));
+            }
+            {
+                if (@__trulic_match_subject0 is DeclarationVisibility.Internal)
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(49, 1) ? "internal" : default!));
+            }
+            {
+                if (@__trulic_match_subject0 is DeclarationVisibility.Private)
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(49, 2) ? "private" : default!));
+            }
+            throw new global::System.InvalidOperationException("Non-exhaustive match");
             #line default
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))

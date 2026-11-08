@@ -75,7 +75,8 @@ Its pattern bullet said that destructuring a multi-field variant "binds by
 field name". That is replaced: each field's pattern is a pattern of this
 grammar, so `{ St: s }` binds and `{ St: Draft }` matches the case `Draft`.
 The positional payload follows the same reading, so `Some(Draft)` and
-`S(Draft)` name the case, and `Some(d)` binds.
+`S(Draft)` name the case, and `Some(d)` binds. Exhaustiveness derives the
+nested case set from that position's declared type.
 
 ## Consequences
 
