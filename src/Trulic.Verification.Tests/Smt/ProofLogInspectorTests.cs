@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Trulic.Verification.Smt;
 using Xunit;
 
@@ -65,6 +66,46 @@ public sealed class ProofLogInspectorTests : IDisposable
         var result = Inspect("(declare-const x Int)\n(assert (> x 0))", InvalidProof);
 
         Assert.Equal(ProofLogInspectionFailure.None, result.Failure);
+    }
+
+    [Fact]
+    public async Task Inspect_LeavesNoProofLogHandleForAChildProcessToInherit()
+    {
+        // Windows refuses to delete a file that a child process still holds; Unix does not.
+        if (!OperatingSystem.IsWindows()) return;
+
+        var queryPath = Path.Combine(directory, "long.query.smt2");
+        var proofPath = Path.Combine(directory, "long.proof.smt2");
+        File.WriteAllText(queryPath, IntegerQuery);
+        File.WriteAllText(proofPath, IntegerProof + string.Concat(Enumerable.Repeat("(infer rup)\n", 200_000)));
+        var children = new List<Process>();
+        try
+        {
+            var inspection = Task.Run(() => ProofLogInspector.Inspect(queryPath, proofPath));
+            while (!inspection.IsCompleted && children.Count < 200)
+            {
+                children.Add(Process.Start(new ProcessStartInfo("cmd.exe", "/d /q")
+                {
+                    CreateNoWindow = true,
+                    RedirectStandardInput = true,
+                    UseShellExecute = false
+                })!);
+                await Task.Delay(5);
+            }
+
+            Assert.Equal(ProofLogInspectionFailure.None, (await inspection).Failure);
+            Assert.True(children.Count > 1, $"Only {children.Count} child process started during the inspection.");
+            using var exclusive = new FileStream(proofPath, FileMode.Open, FileAccess.Read, FileShare.None);
+        }
+        finally
+        {
+            foreach (var child in children)
+            {
+                child.Kill();
+                child.WaitForExit();
+                child.Dispose();
+            }
+        }
     }
 
     public static TheoryData<string, string> CanonicalProofs => new()
