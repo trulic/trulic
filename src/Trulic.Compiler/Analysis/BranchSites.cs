@@ -94,9 +94,7 @@ public static class BranchSites
     /// AST-traversal order. <see cref="BranchSite.Id"/> is the 0-based
     /// index in the returned sequence — stable across calls.
     /// </summary>
-    public static IEnumerable<BranchSite> Enumerate(FunctionDecl func) => Enumerate(func, null);
-
-    internal static IEnumerable<BranchSite> Enumerate(FunctionDecl func, ModuleAnalysis? analysis)
+    internal static IEnumerable<BranchSite> Enumerate(FunctionDecl func, ModuleAnalysis analysis)
     {
         if (func.Body is null) yield break;
 
@@ -109,7 +107,7 @@ public static class BranchSites
         }
     }
 
-    private static void CollectFromNode(AstNode node, List<BranchSite> sites, ModuleAnalysis? analysis)
+    private static void CollectFromNode(AstNode node, List<BranchSite> sites, ModuleAnalysis analysis)
     {
         switch (node)
         {
@@ -138,9 +136,7 @@ public static class BranchSites
                 // emitter, so they neither count toward CC nor emit a RecordBranch
                 // outcome. Branch sites mirror LiveArms exactly to keep the
                 // Site_Count_Aligns_With_CyclomaticComplexity invariant.
-                var liveArms = analysis is null
-                    ? MatchArmSubsumption.LiveArms(matchExpr)
-                    : MatchArmSubsumption.LiveArms(matchExpr, analysis);
+                var liveArms = MatchArmSubsumption.LiveArms(matchExpr, analysis);
                 for (int i = 0; i < liveArms.Count - 1; i++)
                 {
                     sites.Add(new BranchSite(0, BranchKind.MatchArm, matchExpr.Location));
@@ -178,7 +174,7 @@ public static class BranchSites
     }
 
     private static void CollectFromCondition(
-        AstNode condition, List<BranchSite> sites, ModuleAnalysis? analysis)
+        AstNode condition, List<BranchSite> sites, ModuleAnalysis analysis)
     {
         if (condition is BinaryExpr bin
             && (bin.Operator == "&&" || bin.Operator == "||"))

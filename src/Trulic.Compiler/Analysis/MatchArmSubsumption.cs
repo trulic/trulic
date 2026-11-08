@@ -393,7 +393,7 @@ internal static class MatchArmSubsumption
     /// <c>match b { true  false  "a" }</c>.
     /// </summary>
     public static IReadOnlyList<(MatchArm Arm, int Index)> LiveArms(
-        MatchExpr match, bool subjectIsBoolean, ModuleAnalysis? analysis = null)
+        MatchExpr match, bool subjectIsBoolean, ModuleAnalysis? analysis)
     {
         if (match is null) throw new System.ArgumentNullException(nameof(match));
         var effective = subjectIsBoolean || match.SubjectIsBoolean;
@@ -687,7 +687,7 @@ internal static class MatchArmSubsumption
     /// Indices are the arms' positions in the full match.
     /// </summary>
     public static IEnumerable<(MatchArm Arm, int Index)> ReachablePrefix(
-        MatchExpr match, ModuleAnalysis? analysis = null)
+        MatchExpr match, ModuleAnalysis? analysis)
     {
         for (int i = 0; i < match.Arms.Count; i++)
         {
@@ -1103,15 +1103,11 @@ internal static class MatchArmSubsumption
         Binding.TypedModule? typed = null)
     {
         var @case = ExpressionTypes.CaseOf(pattern);
-        var meaning = typed is not null
-                    ? ScalarMemberPatterns.MeaningOf(@case, typed)
-                    : analysis is null ? null : ScalarMemberPatterns.MeaningOf(@case, analysis);
-        return meaning is { Scalar.Type.Name: var recorded }
+        var table = typed ?? analysis?.Typed;
+        return table?.ScalarPatternOf(@case) is { Scalar.Type.Name: var recorded }
             && (domain?.Scalar is not { } scalar
                 || string.Equals(recorded, scalar, System.StringComparison.Ordinal))
-            && (typed is not null
-                ? ScalarMemberPatterns.MatchesEveryValue(@case, typed)
-                : ScalarMemberPatterns.MatchesEveryValue(@case, analysis!));
+            && ScalarMemberPatterns.MatchesEveryValue(@case, table);
     }
 
     private static IReadOnlyList<AstNode?> Tail(IReadOnlyList<AstNode?> row) => row.Skip(1).ToList();

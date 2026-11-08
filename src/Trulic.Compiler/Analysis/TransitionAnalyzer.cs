@@ -3853,7 +3853,7 @@ public static class TransitionAnalyzer
                 $"arm {closingIndex + 1} binds '{binder.Name}', which matches all values",
             var pattern when match.SubjectIsScalar && analysis is not null
                              && ScalarMemberPatterns.MatchesEveryValue(
-                                 Binding.ExpressionTypes.CaseOf(pattern), analysis) =>
+                                 Binding.ExpressionTypes.CaseOf(pattern), analysis.Typed) =>
                 $"arm {closingIndex + 1} binds every field it reads, which matches all values",
             _ when match.CoverageDomain is MatchArmSubsumption.CoverageDomain
                 { Kind: MatchArmSubsumption.CoverageKind.Integer } =>
@@ -3961,7 +3961,7 @@ public static class TransitionAnalyzer
     /// are exempt.
     /// </summary>
     private static void CheckLiteralPatternCollisions(
-        MatchExpr match, List<Diagnostic> diagnostics, ModuleAnalysis? analysis = null)
+        MatchExpr match, List<Diagnostic> diagnostics, ModuleAnalysis? analysis)
     {
         // Earlier unguarded literal patterns, kept in source order so the message
         // can name the first colliding partner. Only the reachable prefix (up to

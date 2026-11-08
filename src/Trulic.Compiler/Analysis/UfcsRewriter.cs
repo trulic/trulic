@@ -3308,7 +3308,7 @@ internal static class UfcsRewriter
             };
         }
         // A field over a built-in scalar is one of its members (#1249).
-        var scalarMeaning = ScalarMemberPatterns.MeaningOf(ctor, analysis);
+        var scalarMeaning = analysis.Typed.ScalarPatternOf(ctor);
         var scalar = scalarMeaning?.Scalar.Type.Name;
         if (scalar is null && (!aggregateDeclaration || !namesAggregate))
             return ctor;
@@ -3383,7 +3383,7 @@ internal static class UfcsRewriter
             return ReferenceEquals(matched, binding.Case) ? binding : binding with { Case = matched };
         }
         if (subPattern is ConstructExpr scalarPattern
-            && ScalarMemberPatterns.MeaningOf(scalarPattern, _moduleAnalysis) is not null)
+            && _moduleAnalysis.Typed.ScalarPatternOf(scalarPattern) is not null)
             return QualifyAggregatePattern(scalarPattern, fieldType);
         var qualified = subPattern switch
         {
@@ -3816,7 +3816,7 @@ internal static class UfcsRewriter
     private static AstNode ThroughAliasValue(AstNode pattern, ResolvedBoundType subject)
     {
         if (_moduleAnalysis is { } analysis
-            && ScalarMemberPatterns.MeaningOf(pattern, analysis) is not null)
+            && analysis.Typed.ScalarPatternOf(pattern) is not null)
             return pattern;
         var overOption = subject.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "Option" };
         var wrapped = pattern;

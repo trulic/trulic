@@ -25,26 +25,24 @@ public static class CyclomaticComplexity
     /// <c>cc == 1 + nonTableSites + tableRowSites − tables</c>).
     /// </para>
     /// </summary>
-    public static int Of(FunctionDecl func) => Of(func, null);
-
-    internal static int Of(FunctionDecl func, ModuleAnalysis? analysis)
+    internal static int Of(FunctionDecl func, ModuleAnalysis analysis)
     {
         if (func.Body is null) return 1;
         return 1 + ComputeNodeComplexity(func.Body, analysis)
             + func.Checks.Sum(check => OfCheck(check, analysis));
     }
 
-    internal static int OfCheck(CheckClause check, ModuleAnalysis? analysis = null) =>
+    internal static int OfCheck(CheckClause check, ModuleAnalysis analysis) =>
         OfCondition(check.Condition, analysis) + ComputeNodeComplexity(check.RejectsExpr, analysis);
 
-    internal static int OfCondition(AstNode condition, ModuleAnalysis? analysis = null) =>
+    internal static int OfCondition(AstNode condition, ModuleAnalysis analysis) =>
         1 + CountBranchingInCondition(condition, analysis);
 
     /// <summary>
     /// The counting walk. It classifies the decision points and leaves every
     /// other node to <see cref="AstWalk.EvaluatedChildren"/>.
     /// </summary>
-    internal static int ComputeNodeComplexity(AstNode node, ModuleAnalysis? analysis = null)
+    internal static int ComputeNodeComplexity(AstNode node, ModuleAnalysis analysis)
     {
         switch (node)
         {
@@ -63,9 +61,7 @@ public static class CyclomaticComplexity
             case MatchExpr matchExpr:
                 // Count only the arms codegen emits (#377): a statically-dead arm
                 // is dropped by the emitter, so it is no path of the program.
-                var liveArms = analysis is null
-                    ? MatchArmSubsumption.LiveArms(matchExpr)
-                    : MatchArmSubsumption.LiveArms(matchExpr, analysis);
+                var liveArms = MatchArmSubsumption.LiveArms(matchExpr, analysis);
                 int mc = liveArms.Count > 0 ? liveArms.Count - 1 : 0;
                 mc += ComputeNodeComplexity(matchExpr.Subject, analysis);
                 foreach (var (arm, _) in liveArms)
@@ -100,7 +96,7 @@ public static class CyclomaticComplexity
     /// nested branching expressions (match, if-expression, table) inside
     /// non-boolean operands contribute via <see cref="ComputeNodeComplexity"/>.
     /// </summary>
-    private static int CountBranchingInCondition(AstNode condition, ModuleAnalysis? analysis)
+    private static int CountBranchingInCondition(AstNode condition, ModuleAnalysis analysis)
     {
         if (condition is BinaryExpr bin
             && (bin.Operator == "&&" || bin.Operator == "||"))

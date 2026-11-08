@@ -40,7 +40,7 @@ public class CyclomaticComplexityTests
               check (if (x > 0) { true } else { false }) && x < 10 rejects E.Bad
             { return x; }
             """);
-        Assert.Equal(4, CyclomaticComplexity.Of(function));
+        Assert.Equal(4, FunctionMeasures.Complexity(function));
     }
 
     [Fact]
@@ -53,7 +53,7 @@ public class CyclomaticComplexityTests
               return a + b;
             }
             """);
-        Assert.Equal(1, CyclomaticComplexity.Of(func));
+        Assert.Equal(1, FunctionMeasures.Complexity(func));
     }
 
     [Fact]
@@ -70,7 +70,7 @@ public class CyclomaticComplexityTests
               }
             }
             """);
-        Assert.Equal(2, CyclomaticComplexity.Of(func));
+        Assert.Equal(2, FunctionMeasures.Complexity(func));
     }
 
     [Fact]
@@ -91,7 +91,7 @@ public class CyclomaticComplexityTests
               }
             }
             """);
-        Assert.Equal(3, CyclomaticComplexity.Of(func));
+        Assert.Equal(3, FunctionMeasures.Complexity(func));
     }
 
     [Fact]
@@ -109,7 +109,7 @@ public class CyclomaticComplexityTests
             }
             """);
         // match with 3 arms: +(3-1) = +2, total CC = 3
-        Assert.Equal(3, CyclomaticComplexity.Of(func));
+        Assert.Equal(3, FunctionMeasures.Complexity(func));
     }
 
     [Fact]
@@ -145,15 +145,15 @@ public class CyclomaticComplexityTests
             }
             """);
 
-        Assert.Equal(3, CyclomaticComplexity.Of(withDead));
+        Assert.Equal(3, FunctionMeasures.Complexity(withDead));
         Assert.Equal(
-            CyclomaticComplexity.Of(withoutDead),
-            CyclomaticComplexity.Of(withDead));
+            FunctionMeasures.Complexity(withoutDead),
+            FunctionMeasures.Complexity(withDead));
 
         // The branch-site enumeration (which the Site_Count_Aligns_With_CyclomaticComplexity
         // invariant ties to CC) must drop the dead arm too, so the two stay
         // aligned: cc == 1 + nonTableSites + tableRowSites - tables.
-        var matchArmSites = BranchSites.Enumerate(withDead)
+        var matchArmSites = FunctionMeasures.Sites(withDead)
             .Count(s => s.Kind == BranchKind.MatchArm);
         Assert.Equal(2, matchArmSites); // 3 live arms → 2 MatchArm sites
     }
@@ -175,7 +175,7 @@ public class CyclomaticComplexityTests
               };
             }
             """);
-        Assert.Equal(3, CyclomaticComplexity.Of(func));
+        Assert.Equal(3, FunctionMeasures.Complexity(func));
     }
 
     [Fact]
@@ -185,7 +185,7 @@ public class CyclomaticComplexityTests
             module Test.CC
             extern Intrinsic(data: String): String
             """);
-        Assert.Equal(1, CyclomaticComplexity.Of(func));
+        Assert.Equal(1, FunctionMeasures.Complexity(func));
     }
 
     /// <summary>
@@ -208,7 +208,7 @@ public class CyclomaticComplexityTests
             }
             """);
         // 3 rows: +(3-1) = 2, CC = 3
-        Assert.Equal(3, CyclomaticComplexity.Of(func));
+        Assert.Equal(3, FunctionMeasures.Complexity(func));
     }
 
     /// <summary>
@@ -243,7 +243,7 @@ public class CyclomaticComplexityTests
             }
             """);
 
-        Assert.Equal((4, 1), (CyclomaticComplexity.Of(nested), CyclomaticComplexity.Of(single)));
+        Assert.Equal((4, 1), (FunctionMeasures.Complexity(nested), FunctionMeasures.Complexity(single)));
     }
 
     [Fact]
@@ -280,7 +280,7 @@ public class CyclomaticComplexityTests
             null, [], [], [], body, null, [], loc);
 
         // 3 arms: +(3-1) = 2, guard adds +1, total CC = 4
-        Assert.True(CyclomaticComplexity.Of(func) >= 4);
+        Assert.True(FunctionMeasures.Complexity(func) >= 4);
     }
 
     [Fact]
@@ -318,7 +318,7 @@ public class CyclomaticComplexityTests
             null, [], [], [], body, null, [], loc);
 
         // 2 arms: +(2-1) = 1, guard: +1, && in guard: +1, total CC = 4
-        Assert.True(CyclomaticComplexity.Of(func) >= 4);
+        Assert.True(FunctionMeasures.Complexity(func) >= 4);
     }
 
     [Fact]
@@ -336,7 +336,7 @@ public class CyclomaticComplexityTests
             }
             """);
         // if: +1, &&: +1, ||: +1, total CC = 4
-        Assert.True(CyclomaticComplexity.Of(func) >= 4);
+        Assert.True(FunctionMeasures.Complexity(func) >= 4);
     }
 
 }

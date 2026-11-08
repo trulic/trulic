@@ -86,26 +86,11 @@ public static class ScalarMemberPatterns
             analysis);
     }
 
-    /// <summary>The scalar-pattern meaning the typing pass resolved at this
-    /// position, or null where the pattern is not a compatible scalar head.</summary>
-    internal static Binding.TypedModule.ScalarPatternMeaning? MeaningOf(
-        AstNode pattern, ModuleAnalysis analysis) => analysis.Typed.ScalarPatternOf(pattern);
-
-    internal static Binding.TypedModule.ScalarPatternMeaning? MeaningOf(
-        AstNode pattern, Binding.TypedModule typed) => typed.ScalarPatternOf(pattern);
-
     /// <summary>Whether a field pattern over a scalar matches every value of
     /// it: each field binds a name or is <c>_</c>.</summary>
-    internal static bool MatchesEveryValue(AstNode pattern, ModuleAnalysis analysis) =>
-        MeaningOf(pattern, analysis) is not null
-        && EveryMemberBinds(pattern);
-
     internal static bool MatchesEveryValue(AstNode pattern, Binding.TypedModule typed) =>
-        MeaningOf(pattern, typed) is not null
-        && EveryMemberBinds(pattern);
-
-    private static bool EveryMemberBinds(AstNode pattern) =>
-        ((ConstructExpr)pattern).Assignments.All(assignment =>
+        typed.ScalarPatternOf(pattern) is not null
+        && ((ConstructExpr)pattern).Assignments.All(assignment =>
             assignment is FieldAssignment { Value: IdentifierExpr id }
             && (id.Name == "_" || Binding.ExpressionTypes.IsValueName(id.Name)));
 

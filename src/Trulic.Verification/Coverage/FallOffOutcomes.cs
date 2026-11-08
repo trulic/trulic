@@ -21,9 +21,7 @@ namespace Trulic.Verification.Coverage;
 public static class FallOffOutcomes
 {
     /// <summary>The fall-off sides of every match in <paramref name="fn"/>'s body.</summary>
-    public static IReadOnlySet<OutcomeKey> Of(FunctionDecl fn) => Of(fn, null);
-
-    internal static IReadOnlySet<OutcomeKey> Of(FunctionDecl fn, ModuleAnalysis? analysis)
+    internal static IReadOnlySet<OutcomeKey> Of(FunctionDecl fn, ModuleAnalysis analysis)
     {
         ArgumentNullException.ThrowIfNull(fn);
         var keys = new HashSet<OutcomeKey>();
@@ -31,18 +29,16 @@ public static class FallOffOutcomes
         return keys;
     }
 
-    private static void Visit(AstNode node, HashSet<OutcomeKey> keys, ModuleAnalysis? analysis)
+    private static void Visit(AstNode node, HashSet<OutcomeKey> keys, ModuleAnalysis analysis)
     {
         if (node is MatchExpr match) AddSides(match, keys, analysis);
         foreach (var child in AstWalk.EvaluatedChildren(node))
             Visit(child, keys, analysis);
     }
 
-    private static void AddSides(MatchExpr match, HashSet<OutcomeKey> keys, ModuleAnalysis? analysis)
+    private static void AddSides(MatchExpr match, HashSet<OutcomeKey> keys, ModuleAnalysis analysis)
     {
-        var live = analysis is null
-            ? MatchArmSubsumption.LiveArms(match)
-            : MatchArmSubsumption.LiveArms(match, analysis);
+        var live = MatchArmSubsumption.LiveArms(match, analysis);
         for (var i = 0; i < live.Count; i++)
             if (live[i].Arm.Guard is { } guard && NoLaterArmMatches(live, i))
                 AddSides(guard, keys);

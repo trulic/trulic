@@ -6585,7 +6585,7 @@ public static partial class ExpressionEmitter
     private static string? EmitScalarMemberPattern(ConstructExpr ctor, Analysis.BoundType? target)
     {
         if (_typeAnalysis is not { } analysis
-            || Analysis.ScalarMemberPatterns.MeaningOf(ctor, analysis) is not { } meaning)
+            || analysis.Typed.ScalarPatternOf(ctor) is not { } meaning)
             return null;
         var tests = _armMemberTests
             ?? throw new InvalidOperationException($"a field pattern over `{ctor.Type.Name}` outside a match arm");

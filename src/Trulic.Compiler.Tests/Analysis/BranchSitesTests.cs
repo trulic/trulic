@@ -27,7 +27,7 @@ public class BranchSitesTests
             pure Double(n: Integer): Integer { return n * 2; }
             """);
 
-        var sites = BranchSites.Enumerate(func).ToList();
+        var sites = FunctionMeasures.Sites(func).ToList();
 
         Assert.Empty(sites);
     }
@@ -44,7 +44,7 @@ public class BranchSitesTests
             }
             """);
 
-        var sites = BranchSites.Enumerate(func).ToList();
+        var sites = FunctionMeasures.Sites(func).ToList();
 
         Assert.Single(sites);
         Assert.Equal(BranchKind.If, sites[0].Kind);
@@ -65,7 +65,7 @@ public class BranchSitesTests
             }
             """);
 
-        var sites = BranchSites.Enumerate(func).ToList();
+        var sites = FunctionMeasures.Sites(func).ToList();
 
         Assert.Equal(2, sites.Count);
         Assert.All(sites, s => Assert.Equal(BranchKind.If, s.Kind));
@@ -83,7 +83,7 @@ public class BranchSitesTests
             }
             """);
 
-        var sites = BranchSites.Enumerate(func).ToList();
+        var sites = FunctionMeasures.Sites(func).ToList();
 
         // Expect 1 if + 1 && = 2 sites
         Assert.Equal(2, sites.Count);
@@ -102,7 +102,7 @@ public class BranchSitesTests
             }
             """);
 
-        var sites = BranchSites.Enumerate(func).ToList();
+        var sites = FunctionMeasures.Sites(func).ToList();
 
         Assert.Equal(2, sites.Count);
         Assert.Contains(sites, s => s.Kind == BranchKind.OrOperator);
@@ -123,7 +123,7 @@ public class BranchSitesTests
             }
             """);
 
-        var sites = BranchSites.Enumerate(func).ToList();
+        var sites = FunctionMeasures.Sites(func).ToList();
 
         // 3 arms → 2 MatchArm sites (CC counts arms - 1)
         Assert.Equal(2, sites.Count);
@@ -143,8 +143,8 @@ public class BranchSitesTests
             }
             """);
 
-        var first = BranchSites.Enumerate(func).ToList();
-        var second = BranchSites.Enumerate(func).ToList();
+        var first = FunctionMeasures.Sites(func).ToList();
+        var second = FunctionMeasures.Sites(func).ToList();
 
         Assert.Equal(first.Select(s => s.Id), Enumerable.Range(0, first.Count));
         Assert.Equal(first.Count, second.Count);
@@ -207,10 +207,10 @@ public class BranchSitesTests
     {
         var func = ParseFunction(source);
 
-        var sites = BranchSites.Enumerate(func).ToList();
+        var sites = FunctionMeasures.Sites(func).ToList();
         var nonTableSites = sites.Count(s => s.Kind != BranchKind.TableRow);
         var tableRowSites = sites.Count(s => s.Kind == BranchKind.TableRow);
-        var cc = CyclomaticComplexity.Of(func);
+        var cc = FunctionMeasures.Complexity(func);
 
         Assert.Equal(
             (shape, expectedCc, expectedCc),
@@ -236,7 +236,7 @@ public class BranchSitesTests
             }
             """);
 
-        var sites = BranchSites.Enumerate(func).ToList();
+        var sites = FunctionMeasures.Sites(func).ToList();
 
         // 3 rows → 3 TableRow sites: every row is an outcome. CC counts
         // (rows - 1), the first row being the natural through-path.
@@ -261,7 +261,7 @@ public class BranchSitesTests
             }
             """);
 
-        var sites = BranchSites.Enumerate(func).ToList();
+        var sites = FunctionMeasures.Sites(func).ToList();
 
         // 2 arms → 1 MatchArm site (arms - 1).
         Assert.Single(sites);
@@ -302,7 +302,7 @@ public class BranchSitesTests
             Fulfills: System.Array.Empty<string>(),
             Location: loc);
 
-        var sites = BranchSites.Enumerate(func).ToList();
+        var sites = FunctionMeasures.Sites(func).ToList();
 
         // 2 arms → 1 MatchArm site; arm1's guard → 1 MatchGuard site;
         // guard contains an `&&` → 1 AndOperator site.
@@ -329,8 +329,8 @@ public class BranchSitesTests
             }
             """);
 
-        var sites = BranchSites.Enumerate(func).ToList();
-        var cc = CyclomaticComplexity.Of(func);
+        var sites = FunctionMeasures.Sites(func).ToList();
+        var cc = FunctionMeasures.Complexity(func);
 
         // 3 arms → 2 MatchArm sites
         Assert.Equal(2, sites.Count(s => s.Kind == BranchKind.MatchArm));
@@ -357,8 +357,8 @@ public class BranchSitesTests
             }
             """);
 
-        var sites = BranchSites.Enumerate(func).ToList();
-        var cc = CyclomaticComplexity.Of(func);
+        var sites = FunctionMeasures.Sites(func).ToList();
+        var cc = FunctionMeasures.Complexity(func);
 
         // 1 If site + 1 MatchArm site (2 arms - 1) = 2 total.
         Assert.Contains(sites, s => s.Kind == BranchKind.If);
@@ -391,8 +391,8 @@ public class BranchSitesTests
             }
             """);
 
-        var sites = BranchSites.Enumerate(func).ToList();
-        var cc = CyclomaticComplexity.Of(func);
+        var sites = FunctionMeasures.Sites(func).ToList();
+        var cc = FunctionMeasures.Complexity(func);
 
         Assert.Equal(1, sites.Count(s => s.Kind == BranchKind.MatchArm));
         Assert.Equal(cc, sites.Count + 1);
@@ -423,8 +423,8 @@ public class BranchSitesTests
             }
             """);
 
-        var siteCount = BranchSites.Enumerate(func).Count();
-        var cc = CyclomaticComplexity.Of(func);
+        var siteCount = FunctionMeasures.Sites(func).Count();
+        var cc = FunctionMeasures.Complexity(func);
 
         Assert.Equal(cc, siteCount + 1);
     }
@@ -462,8 +462,8 @@ public class BranchSitesTests
             }
             """);
 
-        var sites = BranchSites.Enumerate(func).ToList();
-        var cc = CyclomaticComplexity.Of(func);
+        var sites = FunctionMeasures.Sites(func).ToList();
+        var cc = FunctionMeasures.Complexity(func);
 
         // No branching constructs → 0 sites and CC=1. The test exists to
         // exercise the container-recursion code paths; if any container
@@ -498,8 +498,8 @@ public class BranchSitesTests
             }
             """);
 
-        var sites = BranchSites.Enumerate(func).ToList();
-        var cc = CyclomaticComplexity.Of(func);
+        var sites = FunctionMeasures.Sites(func).ToList();
+        var cc = FunctionMeasures.Complexity(func);
 
         // IfExpr (+1) + MatchExpr 2 arms (+1) = 2 branch sites.
         Assert.Equal(2, sites.Count);
@@ -533,8 +533,8 @@ public class BranchSitesTests
             }
             """);
 
-        var sites = BranchSites.Enumerate(func).ToList();
-        var cc = CyclomaticComplexity.Of(func);
+        var sites = FunctionMeasures.Sites(func).ToList();
+        var cc = FunctionMeasures.Complexity(func);
 
         // No branching constructs → 0 sites, CC=1. The test exists to
         // exercise the recursion paths for IndexedFieldAssignment and
@@ -568,8 +568,8 @@ public class BranchSitesTests
             }
             """);
 
-        var sites = BranchSites.Enumerate(func).ToList();
-        var cc = CyclomaticComplexity.Of(func);
+        var sites = FunctionMeasures.Sites(func).ToList();
+        var cc = FunctionMeasures.Complexity(func);
 
         // 2 arms → 1 MatchArm site. Confirms RejectStatement walked into.
         Assert.Equal(1, sites.Count(s => s.Kind == BranchKind.MatchArm));
@@ -596,7 +596,7 @@ public class BranchSitesTests
 
         var caller = module.Declarations.OfType<FunctionDecl>()
             .First(f => f.Name == "Caller");
-        var sites = BranchSites.Enumerate(caller).ToList();
+        var sites = FunctionMeasures.Sites(caller).ToList();
 
         Assert.Empty(sites);
     }

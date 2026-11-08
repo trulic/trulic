@@ -200,8 +200,8 @@ public class LambdaBodyBranchCountTests
         Measure(ParseFunction(source));
 
     private static (int Cc, int Sites) Measure(FunctionDecl func) =>
-        (CyclomaticComplexity.Of(func),
-         BranchSites.Enumerate(func).Count());
+        (FunctionMeasures.Complexity(func),
+         FunctionMeasures.Sites(func).Count());
 
     private static string[] ErrorCodesOf(string source) =>
         SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics

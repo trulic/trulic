@@ -2867,7 +2867,7 @@ internal sealed class SmtExprEncoder
         // A field over a built-in scalar reads its member as `subject.member`
         // does, and refuses where that read refuses (#1249).
         if (PatternAnalysis is { } analysis
-            && ScalarMemberPatterns.MeaningOf(pattern, analysis) is not null)
+            && analysis.Typed.ScalarPatternOf(pattern) is not null)
         {
             var fields = new List<BoolExpr>();
             foreach (var field in ((ConstructExpr)pattern).Assignments)
