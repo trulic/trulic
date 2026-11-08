@@ -514,10 +514,11 @@ public class CallerRowGatingTests
                 }
                 else
                 {
+                    var bound = System.TimeSpan.FromSeconds(30);
                     var clock = System.Diagnostics.Stopwatch.StartNew();
-                    var error = await Assert.ThrowsAsync<Xunit.Sdk.TrueException>(() => WaitUntilAsync(FinalCalleeMatches));
+                    var error = await Assert.ThrowsAsync<Xunit.Sdk.TrueException>(() => WaitUntilAsync(FinalCalleeMatches, bound));
                     Assert.Equal("Timed out waiting for the condition.", error.Message);
-                    Assert.True(clock.Elapsed >= System.TimeSpan.FromSeconds(30));
+                    Assert.True(clock.Elapsed >= bound);
                 }
                 Assert.Equal(finalRace == 0 ? 0 : 1, finalAdmissions);
             }
@@ -750,11 +751,12 @@ public class CallerRowGatingTests
             Assert.Single(Owed(coordinator)));
     }
 
-    private static async Task WaitUntilAsync(System.Func<bool> condition)
+    private static async Task WaitUntilAsync(System.Func<bool> condition, System.TimeSpan? bound = null)
     {
+        var limit = bound ?? HangGuard.Bound;
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var satisfied = condition();
-        while (!satisfied && clock.Elapsed < System.TimeSpan.FromSeconds(30))
+        while (!satisfied && clock.Elapsed < limit)
         {
             await Task.Delay(20);
             satisfied = condition();

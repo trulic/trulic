@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Z3;
+using Trulic.Testing;
 using Trulic.Verification.Smt;
 using Xunit;
 
@@ -234,7 +235,8 @@ public class SolverBoundsTests
     [Fact]
     public void AnExternalWatchdogExpiry_IsTransient_AndTheNextQueryStillRuns()
     {
-        using var delay = SolverBounds.UseWorkerDelayForTests(TimeSpan.FromSeconds(2));
+        // The worker delay outlasts any delay of the watchdog's timer on a loaded host.
+        using var delay = SolverBounds.UseWorkerDelayForTests(HangGuard.GateBound);
         using var deadline = SolverBounds.UseWatchdogTimeoutForTests(TimeSpan.FromMilliseconds(25));
         using var context = new Context();
         using var expired = SolverBounds.NewSolver(context);
@@ -276,21 +278,28 @@ public class SolverBoundsTests
     }
 
     [Fact]
-    public void Cancellation_KillsTheActiveWorker_AndTheNextQueryStillRuns()
+    public async Task Cancellation_KillsTheActiveWorker_AndTheNextQueryStillRuns()
     {
-        using var delay = SolverBounds.UseWorkerDelayForTests(TimeSpan.FromSeconds(10));
+        // A worker that is not killed outlives the test, so its check never returns.
+        using var delay = SolverBounds.UseWorkerDelayForTests(HangGuard.GateBound);
         using var cancellation = new CancellationTokenSource();
         using var execution = SolverBounds.UseExecutionCancellation(cancellation.Token);
         using var context = new Context();
         using var solver = SolverBounds.NewSolver(context);
         var starts = 0;
+        using var started = new ManualResetEventSlim();
         using var observer = SolverBounds.ObserveWorkerStartsForTests(() =>
         {
             Interlocked.Increment(ref starts);
             cancellation.Cancel();
+            started.Set();
         });
 
-        Assert.ThrowsAny<OperationCanceledException>(() => solver.Check());
+        var check = Task.Run(() => Assert.ThrowsAny<OperationCanceledException>(() => solver.Check()));
+        Assert.True(started.Wait(HangGuard.Bound), "the check never started a worker");
+        Assert.True(await Task.WhenAny(check, Task.Delay(HangGuard.Bound)) == check,
+            "the cancelled check did not kill its worker");
+        await check;
         Assert.Equal(1, starts);
 
         delay.Dispose();
@@ -300,20 +309,27 @@ public class SolverBoundsTests
     }
 
     [Fact]
-    public void Dispose_KillsTheActiveWorker_AndAnotherSolverStillRuns()
+    public async Task Dispose_KillsTheActiveWorker_AndAnotherSolverStillRuns()
     {
-        using var delay = SolverBounds.UseWorkerDelayForTests(TimeSpan.FromSeconds(10));
+        // A worker that is not killed outlives the test, so its check never returns.
+        using var delay = SolverBounds.UseWorkerDelayForTests(HangGuard.GateBound);
         using var context = new Context();
         var solver = SolverBounds.NewSolver(context);
         var starts = 0;
+        using var started = new ManualResetEventSlim();
         using var observer = SolverBounds.ObserveWorkerStartsForTests(() =>
         {
             Interlocked.Increment(ref starts);
             solver.Dispose();
+            started.Set();
         });
         try
         {
-            Assert.ThrowsAny<OperationCanceledException>(() => solver.Check());
+            var check = Task.Run(() => Assert.ThrowsAny<OperationCanceledException>(() => solver.Check()));
+            Assert.True(started.Wait(HangGuard.Bound), "the check never started a worker");
+            Assert.True(await Task.WhenAny(check, Task.Delay(HangGuard.Bound)) == check,
+                "the disposed check did not kill its worker");
+            await check;
             Assert.Equal(1, starts);
         }
         finally
