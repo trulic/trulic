@@ -413,7 +413,12 @@ public sealed class DeadOutcomeRuleTests : IDisposable
 
         var run = System.Threading.Tasks.Task.Run(() => Assert.ThrowsAny<OperationCanceledException>(
             () => DeadOutcomeRule.Run([module], cancellationToken: cancellation.Token)));
-        Assert.True(started.Wait(HangGuard.Bound), "the run never started a worker");
+        var signal = System.Threading.Tasks.Task.Factory.StartNew(() => started.Wait(HangGuard.Bound),
+            System.Threading.CancellationToken.None, System.Threading.Tasks.TaskCreationOptions.LongRunning,
+            System.Threading.Tasks.TaskScheduler.Default);
+        // A run that fails before it rents a worker reports its own exception.
+        if (await System.Threading.Tasks.Task.WhenAny(run, signal) == run) await run;
+        Assert.True(await signal, "the run never started a worker");
         var finished = await System.Threading.Tasks.Task.WhenAny(run, System.Threading.Tasks.Task.Delay(HangGuard.Bound));
         Assert.True(finished == run, "the cancelled run did not stop its worker");
         await run;

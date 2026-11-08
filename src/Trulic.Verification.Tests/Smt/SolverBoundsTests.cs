@@ -277,6 +277,16 @@ public class SolverBoundsTests
         }
     }
 
+    /// <summary>Waits for the worker-start signal. A check that fails before
+    /// it rents a worker reports its own exception at once.</summary>
+    private static async Task AwaitWorkerStartAsync(Task check, ManualResetEventSlim started)
+    {
+        var signal = Task.Factory.StartNew(() => started.Wait(HangGuard.Bound),
+            CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        if (await Task.WhenAny(check, signal) == check) await check;
+        Assert.True(await signal, "the check never started a worker");
+    }
+
     [Fact]
     public async Task Cancellation_KillsTheActiveWorker_AndTheNextQueryStillRuns()
     {
@@ -296,7 +306,7 @@ public class SolverBoundsTests
         });
 
         var check = Task.Run(() => Assert.ThrowsAny<OperationCanceledException>(() => solver.Check()));
-        Assert.True(started.Wait(HangGuard.Bound), "the check never started a worker");
+        await AwaitWorkerStartAsync(check, started);
         Assert.True(await Task.WhenAny(check, Task.Delay(HangGuard.Bound)) == check,
             "the cancelled check did not kill its worker");
         await check;
@@ -326,7 +336,7 @@ public class SolverBoundsTests
         try
         {
             var check = Task.Run(() => Assert.ThrowsAny<OperationCanceledException>(() => solver.Check()));
-            Assert.True(started.Wait(HangGuard.Bound), "the check never started a worker");
+            await AwaitWorkerStartAsync(check, started);
             Assert.True(await Task.WhenAny(check, Task.Delay(HangGuard.Bound)) == check,
                 "the disposed check did not kill its worker");
             await check;

@@ -22,7 +22,9 @@ internal static class HangGuard
     /// <summary>
     /// How long a gated fake holds before it gives up. It outlasts
     /// <see cref="Bound"/>, so a stalled component fails the test's own wait
-    /// before the fake can end the hold and complete the stalled step.
+    /// before the fake can end the hold and complete the stalled step. A red
+    /// run of an SMT worker-kill test can leave a <c>dotnet Trulic.Verification.dll</c>
+    /// worker alive for up to this long, holding the test bin, so rebuild after it exits.
     /// </summary>
     internal static readonly TimeSpan GateBound = Bound * 2;
 }
