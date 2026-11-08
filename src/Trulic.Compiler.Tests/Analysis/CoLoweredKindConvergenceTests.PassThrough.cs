@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Xunit;
@@ -265,6 +266,56 @@ public partial class CoLoweredKindConvergenceTests
             return holds ? null : $"no {marker} sits under a {kind}";
         }
         return AssertFlaggedInside(Program(harness.Violation), harness.Code, kind);
+    }
+
+    /// <summary>
+    /// The complexity walk counts a decision under each member that adds none of
+    /// its own: an arm-body or return wrapper and a member access.
+    /// </summary>
+    public static TheoryData<string> ComplexityPassThroughKinds() => new() { "ExprStatement", "MemberAccessExpr", "ReturnStatement" };
+
+    [Theory]
+    [MemberData(nameof(ComplexityPassThroughKinds))]
+    public void ComplexityPassThrough_UsesConfiguredCeilingAndLinearControls(string kind)
+    {
+        AssertComplexityCell(ComplexityProgram(kind, "0"), kind, 1, 0);
+        AssertComplexityCell(ComplexityProgram(kind, "if (flag) { 1 } else { 0 }"), kind, 2, 1);
+    }
+
+    [Theory]
+    [MemberData(nameof(ComplexityPassThroughKinds))]
+    public void ComplexityPassThrough_AssertionsDetectAnOmittedDecisionChild(string kind)
+    {
+        var source = ComplexityProgram(kind, "0");
+        AssertComplexityCell(source, kind, 1, 0);
+        Assert.Throws<Xunit.Sdk.EqualException>(() => AssertComplexityCell(source, kind, 2, 1));
+    }
+
+    private static string ComplexityProgram(string kind, string expression) =>
+        Prelude + "private pure F(flag: Boolean): Integer { return {V}; }".Replace("{V}",
+            Containers[kind].Replace("{flag}", "flag", StringComparison.Ordinal)
+                .Replace("{V}", expression, StringComparison.Ordinal), StringComparison.Ordinal);
+
+    private static void AssertComplexityCell(string source, string kind, int expectedCc, int expectedWarnings)
+    {
+        var module = TrulicParser.Parse(source);
+        var config = TrulicProjectConfig.Empty with { Complexity = new ComplexityConfig(1) };
+        var analysis = SemanticAnalyzer.Analyze([module], config);
+        Assert.DoesNotContain(analysis.Diagnostics, diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+        var owner = Assert.Single(analysis.Modules.SelectMany(m => DocOutcomeOwners.Of(m, ModuleAnalysis.Build(m, analysis.Modules))));
+        Assert.Equal(expectedCc, owner.Cc);
+        Assert.Equal(("Gate.F", "function"), (owner.Target, owner.Kind));
+        var warnings = analysis.Diagnostics.Where(diagnostic => diagnostic.Code == DiagnosticCodes.ComplexityCeilingExceeded).ToArray();
+        Assert.Equal(expectedWarnings, warnings.Length);
+        var line = Array.FindIndex(source.Split('\n'), text => text.StartsWith("private pure F", StringComparison.Ordinal)) + 1;
+        Assert.All(warnings, warning => Assert.Equal((DiagnosticSeverity.Warning, new SourceLocation(line, 1),
+                "Function 'Gate.F' has cyclomatic complexity 2, above the configured maximum of 1."),
+            (warning.Severity, warning.Location, warning.Message)));
+        var body = module.Declarations.OfType<FunctionDecl>().Single().Body!;
+        Assert.Contains(Descendants(body), node => node.GetType().Name == kind);
+        if (expectedWarnings > 0)
+            Assert.Contains(Descendants(body).Where(node => node.GetType().Name == kind),
+                parent => Descendants(parent).Skip(1).Any(node => node is IfExpr));
     }
 
     private static HashSet<string> Codes(string source) =>

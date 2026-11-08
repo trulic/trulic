@@ -68,7 +68,7 @@ public class TrulicCoverageTests : IDisposable
         Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
         var expected = baseline + (nested ? 1 : 0);
         var target = "Test.FallbackMetrics.State." + (facts ? "handles:Event" : "Go");
-        Assert.Equal(new[] { (target, expected) }, analysis.Modules.SelectMany(Compiler.Analysis.DocOutcomeOwners.Of).Select(o => (o.Target, o.Cc)));
+        Assert.Equal(new[] { (target, expected) }, analysis.Modules.SelectMany(m => Compiler.Analysis.DocOutcomeOwners.Of(m, Compiler.Analysis.ModuleAnalysis.Build(m, analysis.Modules))).Select(o => (o.Target, o.Cc)));
         var findings = analysis.Diagnostics.Where(d => d.Code == "TRULIC3023").ToArray();
         Assert.Equal(nested ? 1 : 0, findings.Length);
         if (nested)
@@ -392,6 +392,93 @@ public class TrulicCoverageTests : IDisposable
 
         Assert.Equal(new[] { 2, 2, 1, 6 }, figures.EnumerateArray().Select(o => o.GetProperty("outcomes").GetInt32()));
         Assert.Equal(new[] { 1, 1, 1, 2 }, figures.EnumerateArray().Select(o => o.GetProperty("lines").GetInt32()));
+    }
+
+    public static IEnumerable<object[]> ScalarHeadComplexityCells()
+    {
+        foreach (var head in new[] { "String", "Name" })
+        foreach (var position in new[] { "imported", "with", "guard", "check", "otherwise" })
+            yield return [head, position];
+    }
+
+    /// <summary>
+    /// A match closed by an all-binding scalar head adds no decision, wherever the
+    /// match sits: the docs, the evidence and coverage count the closed match as the
+    /// plain read it replaces, and the branch table keeps only the closing arm.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(ScalarHeadComplexityCells))]
+    public void ScalarHeadClosedMatch_AddsNoComplexityInAnyOwner(string head, string position)
+    {
+        int Owned(string value, out VerifyRun run, out string target)
+        {
+            var dir = Directory.CreateDirectory(Path.Combine(_dir, Guid.NewGuid().ToString("N"))).FullName;
+            var files = new List<string>();
+            void Write(string name, string text)
+            {
+                files.Add(Path.Combine(dir, name));
+                File.WriteAllText(files[^1], text.ReplaceLineEndings("\n"));
+            }
+            if (position == "imported")
+            {
+                Write("Names.trulic", "module Lib.Names\n\ntype Name: String\n");
+                Write("Use.trulic", $$"""
+                    module Test.Use
+                    import Lib.Names { Name }
+
+                    pure F(s: Name): Integer verify "length" { ("abc") == 3 } { return {{value}}; }
+                    """);
+                target = "Test.Use.F";
+            }
+            else
+            {
+                var arrow = position switch
+                {
+                    "with" => $"Draft => Done with {{ Ready: {value} }}",
+                    "guard" => $"Draft => Done when {value} > 0\n      otherwise rejects Fault.Bad(0)",
+                    "check" => $"Draft => Done\n      check {value} > 0 rejects Fault.Bad(0)",
+                    _ => $"Draft => Done when s.Length > 0\n      otherwise rejects Fault.Bad({value})",
+                };
+                Write("Job.trulic", $$"""
+                    module Test.Job
+                    error Fault { Bad(Code: Integer) }
+                    type Name: String
+                    union St {
+                      Draft
+                      Done
+                    }
+                    shape Job {
+                      Status: St
+                      Ready: Integer
+                      transitions on Status {
+                        Finish(s: Name) {
+                          {{arrow}}
+                        }
+                      }
+                    }
+                    """);
+                target = "Test.Job.Job.Finish";
+            }
+            run = VerifyRunner.RunFiles(files);
+            Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error
+                && d.Code is not ("TRULIC3001" or "TRULIC3005"));
+            var owned = target;
+            var coverage = Assert.Single(TrulicCoverage.Compute(run), owner => owner.Target == owned);
+            using var json = System.Text.Json.JsonDocument.Parse(Compiler.CodeGen.DocumentationJsonEmitter.Emit(run.Modules, run.Analysis!));
+            var documented = json.RootElement.GetProperty("modules").EnumerateArray()
+                .SelectMany(module => module.GetProperty("outcomeOwners").EnumerateArray())
+                .Single(owner => owner.GetProperty("target").GetString() == owned).GetProperty("cc").GetInt32();
+            var evidence = DocEvidenceEntries.From(run, null).Owners[owned].Cc;
+            Assert.Equal((coverage.CyclomaticComplexity, coverage.CyclomaticComplexity), ((int?)documented, (int?)evidence));
+            return coverage.CyclomaticComplexity!.Value;
+        }
+
+        var plain = Owned("s.Length", out _, out _);
+        var closed = Owned($"match s {{ {head} {{ Length: n }} => n, _ => 0 }}", out var run, out var target);
+        Assert.Single(run.Diagnostics, d => d.Code == Compiler.Diagnostics.DiagnosticCodes.UnreachableMatchArm);
+        Assert.Equal(plain, closed);
+        Assert.Equal([0], run.BranchTables[target].Where(site => site.Kind == Compiler.CodeGen.BranchSiteKind.Match)
+            .SelectMany(site => site.Outcomes).Select(outcome => outcome.OutcomeId));
     }
 
     [Fact]

@@ -27,7 +27,7 @@ public class CyclomaticComplexityTests
             }
             """);
         var owner = Assert.Single(TransitionOwners.Of(module));
-        Assert.Equal(2, owner.CyclomaticComplexity);
+        Assert.Equal(2, owner.Complexity(ModuleAnalysis.Build(module)));
     }
 
     [Fact]

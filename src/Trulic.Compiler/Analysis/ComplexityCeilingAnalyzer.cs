@@ -5,8 +5,7 @@ namespace Trulic.Compiler.Analysis;
 
 internal static class ComplexityCeilingAnalyzer
 {
-    public static IEnumerable<Diagnostic> Analyze(
-        ModuleDecl module, int maximum, ModuleAnalysis? analysis = null)
+    public static IEnumerable<Diagnostic> Analyze(ModuleDecl module, int maximum, ModuleAnalysis analysis)
     {
         foreach (var owner in DocOutcomeOwners.Of(module, analysis))
         {
