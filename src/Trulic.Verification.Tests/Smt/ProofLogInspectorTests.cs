@@ -69,14 +69,14 @@ public sealed class ProofLogInspectorTests : IDisposable
     }
 
     [Fact]
-    public async Task Inspect_LeavesNoProofLogHandleForAChildProcessToInherit()
+    public async Task Inspect_LeavesNoInputHandleForAChildProcessToInherit()
     {
         // Windows refuses to delete a file that a child process still holds; Unix does not.
         if (!OperatingSystem.IsWindows()) return;
 
         var queryPath = Path.Combine(directory, "long.query.smt2");
         var proofPath = Path.Combine(directory, "long.proof.smt2");
-        File.WriteAllText(queryPath, IntegerQuery);
+        File.WriteAllText(queryPath, IntegerQuery + string.Concat(Enumerable.Repeat("\n(assert true)", 200_000)));
         File.WriteAllText(proofPath, IntegerProof + string.Concat(Enumerable.Repeat("(infer rup)\n", 200_000)));
         var children = new List<Process>();
         try
@@ -95,7 +95,8 @@ public sealed class ProofLogInspectorTests : IDisposable
 
             Assert.Equal(ProofLogInspectionFailure.None, (await inspection).Failure);
             Assert.True(children.Count > 1, $"Only {children.Count} child process started during the inspection.");
-            using var exclusive = new FileStream(proofPath, FileMode.Open, FileAccess.Read, FileShare.None);
+            using var exclusiveQuery = new FileStream(queryPath, FileMode.Open, FileAccess.Read, FileShare.None);
+            using var exclusiveProof = new FileStream(proofPath, FileMode.Open, FileAccess.Read, FileShare.None);
         }
         finally
         {
