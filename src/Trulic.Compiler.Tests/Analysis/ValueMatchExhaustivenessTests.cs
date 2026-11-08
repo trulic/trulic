@@ -1620,7 +1620,7 @@ public class ValueMatchExhaustivenessTests
         Assert.Empty(Analyze(source));
     }
 
-    public static TheoryData<string, string, int> CoveragePerformanceCases()
+    public static TheoryData<string, string> CoveragePerformanceCases()
     {
         var fields = string.Join(", ", Enumerable.Range(1, 24).Select(i => $"F{i}: Boolean"));
         var trueFields = string.Join(", ", Enumerable.Range(1, 24)
@@ -1638,7 +1638,7 @@ public class ValueMatchExhaustivenessTests
                 + " } => 1")));
         var dag = string.Join("\n", Enumerable.Range(1, 18).Select(index =>
             $"union L{index} {{ Wrap(Left: L{index - 1}, Right: L{index - 1}) }}"));
-        return new TheoryData<string, string, int>
+        return new TheoryData<string, string>
         {
             { "recursive-product", """
                 module Test.CoveragePerf
@@ -1652,7 +1652,7 @@ public class ValueMatchExhaustivenessTests
                     Node { Left: l, Right: r } => 0
                   };
                 }
-                """, 2 },
+                """ },
             { "recursive-wildcard", """
                 module Test.CoveragePerf
                 union Tree {
@@ -1665,7 +1665,7 @@ public class ValueMatchExhaustivenessTests
                     _ => 0
                   };
                 }
-                """, 2 },
+                """ },
             { "boolean-product", $$"""
                 module Test.CoveragePerf
                 union Subject {
@@ -1679,7 +1679,7 @@ public class ValueMatchExhaustivenessTests
                     Other => 0
                   };
                 }
-                """, 2 },
+                """ },
             { "boolean-each-field", $$"""
                 module Test.CoveragePerf
                 union Subject {
@@ -1692,7 +1692,7 @@ public class ValueMatchExhaustivenessTests
                     Other => 0
                   };
                 }
-                """, 2 },
+                """ },
             { "dag-domain", $$"""
                 module Test.CoveragePerf
                 union L0 { End }
@@ -1702,7 +1702,7 @@ public class ValueMatchExhaustivenessTests
                     Wrap => 0
                   };
                 }
-                """, 10 },
+                """ },
             { "literal-prefix-800", $$"""
                 module Test.CoveragePerf
                 pure Pick(n: Integer): Integer {
@@ -1711,7 +1711,7 @@ public class ValueMatchExhaustivenessTests
                     _ => -1
                   };
                 }
-                """, 60 },
+                """ },
             { "literal-prefix-1600", $$"""
                 module Test.CoveragePerf
                 pure Pick(n: Integer): Integer {
@@ -1720,7 +1720,7 @@ public class ValueMatchExhaustivenessTests
                     _ => -1
                   };
                 }
-                """, 180 },
+                """ },
             { "range-prefix-800", $$"""
                 module Test.CoveragePerf
                 pure Pick(n: Integer): Integer {
@@ -1729,7 +1729,7 @@ public class ValueMatchExhaustivenessTests
                     _ => -1
                   };
                 }
-                """, 60 },
+                """ },
             { "closing-first", $$"""
                 module Test.CoveragePerf
                 pure Pick(n: Integer): Integer {
@@ -1738,7 +1738,7 @@ public class ValueMatchExhaustivenessTests
                 {{deadLiterals}}
                   };
                 }
-                """, 180 },
+                """ },
         };
     }
 
@@ -1747,11 +1747,13 @@ public class ValueMatchExhaustivenessTests
         var cases = new TheoryData<string, string, int>();
         foreach (var row in CoveragePerformanceCases())
         {
+            // A hang guard, not a measurement: at least five times what the
+            // owner takes under the whole suite's parallel load.
             var ownerBudget = row[0] switch
             {
                 "dag-domain" => 2,
                 "literal-prefix-800" or "range-prefix-800" => 15,
-                "literal-prefix-1600" or "closing-first" => 25,
+                "literal-prefix-1600" or "closing-first" => 45,
                 _ => 1,
             };
             cases.Add((string)row[0], (string)row[1], ownerBudget);
@@ -1811,28 +1813,54 @@ public class ValueMatchExhaustivenessTests
         }
     }
 
+    /// <summary>
+    /// The coverage work the whole pipeline does for each case: one
+    /// computation per cached question per match, and the arm and matrix
+    /// rows they visit. Without the per-match caches every consumer
+    /// recomputes, and both counts grow with the consumers.
+    /// </summary>
+    public static TheoryData<string, string, int, long> CoverageWorkCases()
+    {
+        var expected = new Dictionary<string, (int Computations, long Rows)>(StringComparer.Ordinal)
+        {
+            ["recursive-product"] = (16, 32),
+            ["recursive-wildcard"] = (16, 32),
+            ["boolean-product"] = (16, 52),
+            ["boolean-each-field"] = (16, 926),
+            ["dag-domain"] = (16, 16),
+            ["literal-prefix-800"] = (19, 15_219),
+            ["literal-prefix-1600"] = (19, 30_419),
+            ["range-prefix-800"] = (19, 15_219),
+            ["closing-first"] = (19, 30_020),
+        };
+        var cases = new TheoryData<string, string, int, long>();
+        foreach (var row in CoveragePerformanceCases())
+        {
+            var (computations, rows) = expected[(string)row[0]];
+            cases.Add((string)row[0], (string)row[1], computations, rows);
+        }
+        return cases;
+    }
+
     [Theory]
-    [MemberData(nameof(CoveragePerformanceCases))]
-    public void DerivedCoverage_StaysWithinTheAnalysisBudget(string name, string source, int seconds)
+    [MemberData(nameof(CoverageWorkCases))]
+    public void DerivedCoverage_StaysWithinTheAnalysisBudget(
+        string name, string source, int computations, long rows)
     {
         var module = TrulicParser.Parse(source);
-        var watch = Stopwatch.StartNew();
+        var work = MatchArmSubsumption.CountWork();
         var analysis = SemanticAnalyzer.Analyze([module]);
-        var analyzed = watch.Elapsed;
         var emitted = CodeGenPipeline.EmitProject(
             analysis.Modules, ["CoveragePerf.trulic"], config: null).ToList();
-        watch.Stop();
 
         Assert.NotEmpty(emitted);
         Assert.DoesNotContain(analysis.Diagnostics, diagnostic =>
             diagnostic.Code is DiagnosticCodes.NonExhaustiveVariantMatch
                 or DiagnosticCodes.NonExhaustiveValueMatch
                 or DiagnosticCodes.GuardedArmCannotCloseMatch);
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(seconds),
-            $"{name} took {watch.Elapsed.TotalMilliseconds:F0} ms "
-            + $"(semantic analysis {analyzed.TotalMilliseconds:F0} ms, "
-            + $"emission {(watch.Elapsed - analyzed).TotalMilliseconds:F0} ms); "
-            + $"the budget is {seconds * 1000} ms");
+        Assert.True(work.Computations == computations && work.RowsVisited <= rows,
+            $"{name}: {work.Computations} coverage computations and {work.RowsVisited} rows visited; "
+            + $"the budget is {computations} computations and at most {rows} rows");
     }
 
     [Theory]

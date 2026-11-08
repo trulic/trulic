@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Threading;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 
@@ -30,6 +31,32 @@ internal static class MatchArmSubsumption
     private static readonly ConditionalWeakTable<MatchExpr, ReadOnlyIndexSet> RedundantNumericIndices = new();
     private static readonly ConditionalWeakTable<MatchExpr, ParsedNumericArms> ParsedNumericRows = new();
     private static readonly ConditionalWeakTable<MatchExpr, IReadOnlyList<(MatchArm Arm, int Index)>> LiveArmRows = new();
+    private static readonly AsyncLocal<CoverageWork?> Work = new();
+
+    /// <summary>
+    /// The coverage work done in the current flow since <see cref="CountWork"/>:
+    /// each per-match computation behind the caches above, and each arm or
+    /// matrix row the computations visit. A test bounds the work with it,
+    /// where a wall clock varies with the machine's load.
+    /// </summary>
+    internal sealed class CoverageWork
+    {
+        private int _computations;
+        private long _rows;
+
+        public int Computations => Volatile.Read(ref _computations);
+        public long RowsVisited => Interlocked.Read(ref _rows);
+        internal void Computed(int rows)
+        {
+            Interlocked.Increment(ref _computations);
+            Interlocked.Add(ref _rows, rows);
+        }
+        internal void Visited(int rows) => Interlocked.Add(ref _rows, rows);
+    }
+
+    /// <summary>Starts counting coverage work in the current flow.</summary>
+    internal static CoverageWork CountWork() => Work.Value = new CoverageWork();
+
     /// <summary>
     /// The subject of <paramref name="match"/> as the verification tier's
     /// <c>MatchExhaustivenessUnderGuards</c> claim models it, or null when the
@@ -362,6 +389,7 @@ internal static class MatchArmSubsumption
         MatchExpr match,
         bool subjectIsBoolean)
     {
+        Work.Value?.Computed(match.Arms.Count);
         var live = new List<(MatchArm Arm, int Index)>();
         var closingIndex = subjectIsBoolean == match.SubjectIsBoolean
             ? ClosingArmIndex(match)
@@ -437,6 +465,7 @@ internal static class MatchArmSubsumption
     public static ReadOnlyIndexSet RedundantNumericArmIndices(MatchExpr match) =>
         RedundantNumericIndices.GetValue(match, static current =>
         {
+            Work.Value?.Computed(current.Arms.Count);
             if (ParsedNumericArmsOf(current) is not { } parsed)
                 return new ReadOnlyIndexSet([]);
             var ranges = new List<NumericCell>();
@@ -486,6 +515,7 @@ internal static class MatchArmSubsumption
             return null;
         return ParsedNumericRows.GetValue(match, static current =>
         {
+            Work.Value?.Computed(current.Arms.Count);
             var kind = ((CoverageDomain)current.CoverageDomain!).Kind;
             return new ParsedNumericArms(kind, current.Arms
                 .Select(arm => NumericRangeOf(kind, arm.Pattern)).ToArray());
@@ -506,6 +536,7 @@ internal static class MatchArmSubsumption
 
     private static int ComputeValueClosingArmIndex(MatchExpr match)
     {
+        Work.Value?.Computed(match.Arms.Count);
         var handling = RejectionSites.HandlingOf(match);
         if (handling is null) return -1;
         var booleanSuccess = SuccessIsBoolean(match, handling);
@@ -551,6 +582,7 @@ internal static class MatchArmSubsumption
         // Over the handling form a `true`/`false` pair closes the success
         // value only (ValueClosingArmIndex); the kinds stay open, so only `_`
         // closes the whole match.
+        Work.Value?.Computed(match.Arms.Count);
         var handled = RejectionSites.HandlingOf(match) is not null;
         if (handled)
             subjectIsBoolean = false;
@@ -961,6 +993,7 @@ internal static class MatchArmSubsumption
         List<CoverageDomain> domains,
         List<IReadOnlyList<AstNode?>> rows)
     {
+        Work.Value?.Visited(rows.Count);
         if (domains.Count == 0) return rows.Count > 0;
         if (rows.Count == 0) return false;
         if (rows.Any(row => row.Select((pattern, index) =>
