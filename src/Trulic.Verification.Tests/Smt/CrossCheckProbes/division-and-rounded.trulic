@@ -1,0 +1,50 @@
+module Probes.CrossCheck.DivisionAndRounded
+
+/// Exact division: `/` returns the Rational quotient.
+pure Half(x: Rational): Rational
+  verify "base" {
+    (3.0) == 1.5
+  }
+  verify "holds: the two halves make the input" forall (x) {
+    (x) == x - it(x)
+  }
+  verify "fails: the half is below the input" forall (x) {
+    (x) < x
+  }
+{
+  return x / 2;
+}
+
+/// `rounded` to a decimal grid.
+pure Cents(x: Rational): Rational
+  verify "base" {
+    (1.005) == 1.00
+  }
+  verify "holds: rounding twice is rounding once" forall (x) {
+    (x) == it(it(x))
+  }
+  verify "holds: rounding moves by at most half a cent" forall (x) {
+    (x) <= x + 0.005
+    (x) >= x - 0.005
+  }
+  verify "fails: rounding keeps the input" forall (x) {
+    (x) == x
+  }
+{
+  return x rounded HalfEven to 2;
+}
+
+/// `rounded` to an increment.
+pure Nickels(x: Rational): Rational
+  verify "base" {
+    (0.12) == 0.10
+  }
+  verify "holds: flooring never rises" forall (x) {
+    (x) <= x
+  }
+  verify "fails: flooring keeps the input" forall (x) {
+    (x) == x
+  }
+{
+  return x rounded Floor by 0.05;
+}
