@@ -7960,6 +7960,7 @@ Z3 answers a claim from its encoding, and the sampler's interpreter answers it f
 
 - **A failed claim's counterexample is run.** The interpreter runs the claim on Z3's input. When the run fails too, the counterexample is confirmed.
 - **A proven claim is sampled.** The sampler draws cases from the claim's domain, as it does for a claim Z3 refuses (§6.10), and runs the claim on each. When every case holds, the proof is confirmed. The samples are cached with the proof, so an unchanged claim is not sampled again.
+- **A defect Z3 reaches is run at Z3's input.** When the claim holds for Z3 but a defect-freedom side-condition has a model (§6.9.3), the interpreter runs the claim on that input. When the run meets the same defect, the claim is `failed` with Z3's input. Otherwise Z3's refusal stands and the sampler answers (§6.10). A defect model the run does not confirm reports no **TRULIC3024**, because Z3 did not answer the claim itself.
 
 When the run contradicts Z3, the run wins, because it executes the program and Z3 does not:
 
