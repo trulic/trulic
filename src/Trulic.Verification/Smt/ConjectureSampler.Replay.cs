@@ -60,20 +60,7 @@ public sealed partial class ConjectureSampler
                     return new(ReplayKind.OutsideDomain, $"{binding.Name} = {Show(value)} fails its type's checks");
                 env[binding.Name] = value;
             }
-            var shown = FormatAssignment(env);
-            var verdict = JudgeCase(conjecture, enclosingFunction, analysis, bindings, env, interpreter);
-            return verdict.Kind switch
-            {
-                CaseKind.Held => new(ReplayKind.Held, shown),
-                CaseKind.Fails => new(ReplayKind.Falsified, shown),
-                CaseKind.LandingThrew => new(ReplayKind.LandingThrew, $"{verdict.Escape!.Message}; {shown}"),
-                CaseKind.Excluded or CaseKind.FilterUnevaluated => new(ReplayKind.OutsideDomain, shown),
-                CaseKind.Unreached => new(ReplayKind.Unreached, shown),
-                _ => DefectOf(verdict.Escape!) is { } defect
-                    ? new(ReplayKind.Falsified, $"defect ({defect.Label()}): {verdict.Escape!.Message}; {shown}")
-                    : new(ReplayKind.Unknown,
-                        $"interpreter could not evaluate: {verdict.Escape!.GetType().Name}: {verdict.Escape.Message}; {shown}"),
-            };
+            return ReplayOf(JudgeCase(conjecture, enclosingFunction, analysis, bindings, env, interpreter), FormatAssignment(env));
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception escaped)
@@ -81,6 +68,22 @@ public sealed partial class ConjectureSampler
             return new(ReplayKind.Unknown, $"{escaped.GetType().Name}: {escaped.Message}", OperationalReason(escaped));
         }
     }
+
+    /// <summary>What a judged case says about the replayed assignment
+    /// <paramref name="shown"/>.</summary>
+    internal static ReplayResult ReplayOf(CaseVerdict verdict, string shown) => verdict.Kind switch
+    {
+        CaseKind.Held => new(ReplayKind.Held, shown),
+        CaseKind.Fails => new(ReplayKind.Falsified, shown),
+        CaseKind.LandingThrew => new(ReplayKind.LandingThrew, $"{verdict.Escape!.Message}; {shown}"),
+        CaseKind.Excluded or CaseKind.FilterUnevaluated => new(ReplayKind.OutsideDomain, shown),
+        CaseKind.Unreached => new(ReplayKind.Unreached, shown),
+        _ => DefectOf(verdict.Escape!) is { } defect
+            ? new(ReplayKind.Falsified, $"defect ({defect.Label()}): {verdict.Escape!.Message}; {shown}")
+            : new(ReplayKind.Unknown,
+                $"interpreter could not evaluate: {verdict.Escape!.GetType().Name}: {verdict.Escape.Message}; {shown}",
+                OperationalReason(verdict.Escape)),
+    };
 
     /// <summary>Whether <paramref name="value"/> is one <paramref name="gen"/>
     /// could have drawn: each field and item inside its own checks, and the

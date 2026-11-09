@@ -640,18 +640,74 @@ public sealed class ClaimCrossCheckTests
         Assert.Equal(fault ? new[] { DiagnosticCodes.ToolchainDisagreement } : System.Array.Empty<string>(), output.Diagnostics.Select(d => d.Code));
     }
 
+    /// <summary>
+    /// A resource loss reaches a replay two ways: outside the claim, where
+    /// the replay's own catch reads it, and inside the claim, where
+    /// <c>JudgeCase</c> catches it as an escaped case. Both keep the reason,
+    /// and neither confirms nor disputes Z3.
+    /// </summary>
     [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CA2201:Do not raise reserved exception types",
+        Justification = "Inject resource loss without exhausting the machine.")]
     public void ResourceLoss_NeverConfirmsAReplay()
     {
+        var replays = System.Enum.GetValues<ConjectureSampler.ReplayKind>()
+            .Select(kind => new ConjectureSampler.ReplayResult(kind, "resource loss", VerificationFailureReason.OperationalResourceFailure))
+            .Concat(new System.Exception[] { new System.OutOfMemoryException("resource probe"), new System.TimeoutException("resource probe") }
+                .SelectMany(loss => new[] { false, true }.Select(counted => ConjectureSampler.ReplayOf(
+                    new ConjectureSampler.CaseVerdict(ConjectureSampler.CaseKind.Escaped, counted, loss), "n = 1"))))
+            .ToList();
         var count = 0;
-        foreach (var kind in System.Enum.GetValues<ConjectureSampler.ReplayKind>())
+        foreach (var replay in replays)
         foreach (var complete in new[] { false, true })
         {
-            var replay = new ConjectureSampler.ReplayResult(kind, "resource loss", VerificationFailureReason.OperationalResourceFailure);
-            Assert.Equal(new CrossCheck(CrossCheckKind.NotRun, "resource loss"), ClaimCrossCheck.OfCounterexample(replay, complete));
-            Assert.Equal(new CrossCheck(CrossCheckKind.NotRun, "resource loss"), ClaimCrossCheck.OfDomainInput(replay, complete));
+            Assert.Equal(VerificationFailureReason.OperationalResourceFailure, replay.Reason);
+            Assert.Equal(new CrossCheck(CrossCheckKind.NotRun, replay.Detail), ClaimCrossCheck.OfCounterexample(replay, complete));
+            Assert.Equal(new CrossCheck(CrossCheckKind.NotRun, replay.Detail), ClaimCrossCheck.OfDomainInput(replay, complete));
             count++;
         }
-        Assert.Equal(12, count);
+        Assert.Equal(20, count);
+    }
+
+    [Fact]
+    public void AnInterpreterLimitInsideTheClaim_IsNoResourceLoss()
+    {
+        var replay = ConjectureSampler.ReplayOf(new ConjectureSampler.CaseVerdict(
+            ConjectureSampler.CaseKind.Escaped, true, new System.InvalidOperationException("unsupported probe")), "n = 1");
+
+        Assert.Equal(new ConjectureSampler.ReplayResult(ConjectureSampler.ReplayKind.Unknown,
+            "interpreter could not evaluate: InvalidOperationException: unsupported probe; n = 1"), replay);
+    }
+
+    /// <summary>
+    /// A proof whose outcome query loses its resources credits no outcome,
+    /// so the row is not cached: a later run asks again instead of reading
+    /// a proof that credits nothing.
+    /// </summary>
+    [Fact]
+    public void AResourceLossInTheOutcomeQuery_CachesNoProof()
+    {
+        var root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "trulic-reach-loss-" + System.Guid.NewGuid().ToString("N"));
+        System.IO.Directory.CreateDirectory(root);
+        try
+        {
+            var module = Parsed(Doubling);
+            var cache = ProofCache.ForRoot(root);
+            var lost = 0;
+            ProofConjectureDispatcher.Output output;
+            using (SolverBounds.ObserveWorkerStartsForTests(() =>
+            {
+                if (!System.Environment.StackTrace.Contains(nameof(OutcomeReachability.ReachedByClaim), System.StringComparison.Ordinal)) return;
+                lost++;
+                throw new EncoderResourceException("outcome query probe");
+            }))
+                output = ProofConjectureDispatcher.Run([module], ["crosscheck.trulic"], cache);
+            cache.Flush();
+
+            Assert.Equal(1, lost);
+            Assert.Equal(VerificationState.Verified, Single(output).State);
+            Assert.Empty(ProofCache.LoadAllEntries(root));
+        }
+        finally { System.IO.Directory.Delete(root, recursive: true); }
     }
 }

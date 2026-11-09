@@ -521,11 +521,11 @@ public sealed partial class ConjectureSampler
         return (bindings, null);
     }
 
-    private enum CaseKind { Excluded, FilterUnevaluated, Unreached, Held, Fails, LandingThrew, Escaped }
+    internal enum CaseKind { Excluded, FilterUnevaluated, Unreached, Held, Fails, LandingThrew, Escaped }
 
     /// <param name="Counted">Whether the case reached the assertions, so a
     /// counter-example it raises counts it.</param>
-    private readonly record struct CaseVerdict(CaseKind Kind, bool Counted, Exception? Escape = null);
+    internal readonly record struct CaseVerdict(CaseKind Kind, bool Counted, Exception? Escape = null);
 
     /// <summary>
     /// One assignment judged against the claim: outside its domain, reaching no

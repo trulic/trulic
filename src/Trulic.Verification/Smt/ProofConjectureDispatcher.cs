@@ -570,7 +570,7 @@ public static class ProofConjectureDispatcher
         {
             lock (analysisGate)
                 try { reached = OutcomeReachability.ReachedByClaim(block, fn, module, analysis); }
-                catch (EncoderResourceException) { reached = null; }
+                catch (EncoderResourceException) { reached = null; cacheable = false; }
         }
         return new ClaimSlot(result, block.Name, verifiedProofQuery, WasMiss: true, reached, cacheable);
     }
