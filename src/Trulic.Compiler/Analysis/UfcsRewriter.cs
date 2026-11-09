@@ -1938,10 +1938,17 @@ internal static class UfcsRewriter
                             ? aliased
                             : null)
                     .ToList();
+                var inputs = table.InputVars
+                    .Select((v, i) => boundAliases[i] is null ? RewriteTableInputVar(v, scope) : (Var: v, Hops: 0))
+                    .ToList();
                 return table with
                 {
-                    InputVars = table.InputVars
-                        .Select((v, i) => boundAliases[i] is null ? RewriteTableInputVar(v, scope) : v)
+                    InputVars = inputs.Select(input => input.Var).ToList(),
+                    EmissionColumnTypes = inputs
+                        .Select((input, i) => (object?)(input.Hops > 0 && columnBounds[i] is { } bound
+                            && _moduleAnalysis?.ResolveBaseType(bound) is { } resolved
+                                ? resolved.AliasPath[Math.Min(input.Hops, resolved.AliasHops)]
+                                : null))
                         .ToList(),
                     Rows = table.Rows
                         .Select(row =>
@@ -4632,23 +4639,24 @@ internal static class UfcsRewriter
     /// scope type names no alias chain here, such as a type case's binder
     /// (<c>Years y =&gt;</c>, whose scope type is the case of its union), is
     /// read as the binder types it, as a match subject is: the depth is the
-    /// bound type's alias hops.
+    /// bound type's alias hops. The hops are the number of <c>.Value</c>
+    /// reads the rewrite adds.
     /// </summary>
-    private static AstNode RewriteTableInputVar(
+    private static (AstNode Var, int Hops) RewriteTableInputVar(
         AstNode inputVar, Dictionary<string, TypeRef> scope)
     {
         if (!_codeGenPath || _aliasBaseByName is null)
-            return inputVar;
+            return (inputVar, 0);
         if (inputVar is IdentifierExpr id
             && scope.TryGetValue(id.Name, out var type))
         {
             if (AliasChainOf(type) is { } chain)
-                return UnwrapAlias(id, chain.Depth, id.Location);
+                return (UnwrapAlias(id, chain.Depth, id.Location), chain.Depth);
             if (ResolveOwnedType(id, scope).Type is { } bound
                 && _moduleAnalysis?.ResolveBaseType(bound) is { AliasHops: > 0 and var hops })
-                return UnwrapAlias(id, hops, id.Location);
+                return (UnwrapAlias(id, hops, id.Location), hops);
         }
-        return inputVar;
+        return (inputVar, 0);
     }
 
     /// <summary>

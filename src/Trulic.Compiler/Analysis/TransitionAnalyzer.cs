@@ -1808,9 +1808,23 @@ public static class TransitionAnalyzer
                           && LeftToGuardCoverProof(match, site, analysis, root);
         var domain = CheckMatchRules(
             match, scope, symbols, diagnostics, analysis, binderSite, leftToProof);
-        if (!leftToProof)
+        if (!leftToProof && !HoldsARefusedHead(match, analysis))
             CheckUnclosedOpenDomainMatch(match, domain, diagnostics, diagnosticsBefore, analysis);
     }
+
+    /// <summary>
+    /// Whether an arm's pattern holds a head the typing pass refused
+    /// (TRULIC2147, the one hole it puts at a head). That arm can never match,
+    /// so what the arms leave open follows from the head, and neither coverage
+    /// warning (TRULIC2077, TRULIC2102) stands beside it.
+    /// </summary>
+    private static bool HoldsARefusedHead(MatchExpr match, ModuleAnalysis? analysis) =>
+        analysis is not null
+        && match.Arms.Any(arm => RefusedHeadBeneath(arm.Pattern, analysis.Typed));
+
+    private static bool RefusedHeadBeneath(AstNode node, TypedModule typed) =>
+        node is ConstructExpr construct && typed.HoleAt(construct.Type) is not null
+        || AstWalk.Children(node).Any(child => RefusedHeadBeneath(child, typed));
 
     /// <summary>
     /// The match rules over the handling form (language reference §4.2): the
@@ -2061,7 +2075,7 @@ public static class TransitionAnalyzer
         if (hasUnguardedWildcard)
             return Domain;
 
-        if (matchedUnion() is not { } union) return Domain;
+        if (matchedUnion() is not { } union || HoldsARefusedHead(match, analysis)) return Domain;
 
         // `VariantName` alone cannot separate a total pattern from a partial
         // one, so reading it credits `Rect { Width: 1, Height: 1 }` with every

@@ -503,7 +503,6 @@ internal static class MatchArmSubsumption
     public static int ClosingArmIndexFor(MatchExpr match, ModuleAnalysis? analysis) =>
         analysis is null || !ReadsAScalarMeaning(match, analysis.Typed)
         ? ClosingArmIndex(match)
-
         : TypedClosingIndices.GetValue(match, static _ => new())
             .GetValue(analysis, _ => new StrongBox<int>(
                 ComputeClosingArmIndex(match, match.SubjectIsBoolean, analysis, typed: null))).Value;

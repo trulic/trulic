@@ -84,7 +84,6 @@ public class GateProvenanceAuditTests
     private const string CensusDigest =
         "2b01629cc2b37c9304a8c0e29dadb19d2438a636370eaa96d10c19f516a15c1a";
 
-
     /// <summary>
     /// Every test class has a row, and every row names a test class.
     /// </summary>

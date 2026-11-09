@@ -6766,7 +6766,12 @@ public static partial class ExpressionEmitter
             var (patternStr, when) = EmitArm(() =>
             {
                 var patterns = row.Patterns
-                    .Select((pattern, index) => EmitPatternOver(pattern, index < table.InputVars.Count ? table.InputVars[index] : null))
+                    .Select((pattern, index) => EmitPatternOver(
+                        pattern,
+                        index < table.InputVars.Count ? table.InputVars[index] : null,
+                        table.EmissionColumnTypes is { } columns && index < columns.Count
+                            ? columns[index] as Analysis.BoundType
+                            : null))
                     .ToList();
                 return patterns.Count == 1
                     ? patterns[0]

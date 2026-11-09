@@ -8,7 +8,6 @@ public class CyclomaticComplexityTests
 {
     private static FunctionDecl ParseFunction(string source) => FunctionMeasures.Parse(source);
 
-
     [Fact]
     public void CC_TransitionValueIncludesNestedDecision()
     {
