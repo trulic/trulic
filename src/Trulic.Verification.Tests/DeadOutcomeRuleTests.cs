@@ -395,24 +395,34 @@ public sealed class DeadOutcomeRuleTests : IDisposable
     }
 
     [Fact]
-    public void ACancelledRun_StopsTheQueryItHasInFlight()
+    public async System.Threading.Tasks.Task ACancelledRun_StopsTheQueryItHasInFlight()
     {
-        // Worker startup is outside the interval that measures cancellation completion.
+        // The worker outlives the test unless the cancelled run kills it, so a
+        // run that does not kill it never returns; the bound turns that into a failure.
         var starts = 0;
-        var clock = new System.Diagnostics.Stopwatch();
+        using var started = new System.Threading.ManualResetEventSlim();
         using var cancellation = new System.Threading.CancellationTokenSource();
-        using var delay = Trulic.Verification.Smt.SolverBounds.UseWorkerDelayForTests(TimeSpan.FromSeconds(10));
+        using var delay = Trulic.Verification.Smt.SolverBounds.UseWorkerDelayForTests(HangGuard.GateBound);
         using var observer = Trulic.Verification.Smt.SolverBounds.ObserveWorkerStartsForTests(() =>
         {
             System.Threading.Interlocked.Increment(ref starts);
-            clock.Restart();
             cancellation.Cancel();
+            started.Set();
         });
         var module = Compiler.Syntax.TrulicParser.Parse(DeadElseSource);
 
-        Assert.ThrowsAny<OperationCanceledException>(() => DeadOutcomeRule.Run([module], cancellationToken: cancellation.Token));
+        var run = System.Threading.Tasks.Task.Run(() => Assert.ThrowsAny<OperationCanceledException>(
+            () => DeadOutcomeRule.Run([module], cancellationToken: cancellation.Token)));
+        var signal = System.Threading.Tasks.Task.Factory.StartNew(() => started.Wait(HangGuard.Bound),
+            System.Threading.CancellationToken.None, System.Threading.Tasks.TaskCreationOptions.LongRunning,
+            System.Threading.Tasks.TaskScheduler.Default);
+        // A run that fails before it rents a worker reports its own exception.
+        if (await System.Threading.Tasks.Task.WhenAny(run, signal) == run) await run;
+        Assert.True(await signal, "the run never started a worker");
+        var finished = await System.Threading.Tasks.Task.WhenAny(run, System.Threading.Tasks.Task.Delay(HangGuard.Bound));
+        Assert.True(finished == run, "the cancelled run did not stop its worker");
+        await run;
         Assert.Equal(1, starts);
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(8), $"the run took {clock.Elapsed}");
     }
 
     [Fact]

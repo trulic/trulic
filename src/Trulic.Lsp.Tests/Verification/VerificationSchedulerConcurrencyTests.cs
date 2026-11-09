@@ -1,6 +1,7 @@
 using Trulic.Compiler.Ast;
 using Trulic.Lsp.Verification;
 using Trulic.Verification;
+using Trulic.Testing;
 using Xunit;
 
 namespace Trulic.Lsp.Tests.Verification;
@@ -35,7 +36,7 @@ public class VerificationSchedulerConcurrencyTests
 
         fake.SetAffected("M.A");
         var secondEdit = scheduler.ApplyEditAsync("a.trulic", Module("M.A"));
-        var completed = await Task.WhenAny(secondEdit, Task.Delay(TimeSpan.FromSeconds(5)));
+        var completed = await Task.WhenAny(secondEdit, Task.Delay(HangGuard.Bound));
 
         Assert.True(completed == secondEdit,
             "Re-edit stalled behind the in-flight discharge it was supposed to preempt.");
@@ -60,9 +61,12 @@ public class VerificationSchedulerConcurrencyTests
         // Dispose cancels then drains; the gated discharge unwinds on
         // cancellation. Must not throw and must not deadlock.
         var dispose = Task.Run(scheduler.Dispose);
-        var completed = await Task.WhenAny(dispose, Task.Delay(TimeSpan.FromSeconds(8)));
+        var completed = await Task.WhenAny(dispose, Task.Delay(HangGuard.Bound));
         Assert.True(completed == dispose, "Dispose did not drain in bounded time.");
         await dispose; // surfaces any exception thrown during drain
+        // Dispose returns after its own drain bound whether or not it cancelled.
+        Assert.True(await Task.Run(() => SpinWait.SpinUntil(() => fake.LastExecuteWasCancelled, HangGuard.Bound)),
+            "Dispose did not cancel the in-flight discharge.");
 
         await edit;
     }
@@ -82,7 +86,7 @@ public class VerificationSchedulerConcurrencyTests
         // lock, so the discharge can't republish for the removed file and the
         // close path doesn't stall.
         var remove = scheduler.RemoveModuleAsync("a.trulic");
-        var completed = await Task.WhenAny(remove, Task.Delay(TimeSpan.FromSeconds(5)));
+        var completed = await Task.WhenAny(remove, Task.Delay(HangGuard.Bound));
         Assert.True(completed == remove, "RemoveModuleAsync stalled behind the in-flight discharge.");
         await remove;
 
@@ -269,10 +273,9 @@ public class VerificationSchedulerConcurrencyTests
         fake.ReleaseGate();
         await firstEdit;
         await WaitUntilAsync(() => { lock (publishLock) return published.Count >= 2; });
-        // The publish loop precedes the cycle's finally-removal by a few
-        // synchronous statements; give it a beat to drain so the second edit
-        // has no in-flight cycle whose unaffected descriptors it would salvage.
-        await Task.Delay(200);
+        // The publish loop precedes the cycle's finally-removal, so wait for the
+        // removal: the second edit must find no in-flight cycle to salvage from.
+        await WaitUntilAsync(() => InFlightCycles(scheduler) == 0);
 
         // Second edit changes only T1's logic.
         fake.SetAffected("M.A.T1");
@@ -294,10 +297,18 @@ public class VerificationSchedulerConcurrencyTests
 
     private static async Task WaitUntilAsync(Func<bool> condition)
     {
-        var deadline = System.DateTime.UtcNow.AddSeconds(10);
+        var deadline = System.DateTime.UtcNow + HangGuard.Bound;
         while (!condition() && System.DateTime.UtcNow < deadline)
             await Task.Delay(25);
         Assert.True(condition(), "condition not met before timeout");
+    }
+
+    private static int InFlightCycles(VerificationScheduler scheduler)
+    {
+        var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var gate = typeof(VerificationScheduler).GetField("_cyclesLock", flags)!.GetValue(scheduler)!;
+        lock (gate)
+            return ((System.Collections.ICollection)typeof(VerificationScheduler).GetField("_cycles", flags)!.GetValue(scheduler)!).Count;
     }
 
     [Fact]
@@ -392,7 +403,7 @@ public class VerificationSchedulerConcurrencyTests
         public void SetAffected(params string[] targets) =>
             _affected = new HashSet<string>(targets, StringComparer.Ordinal);
 
-        public Task<bool> WaitForExecuteEnteredAsync() => _executeEntered.WaitAsync(TimeSpan.FromSeconds(5));
+        public Task<bool> WaitForExecuteEnteredAsync() => _executeEntered.WaitAsync(HangGuard.Bound);
         public Task<bool> WaitForExecuteEnteredAsync(TimeSpan timeout) => _executeEntered.WaitAsync(timeout);
         public void ReleaseGate() => _gate.Release();
 
@@ -432,7 +443,9 @@ public class VerificationSchedulerConcurrencyTests
             // Wait for the test to release the gate OR for cancellation.
             var index = WaitHandle.WaitAny(
                 new[] { _gate.AvailableWaitHandle, cancellationToken.WaitHandle },
-                TimeSpan.FromSeconds(8));
+                HangGuard.GateBound);
+            if (index == WaitHandle.WaitTimeout)
+                throw new TimeoutException("the test never released the gate");
             if (index == 1 || cancellationToken.IsCancellationRequested)
             {
                 LastExecuteWasCancelled = true;

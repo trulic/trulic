@@ -28,4 +28,7 @@
     <ProjectReference Include="..\Trulic.Compiler\Trulic.Compiler.csproj" />
     <ProjectReference Include="..\Trulic.Verification\Trulic.Verification.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\Trulic.Compiler.Tests\Testing\HangGuard.cs" Link="Testing\HangGuard.cs" />
+  </ItemGroup>
 </Project>

@@ -3,6 +3,7 @@ using Trulic.Compiler.Ast;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Syntax;
 using Trulic.Lsp.Verification;
+using Trulic.Testing;
 using Trulic.Verification;
 using Xunit;
 
@@ -450,7 +451,7 @@ public class LiveVerificationEndToEndTests
 
     private static async Task WaitUntilAsync(Func<bool> condition)
     {
-        var deadline = System.DateTime.UtcNow + TimeSpan.FromSeconds(30);
+        var deadline = System.DateTime.UtcNow + HangGuard.Bound;
         while (!condition() && System.DateTime.UtcNow < deadline)
             await Task.Delay(20);
         Assert.True(condition(), "Timed out waiting for live verification.");

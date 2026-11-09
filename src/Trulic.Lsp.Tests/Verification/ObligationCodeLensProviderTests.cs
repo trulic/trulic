@@ -1,5 +1,6 @@
 using Trulic.Compiler.Ast;
 using Trulic.Lsp.Verification;
+using Trulic.Testing;
 
 namespace Trulic.Lsp.Tests.Verification;
 
@@ -34,7 +35,7 @@ public class ObligationCodeLensProviderTests
         Assert.All(rows, r => Assert.Equal(Trulic.Verification.VerificationState.Verified, r.State));
         var wait = System.Diagnostics.Stopwatch.StartNew();
         var observed = coordinator.MeasuredObligationsForFile(Uri, module, workspace.GetAllModules);
-        while (observed.Count == 0 && wait.Elapsed < TimeSpan.FromSeconds(15))
+        while (observed.Count == 0 && wait.Elapsed < HangGuard.Bound)
         {
             await Task.Delay(20);
             observed = coordinator.MeasuredObligationsForFile(Uri, module, workspace.GetAllModules);

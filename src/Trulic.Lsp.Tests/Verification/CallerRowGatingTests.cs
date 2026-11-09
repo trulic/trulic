@@ -3,6 +3,7 @@ using System.Linq;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
 using Trulic.Lsp.Verification;
+using Trulic.Testing;
 using Xunit;
 
 namespace Trulic.Lsp.Tests.Verification;
@@ -513,10 +514,11 @@ public class CallerRowGatingTests
                 }
                 else
                 {
+                    var bound = System.TimeSpan.FromSeconds(30);
                     var clock = System.Diagnostics.Stopwatch.StartNew();
-                    var error = await Assert.ThrowsAsync<Xunit.Sdk.TrueException>(() => WaitUntilAsync(FinalCalleeMatches));
+                    var error = await Assert.ThrowsAsync<Xunit.Sdk.TrueException>(() => WaitUntilAsync(FinalCalleeMatches, bound));
                     Assert.Equal("Timed out waiting for the condition.", error.Message);
-                    Assert.True(clock.Elapsed >= System.TimeSpan.FromSeconds(30));
+                    Assert.True(clock.Elapsed >= bound);
                 }
                 Assert.Equal(finalRace == 0 ? 0 : 1, finalAdmissions);
             }
@@ -533,7 +535,7 @@ public class CallerRowGatingTests
         {
             if (System.Threading.Interlocked.Exchange(ref _remaining, 0) == 0) return;
             Entered.TrySetResult();
-            Assert.True(_release.Wait(System.TimeSpan.FromSeconds(15)), "History gate was not released");
+            Assert.True(_release.Wait(HangGuard.GateBound), "History gate was not released");
         }
         public void Release() => _release.Set();
         public void Dispose() => _release.Dispose();
@@ -555,7 +557,7 @@ public class CallerRowGatingTests
         var older = Task.Run(() => Owed(coordinator));
         try
         {
-            await gate.Entered.Task.WaitAsync(System.TimeSpan.FromSeconds(5));
+            await gate.Entered.Task.WaitAsync(HangGuard.Bound);
             var fresh = App.Replace("Price", "Checkout", System.StringComparison.Ordinal);
             await coordinator.OnDocumentChangedAsync("app.trulic", Parse(fresh));
             await WaitUntilAsync(() => Owed(coordinator).Length == 2);
@@ -563,13 +565,13 @@ public class CallerRowGatingTests
             await coordinator.OnDocumentChangedAsync("app.trulic", Parse(fresh.Replace("(-3) == 0", "(500) == 100", System.StringComparison.Ordinal)));
             await WaitUntilAsync(() => Owed(coordinator).Any(s => s.Contains("if (n < 0)", System.StringComparison.Ordinal)));
             gate.Release();
-            await older.WaitAsync(System.TimeSpan.FromSeconds(5));
+            await older.WaitAsync(HangGuard.Bound);
             Assert.Equal(new[] { LowOwed.Replace(". The inputs", ". Previously reached through Gate.App.Checkout: Checkout \"price\" row at 7:5. The inputs", System.StringComparison.Ordinal), OtherOwed }, Owed(coordinator));
         }
         finally
         {
             gate.Release();
-            await older.WaitAsync(System.TimeSpan.FromSeconds(5));
+            await older.WaitAsync(HangGuard.Bound);
             coordinator.BeforeCallerContextCommit = null;
         }
     }
@@ -749,11 +751,12 @@ public class CallerRowGatingTests
             Assert.Single(Owed(coordinator)));
     }
 
-    private static async Task WaitUntilAsync(System.Func<bool> condition)
+    private static async Task WaitUntilAsync(System.Func<bool> condition, System.TimeSpan? bound = null)
     {
+        var limit = bound ?? HangGuard.Bound;
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var satisfied = condition();
-        while (!satisfied && clock.Elapsed < System.TimeSpan.FromSeconds(30))
+        while (!satisfied && clock.Elapsed < limit)
         {
             await Task.Delay(20);
             satisfied = condition();
