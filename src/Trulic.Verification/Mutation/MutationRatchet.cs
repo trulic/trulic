@@ -24,13 +24,14 @@ internal static class MutationRatchet
     /// baseline of another version re-measures every declaration once, so
     /// code the old catalog measured meets the new edits. Bump it too when a
     /// verdict needs evidence a stored one lacks: version 5 combines exact Rational evidence
-    /// with the run of every stored Z3 verdict (#1049). Every build re-measures every
+    /// with the run of every stored Z3 verdict (#1049), and version 6 fails a forall claim
+    /// on a Z3 defect model the run confirms, where a sampler could hold (#1261). Every build re-measures every
     /// declaration until <c>trulic compile --update-baseline</c> records the
     /// new version.
     /// <c>MutationRatchetTests.TheCatalogVersion_MovesWithTheOperatorSet</c>
     /// holds it beside the operator set.
     /// </summary>
-    public const int CatalogVersion = 5;
+    public const int CatalogVersion = 6;
 
     /// <summary>The file, at the root beside the root <c>trulic.json</c>.</summary>
     public const string FileName = "mutation-baseline.json";
