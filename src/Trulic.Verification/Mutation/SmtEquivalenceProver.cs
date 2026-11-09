@@ -269,21 +269,13 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
             proof, enclosing, rewritten, analysis, externTaint,
             resolveRecordWitnesses: true, compareCalleeRejections: true);
 
+        // A Real model Z3 cannot give as exact Rational values tells nothing
+        // apart, so the variant is sampled. EquivalenceChecker runs every
+        // readable witness.
         if (result.Outcome == ProofDischargeEngine.Outcome.Failed
-            && original.Params.Any(parameter => ConjectureSampler.UsesFractional(parameter.Type, analysis)))
-        {
-            var replayOriginal = FunctionNamed(rewritten, subjectName)!;
-            var replayCandidate = FunctionNamed(rewritten, candidateName)!;
-            var inputs = EquivalenceWitness.Values(replayOriginal.Params.Select(p => (p.Name, p.Type)), analysis, result.Witness).Values;
-            if (inputs is null)
-                return Refused("the full exact Rational witness could not be read");
-            var replay = ConjectureSampler.ReplayEquivalence(replayOriginal, replayCandidate, analysis, analysis, inputs, null);
-            if (replay.Kind == ConjectureSampler.ReplayKind.Held)
-                return EquivalenceAssessment.Refused(DiagnosticCodes.ToolchainDisagreement,
-                    $"Z3 found an input that tells the variant apart, and the run gives the same result for both there: {replay.Detail}");
-            if (replay.Kind != ConjectureSampler.ReplayKind.Falsified)
-                return Refused($"the full exact Rational witness did not replay a value or fault-domain difference: {replay.Detail}");
-        }
+            && original.Params.Any(parameter => ConjectureSampler.UsesFractional(parameter.Type, analysis))
+            && EquivalenceWitness.Values(original.Params.Select(p => (p.Name, p.Type)), analysis, result.Witness).Values is null)
+            return Refused("the full exact Rational witness could not be read");
 
         return result.Outcome switch
         {

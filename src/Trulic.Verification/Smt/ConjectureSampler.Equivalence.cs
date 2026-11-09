@@ -288,6 +288,7 @@ public sealed partial class ConjectureSampler
     /// apart (#1049), observed as <see cref="SampleEquivalence"/> observes a
     /// drawn input. <see cref="ReplayKind.Falsified"/> means the two differ
     /// there, as Z3 says; <see cref="ReplayKind.Held"/> means they agree.
+    /// An input outside a parameter's type is <see cref="ReplayKind.OutsideDomain"/>.
     /// For a variant that edits check <paramref name="editedCheck"/>, Z3
     /// compared that check's condition wherever the checks before it pass, so
     /// the two conditions are run instead, and an input the earlier checks
@@ -302,20 +303,17 @@ public sealed partial class ConjectureSampler
         {
             var originalCalls = new EquivalenceCalls(originalAnalysis);
             var candidateCalls = new EquivalenceCalls(candidateAnalysis);
-            if (original.Params.Any(parameter => UsesFractional(parameter.Type, originalAnalysis)))
+            var interpreter = originalCalls.InterpreterFor(original);
+            foreach (var parameter in original.Params)
             {
-                var interpreter = originalCalls.InterpreterFor(original);
-                foreach (var parameter in original.Params)
-                {
-                    if (!arguments.TryGetValue(parameter.Name, out var value)
-                        || originalAnalysis.BindType(parameter.Type) is not { } type)
-                        return new(ReplayKind.Unknown, $"no exact input for {parameter.Name}");
-                    var generator = GenFor(type, originalAnalysis, 0, []);
-                    if (generator.Gen is null)
-                        return new(ReplayKind.Unknown, $"cannot validate the input type of {parameter.Name}");
-                    if (!ValidInput(generator.Gen, value, interpreter))
-                        return new(ReplayKind.OutsideDomain, $"{parameter.Name} fails its type's checks; {shown}");
-                }
+                if (!arguments.TryGetValue(parameter.Name, out var value)
+                    || originalAnalysis.BindType(parameter.Type) is not { } type)
+                    return new(ReplayKind.Unknown, $"no input for {parameter.Name}");
+                var generator = GenFor(type, originalAnalysis, 0, []);
+                if (generator.Gen is null)
+                    return new(ReplayKind.Unknown, $"cannot validate the input type of {parameter.Name}");
+                if (!Admits(generator.Gen, value, interpreter))
+                    return new(ReplayKind.OutsideDomain, $"{parameter.Name} fails its type's checks; {shown}");
             }
             Observation left, right;
             if (editedCheck is { } index)
