@@ -164,7 +164,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
     }
 
     [Fact]
-    public void ARoundedDivision_Z3Refuses_AndTheSamplerFindsTheCounterexample()
+    public void ARoundedDivisionUnderARefusedDomain_TheSamplerFindsTheCounterexample()
     {
         WriteSource("test.trulic", """
             module Test.PR
@@ -189,8 +189,9 @@ public class PropertyVerificationIntegrationTests : IDisposable
 
         var run = VerifyRunner.Run(_tempDir);
 
-        // Z3 refuses the rounding, so the sampler answers. Rounding to two
-        // places is not the identity, and a sample with more places shows it.
+        // Z3 refuses the `List` equality in the `where` clause, so the sampler
+        // answers. Rounding to two places is not the identity, and a sample
+        // with more places shows it.
         var claim = run.Results.Single(r => r.EntryName.Contains("rounded_identity", StringComparison.Ordinal));
         Assert.Equal(VerificationState.Failed, claim.State);
         Assert.NotNull(claim.SampledCases);

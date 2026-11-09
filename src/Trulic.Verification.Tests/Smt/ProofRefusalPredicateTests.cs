@@ -116,8 +116,9 @@ pure IsPositive(n: Integer): Boolean
     }
 
     // ----------------------------------------------------------------------
-    // Should-refuse corpus: non-exact division, rounded ops, transitive
-    // exposure through callees and through the enclosing function body.
+    // Exact-arithmetic corpus: division and rounded operations, directly and
+    // through callees and the enclosing function body. The encoder models
+    // each, so the predicate accepts it.
     // ----------------------------------------------------------------------
 
     [Fact]
@@ -262,10 +263,9 @@ pure Mixed(n: Decimal): Decimal
     }
 
     // ----------------------------------------------------------------------
-    // AST-shape coverage: many wrapper nodes need their refusal path
-    // traversed even when they cannot themselves refuse the proof. Each of
-    // these cases proves that a refusing leaf (a `rounded` or unresolved
-    // call) reachable through the wrapper still triggers a refusal.
+    // AST-shape coverage: a `rounded` operation behind each wrapper node is
+    // accepted. A rounded operation no longer refuses, so these cases pin
+    // acceptance through the wrapper, not that the walk reaches the leaf.
     // ----------------------------------------------------------------------
 
     [Fact]

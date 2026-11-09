@@ -127,8 +127,8 @@ public sealed class CompileCommandTests
         }
         """;
 
-    // Z3 refuses the `rounded` operation (TRULIC3006), and the sampler cannot
-    // draw the raw `String` the claim also quantifies, so neither tier answers
+    // Z3 refuses the `List` equality the `where` clause reads, and the sampler
+    // cannot draw the raw `String` the claim also quantifies, so neither tier answers
     // and the claim stays Refused (TRULIC3008, #922). The verify row still
     // passes, so the module yields one Verified and one Refused.
     private const string RefusedModule = """

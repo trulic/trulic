@@ -296,8 +296,8 @@ public static class ProofRefusalPredicate
                 // switch never crosses — and contradicted the `reachesExtern`
                 // the docs publish. "Does this text hold an operation the
                 // encoder cannot model" is a question about the TEXT, and a
-                // pattern is text the encoder still reads, so a `rounded`
-                // division written there must still refuse.
+                // pattern is text the encoder still reads, so an operation it
+                // cannot model written there must still refuse.
                 //
                 // So both edges are walked, and the pattern edges are walked
                 // with call resolution suppressed (see WalkCallTarget). The

@@ -691,8 +691,8 @@ internal sealed partial class SmtEncoder : IDisposable
             _ => _ctx.MkImplies(_ctx.MkAnd(assumptions.ToArray()), conjunction),
         };
 
-        // Even after the refusal predicate prunes non-linear / rounded
-        // constructs, a pathological formula can drive Z3 into a long search.
+        // Even after the refusal predicate prunes the constructs the encoder
+        // cannot model, a pathological formula can drive Z3 into a long search.
         // The bound converts that into the UNKNOWN the switch below maps to
         // Unverified, instead of hanging compilation / CI.
         using var solver = SolverBounds.NewSolver(_ctx, coreFallback: CompareCalleeRejections);
@@ -2670,8 +2670,6 @@ internal sealed partial class SmtEncoder : IDisposable
         {
             // States what the encoder knows — that it cannot record the
             // obligation — never a claim about the value, which it cannot type.
-            // `rounded ... to 0` is not offered: ProofRefusalPredicate refuses
-            // every rounded division before this encoder runs.
             throw new SlotObligationRefusalException(
                 "defect-freedom could not be established — no whole-number width obligation can be " +
                 $"recorded for the value written into the `{baseName}` slot `{slotName}`, so every " +
