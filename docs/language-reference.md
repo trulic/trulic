@@ -6431,7 +6431,7 @@ Rational arithmetic uses Z3 Real as an overapproximation. Real UNSAT can establi
 
 Decimal inputs retain finite representation and range constraints; Integer inputs retain their bounds. A Real sort alone never removes those domains. Conversions prove representation and range. Guard operations must be defined under earlier guards, without assuming their own result.
 
-`rounded` encodes exactly. The value divided by the grid step is floored, and the mode selects the floor or the next grid index from the remainder against one half, the sign and, for HalfEven, the parity of the floor. Three shortcuts return the operand unchanged, with no grid numeral: an Integer operand at `to N`, a Decimal input at `to N` with `N >= 28`, and a constant already on the grid. `RoundingTieGridTests` sends each mode's decision point (a tie for a half mode, a grid point for a directed mode) through Z3 for each sign, grid form and operand, and the run confirms each answer. `CrossCheckProbeTests` runs the hand-written rounding claims. An exact conversion of a rounded value keeps its definedness obligation: Z3 proves it on a bounded domain; on an unbounded domain Z3 refuses, and the sampler reports the range defect.
+`rounded` encodes exactly. The value divided by the grid step is floored, and the mode selects the floor or the next grid index from the remainder against one half, the sign and, for HalfEven, the parity of the floor. Three shortcuts return the operand unchanged, with no grid numeral: an Integer operand at `to N`, a Decimal input at `to N` with `N >= 28`, and a constant already on the grid. `RoundingTieGridTests` sends each mode's decision point (a tie for a half mode, a grid point for a directed mode) through Z3 for each sign, grid form and operand, and the run confirms each answer. `CrossCheckProbeTests` runs the hand-written rounding claims. An exact conversion of a rounded value keeps its definedness obligation: Z3 proves it on a bounded domain, and on an unbounded domain Z3 gives an input outside the range, which the run confirms (§6.9).
 
 The runtime has no mathematical Rational bit cap. Allocation, cancellation, solver work and time budgets are operational limits. Aborted queries grant no proof, model or cached success. Unsupported witness reconstruction yields Unverified, never a fabricated Decimal. `RationalOperationalEvidenceTests` and `RationalEvidenceConsumerGridTests` retain the refusal controls.
 
@@ -7863,12 +7863,16 @@ The proof tier discharges these defect-freedom side-conditions over ℤ for a
 whole-number term and over ℝ for a `Decimal` one, assuming
 the function's `check` preconditions and refined-alias constraints. The bound a
 term is checked against is its own runtime range: an integer width, a timeline
-host domain, or §3.1.4's `Decimal` value bound. Where a
-side-condition cannot be discharged — e.g. an unbounded arithmetic claim that
-could overflow — Z3 refuses the claim with **`TRULIC3016`** and a hint to bound
+host domain, or §3.1.4's `Decimal` value bound. Where Z3 finds an input that
+breaks a side-condition — e.g. an unbounded arithmetic claim that overflows —
+the run replays that input (§6.9.7). If the run meets the same defect there, the
+claim is `failed` with Z3's input, and the message names the defect:
+`arithmetic overflow is reachable — counter-example: n = 9223372036854775807`.
+Where the run does not meet it at Z3's input, or Z3 cannot decide the
+side-condition, Z3 refuses the claim with **`TRULIC3016`** and a hint to bound
 the input (a `where` clause or a precondition), and the sampler answers it: a
-reachable defect is a counter-example, and a claim that holds on every sample is
-`sampled(N)`, never `proven`. A third
+reachable defect is a counter-example that keeps Z3's refusal beside it, and a
+claim that holds on every sample is `sampled(N)`, never `proven`. A third
 bound needs no hint because the code already carries it: a term on the right of
 `&&` is discharged under the left operand, and one on the right of `||` under its
 negation, because both short-circuit (§6.9.2).

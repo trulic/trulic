@@ -1,9 +1,25 @@
 ---
 status: accepted
 date: 2026-07-15
-amended: 2026-11-07
+amended: 2026-11-09
 ---
 
+> **Amendment 2026-11-09 (#1261).** A defect Z3 can reach fails the claim when
+> the run confirms it. When the defect-freedom check finds a model that violates
+> an obligation, the model becomes a counterexample, and the run replays it, as
+> it replays every Z3 counterexample since #1341. If the run meets the same
+> defect at Z3's input, the claim is `failed` with that input, and the failure
+> names the defect (`arithmetic overflow is reachable — counter-example: n =
+> …`). If the run holds there, cannot build the input or loses resources, or if
+> Z3 cannot decide the obligation, the claim keeps the old route: Z3 refuses
+> with `TRULIC3016` and the sampler answers. A sampled failure on that route
+> keeps Z3's refusal beside its own counterexample. Before #1341 no run checked
+> a Z3 model against the program, so a model of a defect could name an input no
+> run builds, and reporting it would have invented a failure. The run check
+> makes the witness safe to report. This supersedes the "Refused with a hint"
+> bullet below for a defect the run confirms. The mutation equivalence check
+> still refuses on a defect both versions share.
+>
 > **Amendment 2026-10-27 (#751).** A failed alias check is not a defect. At a
 > landing it is the alias's rejection: the function rejects with it when its
 > `rejects` clause carries it, and the landing throws elsewhere. The closed
@@ -55,7 +71,8 @@ is reachable** over the quantified domain:
   preconditions (#499) and refined-alias constraints (#458). Where a
   side-condition cannot be discharged, the claim is **Refused** with a hint to
   bound the input (`where` clause or precondition) — never silently passed
-  ("Refuse Rather Than Pretend").
+  ("Refuse Rather Than Pretend"). A defect whose Z3 model the run confirms
+  fails the claim instead (amendment 2026-11-09).
 - The conjecture sampler samples the **full runtime width** (removing the
   half-max clamps engineered so no sample could overflow), and a sampled input
   that triggers a defect renders the conjecture **Failed** with the defect

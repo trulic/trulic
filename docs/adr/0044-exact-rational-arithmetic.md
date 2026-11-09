@@ -51,8 +51,8 @@ for each sign, grid form and operand. Its shortcut cells use a grid past the
 numeral budget, so a lost shortcut becomes visible. A hand edit of each mode's
 rule turned that mode's cells red once (#1261); CI does not repeat that edit.
 An exact conversion of a rounded value keeps its definedness obligation: Z3
-proves it on a bounded domain, and on an unbounded domain ADR-0009 sends the
-claim to the sampler, which reports the range defect.
+proves it on a bounded domain, and on an unbounded domain Z3 gives an input
+outside the range, which the run confirms (ADR-0009, amendment 2026-11-09).
 
 There is no mathematical bit cap. Allocation, cancellation and solver budgets are
 operational failures; they grant no proof, rejection or successful sample. Finite

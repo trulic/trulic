@@ -615,6 +615,11 @@ public static class ProofConjectureDispatcher
             .StateAfterResourceLoss(sampleResult.Reason == VerificationFailureReason.OperationalResourceFailure));
         var (message, reason) = state switch
         {
+            // The sampler met a defect Z3 named but the run did not meet at
+            // Z3's input; the failure keeps Z3's words beside its own.
+            VerificationState.Failed when refusal.Reason == VerificationFailureReason.DefectFreedomUnproven => (
+                $"{sampleResult.Detail}{Z3RefusalMarker}{refusal.Detail})",
+                ConjectureReason(sampleResult.Outcome, sampleResult.Declined)),
             VerificationState.Failed => (
                 sampleResult.Detail,
                 ConjectureReason(sampleResult.Outcome, sampleResult.Declined)),

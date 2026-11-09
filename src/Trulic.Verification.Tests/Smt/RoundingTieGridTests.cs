@@ -424,58 +424,117 @@ public sealed partial class RoundingTieGridTests
         Assert.Empty(output.Diagnostics);
     }
 
-    [Theory]
-    [InlineData("toDecimalExact", "r: Rational", "r", "Decimal", "(r rounded HalfEven to 2).toDecimalExact()", "r + 0.005", "(0.035) == 0.04")]
-    [InlineData("toIntegerExact", "x: Decimal", "x", "Integer", "(x rounded HalfEven to 0).toIntegerExact()", "x + 0.5", "(2.5) == 2")]
-    public void AnUnboundedConversionOfARoundedValue_FailsInTheSampler(
-        string conversion, string parameter, string name, string returns, string body, string bound, string row)
+    /// <summary>
+    /// A defect Z3 can reach: the definedness check finds a model, the run
+    /// replays it, and the claim fails with Z3's input when the run meets the
+    /// same defect there. The narrow domains are ones no sample reaches.
+    /// </summary>
+    public static TheoryData<string, string, string, string> ReachableDefects() => new()
     {
-        // ADR-0009 sends an undischarged definedness obligation to the
-        // sampler: Z3 refuses, and the sampler's wide fixed samples meet the
-        // range defect.
-        var output = Run($$"""
+        { "toDecimalExact, unbounded", "non-representable conversion", "r", """
             module Probes.Conversions
 
-            pure F({{parameter}}): {{returns}}
-              verify "base" { {{row}} }
-              verify "fails: unbounded" forall ({{name}}) { ({{name}}) <= {{bound}} }
-            { return {{body}}; }
-            """);
+            pure F(r: Rational): Decimal
+              verify "base" { (0.035) == 0.04 }
+              verify "fails: unbounded" forall (r) { (r) <= r + 0.005 }
+            { return (r rounded HalfEven to 2).toDecimalExact(); }
+            """ },
+        { "toIntegerExact, unbounded", "non-representable conversion", "x", """
+            module Probes.Conversions
+
+            pure F(x: Decimal): Integer
+              verify "base" { (2.5) == 2 }
+              verify "fails: unbounded" forall (x) { (x) <= x + 0.5 }
+            { return (x rounded HalfEven to 0).toIntegerExact(); }
+            """ },
+        { "toIntegerExact, past every sample", "non-representable conversion", "x", """
+            module Probes.Conversions
+
+            pure F(x: Decimal): Integer
+              verify "base" { (2.5) == 2 }
+              verify "fails: narrow" forall (x) where x >= 9223372036854775000.0 && x <= 9223372036854777000.0 { (x) <= x + 0.5 }
+            { return (x rounded HalfEven to 0).toIntegerExact(); }
+            """ },
+        { "Integer overflow, past every sample", "arithmetic overflow", "n", """
+            module Probes.Conversions
+
+            pure F(n: Integer): Integer
+              verify "base" { (2) == 4 }
+              verify "fails: narrow" forall (n) where n >= 4611686018427387000 && n <= 4611686018427388000 { (n) >= n }
+            { return n * 2; }
+            """ },
+    };
+
+    [Theory]
+    [MemberData(nameof(ReachableDefects))]
+    public void AReachableDefect_IsFailedByZ3_AndTheRunConfirmsIt(string cell, string defect, string name, string source)
+    {
+        var output = Run(source);
         var failed = Assert.Single(output.Results);
-        Assert.True(failed.State == VerificationState.Failed, $"{conversion}: {failed.State} {failed.Reason}: {failed.Message}");
+        Assert.True(failed.State == VerificationState.Failed, $"{cell}: {failed.State} {failed.Reason}: {failed.Message}");
+        Assert.Equal(VerificationFailureReason.ProofDisproven, failed.Reason);
+        Assert.Null(failed.SampledCases);
+        var message = Regex.Match(failed.Message ?? "", $@"^{Regex.Escape(defect)} is reachable — counter-example: {name} = (\S+)$");
+        Assert.True(message.Success, failed.Message);
+        var input = Q.Parse(message.Groups[1].Value);
+        var witness = Assert.IsType<WitnessModel>(failed.Witness);
+        Assert.Equal([name], witness.Fields!.Keys);
+        Assert.Equal(input, Q.Parse(witness.Fields[name].PrimitiveValue!));
+        var check = Assert.IsType<CrossCheck>(failed.CrossCheck);
+        Assert.Equal(CrossCheckKind.Confirmed, check.Kind);
+        Assert.Equal(1, check.Cases);
+        var replay = Regex.Match(check.Detail, $@"^Z3's counterexample fails when run: defect \({Regex.Escape(defect)}\): [^;]+; {name} = (\S+)$");
+        Assert.True(replay.Success, check.Detail);
+        Assert.Equal(input, Q.Parse(replay.Groups[1].Value));
+        Assert.Empty(output.Diagnostics);
+    }
+
+    [Fact]
+    public void AZ3DefectTheRunDoesNotMeet_KeepsTheRefusal_AndTheSamplerAnswers()
+    {
+        // The seeded fault encodes `*` as `+`, so Z3 reports `n + 1`
+        // overflowing at n = MAX where the run computes `n * 1`. The run holds
+        // there, so Z3's witness fails nothing: the claim goes to the sampler
+        // with Z3's refusal, as before.
+        const string Holds = """
+            module Probes.Conversions
+
+            pure F(n: Integer): Integer
+              verify "base" { (3) == 3 }
+              verify "holds: never below" forall (n) { (n) >= n }
+            { return n * 1; }
+            """;
+        Assert.Equal(VerificationState.Verified, Assert.Single(Run(Holds).Results).State);
+        ProofConjectureDispatcher.Output output;
+        using (SmtExprEncoder.SeedMultiplyFault())
+            output = Run(Holds);
+        var sampled = Assert.Single(output.Results);
+        Assert.Equal(VerificationState.Verified, sampled.State);
+        Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, sampled.Reason);
+        Assert.Null(sampled.CrossCheck);
+        Assert.Matches(
+            @"^sampled \d+ cases, seed 0x[0-9A-F]{8,16}, no counter-example \(Z3 refused to prove it: arithmetic overflow is reachable — the Integer range obligation fails over the quantified domain; bound the input with a `where` clause on the claim or a `check` precondition so `Verified` can promise defect-freedom \(ADR-0009\)\)$",
+            sampled.Message);
+
+        // A real defect elsewhere (n - 10 below MIN) is the sampler's to find,
+        // and its failure keeps Z3's refusal beside it.
+        using (SmtExprEncoder.SeedMultiplyFault())
+            output = Run("""
+                module Probes.Conversions
+
+                pure F(n: Integer): Integer
+                  verify "base" { (13) == 3 }
+                  verify "fails: below the range" forall (n) { (n) <= n }
+                { return n * 1 - 10; }
+                """);
+        var failed = Assert.Single(output.Results);
+        Assert.Equal(VerificationState.Failed, failed.State);
         Assert.Equal(VerificationFailureReason.ProofDisproven, failed.Reason);
         Assert.NotNull(failed.SampledCases);
         Assert.Null(failed.CrossCheck);
         Assert.Matches(
-            $@"^defect \(non-representable conversion\) at case {failed.SampledCases - 1}: [^;]+; {name} = -?\d+$",
+            @"^defect \(arithmetic overflow\) at case \d+: [^;]+; n = -\d+ \(Z3 refused to prove it: arithmetic overflow is reachable — the Integer range obligation fails over the quantified domain; bound the input with a `where` clause on the claim or a `check` precondition so `Verified` can promise defect-freedom \(ADR-0009\)\)$",
             failed.Message);
-        Assert.Empty(output.Diagnostics);
-    }
-
-    [Theory]
-    [InlineData("toIntegerExact", "x: Decimal", "x", "Integer", "(x rounded HalfEven to 0).toIntegerExact()",
-        "x >= 9223372036854775000.0 && x <= 9223372036854777000.0", "x + 0.5", "Integer", "(2.5) == 2")]
-    public void AConversionDefectNoSampleReaches_IsRefusedWithZ3sReason(
-        string conversion, string parameter, string name, string returns, string body, string domain, string bound, string range, string row)
-    {
-        var output = Run($$"""
-            module Probes.Conversions
-
-            pure F({{parameter}}): {{returns}}
-              verify "base" { {{row}} }
-              verify "fails: narrow" forall ({{name}}) where {{domain}} { ({{name}}) <= {{bound}} }
-            { return {{body}}; }
-            """);
-        var refused = Assert.Single(output.Results);
-        Assert.True(refused.State == VerificationState.Refused, $"{conversion}: {refused.State} {refused.Reason}: {refused.Message}");
-        Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, refused.Reason);
-        Assert.Equal(0, refused.SampledCases);
-        Assert.Null(refused.CrossCheck);
-        Assert.Matches(
-            $@"^non-representable conversion is reachable — the {range} range obligation fails over the quantified domain; bound the input with a `where` clause on the claim or a `check` precondition so `Verified` can promise defect-freedom \(ADR-0009\); the sampler did not answer either: where clause / check constraints rejected all 200 attempted samples, seed 0x[0-9A-F]{{16}}; no assertions were evaluated$",
-            refused.Message);
-        var diagnostic = Assert.Single(output.Diagnostics);
-        Assert.Equal(DiagnosticSeverity.Warning, diagnostic.Severity);
     }
 
     [Fact]
@@ -535,7 +594,7 @@ public sealed partial class RoundingTieGridTests
     // Trailing zeros dropped, so a whole value reads as an Integer literal.
     private static string Text(decimal value) => (value / 1.0000000000000000000000000000m).ToString(CultureInfo.InvariantCulture);
 
-    [GeneratedRegex(@"^sampled (\d+) cases, seed 0x[0-9A-F]{16}, no counter-example$")]
+    [GeneratedRegex(@"^sampled (\d+) cases, seed 0x[0-9A-F]{8,16}, no counter-example$")]
     private static partial Regex SampledDetail();
 
     [GeneratedRegex(@"^no sample ran in the domain, and Z3's input holds when run: (.+)$")]

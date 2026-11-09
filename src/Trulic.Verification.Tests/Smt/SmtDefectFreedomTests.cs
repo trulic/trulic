@@ -11,8 +11,10 @@ namespace Trulic.Verification.Tests.Smt;
 /// ADR-0009 defect-freedom: a <c>Verified</c> quantified claim asserts the claim
 /// holds AND no defect (arithmetic overflow) is reachable over the quantified
 /// domain. An unbounded integer <c>+ - *</c> can overflow its runtime width, so
-/// the claim is Refused (TRULIC3016) with a bound-the-input hint rather than
-/// falsely Verified. These are the issue's exact failure scenarios pinned
+/// Z3 finds an input where it does, the run meets the overflow there, and the
+/// claim fails with that input rather than being falsely Verified (#1261). A
+/// defect the run does not meet at Z3's input is refused (TRULIC3016) with a
+/// bound-the-input hint. These are the issue's exact failure scenarios pinned
 /// red-first, plus adversarial cases probing per-row precondition scoping.
 /// </summary>
 public class SmtDefectFreedomTests
@@ -26,14 +28,14 @@ public class SmtDefectFreedomTests
 
     // ----------------------------------------------------------------------
     // The headline: an unbounded `Square(n) >= 0` holds over ℤ but the runtime
-    // `n * n` overflows the 64-bit Integer range — so it must Refuse, not Verify (#457).
+    // `n * n` overflows the 64-bit Integer range — so it must fail, not Verify (#457).
     // ----------------------------------------------------------------------
 
-    /// <summary>The refusal names the defect from the one vocabulary
+    /// <summary>The failure names the defect from the one vocabulary
     /// (ADR-0009), so a rename of the label reaches this tier rather than
     /// leaving it printing the old phrase.</summary>
     [Fact]
-    public void TheRefusalNamesTheDefect_FromTheSharedVocabulary()
+    public void TheFailureNamesTheDefect_FromTheSharedVocabulary()
     {
         var r = Discharge(@"
 module T
@@ -46,12 +48,11 @@ pure Square(n: Integer): Integer
   return n * n;
 }
 ");
-        Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
-        Assert.Contains(DefectKind.ArithmeticOverflow.Label(), r.Detail, StringComparison.Ordinal);
+        ReachableDefect.IsFailedByZ3(r, DefectKind.ArithmeticOverflow);
     }
 
     [Fact]
-    public void UnboundedSquare_IsRefused_ForReachableOverflow()
+    public void UnboundedSquare_FailsAtAReachableOverflow()
     {
         var r = Discharge(@"
 module T
@@ -64,16 +65,11 @@ pure Square(n: Integer): Integer
   return n * n;
 }
 ");
-        Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
-        Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, r.Reason);
-        Assert.Contains("overflow", r.Detail);
-        Assert.Contains("Integer", r.Detail);
-        // The refusal must be actionable — it points at bounding the input.
-        Assert.Contains("where", r.Detail);
+        ReachableDefect.IsFailedByZ3(r, DefectKind.ArithmeticOverflow);
     }
 
     [Fact]
-    public void UnboundedSuccessor_IsRefused_EvenThoughTrueOverIntegers()
+    public void UnboundedSuccessor_Fails_EvenThoughTrueOverIntegers()
     {
         // `n + 1 > n` is true over ℤ, but `n + 1` throws at n = long.MaxValue.
         var r = Discharge(@"
@@ -87,8 +83,7 @@ pure Bump(n: Integer): Integer
   return n + 1;
 }
 ");
-        Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
-        Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, r.Reason);
+        ReachableDefect.IsFailedByZ3(r, DefectKind.ArithmeticOverflow);
     }
 
     [Fact]
@@ -187,9 +182,9 @@ error E { Small, Big }
     public void OneCleanRow_DoesNotMaskAnOverflowingSiblingRow()
     {
         // Row 1 (`n == n`) is defect-free; row 2's RHS `n * n` overflows. The
-        // per-row obligation slicing means the whole proof must Refuse — a clean
+        // per-row obligation slicing means the whole proof must fail — a clean
         // sibling row cannot excuse the overflow. (`n <= n * n` holds over ℤ for
-        // every integer, so the claim itself is true — only overflow refuses it.)
+        // every integer, so the claim itself is true — only overflow fails it.)
         var r = Discharge(@"
 module T
 
@@ -202,8 +197,7 @@ pure Id(n: Integer): Integer
   return n;
 }
 ");
-        Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
-        Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, r.Reason);
+        ReachableDefect.IsFailedByZ3(r, DefectKind.ArithmeticOverflow);
     }
 
     [Fact]
@@ -274,7 +268,7 @@ pure Safe(n: Integer): Integer
     }
 
     [Fact]
-    public void ReachableBranchOverflow_StillRefuses()
+    public void ReachableBranchOverflow_StillFails()
     {
         // The guard must not over-hide: a reachable branch's overflow is still
         // caught (`n + 1` under `n > 0` overflows at long.MaxValue).
@@ -289,9 +283,7 @@ pure Grow(n: Integer): Integer
   return if (n > 0) { n + 1 } else { 0 };
 }
 ");
-        Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
-        Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, r.Reason);
-        Assert.Contains("overflow", r.Detail);
+        ReachableDefect.IsFailedByZ3(r, DefectKind.ArithmeticOverflow);
     }
 
     // ----------------------------------------------------------------------
@@ -324,9 +316,7 @@ pure Outer(n: Integer): Integer
   return Guarded(n);
 }
 ");
-        Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
-        Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, r.Reason);
-        Assert.Contains("overflow", r.Detail);
+        ReachableDefect.IsFailedByZ3(r, DefectKind.ArithmeticOverflow);
     }
 
     [Fact]
@@ -347,9 +337,7 @@ pure F(n: Integer): Integer
   return n;
 }
 ");
-        Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
-        Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, r.Reason);
-        Assert.Contains("overflow", r.Detail);
+        ReachableDefect.IsFailedByZ3(r, DefectKind.ArithmeticOverflow);
     }
 
     // ----------------------------------------------------------------------
@@ -399,7 +387,7 @@ pure Double(a: Decimal): Rational
     }
 
     [Fact]
-    public void UnboundedDecimalSum_IsRefused_EvenThoughTrueOverTheReals()
+    public void UnboundedDecimalSum_Fails_EvenThoughTrueOverTheReals()
     {
         // `a + b >= a` is true over ℝ for `b >= 0`, and the sum still throws
         // near the top of the range — the `Integer` case one sort over.
@@ -414,9 +402,7 @@ pure Add(a: Decimal, b: Decimal): Decimal
   return (a + b).toDecimalExact();
 }
 ");
-        Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
-        Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, r.Reason);
-        Assert.Contains("Decimal", r.Detail, StringComparison.Ordinal);
+        ReachableDefect.IsFailedByZ3(r, DefectKind.NonRepresentableConversion);
     }
 
     [Fact]
@@ -508,10 +494,10 @@ pure Small(a: Decimal): Boolean
 
     /// <summary>Destination widening preserves checked Integer intermediates.</summary>
     [Theory]
-    [InlineData("Integer", "(9223372036854775807 + 1) - 1", "(n) == 9223372036854775807", ProofDischargeEngine.Outcome.Refused)]
-    [InlineData("Integer", "-(0 - 9223372036854775807 - 1) - 1", "(n) == 9223372036854775807", ProofDischargeEngine.Outcome.Refused)]
-    [InlineData("Decimal", "9223372036854775807 + 1", "(n) == 9223372036854775808", ProofDischargeEngine.Outcome.Refused)]
-    [InlineData("Integer", "n + ((9223372036854775807 + 1) - 1)", "(n) >= n", ProofDischargeEngine.Outcome.Refused)]
+    [InlineData("Integer", "(9223372036854775807 + 1) - 1", "(n) == 9223372036854775807", ProofDischargeEngine.Outcome.Failed)]
+    [InlineData("Integer", "-(0 - 9223372036854775807 - 1) - 1", "(n) == 9223372036854775807", ProofDischargeEngine.Outcome.Failed)]
+    [InlineData("Decimal", "9223372036854775807 + 1", "(n) == 9223372036854775808", ProofDischargeEngine.Outcome.Failed)]
+    [InlineData("Integer", "n + ((9223372036854775807 + 1) - 1)", "(n) >= n", ProofDischargeEngine.Outcome.Failed)]
     public void ConstantArithmetic_ChecksEveryIntermediate(
         string result, string body, string claim, ProofDischargeEngine.Outcome outcome)
     {
@@ -527,8 +513,8 @@ pure Folded(n: Integer): {result}
 }}
 ");
         Assert.Equal(outcome, r.Outcome);
-        if (outcome == ProofDischargeEngine.Outcome.Refused)
-            Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, r.Reason);
+        if (outcome == ProofDischargeEngine.Outcome.Failed)
+            ReachableDefect.IsFailedByZ3(r, DefectKind.ArithmeticOverflow);
     }
 
     // ----------------------------------------------------------------------
@@ -547,7 +533,7 @@ shape Counter {
 ";
 
     [Fact]
-    public void AWithUpdateThatCanOverflow_IsRefusedRatherThanProven()
+    public void AWithUpdateThatCanOverflow_FailsRatherThanProven()
     {
         var r = Discharge(CounterShape + @"
 pure Bump(s: Counter): Counter
@@ -558,9 +544,7 @@ pure Bump(s: Counter): Counter
   return s with { Count: s.Count + 1 };
 }
 ");
-        Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
-        Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, r.Reason);
-        Assert.Contains("overflow", r.Detail, StringComparison.Ordinal);
+        ReachableDefect.IsFailedByZ3(r, DefectKind.ArithmeticOverflow);
     }
 
     [Fact]
@@ -585,7 +569,7 @@ pure Maybe(s: Counter, go: Boolean): Counter
     }
 
     [Fact]
-    public void AWithUpdateUnderAConditional_IsRefusedRatherThanProven()
+    public void AWithUpdateUnderAConditional_FailsRatherThanProven()
     {
         // The result is the conditional, not the update, and the claim reads
         // its field: that read must not assume the field fits either.
@@ -601,8 +585,7 @@ pure Maybe(s: Counter, go: Boolean): Counter
   return s;
 }
 ");
-        Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
-        Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, r.Reason);
+        ReachableDefect.IsFailedByZ3(r, DefectKind.ArithmeticOverflow);
     }
 
     // ----------------------------------------------------------------------
@@ -626,7 +609,7 @@ shape Outer {
 ";
 
     [Fact]
-    public void ANestedWithUpdate_IsRefusedRatherThanProven()
+    public void ANestedWithUpdate_FailsRatherThanProven()
     {
         // The claim's equality reads Count off the outer record's Inner,
         // a record the body computed.
@@ -639,12 +622,11 @@ pure Bump(s: Outer): Outer
   return s with { Inner: s.Inner with { Count: s.Inner.Count + 1 } };
 }
 ");
-        Assert.True(r.Outcome == ProofDischargeEngine.Outcome.Refused, $"{r.Outcome}: {r.Detail}");
-        Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, r.Reason);
+        ReachableDefect.IsFailedByZ3(r, DefectKind.ArithmeticOverflow);
     }
 
     [Fact]
-    public void ANestedWithUpdate_ReadThroughACall_IsRefusedRatherThanProven()
+    public void ANestedWithUpdate_ReadThroughACall_FailsRatherThanProven()
     {
         // The callee reads the computed Inner off its argument; its result
         // is a field of a computed record, inlined.
@@ -661,12 +643,11 @@ pure Bump(s: Outer): Counter
   return InnerOf(s with { Inner: s.Inner with { Count: s.Inner.Count + 1 } });
 }
 ");
-        Assert.True(r.Outcome == ProofDischargeEngine.Outcome.Refused, $"{r.Outcome}: {r.Detail}");
-        Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, r.Reason);
+        ReachableDefect.IsFailedByZ3(r, DefectKind.ArithmeticOverflow);
     }
 
     [Fact]
-    public void ANestedWithUpdate_UnderAConditional_IsRefusedRatherThanProven()
+    public void ANestedWithUpdate_UnderAConditional_FailsRatherThanProven()
     {
         // Count is read off the conditional's Inner: a conditional of a
         // computed field and an input's field.
@@ -682,8 +663,7 @@ pure Maybe(s: Outer, go: Boolean): Outer
   return s;
 }
 ");
-        Assert.True(r.Outcome == ProofDischargeEngine.Outcome.Refused, $"{r.Outcome}: {r.Detail}");
-        Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, r.Reason);
+        ReachableDefect.IsFailedByZ3(r, DefectKind.ArithmeticOverflow);
     }
 
     [Fact]
