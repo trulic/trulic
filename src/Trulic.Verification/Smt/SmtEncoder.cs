@@ -2699,7 +2699,7 @@ internal sealed partial class SmtEncoder : IDisposable
         foreach (var binding in model.Bindings)
         {
             var name = binding.Name;
-            if (IsEncoderInternal(name) || minted(name)) continue;
+            if (IsEncoderInternal(name) || minted(name) || IsSolverDivisionByZero(binding)) continue;
             bindings.Add((name, Z3Values.Render(binding.Value)));
         }
         bindings.Sort((a, b) => string.CompareOrdinal(a.Name, b.Name));
@@ -2714,6 +2714,13 @@ internal sealed partial class SmtEncoder : IDisposable
     // EncoderTypeContextTests.ACounterExampleOverManyLiterals_NamesEveryInputAndNothingElse.
     private static bool IsEncoderInternal(string name) =>
         name.StartsWith(SmtExprEncoder.TimeLiteralPrefix, StringComparison.Ordinal);
+
+    // Z3's own value for a division by zero, which a model of a variable
+    // divisor carries as a function. The run never divides by zero (the
+    // divisor obligation holds), so it names no input. The claim is
+    // RoundingTieGridTests.AVariableDivisorCounterexample_NamesOnlyTheInputs.
+    private static bool IsSolverDivisionByZero(SmtModelBinding binding) =>
+        binding.IsFunction && binding.Name is "/0" or "div0" or "mod0" or "rem0";
 
     // Structured counter-example: a Shape whose fields are the (capped) named
     // witnesses, so WitnessPrettyPrinter (the #276 / #204 failure renderer) can
