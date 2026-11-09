@@ -110,7 +110,7 @@ public class ScalarAliasHeadPatternGridTests
             DiagnosticCodes.NonExhaustiveVariantMatch or DiagnosticCodes.GuardedArmCannotCloseMatch
                 or DiagnosticCodes.NonExhaustiveValueMatch or DiagnosticCodes.DeclaredTypeMismatch);
         int DeadCount(Cell cell) => analysis.Diagnostics.Count(diagnostic =>
-            diagnostic.Code == DiagnosticCodes.UnreachableMatchArm
+            diagnostic.Code is DiagnosticCodes.UnreachableMatchArm or DiagnosticCodes.UnreachableTableRow
             && diagnostic.Location.Line >= cell.Start && diagnostic.Location.Line < cell.End);
 
         var emitted = CodeGenPipeline.EmitProject(
@@ -348,13 +348,69 @@ public class ScalarAliasHeadPatternGridTests
     /// are causes of their own.</summary>
     private static Trulic.Compiler.Diagnostics.Diagnostic TheOnlyCause(ModuleDecl module)
     {
-        var reported = SemanticAnalyzer.Analyze([module]).Diagnostics
+        var reported = Reported(module);
+        Assert.Equal([DiagnosticCodes.DeclaredTypeMismatch], reported.Select(diagnostic => diagnostic.Code));
+        return reported[0];
+    }
+
+    private static List<Trulic.Compiler.Diagnostics.Diagnostic> Reported(ModuleDecl module) =>
+        SemanticAnalyzer.Analyze([module]).Diagnostics
             .Where(diagnostic => diagnostic.Code is not
                 (DiagnosticCodes.MissingHappyPathVerification or DiagnosticCodes.UnreachableMatchArm
                     or DiagnosticCodes.UnreachableTableRow))
+            .OrderBy(diagnostic => diagnostic.Code, StringComparer.Ordinal)
             .ToList();
-        Assert.Equal([DiagnosticCodes.DeclaredTypeMismatch], reported.Select(diagnostic => diagnostic.Code));
-        return reported[0];
+
+    /// <summary>A refused head covers only the case its arm names: a case no
+    /// arm names is still reported.</summary>
+    [Fact]
+    public void RefusedHead_KeepsTheWarningForACaseNoArmNames()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.RefusedHeadOtherCase
+            type Name: String
+            type DisplayName: Name
+            type SiblingName: String
+            union Holder {
+              Holds(Value: DisplayName)
+              Empty
+              Other
+            }
+            pure Pick(value: Holder): Integer {
+              return match value {
+                Holds(SiblingName { Length: n }) => n
+                Empty => 0
+              };
+            }
+            """);
+
+        var reported = Reported(module);
+        Assert.Equal(
+            [DiagnosticCodes.NonExhaustiveVariantMatch, DiagnosticCodes.DeclaredTypeMismatch],
+            reported.Select(diagnostic => diagnostic.Code));
+        Assert.Equal("Match on 'Holder' does not cover variant 'Other'", reported[0].Message);
+    }
+
+    /// <summary>A head that names no type is reported once, as an undefined
+    /// type: it is not a refused alias head.</summary>
+    [Theory]
+    [InlineData("\n    _ => 0")]
+    [InlineData("")]
+    public void UnknownHead_ReportsOnlyTheUndefinedType(string closer)
+    {
+        var module = TrulicParser.Parse($$"""
+            module Test.UnknownScalarHead
+            type Name: String
+            pure Pick(value: Name): Integer {
+              return match value {
+                Nope { Length: 3 } => 3{{closer}}
+              };
+            }
+            """);
+
+        var undefined = Assert.Single(Reported(module));
+        Assert.Equal(DiagnosticCodes.UndefinedType, undefined.Code);
+        Assert.Contains("Nope", undefined.Message, StringComparison.Ordinal);
     }
 
     [Fact]

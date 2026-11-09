@@ -1815,12 +1815,15 @@ public static class TransitionAnalyzer
     /// <summary>
     /// Whether an arm's pattern holds a head the typing pass refused
     /// (TRULIC2147, the one hole it puts at a head). That arm can never match,
-    /// so what the arms leave open follows from the head, and neither coverage
-    /// warning (TRULIC2077, TRULIC2102) stands beside it.
+    /// so what it leaves open follows from the head: the residual TRULIC2102
+    /// does not stand beside it, and TRULIC2077 counts the arm as covering
+    /// the case it names.
     /// </summary>
     private static bool HoldsARefusedHead(MatchExpr match, ModuleAnalysis? analysis) =>
-        analysis is not null
-        && match.Arms.Any(arm => RefusedHeadBeneath(arm.Pattern, analysis.Typed));
+        match.Arms.Any(arm => RefusesAHead(arm.Pattern, analysis));
+
+    private static bool RefusesAHead(AstNode pattern, ModuleAnalysis? analysis) =>
+        analysis is not null && RefusedHeadBeneath(pattern, analysis.Typed);
 
     private static bool RefusedHeadBeneath(AstNode node, TypedModule typed) =>
         node is ConstructExpr construct && typed.HoleAt(construct.Type) is not null
@@ -2075,7 +2078,7 @@ public static class TransitionAnalyzer
         if (hasUnguardedWildcard)
             return Domain;
 
-        if (matchedUnion() is not { } union || HoldsARefusedHead(match, analysis)) return Domain;
+        if (matchedUnion() is not { } union) return Domain;
 
         // `VariantName` alone cannot separate a total pattern from a partial
         // one, so reading it credits `Rect { Width: 1, Height: 1 }` with every
@@ -2087,6 +2090,10 @@ public static class TransitionAnalyzer
         // case it names (`List<Integer>` covers `List<T>`, #1241, D8).
         var coveredVariants = new HashSet<string>(
             MatchArmSubsumption.CoveredVariants(match, payloadOf, analysis).Select(union.CaseName), StringComparer.Ordinal);
+        foreach (var arm in match.Arms)
+            if (arm.Guard is null && RefusesAHead(arm.Pattern, analysis)
+                && MatchArmSubsumption.VariantName(arm.Pattern) is { } named)
+                coveredVariants.Add(union.CaseName(named));
 
         foreach (var variant in union.EffectiveVariants)
         {
