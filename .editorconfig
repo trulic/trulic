@@ -187,6 +187,13 @@ dotnet_diagnostic.CA1861.severity = none   # prefer static readonly for constant
 dotnet_diagnostic.CA1822.severity = none   # member can be static
 dotnet_diagnostic.CA2000.severity = none   # dispose before scope-exit: test fixtures own short-lived disposables for the test's duration
 
+# E2E references Trulic.Cli only to read its IL (Z3FileReaderPlacementTests),
+# which brings the Microsoft.VisualStudio.Threading analyzers through
+# Trulic.Lsp. Its existing tests wait on process and file tasks synchronously.
+[src/Trulic.Compiler.Tests.E2E/**.cs]
+dotnet_diagnostic.VSTHRD002.severity = none   # synchronous wait on a task
+dotnet_diagnostic.VSTHRD200.severity = none   # Async suffix on async methods
+
 # Benchmarks: same test-style allowances, plus CA1859 (use concrete types for
 # perf) which conflicts with measuring through interfaces on purpose.
 [src/Trulic.Benchmarks/**.cs]

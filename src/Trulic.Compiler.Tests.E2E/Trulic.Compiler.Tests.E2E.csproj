@@ -23,6 +23,8 @@
          with per-claim status (#407 default-on), which requires running the
          verifier to compute outcomes — same path the CLI takes. -->
     <ProjectReference Include="..\Trulic.Verification\Trulic.Verification.csproj" />
+    <!-- Z3FileReaderPlacementTests reads the IL of the CLI process that starts the proof workers. -->
+    <ProjectReference Include="..\Trulic.Cli\Trulic.Cli.csproj" />
     <!-- Referenced as a plain assembly (NOT an analyzer) so CodegenPathParityTests
          can drive the real generator through CSharpGeneratorDriver and assert it
          produces the same codegen as the CLI emit path (#234). It must not run as
