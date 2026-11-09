@@ -297,7 +297,7 @@ public class TableCellTypingGridTests
 
     /// <summary>
     /// The limits of each integral HOST type, read from the CLR type — the same
-    /// source <c>TransitionAnalyzer.LiteralOutsideHostRange</c> reads, so no
+    /// source <c>TransitionAnalyzer.LiteralOutsideHostRepresentation</c> reads, so no
     /// second list of bounds exists to drift.
     /// <para>
     /// This map does NOT decide the population. It is looked up by
