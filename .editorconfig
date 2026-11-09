@@ -189,7 +189,8 @@ dotnet_diagnostic.CA2000.severity = none   # dispose before scope-exit: test fix
 
 # E2E references Trulic.Cli only to read its IL (Z3FileReaderPlacementTests),
 # which brings the Microsoft.VisualStudio.Threading analyzers through
-# Trulic.Lsp. Its existing tests wait on process and file tasks synchronously.
+# Trulic.Lsp. E2E tests wait on tasks synchronously and name async methods
+# without the Async suffix.
 [src/Trulic.Compiler.Tests.E2E/**.cs]
 dotnet_diagnostic.VSTHRD002.severity = none   # synchronous wait on a task
 dotnet_diagnostic.VSTHRD200.severity = none   # Async suffix on async methods
