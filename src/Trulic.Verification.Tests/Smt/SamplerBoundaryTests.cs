@@ -153,8 +153,9 @@ pure Id(n: {typeName}): {typeName}
     }
 
     /// <summary>The proof tier does not bless an overflowing body: Z3 fails
-    /// it where the run meets the defect at Z3's input, and refuses where it
-    /// does not.</summary>
+    /// it where the run meets the defect at Z3's input, and refuses where Z3
+    /// cannot decide the definedness query. A Refused row names that, so a
+    /// Z3 model the run cannot build shows as a change here.</summary>
     private static void AssertTheProofDoesNotBlessIt(ProofDischargeEngine.Result proved, ProofDischargeEngine.Outcome proof, DefectKind kind)
     {
         if (proof == ProofDischargeEngine.Outcome.Failed)
@@ -164,6 +165,7 @@ pure Id(n: {typeName}): {typeName}
         }
         Assert.Equal(ProofDischargeEngine.Outcome.Refused, proved.Outcome);
         Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, proved.Reason);
+        Assert.StartsWith("defect-freedom could not be established — the solver could not bound an intermediate", proved.Detail, StringComparison.Ordinal);
     }
 
     private static DefectKind DefectFor(string typeName) =>
@@ -175,8 +177,8 @@ pure Id(n: {typeName}): {typeName}
     /// conjecture must find it, and the proof must not bless it: the two tiers
     /// agree that the claim is not `Verified`, which is the property #910 asks
     /// the `Decimal` contract to hold across the tiers. The proof fails where
-    /// the run meets the defect at Z3's input, and refuses where Z3's model is
-    /// no input the run can build (#1261).
+    /// the run meets the defect at Z3's input, and refuses where Z3 cannot
+    /// decide the definedness query over the input's 28-place grid (#1261).
     /// <para>Before the widened draw every conjecture below reported
     /// <c>Verified</c> beside a <c>Refused</c> proof.</para>
     /// </summary>
