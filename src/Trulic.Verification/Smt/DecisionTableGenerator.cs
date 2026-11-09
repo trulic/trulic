@@ -117,9 +117,9 @@ internal static class DecisionTableGenerator
             Tier: VcTier.Fast,
             Discharge: (s, ctx) => DischargeCoverage(s, analysis, scope, context, table, guards, lets, ctx.Diagnostics));
 
-        // A row shadowed by an earlier all-wildcard row is dead syntactically —
-        // the discharge is SMT-free (used where columns are unencodable but the
-        // syntactic tier doesn't run: alias-check / transition roots).
+        // A row after the closing row is dead without SMT (used where columns
+        // are unencodable but the syntactic tier doesn't run: alias-check /
+        // transition roots).
         ModuleVcSubject PostWildcardUnreachableSubject(int rowIndex)
         {
             var row = table.Rows[rowIndex];
@@ -148,21 +148,18 @@ internal static class DecisionTableGenerator
         // unencodable table, whose totality genuinely can't be established here.
         if (PlanColumns(table, scope, analysis) is not { } columns)
         {
-            var wildcardRow = FirstAllWildcardRowIndex(table);
-            if (wildcardRow < 0)
-            {
+            if (FirstAllWildcardRowIndex(table) < 0)
                 subjects.Add(Coverage()); // discharge → Refused (unencodable columns)
-            }
-            else if (!syntacticExhaustiveness)
+            // A row AFTER the closing row is dead under first-match — a fact
+            // needing no SMT (the columns are unencodable). On a function /
+            // projection / shape / entity root the syntactic TRULIC2013 tier
+            // already flags it, so we stay silent there to avoid a
+            // double-report; on an alias-check / transition root it does NOT
+            // run, so emit an SMT-free reachability result for each such row.
+            var closingRow = ClosingRow(table, analysis);
+            if (closingRow >= 0 && !syntacticExhaustiveness)
             {
-                // Coverage is trivially total via the catch-all, but a row AFTER
-                // it is dead under first-match — a purely SYNTACTIC fact needing
-                // no SMT (the columns are unencodable). On a function / projection
-                // / shape / entity root the syntactic TRULIC2013 tier already
-                // flags this, so we stay silent there to avoid a double-report; on
-                // an alias-check / transition root it does NOT run, so emit a
-                // syntactic post-wildcard reachability result for each such row.
-                for (var i = wildcardRow + 1; i < table.Rows.Count; i++)
+                for (var i = closingRow + 1; i < table.Rows.Count; i++)
                     subjects.Add(PostWildcardUnreachableSubject(i));
             }
             return;
@@ -186,16 +183,17 @@ internal static class DecisionTableGenerator
         // the first row can be dead over the refined domain with no prior row to
         // shadow it).
         //
-        // A row AFTER an all-wildcard `(_)` catch-all is dead by first-match
-        // SYNTACTICALLY — independent of whether its columns / refinements model.
+        // A row AFTER the closing row (an all-wildcard `(_)` row or any cover
+        // the coverage owner recognizes) is dead by first-match — independent
+        // of whether its columns / refinements model.
         // If its SMT reachability would Refuse (an unmodellable column refinement
         // or guard), the dead row silent-passes on a root the syntactic tier
         // doesn't own (alias-check / transition). Emit the SMT-free post-wildcard
         // result for those rows instead — the encodable-column analog of the
         // unencodable-path floor above. On a syntacticExhaustiveness
-        // root the TRULIC2013 tier owns the dead-after-catch-all fact, so stay
+        // root the TRULIC2013 tier owns the dead-after-closing fact, so stay
         // SMT-only there (no double-report).
-        var postWildcardFloor = syntacticExhaustiveness ? -1 : FirstAllWildcardRowIndex(table);
+        var postWildcardFloor = syntacticExhaustiveness ? -1 : ClosingRow(table, analysis);
         for (var i = 0; i < table.Rows.Count; i++)
         {
             if (postWildcardFloor >= 0 && i > postWildcardFloor)
@@ -712,6 +710,16 @@ internal static class DecisionTableGenerator
     /// Refuses.</summary>
     private static bool HasAllWildcardRow(TableExpr table) =>
         FirstAllWildcardRowIndex(table) >= 0;
+
+    /// <summary>The row that closes the table, or -1: the boundary TRULIC2013
+    /// reports at and the emitter drops rows after
+    /// (<see cref="MatchArmSubsumption.ClosingRowIndex"/>). Every row after it
+    /// is dead under first-match. Coverage keeps the narrower all-wildcard
+    /// shortcut (<see cref="HasAllWildcardRow"/>): a table that closes
+    /// another way still asks Z3, or refuses where Z3 cannot read its
+    /// guards.</summary>
+    private static int ClosingRow(TableExpr table, ModuleAnalysis analysis) =>
+        MatchArmSubsumption.ClosingRowIndex(table, analysis);
 
     /// <summary>Index of the first row that is a genuine all-wildcard catch-all —
     /// its pattern count EQUALS the table's column count AND every pattern is a
@@ -1607,8 +1615,8 @@ internal static class DecisionTableGenerator
             Claim: claim,
             Tier: VcTier.Fast);
 
-    /// <summary>A row shadowed by an earlier all-wildcard (_) row is unreachable
-    /// under first-match — a purely syntactic fact reported without SMT. Used on
+    /// <summary>A row after the closing row (<see cref="ClosingRow"/>) is
+    /// unreachable under first-match — a fact reported without SMT. Used on
     /// roots the syntactic TRULIC2013 tier doesn't cover (alias-check /
     /// transition) both when the columns are unencodable (no predicate can be
     /// built) and when they encode but SMT reachability would Refuse under an
@@ -1623,7 +1631,7 @@ internal static class DecisionTableGenerator
             Column: subject.Column,
             State: VerificationState.Failed,
             Message: $"decision-table row {rowIndex + 1} in `{context}` is unreachable: " +
-                     "an earlier all-wildcard (_) row already matches every input (first-match shadowing)",
+                     "the rows before it already match every input (first-match shadowing)",
             TargetFunction: subject.TargetFunction,
             Claim: ModuleVcClaim.DecisionTableReachability,
             Reason: VerificationFailureReason.TableRowUnreachable,

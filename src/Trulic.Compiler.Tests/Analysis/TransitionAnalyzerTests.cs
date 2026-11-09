@@ -2492,6 +2492,64 @@ public class TransitionAnalyzerTests
         Assert.Equal(5, warning.Location.Line);
     }
 
+    /// <summary>A row is dead once the rows before it cover every value the
+    /// columns hold, as the coverage owner judges a match: a total scalar
+    /// row, both Booleans, or both cases of an Option close the table, not
+    /// only an all-wildcard row.</summary>
+    [Theory]
+    [InlineData("String", "(String { Length: n }, _) => n", "(other, _) => 90", 2)]
+    [InlineData("Boolean", "(true, _) => 1\n    (false, _) => 2", "(_, _) => 3", 3)]
+    [InlineData("Option<Boolean>", "(Some(true), _) => 1\n    (Some(false), _) => 2\n    (None, _) => 3", "(_, _) => 4", 4)]
+    public void Table_RowAfterACoveringPrefix_ProducesTRULIC2013(
+        string column, string covering, string dead, int deadRow)
+    {
+        var module = TrulicParser.Parse($$"""
+            module Test.Table
+            union Choice {
+              A
+              B
+            }
+            pure Pick(s: {{column}}, flag: Boolean): Integer {
+              return table (s, flag) {
+                {{covering}}
+                {{dead}}
+              };
+            }
+            """);
+
+        var result = SemanticAnalyzer.Analyze([module]);
+
+        var warning = Assert.Single(result.Diagnostics, d => d.Code == DiagnosticCodes.UnreachableTableRow);
+        Assert.Contains($"Table row {deadRow} is unreachable", warning.Message, StringComparison.Ordinal);
+        Assert.Equal(7 + deadRow, warning.Location.Line);
+    }
+
+    /// <summary>A fallback after every union case stays live, as it does in a
+    /// match (TRULIC2049 does not fire there either): the host may pass the
+    /// column as null.</summary>
+    [Fact]
+    public void Table_FallbackAfterEveryUnionCase_IsNotUnreachable()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.Table
+            union Choice {
+              A
+              B
+            }
+            pure Pick(s: Choice, flag: Boolean): Integer {
+              return table (s, flag) {
+                (Choice.A, _) => 1
+                (Choice.B, _) => 2
+                (_, _) => 3
+              };
+            }
+            """);
+
+        var result = SemanticAnalyzer.Analyze([module]);
+
+        Assert.DoesNotContain(result.Diagnostics, d => d.Code == DiagnosticCodes.UnreachableTableRow);
+    }
+
     [Fact]
     public void Table_InAPatternPosition_IsNotJudged()
     {

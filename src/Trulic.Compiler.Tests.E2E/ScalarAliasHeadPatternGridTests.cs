@@ -21,9 +21,6 @@ public class ScalarAliasHeadPatternGridTests
     public enum ScalarAliasPatternCompleteness { Total, Partial }
     [AxisWithNoOwner("A whole-value binder exercises alias lowering beside the scalar pattern.")]
     public enum ScalarAliasBinderArm { None, Binder }
-    // The emitted grid omits DecisionTable x DeadTail: a table keeps a row
-    // TRULIC2013 calls dead, so `(_, _) => 0` then `(_, _) => 80` fails in C#
-    // with CS8510 whatever the head. The refusal theory below keeps those cells.
     [AxisWithNoOwner("A tail after the closing arm must be diagnosed and omitted from emission.")]
     public enum ScalarAliasDeadTail { None, DeadTail }
 
@@ -54,9 +51,7 @@ public class ScalarAliasHeadPatternGridTests
         foreach (var position in Enum.GetValues<ScalarAliasPatternPosition>())
         foreach (var completeness in Enum.GetValues<ScalarAliasPatternCompleteness>())
         foreach (var binder in Enum.GetValues<ScalarAliasBinderArm>())
-        foreach (var deadTail in Enum.GetValues<ScalarAliasDeadTail>()
-                     .Where(value => position != ScalarAliasPatternPosition.DecisionTable
-                                     || value == ScalarAliasDeadTail.None))
+        foreach (var deadTail in Enum.GetValues<ScalarAliasDeadTail>())
         {
             var head = spelling switch
             {
@@ -120,17 +115,9 @@ public class ScalarAliasHeadPatternGridTests
             emitted.Select(file => CSharpSyntaxTree.ParseText(file.SourceText, path: file.HintName)),
             RoslynReferences.Shared,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
-        // A table emits as a switch with no fallback arm, so C# cannot see a
-        // cover only Trulic judges (a total scalar row, or every union case).
-        bool TableCover(Microsoft.CodeAnalysis.Diagnostic diagnostic) =>
-            diagnostic.Id is "CS8509" or "CS8846"
-            && diagnostic.Location.GetMappedLineSpan().StartLinePosition.Line + 1 is var line
-            && cells.Any(cell => cell.Position == ScalarAliasPatternPosition.DecisionTable
-                                 && line >= cell.Start && line < cell.End);
         Assert.DoesNotContain(compilation.GetDiagnostics(), diagnostic =>
             diagnostic.Severity is Microsoft.CodeAnalysis.DiagnosticSeverity.Warning
-                or Microsoft.CodeAnalysis.DiagnosticSeverity.Error
-            && !TableCover(diagnostic));
+                or Microsoft.CodeAnalysis.DiagnosticSeverity.Error);
         using var pe = new MemoryStream();
         RoslynCompilationAssert.EmitOrFail(compilation, pe, emitted, "alias-written scalar-pattern grid");
         var functions = Assembly.Load(pe.ToArray()).GetType(
@@ -152,7 +139,8 @@ public class ScalarAliasHeadPatternGridTests
                 baseDead ??= DeadCount(cell);
                 Assert.Equal(baseDead, DeadCount(cell));
             }
-            if (group.Key.Position == ScalarAliasPatternPosition.TopLevel)
+            if (group.Key.Position is ScalarAliasPatternPosition.TopLevel
+                or ScalarAliasPatternPosition.DecisionTable)
             {
                 var expected = (group.Key.Completeness == ScalarAliasPatternCompleteness.Total
                         && group.Key.Binder == ScalarAliasBinderArm.Binder ? 1 : 0)
@@ -160,7 +148,7 @@ public class ScalarAliasHeadPatternGridTests
                 Assert.Equal(expected, baseDead);
             }
         }
-        Assert.Equal(4 * (5 * 2 * 2 * 2 + 2 * 2), cells.Count);
+        Assert.Equal(4 * 6 * 2 * 2 * 2, cells.Count);
     }
 
     /// <summary>The arms after the scalar pattern: a closer when it is

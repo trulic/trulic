@@ -36,6 +36,9 @@ internal static class MatchArmSubsumption
     private static readonly ConditionalWeakTable<MatchExpr, ReadOnlyIndexSet> RedundantNumericIndices = new();
     private static readonly ConditionalWeakTable<MatchExpr, ParsedNumericArms> ParsedNumericRows = new();
     private static readonly ConditionalWeakTable<MatchExpr, IReadOnlyList<(MatchArm Arm, int Index)>> LiveArmRows = new();
+    private static readonly ConditionalWeakTable<TableExpr, StrongBox<int>> TableClosingIndices = new();
+    private static readonly ConditionalWeakTable<TableExpr,
+        ConditionalWeakTable<ModuleAnalysis, StrongBox<int>>> TypedTableClosingIndices = new();
     private static readonly AsyncLocal<CoverageWork?> Work = new();
 
     /// <summary>
@@ -506,6 +509,90 @@ internal static class MatchArmSubsumption
         : TypedClosingIndices.GetValue(match, static _ => new())
             .GetValue(analysis, _ => new StrongBox<int>(
                 ComputeClosingArmIndex(match, match.SubjectIsBoolean, analysis, typed: null))).Value;
+
+    /// <summary>
+    /// The index of the row that CLOSES a <c>table</c>, after which no later
+    /// row can run, or <c>-1</c> when nothing closes it: the first row at
+    /// which the rows so far cover every value of the columns' domains
+    /// (<see cref="TableExpr.ColumnCoverageDomains"/>), judged by the matrix
+    /// that judges a match's payloads. An all-wildcard row, a total scalar
+    /// row, both Booleans or every union case close a table as they close a
+    /// match. TRULIC2013 reports every row after it, the emitter drops them
+    /// (<see cref="LiveRows"/>), and the decision-table proof reads the same
+    /// boundary, so no consumer drops a row another leaves unflagged.
+    /// <para>
+    /// A row whose pattern count is not the column count is malformed and
+    /// covers nothing. A table has no guard, so every row may close it.
+    /// </para>
+    /// </summary>
+    public static int ClosingRowIndex(TableExpr table, ModuleAnalysis? analysis)
+    {
+        if (table is null) throw new System.ArgumentNullException(nameof(table));
+        return analysis is null
+            ? TableClosingIndices.GetValue(table, static current =>
+                new StrongBox<int>(ComputeClosingRowIndex(current, analysis: null))).Value
+            : TypedTableClosingIndices.GetValue(table, static _ => new())
+                .GetValue(analysis, _ => new StrongBox<int>(ComputeClosingRowIndex(table, analysis))).Value;
+    }
+
+    /// <summary>The rows a table runs, in order, with their original indices:
+    /// every row up to and including <see cref="ClosingRowIndex"/>.</summary>
+    public static IReadOnlyList<(TableRow Row, int Index)> LiveRows(TableExpr table, ModuleAnalysis? analysis)
+    {
+        var closing = ClosingRowIndex(table, analysis);
+        var live = new List<(TableRow Row, int Index)>();
+        for (var i = 0; i < table.Rows.Count && (closing < 0 || i <= closing); i++)
+            live.Add((table.Rows[i], i));
+        return live.AsReadOnly();
+    }
+
+    /// <summary>Whether row <paramref name="index"/> alone matches every
+    /// value of every column: each of its patterns is a wildcard, a binder or
+    /// a total scalar pattern over its column.</summary>
+    public static bool RowMatchesEveryValue(TableExpr table, int index, ModuleAnalysis? analysis)
+    {
+        var domains = TableColumnDomains(table);
+        var row = table.Rows[index];
+        return row.Patterns.Count == domains.Count
+            && row.Patterns.Select((pattern, i) => IsWildcardColumn(domains[i], pattern, analysis)).All(wildcard => wildcard);
+    }
+
+    /// <summary>The domain each column closes over, as a match subject's:
+    /// a union or a product column is open at the top, so a cover of every
+    /// case keeps the row after it, as a match keeps the wildcard after every
+    /// case for the value the host passes as null.</summary>
+    private static List<CoverageDomain> TableColumnDomains(TableExpr table) =>
+        table.InputVars
+            .Select((_, i) => table.ColumnCoverageDomains is { } recorded && i < recorded.Count
+                              && recorded[i] is CoverageDomain { Kind: not CoverageKind.Union } domain
+                ? domain
+                : CoverageDomain.Open)
+            .ToList();
+
+    private static int ComputeClosingRowIndex(TableExpr table, ModuleAnalysis? analysis)
+    {
+        Work.Value?.Computed(table.Rows.Count);
+        var domains = TableColumnDomains(table);
+        var rows = new List<(IReadOnlyList<AstNode?> Patterns, int Index)>();
+        for (var i = 0; i < table.Rows.Count; i++)
+            if (table.Rows[i].Patterns.Count == domains.Count)
+                rows.Add(([.. table.Rows[i].Patterns], i));
+        bool CoversPrefix(int count) =>
+            CoversColumns(domains, rows.Take(count).Select(row => row.Patterns).ToList(), analysis);
+        if (rows.Count == 0 || !CoversPrefix(rows.Count))
+            return -1;
+        var low = 1;
+        var high = rows.Count;
+        while (low < high)
+        {
+            var middle = low + (high - low) / 2;
+            if (CoversPrefix(middle))
+                high = middle;
+            else
+                low = middle + 1;
+        }
+        return rows[low - 1].Index;
+    }
 
     public static ReadOnlyIndexSet RedundantNumericArmIndices(MatchExpr match) =>
         RedundantNumericIndices.GetValue(match, static current =>

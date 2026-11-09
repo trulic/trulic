@@ -10,9 +10,9 @@ using Trulic.Verification;
 namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
-/// General matches emit ordered tests in every executable position. The grid
-/// crosses representative derived-domain families, every authored fallback
-/// spelling, and every distinct emission position. One project holds the full
+/// General matches and tables emit ordered tests in every executable position.
+/// The grid crosses both constructs, representative derived-domain families,
+/// every authored fallback spelling, and every distinct emission position. One project holds the full
 /// cross so Roslyn judges interactions between generated members too.
 /// </summary>
 public class MatchEmissionLoweringGridTests
@@ -261,6 +261,16 @@ public class MatchEmissionLoweringGridTests
         VerifyRow,
     }
 
+    [AxisWithNoOwner("the two decision constructs that lower through the ordered-test path")]
+    public enum DecisionConstruct { Match, Table }
+
+    /// <summary>The positions a table cell takes. A table is never a
+    /// statement, and a verify row names no value a table column could
+    /// read, so a table has no Statement or VerifyRow cell.</summary>
+    private static bool Admits(DecisionConstruct construct, EmissionPosition position) =>
+        construct == DecisionConstruct.Match
+        || position is not (EmissionPosition.Statement or EmissionPosition.VerifyRow);
+
     private sealed record Fixture(
         string Subject,
         string SubjectType,
@@ -300,7 +310,8 @@ public class MatchEmissionLoweringGridTests
         Assert.Equal(
             Enum.GetValues<ClosureFamily>().Length
             * Enum.GetValues<FallbackSpelling>().Length
-            * Enum.GetValues<EmissionPosition>().Length,
+            * Enum.GetValues<EmissionPosition>().Sum(position =>
+                Enum.GetValues<DecisionConstruct>().Count(construct => Admits(construct, position))),
             entries.Count);
         foreach (var entry in entries)
         {
@@ -316,7 +327,10 @@ public class MatchEmissionLoweringGridTests
         foreach (var family in Enum.GetValues<ClosureFamily>())
         foreach (var fallback in Enum.GetValues<FallbackSpelling>())
         foreach (var position in Enum.GetValues<EmissionPosition>())
-            declarations.Add(RenderCell(family, fallback, position));
+        foreach (var construct in Enum.GetValues<DecisionConstruct>().Where(construct => Admits(construct, position)))
+            declarations.Add(construct == DecisionConstruct.Match
+                ? RenderCell(family, fallback, position)
+                : RenderTableCell(family, fallback, position));
 
         return ("""
             module Test.MatchEmissionGrid
@@ -428,6 +442,93 @@ public class MatchEmissionLoweringGridTests
         };
     }
 
+    private static string RenderTableCell(
+        ClosureFamily family, FallbackSpelling fallback, EmissionPosition position)
+    {
+        var fixture = FixtureOf(family);
+        var suffix = family + fallback.ToString() + position;
+        var table = TableExpression(fixture, fallback, booleanBodies: false, "s");
+        return position switch
+        {
+            EmissionPosition.Return => $$"""
+                pure TableReturn{{suffix}}(s: {{fixture.SubjectType}}): Integer
+                  verify "executes" { ({{fixture.Subject}}) == {{fixture.Expected}} }
+                {
+                  return {{table}};
+                }
+                """,
+            EmissionPosition.Let => $$"""
+                pure TableLet{{suffix}}(s: {{fixture.SubjectType}}): Integer
+                  verify "executes" { ({{fixture.Subject}}) == {{fixture.Expected}} }
+                {
+                  let picked = {{table}};
+                  return picked;
+                }
+                """,
+            EmissionPosition.LetShadowing => $$"""
+                pure TableLetShadowing{{suffix}}(s: {{fixture.SubjectType}}, picked: Integer): Integer
+                  verify "executes" { ({{fixture.Subject}}, 0) == {{fixture.Expected}} }
+                {
+                  let picked = {{table}};
+                  return picked;
+                }
+                """,
+            EmissionPosition.NestedExpression => $$"""
+                pure TableNestedExpression{{suffix}}(s: {{fixture.SubjectType}}): Integer
+                  verify "executes" { ({{fixture.Subject}}) == {{fixture.Expected + 100}} }
+                {
+                  return 100 + ({{table}});
+                }
+                """,
+            EmissionPosition.TransitionArrow => $$"""
+                union TableState{{suffix}} {
+                  Start
+                  Done
+                }
+
+                shape TableFlow{{suffix}} {
+                  State: TableState{{suffix}}
+                  Answer: Integer
+
+                  example Initial {
+                    State: TableState{{suffix}}.Start
+                    Answer: 0
+                  }
+
+                  transitions on State {
+                    Go(input: {{fixture.SubjectType}}) {
+                      Start => Done
+                        with { Answer: {{TableExpression(fixture, fallback, booleanBodies: false, "input")}} }
+                    }
+
+                    verify "executes" {
+                      Go(TableFlow{{suffix}}.Initial, {{fixture.Subject}}) is { Answer: {{fixture.Expected}} }
+                    }
+                  }
+                }
+                """,
+            _ => $$"""
+                pure TableChecked{{suffix}}(s: {{fixture.SubjectType}}): Integer
+                  check {{TableExpression(fixture, fallback, booleanBodies: true, "s")}}
+                    rejects MatchFailure.Rejected
+                  verify "executes" { ({{fixture.Subject}}) == 1 }
+                {
+                  return 1;
+                }
+                """,
+        };
+    }
+
+    private static string TableExpression(
+        Fixture fixture, FallbackSpelling fallback, bool booleanBodies, string input)
+    {
+        var rows = fixture.Arms.Select(arm =>
+            $"    ({arm.Pattern}) => {(booleanBodies ? "true" : arm.Answer)}").ToList();
+        if (Fallback(fallback) is { } catchAll)
+            rows.Add($"    ({catchAll}) => {(booleanBodies ? "false" : 99)}");
+        return "table (" + input + ") {\n" + string.Join("\n", rows) + "\n  }";
+    }
+
     private static Fixture FixtureOf(ClosureFamily family) => family switch
     {
         ClosureFamily.Boolean => new("false", "Boolean", [("true", 7), ("false", 8)], 8),
@@ -482,8 +583,8 @@ public sealed class MatchAllocationIsolation
     public const string Name = "Match allocation";
 }
 
-/// <summary>A whole-value <c>return</c> or <c>let</c> match allocates nothing
-/// on the hot path.</summary>
+/// <summary>A whole-value <c>return</c> or <c>let</c> match or table
+/// allocates nothing on the hot path.</summary>
 [Collection(MatchAllocationIsolation.Name)]
 public class MatchEmissionAllocationTests
 {
@@ -515,6 +616,21 @@ public class MatchEmissionAllocationTests
               };
               return n;
             }
+
+            pure ReturnTable(n: Integer, flag: Boolean): Integer {
+              return table (n, flag) {
+                (1, true) => 10
+                (_, _) => 20
+              };
+            }
+
+            pure LetTable(n: Integer, flag: Boolean): Integer {
+              let picked = table (n, flag) {
+                (1, true) => 10
+                (_, _) => 20
+              };
+              return picked;
+            }
             """;
         var emitted = CodeGenPipeline.EmitProject(
             SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Modules,
@@ -541,6 +657,26 @@ public class MatchEmissionAllocationTests
                         _ = Test.MatchAllocation.MatchAllocationFunctions.LetMatch(i);
                     return global::System.GC.GetAllocatedBytesForCurrentThread() - before;
                 }
+
+                public static long ReturnTableBytes()
+                {
+                    for (int i = 0; i < 10_000; i++)
+                        _ = Test.MatchAllocation.MatchAllocationFunctions.ReturnTable(i, i % 2 == 0);
+                    long before = global::System.GC.GetAllocatedBytesForCurrentThread();
+                    for (int i = 0; i < 10_000; i++)
+                        _ = Test.MatchAllocation.MatchAllocationFunctions.ReturnTable(i, i % 2 == 0);
+                    return global::System.GC.GetAllocatedBytesForCurrentThread() - before;
+                }
+
+                public static long LetTableBytes()
+                {
+                    for (int i = 0; i < 10_000; i++)
+                        _ = Test.MatchAllocation.MatchAllocationFunctions.LetTable(i, i % 2 == 0);
+                    long before = global::System.GC.GetAllocatedBytesForCurrentThread();
+                    for (int i = 0; i < 10_000; i++)
+                        _ = Test.MatchAllocation.MatchAllocationFunctions.LetTable(i, i % 2 == 0);
+                    return global::System.GC.GetAllocatedBytesForCurrentThread() - before;
+                }
             }
             """;
         var compilation = CSharpCompilation.Create(
@@ -557,6 +693,8 @@ public class MatchEmissionAllocationTests
             "a verification run is open, so every generated call records itself and allocates");
         Assert.Equal(0L, (long)probeType.GetMethod("ReturnBytes")!.Invoke(null, null)!);
         Assert.Equal(0L, (long)probeType.GetMethod("LetBytes")!.Invoke(null, null)!);
+        Assert.Equal(0L, (long)probeType.GetMethod("ReturnTableBytes")!.Invoke(null, null)!);
+        Assert.Equal(0L, (long)probeType.GetMethod("LetTableBytes")!.Invoke(null, null)!);
         var functions = probeType.Assembly.GetType("Test.MatchAllocation.MatchAllocationFunctions")!;
         Assert.Equal(1L, functions.GetMethod("ShadowParam")!.Invoke(null, [1L]));
     }

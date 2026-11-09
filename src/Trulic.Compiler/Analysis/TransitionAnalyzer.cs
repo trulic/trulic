@@ -1081,11 +1081,17 @@ public static class TransitionAnalyzer
     // Decision table exhaustiveness and reachability analysis
     // -----------------------------------------------------------------------
 
-    public static IReadOnlyList<Diagnostic> CheckTableExhaustiveness(FunctionDecl func)
+    public static IReadOnlyList<Diagnostic> CheckTableExhaustiveness(FunctionDecl func) =>
+        CheckTableExhaustiveness(func, analysis: null);
+
+    /// <summary>The table rules over <paramref name="func"/>, with the
+    /// analysis that types each column's domain and its scalar patterns.</summary>
+    internal static IReadOnlyList<Diagnostic> CheckTableExhaustiveness(
+        FunctionDecl func, ModuleAnalysis? analysis)
     {
         var diagnostics = new List<Diagnostic>();
         foreach (var root in FunctionCodeRoots(func))
-            CheckTablesIn(root, diagnostics);
+            CheckTablesIn(root, diagnostics, analysis);
         return diagnostics;
     }
 
@@ -1094,11 +1100,15 @@ public static class TransitionAnalyzer
     /// <c>check</c> clause expressions (shape / entity / alias). The condition and
     /// its rejection expression are both walked.
     /// </summary>
-    public static IReadOnlyList<Diagnostic> CheckTableExhaustiveness(IReadOnlyList<CheckClause> checks)
+    public static IReadOnlyList<Diagnostic> CheckTableExhaustiveness(IReadOnlyList<CheckClause> checks) =>
+        CheckTableExhaustiveness(checks, analysis: null);
+
+    internal static IReadOnlyList<Diagnostic> CheckTableExhaustiveness(
+        IReadOnlyList<CheckClause> checks, ModuleAnalysis? analysis)
     {
         var diagnostics = new List<Diagnostic>();
         foreach (var root in CheckClauseRoots(checks))
-            CheckTablesIn(root, diagnostics);
+            CheckTablesIn(root, diagnostics, analysis);
         return diagnostics;
     }
 
@@ -1123,35 +1133,31 @@ public static class TransitionAnalyzer
         }
     }
 
-    private static void CheckTablesIn(AstNode root, List<Diagnostic> diagnostics)
+    private static void CheckTablesIn(AstNode root, List<Diagnostic> diagnostics, ModuleAnalysis? analysis)
     {
         foreach (var table in FindTables(root))
-            CheckTable(table, diagnostics);
+            CheckTable(table, diagnostics, analysis);
     }
 
-    private static void CheckTable(TableExpr table, List<Diagnostic> diagnostics)
+    /// <summary>
+    /// TRULIC2013 for every row after the row that closes the table
+    /// (<see cref="MatchArmSubsumption.ClosingRowIndex"/>, the boundary the
+    /// emitter drops rows at), and TRULIC2014 for an open table.
+    /// </summary>
+    private static void CheckTable(TableExpr table, List<Diagnostic> diagnostics, ModuleAnalysis? analysis)
     {
         var inputCount = table.InputVars.Count;
-
-        // Check for shadowed rows: if a wildcard-only row appears before non-wildcard rows
-        var wildcardRowIndex = -1;
-        for (var i = 0; i < table.Rows.Count; i++)
+        var closingRow = MatchArmSubsumption.ClosingRowIndex(table, analysis);
+        if (closingRow >= 0 && closingRow < table.Rows.Count - 1)
         {
-            var isAllWildcard = table.Rows[i].Patterns.All(CoversEveryValue);
-            if (isAllWildcard)
-            {
-                wildcardRowIndex = i;
-                break;
-            }
-        }
-
-        if (wildcardRowIndex >= 0 && wildcardRowIndex < table.Rows.Count - 1)
-        {
-            for (var i = wildcardRowIndex + 1; i < table.Rows.Count; i++)
+            var reason = MatchArmSubsumption.RowMatchesEveryValue(table, closingRow, analysis)
+                ? $"row {closingRow + 1} matches all cases"
+                : $"rows 1-{closingRow + 1} cover every case";
+            for (var i = closingRow + 1; i < table.Rows.Count; i++)
             {
                 diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.UnreachableTableRow,
-                    $"Table row {i + 1} is unreachable because row {wildcardRowIndex + 1} matches all cases",
+                    $"Table row {i + 1} is unreachable because {reason}",
                     DiagnosticSeverity.Warning,
                     table.Rows[i].Location));
             }
@@ -1164,9 +1170,9 @@ public static class TransitionAnalyzer
         {
             CheckBooleanExhaustiveness(table, inputCount, diagnostics);
         }
-        else if (wildcardRowIndex < 0)
+        else if (closingRow < 0)
         {
-            // For non-boolean domains without a wildcard row, warn
+            // For non-boolean domains the rows do not close, warn
             var hasComparisonPattern = table.Rows.Any(r =>
                 r.Patterns.Any(p => p is BinaryExpr { Left: IdentifierExpr { Name: "_" } }));
             if (hasComparisonPattern)

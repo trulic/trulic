@@ -839,11 +839,17 @@ public static class ReadModelMatchFunctions
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Grade>(0, "g", g);
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Phase>(1, "phase", phase);
             __line = 119;
-            return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, (g, phase) switch
-        {
-            (Grade.Variants.Pass, Phase.Variants.Open) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? 2 : default!),
-            (_, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? 0 : default!),
-        });
+            Grade @__trulic_match_column8 = g;
+            Phase @__trulic_match_column9 = phase;
+            {
+                if (@__trulic_match_column8 is Grade.Variants.Pass && @__trulic_match_column9 is Phase.Variants.Open)
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? 2 : default!));
+            }
+            {
+                if (true)
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? 0 : default!));
+            }
+            throw new global::System.InvalidOperationException("Non-exhaustive match");
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
         {
@@ -864,11 +870,17 @@ public static class ReadModelMatchFunctions
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Grade>(0, "g", g);
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Phase>(1, "phase", phase);
             __line = 133;
-            return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, (g, phase) switch
-        {
-            (Grade.Variants.Fail, Phase.Variants.Open) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? 2 : default!),
-            (_, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? 0 : default!),
-        });
+            Grade @__trulic_match_column10 = g;
+            Phase @__trulic_match_column11 = phase;
+            {
+                if (@__trulic_match_column10 is Grade.Variants.Fail && @__trulic_match_column11 is Phase.Variants.Open)
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? 2 : default!));
+            }
+            {
+                if (true)
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? 0 : default!));
+            }
+            throw new global::System.InvalidOperationException("Non-exhaustive match");
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
         {

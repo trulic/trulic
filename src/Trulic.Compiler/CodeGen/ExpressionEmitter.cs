@@ -1130,11 +1130,7 @@ public static partial class ExpressionEmitter
     private static string IndependentArmTest(
         MatchExpr match, AstNode sourcePattern, string subject, string pattern, string when)
     {
-        var test = pattern == "_" ? "true"
-            : match.Handling is null
-              && ComparisonPatterns.AsLeadingOperatorPattern(sourcePattern) is { Operator: var op }
-                ? $"{subject} {op} {pattern[(op.Length + 1)..]}"
-                : $"{subject} is {pattern}";
+        var test = IndependentTest(match.Handling is not null, sourcePattern, subject, pattern);
         return when.Length == 0 ? test : $"{test} && ({when[6..]})";
     }
 
@@ -2787,6 +2783,21 @@ public static partial class ExpressionEmitter
                         }));
                         sb.AppendLine($"{indent}{letType} {letName} = {stagedName};");
                     }
+                    else if (let.Value is TableExpr letTable
+                             && !CanEmitDirectBooleanTable(letTable, LiveRows(letTable)))
+                    {
+                        var stagedName = $"@__trulic_m{tempCounter++}";
+                        sb.AppendLine($"{indent}{letType} {stagedName} = default!;");
+                        var join = let.TypeAnnotation is null ? UntargetedJoinOf(letTable) : null;
+                        sb.Append(EmitTableAssignment(letTable, stagedName, indent, row =>
+                        {
+                            var value = row is ExprStatement { Expression: var expression } ? expression : row;
+                            return let.TypeAnnotation is not null
+                                ? EmitCoerced(value, let.TypeAnnotation)
+                                : EmitBranchValue(value, join);
+                        }));
+                        sb.AppendLine($"{indent}{letType} {letName} = {stagedName};");
+                    }
                     else
                     {
                         sb.AppendLine($"{indent}{letType} {letName} = {EmitCoerced(let.Value, let.TypeAnnotation)};");
@@ -2808,6 +2819,12 @@ public static partial class ExpressionEmitter
                     && !CanEmitDirectBooleanSwitch(returnMatch, LiveArms(returnMatch)))
                 {
                     sb.Append(EmitMatchReturn(returnMatch, indent, resultReturnType, resultErrorType));
+                }
+                else if (ret.Value is TableExpr returnTable
+                    && !StatementRulePropagates(ret.Value, resultErrorType, rejectingFunctions)
+                    && !CanEmitDirectBooleanTable(returnTable, LiveRows(returnTable)))
+                {
+                    sb.Append(EmitTableReturn(returnTable, indent, resultReturnType, resultErrorType));
                 }
                 else if (StatementRulePropagates(ret.Value, resultErrorType, rejectingFunctions))
                 {
@@ -5768,23 +5785,9 @@ public static partial class ExpressionEmitter
         var liveArms = LiveArms(match);
         if (_emitBranchTracking) RecordMatchSite(matchBranchId, match, liveArms);
         var subjectName = NextMatchTemp("subject");
-        var sb = new StringBuilder();
-        sb.AppendLine($"{indent}{MatchSubjectType(match)} {subjectName} = {EmitMatchSubject(match)};");
-        foreach (var (arm, armIndex) in liveArms)
-        {
-            var (pattern, guard) = EmitArm(() => EmitArmPattern(match, arm.Pattern), arm.Guard);
-            var test = IndependentArmTest(match, arm.Pattern, subjectName, pattern, guard);
-            var result = EmitRecordedOutcome(matchBranchId, armIndex, arm.Body,
-                body => EmitResultOk(
-                    body is ExprStatement { Expression: var expression } ? expression : body,
-                    resultReturnType, resultErrorType));
-            sb.AppendLine($"{indent}{{");
-            sb.AppendLine($"{indent}    if ({test})");
-            sb.AppendLine($"{indent}        return {ReturnOperand(result)};");
-            sb.AppendLine($"{indent}}}");
-        }
-        sb.AppendLine($"{indent}throw new {EmittedFrameworkTypeNames.InvalidOperationException}(\"Non-exhaustive match\");");
-        return sb.ToString();
+        var subject = new OrderedSubject(MatchSubjectType(match), subjectName, EmitMatchSubject(match));
+        return EmitOrderedReturn(
+            [subject], MatchArms(match, liveArms, subjectName), indent, matchBranchId, resultReturnType, resultErrorType);
     }
 
     private static string EmitMatchAssignment(
@@ -5795,25 +5798,9 @@ public static partial class ExpressionEmitter
         if (_emitBranchTracking) RecordMatchSite(matchBranchId, match, liveArms);
         var subjectName = NextMatchTemp("subject");
         var matchedName = NextMatchTemp("matched");
-        var sb = new StringBuilder();
-        sb.AppendLine($"{indent}{MatchSubjectType(match)} {subjectName} = {EmitMatchSubject(match)};");
-        sb.AppendLine($"{indent}bool {matchedName} = false;");
-        foreach (var (arm, armIndex) in liveArms)
-        {
-            var (pattern, guard) = EmitArm(() => EmitArmPattern(match, arm.Pattern), arm.Guard);
-            var test = IndependentArmTest(match, arm.Pattern, subjectName, pattern, guard);
-            var result = EmitRecordedOutcome(matchBranchId, armIndex, arm.Body, emitArm);
-            sb.AppendLine($"{indent}{{");
-            sb.AppendLine($"{indent}    if (!{matchedName} && ({test}))");
-            sb.AppendLine($"{indent}    {{");
-            sb.AppendLine($"{indent}        {matchedName} = true;");
-            sb.AppendLine($"{indent}        {target} = {result};");
-            sb.AppendLine($"{indent}    }}");
-            sb.AppendLine($"{indent}}}");
-        }
-        sb.AppendLine($"{indent}if (!{matchedName})");
-        sb.AppendLine($"{indent}    throw new {EmittedFrameworkTypeNames.InvalidOperationException}(\"Non-exhaustive match\");");
-        return sb.ToString();
+        var subject = new OrderedSubject(MatchSubjectType(match), subjectName, EmitMatchSubject(match));
+        return EmitOrderedAssignment(
+            [subject], MatchArms(match, liveArms, subjectName), target, matchedName, indent, matchBranchId, emitArm);
     }
 
     /// <summary>
@@ -6036,50 +6023,33 @@ public static partial class ExpressionEmitter
         var subjectName = NextMatchTemp("subject");
         var resultType = slot is { } target
             ? CommonEmitter.SpellBoundType(MatchLocalResultType(target), BoundTypeNamespace)
-            : MatchResultType(match, liveArms);
-        var sb = new StringBuilder();
-        sb.Append($"((global::System.Func<{resultType}>)(() =>\n");
-        sb.AppendLine("        {");
-        sb.AppendLine($"            {MatchSubjectType(match)} {subjectName} = {subject};");
-        foreach (var (arm, armIndex) in liveArms)
-        {
-            var (pattern, guard) = EmitArm(() => EmitArmPattern(match, arm.Pattern), arm.Guard);
-            var test = IndependentArmTest(match, arm.Pattern, subjectName, pattern, guard);
-            // Record the chosen arm before its value is returned.
-            var recordedBody = EmitRecordedOutcome(matchBranchId, armIndex, arm.Body, emitArm);
-            sb.AppendLine("            {");
-            sb.AppendLine($"                if ({test})");
-            sb.AppendLine("                {");
-            sb.AppendLine($"                    return {recordedBody};");
-            sb.AppendLine("                }");
-            sb.AppendLine("            }");
-        }
-        sb.AppendLine($"            throw new {EmittedFrameworkTypeNames.InvalidOperationException}(\"Non-exhaustive match\");");
-        sb.Append("        }))()");
-        return sb.ToString();
+            : BranchResultType(match, [.. liveArms.Select(live => live.Arm.Body)]);
+        return EmitOrderedValue(
+            [new OrderedSubject(MatchSubjectType(match), subjectName, subject)],
+            MatchArms(match, liveArms, subjectName), resultType, matchBranchId, emitArm);
     }
 
-    private static string MatchResultType(
-        MatchExpr match, IReadOnlyList<(MatchArm Arm, int Index)> liveArms)
+    /// <summary>The C# type a <c>match</c> or <c>table</c> lowered as an
+    /// expression returns: the join the typing pass judged its results at,
+    /// else the common type of its live results, else its own type.</summary>
+    private static string BranchResultType(AstNode branching, IReadOnlyList<AstNode> bodies)
     {
         if (_typeAnalysis is not { } analysis)
-            return EmittedTypeOf(match);
-        var contextual = analysis.Typed.TypeOf(match);
-        if (analysis.Typed.JoinAt(match) is { Agrees: true, Unknown: false, Type: { } joined })
+            return EmittedTypeOf(branching);
+        var contextual = analysis.Typed.TypeOf(branching);
+        if (analysis.Typed.JoinAt(branching) is { Agrees: true, Unknown: false, Type: { } joined })
             return CommonEmitter.SpellBoundType(MatchLocalResultType(joined), BoundTypeNamespace);
-        var armTypes = liveArms
-            .Select(item => item.Arm.Body is ExprStatement { Expression: var expression }
-                ? expression
-                : item.Arm.Body)
+        var armTypes = bodies
+            .Select(body => body is ExprStatement { Expression: var expression } ? expression : body)
             .Select(analysis.Typed.TypeOf)
             .OfType<Analysis.BoundType>()
             .ToList();
-        return armTypes.Count == liveArms.Count
+        return armTypes.Count == bodies.Count
                && Analysis.Binding.ExpressionTypes.CommonType(armTypes, analysis) is { } common
             ? CommonEmitter.SpellBoundType(MatchLocalResultType(common), BoundTypeNamespace)
             : contextual is { } typed
                 ? CommonEmitter.SpellBoundType(MatchLocalResultType(typed), BoundTypeNamespace)
-                : EmittedTypeOf(match);
+                : EmittedTypeOf(branching);
     }
 
     private static Analysis.BoundType MatchLocalResultType(Analysis.BoundType type) =>
@@ -6740,48 +6710,6 @@ public static partial class ExpressionEmitter
         {
             _branchSlot = null;
         }
-    }
-
-    private static string EmitTable(TableExpr table)
-    {
-        var slot = TakeBranchSlot() ?? UntargetedJoinOf(table);
-        Func<AstNode, string>? emitResult = slot is null ? null : body => EmitBranchValue(body, slot);
-        // #42 branch instrumentation: one branch ID per table, outcome =
-        // row index. Tables emit as switch expressions so we wrap each
-        // row Result in WithBranch<T> (same shape as EmitMatch above).
-        var tableBranchId = _emitBranchTracking ? NextBranchId() : 0;
-        if (_emitBranchTracking)
-        {
-            BranchTableCollector.Record(new EmittedBranchSite(tableBranchId, BranchSiteKind.Table, table.Location,
-                [.. table.Rows.Select((row, i) => new BranchOutcome(i, row.Result.Location, row.Result.End))]));
-        }
-        var inputs = table.InputVars.Select(Emit).ToList();
-        var sb = new StringBuilder();
-        var tupleExpr = inputs.Count == 1 ? inputs[0] : $"({string.Join(", ", inputs)})";
-        sb.Append($"{tupleExpr} switch\n");
-        sb.AppendLine("        {");
-        for (int rowIndex = 0; rowIndex < table.Rows.Count; rowIndex++)
-        {
-            var row = table.Rows[rowIndex];
-            var (patternStr, when) = EmitArm(() =>
-            {
-                var patterns = row.Patterns
-                    .Select((pattern, index) => EmitPatternOver(
-                        pattern,
-                        index < table.InputVars.Count ? table.InputVars[index] : null,
-                        table.EmissionColumnTypes is { } columns && index < columns.Count
-                            ? columns[index] as Analysis.BoundType
-                            : null))
-                    .ToList();
-                return patterns.Count == 1
-                    ? patterns[0]
-                    : $"({string.Join(", ", patterns)})";
-            }, null);
-            var recordedResult = EmitRecordedOutcome(tableBranchId, rowIndex, row.Result, emitResult);
-            sb.AppendLine($"            {patternStr}{when} => {recordedResult},");
-        }
-        sb.Append("        }");
-        return sb.ToString();
     }
 
     private static string EmitConstruct(ConstructExpr ctor) =>

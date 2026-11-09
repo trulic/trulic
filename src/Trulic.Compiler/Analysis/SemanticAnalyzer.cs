@@ -418,12 +418,13 @@ public sealed class SemanticAnalyzer
         // diagnosed.
         foreach (var module in rewrittenModules)
         {
+            var tableAnalysis = analyses.For(module);
             foreach (var func in module.Declarations.OfType<FunctionDecl>())
-                AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckTableExhaustiveness(func));
+                AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckTableExhaustiveness(func, tableAnalysis));
             foreach (var shape in module.Declarations.OfType<ShapeDecl>())
-                AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckTableExhaustiveness(shape.Checks));
+                AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckTableExhaustiveness(shape.Checks, tableAnalysis));
             foreach (var entity in module.Declarations.OfType<EntityDecl>())
-                AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckTableExhaustiveness(entity.Checks));
+                AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckTableExhaustiveness(entity.Checks, tableAnalysis));
         }
 
         // Phase 7: transition graph analysis (v0.4)

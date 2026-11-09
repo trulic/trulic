@@ -63,12 +63,20 @@ public static class BranchInstrumentationFunctions
         {
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "n", n);
             __line = 31;
-            return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, n switch
-        {
-            0 => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? 0 : default!),
-            1 => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? 1 : default!),
-            _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 2) ? checked(-(1)) : default!),
-        });
+            long @__trulic_match_column1 = n;
+            {
+                if (@__trulic_match_column1 is 0)
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? 0 : default!));
+            }
+            {
+                if (@__trulic_match_column1 is 1)
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? 1 : default!));
+            }
+            {
+                if (true)
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 2) ? checked(-(1)) : default!));
+            }
+            throw new global::System.InvalidOperationException("Non-exhaustive match");
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
         {

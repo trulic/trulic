@@ -1950,6 +1950,11 @@ internal static class UfcsRewriter
                                 ? resolved.AliasPath[Math.Min(input.Hops, resolved.AliasHops)]
                                 : null))
                         .ToList(),
+                    ColumnCoverageDomains = columnBounds
+                        .Select(bound => (object?)(bound is not null && _moduleAnalysis is { } coverageAnalysis
+                            ? TransitionAnalyzer.CoverageDomainOf(bound, coverageAnalysis)
+                            : null))
+                        .ToList(),
                     Rows = table.Rows
                         .Select(row =>
                         {

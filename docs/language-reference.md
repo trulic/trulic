@@ -5853,11 +5853,11 @@ Tables support:
 
 **The operand of a comparison predicate.** The parser reads a **postfix expression**: a literal, a name, a qualified name, a construction (`Row { X: 1 }`), or a parenthesized expression, followed by any number of `.member`, `[index]` and `(args)` suffixes. So `> limits.Heavy`, `> cap(zone)`, `> rows[0].Qty` and `> (base + margin)` are each one operand. An operand that opens with any other form — `-1`, a list literal, `None`, `Some(x)`, an `if`, a `match` or a `table` — is a parse error, and parentheses give it a spelling the parser reads: `> (-1)`.
 
-The operand is a postfix expression and **not** an arithmetic one. An infix operator after it belongs to the *enclosing* expression, so `> limits.Heavy + 1` reads as `(_ > limits.Heavy) + 1` and reaches the host compiler as a reference to the synthetic placeholder (`probes/996-comparison-operand-reassociates-a-trailing-operator`). Parenthesize to keep the arithmetic inside the operand: `> (limits.Heavy + 1)`. That fixes the *association* only — the result is a non-constant operand, which the next paragraph covers, so it does not yet build either.
+The operand is a postfix expression and **not** an arithmetic one. An infix operator after it belongs to the *enclosing* expression, so `> limits.Heavy + 1` reads as `(_ > limits.Heavy) + 1` and reaches the host compiler as a reference to the synthetic placeholder (`probes/996-comparison-operand-reassociates-a-trailing-operator`). Parenthesize to keep the arithmetic inside the operand: `> (limits.Heavy + 1)`. That fixes the *association* only: the operand is still not a constant, so the next paragraph refuses it.
 
-The emitted C# is a relational pattern, which the host compiler requires to be **constant**, so a non-constant operand reaches the host unrefused ([#880](https://github.com/trulic/trulic/issues/880)). Subject typing is enforced separately: a comparison predicate over a resolved nonnumeric subject, including `String`, stops at `TRULIC2101` as §4.7.6 states.
+A comparison operand is a constant: a literal, a named constant, or arithmetic over them. Any other operand is `TRULIC2158` in a cell, as in a `match` arm (§3.15.2). Subject typing is enforced separately: a comparison predicate over a resolved nonnumeric subject, including `String`, stops at `TRULIC2101` as §4.7.6 states.
 
-**Input cells are typed against their column.** A cell is a pattern and lowers to a constant or a relational C# pattern, exactly as a `match` arm does, so it answers to the declared type of the column it sits under. Two faults are refused with **`TRULIC2101`** (error, non-overridable): a cell whose literal class the column cannot admit, and an integral cell outside the range of the column host type. It is the same code, the same class table and the same range test §4.7.6's "Literal arms are typed against the subject" states for a `match` arm, with the column in the subject's place. The message names the row, the column and both types:
+**Input cells are typed against their column.** A cell is a pattern and is tested exactly as a `match` arm's pattern is (§4.7.3, "How a table runs"), so it answers to the declared type of the column it sits under. Two faults are refused with **`TRULIC2101`** (error, non-overridable): a cell whose literal class the column cannot admit, and an integral cell outside the range of the column host type. It is the same code, the same class table and the same range test §4.7.6's "Literal arms are typed against the subject" states for a `match` arm, with the column in the subject's place. The message names the row, the column and both types:
 
 ```trulic ignore
 table (n, b) {            // n: Integer, b: Integer
@@ -5873,7 +5873,7 @@ A cell takes no target typing. A comparison **expression** reads its string lite
 
 ### 4.7.3 Semantics & Tooling Guarantees
 
-Tooling enforces three critical properties across two tiers: analysis runs fast syntactic warnings (a fully-wildcard shadow row, the open-domain "add a wildcard" reminder), and `trulic compile` discharges the exact guarantees below through the SMT solver — exactly as `match`-under-guards works (a structural warning in the compiler plus a verification condition in the verifier).
+Tooling enforces three critical properties across two tiers: analysis runs fast warnings (a row after the rows that already cover every value, the open-domain "add a wildcard" reminder), and `trulic compile` discharges the exact guarantees below through the SMT solver — exactly as `match`-under-guards works (a structural warning in the compiler plus a verification condition in the verifier).
 
 1. **Exhaustiveness**:
 
@@ -5886,6 +5886,10 @@ Tooling enforces three critical properties across two tiers: analysis runs fast 
 
 3. **Determinism**: Tables evaluate top-down. The first matching row determines the result. Overlapping rows with differing outputs are a supported idiom (a specific row above a broader catch-all); only *full* shadowing is a defect.
 
+**A row after the closing row is `TRULIC2013`.** A table closes at the first row where the rows so far cover every value of their columns. The coverage owner that closes a `match` (§4.7.6) decides it, over the same pattern matrix. An all-wildcard row closes a table. So does a row whose every cell binds or is a total scalar pattern (`(String { Length: n }, _)`), both Booleans, both cases of an `Option`, or a numeric interval cover. Each later row is `TRULIC2013` (warning), as each arm after a match's closing arm is `TRULIC2049`. The emitted code leaves the row out. A union or a shape column stays open after its last case, as a `match` keeps its wildcard there for a value the host passes as `null`. `TableRowEmissionGridTests` holds each domain against the `match` with the same arms.
+
+**How a table runs.** The table stages each column once and tests its rows in source order, as a `match` tests its arms. A row's test is the conjunction of its cells' tests, and the first row whose test holds gives the result. When no row holds, the table throws `InvalidOperationException("Non-exhaustive match")`, as a `match` does. The emitted code never relies on what C# judges exhaustive, so a table that only Trulic sees as total compiles without a warning. A table that is the whole value of a `return` or a `let` allocates nothing. A table nested in a larger expression runs as an immediately invoked delegate, as a nested `match` does. A one-column Boolean table whose two rows are `true` and `false` emits as a direct switch.
+
 Example of shadowing (verified defect):
 
 ```trulic ignore
@@ -5896,7 +5900,7 @@ table (zip, weight) {
 }
 ```
 
-Column encoding: `Integer`, `Decimal`, aliases resolved to either base, and String columns are verified for both coverage and reachability; Boolean columns are encoded too — a Boolean-only table is verified for reachability always and for coverage in the contexts the syntactic exhaustiveness tier doesn't run (declaration-alias checks and transitions), and a mixed Boolean + numeric/string table is verified for coverage (the Boolean is a finite dimension the solver discharges directly). A column of a type the solver cannot encode (unions, enums, dates) is **refused**, not silently passed: the verifier reports an honest "cannot certify" rather than an unproven guarantee — unless the table has an all-wildcard `(_ , …)` catch-all, which makes it trivially total (any row after such a catch-all is instead flagged unreachable).
+Column encoding: `Integer`, `Decimal`, aliases resolved to either base, and String columns are verified for both coverage and reachability; Boolean columns are encoded too — a Boolean-only table is verified for reachability always and for coverage in the contexts the syntactic exhaustiveness tier doesn't run (declaration-alias checks and transitions), and a mixed Boolean + numeric/string table is verified for coverage (the Boolean is a finite dimension the solver discharges directly). A column of a type the solver cannot encode (unions, enums, dates) is **refused**, not silently passed: the verifier reports an honest "cannot certify" rather than an unproven guarantee — unless the table has an all-wildcard `(_ , …)` catch-all, which makes it trivially total. Where the analysis tier does not run (declaration-alias checks and transitions), a row after the closing row is flagged unreachable without the solver.
 
 ### 4.7.4 Verification Obligations
 

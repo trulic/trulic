@@ -1247,9 +1247,9 @@ internal static class GateProvenanceAudit
                 "one program, measured alone, with no verification run open"),
             ["MatchEmissionLoweringGridTests"] = new(
                 StatedUnowned, "EveryClosureFamilyAndFallback_ExecutesInEveryEmissionPosition",
-                "the three local axes state why no external enum owns their representative members; "
-                + "the test crosses every member, rejects every Roslyn warning or error, and executes "
-                + "every emitted row"),
+                "the four local axes state why no external enum owns their representative members; "
+                + "the test crosses every member a construct admits, rejects every Roslyn warning or "
+                + "error, and executes every emitted row"),
             ["MatchGuardSemanticsE2ETests"] = new(
                 NoClaim, "",
                 "two guarantees, each on its own program"),
@@ -1593,6 +1593,12 @@ internal static class GateProvenanceAudit
                 + "all, and a missing route costs a non-overridable false positive nobody "
                 + "measured",
                 null),
+            ["TableRowEmissionGridTests"] = new(
+                StatedUnowned, "EveryTableCell_AgreesWithItsCheckAndItsMatchTwin",
+                "the three local axes state why no external enum owns their representative members; "
+                + "the test crosses every member, compares each one-column cell's dead rows with the "
+                + "match that has the same arms, rejects every Roslyn warning or error, and executes "
+                + "every cell, including the throw of a partial table"),
             ["TargetTypeResolutionMatrixTests"] = new(
                 Unowned, "TypeShapeAxis_IsADefendedEnumeration",
                 "every axis is asserted against a second copy of itself — a string "
