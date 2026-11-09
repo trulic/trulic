@@ -511,7 +511,7 @@ internal static class MatchArmSubsumption
     private static ParsedNumericArms? ParsedNumericArmsOf(MatchExpr match)
     {
         if (match.CoverageDomain is not CoverageDomain
-            { Kind: CoverageKind.Integer or CoverageKind.Decimal })
+            { Kind: CoverageKind.Integer or CoverageKind.Decimal or CoverageKind.Rational })
             return null;
         return ParsedNumericRows.GetValue(match, static current =>
         {
@@ -625,7 +625,7 @@ internal static class MatchArmSubsumption
         }
 
         var domain = !handled && match.CoverageDomain is CoverageDomain
-            { Kind: CoverageKind.Boolean or CoverageKind.Integer or CoverageKind.Decimal or CoverageKind.Option } recorded
+            { Kind: CoverageKind.Boolean or CoverageKind.Integer or CoverageKind.Decimal or CoverageKind.Rational or CoverageKind.Option } recorded
                 ? recorded
                 : !handled && subjectIsBoolean ? CoverageDomain.Boolean : null;
         if (numericKind is not null)
@@ -804,6 +804,7 @@ internal static class MatchArmSubsumption
         Boolean,
         Integer,
         Decimal,
+        Rational,
         Option,
         Union,
     }
@@ -848,6 +849,7 @@ internal static class MatchArmSubsumption
         public static CoverageDomain Boolean { get; } = new(CoverageKind.Boolean, "Boolean");
         public static CoverageDomain Integer { get; } = new(CoverageKind.Integer, "Integer");
         public static CoverageDomain Decimal { get; } = new(CoverageKind.Decimal, "Decimal");
+        public static CoverageDomain Rational { get; } = new(CoverageKind.Rational, "Rational");
         public static CoverageDomain OpenScalar(string scalar) => new(CoverageKind.Open, scalar);
     }
 
@@ -1004,7 +1006,7 @@ internal static class MatchArmSubsumption
         if (rows.All(row => IsWildcardColumn(domain, row[0])))
             return CoversColumns(tails, rows.Select(Tail).ToList());
 
-        if (domain.Kind is CoverageKind.Integer or CoverageKind.Decimal)
+        if (domain.Kind is CoverageKind.Integer or CoverageKind.Decimal or CoverageKind.Rational)
             return CoversNumericColumn(domain, tails, rows);
 
         var constructors = ConstructorsOf(domain);
@@ -1051,7 +1053,7 @@ internal static class MatchArmSubsumption
         return ExpressionTypes.IsWildcard(pattern)
             || IsBindingSubPattern(pattern)
             || (domain.Kind is CoverageKind.Open or CoverageKind.Boolean
-                    or CoverageKind.Integer or CoverageKind.Decimal
+                    or CoverageKind.Integer or CoverageKind.Decimal or CoverageKind.Rational
                 && IsTotalScalarMemberPattern(pattern, domain));
     }
 
@@ -1131,14 +1133,14 @@ internal static class MatchArmSubsumption
     private static NumericCell? NumericRangeOf(CoverageKind kind, AstNode written)
     {
         var pattern = UnwrapPattern(written);
-        var minimum = kind == CoverageKind.Integer ? long.MinValue : decimal.MinValue;
-        var maximum = kind == CoverageKind.Integer ? long.MaxValue : decimal.MaxValue;
+        var (minimum, maximum) = NumericBounds(kind);
         if (pattern is LiteralExpr && NumericConstant(pattern) is { } literal)
-            return literal >= minimum && literal <= maximum
+            return literal >= minimum && literal <= maximum && InsideRationalBounds(kind, pattern, literal)
                 ? new NumericCell(literal, true, literal, true)
                 : null;
         if (ComparisonPatterns.AsLeadingOperatorPattern(pattern) is not { } comparison
-            || NumericConstant(comparison.Operand) is not { } boundary)
+            || NumericConstant(comparison.Operand) is not { } boundary
+            || !InsideRationalBounds(kind, comparison.Operand, boundary))
             return null;
         return comparison.Operator switch
         {
@@ -1216,9 +1218,47 @@ internal static class MatchArmSubsumption
             return left.UpperInclusive || right.LowerInclusive;
         if (!left.UpperInclusive || !right.LowerInclusive)
             return false;
-        return kind == CoverageKind.Integer
-            ? left.Upper < long.MaxValue && left.Upper + 1 >= right.Lower
-            : NextDecimal(left.Upper) is { } next && next >= right.Lower;
+        // Rational is dense: a value lies between any two distinct points.
+        return kind switch
+        {
+            CoverageKind.Integer => left.Upper < long.MaxValue && left.Upper + 1 >= right.Lower,
+            CoverageKind.Rational => false,
+            _ => NextDecimal(left.Upper) is { } next && next >= right.Lower,
+        };
+    }
+
+    /// <summary>
+    /// The ends of a numeric coverage column. Integer and Decimal end at their
+    /// host range. Rational has no end, so the Decimal range stands in for its
+    /// two infinities, and <see cref="InsideRationalBounds"/> keeps every
+    /// written value strictly inside it: only the open side of a comparison
+    /// reaches an end.
+    /// </summary>
+    private static (decimal Minimum, decimal Maximum) NumericBounds(CoverageKind kind) =>
+        kind == CoverageKind.Integer
+            ? (long.MinValue, long.MaxValue)
+            : (decimal.MinValue, decimal.MaxValue);
+
+    /// <summary>
+    /// Whether a value written over a Rational column stands for itself: it
+    /// lies strictly inside the stand-in ends, and the literal reads exactly as
+    /// that decimal (a literal past 28 digits rounds, which would move the
+    /// boundary). Always true over another column.
+    /// </summary>
+    private static bool InsideRationalBounds(CoverageKind kind, AstNode written, decimal value)
+    {
+        if (kind != CoverageKind.Rational) return true;
+        if (value <= decimal.MinValue || value >= decimal.MaxValue) return false;
+        var node = UnwrapPattern(written);
+        var magnitude = value;
+        while (node is UnaryExpr { Operator: "-", Operand: var operand })
+        {
+            node = UnwrapPattern(operand);
+            magnitude = -magnitude;
+        }
+        return node is not LiteralExpr { Kind: LiteralKind.Decimal } literal
+            || Trulic.Runtime.Rational.ParseExact(literal.RawValue.Replace("_", ""))
+                == Trulic.Runtime.Rational.FromDecimal(magnitude);
     }
 
     private static NumericCell MergeNumericRanges(NumericCell left, NumericCell right)
@@ -1237,8 +1277,7 @@ internal static class MatchArmSubsumption
     private static bool CoversNumericDomain(List<NumericCell> ranges, CoverageKind kind)
     {
         if (ranges.Count != 1) return false;
-        var minimum = kind == CoverageKind.Integer ? long.MinValue : decimal.MinValue;
-        var maximum = kind == CoverageKind.Integer ? long.MaxValue : decimal.MaxValue;
+        var (minimum, maximum) = NumericBounds(kind);
         return ranges[0] is { LowerInclusive: true, UpperInclusive: true } range
             && range.Lower == minimum && range.Upper == maximum;
     }
@@ -1273,11 +1312,8 @@ internal static class MatchArmSubsumption
             }
             return CoversNumericDomain(merged, kind);
         }
-        var points = new SortedSet<decimal>
-        {
-            kind == CoverageKind.Integer ? long.MinValue : decimal.MinValue,
-            kind == CoverageKind.Integer ? long.MaxValue : decimal.MaxValue,
-        };
+        var (minimum, maximum) = NumericBounds(kind);
+        var points = new SortedSet<decimal> { minimum, maximum };
         foreach (var item in parsed)
         {
             if (item.Range is not { } range) continue;
@@ -1298,7 +1334,7 @@ internal static class MatchArmSubsumption
                 if (left + 1 <= right - 1)
                     cells.Add(new NumericCell(left + 1, true, right - 1, true));
             }
-            else if (left < right && NextDecimal(left) is { } next && next < right)
+            else if (left < right && (kind == CoverageKind.Rational || NextDecimal(left) is { } next && next < right))
             {
                 cells.Add(new NumericCell(left, false, right, false));
             }

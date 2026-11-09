@@ -2271,6 +2271,7 @@ public static class TransitionAnalyzer
             "Boolean" => MatchArmSubsumption.CoverageDomain.Boolean,
             "Integer" => MatchArmSubsumption.CoverageDomain.Integer,
             "Decimal" => MatchArmSubsumption.CoverageDomain.Decimal,
+            "Rational" => MatchArmSubsumption.CoverageDomain.Rational,
             _ when ScalarMemberPatterns.IsScalar(type.Name) =>
                 MatchArmSubsumption.CoverageDomain.OpenScalar(type.Name),
             _ => MatchArmSubsumption.CoverageDomain.Open,
@@ -3232,6 +3233,7 @@ public static class TransitionAnalyzer
                 if (builtIn == "Boolean") return MatchArmSubsumption.CoverageDomain.Boolean;
                 if (builtIn == "Integer") return MatchArmSubsumption.CoverageDomain.Integer;
                 if (builtIn == "Decimal") return MatchArmSubsumption.CoverageDomain.Decimal;
+                if (builtIn == "Rational") return MatchArmSubsumption.CoverageDomain.Rational;
                 if (ScalarMemberPatterns.IsScalar(builtIn))
                     return MatchArmSubsumption.CoverageDomain.OpenScalar(builtIn);
                 if (builtIn == "Option" && resolved.TypeArguments.Count == 1)
@@ -3851,6 +3853,9 @@ public static class TransitionAnalyzer
             _ when match.CoverageDomain is MatchArmSubsumption.CoverageDomain
                 { Kind: MatchArmSubsumption.CoverageKind.Decimal } =>
                 $"arms 1-{closingIndex + 1} cover every value of 'Decimal'",
+            _ when match.CoverageDomain is MatchArmSubsumption.CoverageDomain
+                { Kind: MatchArmSubsumption.CoverageKind.Rational } =>
+                $"arms 1-{closingIndex + 1} cover every value of 'Rational'",
             _ when match.CoverageDomain is MatchArmSubsumption.CoverageDomain
                 { Kind: MatchArmSubsumption.CoverageKind.Option } =>
                 $"arms 1-{closingIndex + 1} cover every value of 'Option'",

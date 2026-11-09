@@ -351,6 +351,9 @@ internal static class MatchCoverageGrid
         /// <summary>A relational pair partitions the dense Decimal host range.</summary>
         DecimalRelational,
 
+        /// <summary>A relational pair partitions the dense, unbounded Rational domain.</summary>
+        RationalRelational,
+
         /// <summary>The CROSS of two closed fields: four arms over two Booleans.</summary>
         Cross,
 
@@ -365,6 +368,12 @@ internal static class MatchCoverageGrid
 
         /// <summary>A refined alias stays an Integer coverage column.</summary>
         RefinedInteger,
+
+        /// <summary>A refined alias stays a Decimal coverage column.</summary>
+        RefinedDecimal,
+
+        /// <summary>A refined alias stays a Rational coverage column.</summary>
+        RefinedRational,
 
         /// <summary>A recursive union keeps its constructors at the recursive field.</summary>
         RecursiveUnion,
@@ -422,7 +431,8 @@ internal static class MatchCoverageGrid
         ClosureForm.OpenString => MatchArmSubsumption.CoverageKind.Open,
         ClosureForm.Boolean or ClosureForm.Cross => MatchArmSubsumption.CoverageKind.Boolean,
         ClosureForm.Relational or ClosureForm.RefinedInteger => MatchArmSubsumption.CoverageKind.Integer,
-        ClosureForm.DecimalRelational => MatchArmSubsumption.CoverageKind.Decimal,
+        ClosureForm.DecimalRelational or ClosureForm.RefinedDecimal => MatchArmSubsumption.CoverageKind.Decimal,
+        ClosureForm.RationalRelational or ClosureForm.RefinedRational => MatchArmSubsumption.CoverageKind.Rational,
         ClosureForm.Option or ClosureForm.NestedOption => MatchArmSubsumption.CoverageKind.Option,
         _ => MatchArmSubsumption.CoverageKind.Union,
     };
@@ -434,10 +444,11 @@ internal static class MatchCoverageGrid
         ClosureForm.Option => "Option<Integer>",
         ClosureForm.NestedOption => "Option<Option<Integer>>",
         ClosureForm.DecimalRelational => "Decimal",
+        ClosureForm.RationalRelational => "Rational",
         ClosureForm.Relational => "Integer",
         ClosureForm.OpenString => "String",
         ClosureForm.GenericBoolean => "Box<Boolean>",
-        ClosureForm.RefinedInteger => "Small",
+        ClosureForm.RefinedInteger or ClosureForm.RefinedDecimal or ClosureForm.RefinedRational => "Small",
         _ => "Inner",
     };
 
@@ -468,7 +479,8 @@ internal static class MatchCoverageGrid
             ClosureForm.NestedUnionQualified => [("Inner.X", "n"), ("Inner.Y", "n")],
             ClosureForm.NestedUnionBare => [("X", "n"), ("Y", "n")],
             ClosureForm.Relational => [("> 0", "n"), ("<= 0", "n")],
-            ClosureForm.DecimalRelational => [("> 0.0", "n"), ("<= 0.0", "n")],
+            ClosureForm.DecimalRelational or ClosureForm.RefinedDecimal => [("> 0.0", "n"), ("<= 0.0", "n")],
+            ClosureForm.RationalRelational or ClosureForm.RefinedRational => [("> 0", "n"), ("<= 0", "n")],
             ClosureForm.OpenString => [("\"<open>\"", "n"), ("\"<OPEN>\"", "n"), ("_", "n")],
             ClosureForm.NestedUnionPayload => [("A", "n"), ("B", "n")],
             ClosureForm.GenericBoolean => [("Holds(true)", "n"), ("Holds(false)", "n"), ("Empty", "n")],
@@ -501,6 +513,8 @@ internal static class MatchCoverageGrid
         {
             ClosureForm.GenericBoolean => "union Box<T> {\n  Holds(Value: T)\n  Empty\n}\n\n",
             ClosureForm.RefinedInteger => "type Small: Integer\n  check value >= -9223372036854775808 rejects OutOfRange(\"in range\")\n\n",
+            ClosureForm.RefinedDecimal => "type Small: Decimal\n  check value >= -1000.0 rejects OutOfRange(\"in range\")\n\n",
+            ClosureForm.RefinedRational => "type Small: Rational\n  check value >= -1000 rejects OutOfRange(\"in range\")\n\n",
             _ => string.Empty,
         };
 
@@ -546,7 +560,8 @@ internal static class MatchCoverageGrid
             ClosureForm.Option => [("some", "0"), ("none", "0")],
             ClosureForm.NestedOption => [("some-some", "0"), ("some-none", "0"), ("none", "0")],
             ClosureForm.Relational => [("1", "0"), ("0", "0")],
-            ClosureForm.DecimalRelational => [("1.0", "0"), ("0.0", "0")],
+            ClosureForm.DecimalRelational or ClosureForm.RefinedDecimal => [("1.0", "0"), ("0.0", "0")],
+            ClosureForm.RationalRelational or ClosureForm.RefinedRational => [("rational-third", "0"), ("rational-negative-third", "0")],
             ClosureForm.OpenString => [("open-lower", "0"), ("open-upper", "0"), ("open-other", "0")],
             ClosureForm.NestedUnionPayload => [("A", "0"), ("B", "0")],
             ClosureForm.GenericBoolean => [("holds-true", "0"), ("holds-false", "0"), ("box-empty", "0")],
