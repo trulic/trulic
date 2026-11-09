@@ -25,9 +25,6 @@ public class EncoderTermKeyTests
 {
     private static readonly SourceLocation Loc = new(1, 1);
 
-    private static Context NewContext() =>
-        new(new Dictionary<string, string> { ["model"] = "true" });
-
     // The binding frees what the finalizers released when it wraps the next
     // term Z3 makes, so after one throwaway term the next term made takes a
     // freed id.
@@ -48,7 +45,7 @@ public class EncoderTermKeyTests
     [Fact]
     public void MonotoneFact_IsStated_AfterACollectionFreesTheTermsOfEarlierFacts()
     {
-        using var ctx = NewContext();
+        using var ctx = new Context();
         var c = ctx.MkRealConst("c");
         var encoder = new SmtExprEncoder(ctx) { ReadsRoundedDivision = true };
         EncodeQuotient(encoder, new Dictionary<string, Expr>
@@ -80,7 +77,7 @@ public class EncoderTermKeyTests
     [Fact]
     public void BaseType_DoesNotPass_ToATermMadeAfterTheSeededTermIsFreed()
     {
-        using var ctx = NewContext();
+        using var ctx = new Context();
         var x = ctx.MkIntConst("x");
         var y = ctx.MkIntConst("y");
         var encoder = new SmtExprEncoder(ctx);
@@ -127,7 +124,7 @@ public class EncoderTermKeyTests
         var analysis = ModuleAnalysis.Build(rewritten, modules);
         var alias = rewritten.Declarations.OfType<TypeAliasDecl>().Single(a => a.Name == "Held");
 
-        using var ctx = NewContext();
+        using var ctx = new Context();
         var encoder = new SmtExprEncoder(
             ctx, fallback: null, analysis.MemberBaseTypeName, new DeclaredEqualityModel(analysis),
             analysis.MemberAliasChecks, new MatchVariantModel(analysis));
