@@ -603,7 +603,7 @@ internal static class TransitionChainGenerator
         {
             string? value = variants is not null
                 ? encoder.VariantInModel(model, term, typeName, variants)
-                : model.Eval(term);
+                : Z3Values.Render(model.Eval(term));
             if (value is null || value.StartsWith("__", System.StringComparison.Ordinal) || value.Contains('!'))
                 continue;
             if (variants is not null)

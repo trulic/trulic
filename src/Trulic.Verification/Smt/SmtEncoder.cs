@@ -1127,8 +1127,9 @@ internal sealed partial class SmtEncoder : IDisposable
     }
 
     /// <summary>A model value as a counter-example shows it, or null when it
-    /// names no value. Z3 writes a negative number as <c>(- 3)</c>, and an
-    /// element of an uninterpreted sort as <c>Sort!val!0</c>.</summary>
+    /// names no value. A numeral reads as <see cref="Z3Values.Render"/> writes
+    /// it; Z3 writes another negative term as <c>(- x)</c>, and an element of
+    /// an uninterpreted sort as <c>Sort!val!0</c>.</summary>
     internal static string? Readable(string? value)
     {
         if (string.IsNullOrEmpty(value) || value.Contains('!', StringComparison.Ordinal)
@@ -1136,6 +1137,8 @@ internal sealed partial class SmtEncoder : IDisposable
         {
             return null;
         }
+        var rendered = Z3Values.Render(value);
+        if (!string.Equals(rendered, value, StringComparison.Ordinal)) return rendered;
         return value.StartsWith("(- ", StringComparison.Ordinal) && value.EndsWith(')')
             ? "-" + value[3..^1]
             : value;
@@ -1293,7 +1296,7 @@ internal sealed partial class SmtEncoder : IDisposable
                     }
                     level = (Dictionary<string, object>)next;
                 }
-                level[path[^1]] = model.Eval(value);
+                level[path[^1]] = Z3Values.Render(model.Eval(value));
             }
             fields[group.Key] = ToShape(root);
         }
@@ -2697,7 +2700,7 @@ internal sealed partial class SmtEncoder : IDisposable
         {
             var name = binding.Name;
             if (IsEncoderInternal(name) || minted(name)) continue;
-            bindings.Add((name, binding.Value));
+            bindings.Add((name, Z3Values.Render(binding.Value)));
         }
         bindings.Sort((a, b) => string.CompareOrdinal(a.Name, b.Name));
         return bindings;

@@ -1622,7 +1622,7 @@ internal static class DecisionTableGenerator
             RequireCompleteWitness();
             var fields = new Dictionary<string, WitnessModel>(System.StringComparer.Ordinal);
             foreach (var (name, term) in _witnessTerms)
-                fields[name] = new WitnessModel(WitnessKind.Primitive, PrimitiveValue: model.Eval(term));
+                fields[name] = new WitnessModel(WitnessKind.Primitive, PrimitiveValue: Z3Values.Render(model.Eval(term)));
             var parts = new List<string>(columns.Count);
             foreach (var c in columns)
             {
@@ -1647,7 +1647,7 @@ internal static class DecisionTableGenerator
         {
             if (col.Kind == ColKind.StringHybrid)
                 return RenderStringHybridValue(col.StringById, value);
-            return value;
+            return Z3Values.Render(value);
         }
     }
 

@@ -727,8 +727,8 @@ internal static partial class LandingProofGenerator
                                     bindings.Add($"{spelled} = {shownValue}");
                     var counterexample = Counterexample(landing, shown, sourceFile, target, Z3Values.Render(model.Eval(term)), bindings, check);
                     var fields = inputs.ToDictionary(input => input.Name,
-                        input => new WitnessModel(WitnessKind.Primitive, PrimitiveValue: model.Eval(input.Term)));
-                    fields["__value"] = new WitnessModel(WitnessKind.Primitive, PrimitiveValue: model.Eval(term));
+                        input => new WitnessModel(WitnessKind.Primitive, PrimitiveValue: Z3Values.Render(model.Eval(input.Term))));
+                    fields["__value"] = new WitnessModel(WitnessKind.Primitive, PrimitiveValue: Z3Values.Render(model.Eval(term)));
                     return counterexample with { Result = counterexample.Result with { Witness = new WitnessModel(WitnessKind.Shape, Fields: fields) } };
                 }
                 case Status.SATISFIABLE:

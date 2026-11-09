@@ -457,11 +457,11 @@ internal static partial class LandingProofGenerator
                         + $"{found2} `{Written(check.Condition)}`"
                         + (rejection is null ? "." : $" ({rejection}).");
                     var witness = reading.Env.Where(pair => pair.Key != "self").ToDictionary(pair => pair.Key,
-                        pair => new WitnessModel(WitnessKind.Primitive, PrimitiveValue: model.Eval(pair.Value)));
+                        pair => new WitnessModel(WitnessKind.Primitive, PrimitiveValue: Z3Values.Render(model.Eval(pair.Value))));
                     witness["__state"] = new WitnessModel(WitnessKind.Shape, Fields: before.ToDictionary(pair => pair.Key,
-                        pair => new WitnessModel(WitnessKind.Primitive, PrimitiveValue: model.Eval(pair.Value))));
+                        pair => new WitnessModel(WitnessKind.Primitive, PrimitiveValue: Z3Values.Render(model.Eval(pair.Value)))));
                     witness["__after"] = new WitnessModel(WitnessKind.Shape, Fields: after.ToDictionary(pair => pair.Key,
-                        pair => new WitnessModel(WitnessKind.Primitive, PrimitiveValue: model.Eval(pair.Value))));
+                        pair => new WitnessModel(WitnessKind.Primitive, PrimitiveValue: Z3Values.Render(model.Eval(pair.Value)))));
                     witness["__condition"] = new WitnessModel(WitnessKind.Primitive, PrimitiveValue: model.Eval(holds));
                     return Unproven(arrow, check, message, VerificationState.Failed, VerificationFailureReason.ProofDisproven)
                         with { Witness = new WitnessModel(WitnessKind.Shape, Fields: witness) };

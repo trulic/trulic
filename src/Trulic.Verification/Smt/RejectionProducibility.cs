@@ -214,7 +214,7 @@ internal static class RejectionProducibility
         var status = encoder.CheckWitness(solver, assumptions, inputs.Values.ToArray());
         if (status == Status.SATISFIABLE)
             captureWitness?.Invoke(new WitnessModel(WitnessKind.Shape, Fields: inputs.ToDictionary(pair => pair.Key,
-                pair => new WitnessModel(WitnessKind.Primitive, PrimitiveValue: solver.Model.Eval(pair.Value)))));
+                pair => new WitnessModel(WitnessKind.Primitive, PrimitiveValue: Z3Values.Render(solver.Model.Eval(pair.Value))))));
         return status switch
         {
             Status.SATISFIABLE => true,
