@@ -1081,13 +1081,10 @@ public static class TransitionAnalyzer
     // Decision table exhaustiveness and reachability analysis
     // -----------------------------------------------------------------------
 
-    public static IReadOnlyList<Diagnostic> CheckTableExhaustiveness(FunctionDecl func) =>
-        CheckTableExhaustiveness(func, analysis: null);
-
     /// <summary>The table rules over <paramref name="func"/>, with the
     /// analysis that types each column's domain and its scalar patterns.</summary>
     internal static IReadOnlyList<Diagnostic> CheckTableExhaustiveness(
-        FunctionDecl func, ModuleAnalysis? analysis)
+        FunctionDecl func, ModuleAnalysis analysis)
     {
         var diagnostics = new List<Diagnostic>();
         foreach (var root in FunctionCodeRoots(func))
@@ -1100,11 +1097,8 @@ public static class TransitionAnalyzer
     /// <c>check</c> clause expressions (shape / entity / alias). The condition and
     /// its rejection expression are both walked.
     /// </summary>
-    public static IReadOnlyList<Diagnostic> CheckTableExhaustiveness(IReadOnlyList<CheckClause> checks) =>
-        CheckTableExhaustiveness(checks, analysis: null);
-
     internal static IReadOnlyList<Diagnostic> CheckTableExhaustiveness(
-        IReadOnlyList<CheckClause> checks, ModuleAnalysis? analysis)
+        IReadOnlyList<CheckClause> checks, ModuleAnalysis analysis)
     {
         var diagnostics = new List<Diagnostic>();
         foreach (var root in CheckClauseRoots(checks))

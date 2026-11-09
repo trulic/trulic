@@ -1595,10 +1595,13 @@ internal static class GateProvenanceAudit
                 null),
             ["TableRowEmissionGridTests"] = new(
                 StatedUnowned, "EveryTableCell_AgreesWithItsCheckAndItsMatchTwin",
-                "the three local axes state why no external enum owns their representative members; "
-                + "the test crosses every member, compares each one-column cell's dead rows with the "
-                + "match that has the same arms, rejects every Roslyn warning or error, and executes "
-                + "every cell, including the throw of a partial table"),
+                "the column-family axis is crossed against MatchArmSubsumption.CoverageKind and its "
+                + "product flag, read from the domain the rewrite records on each column "
+                + "(TheColumnFamilies_AreEveryCoverageKind); the row-set and width axes state why no "
+                + "external enum owns them. The test crosses every member, compares each one-column "
+                + "cell's dead rows with the match that has the same arms, holds the live rows equal "
+                + "to the branch sites and the emitted outcomes, rejects every Roslyn warning or "
+                + "error, and executes every cell, including the throw of a partial table"),
             ["TargetTypeResolutionMatrixTests"] = new(
                 Unowned, "TypeShapeAxis_IsADefendedEnumeration",
                 "every axis is asserted against a second copy of itself — a string "

@@ -208,6 +208,36 @@ public class CyclomaticComplexityTests
     }
 
     /// <summary>
+    /// A row after the closing row is no path of the program (#377), as a dead
+    /// match arm is not: the emitter drops it, so complexity and the branch
+    /// sites count the live rows only. With and without the dead `(_)` the
+    /// table is the same two-way decision. Measured on the analysed module,
+    /// whose columns carry the domains the closing row is judged over.
+    /// </summary>
+    [Theory]
+    [InlineData("\n    (_) => 99")]
+    [InlineData("")]
+    public void CC_TableExpression_CountsOnlyLiveRows(string deadRow)
+    {
+        var result = SemanticAnalyzer.Analyze([TrulicParser.Parse($$"""
+            module Test.CC
+            pure Pick(b: Boolean): Integer
+            {
+              return table (b) {
+                (true) => 7
+                (false) => 8{{deadRow}}
+              };
+            }
+            """)]);
+        var module = result.Analyses!.Modules.Single();
+        var analysis = result.Analyses!.For(module);
+        var func = module.Declarations.OfType<FunctionDecl>().Single();
+
+        Assert.Equal(2, CyclomaticComplexity.Of(func, analysis));
+        Assert.Equal(2, BranchSites.Enumerate(func, analysis).Count(site => site.Kind == BranchKind.TableRow));
+    }
+
+    /// <summary>
     /// The row rule counts per table and descends into a row's result: two
     /// tables of 2 and 3 rows, one nested in the other's result, add 1 + 2.
     /// A one-row table adds nothing, like a one-arm match.

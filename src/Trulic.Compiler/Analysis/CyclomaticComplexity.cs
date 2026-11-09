@@ -73,11 +73,16 @@ public static class CyclomaticComplexity
                 return mc;
 
             case TableExpr table:
-                // A table of n rows is an n-way decision, like a match of n
-                // arms: n − 1 beyond the first row.
-                int tc = table.Rows.Count > 0 ? table.Rows.Count - 1 : 0;
-                foreach (var child in AstWalk.EvaluatedChildren(table))
-                    tc += ComputeNodeComplexity(child, analysis);
+                // A table of n live rows is an n-way decision, like a match of
+                // n live arms: n − 1 beyond the first row. A row after the
+                // closing row is dropped by the emitter (#377), so it is no
+                // path of the program.
+                var liveRows = MatchArmSubsumption.LiveRows(table, analysis);
+                int tc = liveRows.Count > 0 ? liveRows.Count - 1 : 0;
+                foreach (var input in table.InputVars)
+                    tc += ComputeNodeComplexity(input, analysis);
+                foreach (var (row, _) in liveRows)
+                    tc += ComputeNodeComplexity(row.Result, analysis);
                 return tc;
 
             default:

@@ -158,7 +158,9 @@ public static class BranchSites
             case TableExpr table:
                 foreach (var iv in table.InputVars)
                     CollectFromNode(iv, sites, analysis);
-                foreach (var row in table.Rows)
+                // Live rows only, as a match's live arms: the emitter records
+                // no outcome for a row after the closing row.
+                foreach (var (row, _) in MatchArmSubsumption.LiveRows(table, analysis))
                 {
                     sites.Add(new BranchSite(0, BranchKind.TableRow, row.Location));
                     CollectFromNode(row.Result, sites, analysis);

@@ -3,6 +3,7 @@ using System.Text;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
@@ -19,7 +20,9 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </summary>
 public class TableRowEmissionGridTests
 {
-    [AxisWithNoOwner("representative finite, recursive, interval, product and open domains of a table column")]
+    [AxisClosedAgainst(
+        "Trulic.Compiler.Analysis.MatchArmSubsumption.CoverageKind",
+        nameof(TheColumnFamilies_AreEveryCoverageKind))]
     public enum TableColumnFamily { Boolean, Option, Union, IntegerInterval, DecimalInterval, Product, StringTotalMember }
 
     [AxisWithNoOwner("a row set closes the column, closes it then repeats, leaves a value open, or closes it with a fallback")]
@@ -38,7 +41,63 @@ public class TableRowEmissionGridTests
 
     private sealed record Cell(
         string Method, TableColumnFamily Family, TableRowSet Rows, TableWidth Width,
-        int TableStart, int TableEnd, int TwinStart, int TwinEnd);
+        int TableStart, int TableEnd, int TwinStart, int TwinEnd, int Written);
+
+    /// <summary>
+    /// The column families are the coverage owner's domain kinds: every
+    /// <see cref="MatchArmSubsumption.CoverageKind"/> once, and a union both
+    /// as a union of cases and as a product. Each family's kind is read from
+    /// the domain the rewrite records on its column, so a kind the owner adds
+    /// fails here until a family spells it.
+    /// </summary>
+    [Fact]
+    public void TheColumnFamilies_AreEveryCoverageKind()
+    {
+        var source = new StringBuilder("""
+            module Test.TableFamilies
+
+            union Choice {
+              A
+              B
+            }
+
+            shape Pair {
+              Left: Boolean
+              Right: Boolean
+            }
+
+            """.ReplaceLineEndings("\n"));
+        foreach (var family in Enum.GetValues<TableColumnFamily>())
+            source.Append($"pure Pick{family}(s: {FixtureOf(family).Type}): Integer {{\n  return table (s) {{\n    (_) => 1\n  }};\n}}\n");
+        var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(source.ToString())]);
+        var functions = analysis.Analyses!.Modules.Single().Declarations.OfType<FunctionDecl>()
+            .ToDictionary(function => function.Name, StringComparer.Ordinal);
+
+        var measured = Enum.GetValues<TableColumnFamily>().ToDictionary(family => family, family =>
+        {
+            var table = Descendants(functions[$"Pick{family}"].Body!).OfType<TableExpr>().Single();
+            var domain = Assert.IsType<MatchArmSubsumption.CoverageDomain>(Assert.Single(table.ColumnCoverageDomains!));
+            return (domain.Kind, domain.IsProduct);
+        });
+        var expected = Enum.GetValues<MatchArmSubsumption.CoverageKind>()
+            .SelectMany(kind => kind == MatchArmSubsumption.CoverageKind.Union
+                ? new[] { (kind, false), (kind, true) }
+                : new[] { (kind, false) })
+            .ToHashSet();
+
+        Assert.Equal(expected.Count, measured.Count);
+        Assert.True(expected.SetEquals(measured.Values),
+            "families and domain kinds disagree:\n" + string.Join("\n",
+                measured.Select(entry => $"  {entry.Key} -> {entry.Value}")));
+    }
+
+    private static IEnumerable<AstNode> Descendants(AstNode node)
+    {
+        yield return node;
+        foreach (var child in AstWalk.Children(node))
+        foreach (var descendant in Descendants(child))
+            yield return descendant;
+    }
 
     private static Fixture FixtureOf(TableColumnFamily family) => family switch
     {
@@ -137,7 +196,7 @@ public class TableRowEmissionGridTests
                 foreach (var flag in new[] { "true", "false" })
                     source.Append($"pure Run{method}{k}{flag}(): Integer {{ return Pick{method}({fixture.Inputs[k].Literal}, {flag}); }}\n");
             source.Append('\n');
-            cells.Add(new Cell(method, family, rowSet, width, tableStart, tableEnd, twinStart, twinEnd));
+            cells.Add(new Cell(method, family, rowSet, width, tableStart, tableEnd, twinStart, twinEnd, lines.Count));
         }
 
         var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(source.ToString())]);
@@ -162,7 +221,23 @@ public class TableRowEmissionGridTests
                     $"{cell.Method}: the match twin disagrees with the table about the dead row");
         }
 
-        var emitted = CodeGenPipeline.EmitProject(analysis.Modules, ["TableGrid.trulic"], config: null).ToList();
+        var emitted = CodeGenPipeline.EmitProject(analysis.Modules, ["TableGrid.trulic"], null, out var branchTables).ToList();
+
+        // The rows that count toward complexity are the rows the emitted code
+        // records, and both are the rows written minus the rows TRULIC2013
+        // calls dead (which the loop above holds against the cell's own count).
+        var module = analysis.Analyses!.Modules.Single();
+        var moduleAnalysis = analysis.Analyses!.For(module);
+        var picks = module.Declarations.OfType<FunctionDecl>().ToDictionary(function => function.Name, StringComparer.Ordinal);
+        foreach (var cell in cells)
+        {
+            var live = cell.Written - Count(DiagnosticCodes.UnreachableTableRow, cell.TableStart, cell.TableEnd);
+            var sites = BranchSites.Enumerate(picks[$"Pick{cell.Method}"], moduleAnalysis)
+                .Count(site => site.Kind == BranchKind.TableRow);
+            var outcomes = Assert.Single(branchTables[$"Test.TableGrid.Pick{cell.Method}"]).Outcomes.Count;
+            Assert.True(live == sites && live == outcomes,
+                $"{cell.Method}: {live} live rows, {sites} branch sites, {outcomes} emitted outcomes");
+        }
         var compilation = CSharpCompilation.Create(
             "TableRowEmissionGrid_" + Guid.NewGuid().ToString("N"),
             emitted.Select(file => CSharpSyntaxTree.ParseText(file.SourceText, path: file.HintName)),
