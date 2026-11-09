@@ -27,13 +27,14 @@ public class EncoderTermKeyTests
 
     // The binding frees what the finalizers released when it wraps the next
     // term Z3 makes, so after one throwaway term the next term made takes a
-    // freed id.
-    private static void Collect(Context ctx)
+    // freed id. The throwaway is returned: a caller that reads ids above it
+    // keeps it alive, or a later collection frees its id too.
+    private static IntNum Collect(Context ctx)
     {
         GC.Collect();
         GC.WaitForPendingFinalizers();
         GC.Collect();
-        _ = ctx.MkInt(int.MaxValue);
+        return ctx.MkInt(int.MaxValue);
     }
 
     // Encoding `x / y` states the monotone facts of rnd(x / y) against 0,
@@ -135,7 +136,7 @@ public class EncoderTermKeyTests
         var first = ctx.MkIntConst("first");
         EncodeHeldCheck(encoder, alias, value);
         var last = ctx.MkIntConst("last");
-        Collect(ctx);
+        var throwaway = Collect(ctx);
 
         // Values of Inner the body computes: no constant, no input's read.
         // Z3 hands out freed ids before fresh ones, so making them until one
@@ -147,6 +148,7 @@ public class EncoderTermKeyTests
             Assert.True(i < 100_000, "Z3 still handed out freed ids after 100000 terms.");
             computed.Add(ctx.MkApp(ctx.MkFuncDecl($"computed{i}", boxSort, innerSort), value));
         }
+        GC.KeepAlive(throwaway);
         Assert.True(
             computed.Exists(receiver => receiver.Id > first.Id && receiver.Id < last.Id),
             "No computed value took an id the encoding freed, so the test cannot show what it claims.");
