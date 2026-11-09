@@ -1748,7 +1748,7 @@ internal static class GateProvenanceAudit
                 "the two workflows that hold a trulic job, each named and read for its one "
                 + "build and the drift step after it"),
             ["Z3FileReaderPlacementTests"] = new(
-                StatedUnowned, "TrulicCode_NeverPassesZ3APath",
+                StatedUnowned, "TrulicCode_NeverCallsAZ3PathOpener",
                 "the assemblies are the Trulic ones in the output folder whose metadata references "
                 + "Microsoft.Z3, and the calls come from their IL; the opener set is a name rule over "
                 + "Z3's public methods, and the class states that an opener named otherwise passes"),

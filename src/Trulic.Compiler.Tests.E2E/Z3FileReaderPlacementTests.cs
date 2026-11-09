@@ -10,7 +10,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// Z3's path readers and log openers open the file through the C runtime, whose handle a child process started
 /// in the meantime inherits and keeps. On Windows the file then cannot be deleted until that child exits. So
 /// Trulic code reads the file itself and hands Z3 the text. Only <c>InternalProofWorker</c>, the code that runs
-/// inside the proof-worker child, may pass Z3 a path.
+/// inside the proof-worker child, may call a Z3 path reader or log opener.
 /// </summary>
 /// <remarks>
 /// The scanned assemblies are every Trulic assembly in this test's output folder whose metadata references
@@ -18,13 +18,16 @@ namespace Trulic.Compiler.Tests.E2E;
 /// The opener set is not derived: it is Z3's public methods picked by a name rule (a name holding <c>file</c> or
 /// <c>open_log</c>, and <c>Log.Open</c>). The anchors only show that the rule still reaches those five, so a Z3
 /// opener named some other way is not in the set and a call to it passes.
+/// Z3 can also open a path through parameters: <c>Global.SetParameter</c> / <c>Native.Z3_global_param_set</c>,
+/// <c>Params.Add</c>, <c>Solver.Parameters</c>, and <c>new Context(Dictionary)</c>. The worker uses
+/// <c>Global.SetParameter</c> for the proof log. This test does not inspect parameters.
 /// </remarks>
 public sealed class Z3FileReaderPlacementTests
 {
     private const string WorkerType = "Trulic.Cli.ProofChecking.InternalProofWorker";
 
     [Fact]
-    public void TrulicCode_NeverPassesZ3APath()
+    public void TrulicCode_NeverCallsAZ3PathOpener()
     {
         var population = Z3ReferencingTrulicAssemblies();
         Assert.Contains("Trulic.Verification", population);
