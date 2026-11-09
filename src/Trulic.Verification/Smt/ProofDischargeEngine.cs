@@ -194,7 +194,9 @@ public static class ProofDischargeEngine
     }
 
     // The run confirms Z3's defect when it fails at Z3's input on the same
-    // defect; `ConjectureSampler.Replay` names a defect by its label.
+    // defect; `ConjectureSampler.Replay` names a defect by its label. A run
+    // that fails there on another ground confirms nothing:
+    // RoundingTieGridTests.AZ3DefectWhereTheRunFailsForAnotherReason_IsNotReportedAsThatDefect.
     private static bool MeetsDefect(CrossCheck check, DefectKind kind) =>
         check.Kind == CrossCheckKind.Confirmed
         && check.Detail.StartsWith($"Z3's counterexample fails when run: defect ({kind.Label()}):", StringComparison.Ordinal);

@@ -538,6 +538,35 @@ public sealed partial class RoundingTieGridTests
     }
 
     [Fact]
+    public void AZ3DefectWhereTheRunFailsForAnotherReason_IsNotReportedAsThatDefect()
+    {
+        // Under the seeded fault Z3 reads `n * 1` as `n + 1`: the claim holds
+        // for Z3, and its overflow model is n = MAX. The run computes `n * 1`,
+        // meets no overflow there, and fails the row instead. A failure at
+        // Z3's input on another ground does not confirm the defect Z3 named,
+        // so the claim takes the refusal route and the sampler fails it.
+        ProofConjectureDispatcher.Output output;
+        using (SmtExprEncoder.SeedMultiplyFault())
+            output = Run("""
+                module Probes.Conversions
+
+                pure F(n: Integer): Integer
+                  verify "base" { (3) == 3 }
+                  verify "fails: above itself" forall (n) { (n) > n }
+                { return n * 1; }
+                """);
+        var failed = Assert.Single(output.Results);
+        Assert.True(failed.State == VerificationState.Failed, $"{failed.State} {failed.Reason}: {failed.Message}");
+        Assert.Equal(VerificationFailureReason.ProofDisproven, failed.Reason);
+        Assert.NotNull(failed.SampledCases);
+        Assert.Null(failed.CrossCheck);
+        Assert.Matches(
+            @"^.+ \(Z3 refused to prove it: arithmetic overflow is reachable — the Integer range obligation fails over the quantified domain; bound the input with a `where` clause on the claim or a `check` precondition so `Verified` can promise defect-freedom \(ADR-0009\)\)$",
+            failed.Message);
+        Assert.DoesNotMatch("^arithmetic overflow is reachable", failed.Message);
+    }
+
+    [Fact]
     public void AVariableDivisorCounterexample_NamesOnlyTheInputs()
     {
         // Z3's model of `a / b` carries its own value for a division by zero
