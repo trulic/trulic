@@ -144,12 +144,10 @@ public static partial class ExpressionEmitter
     /// it to (<see cref="TableExpr.EmissionColumnTypes"/>), else the binder's
     /// type of the column.</summary>
     private static BoundType? ColumnType(TableExpr table, int column) =>
-        table.EmissionColumnTypes is { } emitted && column < emitted.Count && emitted[column] is BoundType unwrapped
-            ? unwrapped
-            : PatternSubjectTypeOf(table.InputVars[column]);
+        table.EmissionColumnTypes?[column] as BoundType ?? PatternSubjectTypeOf(table.InputVars[column]);
 
     private static string ColumnTypeName(TableExpr table, int column) =>
-        table.EmissionColumnTypes is { } emitted && column < emitted.Count && emitted[column] is BoundType unwrapped
+        table.EmissionColumnTypes?[column] is BoundType unwrapped
             ? CommonEmitter.SpellBoundType(unwrapped, BoundTypeNamespace)
             : PatternSubjectTypeOf(table.InputVars[column]) is { } bound
                 ? CommonEmitter.ResolveType(bound)

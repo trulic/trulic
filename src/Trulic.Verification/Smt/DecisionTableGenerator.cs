@@ -148,7 +148,7 @@ internal static class DecisionTableGenerator
         // unencodable table, whose totality genuinely can't be established here.
         if (PlanColumns(table, scope, analysis) is not { } columns)
         {
-            if (FirstAllWildcardRowIndex(table) < 0)
+            if (!HasAllWildcardRow(table))
                 subjects.Add(Coverage()); // discharge → Refused (unencodable columns)
             // A row AFTER the closing row is dead under first-match — a fact
             // needing no SMT (the columns are unencodable). On a function /
@@ -156,7 +156,7 @@ internal static class DecisionTableGenerator
             // already flags it, so we stay silent there to avoid a
             // double-report; on an alias-check / transition root it does NOT
             // run, so emit an SMT-free reachability result for each such row.
-            var closingRow = ClosingRow(table, analysis);
+            var closingRow = MatchArmSubsumption.ClosingRowIndex(table, analysis);
             if (closingRow >= 0 && !syntacticExhaustiveness)
             {
                 for (var i = closingRow + 1; i < table.Rows.Count; i++)
@@ -193,7 +193,7 @@ internal static class DecisionTableGenerator
         // unencodable-path floor above. On a syntacticExhaustiveness
         // root the TRULIC2013 tier owns the dead-after-closing fact, so stay
         // SMT-only there (no double-report).
-        var postWildcardFloor = syntacticExhaustiveness ? -1 : ClosingRow(table, analysis);
+        var postWildcardFloor = syntacticExhaustiveness ? -1 : MatchArmSubsumption.ClosingRowIndex(table, analysis);
         for (var i = 0; i < table.Rows.Count; i++)
         {
             if (postWildcardFloor >= 0 && i > postWildcardFloor)
@@ -707,27 +707,18 @@ internal static class DecisionTableGenerator
     /// at discharge (an encodable table short-circuits to Verified before any
     /// per-kind handling). A wrong-arity all-wildcard row is malformed, not a
     /// catch-all, so a malformed table without a valid catch-all still
-    /// Refuses.</summary>
+    /// Refuses. Rows after the closing row
+    /// (<see cref="MatchArmSubsumption.ClosingRowIndex"/>) are dead, but
+    /// coverage keeps this narrower shortcut: a table that closes another way
+    /// still asks Z3, or refuses where Z3 cannot read its guards.</summary>
     private static bool HasAllWildcardRow(TableExpr table) =>
         FirstAllWildcardRowIndex(table) >= 0;
-
-    /// <summary>The row that closes the table, or -1: the boundary TRULIC2013
-    /// reports at and the emitter drops rows after
-    /// (<see cref="MatchArmSubsumption.ClosingRowIndex"/>). Every row after it
-    /// is dead under first-match. Coverage keeps the narrower all-wildcard
-    /// shortcut (<see cref="HasAllWildcardRow"/>): a table that closes
-    /// another way still asks Z3, or refuses where Z3 cannot read its
-    /// guards.</summary>
-    private static int ClosingRow(TableExpr table, ModuleAnalysis analysis) =>
-        MatchArmSubsumption.ClosingRowIndex(table, analysis);
 
     /// <summary>Index of the first row that is a genuine all-wildcard catch-all —
     /// its pattern count EQUALS the table's column count AND every pattern is a
     /// wildcard — so coverage is trivially total and rows after it are dead under
     /// first-match; or -1 if none.
-    /// <para>Used in BOTH the unencodable-column branch (via
-    /// <see cref="HasAllWildcardRow"/> and the syntactic post-wildcard floor
-    /// there) AND the encodable post-wildcard reachability floor. The
+    /// <para>Used through <see cref="HasAllWildcardRow"/>. The
     /// arity check is load-bearing: a WRONG-ARITY row (pattern count ≠ column
     /// count) is malformed AST, not a catch-all — recognizing a fake catch-all
     /// (e.g. a 1-pattern <c>(_)</c> in a 2-column table) would wrongly certify a
@@ -1615,7 +1606,8 @@ internal static class DecisionTableGenerator
             Claim: claim,
             Tier: VcTier.Fast);
 
-    /// <summary>A row after the closing row (<see cref="ClosingRow"/>) is
+    /// <summary>A row after the closing row
+    /// (<see cref="MatchArmSubsumption.ClosingRowIndex"/>) is
     /// unreachable under first-match — a fact reported without SMT. Used on
     /// roots the syntactic TRULIC2013 tier doesn't cover (alias-check /
     /// transition) both when the columns are unencodable (no predicate can be

@@ -563,8 +563,7 @@ internal static class MatchArmSubsumption
     /// case for the value the host passes as null.</summary>
     private static List<CoverageDomain> TableColumnDomains(TableExpr table) =>
         table.InputVars
-            .Select((_, i) => table.ColumnCoverageDomains is { } recorded && i < recorded.Count
-                              && recorded[i] is CoverageDomain { Kind: not CoverageKind.Union } domain
+            .Select((_, i) => table.ColumnCoverageDomains?[i] is CoverageDomain { Kind: not CoverageKind.Union } domain
                 ? domain
                 : CoverageDomain.Open)
             .ToList();

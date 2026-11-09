@@ -591,6 +591,7 @@ public class BranchSitesTests
             """);
 
         var caller = FunctionMeasures.In(module).First(f => f.Name == "Caller");
+
         var sites = FunctionMeasures.Sites(caller).ToList();
 
         Assert.Empty(sites);

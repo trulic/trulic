@@ -196,6 +196,7 @@ public class LambdaBodyBranchCountTests
     private static FunctionDecl ParseFunction(string source) =>
         Assert.Single(FunctionMeasures.In(TrulicParser.Parse(source)));
 
+
     private static (int Cc, int Sites) Measure(string source) =>
         Measure(ParseFunction(source));
 

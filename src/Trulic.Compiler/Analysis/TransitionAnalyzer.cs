@@ -1127,7 +1127,7 @@ public static class TransitionAnalyzer
         }
     }
 
-    private static void CheckTablesIn(AstNode root, List<Diagnostic> diagnostics, ModuleAnalysis? analysis)
+    private static void CheckTablesIn(AstNode root, List<Diagnostic> diagnostics, ModuleAnalysis analysis)
     {
         foreach (var table in FindTables(root))
             CheckTable(table, diagnostics, analysis);
@@ -1138,7 +1138,7 @@ public static class TransitionAnalyzer
     /// (<see cref="MatchArmSubsumption.ClosingRowIndex"/>, the boundary the
     /// emitter drops rows at), and TRULIC2014 for an open table.
     /// </summary>
-    private static void CheckTable(TableExpr table, List<Diagnostic> diagnostics, ModuleAnalysis? analysis)
+    private static void CheckTable(TableExpr table, List<Diagnostic> diagnostics, ModuleAnalysis analysis)
     {
         var inputCount = table.InputVars.Count;
         var closingRow = MatchArmSubsumption.ClosingRowIndex(table, analysis);
@@ -1808,26 +1808,21 @@ public static class TransitionAnalyzer
                           && LeftToGuardCoverProof(match, site, analysis, root);
         var domain = CheckMatchRules(
             match, scope, symbols, diagnostics, analysis, binderSite, leftToProof);
-        if (!leftToProof && !HoldsARefusedHead(match, analysis))
+        if (!leftToProof && !match.Arms.Any(arm => RefusesAHead(arm.Pattern, analysis)))
             CheckUnclosedOpenDomainMatch(match, domain, diagnostics, diagnosticsBefore, analysis);
     }
 
     /// <summary>
-    /// Whether an arm's pattern holds a head the typing pass refused
-    /// (TRULIC2147, the one hole it puts at a head). That arm can never match,
+    /// Whether a pattern holds a head the typing pass refused (TRULIC2147, the
+    /// one hole it puts at a head). An arm with that pattern can never match,
     /// so what it leaves open follows from the head: the residual TRULIC2102
     /// does not stand beside it, and TRULIC2077 counts the arm as covering
     /// the case it names.
     /// </summary>
-    private static bool HoldsARefusedHead(MatchExpr match, ModuleAnalysis? analysis) =>
-        match.Arms.Any(arm => RefusesAHead(arm.Pattern, analysis));
-
     private static bool RefusesAHead(AstNode pattern, ModuleAnalysis? analysis) =>
-        analysis is not null && RefusedHeadBeneath(pattern, analysis.Typed);
-
-    private static bool RefusedHeadBeneath(AstNode node, TypedModule typed) =>
-        node is ConstructExpr construct && typed.HoleAt(construct.Type) is not null
-        || AstWalk.Children(node).Any(child => RefusedHeadBeneath(child, typed));
+        analysis is not null
+        && (pattern is ConstructExpr construct && analysis.Typed.HoleAt(construct.Type) is not null
+            || AstWalk.Children(pattern).Any(child => RefusesAHead(child, analysis)));
 
     /// <summary>
     /// The match rules over the handling form (language reference §4.2): the
