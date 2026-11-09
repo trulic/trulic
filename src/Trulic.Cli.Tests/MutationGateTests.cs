@@ -738,7 +738,8 @@ public sealed class MutationGateTests : IDisposable
     [InlineData(2, 1)]
     [InlineData(3, 1)]
     [InlineData(4, 1)]
-    [InlineData(5, 0)]
+    [InlineData(5, 1)]
+    [InlineData(6, 0)]
     public void ACommittedDisagreement_IsNotCurrentProducerEvidence(int catalog, int measured)
     {
         Write("Weak.trulic", WeakSource);
