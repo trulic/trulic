@@ -60,7 +60,7 @@ internal sealed class SmtExprEncoder
     // that fell back to the name heuristic (#500). Without them the solver
     // treats `Content.Length` as a free integer and can satisfy `== -1`,
     // reporting an uninhabited type as inhabited. Callers assert these
-    // alongside the formula they build. De-duplicated by rendered term so a
+    // alongside the formula they build. De-duplicated by kind and term so a
     // projection encoded twice contributes one axiom.
     private readonly List<BoolExpr> _domainAxioms = new();
     // Keyed on the AXIOM KIND plus the term. An `Expr` compares as Z3's

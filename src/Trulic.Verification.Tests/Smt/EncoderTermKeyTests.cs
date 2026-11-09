@@ -134,15 +134,26 @@ public class EncoderTermKeyTests
         var boxSort = SmtTypeMapping.SortFor(ctx, "Box");
         var innerSort = SmtTypeMapping.SortFor(ctx, "Inner");
         var value = ctx.MkConst("value", boxSort);
-        // Values of Inner the body computes: no constant, no input's read.
-        // Enough of them to take every id the encoding freed, the payload
-        // read's among them.
-        var makers = Enumerable.Range(0, 64)
-            .Select(i => ctx.MkFuncDecl($"computed{i}", boxSort, innerSort)).ToList();
+        // Every term the encoding makes takes an id between these two.
+        var first = ctx.MkIntConst("first");
         EncodeHeldCheck(encoder, alias, value);
+        var last = ctx.MkIntConst("last");
         Collect(ctx);
 
-        var computed = makers.Select(maker => ctx.MkApp(maker, value)).ToList();
+        // Values of Inner the body computes: no constant, no input's read.
+        // Z3 hands out freed ids before fresh ones, so making them until one
+        // takes a fresh id gives every freed id, the payload read's among
+        // them, to one of them.
+        var computed = new List<Expr>();
+        for (var i = 0; computed.Count == 0 || computed[^1].Id < last.Id; i++)
+        {
+            Assert.True(i < 100_000, "Z3 still handed out freed ids after 100000 terms.");
+            computed.Add(ctx.MkApp(ctx.MkFuncDecl($"computed{i}", boxSort, innerSort), value));
+        }
+        Assert.True(
+            computed.Exists(receiver => receiver.Id > first.Id && receiver.Id < last.Id),
+            "No computed value took an id the encoding freed, so the test cannot show what it claims.");
+
         var before = encoder.DomainAxioms.Count;
         foreach (var receiver in computed)
         {
