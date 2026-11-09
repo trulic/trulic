@@ -3,6 +3,7 @@ using System.Linq;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
 using Trulic.Lsp.Verification;
+using Trulic.Testing;
 using Trulic.Verification;
 using Xunit;
 
@@ -583,7 +584,7 @@ public class LiveVerificationCoordinatorTests
     private static async Task WaitUntilAsync(Func<bool> condition)
     {
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        while (!condition() && clock.Elapsed < TimeSpan.FromSeconds(30))
+        while (!condition() && clock.Elapsed < HangGuard.Bound)
             await Task.Delay(20);
         Assert.True(condition(), "Timed out waiting for the outcome obligation.");
     }
@@ -970,7 +971,7 @@ public class LiveVerificationCoordinatorTests
     private static async Task<string[]> StatesOnceSettledAsync(
         LiveVerificationCoordinator coordinator, string file, string[] expected)
     {
-        var deadline = System.DateTime.UtcNow + TimeSpan.FromSeconds(30);
+        var deadline = System.DateTime.UtcNow + HangGuard.Bound;
         var states = StatesOf(coordinator, file);
         while (!states.SequenceEqual(expected, StringComparer.Ordinal) && System.DateTime.UtcNow < deadline)
         {

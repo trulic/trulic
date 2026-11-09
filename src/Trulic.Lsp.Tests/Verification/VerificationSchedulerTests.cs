@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
 using Trulic.Lsp.Verification;
+using Trulic.Testing;
 using Trulic.Verification;
 using Xunit;
 
@@ -468,7 +469,7 @@ public class VerificationSchedulerTests
 
     private static async Task WaitUntilAsync(Func<bool> condition)
     {
-        var deadline = System.DateTime.UtcNow.AddSeconds(15);
+        var deadline = System.DateTime.UtcNow + HangGuard.Bound;
         while (!condition() && System.DateTime.UtcNow < deadline)
             await Task.Delay(25);
         Assert.True(condition(), "condition not met before timeout");

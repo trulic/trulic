@@ -2,6 +2,7 @@ using System.Reflection;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
 using Trulic.Lsp.Verification;
+using Trulic.Testing;
 using Trulic.Verification;
 using Xunit;
 namespace Trulic.Lsp.Tests.Verification;
@@ -30,7 +31,7 @@ public sealed class ClosedRerunTests
         public IReadOnlyList<EntryDescriptor> ListEntries() => [new("dead", "closed", 1, 1, "M.F", EntryKind.DeadOutcomes, VcTier.Fast, report.LogicHash)];
         public DriverRun ExecuteEntries(IEnumerable<EntryDescriptor> entries, CancellationToken token = default)
         {
-            Token = token; Entered.SetResult(); Release.Wait(TimeSpan.FromSeconds(15), CancellationToken.None);
+            Token = token; Entered.SetResult(); if (!Release.Wait(HangGuard.GateBound, CancellationToken.None)) throw new TimeoutException("the test never released the run");
             if (failure == 1) throw new InvalidOperationException("test failure");
             if (failure == 2) throw new OperationCanceledException(token);
             if (failure == 3) return new([], []);
@@ -47,10 +48,10 @@ public sealed class ClosedRerunTests
         var queue = new Queue<Fake>([first, second]); c.ClosedDriverFactory = _ => queue.Dequeue();
         try
         {
-            Ask(c, a); await first.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
-            Ask(c, b); await second.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
-            second.Release.Set(); await second.Finished.Task.WaitAsync(TimeSpan.FromSeconds(5));
-            first.Release.Set(); await first.Finished.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Ask(c, a); await first.Entered.Task.WaitAsync(HangGuard.Bound);
+            Ask(c, b); await second.Entered.Task.WaitAsync(HangGuard.Bound);
+            second.Release.Set(); await second.Finished.Task.WaitAsync(HangGuard.Bound);
+            first.Release.Set(); await first.Finished.Task.WaitAsync(HangGuard.Bound);
             c.Dispose();
             Assert.Equal(Report(b).LogicHash, Stored(c)!.LogicHash);
             Assert.True(first.Token.IsCancellationRequested);
@@ -67,11 +68,11 @@ public sealed class ClosedRerunTests
         var m = Module(1); var first = new Fake(Report(m), failure); var second = new Fake(Report(m));
         using var c = new LiveVerificationCoordinator(new Publisher(), configuredSeverities: null);
         var queue = new Queue<Fake>([first, second]); c.ClosedDriverFactory = _ => queue.Dequeue();
-        Ask(c, m); await first.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        var idle = c.ClosedRunsIdle; first.Release.Set(); await idle.WaitAsync(TimeSpan.FromSeconds(5));
+        Ask(c, m); await first.Entered.Task.WaitAsync(HangGuard.Bound);
+        var idle = c.ClosedRunsIdle; first.Release.Set(); await idle.WaitAsync(HangGuard.Bound);
         Assert.Null(Stored(c));
-        Ask(c, m); await second.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        idle = c.ClosedRunsIdle; second.Release.Set(); await idle.WaitAsync(TimeSpan.FromSeconds(5));
+        Ask(c, m); await second.Entered.Task.WaitAsync(HangGuard.Bound);
+        idle = c.ClosedRunsIdle; second.Release.Set(); await idle.WaitAsync(HangGuard.Bound);
         Assert.Same(second.Answer, Stored(c));
         Assert.Equal(0, Retained(c));
     }
@@ -88,9 +89,9 @@ public sealed class ClosedRerunTests
         {
             var m = Module(i); var fake = new Fake(Report(m));
             c.ClosedDriverFactory = _ => { Interlocked.Increment(ref calls); return fake; };
-            Ask(c, m); await fake.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Ask(c, m); await fake.Entered.Task.WaitAsync(HangGuard.Bound);
             Ask(c, m); Assert.Equal(1, Retained(c));
-            var idle = c.ClosedRunsIdle; fake.Release.Set(); await idle.WaitAsync(TimeSpan.FromSeconds(5));
+            var idle = c.ClosedRunsIdle; fake.Release.Set(); await idle.WaitAsync(HangGuard.Bound);
             Assert.Equal(i + 1, calls); Assert.Equal(0, Retained(c));
             Assert.Same(fake.Answer, Stored(c));
         }
@@ -101,14 +102,14 @@ public sealed class ClosedRerunTests
     {
         var m = Module(1); var fake = new Fake(Report(m));
         using var c = new LiveVerificationCoordinator(new Publisher(), configuredSeverities: null) { ClosedDriverFactory = _ => fake };
-        Ask(c, m); await fake.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Ask(c, m); await fake.Entered.Task.WaitAsync(HangGuard.Bound);
         try
         {
-            await c.InvalidateFileAsync("edited").WaitAsync(TimeSpan.FromSeconds(5));
+            await c.InvalidateFileAsync("edited").WaitAsync(HangGuard.Bound);
             Assert.True(fake.Token.IsCancellationRequested);
             Assert.False(fake.Finished.Task.IsCompleted);
         }
-        finally { fake.Release.Set(); await c.ClosedRunsIdle.WaitAsync(TimeSpan.FromSeconds(5)); }
+        finally { fake.Release.Set(); await c.ClosedRunsIdle.WaitAsync(HangGuard.Bound); }
         Assert.Null(Stored(c));
     }
 
@@ -119,8 +120,8 @@ public sealed class ClosedRerunTests
         using var c = new LiveVerificationCoordinator(new Publisher(), configuredSeverities: null) { ClosedDriverFactory = _ => fake };
         typeof(LiveVerificationCoordinator).GetMethod("RunClosedAgain", BindingFlags.Instance | BindingFlags.NonPublic)!
             .Invoke(c, [new List<ModuleDecl> { Module(2) }, new List<DeadOutcomeReport> { Report(m) }, IncrementalDriver.DeadOutcomeHashes([m])]);
-        await fake.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        var idle = c.ClosedRunsIdle; fake.Release.Set(); await idle.WaitAsync(TimeSpan.FromSeconds(5));
+        await fake.Entered.Task.WaitAsync(HangGuard.Bound);
+        var idle = c.ClosedRunsIdle; fake.Release.Set(); await idle.WaitAsync(HangGuard.Bound);
         Assert.False(fake.Token.IsCancellationRequested);
         Assert.Null(Stored(c));
         Assert.Equal(0, Retained(c));
@@ -131,14 +132,14 @@ public sealed class ClosedRerunTests
     {
         var m = Module(1); var fake = new Fake(Report(m));
         var c = new LiveVerificationCoordinator(new Publisher(), configuredSeverities: null) { ClosedDriverFactory = _ => fake };
-        Ask(c, m); await fake.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Ask(c, m); await fake.Entered.Task.WaitAsync(HangGuard.Bound);
         var dispose = Task.Run(c.Dispose);
         try
         {
-            Assert.True(SpinWait.SpinUntil(() => fake.Token.IsCancellationRequested, TimeSpan.FromSeconds(2)));
+            Assert.True(SpinWait.SpinUntil(() => fake.Token.IsCancellationRequested, HangGuard.Bound));
             Assert.False(dispose.IsCompleted);
         }
-        finally { fake.Release.Set(); await dispose.WaitAsync(TimeSpan.FromSeconds(5)); }
+        finally { fake.Release.Set(); await dispose.WaitAsync(HangGuard.Bound); }
         Assert.True(fake.Finished.Task.IsCompleted);
     }
 }

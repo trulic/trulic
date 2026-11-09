@@ -3,6 +3,7 @@ using System.Threading;
 using OmniSharp.Extensions.LanguageServer.Protocol;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using Trulic.Lsp.Verification;
+using Trulic.Testing;
 using LspDiagnostic = OmniSharp.Extensions.LanguageServer.Protocol.Models.Diagnostic;
 using LspRange = OmniSharp.Extensions.LanguageServer.Protocol.Models.Range;
 
@@ -423,7 +424,7 @@ public class DeadOutcomeLiveTests
 
     private static async Task WaitUntilAsync(Func<bool> condition)
     {
-        var deadline = System.DateTime.UtcNow + TimeSpan.FromSeconds(30);
+        var deadline = System.DateTime.UtcNow + HangGuard.Bound;
         while (!condition() && System.DateTime.UtcNow < deadline)
             await Task.Delay(20);
         Assert.True(condition(), "Timed out waiting for the dead-outcome entry.");

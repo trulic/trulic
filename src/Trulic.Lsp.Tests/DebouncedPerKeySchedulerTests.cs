@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Time.Testing;
+using Trulic.Testing;
 
 namespace Trulic.Lsp.Tests;
 
@@ -15,10 +16,6 @@ public class DebouncedPerKeySchedulerTests
     // instead of silently passing on wall-clock timing.
     private const int FakeDelayMs = 60 * 60 * 1000;
     private static readonly TimeSpan FakeDelay = TimeSpan.FromMilliseconds(FakeDelayMs);
-
-    // Upper bound on awaiting a callback that fake-time advancement has already
-    // unblocked. Only ever reached when the scheduler misbehaves.
-    private static readonly TimeSpan DrainTimeout = TimeSpan.FromSeconds(5);
 
     private static void AdvancePastDelay(FakeTimeProvider time) =>
         time.Advance(FakeDelay + TimeSpan.FromSeconds(1));
@@ -54,7 +51,7 @@ public class DebouncedPerKeySchedulerTests
             return Task.CompletedTask;
         });
 
-        await fired.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await fired.Task.WaitAsync(HangGuard.Bound);
     }
 
     // -------------------------------------------------------------------
@@ -83,7 +80,7 @@ public class DebouncedPerKeySchedulerTests
 
         // Crossing the deadline fires exactly once.
         time.Advance(TimeSpan.FromMilliseconds(2));
-        await fired.Task.WaitAsync(DrainTimeout);
+        await fired.Task.WaitAsync(HangGuard.Bound);
         Assert.Equal(1, Volatile.Read(ref fireCount));
     }
 
@@ -110,7 +107,7 @@ public class DebouncedPerKeySchedulerTests
         });
 
         AdvancePastDelay(time);
-        await secondFired.Task.WaitAsync(DrainTimeout);
+        await secondFired.Task.WaitAsync(HangGuard.Bound);
         await DrainContinuationsAsync();
         Assert.False(firstFired);
     }
@@ -166,8 +163,8 @@ public class DebouncedPerKeySchedulerTests
 
         AdvancePastDelay(time);
 
-        await aFired.Task.WaitAsync(DrainTimeout);
-        await bFired.Task.WaitAsync(DrainTimeout);
+        await aFired.Task.WaitAsync(HangGuard.Bound);
+        await bFired.Task.WaitAsync(HangGuard.Bound);
     }
 
     [Fact]
@@ -216,10 +213,10 @@ public class DebouncedPerKeySchedulerTests
         });
 
         AdvancePastDelay(time);
-        await entered.Task.WaitAsync(DrainTimeout);
+        await entered.Task.WaitAsync(HangGuard.Bound);
         scheduler.Cancel("a");
 
-        var result = await observedCancellation.Task.WaitAsync(DrainTimeout);
+        var result = await observedCancellation.Task.WaitAsync(HangGuard.Bound);
         Assert.True(result);
     }
 
@@ -254,11 +251,11 @@ public class DebouncedPerKeySchedulerTests
         });
 
         AdvancePastDelay(time);
-        await entered.Task.WaitAsync(DrainTimeout);
+        await entered.Task.WaitAsync(HangGuard.Bound);
         scheduler.Cancel("a");
         cancelCalled.TrySetResult();
 
-        var observed = await canObserveToken.Task.WaitAsync(DrainTimeout);
+        var observed = await canObserveToken.Task.WaitAsync(HangGuard.Bound);
         Assert.True(observed);
     }
 
@@ -291,7 +288,7 @@ public class DebouncedPerKeySchedulerTests
         Assert.Equal(0, Volatile.Read(ref fireCount));
 
         AdvancePastDelay(time);
-        await anyFired.Task.WaitAsync(DrainTimeout);
+        await anyFired.Task.WaitAsync(HangGuard.Bound);
         // Drain so a wrongly-surviving second callback is counted before the assert.
         await DrainContinuationsAsync();
         Assert.Equal(1, Volatile.Read(ref fireCount));
@@ -349,7 +346,7 @@ public class DebouncedPerKeySchedulerTests
         scheduler.Schedule("a", _ => throw new InvalidOperationException("boom"));
         AdvancePastDelay(time);
 
-        await errorSeen.Task.WaitAsync(DrainTimeout);
+        await errorSeen.Task.WaitAsync(HangGuard.Bound);
         Assert.IsType<InvalidOperationException>(observed);
         Assert.Equal("boom", observed!.Message);
     }
@@ -364,7 +361,7 @@ public class DebouncedPerKeySchedulerTests
 
         scheduler.Schedule("a", _ => throw new InvalidOperationException("boom"));
         AdvancePastDelay(time);
-        await errorSeen.Task.WaitAsync(DrainTimeout);
+        await errorSeen.Task.WaitAsync(HangGuard.Bound);
 
         var fired = NewTcs();
         scheduler.Schedule("b", _ =>
@@ -373,7 +370,7 @@ public class DebouncedPerKeySchedulerTests
             return Task.CompletedTask;
         });
         AdvancePastDelay(time);
-        await fired.Task.WaitAsync(DrainTimeout);
+        await fired.Task.WaitAsync(HangGuard.Bound);
     }
 
     [Fact]
@@ -396,7 +393,7 @@ public class DebouncedPerKeySchedulerTests
             return Task.CompletedTask;
         });
         AdvancePastDelay(time);
-        await fired.Task.WaitAsync(DrainTimeout);
+        await fired.Task.WaitAsync(HangGuard.Bound);
     }
 
     // -------------------------------------------------------------------

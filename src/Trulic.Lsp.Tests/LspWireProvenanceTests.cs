@@ -7,6 +7,7 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Server;
 using OmniSharp.Extensions.LanguageServer.Server;
 using Trulic.Lsp.Refactoring;
 using Trulic.Lsp.Verification;
+using Trulic.Testing;
 
 namespace Trulic.Lsp.Tests;
 
@@ -132,7 +133,7 @@ public class LspWireProvenanceTests
         }
     }
 
-    private static readonly TimeSpan Budget = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan Budget = HangGuard.Bound;
 
     private static async Task SendAsync(PipeWriter writer, string json)
     {

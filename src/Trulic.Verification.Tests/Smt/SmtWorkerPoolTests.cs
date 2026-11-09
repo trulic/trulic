@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+using Trulic.Testing;
 using Trulic.Verification.Smt;
 using Xunit;
 
@@ -23,11 +24,11 @@ public class SmtWorkerPoolTests
             CancellationToken.None,
             TaskCreationOptions.LongRunning,
             TaskScheduler.Default);
-        Assert.True(waiting.Wait(TimeSpan.FromSeconds(2)));
+        Assert.True(waiting.Wait(HangGuard.Bound));
         Assert.False(queued.IsCompleted);
 
         first.Dispose();
-        using var second = await queued.WaitAsync(TimeSpan.FromSeconds(2));
+        using var second = await queued.WaitAsync(HangGuard.Bound);
         Assert.Same(first.Worker, second.Worker);
         Assert.Single(sessions);
 
@@ -55,7 +56,7 @@ public class SmtWorkerPoolTests
             CancellationToken.None,
             TaskCreationOptions.LongRunning,
             TaskScheduler.Default);
-        Assert.True(waiting.Wait(TimeSpan.FromSeconds(2)));
+        Assert.True(waiting.Wait(HangGuard.Bound));
         cancellation.Cancel();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await queued);
