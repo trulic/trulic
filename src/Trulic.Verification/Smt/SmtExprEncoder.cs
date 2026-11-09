@@ -63,18 +63,19 @@ internal sealed class SmtExprEncoder
     // alongside the formula they build. De-duplicated by rendered term so a
     // projection encoded twice contributes one axiom.
     private readonly List<BoolExpr> _domainAxioms = new();
-    // Keyed on the AXIOM KIND plus the term's hash-consed AST id. `Expr`'s own
-    // text is the whole SMT-LIB rendering of the term, so a deep projection
-    // builds a long string for every lookup; the id identifies the same term
-    // and is one integer.
-    private readonly HashSet<(string Kind, uint Term)> _domainAxiomSeen = new();
+    // Keyed on the AXIOM KIND plus the term. An `Expr` compares as Z3's
+    // hash-consed term, and a key holds its term: Z3 gives a freed term's id
+    // to the next term it makes, so a bare id can name another term
+    // (EncoderTermKeyTests). Every map below keyed by a term holds it the
+    // same way.
+    private readonly HashSet<(string Kind, Expr Term)> _domainAxiomSeen = new();
 
     /// <summary>Domain axioms accumulated while encoding (#500). Empty until a
     /// non-negative built-in projection is encoded.</summary>
     public IReadOnlyList<BoolExpr> DomainAxioms => _domainAxioms;
 
     private readonly List<ArithExpr> _decimalInputs = new();
-    private readonly HashSet<uint> _decimalInputSeen = new();
+    private readonly HashSet<Expr> _decimalInputSeen = new();
 
     /// <summary>
     /// Every term encoded so far that holds a <c>Decimal</c> input: a
@@ -90,7 +91,7 @@ internal sealed class SmtExprEncoder
     public void NoteDecimalInput(ArithExpr term)
     {
         ArgumentNullException.ThrowIfNull(term);
-        if (_decimalInputSeen.Add(term.Id))
+        if (_decimalInputSeen.Add(term))
             _decimalInputs.Add(term);
     }
 
@@ -116,22 +117,22 @@ internal sealed class SmtExprEncoder
     {
         ArgumentNullException.ThrowIfNull(fact);
         PathFactRecorded?.Invoke(fact);
-        if (_domainAxiomSeen.Add(("callee", fact.Id)))
+        if (_domainAxiomSeen.Add(("callee", fact)))
         {
             _domainAxioms.Add(fact);
-            _guardedFacts.Add(fact.Id);
+            _guardedFacts.Add(fact);
         }
     }
 
     // The domain axioms that hold only where the code that recorded them ran
-    // (a callee's check, a divisor that did not throw), by term id. Every
+    // (a callee's check, a divisor that did not throw). Every
     // other axiom is true of the values it names everywhere.
-    private readonly HashSet<uint> _guardedFacts = new();
+    private readonly HashSet<Expr> _guardedFacts = new();
 
     /// <summary>Whether a domain axiom holds only on the path that recorded
     /// it, so a reader that walked that code without its path condition must
     /// not assume it (the landing proof gate).</summary>
-    internal bool IsGuardedFact(BoolExpr fact) => _guardedFacts.Contains(fact.Id);
+    internal bool IsGuardedFact(BoolExpr fact) => _guardedFacts.Contains(fact);
 
     /// <summary>Called with every fact that holds only where the code that
     /// states it ran, each time it is stated, before the axiom list drops a
@@ -153,7 +154,7 @@ internal sealed class SmtExprEncoder
     public readonly record struct Rounding(ArithExpr Exact, ArithExpr Rounded, int? Places, string? Mode);
 
     private readonly List<Rounding> _roundings = new();
-    private readonly Dictionary<uint, Rounding> _roundingByApp = new();
+    private readonly Dictionary<Expr, Rounding> _roundingByApp = new();
     private readonly Dictionary<string, FuncDecl> _roundingFunctions = new(StringComparer.Ordinal);
 
     /// <summary>Every rounded value encoded so far, in encoding order.</summary>
@@ -163,17 +164,17 @@ internal sealed class SmtExprEncoder
     // is (its range, its distance from the exact value, its monotone facts).
     // The host's rounding satisfies each of them for every exact value, so a
     // question that reads no rounded value is unchanged without them.
-    private readonly HashSet<uint> _roundingAxiomIds = new();
+    private readonly HashSet<Expr> _roundingAxioms = new();
 
     /// <summary>Whether <paramref name="axiom"/> is a domain axiom that states
     /// only what a rounded value is, which the host's rounding satisfies for
     /// every exact value it rounds.</summary>
-    internal bool StatesRoundingOnly(BoolExpr axiom) => _roundingAxiomIds.Contains(axiom.Id);
+    internal bool StatesRoundingOnly(BoolExpr axiom) => _roundingAxioms.Contains(axiom);
 
     private void MarkRoundingAxiomsSince(int mark)
     {
         for (var i = mark; i < _domainAxioms.Count; i++)
-            _roundingAxiomIds.Add(_domainAxioms[i].Id);
+            _roundingAxioms.Add(_domainAxioms[i]);
     }
 
     /// <summary>
@@ -210,11 +211,11 @@ internal sealed class SmtExprEncoder
             && RoundingRefinement.Keeps(folded.ToString(), places))
             return folded;
         var app = (ArithExpr)_ctx.MkApp(function, real);
-        if (_roundingByApp.ContainsKey(app.Id))
+        if (_roundingByApp.ContainsKey(app))
             return app;
         var rounding = new Rounding(real, app, places, mode);
         _roundings.Add(rounding);
-        _roundingByApp[app.Id] = rounding;
+        _roundingByApp[app] = rounding;
         var axiomMark = _domainAxioms.Count;
         SeedBaseType(app, "Decimal");
         // Every host rounding is monotone and keeps zero, so it keeps the
@@ -275,7 +276,7 @@ internal sealed class SmtExprEncoder
     private void RecordMonotone(Rounding rounding, ArithExpr bound)
     {
         var real = bound is IntExpr whole ? _ctx.MkInt2Real(whole) : bound;
-        if (!_domainAxiomSeen.Add(("monotone", _ctx.MkEq(rounding.Rounded, real).Id)))
+        if (!_domainAxiomSeen.Add(("monotone", _ctx.MkEq(rounding.Rounded, real))))
             return;
         var mark = _domainAxioms.Count;
         _domainAxioms.Add(_ctx.MkImplies(_ctx.MkGe(rounding.Exact, real), _ctx.MkGe(rounding.Rounded, real)));
@@ -313,7 +314,7 @@ internal sealed class SmtExprEncoder
 
         void Record(Expr rounded, Expr other)
         {
-            if (_roundingByApp.TryGetValue(rounded.Id, out var rounding)
+            if (_roundingByApp.TryGetValue(rounded, out var rounding)
                 && other is ArithExpr bound
                 && Kept(other, rounding.Places))
                 RecordMonotone(rounding, bound);
@@ -330,10 +331,10 @@ internal sealed class SmtExprEncoder
         var guard = CurrentPathGuard();
         var fact = guard is null ? nonzero : _ctx.MkImplies(guard, nonzero);
         PathFactRecorded?.Invoke(fact);
-        if (_domainAxiomSeen.Add(("divisor", fact.Id)))
+        if (_domainAxiomSeen.Add(("divisor", fact)))
         {
             _domainAxioms.Add(fact);
-            _guardedFacts.Add(fact.Id);
+            _guardedFacts.Add(fact);
         }
         return Round((ArithExpr)_ctx.MkDiv(realNumerator, realDivisor));
     }
@@ -432,11 +433,11 @@ internal sealed class SmtExprEncoder
         _overflowObligations.RemoveRange(mark, _overflowObligations.Count - mark);
     }
 
-    // Width tag per encoded Z3 term, keyed by the hash-consed AST id so
+    // Width tag per encoded Z3 term, keyed by the hash-consed term so
     // structurally identical terms share one entry. Seeded by SmtEncoder for
     // parameter / forall consts (whose Trulic type fixes the width) and by the
     // projection encoder for member fields; integer literals stay Unset.
-    private readonly Dictionary<uint, IntWidth> _intWidth = new();
+    private readonly Dictionary<Expr, IntWidth> _intWidth = new();
 
     // Alias-collapsed Trulic base-type name per encoded Z3 term, keyed the same
     // way. Seeded by SmtEncoder for parameter / forall consts and by the
@@ -445,7 +446,7 @@ internal sealed class SmtExprEncoder
     // lives on, so its overflow obligation carries the host range rather than
     // the whole Integer range (#796); and which type an `==` over it expands the
     // declared equality of, where the sort is shared (#367).
-    private readonly Dictionary<uint, string> _baseTypeName = new();
+    private readonly Dictionary<Expr, string> _baseTypeName = new();
 
     // The conditions that reach the point being encoded (ADR-0009): an `if`
     // branch's condition, its negation on the else side, a `&&`'s left operand,
@@ -527,7 +528,7 @@ internal sealed class SmtExprEncoder
         ArgumentNullException.ThrowIfNull(expr);
         if (width == IntWidth.Unset) return;
         if (expr is IntExpr)
-            _intWidth[expr.Id] = width;
+            _intWidth[expr] = width;
     }
 
     /// <summary>Record the alias-collapsed Trulic base type of an encoded term.
@@ -538,7 +539,7 @@ internal sealed class SmtExprEncoder
     {
         ArgumentNullException.ThrowIfNull(expr);
         if (baseTypeName is null) return;
-        _baseTypeName[expr.Id] = _baseTypeName.TryGetValue(expr.Id, out var existing)
+        _baseTypeName[expr] = _baseTypeName.TryGetValue(expr, out var existing)
             ? NarrowerDomain(existing, baseTypeName)
             : baseTypeName;
     }
@@ -594,10 +595,10 @@ internal sealed class SmtExprEncoder
     /// where nothing seeded one (a literal, or an arithmetic result of a
     /// non-timeline kind).</summary>
     public string? BaseTypeOf(Expr e) =>
-        _baseTypeName.TryGetValue(e.Id, out var n) ? n : null;
+        _baseTypeName.TryGetValue(e, out var n) ? n : null;
 
     private IntWidth WidthOf(Expr e) =>
-        e is IntExpr && _intWidth.TryGetValue(e.Id, out var w) ? w : IntWidth.Unset;
+        e is IntExpr && _intWidth.TryGetValue(e, out var w) ? w : IntWidth.Unset;
 
     private static IntWidth CombineWidth(IntWidth a, IntWidth b)
     {
@@ -616,8 +617,8 @@ internal sealed class SmtExprEncoder
     {
         if (result is IntExpr intResult)
         {
-            _intWidth[result.Id] = width;
-            if (temporalResult is not null) _baseTypeName[result.Id] = temporalResult;
+            _intWidth[result] = width;
+            if (temporalResult is not null) _baseTypeName[result] = temporalResult;
             _overflowObligations.Add(
                 new OverflowObligation(intResult, RangeFor(width, temporalResult), CurrentPathGuard()));
             return result;
@@ -872,7 +873,7 @@ internal sealed class SmtExprEncoder
     {
         if (recordType is not { IsRecord: true, Checks.Count: > 0 } type
             || !IsInput(record) || _recordDepth >= MaxRecordDepth
-            || !_domainAxiomSeen.Add(("record", record.Id)))
+            || !_domainAxiomSeen.Add(("record", record)))
             return;
         var outerPath = _pathStack.ToList();
         _pathStack.Clear();
@@ -1231,7 +1232,7 @@ internal sealed class SmtExprEncoder
             _ctx.MkSymbol(
                 TimeLiteralPrefix + baseTypeName + "!" + count.ToString(CultureInfo.InvariantCulture)),
             _ctx.IntSort);
-        if (_domainAxiomSeen.Add(("timelit", term.Id)))
+        if (_domainAxiomSeen.Add(("timelit", term)))
             _domainAxioms.Add(_ctx.MkEq(term, _ctx.MkInt(count)));
         SeedBaseType(term, baseTypeName);
         return term;
@@ -2137,7 +2138,7 @@ internal sealed class SmtExprEncoder
             SeedBaseType(app, baseTypeName);
             return app;
         }
-        _inputs.Add(app.Id);
+        _inputs.Add(app);
         _inputFieldReads.Add((obj.Id, receiverBase, memberName, app));
         // An integer-typed field carries a runtime width, so arithmetic over it
         // gets the right overflow bounds (ADR-0009).
@@ -2176,7 +2177,7 @@ internal sealed class SmtExprEncoder
 
         // A built-in size projection is non-negative by construction; record
         // `app >= 0` so callers can constrain the otherwise-free integer (#500).
-        if (nonNegative && app is ArithExpr sizeApp && _domainAxiomSeen.Add(("size", app.Id)))
+        if (nonNegative && app is ArithExpr sizeApp && _domainAxiomSeen.Add(("size", app)))
         {
             _domainAxioms.Add(_ctx.MkGe(sizeApp, _ctx.MkInt(0)));
         }
@@ -2189,7 +2190,7 @@ internal sealed class SmtExprEncoder
         if (baseTypeName is not null
             && SmtTypeMapping.TemporalDomain(baseTypeName) is { } fieldDomain
             && app is ArithExpr timeApp
-            && _domainAxiomSeen.Add(("temporal", app.Id)))
+            && _domainAxiomSeen.Add(("temporal", app)))
         {
             _domainAxioms.Add(_ctx.MkGe(timeApp, (ArithExpr)_ctx.MkInt(fieldDomain.Min)));
             _domainAxioms.Add(_ctx.MkLe(timeApp, (ArithExpr)_ctx.MkInt(fieldDomain.Max)));
@@ -2203,7 +2204,7 @@ internal sealed class SmtExprEncoder
             && app is ArithExpr { IsReal: false } intApp
             && WidthForBaseType(baseTypeName) != IntWidth.Unset
             && RepresentableRange(intApp, baseTypeName) is { } widthAxiom
-            && _domainAxiomSeen.Add(("width", app.Id)))
+            && _domainAxiomSeen.Add(("width", app)))
         {
             _domainAxioms.Add(widthAxiom);
         }
@@ -2215,7 +2216,7 @@ internal sealed class SmtExprEncoder
         if (baseTypeName is not null
             && SmtTypeMapping.DecimalDomain(baseTypeName) is not null
             && app is ArithExpr realApp && realApp.IsReal
-            && _domainAxiomSeen.Add(("decimal", app.Id)))
+            && _domainAxiomSeen.Add(("decimal", app)))
         {
             _domainAxioms.Add(_ctx.MkGe(realApp, RealNumeral(DecimalRange.Min)));
             _domainAxioms.Add(_ctx.MkLe(realApp, RealNumeral(DecimalRange.Max)));
@@ -2227,7 +2228,7 @@ internal sealed class SmtExprEncoder
         // them from SmtEncoder (#458); a projection is built here, so this is
         // the one place that sees it. Marked seen BEFORE encoding: a check
         // that reads a same-typed member of `value` would otherwise recurse.
-        if (_domainAxiomSeen.Add(("alias", app.Id)))
+        if (_domainAxiomSeen.Add(("alias", app)))
         {
             var checks = aliasChecks;
             if (checks.Count > 0)
@@ -2527,7 +2528,7 @@ internal sealed class SmtExprEncoder
         // needs a total term, not because the match has a default.
         var unmatched = _ctx.MkConst(
             $"{UnmatchedPrefix}{_unmatchedSerial++}", bodies[^1].Sort);
-        _computed.Add(unmatched.Id);
+        _computed.Add(unmatched);
 
         var result = unmatched;
         for (var i = bodies.Count - 1; i >= 0; i--)
@@ -3079,7 +3080,7 @@ internal sealed class SmtExprEncoder
             SeedBaseType(app, baseType);
             return app;
         }
-        _inputs.Add(app.Id);
+        _inputs.Add(app);
         return RecordProjectionDomain(
             app,
             $"{variant}.{field}",
@@ -3122,7 +3123,7 @@ internal sealed class SmtExprEncoder
             SeedBaseType(app, caseBase);
             return app;
         }
-        _inputs.Add(app.Id);
+        _inputs.Add(app);
         return RecordProjectionDomain(
             app,
             $"{union}.{caseName}",
@@ -3358,7 +3359,7 @@ internal sealed class SmtExprEncoder
 
         var result = _ctx.MkConst($"{RecordPrefix}{_recordSerial++}", SmtTypeMapping.SortFor(_ctx, typeName));
         SeedBaseType(result, typeName);
-        _computed.Add(result.Id);
+        _computed.Add(result);
         foreach (var assignment in record.Assignments)
         {
             var name = assignment.Path[0];
@@ -3388,13 +3389,13 @@ internal sealed class SmtExprEncoder
     // updates never share one value.
     private int _withSerial;
 
-    // The constants this encoder mints for a value the body computes, by
-    // term id: a `with`'s record and a `match`'s unmatched value. Every other
+    // The constants this encoder mints for a value the body computes: a
+    // `with`'s record and a `match`'s unmatched value. Every other
     // constant is a free input of the question asked.
-    private readonly HashSet<uint> _computed = new();
+    private readonly HashSet<Expr> _computed = new();
 
-    // The reads already found to be inputs' (IsInput), by term id.
-    private readonly HashSet<uint> _inputs = new();
+    // The reads already found to be inputs' (IsInput).
+    private readonly HashSet<Expr> _inputs = new();
 
     /// <summary>
     /// Whether <paramref name="term"/> is an INPUT, the only kind of value
@@ -3415,8 +3416,8 @@ internal sealed class SmtExprEncoder
     /// </summary>
     private bool IsInput(Expr term)
     {
-        if (_inputs.Contains(term.Id)) return true;
-        if (_computed.Contains(term.Id)) return false;
+        if (_inputs.Contains(term)) return true;
+        if (_computed.Contains(term)) return false;
         if (term.IsConst && term.FuncDecl.DeclKind == Z3_decl_kind.Z3_OP_UNINTERPRETED)
             return true;
         if (term.IsITE) return IsInput(term.Args[1]) && IsInput(term.Args[2]);
@@ -3455,7 +3456,7 @@ internal sealed class SmtExprEncoder
 
         var result = _ctx.MkConst($"{WithPrefix}{_withSerial++}", baseTerm.Sort);
         SeedBaseType(result, typeName);
-        _computed.Add(result.Id);
+        _computed.Add(result);
         foreach (var name in fields)
         {
             var read = EncodeProjection(result, name);
@@ -3584,7 +3585,7 @@ internal sealed class SmtExprEncoder
         var term = _ctx.MkConst($"{VariantValuePrefix}{union}_{variant}", SmtTypeMapping.SortFor(_ctx, union));
         SeedBaseType(term, union);
         RecordVariantAxioms(term, union, variants);
-        if (_domainAxiomSeen.Add(("variant:" + variant, term.Id)))
+        if (_domainAxiomSeen.Add(("variant:" + variant, term)))
             _domainAxioms.Add((BoolExpr)_ctx.MkApp(RecogniserFor(term, union, variant), term));
         return term;
     }
@@ -3735,7 +3736,7 @@ internal sealed class SmtExprEncoder
                 $"match over `{union}` is not encoded by the SMT expression encoder: the union "
                 + "has no effective variants, so the subject's domain is empty");
         }
-        if (!_domainAxiomSeen.Add(("match:" + union, subject.Id))) return;
+        if (!_domainAxiomSeen.Add(("match:" + union, subject))) return;
 
         var recognisers = new BoolExpr[variants.Count];
         for (var i = 0; i < variants.Count; i++)
