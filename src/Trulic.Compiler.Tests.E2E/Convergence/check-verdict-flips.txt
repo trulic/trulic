@@ -123,6 +123,7 @@
 - doc:docs/language-reference.md#Docs.HostMemberPattern	Error TRULIC2123 10:14 # #1249: a pattern over a built-in scalar reads its members, so `String { Length: 4 }` is no longer refused and the block demonstrates a Uuid member the language does not declare
 + doc:docs/language-reference.md#Docs.HostMemberPattern	Error TRULIC2123 10:12 # the same refusal, at the `Variant` field of the rewritten block
 - probe:688-total-member-pattern-over-scalar	Warning TRULIC2102 22:10 # #1249: a field pattern whose every field binds closes the match over a scalar, so the arm is total and the probe flips to clean
+- snapshot:transition-nested-pattern-shadow	Warning TRULIC2077 45:23 # #696: recursive union coverage sees the nested Box and None cases, so the transition match is total and the snapshot flips to clean
 + probe:1247-private-transition-surface	Error TRULIC2177 10:20 # #1247: transition parameters cannot expose a private type
 + probe:1247-private-landing-channel	Error TRULIC2177 4:41 # #1247: a function rejection channel cannot expose a private landing owner
 + probe:1247-private-check-channel	Error TRULIC2177 4:27 # #1247: a public alias Create channel cannot expose a private error

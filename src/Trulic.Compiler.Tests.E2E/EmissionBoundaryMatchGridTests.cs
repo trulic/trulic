@@ -331,7 +331,7 @@ public class EmissionBoundaryMatchGridTests
         const string match = """
             match 1 {
                   > 0 => 1
-                  <= 0 => 0
+                  < 0 => 0
                 }
             """;
         static int Advisories(string expression) => SemanticAnalyzer.Analyze([TrulicParser.Parse($$"""

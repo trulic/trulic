@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using Microsoft.CodeAnalysis;
 using Trulic.Compiler.Ast;
 using Trulic.Runtime.Verification;
+using Trulic.Testing;
 using Trulic.Verification.Internal;
 using Trulic.Verification.Mutation;
 using Xunit;
@@ -24,7 +25,7 @@ namespace Trulic.Verification.Tests.Mutation;
 /// </summary>
 public sealed class MutationBatchTests : IDisposable
 {
-    private static readonly TimeSpan WaitBudget = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan WaitBudget = HangGuard.Bound;
 
     private readonly string _tempDir;
 

@@ -20,8 +20,8 @@ pure Pick(a: Boolean, b: Boolean, c: Boolean): Integer
 
 /// #587: a guarded arm cannot close a match — when its guard is false no arm
 /// matches. An unguarded catch-all is required, and the golden pins that it
-/// removes the synthesised `throw new InvalidOperationException` fallback the
-/// emitter otherwise appends. Without the `_ => 2` arm this module is refused
+/// runs before the terminal `throw new InvalidOperationException` fallback.
+/// Without the `_ => 2` arm this module is refused
 /// with TRULIC2097.
 pure Veto(n: Boolean, p: Boolean): Integer
   verify "guard veto lands on the catch-all" {

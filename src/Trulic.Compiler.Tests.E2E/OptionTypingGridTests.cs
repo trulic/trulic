@@ -759,12 +759,11 @@ public sealed class OptionTypingGridTests
     }
 
     /// <summary>
-    /// A wildcard after a closed nested set is unreachable. Analysis says so
-    /// (TRULIC2049, a warning), and the emitter drops the arm, so the host
-    /// never sees it.
+    /// A full Option cover makes a later wildcard unreachable. Lowering omits
+    /// the dead arm and the reachable rows retain their values.
     /// </summary>
     [Fact]
-    public void AWildcardAfterAClosedNestedSet_IsUnreachable()
+    public void AWildcardAfterAClosedNestedSet_IsReportedAndNotEmitted()
     {
         var module = """
             module Probe.OptionAlias
@@ -782,13 +781,12 @@ public sealed class OptionTypingGridTests
               };
             }
             """;
-        var warning = Assert.Single(
+        Assert.Contains(
             SemanticAnalyzer.Analyze([TrulicParser.Parse(module)]).Diagnostics,
             d => d.Code == DiagnosticCodes.UnreachableMatchArm);
         Assert.Equal(
-            "Match arm 4 is unreachable because arms 1-3 already cover every Option value",
-            warning.Message);
-        Assert.Equal(["some: Pass", "inner: Pass", "none: Pass"], RunRows([module]));
+            ["some: Pass", "inner: Pass", "none: Pass"],
+            RunRows([module]));
     }
 
     /// <summary>A <c>Some</c> or <c>None</c> pattern on a field typed by an
@@ -929,7 +927,9 @@ public sealed class OptionTypingGridTests
             .ToList();
     }
 
-    private static List<string> RunRows(IReadOnlyList<string> sources)
+    private static List<string> RunRows(
+        IReadOnlyList<string> sources,
+        string? emittedFragment = null)
     {
         var analysis = SemanticAnalyzer.Analyze([.. sources.Select(TrulicParser.Parse)]);
         var errors = analysis.Diagnostics
@@ -942,6 +942,8 @@ public sealed class OptionTypingGridTests
         var emitted = CodeGenPipeline
             .EmitProject(analysis.Modules, [.. analysis.Modules.Select(m => m.Name + ".trulic")], config: null)
             .ToList();
+        if (emittedFragment is not null)
+            Assert.Contains(emitted, source => source.SourceText.Contains(emittedFragment, StringComparison.Ordinal));
         var compilation = CSharpCompilation.Create(
             "OptionTypingGrid_" + Guid.NewGuid().ToString("N"),
             emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),

@@ -1,21 +1,10 @@
 module Probe.TotalArmAfterAnExhaustivePair
 
-// Arms 1 and 2 exhaust the HOST type of `V`, so the `long`-level pattern arm 3
-// emits — `Flag.Variants.On { V: var v }` — can never match and Roslyn refuses
-// it (CS8510). Analysis is silent because the arm set the emitter keeps
-// is MatchArmSubsumption.LiveArms', which reads ONE arm at a time and holds no
-// declared types: arm 3 is total for `On`, so it covers the variant and nothing
-// reports it dead.
-//
-// The coverage rule (MatchArmSubsumption.CoveredVariants) already knows arms 1
-// and 2 close `On` between them. The two answers differ because the closure
-// answer does not reach emission, and closing that gap means carrying it into
-// the emitted arm set — which moves branch ids, the trace-coverage requirement
-// and the obligation counts with it.
+// Arms 1 and 2 exhaust the emitted Boolean payload before arm 3. Ordered-test
+// lowering keeps Roslyn from treating that relationship as a switch error.
 //
 // Sibling: `990-total-arm-after-a-relational-pair`, the same shape over a
-// domain the coverage rule declines to close, which is why the two arrive at
-// one CS8510 from opposite sides of the credit.
+// an interval domain. Both must compile without a host exhaustiveness oracle.
 pure Read(f: Flag): Integer
   verify "the two values the pair writes" {
     (Flag.On(true)) == 1

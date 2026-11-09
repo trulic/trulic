@@ -705,7 +705,8 @@ public sealed class MutationRunnerTests : IDisposable
 
     // A variant of WeakGrade's Grade whose match dispatches on comparisons
     // with no `_` arm: TRULIC2030, a warning a strict project raises to an
-    // error. It computes what Grade computes.
+    // error. It computes what Grade computes for the rows, while 10 remains
+    // uncovered so the warning stays observable.
     private const string GradeWithAnOpenMatch = """
         module Probe.MutationWeak
 
@@ -717,7 +718,7 @@ public sealed class MutationRunnerTests : IDisposable
         {
           return match n {
             < 10 => 0
-            >= 10 => 1
+            > 10 => 1
           };
         }
         """;

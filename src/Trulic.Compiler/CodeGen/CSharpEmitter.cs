@@ -101,7 +101,9 @@ public static class CSharpEmitter
         // an enclosing local (CS0136) — rename the colliding binders for this
         // emission only. Applied here (never on the analysis / verification /
         // docs ASTs) so only the emitted C# sees the decorated names.
-        module = Analysis.Binding.MatchBindingShadowRenamer.RewriteModule(module);
+        var bindingRewrite = Analysis.Binding.MatchBindingShadowRenamer.RewriteModuleWithProvenance(module);
+        module = bindingRewrite.Module;
+        ExpressionEmitter.SetSourceBindingNames(bindingRewrite.SourceBindingNames);
         var emissionScope = (allModules ?? [module])
             .Where(candidate => !string.Equals(candidate.Name, module.Name, StringComparison.Ordinal))
             .Prepend(module)

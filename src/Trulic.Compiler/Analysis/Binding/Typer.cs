@@ -3277,8 +3277,25 @@ internal sealed partial class Typer
                         && _analysis.VariantDomainOf(variantHead.Owner, typer.InjectionScope)?.TypeCaseOf(variantHead.Name) is not null
                             ? _analysis.CaseTypeOf(variantHead.Owner, variantHead.Name, typer.InjectionScope)
                             : null;
-                    var owner = typeCase ?? variantHead?.Owner ?? _analysis.ConstructType(construct.Type) ?? subject;
-                    var headMisfit = !_deadArm && variantHead is null && HeadMisfit(owner, subject);
+                    var writtenOwner = _analysis.ConstructType(construct.Type);
+                    var subjectBase = subject is null ? null : _analysis.ResolveBaseType(subject)?.Base;
+                    var writtenBase = writtenOwner is null ? null : _analysis.ResolveBaseType(writtenOwner)?.Base;
+                    var closedAggregate = typeCase is null && variantHead is null
+                        && subject is not null
+                        && writtenOwner is not null
+                        && construct.Type.TypeArgs.Count == 0
+                        && subjectBase is not null
+                        && writtenBase is not null
+                        && subjectBase.Identity == writtenBase.Identity
+                        && _analysis.DeclarationOf(subjectBase)?.Declaration is ShapeDecl or EntityDecl
+                        && (_analysis.DeclarationOf(writtenOwner)?.Declaration is ShapeDecl or EntityDecl
+                            || ModuleAnalysis.SameType(writtenBase, subjectBase))
+                            ? subject
+                            : null;
+                    var owner = typeCase ?? variantHead?.Owner ?? closedAggregate ?? writtenOwner ?? subject;
+                    var headMisfit = !_deadArm && variantHead is null
+                        && HeadMisfit(
+                            owner, subject, ScalarMemberPatterns.IsScalar(construct.Type.Name));
                     var fieldsStart = _holes.Count;
                     var fields = typeCase is not null
                         ? _analysis.ResolvedDeclarationOf(typeCase)?.Declaration switch
@@ -3303,6 +3320,11 @@ internal sealed partial class Typer
                                 ? ScalarMemberPatterns.Reads(scalar, name)
                                     ? ScalarMemberPatterns.MemberTypeOf(owner!, name, assignment.Location, _analysis)
                                     : null
+                            : typeCase is null && variantHead is null && owner is not null
+                                && _analysis.DeclarationOf(
+                                    _analysis.ResolveBaseType(owner)?.Base ?? owner)?.Declaration
+                                    is ShapeDecl or EntityDecl
+                                ? _analysis.MemberTypeOf(owner, name)
                             : fields?.FirstOrDefault(f => f.Name == name) is { } field
                                 // A generic union's payload is read at the
                                 // instance the arm matches.
@@ -3347,7 +3369,7 @@ internal sealed partial class Typer
                         for (var i = fieldsStart; i < _holes.Count; i++)
                             _followers.Add(_holes[i].Node);
                         Retract(fieldsStart, _holes.Count);
-                        Hole(construct.Type, $"the arm head `{construct.Type.Name}` is not the subject's type "
+                        Hole(construct.Type, $"the arm head `{construct.Type.Format()}` is not the subject's type "
                             + $"`{subject!.Type.Format()}`, so it can never match",
                             DiagnosticCodes.DeclaredTypeMismatch);
                     }
@@ -3505,14 +3527,22 @@ internal sealed partial class Typer
             && literal.Identity is BoundTypeIdentity.BuiltIn
             && ConversionLattice.Between(literal, subject, _analysis) is null;
 
-        /// <summary>A destructuring head that names a shape or entity the
-        /// subject, another shape or entity, can never be (#680).</summary>
-        private bool HeadMisfit(BoundType? head, BoundType? subject) =>
-            head is not null && subject is not null
-            && _analysis.DeclarationOf(head) is { Declaration: ShapeDecl or EntityDecl }
-            && _analysis.ResolveBaseType(subject)?.Base is { } resolved
-            && _analysis.DeclarationOf(resolved) is { Declaration: ShapeDecl or EntityDecl }
-            && head.Identity != resolved.Identity;
+        /// <summary>A base-spelled scalar head or aggregate head that cannot
+        /// match the position's declared type (#680).</summary>
+        private bool HeadMisfit(BoundType? head, BoundType? subject, bool compareScalars)
+        {
+            if (head is null || subject is null
+                || _analysis.ResolveBaseType(head)?.Base is not { } headBase
+                || _analysis.ResolveBaseType(subject)?.Base is not { } subjectBase)
+                return false;
+            var headScalar = ScalarMemberPatterns.ScalarOf(headBase, _analysis);
+            var subjectScalar = ScalarMemberPatterns.ScalarOf(subjectBase, _analysis);
+            if (compareScalars && headScalar is not null && subjectScalar is not null)
+                return !string.Equals(headScalar, subjectScalar, StringComparison.Ordinal);
+            return _analysis.DeclarationOf(headBase) is { Declaration: ShapeDecl or EntityDecl }
+                && _analysis.DeclarationOf(subjectBase) is { Declaration: ShapeDecl or EntityDecl }
+                && !ModuleAnalysis.SameType(headBase, subjectBase);
+        }
 
         /// <summary>A value a pattern compares the subject with. It is typed
         /// as a value, and it must be a constant: the host matches a constant

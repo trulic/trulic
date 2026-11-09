@@ -69,7 +69,7 @@ families. Adding a fifth requires its own ADR.
 | Rejection completeness | `pure` / `contextual` fn with `rejects T` union | ∃ input | one VC per declared variant | dead variant (`failed`) | variant reachable (`verified`) |
 | Invariant preservation | transition arrows, projection step/init | ∀ pre-state | one VC per (transformer × individual check) | invariant holds (`verified`) | violation witness (`failed`) |
 | Check satisfiability | shapes / entities / refined types with `check` | ∃ value | one VC per type | uninhabited (`failed`) | inhabited witness (`verified`) |
-| Match exhaustiveness (under guards) | `match` with guarded arms no unguarded arm closes, over an integer / `Decimal` / union subject, structural TRULIC2030 already passing | ∀ input | one VC per match expression | covered (`verified`) | uncovered input witness (`failed`), naming the uncovered variant over a union |
+| Match exhaustiveness (under guards) | guarded matches no unguarded arm closes, plus literal-only matches over a refined numeric alias | ∀ input | one VC per match expression | covered (`verified`) | uncovered input witness (`failed`), naming the uncovered variant over a union |
 
 **What a Verified match exhaustiveness promises over a union.** The domain
 the VC is discharged against is the **effective** variant set — the list the
@@ -265,8 +265,9 @@ structural analyzers that ship today:
   structural check already passes; it covers the remaining gap.
   `MatchArmSubsumption.ClosedByUnguardedArms` is the one definition of "what
   closes a match", and the VC is raised only for a match it does not close —
-  so an unguarded wildcard, a full unguarded variant cover, or both Boolean
-  literals leave no obligation for this tier at all.
+  so a structurally derived cover leaves no obligation for this tier. A
+  literal-only refined subject is the exception because its checks define the
+  domain that this proof already asserts.
 - `Fulfills` strings — documentation / traceability, no logical claim.
 
 ## Out of scope — deferred to dedicated work

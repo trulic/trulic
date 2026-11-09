@@ -2844,9 +2844,8 @@ internal static class ExpressionTypes
     /// <c>UfcsRewriter</c> is the second consumer: it types a nested
     /// <c>match</c> / <c>table</c> used as an expression. Resolving an arm
     /// body in the ENCLOSING scope would decline <c>match t { Set(enabled) =&gt;
-    /// enabled, _ =&gt; false }</c>, leave the surrounding Boolean match
-    /// unannotated, and bring the synthesised fallback back on a legal program
-    /// (CS8510). It resolves payload types through
+    /// enabled, _ =&gt; false }</c> and leave the surrounding Boolean match
+    /// untyped. It resolves payload types through
     /// <c>VariantDomains</c> rather than <see cref="ModuleAnalysis"/>; what it
     /// must NOT own is a second reading of what a pattern binds.
     /// </para>

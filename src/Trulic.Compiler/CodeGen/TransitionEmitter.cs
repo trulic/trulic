@@ -303,6 +303,10 @@ public static class TransitionEmitter
         BranchTableCollector.EndFunction(target);
         ExpressionEmitter.SetBranchTrackingEnabled(_outerTracking);
         _coverageOwner = null;
+        _projectedArrow = null;
+        _otherwiseLocation = null;
+        _outcomeIds = null;
+        _conditions = null;
     }
 
     private static void EmitBlock(

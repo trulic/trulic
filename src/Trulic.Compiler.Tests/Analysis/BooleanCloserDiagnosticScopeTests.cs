@@ -102,6 +102,48 @@ public class BooleanCloserDiagnosticScopeTests
     }
 
     [Fact]
+    public void DecimalCollision_AfterAnIntervalCover_IsStillFailClosed()
+    {
+        var diagnostics = Analyze("""
+            module Test.IntervalCloser
+            pure Pick(d: Decimal): Integer {
+              return match d {
+                >= 0.0 => 1
+                < 0.0 => 2
+                1.0 => 3
+                1.00 => 4
+              };
+            }
+            """);
+
+        var collision = Assert.Single(
+            diagnostics, diagnostic => diagnostic.Code == DiagnosticCodes.LiteralPatternHostCollision);
+        Assert.Equal(DiagnosticSeverity.Error, collision.Severity);
+        Assert.Contains("(1.0 and 1.00)", collision.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void IntegerIntervalCloser_NamesTheActualDomain()
+    {
+        var diagnostics = Analyze("""
+            module Test.IntervalReason
+            pure Pick(n: Integer): Integer {
+              return match n {
+                > 0 => 1
+                <= 0 => 2
+                _ => 3
+              };
+            }
+            """);
+
+        var dead = Assert.Single(
+            diagnostics, diagnostic => diagnostic.Code == DiagnosticCodes.UnreachableMatchArm);
+        Assert.Equal(
+            "Match arm 3 is unreachable because arms 1-2 cover every value of 'Integer'",
+            dead.Message);
+    }
+
+    [Fact]
     public void DeadArm_AfterAnUnguardedWildcard_StaysWarningOnly()
     {
         // The boundary ReachablePrefix genuinely owns: a catch-all is a

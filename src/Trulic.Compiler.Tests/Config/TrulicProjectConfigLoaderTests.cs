@@ -580,14 +580,8 @@ public class TrulicProjectConfigLoaderTests
     [Fact]
     public void Load_OverridableCode_TRULIC2030_MatchExhaustiveness_IsAccepted()
     {
-        // #396: predicate-match exhaustiveness (TRULIC2030) stays a warning by
-        // default because predicate coverage over open numeric/string domains is
-        // not decidable by the analyzer today — a hard error would demand dead
-        // `_` arms where the arms provably cover. Strict teams escalate it to an
-        // error via trulic.json. Like the TRULIC2051 examples-import boundary, it
-        // is a deliberately overridable band-2 code (the inverse of the TRULIC3011
-        // purity carve-out): the loader must accept the override, not reject it as
-        // non-overridable.
+        // #396: TRULIC2030 is a deliberately overridable band-2 code. Strict
+        // teams can promote a derived numeric-interval gap to an error.
         using var tmp = TempJson("""
             {
               "diagnostics": {

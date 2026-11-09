@@ -1,6 +1,7 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
+using Trulic.Testing;
 using Trulic.Verification.Smt;
 using Xunit;
 
@@ -57,23 +58,16 @@ public sealed class SmtWorkSchedulerTests
     {
         using var firstStarted = new ManualResetEventSlim(false);
         using var secondStarted = new ManualResetEventSlim(false);
-        // Blocking the caller must not consume a pool worker needed by Parallel.For.
+        // The caller gets its own thread; the second iteration runs on the shared
+        // thread pool, which a loaded host can hold back, so the wait is HangGuard.Bound.
         await Task.Factory.StartNew(() =>
         {
             SmtWorkScheduler.For(2, 2, i =>
             {
-                if (i == 0)
-                {
-                    firstStarted.Set();
-                    Assert.True(secondStarted.Wait(TimeSpan.FromSeconds(5)),
-                        "degree 2 must overlap the two items; the second never started.");
-                }
-                else
-                {
-                    secondStarted.Set();
-                    Assert.True(firstStarted.Wait(TimeSpan.FromSeconds(5)),
-                        "degree 2 must overlap the two items; the first never started.");
-                }
+                var (mine, other) = i == 0 ? (firstStarted, secondStarted) : (secondStarted, firstStarted);
+                mine.Set();
+                Assert.True(other.Wait(HangGuard.Bound),
+                    "degree 2 must overlap the two items; one item waited for the other to start.");
             });
         }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
     }

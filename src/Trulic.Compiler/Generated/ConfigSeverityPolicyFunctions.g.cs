@@ -36,14 +36,28 @@ public static class ConfigSeverityPolicyFunctions
             #line default
             __line = 53;
             #line 53 "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic"
-            return global::Trulic.Runtime.Verification.VerificationContext.Exited<SeverityParse>(__call, __stage, __line, token switch
-        {
-            "error" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(58, 0) ? SeverityParse.Recognized(ConfigSeverity.Error) : default!),
-            "warning" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(58, 1) ? SeverityParse.Recognized(ConfigSeverity.Warning) : default!),
-            "info" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(58, 2) ? SeverityParse.Recognized(ConfigSeverity.Info) : default!),
-            "none" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(58, 3) ? SeverityParse.Recognized(ConfigSeverity.Suppressed) : default!),
-            _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(58, 4) ? SeverityParse.Unrecognized : default!),
-        });
+            string @__trulic_match_subject0 = token;
+            {
+                if (@__trulic_match_subject0 is "error")
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<SeverityParse>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(58, 0) ? SeverityParse.Recognized(ConfigSeverity.Error) : default!));
+            }
+            {
+                if (@__trulic_match_subject0 is "warning")
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<SeverityParse>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(58, 1) ? SeverityParse.Recognized(ConfigSeverity.Warning) : default!));
+            }
+            {
+                if (@__trulic_match_subject0 is "info")
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<SeverityParse>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(58, 2) ? SeverityParse.Recognized(ConfigSeverity.Info) : default!));
+            }
+            {
+                if (@__trulic_match_subject0 is "none")
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<SeverityParse>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(58, 3) ? SeverityParse.Recognized(ConfigSeverity.Suppressed) : default!));
+            }
+            {
+                if (true)
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<SeverityParse>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(58, 4) ? SeverityParse.Unrecognized : default!));
+            }
+            throw new global::System.InvalidOperationException("Non-exhaustive match");
             #line default
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
@@ -71,12 +85,20 @@ public static class ConfigSeverityPolicyFunctions
             #line default
             __line = 73;
             #line 73 "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic"
-            return global::Trulic.Runtime.Verification.VerificationContext.Exited<RenderedSeverity>(__call, __stage, __line, o switch
-        {
-            ConfigSeverity.Variants.Error => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(59, 0) ? RenderedSeverity.Error : default!),
-            ConfigSeverity.Variants.Warning => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(59, 1) ? RenderedSeverity.Warning : default!),
-            _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(59, 2) ? RenderedSeverity.Info : default!),
-        });
+            global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity @__trulic_match_subject1 = o;
+            {
+                if (@__trulic_match_subject1 is ConfigSeverity.Variants.Error)
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<RenderedSeverity>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(59, 0) ? RenderedSeverity.Error : default!));
+            }
+            {
+                if (@__trulic_match_subject1 is ConfigSeverity.Variants.Warning)
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<RenderedSeverity>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(59, 1) ? RenderedSeverity.Warning : default!));
+            }
+            {
+                if (true)
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<RenderedSeverity>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(59, 2) ? RenderedSeverity.Info : default!));
+            }
+            throw new global::System.InvalidOperationException("Non-exhaustive match");
             #line default
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
@@ -102,11 +124,16 @@ public static class ConfigSeverityPolicyFunctions
             #line default
             __line = 89;
             #line 89 "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic"
-            return global::Trulic.Runtime.Verification.VerificationContext.Exited<OverrideEffect>(__call, __stage, __line, o switch
-        {
-            ConfigSeverity.Variants.Suppressed => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(60, 0) ? OverrideEffect.Dropped : default!),
-            _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(60, 1) ? OverrideEffect.Adjusted(RenderSeverity(o)) : default!),
-        });
+            global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity @__trulic_match_subject2 = o;
+            {
+                if (@__trulic_match_subject2 is ConfigSeverity.Variants.Suppressed)
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<OverrideEffect>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(60, 0) ? OverrideEffect.Dropped : default!));
+            }
+            {
+                if (true)
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<OverrideEffect>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(60, 1) ? OverrideEffect.Adjusted(RenderSeverity(o)) : default!));
+            }
+            throw new global::System.InvalidOperationException("Non-exhaustive match");
             #line default
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))

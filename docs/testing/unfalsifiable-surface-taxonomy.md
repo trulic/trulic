@@ -41,6 +41,8 @@ A poll must assert the snapshot that satisfied its predicate. Re-evaluating a ge
 
 A drain test that cancels only during Dispose cannot detect prior cancellation dropping unfinished resource users. `SchedulerCancelledDrainTests.RemovalCancellation_DoesNotEndExecutionOwnership` demonstrates that ordering; `SchedulerCancelledDrainTests.PriorCancellation_KeepsAllResourceUsersDrainable` crosses cancellation route, resource ownership and waiting API. Queued-worker and empty-shutdown controls bound the adjacent states. The natural editor timeout causes remain separate, unproven claims.
 
+A drain test that only checks that Dispose returns cannot catch a missing cancel. `VerificationScheduler.Dispose` stops waiting after its own 5-second drain bound and returns either way. `VerificationSchedulerConcurrencyTests.Dispose_DrainsInFlightDischarge_WithoutThrowing` also asserts that the held discharge saw its cancellation.
+
 A literal console prefix can hide a diagnostic behind SGR presentation. `CallerProvenanceTests.Messages_PresentationGrid` crosses color, wrapping and complete changed/missing/extra populations; `CallerProvenanceTests.Messages_ActualProcessPresentation` checks both explicit subprocess modes. Non-SGR content remains significant.
 
 Caller refresh alone does not assert former-row wording. `CallerRowGatingTests.AnEditOfTheCallersRow_RefreshesTheCalleesFile` pins both complete populations and the former identity; `CallerProvenanceTests.SeparateProcesses_RetainFormerRows_AndFixOnlyTheCallee` crosses process lifetime and the insertion destination.

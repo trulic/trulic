@@ -706,6 +706,39 @@ public class MatchEncodingTests
             refusal.Message);
     }
 
+    [Fact]
+    public void ATotalIntervalMatch_RefusesForTheUnencodedPatternRatherThanForCoverage()
+    {
+        var location = new SourceLocation(1, 1);
+        var subject = new IdentifierExpr("n", location);
+        AstNode Comparison(string op, string value) => new BinaryExpr(
+            new IdentifierExpr("_", location),
+            op,
+            new LiteralExpr(LiteralKind.Integer, value, location),
+            location);
+        var totalMatch = new MatchExpr(
+            subject,
+            [
+                new MatchArm(Comparison(">=", "0"), null,
+                    new ExprStatement(new LiteralExpr(LiteralKind.Boolean, "true", location), location), location),
+                new MatchArm(Comparison("<", "0"), null,
+                    new ExprStatement(new LiteralExpr(LiteralKind.Boolean, "false", location), location), location),
+            ],
+            location)
+        {
+            CoverageDomain = MatchArmSubsumption.CoverageDomain.Integer,
+        };
+
+        using var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
+        var encoder = new SmtExprEncoder(ctx);
+        var env = new Dictionary<string, Expr> { ["n"] = ctx.MkIntConst("n") };
+
+        var refusal = Assert.Throws<EncoderUnknownException>(() => encoder.Encode(totalMatch, env));
+
+        Assert.DoesNotContain("do not close the subject's domain", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("match arm pattern", refusal.Message, StringComparison.Ordinal);
+    }
+
     /// <summary>
     /// A union match refuses when the encoder has no variant model, because the
     /// exhaustiveness axiom it would need has no list to range over.

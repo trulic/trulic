@@ -620,11 +620,11 @@ public class CSharpEmitterTests
     }
 
     [Fact]
-    public void StatementShapedMatch_EmitsSwitchStatementWithQualifiedVariantPatterns()
+    public void StatementShapedMatch_EmitsOrderedTestsWithQualifiedVariantPatterns()
     {
         // A bare variant pattern resolves to the variant's nested record
-        // type (`Status.Draft_`); a match whose arms are blocks lowers to a
-        // C# switch statement, not a switch expression.
+        // type (`Status.Draft_`); a match whose arms are blocks lowers to
+        // independent tests over one staged subject.
         var output = EmitCombined("""
             module Test.Match
             union Status {
@@ -645,9 +645,9 @@ public class CSharpEmitterTests
               };
             }
             """);
-        Assert.Contains("switch (", output);
-        Assert.Contains("case Status.Variants.Draft:", output);
-        Assert.DoesNotContain("Draft =>", output);
+        Assert.Contains("@__trulic_match_subject", output);
+        Assert.Contains("is Status.Variants.Draft", output);
+        Assert.Contains("&& (true)", output);
     }
 
     [Fact]
@@ -735,7 +735,9 @@ public class CSharpEmitterTests
               };
             }
             """);
-        Assert.Contains("amount.Value switch", output);
+        Assert.Contains("decimal @__trulic_match_subject0 = amount.Value;", output);
+        Assert.Contains("@__trulic_match_subject0 is decimal __m0 && (((global::Trulic.Runtime.Rational)(__m0)) >= global::Trulic.Runtime.Rational.ParseExact(\"100.00\"))", output);
+        Assert.Contains("@__trulic_match_subject0 is decimal __m1 && (((global::Trulic.Runtime.Rational)(__m1)) == global::Trulic.Runtime.Rational.ParseExact(\"-10.00\"))", output);
     }
 
     [Fact]
@@ -759,37 +761,27 @@ public class CSharpEmitterTests
             }
             """);
 
-        string[] ArmsFor(string methodName)
+        // Each arm is one ordered test: the subject bound at its host type,
+        // compared exactly with the literal's value.
+        string[] TestsFor(string methodName, string host)
         {
             var method = emitted
                 .SelectMany(file => CSharpSyntaxTree.ParseText(file.SourceText).GetRoot()
                     .DescendantNodes().OfType<MethodDeclarationSyntax>())
                 .Single(method => method.Identifier.Text == methodName);
-            return method.DescendantNodes().OfType<SwitchExpressionSyntax>().Single().Arms
-                .Select(arm =>
+            return method.DescendantNodes().OfType<IfStatementSyntax>()
+                .Select(test =>
                 {
-                    var instrumented = Assert.IsType<ParenthesizedExpressionSyntax>(arm.Expression);
-                    var branch = Assert.IsType<ConditionalExpressionSyntax>(instrumented.Expression);
-                    if (arm.Pattern is DeclarationPatternSyntax numeric)
-                    {
-                        var name = Assert.IsType<SingleVariableDesignationSyntax>(numeric.Designation).Identifier.Text;
-                        Assert.Equal(methodName == "Whole" ? "long" : "decimal", numeric.Type.ToString());
-                        var guard = Assert.IsType<WhenClauseSyntax>(arm.WhenClause).Condition;
-                        var exact = Assert.Single(guard.DescendantNodes().OfType<InvocationExpressionSyntax>());
-                        var digits = Assert.IsType<LiteralExpressionSyntax>(Assert.Single(exact.ArgumentList.Arguments).Expression).Token.ValueText;
-                        Assert.Equal($"((global::Trulic.Runtime.Rational)({name})) == global::Trulic.Runtime.Rational.ParseExact(\"{digits}\")", guard.ToString());
-                        return $"{digits} => {branch.WhenTrue}";
-                    }
-                    Assert.Null(arm.WhenClause);
-                    return $"{arm.Pattern} => {branch.WhenTrue}";
+                    var condition = test.Condition.ToString();
+                    var exact = System.Text.RegularExpressions.Regex.Match(condition,
+                        $@"^@__trulic_match_subject\d+ is {host} (__m\d+) && \(\(\(global::Trulic\.Runtime\.Rational\)\(\1\)\) == global::Trulic\.Runtime\.Rational\.ParseExact\(""([^""]+)""\)\)$");
+                    return exact.Success ? exact.Groups[2].Value : condition;
                 })
                 .ToArray();
         }
 
-        Assert.Equal(
-            ["-1 => 1", "-9223372036854775808 => 2", "-255 => 3", "_ => 0"],
-            ArmsFor("Whole"));
-        Assert.Equal(["-1.5 => 1", "_ => 0"], ArmsFor("Fraction"));
+        Assert.Equal(["-1", "-9223372036854775808", "-255", "true"], TestsFor("Whole", "long"));
+        Assert.Equal(["-1.5", "true"], TestsFor("Fraction", "decimal"));
     }
 
     [Fact]
@@ -875,11 +867,10 @@ public class CSharpEmitterTests
     }
 
     [Fact]
-    public void MatchWithComparisonPredicates_EmitsRelationalSwitchArms()
+    public void MatchWithComparisonPredicates_EmitsRelationalArmTests()
     {
         // #289: match admits the same comparison-predicate patterns as table;
-        // they lower to C# relational switch patterns (`> 100`), reusing the
-        // shared EmitPattern path.
+        // they lower to ordered exact comparisons over the staged subject.
         var output = EmitCombined("""
             module Test.Match
             pure Classify(amount: Decimal): String {
@@ -889,8 +880,8 @@ public class CSharpEmitterTests
               };
             }
             """);
-        Assert.Contains("switch", output);
-        Assert.Contains(".ParseExact(\"100.00\")", output);
+        Assert.DoesNotContain("switch", output);
+        Assert.Contains("@__trulic_match_subject0 is decimal __m0 && (((global::Trulic.Runtime.Rational)(__m0)) > global::Trulic.Runtime.Rational.ParseExact(\"100.00\"))", output);
         // The synthetic `_` placeholder of the comparison pattern must not leak
         // into the emitted relational pattern.
         Assert.DoesNotContain("_ > 100", output);

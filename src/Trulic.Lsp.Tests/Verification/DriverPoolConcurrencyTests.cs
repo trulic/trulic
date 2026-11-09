@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using Trulic.Compiler.Ast;
 using Trulic.Lsp.Verification;
+using Trulic.Testing;
 using Trulic.Verification;
 using CompilerDiagnostic = Trulic.Compiler.Diagnostics.Diagnostic;
 using Xunit;
@@ -194,11 +195,9 @@ public class DriverPoolConcurrencyTests
 
     private static async Task<bool> SpinUntilAsync(Func<bool> condition)
     {
-        for (int i = 0; i < 100; i++)
-        {
-            if (condition()) return true;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (!condition() && clock.Elapsed < HangGuard.Bound)
             await Task.Delay(20);
-        }
         return condition();
     }
 
@@ -253,7 +252,7 @@ public class DriverPoolConcurrencyTests
                 _hashes[target] = ++_bump;
         }
 
-        public Task<bool> WaitForExecuteEnteredAsync() => _executeEntered.WaitAsync(TimeSpan.FromSeconds(5));
+        public Task<bool> WaitForExecuteEnteredAsync() => _executeEntered.WaitAsync(HangGuard.Bound);
         public void ReleaseGate() => _gate.Release();
 
         public void ApplyEdit(string filePath, ModuleDecl newModule)
@@ -295,7 +294,9 @@ public class DriverPoolConcurrencyTests
                 _executeEntered.Release();
                 var index = WaitHandle.WaitAny(
                     new[] { _gate.AvailableWaitHandle, cancellationToken.WaitHandle },
-                    TimeSpan.FromSeconds(8));
+                    HangGuard.GateBound);
+                if (index == WaitHandle.WaitTimeout)
+                    throw new TimeoutException("the test never released the gate");
                 if (index == 1 || cancellationToken.IsCancellationRequested)
                     cancellationToken.ThrowIfCancellationRequested();
             }

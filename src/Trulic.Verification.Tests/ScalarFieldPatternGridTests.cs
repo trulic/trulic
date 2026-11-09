@@ -224,6 +224,72 @@ public sealed class ScalarFieldPatternGridTests : IDisposable
         Assert.All(rows, row => Assert.True(row.State == VerificationState.Verified, $"{row.EntryName}: {row.State} {row.Message}"));
     }
 
+    /// <summary>A pattern with no head over a scalar subject, or over an alias
+    /// of one, reads the subject's members, in a row and in a <c>forall</c>
+    /// claim. A <c>Date</c> member is civil conversion, which the solver
+    /// refuses (ADR-0029), so the claims read a <c>String</c>'s
+    /// <c>Length</c>.</summary>
+    [Fact]
+    public void AHeadlessPattern_ReadsTheSubjectsScalar()
+    {
+        var run = Run("""
+            module Probe.ScalarPattern
+
+            type Day: Date
+            type Label: String
+
+            pure IsSaturday(d: Date): Boolean
+              verify "rows" {
+                ("2026-02-07") == true
+                ("2026-02-08") == false
+              }
+            { return match d { { DayOfWeek: Saturday } => true, _ => false }; }
+
+            pure IsSaturdayOnAnAlias(d: Day): Boolean
+              verify "rows" {
+                ("2026-02-07") == true
+                ("2026-02-08") == false
+              }
+            { return match d { { DayOfWeek: Saturday } => true, _ => false }; }
+
+            pure Empty(s: String): Boolean
+              verify "rows" {
+                ("") == true
+                ("a") == true
+              }
+              verify "everywhere" forall (s: String) { (s) == true }
+            {
+              let picked: Boolean = match s { { Length: 0 } => true, _ => false };
+              return picked == (s.Length == 0);
+            }
+
+            pure EmptyLabel(s: Label): Boolean
+              verify "rows" {
+                ("") == true
+                ("a") == true
+              }
+              verify "everywhere" forall (s: Label) { (s) == true }
+            {
+              let picked: Boolean = match s { { Length: 0 } => true, _ => false };
+              return picked == (s.Length == 0);
+            }
+            """);
+
+        var errors = run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)
+            .Select(d => $"{d.Code} {d.Location.Line}: {d.Message}").ToList();
+        Assert.True(errors.Count == 0, string.Join("\n", errors));
+        string[] expected =
+        [
+            "Empty_rows_Case1", "Empty_rows_Case2", "EmptyLabel_rows_Case1", "EmptyLabel_rows_Case2",
+            "IsSaturday_rows_Case1", "IsSaturday_rows_Case2",
+            "IsSaturdayOnAnAlias_rows_Case1", "IsSaturdayOnAnAlias_rows_Case2",
+            "forall_EmptyLabel_everywhere", "forall_Empty_everywhere",
+        ];
+        Assert.Equal(
+            expected.Order(StringComparer.Ordinal).Select(name => $"{name}: Verified"),
+            run.Results.Select(r => $"{r.EntryName}: {r.State}").Order(StringComparer.Ordinal));
+    }
+
     /// <summary>A declared field named like a value member is read as the
     /// field when the row runs, in an expression and in a pattern.</summary>
     [Fact]

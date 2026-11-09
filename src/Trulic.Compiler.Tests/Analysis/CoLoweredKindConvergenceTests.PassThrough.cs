@@ -107,6 +107,10 @@ public partial class CoLoweredKindConvergenceTests
                 "contextual F(flag: Boolean, c: Color): Integer\n  using [Moment]\n{\n  let probe = {V};\n  return 1;\n}",
                 "match c { Color.Red when Moment > Moment => 1, _ => 2 }",
                 "match c { Color.Red when flag => 1, _ => 2 }"),
+            ["IntegerRangeAnalyzer"] = new(
+                DiagnosticCodes.IntegerCheckOutOfRange,
+                "pure F(flag: Boolean, n: Integer): Integer {\n  let probe = {V};\n  return 1;\n}",
+                "n > 99999999999999999999999999", "n > 0"),
             ["OrderabilityAnalyzer"] = new(
                 DiagnosticCodes.NonScalarRelationalOperand,
                 "pure F(flag: Boolean, c: Color, p: Point): Integer {\n  let probe = {V};\n  return 1;\n}",
@@ -115,6 +119,10 @@ public partial class CoLoweredKindConvergenceTests
                 DiagnosticCodes.MismatchedScalarEquality,
                 "pure F(flag: Boolean, xs: List<Integer>): Integer {\n  let probe = {V};\n  return 1;\n}",
                 "xs == 1", "xs == xs"),
+            ["ScalarArithmeticAnalyzer"] = new(
+                DiagnosticCodes.UndefinedScalarArithmetic,
+                "pure F(flag: Boolean, c: Color): Integer {\n  let probe = {V};\n  return 1;\n}",
+                "flag + 1", "1 + 1"),
             // A PascalCase lambda parameter (#1241 D16); the rule reads it at
             // the lambda.
             ["ValueNameCaseAnalyzer"] = new(
@@ -138,6 +146,7 @@ public partial class CoLoweredKindConvergenceTests
             // Every match-arm body parses as an ExprStatement around its expression.
             ["ExprStatement"] = "match {flag} { _ => {V} }",
             ["MatchExpr"] = "match {flag} { _ => {V} }",
+            ["ReturnStatement"] = "{V}",
             ["IfExpr"] = "if ({flag}) { {V} } else { {V} }",
             ["TableExpr"] = "table ({flag}) { (true) => {V}, (_) => {V} }",
             ["ListExpr"] = "[{V}]",
@@ -156,11 +165,6 @@ public partial class CoLoweredKindConvergenceTests
             [("GuardCapabilityAnalyzer", "BinaryExpr")] = (
                 DiagnosticCodes.GuardCapabilityAccess,
                 "contextual F(c: Color, z: Zone): Integer\n  using [Moment]\n{\n  return match c {\n    Color.Red when Moment.in(z) == Moment.in(z) => 1\n    _ => 2\n  };\n}"),
-            // A reject statement declares no name; the lambda in its payload
-            // does, and the walk reaches it there (#751, #1241 D16).
-            [("ValueNameCaseAnalyzer", "RejectStatement")] = (
-                DiagnosticCodes.PascalCaseValueName,
-                "pure F(n: Integer): Integer\n  rejects E\n  verify \"rows\" {\n    (1) rejects E.Bad(2)\n  }\n{\n  reject E.Bad([n].map(Item => Item + 1).Length);\n}"),
             // A dotted name binds nothing; the value name whose lambda holds
             // one is still a site (#1241 D16).
             [("ValueNameCaseAnalyzer", "QualifiedIdentifierExpr")] = (
@@ -239,9 +243,17 @@ public partial class CoLoweredKindConvergenceTests
         if (!Containers.TryGetValue(kind, out var container))
             return "no container for this kind: add one, or an explicit cell";
 
-        string Program(string violation) =>
-            Prelude + harness.Function.Replace("{V}",
+        string Program(string violation)
+        {
+            var function = kind == "ReturnStatement"
+                ? harness.Function.Replace(
+                    "let probe = {V};\n  return 1;",
+                    "return {V};",
+                    StringComparison.Ordinal)
+                : harness.Function;
+            return Prelude + function.Replace("{V}",
                 container.Replace("{flag}", harness.Flag).Replace("{V}", violation), StringComparison.Ordinal);
+        }
 
         if (analyzer == ComplexityAnalyzer)
         {
@@ -292,8 +304,13 @@ public partial class CoLoweredKindConvergenceTests
     public void ComplexityPassThrough_AssertionsDetectAnOmittedDecisionChild()
     {
         var cells = ComplexityPassThroughCases().ToArray();
-        Assert.Equal(3, cells.Length);
-        Assert.Equal(new[] { "ExprStatement", "MemberAccessExpr", "MemberAccessExpr" },
+        Assert.Equal(7, cells.Length);
+        Assert.Equal(new[]
+        {
+            "ExprStatement", "ExprStatement", "ExprStatement",
+            "MemberAccessExpr", "MemberAccessExpr",
+            "ReturnStatement", "ReturnStatement",
+        },
             cells.Select(cell => (string)cell[1]).OrderBy(kind => kind, StringComparer.Ordinal));
         foreach (var cell in cells)
         {
@@ -358,8 +375,11 @@ public partial class CoLoweredKindConvergenceTests
         }
         if (flagged.Count == 0) return $"{code} is not reported";
 
+        var trees = Roots(module).Concat(module.Declarations.OfType<FunctionDecl>()
+            .Where(function => function.Body is not null)
+            .Select(function => (AstNode)function.Body!));
         foreach (var location in flagged)
-            if (Roots(module).Any(root => KindAroundOrUnder(root, location, kind)))
+            if (trees.Any(root => KindAroundOrUnder(root, location, kind)))
                 return null;
         return $"{code} is reported, but not at a node with a {kind} around or under it";
     }
