@@ -14,14 +14,14 @@ public static class TransitionOwners
             ? command.Arrows.Any(arrow => arrow.Inherited) ? command.Arrows.Take(1).Select(arrow => ProjectedArrow(Block, command, arrow)) : command.Arrows
             : Facts!.Facts.SelectMany(f => f.Arrows);
 
-        public int CyclomaticComplexity => 1 + Chains().Sum(chain => System.Math.Max(0, chain.Count - 1))
-            + Arrows.Where(a => !a.Inherited && a.Guard is not null).Sum(a => Analysis.CyclomaticComplexity.OfCondition(a.Guard!))
-            + Arrows.Sum(a => a.Checks.Sum(Analysis.CyclomaticComplexity.OfCheck)
-                + (a.TargetVariant is null ? 0 : Analysis.CyclomaticComplexity.ComputeNodeComplexity(a.TargetVariant))
-                + a.WithUpdates.Sum(update => Analysis.CyclomaticComplexity.ComputeNodeComplexity(update.Value)))
+        internal int Complexity(ModuleAnalysis analysis) => 1 + Chains().Sum(chain => System.Math.Max(0, chain.Count - 1))
+            + Arrows.Where(a => !a.Inherited && a.Guard is not null).Sum(a => CyclomaticComplexity.OfCondition(a.Guard!, analysis))
+            + Arrows.Sum(a => a.Checks.Sum(check => CyclomaticComplexity.OfCheck(check, analysis))
+                + (a.TargetVariant is null ? 0 : CyclomaticComplexity.ComputeNodeComplexity(a.TargetVariant, analysis))
+                + a.WithUpdates.Sum(update => CyclomaticComplexity.ComputeNodeComplexity(update.Value, analysis)))
             + (Command is { } command ? new[] { command } : Facts!.Facts)
                 .Where(entry => entry.LentFrom is null && entry.OtherwiseRejects is not null)
-                .Sum(entry => Analysis.CyclomaticComplexity.ComputeNodeComplexity(entry.OtherwiseRejects!));
+                .Sum(entry => CyclomaticComplexity.ComputeNodeComplexity(entry.OtherwiseRejects!, analysis));
 
         private IEnumerable<IReadOnlyList<TransitionArrow>> Chains()
         {

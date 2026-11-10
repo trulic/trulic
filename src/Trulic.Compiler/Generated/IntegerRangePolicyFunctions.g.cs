@@ -35,12 +35,21 @@ public static class IntegerRangePolicyFunctions
             #line default
             __line = 26;
             #line 26 "src/Trulic.Compiler/Analysis/IntegerRangePolicy.trulic"
-            return global::Trulic.Runtime.Verification.VerificationContext.Exited<RangeJudgment>(__call, __stage, __line, (outsideHostRange, deadBoundary) switch
-        {
-            (true, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(18, 0) ? RangeJudgment.Unrepresentable : default!),
-            (false, true) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(18, 1) ? RangeJudgment.DeadBoundary : default!),
-            (_, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(18, 2) ? RangeJudgment.Accepted : default!),
-        });
+            bool @__trulic_match_column0 = outsideHostRange;
+            bool @__trulic_match_column1 = deadBoundary;
+            {
+                if (@__trulic_match_column0 is true)
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<RangeJudgment>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(18, 0) ? RangeJudgment.Unrepresentable : default!));
+            }
+            {
+                if (@__trulic_match_column0 is false && @__trulic_match_column1 is true)
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<RangeJudgment>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(18, 1) ? RangeJudgment.DeadBoundary : default!));
+            }
+            {
+                if (true)
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<RangeJudgment>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(18, 2) ? RangeJudgment.Accepted : default!));
+            }
+            throw new global::System.InvalidOperationException("Non-exhaustive match");
             #line default
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))

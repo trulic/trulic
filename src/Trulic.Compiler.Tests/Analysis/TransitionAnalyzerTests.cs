@@ -2420,8 +2420,16 @@ public class TransitionAnalyzerTests
             d.Severity == DiagnosticSeverity.Error);
     }
 
-    private static FunctionDecl ParseFunction(string source) =>
-        TrulicParser.Parse(source).Declarations.OfType<FunctionDecl>().First();
+    /// <summary>The table rules over the first function of
+    /// <paramref name="source"/>, judged as analysis judges it: on the
+    /// rewritten function, with the analysis that types each column.</summary>
+    private static IReadOnlyList<Diagnostic> TableRules(string source)
+    {
+        var result = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]);
+        var module = result.Analyses!.Modules.Single();
+        var func = module.Declarations.OfType<FunctionDecl>().First();
+        return TransitionAnalyzer.CheckTableExhaustiveness(func, result.Analyses.For(module));
+    }
 
     [Fact]
     public void Table_InMatchArmBody_ShadowedRow_ProducesTRULIC2013()
@@ -2429,7 +2437,7 @@ public class TransitionAnalyzerTests
         // #498 case 1: the identical table fires TRULIC2013 in direct return
         // position but was silently skipped as a match-arm body because
         // FindTables had no MatchExpr case.
-        var func = ParseFunction("""
+        var diags = TableRules("""
             module Test.Table
             union Kind { Simple, Fancy }
             pure Price(k: Kind, flag: Boolean): String {
@@ -2442,7 +2450,6 @@ public class TransitionAnalyzerTests
               };
             }
             """);
-        var diags = TransitionAnalyzer.CheckTableExhaustiveness(func);
         var warning = Assert.Single(diags, d => d.Code == DiagnosticCodes.UnreachableTableRow);
         Assert.Equal(DiagnosticSeverity.Warning, warning.Severity);
         Assert.Contains("row 2", warning.Message);
@@ -2455,7 +2462,7 @@ public class TransitionAnalyzerTests
     public void Table_InIfExpressionBranch_ShadowedRow_ProducesTRULIC2013()
     {
         // #498 case 1: an if-expression branch (IfExpr) was likewise invisible.
-        var func = ParseFunction("""
+        var diags = TableRules("""
             module Test.Table
             pure Price(cond: Boolean, flag: Boolean): String {
               return if (cond) {
@@ -2466,7 +2473,6 @@ public class TransitionAnalyzerTests
               } else { "no" };
             }
             """);
-        var diags = TransitionAnalyzer.CheckTableExhaustiveness(func);
         var warning = Assert.Single(diags, d => d.Code == DiagnosticCodes.UnreachableTableRow);
         Assert.Contains("row 2", warning.Message);
         Assert.Equal(6, warning.Location.Line);
@@ -2476,7 +2482,7 @@ public class TransitionAnalyzerTests
     public void Table_InLambdaBody_ShadowedRow_ProducesTRULIC2013()
     {
         // FindTables had no LambdaExpr case, the #610 defect in the table walk.
-        var func = ParseFunction("""
+        var diags = TableRules("""
             module Test.Table
             pure Keep(ns: List<Integer>): List<Integer> {
               return ns.filter(x => table (x) {
@@ -2485,11 +2491,68 @@ public class TransitionAnalyzerTests
               });
             }
             """);
-        var diags = TransitionAnalyzer.CheckTableExhaustiveness(func);
         var warning = Assert.Single(diags);
         Assert.Equal(DiagnosticCodes.UnreachableTableRow, warning.Code);
         Assert.Contains("row 2", warning.Message);
         Assert.Equal(5, warning.Location.Line);
+    }
+
+    /// <summary>A row is dead once the rows before it cover every value the
+    /// columns hold, as the coverage owner judges a match: a total scalar
+    /// row, both Booleans, or both cases of an Option close the table, not
+    /// only an all-wildcard row.</summary>
+    [Theory]
+    [InlineData("String", "(String { Length: n }, _) => n", "(other, _) => 90", 2)]
+    [InlineData("Boolean", "(true, _) => 1\n    (false, _) => 2", "(_, _) => 3", 3)]
+    [InlineData("Option<Boolean>", "(Some(true), _) => 1\n    (Some(false), _) => 2\n    (None, _) => 3", "(_, _) => 4", 4)]
+    public void Table_RowAfterACoveringPrefix_ProducesTRULIC2013(
+        string column, string covering, string dead, int deadRow)
+    {
+        var module = TrulicParser.Parse($$"""
+            module Test.Table
+            union Choice {
+              A
+              B
+            }
+            pure Pick(s: {{column}}, flag: Boolean): Integer {
+              return table (s, flag) {
+                {{covering}}
+                {{dead}}
+              };
+            }
+            """);
+
+        var result = SemanticAnalyzer.Analyze([module]);
+
+        var warning = Assert.Single(result.Diagnostics, d => d.Code == DiagnosticCodes.UnreachableTableRow);
+        Assert.Contains($"Table row {deadRow} is unreachable", warning.Message, StringComparison.Ordinal);
+        Assert.Equal(7 + deadRow, warning.Location.Line);
+    }
+
+    /// <summary>A fallback after every union case stays live, as it does in a
+    /// match (TRULIC2049 does not fire there either): the host may pass the
+    /// column as null.</summary>
+    [Fact]
+    public void Table_FallbackAfterEveryUnionCase_IsNotUnreachable()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.Table
+            union Choice {
+              A
+              B
+            }
+            pure Pick(s: Choice, flag: Boolean): Integer {
+              return table (s, flag) {
+                (Choice.A, _) => 1
+                (Choice.B, _) => 2
+                (_, _) => 3
+              };
+            }
+            """);
+
+        var result = SemanticAnalyzer.Analyze([module]);
+
+        Assert.DoesNotContain(result.Diagnostics, d => d.Code == DiagnosticCodes.UnreachableTableRow);
     }
 
     [Fact]
@@ -2497,7 +2560,7 @@ public class TransitionAnalyzerTests
     {
         // FindTables rides EvaluatedChildren, not Children: a pattern is a
         // binder, and a table written there is not a table the emitter runs.
-        var func = ParseFunction("""
+        var diags = TableRules("""
             module Test.Table
             pure Pick(x: Integer): Integer {
               return match x {
@@ -2509,7 +2572,7 @@ public class TransitionAnalyzerTests
               };
             }
             """);
-        Assert.Empty(TransitionAnalyzer.CheckTableExhaustiveness(func));
+        Assert.Empty(diags);
     }
 
     [Fact]
@@ -2517,14 +2580,13 @@ public class TransitionAnalyzerTests
     {
         // Check-clause expressions are lowered by codegen like any body code,
         // so tables inside them get the same exhaustiveness analysis.
-        var func = ParseFunction("""
+        var diags = TableRules("""
             module Test.Table
             error Limits { TooBig }
             pure Guard(a: Boolean, b: Boolean): Boolean
               check table (a, b) { (true, true) => true } rejects Limits.TooBig
             { return a; }
             """);
-        var diags = TransitionAnalyzer.CheckTableExhaustiveness(func);
         var warning = Assert.Single(diags, d => d.Code == DiagnosticCodes.NonExhaustiveTable);
         Assert.Contains("3", warning.Message); // 4 combinations, 1 covered
     }

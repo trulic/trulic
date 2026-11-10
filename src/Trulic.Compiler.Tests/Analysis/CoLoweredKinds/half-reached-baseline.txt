@@ -16,6 +16,7 @@ CallArityAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr Qualifi
 ComparisonOperatorAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr | reaches ExprStatement | #1036
 ComparisonOperatorAnalyzer | ExpressionEmitter.EmitStatementCore | ExprStatement MatchExpr | reaches ExprStatement | #1036
 ComparisonOperatorAnalyzer | ExpressionEmitter.EmitStatementCore | ExprStatement MatchExpr ReturnStatement | reaches ExprStatement | #1036
+ComparisonOperatorAnalyzer | ExpressionEmitter.EmitStatementCore | ExprStatement MatchExpr ReturnStatement TableExpr | reaches ExprStatement | #1036
 ExternTaintAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | reaches MemberAccessExpr QualifiedIdentifierExpr | #1036
 GenericTypeArgumentSpellingAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | reaches QualifiedIdentifierExpr | #1036
 GenericTypeArgumentSpellingAnalyzer | ExpressionEmitter.Emit | MemberAccessExpr QualifiedIdentifierExpr | reaches QualifiedIdentifierExpr | #1036
@@ -25,6 +26,7 @@ RecursionAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr Qualifi
 RejectionRowAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr | reaches ExprStatement | #1118
 RejectionRowAnalyzer | ExpressionEmitter.EmitStatementCore | ExprStatement MatchExpr | reaches ExprStatement | #1118
 RejectionRowAnalyzer | ExpressionEmitter.EmitStatementCore | ExprStatement MatchExpr ReturnStatement | reaches ExprStatement | #1118
+RejectionRowAnalyzer | ExpressionEmitter.EmitStatementCore | ExprStatement MatchExpr ReturnStatement TableExpr | reaches ExprStatement | #1118
 TemporalMemberAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | reaches MemberAccessExpr QualifiedIdentifierExpr | #1036
 TransitionGraphAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | reaches QualifiedIdentifierExpr | #1036
 TransitionGraphAnalyzer | ExpressionEmitter.Emit | MemberAccessExpr QualifiedIdentifierExpr | reaches QualifiedIdentifierExpr | #1036

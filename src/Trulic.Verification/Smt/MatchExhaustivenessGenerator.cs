@@ -138,7 +138,8 @@ internal static class MatchExhaustivenessGenerator
                 match,
                 subjectVariants?.Select(v => v.Name).ToList(),
                 subjectIsBoolean: false,
-                subjectDomain: modeled.Coverage))
+                subjectDomain: modeled.Coverage,
+                analysis: analysis))
             return;
 
         if (!MatchArmSubsumption.GuardCoverOwns(match, modeled, analysis)) return;

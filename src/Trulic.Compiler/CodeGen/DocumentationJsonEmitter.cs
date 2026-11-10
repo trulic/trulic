@@ -214,13 +214,14 @@ public static class DocumentationJsonEmitter
         IReadOnlyDictionary<string, DocOwnerFigures>? ownerFigures, DocEvidenceReport? evidence)
     {
         string? typeOf(AstNode value) => inferred.TypeOf(module.Name, value);
-        var typed = ModuleAnalysis.Build(module, modules).Typed;
+        var analysis = ModuleAnalysis.Build(module, modules);
+        var typed = analysis.Typed;
         w.WriteStartObject();
         w.WriteString("name", module.Name);
         w.WriteBoolean("isExtern", module.IsExtern);
         if (evidence?.Modules.TryGetValue(module.Name, out var total) == true) DocEvidenceReport.Write(w, "evidence", total);
         w.WriteStartArray("outcomeOwners");
-        foreach (var owner in DocOutcomeOwners.Of(module))
+        foreach (var owner in DocOutcomeOwners.Of(module, analysis))
         {
             w.WriteStartObject();
             w.WriteString("target", owner.Target);
