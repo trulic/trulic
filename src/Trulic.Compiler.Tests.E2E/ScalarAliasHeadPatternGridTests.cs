@@ -23,11 +23,15 @@ public class ScalarAliasHeadPatternGridTests
     public enum ScalarAliasBinderArm { None, Binder }
     [AxisWithNoOwner("A tail after the closing arm must be diagnosed and omitted from emission.")]
     public enum ScalarAliasDeadTail { None, DeadTail }
+    // A headless pattern has no head to write a name after, so the Inside
+    // cells cross the three head spellings only.
+    [AxisWithNoOwner("A name inside the scalar pattern binds the whole value at the head's type.")]
+    public enum ScalarAliasWholeName { None, Inside }
 
     private sealed record Cell(
         string Method, int Start, int End, long Expected, ScalarAliasHeadSpelling Spelling,
         ScalarAliasPatternPosition Position, ScalarAliasPatternCompleteness Completeness,
-        ScalarAliasBinderArm Binder, ScalarAliasDeadTail DeadTail);
+        ScalarAliasBinderArm Binder, ScalarAliasDeadTail DeadTail, ScalarAliasWholeName WholeName);
 
     [Fact]
     public void AliasWrittenScalarHeads_AgreeAcrossEveryGridDimension()
@@ -52,6 +56,8 @@ public class ScalarAliasHeadPatternGridTests
         foreach (var completeness in Enum.GetValues<ScalarAliasPatternCompleteness>())
         foreach (var binder in Enum.GetValues<ScalarAliasBinderArm>())
         foreach (var deadTail in Enum.GetValues<ScalarAliasDeadTail>())
+        foreach (var wholeName in Enum.GetValues<ScalarAliasWholeName>()
+                     .Where(value => value == ScalarAliasWholeName.None || spelling != ScalarAliasHeadSpelling.Headless))
         {
             var head = spelling switch
             {
@@ -61,22 +67,26 @@ public class ScalarAliasHeadPatternGridTests
                 ScalarAliasHeadSpelling.Headless => "",
                 _ => "SiblingName",
             };
-            var method = $"Cell{spelling}{position}{completeness}{binder}{deadTail}";
+            var method = $"Cell{spelling}{position}{completeness}{binder}{deadTail}{wholeName}";
             var total = completeness == ScalarAliasPatternCompleteness.Total;
-            var principal = total ? $"{head} {{ Length: n }} => n" : $"{head} {{ Length: 3 }} => 3";
+            // The named cells read the length through the whole value, so a
+            // name bound at the wrong value answers wrong.
+            var named = wholeName == ScalarAliasWholeName.Inside;
+            var pattern = $"{head}{(named ? " whole" : "")} {{ Length: {(total ? "n" : "3")} }}";
+            var body = named ? "whole.Length" : total ? "n" : "3";
             var (parameter, first, second, third, arms) = position switch
             {
-                ScalarAliasPatternPosition.TopLevel => ("value: DisplayName", "\"abc\"", "\"x\"", null, principal),
+                ScalarAliasPatternPosition.TopLevel => ("value: DisplayName", "\"abc\"", "\"x\"", null, $"{pattern} => {body}"),
                 ScalarAliasPatternPosition.Payload => ("value: Holder", "Holder.Holds(\"abc\")", "Holder.Holds(\"x\")", "Empty",
-                    total ? $"Holds {{ Value: {head} {{ Length: n }} }} => n\n    Empty => 0" : $"Holds {{ Value: {head} {{ Length: 3 }} }} => 3"),
+                    $"Holds {{ Value: {pattern} }} => {body}" + (total ? "\n    Empty => 0" : "")),
                 ScalarAliasPatternPosition.PositionalPayload => ("value: Holder", "Holder.Holds(\"abc\")", "Holder.Holds(\"x\")", "Empty",
-                    total ? $"Holds({head} {{ Length: n }}) => n\n    Empty => 0" : $"Holds({head} {{ Length: 3 }}) => 3"),
+                    $"Holds({pattern}) => {body}" + (total ? "\n    Empty => 0" : "")),
                 ScalarAliasPatternPosition.Some => ("value: Option<DisplayName>", "Some(\"abc\")", "Some(\"x\")", "None",
-                    total ? $"Some({head} {{ Length: n }}) => n\n    None => 0" : $"Some({head} {{ Length: 3 }}) => 3"),
+                    $"Some({pattern}) => {body}" + (total ? "\n    None => 0" : "")),
                 ScalarAliasPatternPosition.ShapeField => ("value: Wrapper", "Wrapper { Value: \"abc\" }", "Wrapper { Value: \"x\" }", null,
-                    total ? $"Wrapper {{ Value: {head} {{ Length: n }} }} => n" : $"Wrapper {{ Value: {head} {{ Length: 3 }} }} => 3"),
+                    $"Wrapper {{ Value: {pattern} }} => {body}"),
                 _ => ("value: DisplayName, flag: Boolean", "\"abc\", true", "\"x\", true", null,
-                    total ? $"({head} {{ Length: n }}, _) => n" : $"({head} {{ Length: 3 }}, true) => 3"),
+                    $"({pattern}, {(total ? "_" : "true")}) => {body}"),
             };
             arms += TailArms(position, completeness, binder, deadTail);
             var start = source.ToString().Count(ch => ch == '\n') + 1;
@@ -93,7 +103,7 @@ public class ScalarAliasHeadPatternGridTests
                 """.ReplaceLineEndings("\n"));
             var end = source.ToString().Count(ch => ch == '\n') + 1;
             cells.Add(new Cell(method, start, end, total ? 4 : 3,
-                spelling, position, completeness, binder, deadTail));
+                spelling, position, completeness, binder, deadTail, wholeName));
         }
 
         var module = TrulicParser.Parse(source.ToString());
@@ -126,7 +136,7 @@ public class ScalarAliasHeadPatternGridTests
             Assert.Equal(cell.Expected, functions.GetMethod(cell.Method)!.Invoke(null, []));
 
         foreach (var group in cells.GroupBy(cell =>
-                     (cell.Position, cell.Completeness, cell.Binder, cell.DeadTail)))
+                     (cell.Position, cell.Completeness, cell.Binder, cell.DeadTail, cell.WholeName)))
         {
             IReadOnlyList<int>? baseline = null;
             int? baseDead = null;
@@ -148,7 +158,7 @@ public class ScalarAliasHeadPatternGridTests
                 Assert.Equal(expected, baseDead);
             }
         }
-        Assert.Equal(4 * 6 * 2 * 2 * 2, cells.Count);
+        Assert.Equal((4 + 3) * 6 * 2 * 2 * 2, cells.Count);
     }
 
     /// <summary>The arms after the scalar pattern: a closer when it is
@@ -399,6 +409,75 @@ public class ScalarAliasHeadPatternGridTests
         var undefined = Assert.Single(Reported(module));
         Assert.Equal(DiagnosticCodes.UndefinedType, undefined.Code);
         Assert.Contains("Nope", undefined.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>A misfit head in an arm a wildcard shadows is not checked
+    /// (§3.15.12): the arm reports its shadowing alone, and the module
+    /// builds.</summary>
+    [Fact]
+    public void MisfitHeadInADeadArm_ReportsOnlyTheShadowing()
+    {
+        var source = """
+            module Test.DeadMisfitHead
+            pure Pick(s: String): Integer
+              verify "any" { ("a") == 0 }
+            {
+              return match s {
+                _ => 0
+                Integer { Text: t } => 1
+              };
+            }
+            """;
+
+        Assert.Equal([DiagnosticCodes.UnreachableMatchArm],
+            SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics.Select(diagnostic => diagnostic.Code));
+        var pick = AliasLandingE2ETests.CompileAndLoad(source)
+            .GetType("Test.DeadMisfitHead.DeadMisfitHeadFunctions", true)!.GetMethod("Pick")!;
+        Assert.Equal(0L, pick.Invoke(null, ["a"]));
+    }
+
+    /// <summary>One match may name the whole value at two heads: each name
+    /// holds the value at its own head's type, read through the position's
+    /// alias chain, in a match arm and in a table cell.</summary>
+    [Fact]
+    public void NamesAtTwoHeads_EachHoldTheValueAtTheirHead()
+    {
+        var assembly = AliasLandingE2ETests.CompileAndLoad("""
+            module Test.TwoHeadNames
+            type Name: String
+            type DisplayName: Name
+            pure Match(value: DisplayName): Integer
+              verify "rows" {
+                ("x") == 1
+                ("abc") == 13
+              }
+            {
+              return match value {
+                String w { Length: 1 } => w.Length
+                Name v { Length: n } => v.Length + 10
+              };
+            }
+            pure Table(value: DisplayName, flag: Boolean): Integer
+              verify "rows" {
+                ("x", true) == 1
+                ("abc", true) == 13
+              }
+            {
+              return table (value, flag) {
+                (String w { Length: 1 }, _) => w.Length
+                (Name v { Length: n }, _) => v.Length + 10
+              };
+            }
+            pure RunMatch(): Integer
+              verify "both heads" { () == 1301 }
+            { return Match("x") + Match("abc") * 100; }
+            pure RunTable(): Integer
+              verify "both heads" { () == 1301 }
+            { return Table("x", true) + Table("abc", true) * 100; }
+            """);
+        var functions = assembly.GetType("Test.TwoHeadNames.TwoHeadNamesFunctions", true)!;
+        Assert.Equal(1301L, functions.GetMethod("RunMatch")!.Invoke(null, []));
+        Assert.Equal(1301L, functions.GetMethod("RunTable")!.Invoke(null, []));
     }
 
     [Fact]

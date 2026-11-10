@@ -1055,6 +1055,11 @@ public static class TrulicCoverage
                         foreach (var input in table.InputVars) Walk(input, state, ch);
                         for (int i = 0; i < table.Rows.Count; i++)
                         {
+                            // A row the emitted code leaves out (it follows
+                            // the closing row) records no outcome, so it is no
+                            // line of the program.
+                            if (site is not null && !site.Outcomes.Any(outcome => outcome.OutcomeId == i))
+                                continue;
                             var row = table.Rows[i];
                             var rowChain = Extend(ch, site, i);
                             AddLine(state, row.Location.Line, rowChain);

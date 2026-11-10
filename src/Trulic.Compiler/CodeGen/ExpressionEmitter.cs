@@ -6413,6 +6413,9 @@ public static partial class ExpressionEmitter
         var declared = BinderPattern(binding.Name, name);
         if (binding.Case is IdentifierExpr { Name: "_" })
             return declared;
+        if (binding.Case is ConstructExpr scalarCase
+            && EmitScalarMemberPattern(scalarCase, target, binding.Name) is { } scalar)
+            return scalar;
         var matched = EmitPattern(binding.Case, target);
         var type = EmittedTypeOf(binding.Name);
         if (string.Equals(matched, type, StringComparison.Ordinal))
@@ -6552,7 +6555,8 @@ public static partial class ExpressionEmitter
     /// <c>when</c> for each field. Each field reads the member as its member
     /// access emits it, never the host member. Null for any other pattern.
     /// </summary>
-    private static string? EmitScalarMemberPattern(ConstructExpr ctor, Analysis.BoundType? target)
+    private static string? EmitScalarMemberPattern(
+        ConstructExpr ctor, Analysis.BoundType? target, IdentifierExpr? wholeName = null)
     {
         if (_typeAnalysis is not { } analysis
             || analysis.Typed.ScalarPatternOf(ctor) is not { } meaning)
@@ -6564,8 +6568,19 @@ public static partial class ExpressionEmitter
         var written = target ?? meaning.Position;
         var scalar = meaning.Scalar;
         var value = $"__m{_scalarPatternCounter++}";
-        var receiver = UnwrapAlias(
-            value, analysis.ResolveBaseType(written)?.AliasHops ?? 0);
+        var writtenHops = analysis.ResolveBaseType(written)?.AliasHops ?? 0;
+        var receiver = UnwrapAlias(value, writtenHops);
+        // A name around the pattern, `Name whole { … }`, holds the value at
+        // the head's type, which lies on the position's alias chain: the
+        // staged value read through the hops between the two.
+        if (wholeName is not null)
+        {
+            var nameHops = analysis.Typed.TypeOf(wholeName) is { } named
+                ? analysis.ResolveBaseType(named)?.AliasHops ?? 0
+                : writtenHops;
+            tests.Add($"{UnwrapAlias(value, Math.Max(0, writtenHops - nameHops))} is "
+                + BinderPattern(wholeName, CommonEmitter.EscapeCSharpIdentifier(wholeName.Name)));
+        }
         foreach (var assignment in ctor.Assignments)
         {
             if (assignment.Value is IdentifierExpr { Name: "_" })

@@ -481,6 +481,51 @@ public class TrulicCoverageTests : IDisposable
             .SelectMany(site => site.Outcomes).Select(outcome => outcome.OutcomeId));
     }
 
+    /// <summary>
+    /// A table row after the closing row is no outcome in any owner that reads
+    /// the source tree: the complexity ceiling (TRULIC3023 at a maximum of 2),
+    /// the docs, the evidence and coverage count the dead `(_)` table as the
+    /// two-row table it runs as, and Cobertura leaves no line uncovered.
+    /// </summary>
+    [Theory]
+    [InlineData("\n    (_) => 99")]
+    [InlineData("")]
+    public void DeadTableRow_AddsNoComplexityInAnyOwner(string deadRow)
+    {
+        var dir = Directory.CreateDirectory(Path.Combine(_dir, Guid.NewGuid().ToString("N"))).FullName;
+        var file = Path.Combine(dir, "Table.trulic");
+        File.WriteAllText(file, $$"""
+            module Test.DeadRow
+
+            pure Pick(b: Boolean): Integer
+              verify "both" {
+                (true) == 7
+                (false) == 8
+              }
+            {
+              return table (b) {
+                (true) => 7
+                (false) => 8{{deadRow}}
+              };
+            }
+            """.ReplaceLineEndings("\n"));
+        var config = Compiler.Config.TrulicProjectConfig.Empty with { Complexity = new Compiler.Config.ComplexityConfig(2) };
+
+        var run = VerifyRunner.RunFiles([file], config: config);
+
+        Assert.DoesNotContain(run.Diagnostics, d => d.Code == Compiler.Diagnostics.DiagnosticCodes.ComplexityCeilingExceeded);
+        Assert.Equal(deadRow.Length == 0 ? 0 : 1,
+            run.Diagnostics.Count(d => d.Code == Compiler.Diagnostics.DiagnosticCodes.UnreachableTableRow));
+        var coverage = Assert.Single(TrulicCoverage.Compute(run), owner => owner.Target == "Test.DeadRow.Pick");
+        using var json = System.Text.Json.JsonDocument.Parse(Compiler.CodeGen.DocumentationJsonEmitter.Emit(run.Modules, run.Analysis!));
+        var documented = json.RootElement.GetProperty("modules")[0].GetProperty("outcomeOwners").EnumerateArray()
+            .Single(owner => owner.GetProperty("target").GetString() == "Test.DeadRow.Pick").GetProperty("cc").GetInt32();
+        var evidence = DocEvidenceEntries.From(run, null).Owners["Test.DeadRow.Pick"].Cc;
+        Assert.Equal((2, 2, 2), (coverage.CyclomaticComplexity, (int?)documented, (int?)evidence));
+        var xml = System.Xml.Linq.XDocument.Parse(CoberturaExporter.ToCoberturaXml([coverage], dir));
+        Assert.All(xml.Descendants("line"), line => Assert.True((int)line.Attribute("hits")! > 0, line.ToString()));
+    }
+
     [Fact]
     public void TransitionArrows_WithSameTarget_RemainDistinctOutcomes()
     {

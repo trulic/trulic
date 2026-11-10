@@ -551,7 +551,7 @@ internal static class MatchArmSubsumption
     /// a total scalar pattern over its column.</summary>
     public static bool RowMatchesEveryValue(TableExpr table, int index, ModuleAnalysis? analysis)
     {
-        var domains = TableColumnDomains(table);
+        var domains = TableColumnDomains(table, analysis);
         var row = table.Rows[index];
         return row.Patterns.Count == domains.Count
             && row.Patterns.Select((pattern, i) => IsWildcardColumn(domains[i], pattern, analysis)).All(wildcard => wildcard);
@@ -560,10 +560,20 @@ internal static class MatchArmSubsumption
     /// <summary>The domain each column closes over, as a match subject's:
     /// a union or a product column is open at the top, so a cover of every
     /// case keeps the row after it, as a match keeps the wildcard after every
-    /// case for the value the host passes as null.</summary>
-    private static List<CoverageDomain> TableColumnDomains(TableExpr table) =>
+    /// case for the value the host passes as null.
+    /// <para>
+    /// The rewrite records the domain on its own tree. A reader of the source
+    /// tree (the complexity ceiling, the docs, coverage) holds a table the
+    /// rewrite never saw, so the domain comes from the type the given
+    /// analysis gives the column there, through the same owner.
+    /// </para></summary>
+    private static List<CoverageDomain> TableColumnDomains(TableExpr table, ModuleAnalysis? analysis) =>
         table.InputVars
-            .Select((_, i) => table.ColumnCoverageDomains?[i] is CoverageDomain { Kind: not CoverageKind.Union } domain
+            .Select((input, i) => (table.ColumnCoverageDomains is { } recorded
+                    ? recorded[i] as CoverageDomain
+                    : analysis?.Typed.TypeOf(input) is { } type
+                        ? TransitionAnalyzer.CoverageDomainOf(type, analysis)
+                        : null) is { Kind: not CoverageKind.Union } domain
                 ? domain
                 : CoverageDomain.Open)
             .ToList();
@@ -571,7 +581,7 @@ internal static class MatchArmSubsumption
     private static int ComputeClosingRowIndex(TableExpr table, ModuleAnalysis? analysis)
     {
         Work.Value?.Computed(table.Rows.Count);
-        var domains = TableColumnDomains(table);
+        var domains = TableColumnDomains(table, analysis);
         var rows = new List<(IReadOnlyList<AstNode?> Patterns, int Index)>();
         for (var i = 0; i < table.Rows.Count; i++)
             if (table.Rows[i].Patterns.Count == domains.Count)

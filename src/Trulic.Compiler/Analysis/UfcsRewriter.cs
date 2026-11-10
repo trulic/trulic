@@ -1846,10 +1846,10 @@ internal static class UfcsRewriter
                 // `Value` instead, as a payload field typed by an alias does.
                 var bindsAlias = _codeGenPath && handling is null
                     && subjectResolution is { AliasHops: > 0 } aliased
-                    && arms.Any(arm => Binding.ExpressionTypes.TopBinder(arm.Pattern) is not null);
+                    && arms.Any(arm => HoldsTheWholeValue(arm.Pattern));
                 if (bindsAlias)
                     arms = arms
-                        .Select(arm => Binding.ExpressionTypes.TopBinder(arm.Pattern) is not null
+                        .Select(arm => HoldsTheWholeValue(arm.Pattern)
                                        || Binding.ExpressionTypes.IsWildcard(arm.Pattern)
                             ? arm
                             : arm with { Pattern = ThroughAliasValue(arm.Pattern, subjectResolution!) })
@@ -1934,7 +1934,7 @@ internal static class UfcsRewriter
                         && i < columnBounds.Count && columnBounds[i] is { } bound
                         && _moduleAnalysis?.ResolveBaseType(bound) is { AliasHops: > 0 } aliased
                         && table.Rows.Any(row => i < row.Patterns.Count
-                                                 && Binding.ExpressionTypes.TopBinder(row.Patterns[i]) is not null)
+                                                 && HoldsTheWholeValue(row.Patterns[i]))
                             ? aliased
                             : null)
                     .ToList();
@@ -1999,7 +1999,7 @@ internal static class UfcsRewriter
                                                 ? RewriteExpr(p, rowScope, functionsByName, typeFieldsByName)
                                                 : qualified;
                                             return i < boundAliases.Count && boundAliases[i] is { } alias
-                                                   && Binding.ExpressionTypes.TopBinder(p) is null
+                                                   && !HoldsTheWholeValue(p)
                                                    && !Binding.ExpressionTypes.IsWildcard(p)
                                                 ? ThroughAliasValue(rewritten, alias)
                                                 : rewritten;
@@ -3802,6 +3802,18 @@ internal static class UfcsRewriter
 
         return loweredSubject;
     }
+
+    /// <summary>
+    /// Whether a pattern names the whole value it matches: a lowercase name at
+    /// the top (#1241, D16), or a name around a scalar pattern the typing pass
+    /// recorded (`Name whole { Length: n }`). Either reads the subject as its
+    /// type states, so the subject keeps its alias, and the emitter reads the
+    /// name through the alias chain to the head's type.
+    /// </summary>
+    private static bool HoldsTheWholeValue(AstNode pattern) =>
+        Binding.ExpressionTypes.TopBinder(pattern) is not null
+        || pattern is BindingPattern { Case: var @case }
+           && _moduleAnalysis?.Typed.ScalarPatternOf(@case) is not null;
 
     /// <summary>
     /// <paramref name="pattern"/> read through the <c>Value</c> of each alias

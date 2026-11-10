@@ -2457,7 +2457,7 @@ internal sealed class SmtExprEncoder
                 variants is null ? null : variants.Select(v => v.Name).ToList(),
                 match.SubjectIsBoolean,
                 subjectDomain: match.CoverageDomain as MatchArmSubsumption.CoverageDomain,
-                analysis: PatternAnalysis))
+                analysis: PatternAnalysis?.AnalysisOwning(match)))
         {
             throw new EncoderUnknownException(
                 "match arms do not close the subject's domain, so the value of an unmatched "
@@ -2866,7 +2866,7 @@ internal sealed class SmtExprEncoder
 
         // A field over a built-in scalar reads its member as `subject.member`
         // does, and refuses where that read refuses (#1249).
-        if (PatternAnalysis is { } analysis
+        if (PatternAnalysis?.AnalysisOwning(pattern) is { } analysis
             && analysis.Typed.ScalarPatternOf(pattern) is not null)
         {
             var fields = new List<BoolExpr>();

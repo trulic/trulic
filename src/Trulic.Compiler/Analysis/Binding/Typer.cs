@@ -3397,9 +3397,12 @@ internal sealed partial class Typer
                     }
                     else if (scalar is not null && !scalarHeadFits && subject is not null)
                     {
-                        Hole(construct.Type, $"the arm head `{construct.Type.Format()}` is not the subject's type "
-                            + $"`{subject.Type.Format()}`, so it can never match",
-                            DiagnosticCodes.DeclaredTypeMismatch);
+                        // A dead arm is not checked (§3.15.12), and its head
+                        // records no meaning either.
+                        if (!_deadArm)
+                            Hole(construct.Type, $"the arm head `{construct.Type.Format()}` is not the subject's type "
+                                + $"`{subject.Type.Format()}`, so it can never match",
+                                DiagnosticCodes.DeclaredTypeMismatch);
                     }
                     else if (scalar is not null && scalarResolution is not null)
                     {

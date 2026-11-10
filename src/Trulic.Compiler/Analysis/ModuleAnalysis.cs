@@ -2134,6 +2134,22 @@ internal sealed class ModuleAnalysis
         return _foreignCheckNodes.TryGetValue(node, out var found) ? found : null;
     }
 
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<ModuleDecl, ModuleAnalysis> _foreignAnalyses =
+        new(NodeIdentity.Instance);
+
+    /// <summary>
+    /// The analysis whose typed table holds <paramref name="node"/>: this one,
+    /// or, for a node of another module's check (<see cref="ForeignCheckOwner"/>),
+    /// an analysis of that module over the same modules, built once. A reader
+    /// that classifies a node through the typed table (a scalar pattern, what
+    /// closes a match) asks it here, so an imported alias's check reads as
+    /// its own module types it.
+    /// </summary>
+    internal ModuleAnalysis AnalysisOwning(AstNode node) =>
+        ForeignCheckOwner(node) is { } owner
+            ? _foreignAnalyses.GetOrAdd(owner, module => Build(module, BuiltOver))
+            : this;
+
     /// <summary>Whether the call target <paramref name="target"/>, as
     /// <paramref name="scope"/> binds its spelling, names the alias
     /// <paramref name="alias"/>: an alias call this module resolves for a
