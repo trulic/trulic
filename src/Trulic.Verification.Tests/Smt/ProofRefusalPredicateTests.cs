@@ -1049,19 +1049,6 @@ pure Fee(zip: String): Decimal
     private static CallExpr Opaque() => new(
         new IdentifierExpr("Opaque", Loc), new AstNode[] { new IdentifierExpr("n", Loc) }, Loc);
 
-    /// <summary>A pattern's calls are not resolved, so the leaf hidden in an
-    /// arm pattern is an ordering over an <c>Option</c>, which the walk
-    /// refuses wherever it stands.</summary>
-    private static BinaryExpr OptionOrdering() =>
-        new(new SomeExpr(new IdentifierExpr("n", Loc), Loc), ">", new NoneExpr(Loc), Loc);
-
-    private static void AssertRefusedAtTheOptionOrdering(ProofRefusalPredicate.Refusal? r)
-    {
-        Assert.NotNull(r);
-        Assert.Equal(ProofRefusalPredicate.Kind.Operator, r!.RefusalKind);
-        Assert.StartsWith("this tier cannot state `>` over an `Option`", r.Reason, System.StringComparison.Ordinal);
-    }
-
     [Fact]
     public void DirectWalk_RefusesAnOpaqueCallInAMatchSubject()
     {
@@ -1084,18 +1071,22 @@ pure Fee(zip: String): Decimal
     [Fact]
     public void DirectWalk_RefusesAnOptionOrderingInAMatchArmPattern()
     {
+        var ordering = new BinaryExpr(
+            new SomeExpr(new IdentifierExpr("n", Loc), Loc), ">", new NoneExpr(Loc), Loc);
         var match = new MatchExpr(
             Subject: new IdentifierExpr("n", Loc),
             Arms: new[]
             {
-                new MatchArm(OptionOrdering(), null,
+                new MatchArm(ordering, null,
                     new IdentifierExpr("n", Loc), Loc),
             },
             Location: Loc);
 
         var (proof, fn, module) = MinimalProof(where: match);
         var r = ProofRefusalPredicate.Check(proof.Where, proof.Assertions, fn, module);
-        AssertRefusedAtTheOptionOrdering(r);
+        Assert.NotNull(r);
+        Assert.Equal(ProofRefusalPredicate.Kind.Operator, r!.RefusalKind);
+        Assert.StartsWith("this tier cannot state `>` over an `Option`", r.Reason, System.StringComparison.Ordinal);
     }
 
     [Fact]

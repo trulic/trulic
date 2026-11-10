@@ -655,8 +655,7 @@ public sealed class ClaimCrossCheckTests
             .Select(kind => new ConjectureSampler.ReplayResult(kind, "resource loss", VerificationFailureReason.OperationalResourceFailure))
             .Concat(new System.Exception[] { new System.OutOfMemoryException("resource probe"), new System.TimeoutException("resource probe") }
                 .SelectMany(loss => new[] { false, true }.Select(counted => ConjectureSampler.ReplayOf(
-                    new ConjectureSampler.CaseVerdict(ConjectureSampler.CaseKind.Escaped, counted, loss), "n = 1"))))
-            .ToList();
+                    new ConjectureSampler.CaseVerdict(ConjectureSampler.CaseKind.Escaped, counted, loss), "n = 1"))));
         var count = 0;
         foreach (var replay in replays)
         foreach (var complete in new[] { false, true })
