@@ -160,15 +160,15 @@ public static class DeadOutcomeRule
         for (var w = 0; w < work.Count; w++)
         {
             if (answers[w].Count == 0) continue;
-            var (module, written, _, _, _, _, transition) = work[w];
+            var (module, written, _, _, analysis, _, transition) = work[w];
             var keys = answers[w].Select(d => d.Key).ToHashSet();
             dead[CheckOwners.Target(modules[module], written)] = keys;
             var sites = DecisionSites.Of(written);
             foreach (var outcome in answers[w])
             {
                 if (outcome.Parent is { } parent && keys.Contains(parent)) continue;
-                if ((transition is null ? Describe(written, sites, keys, outcome)
-                    : DescribeTransition(transition, sites, keys, outcome)) is (var diagnostic, var end))
+                if ((transition is null ? Describe(written, sites, keys, outcome, analysis)
+                    : DescribeTransition(transition, sites, keys, outcome, analysis)) is (var diagnostic, var end))
                     findings.Add(new Finding(module, written, outcome.Key, diagnostic) { End = end, IsTransitionOwner = transition is not null });
             }
         }
@@ -181,7 +181,7 @@ public static class DeadOutcomeRule
 
     private static (CompilerDiagnostic Diagnostic, SourceLocation? End)? DescribeTransition(
         TransitionOutcomeFunctions.Projection projection, DecisionSites sites, HashSet<OutcomeKey> dead,
-        OutcomeReachability.DeadOutcome outcome)
+        OutcomeReachability.DeadOutcome outcome, ModuleAnalysis analysis)
     {
         var key = outcome.Key;
         if (projection.Conditions.TryGetValue((new SourceLocation(key.Line, key.Column), key.Kind), out var condition))
@@ -201,7 +201,7 @@ public static class DeadOutcomeRule
             return (Report(projection.Function, at,
                 $"{projection.Function.Name}: {key.Kind.ToString().ToLowerInvariant()} (line {at.Line}) is unreachable: {Reason(outcome, "for it")}. Remove it."), null);
         }
-        return Describe(projection.Function, sites, dead, outcome);
+        return Describe(projection.Function, sites, dead, outcome, analysis);
     }
 
     /// <summary>
@@ -220,7 +220,8 @@ public static class DeadOutcomeRule
         FunctionDecl fn,
         DecisionSites sites,
         HashSet<OutcomeKey> dead,
-        OutcomeReachability.DeadOutcome outcome)
+        OutcomeReachability.DeadOutcome outcome,
+        ModuleAnalysis analysis)
     {
         var key = outcome.Key;
         var site = new SourceLocation(key.Line, key.Column);
@@ -245,7 +246,7 @@ public static class DeadOutcomeRule
             case BranchSiteKind.Match when sites.Matches.TryGetValue(site, out var match):
             {
                 if (key.OutcomeId >= match.Arms.Count
-                    || !MatchArmSubsumption.LiveArms(match).Any(a => a.Index == key.OutcomeId))
+                    || !MatchArmSubsumption.LiveArms(match, analysis).Any(a => a.Index == key.OutcomeId))
                     return null;
                 var arm = match.Arms[key.OutcomeId];
                 return (Report(fn, arm.Location,

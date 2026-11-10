@@ -2992,14 +2992,10 @@ internal sealed partial class Typer
             var holeSlot = expected;
             var untyped = new List<(AstNode, ImmutableDictionary<string, Symbol>, int, int)>();
             var typedBodies = new List<(AstNode, ImmutableDictionary<string, Symbol>, int, int)>();
-            var live = new HashSet<AstNode>(
-                MatchArmSubsumption.LiveArms(match, subject is not null && IsBuiltIn(subject, "Boolean")).Select(entry => (AstNode)entry.Arm),
-                ByReference.Instance);
+            var contexts = new List<(MatchArm Arm, HashSet<AstNode> Binders,
+                ImmutableDictionary<string, Symbol> Env, BoundSite? Site, BoundType? Subject, int Start, int End)>();
             foreach (var arm in match.Arms.OrderBy(arm => HoleShaped(arm.Body)))
             {
-                _deadArm = !live.Contains(arm);
-                if (expected is null && HoleShaped(arm.Body))
-                    holeSlot ??= Results(match.Arms.Select(a => a.Body).Where(body => !HoleShaped(body)), match);
                 var binders = new HashSet<AstNode>(
                     ExpressionTypes.ArmBindingIdentifiers(arm.Pattern, form), ByReference.Instance);
                 var armEnv = env;
@@ -3012,16 +3008,38 @@ internal sealed partial class Typer
                     && !RejectionSites.IsValueArm(form, arm.Pattern)
                         ? errors
                         : subject;
-                Pattern(arm.Pattern, armSubject, binders, bodySite);
-                if (arm.Guard is not null)
-                    BooleanCondition(arm.Guard, Value(arm.Guard, armEnv, Boolean(arm.Guard)), "a `when` guard");
                 var start = _holes.Count;
-                if (Value(arm.Body, armEnv, HoleShaped(arm.Body) ? holeSlot : expected) is null)
-                    untyped.Add((arm.Body, armEnv, start, _holes.Count));
-                else
-                    typedBodies.Add((arm.Body, armEnv, start, _holes.Count));
+                Pattern(arm.Pattern, armSubject, binders, bodySite);
+                contexts.Add((arm, binders, armEnv, bodySite, armSubject, start, _holes.Count));
+            }
+            var live = new HashSet<AstNode>(
+                MatchArmSubsumption.LiveArmsDuringTyping(
+                    match, subject is not null && IsBuiltIn(subject, "Boolean"), _typed)
+                    .Select(entry => (AstNode)entry.Arm),
+                ByReference.Instance);
+            for (var i = contexts.Count - 1; i >= 0; i--)
+            {
+                var context = contexts[i];
+                if (live.Contains(context.Arm)) continue;
+                Retract(context.Start, context.End);
+                _deadArm = true;
+                _patternEnv = env;
+                Pattern(context.Arm.Pattern, context.Subject, context.Binders, context.Site);
             }
             _deadArm = false;
+            foreach (var context in contexts)
+            {
+                var arm = context.Arm;
+                if (expected is null && HoleShaped(arm.Body))
+                    holeSlot ??= Results(match.Arms.Select(a => a.Body).Where(body => !HoleShaped(body)), match);
+                if (arm.Guard is not null)
+                    BooleanCondition(arm.Guard, Value(arm.Guard, context.Env, Boolean(arm.Guard)), "a `when` guard");
+                var start = _holes.Count;
+                if (Value(arm.Body, context.Env, HoleShaped(arm.Body) ? holeSlot : expected) is null)
+                    untyped.Add((arm.Body, context.Env, start, _holes.Count));
+                else
+                    typedBodies.Add((arm.Body, context.Env, start, _holes.Count));
+            }
             RetryAtJoin(untyped, match.Arms.Select(arm => arm.Body), match, expected);
             if (untyped.Count == 0)
                 MapsAtJoin(typedBodies, match, expected);
@@ -3080,10 +3098,12 @@ internal sealed partial class Typer
             var holeSlot = expected;
             var untyped = new List<(AstNode, ImmutableDictionary<string, Symbol>, int, int)>();
             var typedResults = new List<(AstNode, ImmutableDictionary<string, Symbol>, int, int)>();
-            foreach (var row in table.Rows.OrderBy(row => HoleShaped(row.Result)))
+            // Every row's cells first, so the live rows can be asked of the
+            // recorded meanings; a row the emitter drops is then typed again
+            // as dead, as a dead match arm is, and its cells check nothing.
+            var rows = new Dictionary<TableRow, (HashSet<AstNode> Binders, ImmutableDictionary<string, Symbol> Env, BoundSite? Site, int Start, int End)>(ByReference.Instance);
+            foreach (var row in table.Rows)
             {
-                if (expected is null && HoleShaped(row.Result))
-                    holeSlot ??= Results(table.Rows.Select(r => r.Result).Where(result => !HoleShaped(result)), table);
                 var binders = new HashSet<AstNode>(ByReference.Instance);
                 foreach (var pattern in row.Patterns)
                     foreach (var binder in ExpressionTypes.ArmBindingIdentifiers(pattern))
@@ -3092,11 +3112,28 @@ internal sealed partial class Typer
                 foreach (var binder in binders.OfType<IdentifierExpr>())
                     rowEnv = rowEnv.SetItem(binder.Name, new Symbol.ArmBinder(binder.Name, binder));
                 var resultSite = sites.Find(row.Result);
-                for (var i = 0; i < row.Patterns.Count; i++)
-                {
-                    _patternEnv = env;
-                    Pattern(row.Patterns[i], i < columns.Count ? columns[i] : null, binders, resultSite);
-                }
+                var patternsStart = _holes.Count;
+                CellPatterns(row, binders, resultSite);
+                rows[row] = (binders, rowEnv, resultSite, patternsStart, _holes.Count);
+            }
+            var live = new HashSet<AstNode>(
+                MatchArmSubsumption.LiveRowsDuringTyping(table, columns, _analysis, _typed).Select(entry => (AstNode)entry.Row),
+                ByReference.Instance);
+            for (var i = table.Rows.Count - 1; i >= 0; i--)
+            {
+                var row = table.Rows[i];
+                if (live.Contains(row)) continue;
+                var context = rows[row];
+                Retract(context.Start, context.End);
+                _deadArm = true;
+                CellPatterns(row, context.Binders, context.Site);
+            }
+            _deadArm = false;
+            foreach (var row in table.Rows.OrderBy(row => HoleShaped(row.Result)))
+            {
+                if (expected is null && HoleShaped(row.Result))
+                    holeSlot ??= Results(table.Rows.Select(r => r.Result).Where(result => !HoleShaped(result)), table);
+                var rowEnv = rows[row].Env;
                 var start = _holes.Count;
                 if (Value(row.Result, rowEnv, HoleShaped(row.Result) ? holeSlot : expected) is null)
                     untyped.Add((row.Result, rowEnv, start, _holes.Count));
@@ -3106,6 +3143,15 @@ internal sealed partial class Typer
             RetryAtJoin(untyped, table.Rows.Select(row => row.Result), table, expected);
             if (untyped.Count == 0)
                 MapsAtJoin(typedResults, table, expected);
+
+            void CellPatterns(TableRow row, HashSet<AstNode> binders, BoundSite? resultSite)
+            {
+                for (var i = 0; i < row.Patterns.Count; i++)
+                {
+                    _patternEnv = env;
+                    Pattern(row.Patterns[i], i < columns.Count ? columns[i] : null, binders, resultSite);
+                }
+            }
         }
 
         private ImmutableDictionary<string, Symbol> _patternEnv = ImmutableDictionary<string, Symbol>.Empty;
@@ -3121,7 +3167,7 @@ internal sealed partial class Typer
         }
 
         /// <summary>Whether the arm being typed is one the emitter drops
-        /// (<see cref="MatchArmSubsumption.LiveArms(MatchExpr, bool)"/>): a
+        /// (<see cref="MatchArmSubsumption.LiveArms(MatchExpr, bool, ModuleAnalysis)"/>): a
         /// pattern there that cannot match has no host error to replace.</summary>
         private bool _deadArm;
 
@@ -3312,6 +3358,15 @@ internal sealed partial class Typer
                     var scalar = typeCase is null && variantHead is null
                         ? ScalarMemberPatterns.ScalarOf(owner, _analysis)
                         : null;
+                    var scalarResolution = scalar is not null && subject is not null
+                        ? _analysis.ResolveBaseType(subject)
+                        : null;
+                    // A destructure with no head is typed as its position.
+                    var scalarHeadFits = scalarResolution is not null
+                        && (construct is { Bare: true, Type.Name.Length: 0 }
+                            || writtenOwner is not null
+                            && scalarResolution.AliasPath.Any(step =>
+                                ModuleAnalysis.SameType(step, writtenOwner)));
                     foreach (var assignment in construct.Assignments)
                     {
                         var name = assignment.Path.Count > 0 ? assignment.Path[0] : null;
@@ -3372,6 +3427,21 @@ internal sealed partial class Typer
                         Hole(construct.Type, $"the arm head `{construct.Type.Format()}` is not the subject's type "
                             + $"`{subject!.Type.Format()}`, so it can never match",
                             DiagnosticCodes.DeclaredTypeMismatch);
+                    }
+                    else if (scalar is not null && !scalarHeadFits && subject is not null)
+                    {
+                        // A dead arm is not checked (§3.15.12), and its head
+                        // records no meaning either.
+                        if (!_deadArm)
+                            Hole(construct.Type, $"the arm head `{construct.Type.Format()}` is not the subject's type "
+                                + $"`{subject.Type.Format()}`, so it can never match",
+                                DiagnosticCodes.DeclaredTypeMismatch);
+                    }
+                    else if (scalar is not null && scalarResolution is not null)
+                    {
+                        _typed.RecordScalarPattern(construct,
+                            new TypedModule.ScalarPatternMeaning(
+                                scalarResolution.Base, subject!, scalarResolution.AliasPath));
                     }
                     if (typeCase is not null)
                         _typed.RecordSymbol(construct.Type, variantHead!);

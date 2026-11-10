@@ -1081,11 +1081,14 @@ public static class TransitionAnalyzer
     // Decision table exhaustiveness and reachability analysis
     // -----------------------------------------------------------------------
 
-    public static IReadOnlyList<Diagnostic> CheckTableExhaustiveness(FunctionDecl func)
+    /// <summary>The table rules over <paramref name="func"/>, with the
+    /// analysis that types each column's domain and its scalar patterns.</summary>
+    internal static IReadOnlyList<Diagnostic> CheckTableExhaustiveness(
+        FunctionDecl func, ModuleAnalysis analysis)
     {
         var diagnostics = new List<Diagnostic>();
         foreach (var root in FunctionCodeRoots(func))
-            CheckTablesIn(root, diagnostics);
+            CheckTablesIn(root, diagnostics, analysis);
         return diagnostics;
     }
 
@@ -1094,11 +1097,12 @@ public static class TransitionAnalyzer
     /// <c>check</c> clause expressions (shape / entity / alias). The condition and
     /// its rejection expression are both walked.
     /// </summary>
-    public static IReadOnlyList<Diagnostic> CheckTableExhaustiveness(IReadOnlyList<CheckClause> checks)
+    internal static IReadOnlyList<Diagnostic> CheckTableExhaustiveness(
+        IReadOnlyList<CheckClause> checks, ModuleAnalysis analysis)
     {
         var diagnostics = new List<Diagnostic>();
         foreach (var root in CheckClauseRoots(checks))
-            CheckTablesIn(root, diagnostics);
+            CheckTablesIn(root, diagnostics, analysis);
         return diagnostics;
     }
 
@@ -1123,35 +1127,31 @@ public static class TransitionAnalyzer
         }
     }
 
-    private static void CheckTablesIn(AstNode root, List<Diagnostic> diagnostics)
+    private static void CheckTablesIn(AstNode root, List<Diagnostic> diagnostics, ModuleAnalysis analysis)
     {
         foreach (var table in FindTables(root))
-            CheckTable(table, diagnostics);
+            CheckTable(table, diagnostics, analysis);
     }
 
-    private static void CheckTable(TableExpr table, List<Diagnostic> diagnostics)
+    /// <summary>
+    /// TRULIC2013 for every row after the row that closes the table
+    /// (<see cref="MatchArmSubsumption.ClosingRowIndex"/>, the boundary the
+    /// emitter drops rows at), and TRULIC2014 for an open table.
+    /// </summary>
+    private static void CheckTable(TableExpr table, List<Diagnostic> diagnostics, ModuleAnalysis analysis)
     {
         var inputCount = table.InputVars.Count;
-
-        // Check for shadowed rows: if a wildcard-only row appears before non-wildcard rows
-        var wildcardRowIndex = -1;
-        for (var i = 0; i < table.Rows.Count; i++)
+        var closingRow = MatchArmSubsumption.ClosingRowIndex(table, analysis);
+        if (closingRow >= 0 && closingRow < table.Rows.Count - 1)
         {
-            var isAllWildcard = table.Rows[i].Patterns.All(CoversEveryValue);
-            if (isAllWildcard)
-            {
-                wildcardRowIndex = i;
-                break;
-            }
-        }
-
-        if (wildcardRowIndex >= 0 && wildcardRowIndex < table.Rows.Count - 1)
-        {
-            for (var i = wildcardRowIndex + 1; i < table.Rows.Count; i++)
+            var reason = MatchArmSubsumption.RowMatchesEveryValue(table, closingRow, analysis)
+                ? $"row {closingRow + 1} matches all cases"
+                : $"rows 1-{closingRow + 1} cover every case";
+            for (var i = closingRow + 1; i < table.Rows.Count; i++)
             {
                 diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.UnreachableTableRow,
-                    $"Table row {i + 1} is unreachable because row {wildcardRowIndex + 1} matches all cases",
+                    $"Table row {i + 1} is unreachable because {reason}",
                     DiagnosticSeverity.Warning,
                     table.Rows[i].Location));
             }
@@ -1164,9 +1164,9 @@ public static class TransitionAnalyzer
         {
             CheckBooleanExhaustiveness(table, inputCount, diagnostics);
         }
-        else if (wildcardRowIndex < 0)
+        else if (closingRow < 0)
         {
-            // For non-boolean domains without a wildcard row, warn
+            // For non-boolean domains the rows do not close, warn
             var hasComparisonPattern = table.Rows.Any(r =>
                 r.Patterns.Any(p => p is BinaryExpr { Left: IdentifierExpr { Name: "_" } }));
             if (hasComparisonPattern)
@@ -1790,7 +1790,7 @@ public static class TransitionAnalyzer
 
         if (inLambdaBody && binderSite is null)
         {
-            CheckArmReachability(match, diagnostics);
+            CheckArmReachability(match, diagnostics, analysis);
             // Only the binder types a lambda parameter; the flat scope of the
             // per-declaration overloads would read an outer name it shadows.
             CheckLiteralPatternTyping(match, () => null, analysis, symbols, diagnostics);
@@ -1808,9 +1808,21 @@ public static class TransitionAnalyzer
                           && LeftToGuardCoverProof(match, site, analysis, root);
         var domain = CheckMatchRules(
             match, scope, symbols, diagnostics, analysis, binderSite, leftToProof);
-        if (!leftToProof)
-            CheckUnclosedOpenDomainMatch(match, domain, diagnostics, diagnosticsBefore);
+        if (!leftToProof && !match.Arms.Any(arm => RefusesAHead(arm.Pattern, analysis)))
+            CheckUnclosedOpenDomainMatch(match, domain, diagnostics, diagnosticsBefore, analysis);
     }
+
+    /// <summary>
+    /// Whether a pattern holds a head the typing pass refused (TRULIC2147, the
+    /// one hole it puts at a head). An arm with that pattern can never match,
+    /// so what it leaves open follows from the head: the residual TRULIC2102
+    /// does not stand beside it, and TRULIC2077 counts the arm as covering
+    /// the case it names.
+    /// </summary>
+    private static bool RefusesAHead(AstNode pattern, ModuleAnalysis? analysis) =>
+        analysis is not null
+        && (pattern is ConstructExpr construct && analysis.Typed.HoleAt(construct.Type) is not null
+            || AstWalk.Children(pattern).Any(child => RefusesAHead(child, analysis)));
 
     /// <summary>
     /// The match rules over the handling form (language reference §4.2): the
@@ -1827,8 +1839,8 @@ public static class TransitionAnalyzer
         List<Diagnostic> diagnostics,
         ModuleAnalysis? analysis)
     {
-        CheckMatchReachability(match, diagnostics);
-        var wildcardIndex = MatchArmSubsumption.ClosingArmIndex(match);
+        CheckMatchReachability(match, diagnostics, analysis);
+        var wildcardIndex = MatchArmSubsumption.ClosingArmIndexFor(match, analysis);
         var valueIndex = MatchArmSubsumption.ValueClosingArmIndex(match);
         if (valueIndex >= 0)
         {
@@ -1849,8 +1861,8 @@ public static class TransitionAnalyzer
         }
         CheckDuplicateVariantArms(
             match, diagnostics, pattern => !RejectionSites.IsValueArm(handling, pattern),
-            pattern => RejectionSites.KindKey(handling, pattern));
-        CheckLiteralPatternCollisions(match, diagnostics);
+            pattern => RejectionSites.KindKey(handling, pattern), analysis);
+        CheckLiteralPatternCollisions(match, diagnostics, analysis);
 
         // A call of several owners has no declared union: its kinds are every
         // owner's (#751).
@@ -1864,7 +1876,9 @@ public static class TransitionAnalyzer
             ? DomainOfBoundType(bound, analysis, symbols)
             : null;
         var subjectText = DescribeSubject(match.Subject);
-        foreach (var (arm, i) in MatchArmSubsumption.LiveArms(match))
+        foreach (var (arm, i) in analysis is null
+                     ? MatchArmSubsumption.LiveArms(match)
+                     : MatchArmSubsumption.LiveArms(match, analysis))
         {
             if (ExpressionTypes.IsWildcard(arm.Pattern)) continue;
             ReportLiteralPatternTyping(
@@ -1887,7 +1901,7 @@ public static class TransitionAnalyzer
         // an arm covers the one its qualifier names.
         var kindKeys = RejectionSites.KindKeys(handling);
         var covered = kindKeys.Count == handling.Kinds.Count
-            ? MatchArmSubsumption.CoveredVariants(kindArms, payloadOf)
+            ? MatchArmSubsumption.CoveredVariants(kindArms, payloadOf, analysis)
             : new HashSet<string>(
                 kindArms.Arms
                     .Where(arm => MatchArmSubsumption.FullyCoveredVariant(arm) is not null)
@@ -1901,7 +1915,8 @@ public static class TransitionAnalyzer
         var unguardedValue = valueIndex >= 0
             || value?.Coverage is { Kind: MatchArmSubsumption.CoverageKind.Option } valueCoverage
                && MatchArmSubsumption.ClosedByUnguardedArms(
-                   valueArms, null, subjectIsBoolean: false, subjectDomain: valueCoverage);
+                   valueArms, null, subjectIsBoolean: false, subjectDomain: valueCoverage,
+                   analysis: analysis);
         var everyKind = kindKeys.All(covered.Contains);
         foreach (var kind in kindKeys.Where(kind => !covered.Contains(kind)))
         {
@@ -1945,11 +1960,12 @@ public static class TransitionAnalyzer
     /// (TRULIC2087). They run before the wildcard early return, because the
     /// defect does not depend on whether the match is exhaustive.
     /// </summary>
-    private static void CheckArmReachability(MatchExpr match, List<Diagnostic> diagnostics)
+    private static void CheckArmReachability(
+        MatchExpr match, List<Diagnostic> diagnostics, ModuleAnalysis? analysis)
     {
-        CheckMatchReachability(match, diagnostics);
-        CheckDuplicateVariantArms(match, diagnostics);
-        CheckLiteralPatternCollisions(match, diagnostics);
+        CheckMatchReachability(match, diagnostics, analysis);
+        CheckDuplicateVariantArms(match, diagnostics, analysis: analysis);
+        CheckLiteralPatternCollisions(match, diagnostics, analysis);
     }
 
     private static Func<SubjectDomain?> CheckMatchRules(
@@ -1964,7 +1980,7 @@ public static class TransitionAnalyzer
         // Reachability runs first — it must fire even when an (early) unguarded
         // wildcard makes the match exhaustive, because that very wildcard is
         // what shadows the later arms.
-        CheckArmReachability(match, diagnostics);
+        CheckArmReachability(match, diagnostics, analysis);
 
         // A wildcard arm makes the match trivially exhaustive only when it
         // has no guard — a guarded `_` can fail to fire (the guard may be
@@ -1973,7 +1989,7 @@ public static class TransitionAnalyzer
         // with no domain it answers on the `_` closer alone, which is all this
         // early return needs and keeps the totality atom in one place (#601).
         var hasUnguardedWildcard = MatchArmSubsumption.ClosedByUnguardedArms(
-            match, subjectVariants: null, subjectIsBoolean: false);
+            match, subjectVariants: null, subjectIsBoolean: false, analysis: analysis);
 
         // #289: a remaining numeric gap warns with TRULIC2030; a numeric cover
         // accepted by MatchArmSubsumption does not. Open scalars still need an
@@ -2013,7 +2029,7 @@ public static class TransitionAnalyzer
             var comparisonDomain = Domain();
             if (comparisonDomain is null || !MatchArmSubsumption.ClosedByUnguardedArms(
                     match, comparisonDomain.VariantNames, comparisonDomain.IsBoolean,
-                    subjectDomain: comparisonDomain.Coverage))
+                    subjectDomain: comparisonDomain.Coverage, analysis: analysis))
             {
                 diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.NonExhaustiveMatch,
@@ -2048,7 +2064,7 @@ public static class TransitionAnalyzer
         var payloadOf = PayloadDomains(matchedUnion, Domain);
 
         if (!leftToProof)
-            CheckGuardedArmTotality(match, Domain, payloadOf, diagnostics);
+            CheckGuardedArmTotality(match, Domain, payloadOf, diagnostics, analysis);
 
         // Runs on both sides of the wildcard return: the defect is the ARM's
         // type, which a catch-all does not repair.
@@ -2068,7 +2084,11 @@ public static class TransitionAnalyzer
         // A generic union's case spelled at its instantiation covers the
         // case it names (`List<Integer>` covers `List<T>`, #1241, D8).
         var coveredVariants = new HashSet<string>(
-            MatchArmSubsumption.CoveredVariants(match, payloadOf).Select(union.CaseName), StringComparer.Ordinal);
+            MatchArmSubsumption.CoveredVariants(match, payloadOf, analysis).Select(union.CaseName), StringComparer.Ordinal);
+        foreach (var arm in match.Arms)
+            if (arm.Guard is null && RefusesAHead(arm.Pattern, analysis)
+                && MatchArmSubsumption.VariantName(arm.Pattern) is { } named)
+                coveredVariants.Add(union.CaseName(named));
 
         foreach (var variant in union.EffectiveVariants)
         {
@@ -2389,7 +2409,8 @@ public static class TransitionAnalyzer
         MatchExpr match,
         Func<SubjectDomain?> resolveDomain,
         MatchArmSubsumption.PayloadResolver? payloadOf,
-        List<Diagnostic> diagnostics)
+        List<Diagnostic> diagnostics,
+        ModuleAnalysis? analysis)
     {
         // Every arm, not ReachablePrefix: the prefix boundary is an unguarded
         // wildcard, and that same wildcard closes the match, so the owner below
@@ -2407,7 +2428,8 @@ public static class TransitionAnalyzer
         // owner authoritative — its `_` closer is what decides, and is the
         // branch that short-circuits — while skipping a resolution whose answer
         // cannot change the outcome.
-        if (MatchArmSubsumption.ClosedByUnguardedArms(match, null, subjectIsBoolean: false))
+        if (MatchArmSubsumption.ClosedByUnguardedArms(
+                match, null, subjectIsBoolean: false, analysis: analysis))
             return;
 
         // The subject must be POSITIVELY typed. When it is not, there is no
@@ -2419,7 +2441,7 @@ public static class TransitionAnalyzer
 
         if (MatchArmSubsumption.ClosedByUnguardedArms(
                 match, domain.VariantNames, domain.IsBoolean, payloadOf, domain.CaseName,
-                subjectDomain: domain.Coverage))
+                subjectDomain: domain.Coverage, analysis: analysis))
             return;
 
         var subjectText = DescribeSubject(match.Subject);
@@ -2470,7 +2492,7 @@ public static class TransitionAnalyzer
         // The caller supplies the Boolean typing rather than the rewriter's
         // annotation, which this entry point runs before.
         foreach (var (arm, i) in MatchArmSubsumption.LiveArms(
-                     match, domain?.IsBoolean ?? false))
+                     match, domain?.IsBoolean ?? false, analysis))
         {
             ReportLiteralPatternTyping(
                 arm.Pattern, domain, subjectText,
@@ -2883,7 +2905,8 @@ public static class TransitionAnalyzer
         MatchExpr match,
         Func<SubjectDomain?> resolveDomain,
         List<Diagnostic> diagnostics,
-        int diagnosticsBefore)
+        int diagnosticsBefore,
+        ModuleAnalysis? analysis)
     {
         // Wider than the totality rules deliberately: an arm set with a dead
         // or colliding arm is one the author must edit anyway, and the edit may
@@ -2894,7 +2917,8 @@ public static class TransitionAnalyzer
         // Asked before resolution is paid for. Sound because the owner's answer
         // is monotone in what it is told: withholding the domain can only turn
         // a `true` into a `false`, never the reverse.
-        if (MatchArmSubsumption.ClosedByUnguardedArms(match, null, subjectIsBoolean: false))
+        if (MatchArmSubsumption.ClosedByUnguardedArms(
+                match, null, subjectIsBoolean: false, analysis: analysis))
             return;
 
         var domain = resolveDomain();
@@ -2915,7 +2939,8 @@ public static class TransitionAnalyzer
             return;
 
         if (MatchArmSubsumption.ClosedByUnguardedArms(
-                match, domain.VariantNames, domain.IsBoolean, subjectDomain: domain.Coverage))
+                match, domain.VariantNames, domain.IsBoolean,
+                subjectDomain: domain.Coverage, analysis: analysis))
             return;
 
         diagnostics.Add(new Diagnostic(
@@ -3823,9 +3848,10 @@ public static class TransitionAnalyzer
     /// this check leaves unflagged. A guarded arm (<c>_ when c</c> included) can
     /// fail to fire, so it never closes anything.
     /// </summary>
-    private static void CheckMatchReachability(MatchExpr match, List<Diagnostic> diagnostics)
+    private static void CheckMatchReachability(
+        MatchExpr match, List<Diagnostic> diagnostics, ModuleAnalysis? analysis)
     {
-        var closingIndex = MatchArmSubsumption.ClosingArmIndex(match);
+        var closingIndex = MatchArmSubsumption.ClosingArmIndexFor(match, analysis);
         var redundantNumeric = MatchArmSubsumption.RedundantNumericArmIndices(match);
         if (closingIndex < 0 && redundantNumeric.Count == 0)
             return;
@@ -3844,8 +3870,9 @@ public static class TransitionAnalyzer
             // A lowercase name at the top binds the whole value (#1241, D16).
             var pattern when Binding.ExpressionTypes.TopBinder(pattern) is { } binder =>
                 $"arm {closingIndex + 1} binds '{binder.Name}', which matches all values",
-            var pattern when match.SubjectIsScalar
-                             && ScalarMemberPatterns.MatchesEveryValue(Binding.ExpressionTypes.CaseOf(pattern)) =>
+            var pattern when match.SubjectIsScalar && analysis is not null
+                             && ScalarMemberPatterns.MatchesEveryValue(
+                                 Binding.ExpressionTypes.CaseOf(pattern), analysis.Typed) =>
                 $"arm {closingIndex + 1} binds every field it reads, which matches all values",
             _ when match.CoverageDomain is MatchArmSubsumption.CoverageDomain
                 { Kind: MatchArmSubsumption.CoverageKind.Integer } =>
@@ -3893,7 +3920,7 @@ public static class TransitionAnalyzer
     /// </summary>
     private static void CheckDuplicateVariantArms(
         MatchExpr match, List<Diagnostic> diagnostics, Func<AstNode, bool>? namesAVariant = null,
-        Func<AstNode, string?>? kindOf = null)
+        Func<AstNode, string?>? kindOf = null, ModuleAnalysis? analysis = null)
     {
         // Variant name → index of the earliest *unguarded* total arm covering it.
         // Subsumer side: only an unguarded total variant pattern (bare variant, or
@@ -3912,7 +3939,7 @@ public static class TransitionAnalyzer
         // arms after it are already dead (TRULIC2049) and dropped by codegen, so
         // flagging them here would double-diagnose an already-unreachable arm.
         var coveredBy = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (var (arm, i) in MatchArmSubsumption.ReachablePrefix(match))
+        foreach (var (arm, i) in MatchArmSubsumption.ReachablePrefix(match, analysis))
         {
             if (IsWildcard(arm.Pattern) || namesAVariant?.Invoke(arm.Pattern) == false)
                 continue;
@@ -3955,7 +3982,8 @@ public static class TransitionAnalyzer
     /// guarded value-equal literals coexist (guards keep both reachable) and
     /// are exempt.
     /// </summary>
-    private static void CheckLiteralPatternCollisions(MatchExpr match, List<Diagnostic> diagnostics)
+    private static void CheckLiteralPatternCollisions(
+        MatchExpr match, List<Diagnostic> diagnostics, ModuleAnalysis? analysis)
     {
         // Earlier unguarded literal patterns, kept in source order so the message
         // can name the first colliding partner. Only the reachable prefix (up to
@@ -3963,7 +3991,7 @@ public static class TransitionAnalyzer
         // already-unreachable post-wildcard arm is dead (TRULIC2049) and must not
         // be escalated into a fail-closed error that blocks compilation.
         var seenUnguarded = new Dictionary<LiteralCollisionKey, (CollidableLiteral Lit, int Index)>();
-        foreach (var (arm, j) in MatchArmSubsumption.ReachablePrefix(match))
+        foreach (var (arm, j) in MatchArmSubsumption.ReachablePrefix(match, analysis))
         {
             var lit = AsCollidableLiteral(arm.Pattern);
             if (lit is null)

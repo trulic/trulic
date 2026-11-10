@@ -401,7 +401,8 @@ public static class DocumentationMarkdownEmitter
         // the generated IsTerminal resolves them.
         var moduleLookup = CSharpEmitter.BuildModuleLookup(visibleModules);
         var obligations = DocCallerCredit.ObligationsOf(module, visibleModules, callerCredit);
-        var typed = ModuleAnalysis.Build(module, visibleModules).Typed;
+        var analysis = ModuleAnalysis.Build(module, visibleModules);
+        var typed = analysis.Typed;
         void WriteDeclarations(DeclarationHeadings headings)
         {
             var declarations = module.Declarations.Where(d => headings.Shows(VisibilityRules.Of(d))).ToList();
@@ -449,7 +450,7 @@ public static class DocumentationMarkdownEmitter
 
         if (evidence is not null)
         {
-            var nonFunctions = DocOutcomeOwners.Of(module).Where(owner => owner.Kind != "function")
+            var nonFunctions = DocOutcomeOwners.Of(module, analysis).Where(owner => owner.Kind != "function")
                 .Where(owner => evidence.Owners.ContainsKey(owner.Target)).Select(owner =>
                     new KeyValuePair<string, DocOwnerEvidence>(owner.Target, evidence.Owners[owner.Target])).ToArray();
             if (nonFunctions.Length > 0)

@@ -120,13 +120,13 @@ public class ComplexityOwnerGridTests
         var (source, expected) = Fixture(declaration, form, root, visibility, decision);
         var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]);
         Assert.DoesNotContain(analysis.Diagnostics, diagnostic => diagnostic.Severity == DiagnosticSeverity.Error && diagnostic.Code.StartsWith("TRULIC2", StringComparison.Ordinal));
-        var actual = analysis.Modules.SelectMany(DocOutcomeOwners.Of).ToArray();
+        var actual = Owners(analysis.Modules).ToArray();
         AssertOwners([expected], actual);
         foreach (var offset in new[] { -1, 0, 1 })
         {
             var maximum = expected.Cc + offset;
             if (maximum < 1) continue; // CC 1 has no lower positive ceiling; the exclusion is counted in the grid record.
-            var diagnostics = analysis.Modules.SelectMany(module => ComplexityCeilingAnalyzer.Analyze(module, maximum)).ToArray();
+            var diagnostics = analysis.Modules.SelectMany(module => ComplexityCeilingAnalyzer.Analyze(module, maximum, ModuleAnalysis.Build(module, analysis.Modules))).ToArray();
             Assert.Equal(offset == -1 ? 1 : 0, diagnostics.Length);
             if (offset == -1)
                 Assert.Equal(("TRULIC3023", DiagnosticSeverity.Warning, expected.Location), (diagnostics[0].Code, diagnostics[0].Severity, diagnostics[0].Location));
@@ -210,6 +210,9 @@ public class ComplexityOwnerGridTests
         return (marked.Replace("@OWNER@", "", StringComparison.Ordinal), new(target, kind == "check" ? "Test.Grid.Item" : kind == "function" ? target : "Test.Grid.Item", kind, baseline + delta, location));
     }
 
+    private static IEnumerable<DocOutcomeOwner> Owners(IReadOnlyList<ModuleDecl> modules) =>
+        modules.SelectMany(module => DocOutcomeOwners.Of(module, ModuleAnalysis.Build(module, modules)));
+
     private static void AssertOwners(IReadOnlyList<DocOutcomeOwner> expected, IEnumerable<DocOutcomeOwner> actual) =>
         Assert.Equal(expected.OrderBy(owner => owner.Target, StringComparer.Ordinal), actual.OrderBy(owner => owner.Target, StringComparer.Ordinal));
 
@@ -218,14 +221,14 @@ public class ComplexityOwnerGridTests
     {
         var data = TrulicParser.Parse("module Test.Empty\nerror E { Bad }\ntype Alias: Integer\nshape Shape { N: Integer }\nentity Entity { Id: Integer }\nunion State { Open\nClosed }");
         Assert.Equal(5, data.Declarations.Count);
-        Assert.Empty(DocOutcomeOwners.Of(data));
+        Assert.Empty(Owners([data]));
         Assert.Equal(new[] { FunctionKind.Pure, FunctionKind.Contextual, FunctionKind.Extern }, Enum.GetValues<FunctionKind>());
         foreach (var visibility in new[] { "", "public " })
         {
             var external = TrulicParser.Parse("extern module Test.Host\n" + visibility + "extern Read(n: Integer): Integer because \"Host implementation\"");
             Assert.Single(external.Declarations);
             Assert.Null(external.Declarations.OfType<FunctionDecl>().Single().Body);
-            Assert.Empty(DocOutcomeOwners.Of(external));
+            Assert.Empty(Owners([external]));
         }
     }
 
@@ -263,8 +266,8 @@ public class ComplexityOwnerGridTests
         var source = Regex.Replace(marked, @"@\d@", "");
         var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]);
         Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error && d.Code.StartsWith("TRULIC2", StringComparison.Ordinal));
-        AssertOwners(expected, analysis.Modules.SelectMany(DocOutcomeOwners.Of));
-        Assert.Equal(new[] { 3, 1, 0 }, new[] { 1, 2, 3 }.Select(maximum => analysis.Modules.SelectMany(module => ComplexityCeilingAnalyzer.Analyze(module, maximum)).Count()));
+        AssertOwners(expected, Owners(analysis.Modules));
+        Assert.Equal(new[] { 3, 1, 0 }, new[] { 1, 2, 3 }.Select(maximum => analysis.Modules.SelectMany(module => ComplexityCeilingAnalyzer.Analyze(module, maximum, ModuleAnalysis.Build(module, analysis.Modules))).Count()));
     }
 
     [Theory]
@@ -312,7 +315,7 @@ public class ComplexityOwnerGridTests
             Marked(record, "@2@", "Test.Decorated.Item.Go_0", "Test.Decorated.Item", "transition", nested ? 4 : 2),
             Marked(record, "@2@", "Test.Decorated.Item.Go_1", "Test.Decorated.Item", "transition", nested ? 4 : 2),
         };
-        AssertOwners(expected, analysis.Modules.SelectMany(DocOutcomeOwners.Of));
+        AssertOwners(expected, Owners(analysis.Modules));
         var warnings = analysis.ModuleDiagnostics.Where(d => d.Diagnostic.Code == "TRULIC3023").ToArray();
         Assert.Equal(nested ? 4 : 2, warnings.Length);
         Assert.Equal(expected.Where(owner => owner.Cc > 2).OrderBy(owner => owner.Target, StringComparer.Ordinal)
@@ -333,14 +336,14 @@ public class ComplexityOwnerGridTests
     {
         var (source, expected) = Fixture("FunctionDecl", "Pure", "Body", "Public", "if");
         var module = TrulicParser.Parse(source);
-        AssertOwners([expected], DocOutcomeOwners.Of(module));
+        AssertOwners([expected], Owners([module]));
         var missing = module with { Declarations = module.Declarations.Where(node => node is not FunctionDecl).ToArray() };
-        Assert.Empty(DocOutcomeOwners.Of(missing));
-        Assert.Throws<EqualException>(() => AssertOwners([expected], DocOutcomeOwners.Of(missing)));
+        Assert.Empty(Owners([missing]));
+        Assert.Throws<EqualException>(() => AssertOwners([expected], Owners([missing])));
         var function = module.Declarations.OfType<FunctionDecl>().Single();
         var straight = TrulicParser.Parse("module Test.Grid pure Flat(n: Integer, b: Boolean): Integer { return 0; }").Declarations.OfType<FunctionDecl>().Single();
         var omittedRoot = module with { Declarations = module.Declarations.Select(node => ReferenceEquals(node, function) ? function with { Body = straight.Body } : node).ToArray() };
-        Assert.Equal(1, Assert.Single(DocOutcomeOwners.Of(omittedRoot)).Cc);
-        Assert.Throws<EqualException>(() => AssertOwners([expected], DocOutcomeOwners.Of(omittedRoot)));
+        Assert.Equal(1, Assert.Single(Owners([omittedRoot])).Cc);
+        Assert.Throws<EqualException>(() => AssertOwners([expected], Owners([omittedRoot])));
     }
 }

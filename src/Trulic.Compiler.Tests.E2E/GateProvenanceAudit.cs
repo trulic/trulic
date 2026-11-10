@@ -1256,9 +1256,9 @@ internal static class GateProvenanceAudit
                 "one program, measured alone, with no verification run open"),
             ["MatchEmissionLoweringGridTests"] = new(
                 StatedUnowned, "EveryClosureFamilyAndFallback_ExecutesInEveryEmissionPosition",
-                "the three local axes state why no external enum owns their representative members; "
-                + "the test crosses every member, rejects every Roslyn warning or error, and executes "
-                + "every emitted row"),
+                "the four local axes state why no external enum owns their representative members; "
+                + "the test crosses every member a construct admits, rejects every Roslyn warning or "
+                + "error, and executes every emitted row"),
             ["MatchGuardSemanticsE2ETests"] = new(
                 NoClaim, "",
                 "two guarantees, each on its own program"),
@@ -1509,6 +1509,11 @@ internal static class GateProvenanceAudit
             ["SameNamedUnionIdentityE2ETests"] = new(
                 NoClaim, "",
                 "one module shape in which two same-named unions are reachable"),
+            ["ScalarAliasHeadPatternGridTests"] = new(
+                StatedUnowned, "AliasWrittenScalarHeads_AgreeAcrossEveryGridDimension",
+                "the six local axes state why no external enum owns their members; the test "
+                + "crosses every member, rejects every Roslyn warning or error, compares emitted "
+                + "arm sets with the base spelling, and executes every cell"),
             ["ScalarArithmeticGridTests"] = new(
                 Unowned, "Cell_IsEitherDocumentedAndClean_OrRefusedInTrulicVocabulary",
                 "the type axis is derived from the scalar ABI minus the temporal owner, and the "
@@ -1597,6 +1602,15 @@ internal static class GateProvenanceAudit
                 + "all, and a missing route costs a non-overridable false positive nobody "
                 + "measured",
                 null),
+            ["TableRowEmissionGridTests"] = new(
+                StatedUnowned, "EveryTableCell_AgreesWithItsCheckAndItsMatchTwin",
+                "the column-family axis is crossed against MatchArmSubsumption.CoverageKind and its "
+                + "product flag, read from the domain the rewrite records on each column "
+                + "(TheColumnFamilies_AreEveryCoverageKind); the row-set and width axes state why no "
+                + "external enum owns them. The test crosses every member, compares each one-column "
+                + "cell's dead rows with the match that has the same arms, holds the live rows equal "
+                + "to the branch sites and the emitted outcomes, rejects every Roslyn warning or "
+                + "error, and executes every cell, including the throw of a partial table"),
             ["TargetTypeResolutionMatrixTests"] = new(
                 Unowned, "TypeShapeAxis_IsADefendedEnumeration",
                 "every axis is asserted against a second copy of itself — a string "

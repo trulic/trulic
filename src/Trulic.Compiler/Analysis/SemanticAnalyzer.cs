@@ -418,12 +418,13 @@ public sealed class SemanticAnalyzer
         // diagnosed.
         foreach (var module in rewrittenModules)
         {
+            var tableAnalysis = analyses.For(module);
             foreach (var func in module.Declarations.OfType<FunctionDecl>())
-                AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckTableExhaustiveness(func));
+                AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckTableExhaustiveness(func, tableAnalysis));
             foreach (var shape in module.Declarations.OfType<ShapeDecl>())
-                AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckTableExhaustiveness(shape.Checks));
+                AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckTableExhaustiveness(shape.Checks, tableAnalysis));
             foreach (var entity in module.Declarations.OfType<EntityDecl>())
-                AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckTableExhaustiveness(entity.Checks));
+                AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckTableExhaustiveness(entity.Checks, tableAnalysis));
         }
 
         // Phase 7: transition graph analysis (v0.4)
@@ -862,10 +863,14 @@ public sealed class SemanticAnalyzer
         // (#744 with #1241, D8).
         var annotated = TransitionTargets.Annotate(modules, rewrittenModules, analyses);
         if (config?.Complexity?.Max is { } maximum)
-            foreach (var module in annotated)
+            for (var i = 0; i < annotated.Count; i++)
+            {
+                var module = annotated[i];
                 if (!moduleDiagnostics.Any(d => d.ModuleName == module.Name && d.Diagnostic.Severity == DiagnosticSeverity.Error
                     && string.CompareOrdinal(d.Diagnostic.Code, "TRULIC3000") < 0))
-                    AddModuleDiagnostics(module.Name, ComplexityCeilingAnalyzer.Analyze(module, maximum));
+                    AddModuleDiagnostics(module.Name, ComplexityCeilingAnalyzer.Analyze(
+                        module, maximum, analyses.For(rewrittenModules[i])));
+            }
         return new AnalysisResult(primaryTable, diagnostics, moduleDiagnostics, annotated) { Analyses = analyses };
     }
 

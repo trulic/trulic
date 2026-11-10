@@ -329,6 +329,54 @@ public sealed class ScalarFieldPatternGridTests : IDisposable
         Assert.All(rows, row => Assert.True(row.State == VerificationState.Verified, $"{row.EntryName}: {row.State} {row.Message}"));
     }
 
+    /// <summary>
+    /// A scalar pattern in an alias check is read by the module that declares
+    /// the check, so the proof assumes an imported alias's check as it assumes
+    /// a local one: the claim passes with a constrained pattern and with a
+    /// total one that closes the check's match alone.
+    /// </summary>
+    [Theory]
+    [InlineData(false, "String { Length: 0 } => false\n    _ => true")]
+    [InlineData(true, "String { Length: 0 } => false\n    _ => true")]
+    [InlineData(false, "String { Length: n } => n > 0")]
+    [InlineData(true, "String { Length: n } => n > 0")]
+    public void AScalarPatternInAnAliasCheck_IsAssumedWhereverTheAliasIsDeclared(bool imported, string arms)
+    {
+        var alias = $$"""
+            type NonEmpty: String
+              check (match value {
+                {{arms}}
+              }) rejects Empty("empty")
+            """;
+        var use = """
+            pure Len(s: NonEmpty): Integer
+              verify "one" { ("a") == 1 }
+              verify "positive" forall (s) {
+                (s) > 0
+              }
+            {
+              return s.Length;
+            }
+            """;
+        var dir = Path.Combine(Path.GetTempPath(), "trulic-scalar-pattern-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        _dirs.Add(dir);
+        if (imported)
+        {
+            File.WriteAllText(Path.Combine(dir, "Lib.trulic"), $"module Probe.Lib\n\n{alias}\n");
+            File.WriteAllText(Path.Combine(dir, "Use.trulic"), $"module Probe.Use\n\nimport Probe.Lib\n\n{use}\n");
+        }
+        else
+            File.WriteAllText(Path.Combine(dir, "Use.trulic"), $"module Probe.Use\n\n{alias}\n\n{use}\n");
+
+        var run = VerifyRunner.Run(dir);
+
+        Assert.DoesNotContain(run.Diagnostics, d => d.Code == DiagnosticCodes.ProofUndischarged);
+        var claim = Assert.Single(run.Results, r => r.EntryName.StartsWith("forall_Len", StringComparison.Ordinal)
+                                                    && !r.EntryName.EndsWith("_sampled", StringComparison.Ordinal));
+        Assert.True(claim.State == VerificationState.Verified, $"{claim.EntryName}: {claim.State} {claim.Message}");
+    }
+
     private VerifyRun Run(string source)
     {
         var dir = Path.Combine(Path.GetTempPath(), "trulic-scalar-pattern-" + Guid.NewGuid().ToString("N"));

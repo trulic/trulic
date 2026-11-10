@@ -25,57 +25,64 @@ public static class CyclomaticComplexity
     /// <c>cc == 1 + nonTableSites + tableRowSites − tables</c>).
     /// </para>
     /// </summary>
-    public static int Of(FunctionDecl func)
+    internal static int Of(FunctionDecl func, ModuleAnalysis analysis)
     {
         if (func.Body is null) return 1;
-        return 1 + ComputeNodeComplexity(func.Body) + func.Checks.Sum(OfCheck);
+        return 1 + ComputeNodeComplexity(func.Body, analysis)
+            + func.Checks.Sum(check => OfCheck(check, analysis));
     }
 
-    internal static int OfCheck(CheckClause check) =>
-        OfCondition(check.Condition) + ComputeNodeComplexity(check.RejectsExpr);
+    internal static int OfCheck(CheckClause check, ModuleAnalysis analysis) =>
+        OfCondition(check.Condition, analysis) + ComputeNodeComplexity(check.RejectsExpr, analysis);
 
-    internal static int OfCondition(AstNode condition) => 1 + CountBranchingInCondition(condition);
+    internal static int OfCondition(AstNode condition, ModuleAnalysis analysis) =>
+        1 + CountBranchingInCondition(condition, analysis);
 
     /// <summary>
     /// The counting walk. It classifies the decision points and leaves every
     /// other node to <see cref="AstWalk.EvaluatedChildren"/>.
     /// </summary>
-    internal static int ComputeNodeComplexity(AstNode node)
+    internal static int ComputeNodeComplexity(AstNode node, ModuleAnalysis analysis)
     {
         switch (node)
         {
             case IfStatement ifStmt:
                 return 1
-                    + CountBranchingInCondition(ifStmt.Condition)
-                    + ComputeNodeComplexity(ifStmt.ThenBlock)
-                    + (ifStmt.ElseBlock is null ? 0 : ComputeNodeComplexity(ifStmt.ElseBlock));
+                    + CountBranchingInCondition(ifStmt.Condition, analysis)
+                    + ComputeNodeComplexity(ifStmt.ThenBlock, analysis)
+                    + (ifStmt.ElseBlock is null ? 0 : ComputeNodeComplexity(ifStmt.ElseBlock, analysis));
 
             case IfExpr ifExpr:
                 return 1
-                    + CountBranchingInCondition(ifExpr.Condition)
-                    + ComputeNodeComplexity(ifExpr.ThenBranch)
-                    + ComputeNodeComplexity(ifExpr.ElseBranch);
+                    + CountBranchingInCondition(ifExpr.Condition, analysis)
+                    + ComputeNodeComplexity(ifExpr.ThenBranch, analysis)
+                    + ComputeNodeComplexity(ifExpr.ElseBranch, analysis);
 
             case MatchExpr matchExpr:
                 // Count only the arms codegen emits (#377): a statically-dead arm
                 // is dropped by the emitter, so it is no path of the program.
-                var liveArms = MatchArmSubsumption.LiveArms(matchExpr);
+                var liveArms = MatchArmSubsumption.LiveArms(matchExpr, analysis);
                 int mc = liveArms.Count > 0 ? liveArms.Count - 1 : 0;
-                mc += ComputeNodeComplexity(matchExpr.Subject);
+                mc += ComputeNodeComplexity(matchExpr.Subject, analysis);
                 foreach (var (arm, _) in liveArms)
                 {
                     if (arm.Guard is not null)
-                        mc += 1 + CountBranchingInCondition(arm.Guard);
-                    mc += ComputeNodeComplexity(arm.Body);
+                        mc += 1 + CountBranchingInCondition(arm.Guard, analysis);
+                    mc += ComputeNodeComplexity(arm.Body, analysis);
                 }
                 return mc;
 
             case TableExpr table:
-                // A table of n rows is an n-way decision, like a match of n
-                // arms: n − 1 beyond the first row.
-                int tc = table.Rows.Count > 0 ? table.Rows.Count - 1 : 0;
-                foreach (var child in AstWalk.EvaluatedChildren(table))
-                    tc += ComputeNodeComplexity(child);
+                // A table of n live rows is an n-way decision, like a match of
+                // n live arms: n − 1 beyond the first row. A row after the
+                // closing row is dropped by the emitter (#377), so it is no
+                // path of the program.
+                var liveRows = MatchArmSubsumption.LiveRows(table, analysis);
+                int tc = liveRows.Count > 0 ? liveRows.Count - 1 : 0;
+                foreach (var input in table.InputVars)
+                    tc += ComputeNodeComplexity(input, analysis);
+                foreach (var (row, _) in liveRows)
+                    tc += ComputeNodeComplexity(row.Result, analysis);
                 return tc;
 
             default:
@@ -83,7 +90,7 @@ public static class CyclomaticComplexity
                 // arguments count, its callee's body does not (#42 grilling Q5).
                 int c = 0;
                 foreach (var child in AstWalk.EvaluatedChildren(node))
-                    c += ComputeNodeComplexity(child);
+                    c += ComputeNodeComplexity(child, analysis);
                 return c;
         }
     }
@@ -94,18 +101,18 @@ public static class CyclomaticComplexity
     /// nested branching expressions (match, if-expression, table) inside
     /// non-boolean operands contribute via <see cref="ComputeNodeComplexity"/>.
     /// </summary>
-    private static int CountBranchingInCondition(AstNode condition)
+    private static int CountBranchingInCondition(AstNode condition, ModuleAnalysis analysis)
     {
         if (condition is BinaryExpr bin
             && (bin.Operator == "&&" || bin.Operator == "||"))
         {
             return 1
-                + CountBranchingInCondition(bin.Left)
-                + CountBranchingInCondition(bin.Right);
+                + CountBranchingInCondition(bin.Left, analysis)
+                + CountBranchingInCondition(bin.Right, analysis);
         }
         // Non-logical condition: walk it with the general node walker so a
         // nested match / if-expression / table inside `if (f(match x …))`
         // still counts.
-        return ComputeNodeComplexity(condition);
+        return ComputeNodeComplexity(condition, analysis);
     }
 }

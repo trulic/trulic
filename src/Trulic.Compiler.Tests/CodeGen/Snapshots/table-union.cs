@@ -134,12 +134,21 @@ public static class TableUnionFunctions
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Signal>(0, "signal", signal);
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(1, "urgent", urgent);
             __line = 23;
-            return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (signal, urgent) switch
-        {
-            (Signal.Variants.Green, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? "go" : default!),
-            (Signal.Variants.Amber, true) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? "go" : default!),
-            (_, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 2) ? "stop" : default!),
-        });
+            Signal @__trulic_match_column0 = signal;
+            bool @__trulic_match_column1 = urgent;
+            {
+                if (@__trulic_match_column0 is Signal.Variants.Green)
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? "go" : default!));
+            }
+            {
+                if (@__trulic_match_column0 is Signal.Variants.Amber && @__trulic_match_column1 is true)
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? "go" : default!));
+            }
+            {
+                if (true)
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<string>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 2) ? "stop" : default!));
+            }
+            throw new global::System.InvalidOperationException("Non-exhaustive match");
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
         {

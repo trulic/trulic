@@ -3406,6 +3406,48 @@ entity E {
         Assert.Contains("unreachable", dead.Message);
     }
 
+    /// <summary>
+    /// On a transition root the boundary is the coverage owner's closing row
+    /// (<c>MatchArmSubsumption.ClosingRowIndex</c>), not only an all-wildcard
+    /// row: a `(_)` after a total scalar row, after both Booleans, or after
+    /// every case of an Option is reported unreachable without the solver,
+    /// as TRULIC2013 reports it on a function root.
+    /// </summary>
+    [Theory]
+    [InlineData("String", "(String { Length: n }) => n > 0", 2)]
+    [InlineData("Boolean", "(true) => true\n          (false) => false", 3)]
+    [InlineData("Option<Boolean>", "(Some(true)) => true\n          (Some(false)) => true\n          (None) => false", 4)]
+    public void RowAfterTheClosingRow_TransitionRoot_IsFlaggedUnreachable(string column, string closing, int deadRow)
+    {
+        var results = RunResults($@"
+module Test.Tables
+
+union St {{
+  A
+  B
+}}
+
+entity E {{
+  Id: Integer
+  Status: St
+
+  transitions on Status {{
+    Go(s: {column}) {{
+      A => A
+        check (table (s) {{
+          {closing}
+          (_) => true
+        }}) rejects Dead(""dead"")
+    }}
+  }}
+}}
+");
+        var dead = Assert.Single(Reachability(results), r => r.State == VerificationState.Failed);
+        Assert.Equal(VerificationFailureReason.TableRowUnreachable, dead.Reason);
+        Assert.Contains($"row {deadRow}", dead.Message);
+        Assert.Contains("the rows before it already match every input", dead.Message);
+    }
+
     [Fact]
     public void PostWildcardRow_UnmodellableRefinement_FunctionRoot_NoDoubleReport()
     {
