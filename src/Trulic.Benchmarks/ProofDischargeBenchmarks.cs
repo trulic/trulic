@@ -16,7 +16,7 @@ namespace Trulic.Benchmarks;
 /// <list type="bullet">
 ///   <item><c>Smt_*</c> — raw <see cref="ProofDischargeEngine"/> discharge per
 ///   encoding class: linear integer arithmetic, Decimal-as-Real (#268), and
-///   the refusal predicate (#268's "honest no" — must never reach Z3).</item>
+///   a confirmed exact-conversion defect (#1261).</item>
 ///   <item><c>Dispatcher_*</c> — <see cref="ProofConjectureDispatcher"/> over a
 ///   proof + conjecture module with no cache, a cold cache (miss + write), and
 ///   a warm cache (#207 hit path, including the on-disk cache read).</item>
@@ -34,7 +34,7 @@ public class ProofDischargeBenchmarks : IDisposable
 
     private (ForallBlock Proof, FunctionDecl Function) _integerProof;
     private (ForallBlock Proof, FunctionDecl Function) _decimalProof;
-    private (ForallBlock Proof, FunctionDecl Function) _refusedProof;
+    private (ForallBlock Proof, FunctionDecl Function) _defectProof;
     private (ForallBlock Proof, FunctionDecl Function) _falseProof;
 
     private string _cacheParentDir = null!;
@@ -88,7 +88,7 @@ public class ProofDischargeBenchmarks : IDisposable
 
         _integerProof = FindProof("Double");
         _decimalProof = FindProof("Sum");
-        _refusedProof = FindProof("SplitBill");
+        _defectProof = FindProof("SplitBill");
         _falseProof = FindProof("WrongDouble");
 
         RequireExportedQuery("Double/doubling equals self addition");
@@ -106,7 +106,7 @@ public class ProofDischargeBenchmarks : IDisposable
         AssertOutcome(Smt_DecimalRealProof_Bare(), ProofDischargeEngine.Outcome.Verified);
         AssertOutcome(Smt_DecimalRealProof_IncrementalSimplifier(), ProofDischargeEngine.Outcome.Verified);
         AssertOutcome(Smt_DecimalRealProof_InitialValues(), ProofDischargeEngine.Outcome.Verified);
-        AssertOutcome(Smt_ExactConversionRefusal(), ProofDischargeEngine.Outcome.Refused);
+        AssertOutcome(Smt_ExactConversionDefect(), ProofDischargeEngine.Outcome.Failed);
 
         AssertOutcome(DischargeBare(_falseProof), ProofDischargeEngine.Outcome.Failed);
         AssertOutcome(DischargeWithSimplifier(_falseProof), ProofDischargeEngine.Outcome.Failed);
@@ -164,11 +164,11 @@ public class ProofDischargeBenchmarks : IDisposable
 
     /// <summary>
     /// Settlement cannot make every Decimal input exactly representable after division.
-    /// The proof must decline its explicit representation obligation.
+    /// Z3's model reaches the conversion defect, and the run confirms it.
     /// </summary>
     [Benchmark(Description = "Exact Decimal representation obligation")]
-    public ProofDischargeEngine.Result Smt_ExactConversionRefusal() =>
-        ProofDischargeEngine.Discharge(_refusedProof.Proof, _refusedProof.Function, _proofModule);
+    public ProofDischargeEngine.Result Smt_ExactConversionDefect() =>
+        ProofDischargeEngine.Discharge(_defectProof.Proof, _defectProof.Function, _proofModule);
 
     // ----- Checked proof artifacts over canonical queries exported by the runner
 
