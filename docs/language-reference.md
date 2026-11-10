@@ -7982,7 +7982,7 @@ A domain query or crosscheck stopped by operational resources leaves the claim `
 
 A run that cannot answer is reported, never counted as agreement: a binding the sampler cannot draw (a raw `String`, a union), a counterexample with a value the interpreter cannot build, a landing that throws in a sample (the landing gate, §3.3, answers for it), or a domain no sample reaches when Z3 cannot give an input either. Such a passing claim prints on a default `trulic compile` run with `not cross-checked:` and the reason, a vacuous claim prints with `vacuous:`, and the build summary's `Cross-check:` line counts the answers the run confirmed, disputed, could not run and found vacuous. The verification result records the check as `CrossCheck` (`Confirmed`, `Disputed`, `NotRun` or `EmptyDomain`, with the cases and a detail; schema 0.14). The mutation equivalence check gets the same two checks (§6.12).
 
-The probe corpus in `src/Trulic.Verification.Tests/Smt/CrossCheckProbes/` is a starting set of claims, and the run must confirm every one: `Integer` arithmetic, `Decimal` comparison, `Boolean` logic, checks and rejections, an alias domain and calls. A change that teaches the encoder a construct adds a probe for it there.
+The probe corpus in `src/Trulic.Verification.Tests/Smt/CrossCheckProbes/` is a starting set of claims, and the run must confirm every one: `Integer` arithmetic, `Decimal` comparison, `Boolean` logic, checks and rejections, an alias domain, calls, exact division and `rounded`, and each rounding mode's tie. A change that teaches the encoder a construct adds a probe for it there.
 
 ## 6.10 Sampling When Z3 Refuses
 
