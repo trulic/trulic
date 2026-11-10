@@ -2120,7 +2120,7 @@ internal sealed partial class SmtEncoder : IDisposable
     // untyped input is a plain integer term.
     //
     // Refusing, rather than seeding the slot's type onto the term. `SeedBaseType`
-    // keys on the hash-consed `Expr.Id`, so seeding here would retype that term
+    // keys on the hash-consed term, so seeding here would retype that term
     // everywhere else it appears, and a correct sibling row would then refuse
     // with a reason that is false of it.
     // So every value written into a timeline slot has to arrive already carrying
@@ -2685,7 +2685,7 @@ internal sealed partial class SmtEncoder : IDisposable
         // question one level down.
         //
         // Refusing, not re-seeding: `SeedBaseType` keys on the hash-consed
-        // `Expr.Id`, so re-tagging here would retype the term everywhere else it
+        // term, so re-tagging here would retype the term everywhere else it
         // appears, exactly as the caution on `RefuseSlotMismatch` says.
         // Inlining is a finite unfolding, so a callee whose BODY is already being
         // inlined has no fixed point this tier can build. Trulic bans recursion
