@@ -494,12 +494,11 @@ pure Small(a: Decimal): Boolean
 
     /// <summary>Destination widening preserves checked Integer intermediates.</summary>
     [Theory]
-    [InlineData("Integer", "(9223372036854775807 + 1) - 1", "(n) == 9223372036854775807", ProofDischargeEngine.Outcome.Failed)]
-    [InlineData("Integer", "-(0 - 9223372036854775807 - 1) - 1", "(n) == 9223372036854775807", ProofDischargeEngine.Outcome.Failed)]
-    [InlineData("Decimal", "9223372036854775807 + 1", "(n) == 9223372036854775808", ProofDischargeEngine.Outcome.Failed)]
-    [InlineData("Integer", "n + ((9223372036854775807 + 1) - 1)", "(n) >= n", ProofDischargeEngine.Outcome.Failed)]
-    public void ConstantArithmetic_ChecksEveryIntermediate(
-        string result, string body, string claim, ProofDischargeEngine.Outcome outcome)
+    [InlineData("Integer", "(9223372036854775807 + 1) - 1", "(n) == 9223372036854775807")]
+    [InlineData("Integer", "-(0 - 9223372036854775807 - 1) - 1", "(n) == 9223372036854775807")]
+    [InlineData("Decimal", "9223372036854775807 + 1", "(n) == 9223372036854775808")]
+    [InlineData("Integer", "n + ((9223372036854775807 + 1) - 1)", "(n) >= n")]
+    public void ConstantArithmetic_ChecksEveryIntermediate(string result, string body, string claim)
     {
         var r = Discharge($@"
 module T
@@ -512,9 +511,7 @@ pure Folded(n: Integer): {result}
   return {body};
 }}
 ");
-        Assert.Equal(outcome, r.Outcome);
-        if (outcome == ProofDischargeEngine.Outcome.Failed)
-            ReachableDefect.IsFailedByZ3(r, DefectKind.ArithmeticOverflow);
+        ReachableDefect.IsFailedByZ3(r, DefectKind.ArithmeticOverflow);
     }
 
     // ----------------------------------------------------------------------

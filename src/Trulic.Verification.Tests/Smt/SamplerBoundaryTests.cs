@@ -292,9 +292,9 @@ pure Compute(a: {typeName}, b: {typeName}): {typeName}
     /// the pair non-adjacent.
     /// </summary>
     [Theory]
-    [InlineData("Decimal", "a - c", ProofDischargeEngine.Outcome.Failed)]
-    [InlineData("Integer", "a - c", ProofDischargeEngine.Outcome.Failed)]
-    public void NeitherTierBlessesAnOverflowingThreeBindingBody(string typeName, string body, ProofDischargeEngine.Outcome proof)
+    [InlineData("Decimal", "a - c")]
+    [InlineData("Integer", "a - c")]
+    public void NeitherTierBlessesAnOverflowingThreeBindingBody(string typeName, string body)
     {
         if (typeName == "Decimal") body = "(" + body + ").toDecimalExact()";
         var source = $@"
@@ -313,7 +313,7 @@ pure Compute(a: {typeName}, b: {typeName}, c: {typeName}): {typeName}
         Assert.Equal(ConjectureSampler.Outcome.Failed, sampled.Outcome);
         Assert.Contains(typeName == "Decimal" ? "non-representable conversion" : "arithmetic overflow", sampled.Detail, System.StringComparison.Ordinal);
 
-        AssertTheProofDoesNotBlessIt(Discharge(source), proof, DefectFor(typeName));
+        ReachableDefect.IsFailedByZ3(Discharge(source), DefectFor(typeName));
     }
 
     /// <summary>
