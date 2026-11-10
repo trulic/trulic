@@ -9,12 +9,14 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <summary>
 /// Z3's path readers and log openers open the file through the C runtime, whose handle a child process started
 /// in the meantime inherits and keeps. On Windows the file then cannot be deleted until that child exits. So
-/// Trulic code reads the file itself and hands Z3 the text. Only <c>InternalProofWorker</c>, the code that runs
-/// inside the proof-worker child, may call a Z3 path reader or log opener.
+/// Trulic code reads the file itself and hands Z3 the text.
 /// </summary>
 /// <remarks>
 /// The scanned assemblies are every Trulic assembly in this test's output folder whose metadata references
 /// Microsoft.Z3. An assembly outside this project's dependency closure is not in that folder and is not scanned.
+/// That leaves out the CLI assembly (trulic): loading it into the E2E run would put it in the coverage the
+/// workflow keeps it out of. Its only Z3 path reader today is <c>InternalProofWorker</c>, which runs in the
+/// proof-worker child.
 /// The opener set is not derived: it is Z3's public methods picked by a name rule (a name holding <c>file</c> or
 /// <c>open_log</c>, and <c>Log.Open</c>). The anchors only show that the rule still reaches those five, so a Z3
 /// opener named some other way is not in the set and a call to it passes.
@@ -24,16 +26,12 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </remarks>
 public sealed class Z3FileReaderPlacementTests
 {
-    private const string WorkerType = "Trulic.Cli.ProofChecking.InternalProofWorker";
-
     [Fact]
     public void TrulicCode_NeverCallsAZ3PathOpener()
     {
         var population = Z3ReferencingTrulicAssemblies();
         Assert.Contains("Trulic.Verification", population);
-        Assert.Contains("trulic", population);
         var assemblies = population.Select(name => Assembly.Load(new AssemblyName(name))).ToList();
-        var worker = assemblies.Single(assembly => assembly.GetName().Name == "trulic").GetType(WorkerType, throwOnError: true)!;
 
         var z3 = Assembly.Load(new AssemblyName("Microsoft.Z3"));
         var openers = z3.GetExportedTypes()
@@ -54,12 +52,11 @@ public sealed class Z3FileReaderPlacementTests
             .ToList();
 
         var pathCalls = calls
-            .Where(call => call.Root != worker && openers.ContainsKey(Key(call.Callee)))
+            .Where(call => openers.ContainsKey(Key(call.Callee)))
             .Select(call => $"{call.Caller.DeclaringType!.FullName}.{call.Caller.Name} -> {openers[Key(call.Callee)]}")
             .ToList();
         Assert.True(pathCalls.Count == 0, "Trulic code passes Z3 a path: " + string.Join("; ", pathCalls));
 
-        Assert.Contains(calls, call => call.Root == worker && openers.ContainsKey(Key(call.Callee)));
         var inspectorCalls = calls
             .Where(call => call.Root == typeof(ProofLogInspector))
             .Select(call => $"{call.Callee.DeclaringType!.Name}.{call.Callee.Name}")

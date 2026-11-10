@@ -1750,8 +1750,9 @@ internal static class GateProvenanceAudit
             ["Z3FileReaderPlacementTests"] = new(
                 StatedUnowned, "TrulicCode_NeverCallsAZ3PathOpener",
                 "the assemblies are the Trulic ones in the output folder whose metadata references "
-                + "Microsoft.Z3, and the calls come from their IL; the opener set is a name rule over "
-                + "Z3's public methods, and the class states that an opener named otherwise passes"),
+                + "Microsoft.Z3, and the calls come from their IL; the CLI is not in that folder, and "
+                + "the class states it is not scanned; the opener set is a name rule over Z3's public "
+                + "methods, and the class states that an opener named otherwise passes"),
             ["ZoneDataProvenanceTests"] = new(
                 Derived, "TheRuntime_ReachesNoHostZoneData",
                 "the calls come from every method the runtime assembly declares, read from IL, "

@@ -79,6 +79,5 @@ Read this before changing compiler semantics, language constructs, dogfooded mod
   - Compiler + LSP: CA1305, CA1310, CA1720 — code gen emits C# source text, not locale-sensitive user-facing strings
   - Test/Benchmark projects: CA1707, CA1852, CA1861, CA1822, CA2000 — test naming, inline data, xUnit instance methods, and short-lived fixture disposables
   - Benchmarks only, on top of those: CA1859 — the harness measures through interfaces deliberately, which is exactly what that rule objects to
-  - E2E only: VSTHRD002, VSTHRD200 — the Trulic.Cli reference for `Z3FileReaderPlacementTests` brings the threading analyzers through Trulic.Lsp. E2E tests wait on tasks synchronously and name async methods without the Async suffix
   - Repo-wide: CA2007 (no synchronization context in the CLI/LSP/compiler)
 - Single-site exceptions are `[SuppressMessage]` attributes with a `Justification` at the code, so the rationale travels with it (e.g. CA5394 in the sampler, CA2000/CA2025 in the LSP scheduler/pool lifecycle code).
