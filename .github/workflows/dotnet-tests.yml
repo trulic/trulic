@@ -514,9 +514,9 @@ jobs:
         if: steps.changes.outputs.run == 'true'
         run: dotnet test src/Trulic.Lsp.Tests/Trulic.Lsp.Tests.csproj -c Release --filter "FullyQualifiedName~Trulic.Lsp.Tests.HoverHandlerTests|FullyQualifiedName~Trulic.Lsp.Tests.WorkspaceRootTests|FullyQualifiedName~Trulic.Lsp.Tests.Verification.MutationStatusTests"
 
-      - name: Counterexample culture tests
+      - name: Counterexample culture and proof-log handle tests
         if: steps.changes.outputs.run == 'true'
-        run: dotnet test src/Trulic.Verification.Tests/Trulic.Verification.Tests.csproj -c Release --filter "FullyQualifiedName~Trulic.Verification.Tests.Smt.SamplerBoundaryTests.Counterexample_UsesInvariantNumericText"
+        run: dotnet test src/Trulic.Verification.Tests/Trulic.Verification.Tests.csproj -c Release --filter "FullyQualifiedName~Trulic.Verification.Tests.Smt.SamplerBoundaryTests.Counterexample_UsesInvariantNumericText|FullyQualifiedName~ProofLogInspectorTests.Inspect_LeavesNoInputHandleForAChildProcessToInherit"
 
       - name: Upload crash dumps
         if: failure()
