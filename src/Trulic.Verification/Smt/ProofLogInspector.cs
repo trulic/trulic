@@ -22,7 +22,9 @@ internal static class ProofLogInspector
 {
     public static ProofLogInspectionResult Inspect(string queryPath, string proofLogPath)
     {
-        if (!ProofLogCommandValidator.IsAllowed(File.ReadAllText(proofLogPath)))
+        // Z3's native file reader opens an inheritable handle that a concurrently started child process keeps.
+        var proofLog = File.ReadAllText(proofLogPath);
+        if (!ProofLogCommandValidator.IsAllowed(proofLog))
             return Failed(ProofLogInspectionFailure.UnsafeOrMalformedCommand);
 
         using var context = new Context();
@@ -30,7 +32,7 @@ internal static class ProofLogInspector
         BoolExpr[] assertions;
         try
         {
-            assertions = context.ParseSMTLIB2File(queryPath);
+            assertions = context.ParseSMTLIB2String(File.ReadAllText(queryPath));
         }
         catch (Z3Exception)
         {
@@ -63,7 +65,7 @@ internal static class ProofLogInspector
 
         try
         {
-            solver.FromFile(proofLogPath);
+            solver.FromString(proofLog);
         }
         catch (Z3Exception)
         {

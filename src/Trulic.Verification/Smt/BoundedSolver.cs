@@ -55,8 +55,6 @@ internal sealed class BoundedSolver : IDisposable
         _tracked.RemoveRange(floor, _tracked.Count - floor);
     }
 
-    public void FromFile(string path) => _builder.FromFile(path);
-
     public void FromString(string text) => _builder.FromString(text);
 
     public Status Check(params Expr[] evaluations)
