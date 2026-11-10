@@ -580,11 +580,13 @@ internal static class MatchArmSubsumption
         domain is { Kind: not CoverageKind.Union } closable ? closable : CoverageDomain.Open;
 
     /// <summary>
-    /// The live rows while the typing pass builds its table: the same
-    /// boundary as <see cref="LiveRows"/>, over the column types the pass has
-    /// just given and the scalar meanings it has recorded so far, so the pass
-    /// can type a row the emitter drops as dead (§3.15.12), as it types a
-    /// dead match arm (<see cref="LiveArmsDuringTyping"/>).
+    /// The live rows while the typing pass builds its table, over the column
+    /// types the pass has just given and the scalar meanings it has recorded
+    /// so far, so the pass can type a row the emitter drops as dead
+    /// (§3.15.12), as it types a dead match arm
+    /// (<see cref="LiveArmsDuringTyping"/>). It may keep a row live that
+    /// <see cref="LiveRows"/> drops, where the pass has not yet recorded what
+    /// closes the table, and never drops a row <see cref="LiveRows"/> keeps.
     /// </summary>
     internal static IReadOnlyList<(TableRow Row, int Index)> LiveRowsDuringTyping(
         TableExpr table, IReadOnlyList<BoundType?> columns, ModuleAnalysis analysis, Binding.TypedModule typed)

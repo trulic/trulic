@@ -411,22 +411,25 @@ public class ScalarAliasHeadPatternGridTests
         Assert.Contains("Nope", undefined.Message, StringComparison.Ordinal);
     }
 
-    /// <summary>A misfit head in an arm or a row a wildcard shadows is not
-    /// checked (§3.15.12): it reports its shadowing alone (TRULIC2049 for an
-    /// arm, TRULIC2013 for a row), and the module builds.</summary>
+    /// <summary>A dead arm or row with a scalar head is not checked for its
+    /// head: a misfit head after a wildcard, or after a scalar row whose every
+    /// field binds, reports its shadowing alone (TRULIC2049 for an arm,
+    /// TRULIC2013 for a row), and the module builds.</summary>
     [Theory]
-    [InlineData("match s {\n    _ => 0\n    Integer { Text: t } => 1\n  }", DiagnosticCodes.UnreachableMatchArm)]
-    [InlineData("match s {\n    _ => 0\n    SiblingName whole { Length: n } => n\n  }", DiagnosticCodes.UnreachableMatchArm)]
-    [InlineData("table (s, f) {\n    (_, _) => 0\n    (Integer { Text: t }, _) => 1\n  }", DiagnosticCodes.UnreachableTableRow)]
-    [InlineData("table (s, f) {\n    (_, _) => 0\n    (SiblingName whole { Length: n }, _) => n\n  }", DiagnosticCodes.UnreachableTableRow)]
-    public void MisfitHeadInADeadArm_ReportsOnlyTheShadowing(string decision, string shadowing)
+    [InlineData("match s {\n    _ => 0\n    Integer { Text: t } => 1\n  }", DiagnosticCodes.UnreachableMatchArm, 0)]
+    [InlineData("match s {\n    _ => 0\n    SiblingName whole { Length: n } => n\n  }", DiagnosticCodes.UnreachableMatchArm, 0)]
+    [InlineData("table (s, f) {\n    (_, _) => 0\n    (Integer { Text: t }, _) => 1\n  }", DiagnosticCodes.UnreachableTableRow, 0)]
+    [InlineData("table (s, f) {\n    (_, _) => 0\n    (SiblingName whole { Length: n }, _) => n\n  }", DiagnosticCodes.UnreachableTableRow, 0)]
+    [InlineData("table (s, f) {\n    (Name whole { Length: n }, _) => n\n    (Integer { Text: t }, _) => 1\n  }", DiagnosticCodes.UnreachableTableRow, 1)]
+    [InlineData("table (s, f) {\n    (Name whole { Length: n }, _) => n\n    (SiblingName v { Length: m }, _) => m\n  }", DiagnosticCodes.UnreachableTableRow, 1)]
+    public void MisfitHeadInADeadArm_ReportsOnlyTheShadowing(string decision, string shadowing, long expected)
     {
         var source = $$"""
             module Test.DeadMisfitHead
             type Name: String
             type SiblingName: String
             pure Pick(s: Name, f: Boolean): Integer
-              verify "any" { ("a", true) == 0 }
+              verify "any" { ("a", true) == {{expected}} }
             {
               return {{decision}};
             }
@@ -434,13 +437,13 @@ public class ScalarAliasHeadPatternGridTests
 
         Assert.Equal([shadowing],
             SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics.Select(diagnostic => diagnostic.Code));
-        var functions = AliasLandingE2ETests.CompileAndLoad(source + """
+        var functions = AliasLandingE2ETests.CompileAndLoad(source + $$"""
 
             pure Run(): Integer
-              verify "runs" { () == 0 }
+              verify "runs" { () == {{expected}} }
             { return Pick("a", true); }
             """).GetType("Test.DeadMisfitHead.DeadMisfitHeadFunctions", true)!;
-        Assert.Equal(0L, functions.GetMethod("Run")!.Invoke(null, []));
+        Assert.Equal(expected, functions.GetMethod("Run")!.Invoke(null, []));
     }
 
     /// <summary>One match may name the whole value at two heads: each name
