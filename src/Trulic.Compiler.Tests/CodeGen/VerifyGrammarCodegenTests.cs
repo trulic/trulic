@@ -167,6 +167,36 @@ public class VerifyGrammarCodegenTests
         AssertCodeGenThreadStaticReferencesReleased();
     }
 
+    /// <summary>
+    /// An alias entry check once left an empty alias-walk registry on the
+    /// thread, so a later lifecycle check on that thread saw a live reference.
+    /// </summary>
+    [Theory]
+    [InlineData("type Accounts: List<Account>", "Accounts", "Account.__Verify(")]
+    [InlineData("type Pile: Map<Account, Pile>", "Pile", "__walk0(")]
+    public void CSharpEmitter_ReleasesTheAliasWalkRegistry_AfterAnAliasEntryCheck(
+        string alias, string aliasName, string walkMarker)
+    {
+        var module = TrulicParser.Parse($$"""
+            module M
+            error AccountError { Frozen }
+            shape Account {
+              Limit: Integer
+              check Limit <= 1000 rejects AccountError.Frozen
+            }
+            {{alias}}
+            pure Read(a: {{aliasName}}): Integer {
+              return 0;
+            }
+            """);
+
+        var emitted = string.Concat(CSharpEmitter.Emit(module).Select(output => output.SourceText));
+
+        Assert.Contains(walkMarker, emitted, StringComparison.Ordinal);
+        var registry = typeof(ExpressionEmitter).GetField("_openAliasWalks", BindingFlags.NonPublic | BindingFlags.Static)!;
+        Assert.Null(registry.GetValue(null));
+    }
+
     private static void AssertCodeGenThreadStaticReferencesReleased()
     {
         Assert.All(CodeGenThreadStaticReferenceFields(), field => Assert.Null(field.GetValue(null)));
