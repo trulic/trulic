@@ -3093,10 +3093,12 @@ internal sealed partial class Typer
             var holeSlot = expected;
             var untyped = new List<(AstNode, ImmutableDictionary<string, Symbol>, int, int)>();
             var typedResults = new List<(AstNode, ImmutableDictionary<string, Symbol>, int, int)>();
-            foreach (var row in table.Rows.OrderBy(row => HoleShaped(row.Result)))
+            // Every row's cells first, so the live rows can be asked of the
+            // recorded meanings; a row the emitter drops is then typed again
+            // as dead, as a dead match arm is, and its cells check nothing.
+            var rows = new Dictionary<TableRow, (HashSet<AstNode> Binders, ImmutableDictionary<string, Symbol> Env, BoundSite? Site, int Start, int End)>(ByReference.Instance);
+            foreach (var row in table.Rows)
             {
-                if (expected is null && HoleShaped(row.Result))
-                    holeSlot ??= Results(table.Rows.Select(r => r.Result).Where(result => !HoleShaped(result)), table);
                 var binders = new HashSet<AstNode>(ByReference.Instance);
                 foreach (var pattern in row.Patterns)
                     foreach (var binder in ExpressionTypes.ArmBindingIdentifiers(pattern))
@@ -3105,11 +3107,28 @@ internal sealed partial class Typer
                 foreach (var binder in binders.OfType<IdentifierExpr>())
                     rowEnv = rowEnv.SetItem(binder.Name, new Symbol.ArmBinder(binder.Name, binder));
                 var resultSite = sites.Find(row.Result);
-                for (var i = 0; i < row.Patterns.Count; i++)
-                {
-                    _patternEnv = env;
-                    Pattern(row.Patterns[i], i < columns.Count ? columns[i] : null, binders, resultSite);
-                }
+                var patternsStart = _holes.Count;
+                CellPatterns(row, binders, resultSite);
+                rows[row] = (binders, rowEnv, resultSite, patternsStart, _holes.Count);
+            }
+            var live = new HashSet<AstNode>(
+                MatchArmSubsumption.LiveRowsDuringTyping(table, columns, _analysis, _typed).Select(entry => (AstNode)entry.Row),
+                ByReference.Instance);
+            for (var i = table.Rows.Count - 1; i >= 0; i--)
+            {
+                var row = table.Rows[i];
+                if (live.Contains(row)) continue;
+                var context = rows[row];
+                Retract(context.Start, context.End);
+                _deadArm = true;
+                CellPatterns(row, context.Binders, context.Site);
+            }
+            _deadArm = false;
+            foreach (var row in table.Rows.OrderBy(row => HoleShaped(row.Result)))
+            {
+                if (expected is null && HoleShaped(row.Result))
+                    holeSlot ??= Results(table.Rows.Select(r => r.Result).Where(result => !HoleShaped(result)), table);
+                var rowEnv = rows[row].Env;
                 var start = _holes.Count;
                 if (Value(row.Result, rowEnv, HoleShaped(row.Result) ? holeSlot : expected) is null)
                     untyped.Add((row.Result, rowEnv, start, _holes.Count));
@@ -3119,6 +3138,15 @@ internal sealed partial class Typer
             RetryAtJoin(untyped, table.Rows.Select(row => row.Result), table, expected);
             if (untyped.Count == 0)
                 MapsAtJoin(typedResults, table, expected);
+
+            void CellPatterns(TableRow row, HashSet<AstNode> binders, BoundSite? resultSite)
+            {
+                for (var i = 0; i < row.Patterns.Count; i++)
+                {
+                    _patternEnv = env;
+                    Pattern(row.Patterns[i], i < columns.Count ? columns[i] : null, binders, resultSite);
+                }
+            }
         }
 
         private ImmutableDictionary<string, Symbol> _patternEnv = ImmutableDictionary<string, Symbol>.Empty;

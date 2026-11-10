@@ -411,29 +411,36 @@ public class ScalarAliasHeadPatternGridTests
         Assert.Contains("Nope", undefined.Message, StringComparison.Ordinal);
     }
 
-    /// <summary>A misfit head in an arm a wildcard shadows is not checked
-    /// (§3.15.12): the arm reports its shadowing alone, and the module
-    /// builds.</summary>
-    [Fact]
-    public void MisfitHeadInADeadArm_ReportsOnlyTheShadowing()
+    /// <summary>A misfit head in an arm or a row a wildcard shadows is not
+    /// checked (§3.15.12): it reports its shadowing alone (TRULIC2049 for an
+    /// arm, TRULIC2013 for a row), and the module builds.</summary>
+    [Theory]
+    [InlineData("match s {\n    _ => 0\n    Integer { Text: t } => 1\n  }", DiagnosticCodes.UnreachableMatchArm)]
+    [InlineData("match s {\n    _ => 0\n    SiblingName whole { Length: n } => n\n  }", DiagnosticCodes.UnreachableMatchArm)]
+    [InlineData("table (s, f) {\n    (_, _) => 0\n    (Integer { Text: t }, _) => 1\n  }", DiagnosticCodes.UnreachableTableRow)]
+    [InlineData("table (s, f) {\n    (_, _) => 0\n    (SiblingName whole { Length: n }, _) => n\n  }", DiagnosticCodes.UnreachableTableRow)]
+    public void MisfitHeadInADeadArm_ReportsOnlyTheShadowing(string decision, string shadowing)
     {
-        var source = """
+        var source = $$"""
             module Test.DeadMisfitHead
-            pure Pick(s: String): Integer
-              verify "any" { ("a") == 0 }
+            type Name: String
+            type SiblingName: String
+            pure Pick(s: Name, f: Boolean): Integer
+              verify "any" { ("a", true) == 0 }
             {
-              return match s {
-                _ => 0
-                Integer { Text: t } => 1
-              };
+              return {{decision}};
             }
             """;
 
-        Assert.Equal([DiagnosticCodes.UnreachableMatchArm],
+        Assert.Equal([shadowing],
             SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics.Select(diagnostic => diagnostic.Code));
-        var pick = AliasLandingE2ETests.CompileAndLoad(source)
-            .GetType("Test.DeadMisfitHead.DeadMisfitHeadFunctions", true)!.GetMethod("Pick")!;
-        Assert.Equal(0L, pick.Invoke(null, ["a"]));
+        var functions = AliasLandingE2ETests.CompileAndLoad(source + """
+
+            pure Run(): Integer
+              verify "runs" { () == 0 }
+            { return Pick("a", true); }
+            """).GetType("Test.DeadMisfitHead.DeadMisfitHeadFunctions", true)!;
+        Assert.Equal(0L, functions.GetMethod("Run")!.Invoke(null, []));
     }
 
     /// <summary>One match may name the whole value at two heads: each name

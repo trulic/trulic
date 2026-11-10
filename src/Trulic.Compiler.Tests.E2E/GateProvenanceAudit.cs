@@ -1502,7 +1502,7 @@ internal static class GateProvenanceAudit
                 "one module shape in which two same-named unions are reachable"),
             ["ScalarAliasHeadPatternGridTests"] = new(
                 StatedUnowned, "AliasWrittenScalarHeads_AgreeAcrossEveryGridDimension",
-                "the five local axes state why no external enum owns their members; the test "
+                "the six local axes state why no external enum owns their members; the test "
                 + "crosses every member, rejects every Roslyn warning or error, compares emitted "
                 + "arm sets with the base spelling, and executes every cell"),
             ["ScalarArithmeticGridTests"] = new(

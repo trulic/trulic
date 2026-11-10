@@ -569,25 +569,51 @@ internal static class MatchArmSubsumption
     /// </para></summary>
     private static List<CoverageDomain> TableColumnDomains(TableExpr table, ModuleAnalysis? analysis) =>
         table.InputVars
-            .Select((input, i) => (table.ColumnCoverageDomains is { } recorded
-                    ? recorded[i] as CoverageDomain
-                    : analysis?.Typed.TypeOf(input) is { } type
-                        ? TransitionAnalyzer.CoverageDomainOf(type, analysis)
-                        : null) is { Kind: not CoverageKind.Union } domain
-                ? domain
-                : CoverageDomain.Open)
+            .Select((input, i) => ColumnDomain(table.ColumnCoverageDomains is { } recorded
+                ? recorded[i] as CoverageDomain
+                : analysis?.Typed.TypeOf(input) is { } type
+                    ? TransitionAnalyzer.CoverageDomainOf(type, analysis)
+                    : null))
             .ToList();
 
-    private static int ComputeClosingRowIndex(TableExpr table, ModuleAnalysis? analysis)
+    private static CoverageDomain ColumnDomain(CoverageDomain? domain) =>
+        domain is { Kind: not CoverageKind.Union } closable ? closable : CoverageDomain.Open;
+
+    /// <summary>
+    /// The live rows while the typing pass builds its table: the same
+    /// boundary as <see cref="LiveRows"/>, over the column types the pass has
+    /// just given and the scalar meanings it has recorded so far, so the pass
+    /// can type a row the emitter drops as dead (§3.15.12), as it types a
+    /// dead match arm (<see cref="LiveArmsDuringTyping"/>).
+    /// </summary>
+    internal static IReadOnlyList<(TableRow Row, int Index)> LiveRowsDuringTyping(
+        TableExpr table, IReadOnlyList<BoundType?> columns, ModuleAnalysis analysis, Binding.TypedModule typed)
+    {
+        var domains = table.InputVars
+            .Select((_, i) => ColumnDomain(i < columns.Count && columns[i] is { } type
+                ? TransitionAnalyzer.CoverageDomainOf(type, analysis)
+                : null))
+            .ToList();
+        var closing = ClosingRowIndexOver(table, domains, analysis: null, typed);
+        var live = new List<(TableRow Row, int Index)>();
+        for (var i = 0; i < table.Rows.Count && (closing < 0 || i <= closing); i++)
+            live.Add((table.Rows[i], i));
+        return live;
+    }
+
+    private static int ComputeClosingRowIndex(TableExpr table, ModuleAnalysis? analysis) =>
+        ClosingRowIndexOver(table, TableColumnDomains(table, analysis), analysis, typed: null);
+
+    private static int ClosingRowIndexOver(
+        TableExpr table, List<CoverageDomain> domains, ModuleAnalysis? analysis, Binding.TypedModule? typed)
     {
         Work.Value?.Computed(table.Rows.Count);
-        var domains = TableColumnDomains(table, analysis);
         var rows = new List<(IReadOnlyList<AstNode?> Patterns, int Index)>();
         for (var i = 0; i < table.Rows.Count; i++)
             if (table.Rows[i].Patterns.Count == domains.Count)
                 rows.Add(([.. table.Rows[i].Patterns], i));
         bool CoversPrefix(int count) =>
-            CoversColumns(domains, rows.Take(count).Select(row => row.Patterns).ToList(), analysis);
+            CoversColumns(domains, rows.Take(count).Select(row => row.Patterns).ToList(), analysis, typed);
         if (rows.Count == 0 || !CoversPrefix(rows.Count))
             return -1;
         var low = 1;

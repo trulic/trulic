@@ -118,6 +118,7 @@ ExpressionEmitter.EmitStatementCore
       via ExpressionEmitter.TableRows
       via ExpressionEmitter.TableSubjects
       via MatchArmSubsumption.ClosingRowIndex
+      via MatchArmSubsumption.ClosingRowIndexOver
       via MatchArmSubsumption.ComputeClosingRowIndex
       via MatchArmSubsumption.LiveRows
       via MatchArmSubsumption.TableColumnDomains
