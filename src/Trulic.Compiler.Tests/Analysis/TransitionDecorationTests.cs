@@ -30,7 +30,7 @@ public class TransitionDecorationTests
             ("Test.Decorated.OrderStatus.Ship", 1),
             ("Test.Decorated.Order.Pay", ownClauses ? 2 : 1),
             ("Test.Decorated.Order.Ship", 1),
-        }, TransitionOwners.Of(analysis.Modules[0]).Select(owner => (owner.Target, owner.CyclomaticComplexity)));
+        }, TransitionOwners.Of(analysis.Modules[0]).Select(owner => (owner.Target, owner.Complexity(ModuleAnalysis.Build(analysis.Modules[0], analysis.Modules)))));
         Assert.Equal(new[] { false, true, !ownClauses, true }, TransitionOwners.Of(analysis.Modules[0])
             .Select(owner => TransitionOwners.IsPlain(owner.Arrows.First())));
     }

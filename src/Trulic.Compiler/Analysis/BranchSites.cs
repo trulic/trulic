@@ -94,12 +94,12 @@ public static class BranchSites
     /// AST-traversal order. <see cref="BranchSite.Id"/> is the 0-based
     /// index in the returned sequence — stable across calls.
     /// </summary>
-    public static IEnumerable<BranchSite> Enumerate(FunctionDecl func)
+    internal static IEnumerable<BranchSite> Enumerate(FunctionDecl func, ModuleAnalysis analysis)
     {
         if (func.Body is null) yield break;
 
         var collected = new List<BranchSite>();
-        CollectFromNode(func.Body, collected);
+        CollectFromNode(func.Body, collected, analysis);
 
         for (int i = 0; i < collected.Count; i++)
         {
@@ -107,27 +107,27 @@ public static class BranchSites
         }
     }
 
-    private static void CollectFromNode(AstNode node, List<BranchSite> sites)
+    private static void CollectFromNode(AstNode node, List<BranchSite> sites, ModuleAnalysis analysis)
     {
         switch (node)
         {
             case IfStatement ifStmt:
                 sites.Add(new BranchSite(0, BranchKind.If, ifStmt.Location));
-                CollectFromCondition(ifStmt.Condition, sites);
-                CollectFromNode(ifStmt.ThenBlock, sites);
+                CollectFromCondition(ifStmt.Condition, sites, analysis);
+                CollectFromNode(ifStmt.ThenBlock, sites, analysis);
                 // An else-if is a single IfStatement inside the else block, so
                 // walking the block yields its If site; a plain else adds none.
                 if (ifStmt.ElseBlock is not null)
-                    CollectFromNode(ifStmt.ElseBlock, sites);
+                    CollectFromNode(ifStmt.ElseBlock, sites, analysis);
                 break;
 
             case IfExpr ifExpr:
                 // Ternary-style if as a value-producing expression. Same
                 // cyclomatic weight as IfStatement (+1 for the decision).
                 sites.Add(new BranchSite(0, BranchKind.If, ifExpr.Location));
-                CollectFromCondition(ifExpr.Condition, sites);
-                CollectFromNode(ifExpr.ThenBranch, sites);
-                CollectFromNode(ifExpr.ElseBranch, sites);
+                CollectFromCondition(ifExpr.Condition, sites, analysis);
+                CollectFromNode(ifExpr.ThenBranch, sites, analysis);
+                CollectFromNode(ifExpr.ElseBranch, sites, analysis);
                 break;
 
             case MatchExpr matchExpr:
@@ -136,44 +136,47 @@ public static class BranchSites
                 // emitter, so they neither count toward CC nor emit a RecordBranch
                 // outcome. Branch sites mirror LiveArms exactly to keep the
                 // Site_Count_Aligns_With_CyclomaticComplexity invariant.
-                var liveArms = MatchArmSubsumption.LiveArms(matchExpr);
+                var liveArms = MatchArmSubsumption.LiveArms(matchExpr, analysis);
                 for (int i = 0; i < liveArms.Count - 1; i++)
                 {
                     sites.Add(new BranchSite(0, BranchKind.MatchArm, matchExpr.Location));
                 }
                 // Walk the subject — `match f(match …) { … }` must count
                 // the inner match's arms too.
-                CollectFromNode(matchExpr.Subject, sites);
+                CollectFromNode(matchExpr.Subject, sites, analysis);
                 foreach (var (arm, _) in liveArms)
                 {
                     if (arm.Guard is not null)
                     {
                         sites.Add(new BranchSite(0, BranchKind.MatchGuard, arm.Location));
-                        CollectFromCondition(arm.Guard, sites);
+                        CollectFromCondition(arm.Guard, sites, analysis);
                     }
-                    CollectFromNode(arm.Body, sites);
+                    CollectFromNode(arm.Body, sites, analysis);
                 }
                 break;
 
             case TableExpr table:
                 foreach (var iv in table.InputVars)
-                    CollectFromNode(iv, sites);
-                foreach (var row in table.Rows)
+                    CollectFromNode(iv, sites, analysis);
+                // Live rows only, as a match's live arms: the emitter records
+                // no outcome for a row after the closing row.
+                foreach (var (row, _) in MatchArmSubsumption.LiveRows(table, analysis))
                 {
                     sites.Add(new BranchSite(0, BranchKind.TableRow, row.Location));
-                    CollectFromNode(row.Result, sites);
+                    CollectFromNode(row.Result, sites, analysis);
                 }
                 break;
 
             default:
                 // Every other node introduces no site of its own.
                 foreach (var child in AstWalk.EvaluatedChildren(node))
-                    CollectFromNode(child, sites);
+                    CollectFromNode(child, sites, analysis);
                 break;
         }
     }
 
-    private static void CollectFromCondition(AstNode condition, List<BranchSite> sites)
+    private static void CollectFromCondition(
+        AstNode condition, List<BranchSite> sites, ModuleAnalysis analysis)
     {
         if (condition is BinaryExpr bin
             && (bin.Operator == "&&" || bin.Operator == "||"))
@@ -182,14 +185,14 @@ public static class BranchSites
                 0,
                 bin.Operator == "&&" ? BranchKind.AndOperator : BranchKind.OrOperator,
                 bin.Location));
-            CollectFromCondition(bin.Left, sites);
-            CollectFromCondition(bin.Right, sites);
+            CollectFromCondition(bin.Left, sites, analysis);
+            CollectFromCondition(bin.Right, sites, analysis);
             return;
         }
 
         // Non-boolean condition (a function call, a match expression that
         // evaluates to Boolean, etc.) — fall back to the general walker so
         // nested branching constructs still get counted.
-        CollectFromNode(condition, sites);
+        CollectFromNode(condition, sites, analysis);
     }
 }

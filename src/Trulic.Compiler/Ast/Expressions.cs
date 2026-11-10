@@ -301,7 +301,22 @@ public record TableExpr(
     IReadOnlyList<AstNode> InputVars,
     IReadOnlyList<TableRow> Rows,
     SourceLocation Location
-) : AstNode(Location);
+) : AstNode(Location)
+{
+    /// <summary>The bound type of each column the rewrite pass unwraps to
+    /// the value its aliases hold, recorded for code generation, as
+    /// <see cref="MatchExpr.EmissionSubjectType"/> is for a match. An entry
+    /// is null where the pass left the column as written: the column then
+    /// emits at the type the binder gives it.</summary>
+    internal IReadOnlyList<object?>? EmissionColumnTypes { get; init; }
+
+    /// <summary>The coverage domain of each column, recorded by the rewrite
+    /// pass as <see cref="MatchExpr.CoverageDomain"/> is for a match subject.
+    /// <see cref="Analysis.MatchArmSubsumption.ClosingRowIndex"/> reads it; an
+    /// entry is null where the pass could not type the column, which is then
+    /// an open domain.</summary>
+    internal IReadOnlyList<object?>? ColumnCoverageDomains { get; init; }
+}
 
 public record TableRow(
     IReadOnlyList<AstNode> Patterns,

@@ -1797,16 +1797,20 @@ public class ValueMatchExhaustivenessTests
               };
             }
             """)]);
-        var function = analyzed.Modules.Single().Declarations.OfType<FunctionDecl>().Single();
+        var module = analyzed.Modules.Single();
+        var function = module.Declarations.OfType<FunctionDecl>().Single();
         var match = Assert.IsType<MatchExpr>(
             Assert.IsType<ReturnStatement>(function.Body!.Statements.Single()).Value);
 
         var firstLive = MatchArmSubsumption.LiveArms(match);
+        var moduleAnalysis = ModuleAnalysis.Build(module, analyzed.Modules);
+        var firstTypedLive = MatchArmSubsumption.LiveArms(match, moduleAnalysis);
         var firstRedundant = MatchArmSubsumption.RedundantNumericArmIndices(match);
         var firstClosing = MatchArmSubsumption.ClosingArmIndexResult(match);
         for (var i = 0; i < 10; i++)
         {
             Assert.Same(firstLive, MatchArmSubsumption.LiveArms(match));
+            Assert.Same(firstTypedLive, MatchArmSubsumption.LiveArms(match, moduleAnalysis));
             Assert.Same(firstRedundant, MatchArmSubsumption.RedundantNumericArmIndices(match));
             Assert.Same(firstClosing, MatchArmSubsumption.ClosingArmIndexResult(match));
             Assert.Equal(2, MatchArmSubsumption.ClosingArmIndex(match));

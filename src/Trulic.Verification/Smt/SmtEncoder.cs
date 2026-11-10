@@ -217,6 +217,7 @@ internal sealed partial class SmtEncoder : IDisposable
             CallsFunction = PayloadCaseConstruction.CallsOf(analysis),
             MemberReadRefusal = analysis.MemberReadRefusal,
             MemberRecordOf = analysis.MemberRecordOf,
+            PatternAnalysis = analysis,
         };
         _exprEncoder.Encoded = RecordLandingRejections;
     }
@@ -325,6 +326,7 @@ internal sealed partial class SmtEncoder : IDisposable
             CallsFunction = PayloadCaseConstruction.CallsOf(analysis),
             MemberReadRefusal = analysis.MemberReadRefusal,
             MemberRecordOf = analysis.MemberRecordOf,
+            PatternAnalysis = analysis,
         };
         _exprEncoder.Encoded = RecordLandingRejections;
     }

@@ -16,7 +16,7 @@ internal static class DocEvidenceEntries
         var claims = TrulicCoverage.ClaimCredits(run);
         foreach (var module in run.Modules)
         {
-            var sourceOwners = DocOutcomeOwners.Of(module).ToArray();
+            var sourceOwners = DocOutcomeOwners.Of(module, ModuleAnalysis.Build(module, run.Modules)).ToArray();
             var variants = mutations?.Values.SelectMany(entry => entry.Variants ?? [])
                 .Where(variant => run.Modules.Where(candidate => variant.Subject.StartsWith(candidate.Name + ".", StringComparison.Ordinal))
                     .OrderByDescending(candidate => candidate.Name.Length).First().Name == module.Name).ToArray();

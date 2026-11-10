@@ -409,17 +409,42 @@ public static class ScalarArithmeticPolicyFunctions
             #line default
             __line = 214;
             #line 214 "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic"
-            return global::Trulic.Runtime.Verification.VerificationContext.Exited<ArithmeticResult>(__call, __stage, __line, (op, left, right) switch
-        {
-            ("+", "Instant", "Duration") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(41, 0) ? ArithmeticResult.Denotes("Instant") : default!),
-            ("-", "Instant", "Duration") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(41, 1) ? ArithmeticResult.Denotes("Instant") : default!),
-            ("+", "Duration", "Duration") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(41, 2) ? ArithmeticResult.Denotes("Duration") : default!),
-            ("-", "Duration", "Duration") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(41, 3) ? ArithmeticResult.Denotes("Duration") : default!),
-            ("-", "Instant", "Instant") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(41, 4) ? ArithmeticResult.Denotes("Duration") : default!),
-            ("*", "Duration", _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(41, 5) ? ScaledDuration(right) : default!),
-            ("*", _, "Duration") => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(41, 6) ? ScaledDuration(left) : default!),
-            (_, _, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(41, 7) ? TimelineOrderResult(op, left, right) : default!),
-        });
+            string @__trulic_match_column5 = op;
+            string @__trulic_match_column6 = left;
+            string @__trulic_match_column7 = right;
+            {
+                if (@__trulic_match_column5 is "+" && @__trulic_match_column6 is "Instant" && @__trulic_match_column7 is "Duration")
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ArithmeticResult>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(41, 0) ? ArithmeticResult.Denotes("Instant") : default!));
+            }
+            {
+                if (@__trulic_match_column5 is "-" && @__trulic_match_column6 is "Instant" && @__trulic_match_column7 is "Duration")
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ArithmeticResult>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(41, 1) ? ArithmeticResult.Denotes("Instant") : default!));
+            }
+            {
+                if (@__trulic_match_column5 is "+" && @__trulic_match_column6 is "Duration" && @__trulic_match_column7 is "Duration")
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ArithmeticResult>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(41, 2) ? ArithmeticResult.Denotes("Duration") : default!));
+            }
+            {
+                if (@__trulic_match_column5 is "-" && @__trulic_match_column6 is "Duration" && @__trulic_match_column7 is "Duration")
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ArithmeticResult>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(41, 3) ? ArithmeticResult.Denotes("Duration") : default!));
+            }
+            {
+                if (@__trulic_match_column5 is "-" && @__trulic_match_column6 is "Instant" && @__trulic_match_column7 is "Instant")
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ArithmeticResult>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(41, 4) ? ArithmeticResult.Denotes("Duration") : default!));
+            }
+            {
+                if (@__trulic_match_column5 is "*" && @__trulic_match_column6 is "Duration")
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ArithmeticResult>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(41, 5) ? ScaledDuration(right) : default!));
+            }
+            {
+                if (@__trulic_match_column5 is "*" && @__trulic_match_column7 is "Duration")
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ArithmeticResult>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(41, 6) ? ScaledDuration(left) : default!));
+            }
+            {
+                if (true)
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<ArithmeticResult>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(41, 7) ? TimelineOrderResult(op, left, right) : default!));
+            }
+            throw new global::System.InvalidOperationException("Non-exhaustive match");
             #line default
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
@@ -523,9 +548,9 @@ public static class ScalarArithmeticPolicyFunctions
             #line default
             __line = 258;
             #line 258 "src/Trulic.Compiler/Analysis/ScalarArithmeticPolicy.trulic"
-            global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth @__trulic_match_subject5 = WidthOf(factor);
+            global::Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth @__trulic_match_subject8 = WidthOf(factor);
             {
-                if (@__trulic_match_subject5 is NumericWidth.Variants.Whole)
+                if (@__trulic_match_subject8 is NumericWidth.Variants.Whole)
                     return global::Trulic.Runtime.Verification.VerificationContext.Exited<ArithmeticResult>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(45, 0) ? ArithmeticResult.Denotes("Duration") : default!));
             }
             {

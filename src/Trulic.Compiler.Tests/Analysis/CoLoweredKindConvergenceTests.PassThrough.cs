@@ -36,8 +36,6 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// </summary>
 public partial class CoLoweredKindConvergenceTests
 {
-    private const string ComplexityAnalyzer = "ComplexityCeilingAnalyzer";
-
     private const string Prelude = """
         module Gate
 
@@ -82,10 +80,6 @@ public partial class CoLoweredKindConvergenceTests
     private static readonly Dictionary<string, Harness> Harnesses =
         new Dictionary<string, Harness>(StringComparer.Ordinal)
         {
-            [ComplexityAnalyzer] = new(
-                DiagnosticCodes.ComplexityCeilingExceeded,
-                "private pure F(flag: Boolean): Integer { return {V}; }",
-                "if (flag) { 1 } else { 0 }", "0"),
             ["AliasMixingAnalyzer"] = new(
                 DiagnosticCodes.DistinctAliasMixing,
                 "type Price: Decimal\n\ntype Money: Decimal\n\npure F(flag: Boolean, p: Price, m: Money): Integer {\n  let probe = {V};\n  return 1;\n}",
@@ -255,13 +249,6 @@ public partial class CoLoweredKindConvergenceTests
                 container.Replace("{flag}", harness.Flag).Replace("{V}", violation), StringComparison.Ordinal);
         }
 
-        if (analyzer == ComplexityAnalyzer)
-        {
-            AssertComplexityCell(Program(harness.Clean), kind, 1, 0);
-            AssertComplexityCell(Program(harness.Violation), kind, 2, 1);
-            return null;
-        }
-
         // The clean twin must stay silent, or the cell cannot tell a nested
         // violation from a harness that fires on anything.
         var clean = Codes(Program(harness.Clean));
@@ -281,48 +268,31 @@ public partial class CoLoweredKindConvergenceTests
         return AssertFlaggedInside(Program(harness.Violation), harness.Code, kind);
     }
 
-    public static IEnumerable<object[]> ComplexityPassThroughCases()
+    /// <summary>
+    /// The complexity walk counts a decision under each member that adds none of
+    /// its own: an arm-body or return wrapper and a member access.
+    /// </summary>
+    public static TheoryData<string> ComplexityPassThroughKinds() => new() { "ExprStatement", "MemberAccessExpr", "ReturnStatement" };
+
+    [Theory]
+    [MemberData(nameof(ComplexityPassThroughKinds))]
+    public void ComplexityPassThrough_UsesConfiguredCeilingAndLinearControls(string kind)
     {
-        foreach (var (row, reaches) in HalfReached().OrderBy(entry => entry.Key, StringComparer.Ordinal))
-        {
-            if (!row.StartsWith(ComplexityAnalyzer + " | ", StringComparison.Ordinal)) continue;
-            var parts = row.Split(" | ");
-            foreach (var kind in parts[2].Split(' ').Except(reaches.Split(' '), StringComparer.Ordinal))
-                yield return [row, kind];
-        }
+        AssertComplexityCell(ComplexityProgram(kind, "0"), kind, 1, 0);
+        AssertComplexityCell(ComplexityProgram(kind, "if (flag) { 1 } else { 0 }"), kind, 2, 1);
     }
 
     [Theory]
-    [MemberData(nameof(ComplexityPassThroughCases))]
-    public void ComplexityPassThrough_UsesConfiguredCeilingAndLinearControls(string row, string kind)
+    [MemberData(nameof(ComplexityPassThroughKinds))]
+    public void ComplexityPassThrough_AssertionsDetectAnOmittedDecisionChild(string kind)
     {
-        Assert.Contains(row, ReadExemptions().Keys);
-        Assert.Null(RunCell(ComplexityAnalyzer, kind));
-    }
-
-    [Fact]
-    public void ComplexityPassThrough_AssertionsDetectAnOmittedDecisionChild()
-    {
-        var cells = ComplexityPassThroughCases().ToArray();
-        Assert.Equal(7, cells.Length);
-        Assert.Equal(new[]
-        {
-            "ExprStatement", "ExprStatement", "ExprStatement",
-            "MemberAccessExpr", "MemberAccessExpr",
-            "ReturnStatement", "ReturnStatement",
-        },
-            cells.Select(cell => (string)cell[1]).OrderBy(kind => kind, StringComparer.Ordinal));
-        foreach (var cell in cells)
-        {
-            var kind = (string)cell[1];
-            var source = ComplexityProgram(kind, "0");
-            AssertComplexityCell(source, kind, 1, 0);
-            Assert.Throws<Xunit.Sdk.EqualException>(() => AssertComplexityCell(source, kind, 2, 1));
-        }
+        var source = ComplexityProgram(kind, "0");
+        AssertComplexityCell(source, kind, 1, 0);
+        Assert.Throws<Xunit.Sdk.EqualException>(() => AssertComplexityCell(source, kind, 2, 1));
     }
 
     private static string ComplexityProgram(string kind, string expression) =>
-        Prelude + Harnesses[ComplexityAnalyzer].Function.Replace("{V}",
+        Prelude + "private pure F(flag: Boolean): Integer { return {V}; }".Replace("{V}",
             Containers[kind].Replace("{flag}", "flag", StringComparison.Ordinal)
                 .Replace("{V}", expression, StringComparison.Ordinal), StringComparison.Ordinal);
 
@@ -332,7 +302,7 @@ public partial class CoLoweredKindConvergenceTests
         var config = TrulicProjectConfig.Empty with { Complexity = new ComplexityConfig(1) };
         var analysis = SemanticAnalyzer.Analyze([module], config);
         Assert.DoesNotContain(analysis.Diagnostics, diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
-        var owner = Assert.Single(analysis.Modules.SelectMany(DocOutcomeOwners.Of));
+        var owner = Assert.Single(analysis.Modules.SelectMany(m => DocOutcomeOwners.Of(m, ModuleAnalysis.Build(m, analysis.Modules))));
         Assert.Equal(expectedCc, owner.Cc);
         Assert.Equal(("Gate.F", "function"), (owner.Target, owner.Kind));
         var warnings = analysis.Diagnostics.Where(diagnostic => diagnostic.Code == DiagnosticCodes.ComplexityCeilingExceeded).ToArray();
