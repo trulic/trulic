@@ -1,13 +1,20 @@
+using System.Diagnostics;
 using Trulic.Verification.Smt;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace Trulic.Verification.Tests.Smt;
 
 public sealed class ProofLogInspectorTests : IDisposable
 {
     private readonly string directory = Path.Combine(Path.GetTempPath(), $"trulic-proof-inspection-{Guid.NewGuid():N}");
+    private readonly ITestOutputHelper output;
 
-    public ProofLogInspectorTests() => Directory.CreateDirectory(directory);
+    public ProofLogInspectorTests(ITestOutputHelper output)
+    {
+        this.output = output;
+        Directory.CreateDirectory(directory);
+    }
 
     [Theory]
     [MemberData(nameof(CanonicalProofs))]
@@ -65,6 +72,59 @@ public sealed class ProofLogInspectorTests : IDisposable
         var result = Inspect("(declare-const x Int)\n(assert (> x 0))", InvalidProof);
 
         Assert.Equal(ProofLogInspectionFailure.None, result.Failure);
+    }
+
+    [Fact]
+    public async Task Inspect_LeavesNoInputHandleForAChildProcessToInherit()
+    {
+        // A Windows backstop: Z3FileReaderPlacementTests is the guard. Windows refuses to delete a file that a child
+        // process still holds; Unix does not. A run proves something only when children kept starting until the
+        // inspection ended. Otherwise it writes "Inconclusive" to the test output and asserts nothing about handles.
+        if (!OperatingSystem.IsWindows()) return;
+
+        var queryPath = Path.Combine(directory, "long.query.smt2");
+        var proofPath = Path.Combine(directory, "long.proof.smt2");
+        File.WriteAllText(queryPath, IntegerQuery + string.Concat(Enumerable.Repeat("\n(assert true)", 200_000)));
+        File.WriteAllText(proofPath, IntegerProof + string.Concat(Enumerable.Repeat("(infer rup)\n", 200_000)));
+        var children = new List<Process>();
+        var startedDuringInspection = 0;
+        try
+        {
+            var inspection = Task.Run(() => ProofLogInspector.Inspect(queryPath, proofPath));
+            while (!inspection.IsCompleted && children.Count < 200)
+            {
+                children.Add(Process.Start(new ProcessStartInfo("cmd.exe", "/d /q")
+                {
+                    CreateNoWindow = true,
+                    RedirectStandardInput = true,
+                    UseShellExecute = false
+                })!);
+                if (!inspection.IsCompleted)
+                    startedDuringInspection++;
+                await Task.Delay(5);
+            }
+
+            var coveredToTheEnd = inspection.IsCompleted;
+            Assert.Equal(ProofLogInspectionFailure.None, (await inspection).Failure);
+            if (startedDuringInspection == 0 || !coveredToTheEnd)
+            {
+                output.WriteLine($"Inconclusive: {startedDuringInspection} of {children.Count} children started while the inspection ran; "
+                    + $"the launches {(coveredToTheEnd ? "reached" : "stopped before")} its end.");
+                return;
+            }
+
+            using var exclusiveQuery = new FileStream(queryPath, FileMode.Open, FileAccess.Read, FileShare.None);
+            using var exclusiveProof = new FileStream(proofPath, FileMode.Open, FileAccess.Read, FileShare.None);
+        }
+        finally
+        {
+            foreach (var child in children)
+            {
+                child.Kill();
+                child.WaitForExit();
+                child.Dispose();
+            }
+        }
     }
 
     public static TheoryData<string, string> CanonicalProofs => new()
