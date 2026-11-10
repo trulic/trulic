@@ -288,8 +288,7 @@ public static partial class ExpressionEmitter
         if (resolved.AliasHops > 0)
         {
             var aliasKey = Key(type);
-            _openAliasWalks ??= new Dictionary<string, string>(StringComparer.Ordinal);
-            if (_openAliasWalks.TryGetValue(aliasKey, out var openWalk))
+            if (_openAliasWalks is { } open && open.TryGetValue(aliasKey, out var openWalk))
             {
                 sb.AppendLine($"{indent}{openWalk}({value});");
                 return;
@@ -304,6 +303,7 @@ public static partial class ExpressionEmitter
             var walker = $"__walk{counter++}";
             var parameter = $"__alias{counter++}";
             var inner = indent + "    ";
+            _openAliasWalks ??= new Dictionary<string, string>(StringComparer.Ordinal);
             _openAliasWalks[aliasKey] = walker;
             try
             {
@@ -318,6 +318,8 @@ public static partial class ExpressionEmitter
             finally
             {
                 _openAliasWalks.Remove(aliasKey);
+                if (_openAliasWalks.Count == 0)
+                    _openAliasWalks = null;
             }
             return;
         }
