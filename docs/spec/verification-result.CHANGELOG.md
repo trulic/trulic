@@ -28,6 +28,9 @@ When the shape changes:
 
 `OperationalResourceFailure` identifies execution stopped by allocation, cancellation
 or time resources. The row stays Unverified and cannot distinguish a mutation.
+One `Verified` row carries it too: a proven forall claim whose outcome query
+stopped after the proof and its cross-check finished. That claim credits no
+outcome and is not cached.
 `OutcomeReachability` marks module outcome-analysis losses separately from concrete verify rows.
 Rational arithmetic has no mathematical bit cap. Operational loss provides no
 proof, domain rejection or arithmetic counterexample.

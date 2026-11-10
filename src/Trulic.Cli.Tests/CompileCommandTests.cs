@@ -1754,6 +1754,29 @@ public sealed class CompileCommandTests
         });
     }
 
+    [Fact]
+    public void AProvenRowWithNoOutcomeCredit_PrintsTheLoss_WithoutVerbose()
+    {
+        var credited = new VerificationResult("forall_F_law", "credit.trulic", 4, 3, VerificationState.Verified, null,
+            TargetFunction: "Test.F");
+        const string loss = "the proof holds, and the outcome query stopped, so the claim credits no outcome: outcome query stopped";
+        var lost = credited with { Reason = VerificationFailureReason.OperationalResourceFailure, Message = loss };
+
+        Assert.False(Trulic.Cli.Build.ResultOutput.PrintsByDefault(credited));
+        Assert.True(Trulic.Cli.Build.ResultOutput.PrintsByDefault(lost));
+        var original = Spectre.Console.AnsiConsole.Console;
+        var console = new Spectre.Console.Testing.TestConsole();
+        console.Profile.Width = 200;
+        Spectre.Console.AnsiConsole.Console = console;
+        try { Trulic.Cli.Build.ResultOutput.RenderResult(lost, Directory.GetCurrentDirectory()); }
+        finally { Spectre.Console.AnsiConsole.Console = original; }
+        var lines = console.Output.Split('\n').Select(line => line.TrimEnd('\r')).Where(line => line.Length > 0).ToArray();
+        Assert.Equal(2, lines.Length);
+        Assert.StartsWith("  PASS ", lines[0], StringComparison.Ordinal);
+        Assert.EndsWith(" forall_F_law", lines[0], StringComparison.Ordinal);
+        Assert.Equal(DetailIndent + loss, lines[1]);
+    }
+
     // The collection-bearing scope forces sampling; the two refined bindings
     // make the boundary sweep exceed the sample budget.
     private const string TruncatedSweepModule = """

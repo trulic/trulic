@@ -523,6 +523,37 @@ public sealed partial class ConjectureSampler
 
     internal enum CaseKind { Excluded, FilterUnevaluated, Unreached, Held, Fails, LandingThrew, Escaped }
 
+    private static readonly System.Threading.AsyncLocal<Action?> JudgedRowObserver = new();
+    private static int _judgedRowObservers;
+
+    /// <summary>
+    /// Inside the returned scope, <paramref name="observer"/> runs in this
+    /// async flow as each row of a judged case starts to evaluate. An
+    /// exception it throws is one the row's evaluation raised, as an
+    /// allocation failure would be.
+    /// </summary>
+    internal static IDisposable ObserveJudgedRowsForTests(Action observer)
+    {
+        var previous = JudgedRowObserver.Value;
+        JudgedRowObserver.Value = observer;
+        System.Threading.Interlocked.Increment(ref _judgedRowObservers);
+        return new ObserverScope(() =>
+        {
+            JudgedRowObserver.Value = previous;
+            System.Threading.Interlocked.Decrement(ref _judgedRowObservers);
+        });
+    }
+
+    private sealed class ObserverScope(Action onDispose) : IDisposable
+    {
+        private int _disposed;
+
+        public void Dispose()
+        {
+            if (System.Threading.Interlocked.Exchange(ref _disposed, 1) == 0) onDispose();
+        }
+    }
+
     /// <param name="Counted">Whether the case reached the assertions, so a
     /// counter-example it raises counts it.</param>
     internal readonly record struct CaseVerdict(CaseKind Kind, bool Counted, Exception? Escape = null);
@@ -577,6 +608,7 @@ public sealed partial class ConjectureSampler
                 try
                 {
                     interpreter.BeginJudgedRun();
+                    if (_judgedRowObservers > 0) JudgedRowObserver.Value?.Invoke();
                     holds = EvaluateAssertion(assertion, enclosingFunction, analysis.Typed, assignment, interpreter);
                 }
                 catch (SampleRejectedException)

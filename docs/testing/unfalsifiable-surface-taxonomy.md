@@ -163,6 +163,14 @@ An absence assertion over a retired diagnostic producer cannot establish fact id
 
 A static per-target transition tally cannot establish per-arrow execution. `TrulicCoverageTests.TransitionArrows_WithSameTarget_RemainDistinctOutcomes` observes emitted sites and executed outcomes instead.
 
+A hand-built replay result that already carries a resource reason cannot show
+that a run keeps the reason. `ClaimCrossCheckTests.ResourceLoss_NeverConfirmsAReplay`
+pins only the mapping after it; `AnExceptionInsideTheRun_KeepsItsKindInTheReplay`
+and `AnAllocationFailureInsideTheRun_IsAResourceLoss_AndIsNotCached` raise the
+exception inside a judged row through the sampler's judged-row test seam.
+A wrapper on the parsed AST does not reach the dispatcher's run, because its
+lowering rebuilds the body; each such test asserts its injection count.
+
 A worker-start deadline measures scheduling before cancellation occurs.
 `DeadOutcomeRuleTests.ACancelledRun_StopsTheQueryItHasInFlight` cancels at worker
 acquisition and measures completion from that boundary. A missing execution

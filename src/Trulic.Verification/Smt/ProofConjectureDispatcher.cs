@@ -570,7 +570,16 @@ public static class ProofConjectureDispatcher
         {
             lock (analysisGate)
                 try { reached = OutcomeReachability.ReachedByClaim(block, fn, module, analysis); }
-                catch (EncoderResourceException) { reached = null; cacheable = false; }
+                catch (EncoderResourceException exception)
+                {
+                    reached = null;
+                    cacheable = false;
+                    result = result with
+                    {
+                        Reason = VerificationFailureReason.OperationalResourceFailure,
+                        Message = $"the proof holds, and the outcome query stopped, so the claim credits no outcome: {exception.Message}",
+                    };
+                }
         }
         return new ClaimSlot(result, block.Name, verifiedProofQuery, WasMiss: true, reached, cacheable);
     }

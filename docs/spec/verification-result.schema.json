@@ -58,7 +58,7 @@
         { "type": "null" },
         { "$ref": "#/$defs/verificationFailureReason" }
       ],
-      "description": "Why a non-`Verified` outcome occurred. Null on `Verified`, except on a sampled `verify … forall` claim (`SampledCases` set), where it keeps the reason Z3 refused, so a reader sees why the claim is sampled and not proven. Populated by both the unified runtime (refused / unverified paths) and the module-VC generator (every failure / refusal / encoder error)."
+      "description": "Why a non-`Verified` outcome occurred. Null on `Verified`, except on a sampled `verify … forall` claim (`SampledCases` set), where it keeps the reason Z3 refused, so a reader sees why the claim is sampled and not proven, and except on a proven `verify … forall` claim whose outcome query stopped on a resource limit, where it is `OperationalResourceFailure`: the proof stands, and the claim credits no outcome. Populated by both the unified runtime (refused / unverified paths) and the module-VC generator (every failure / refusal / encoder error)."
     },
     "Witness": {
       "oneOf": [

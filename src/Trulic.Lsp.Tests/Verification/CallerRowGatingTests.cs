@@ -843,6 +843,36 @@ public class CallerRowGatingTests
         Assert.True(satisfied, "Timed out waiting for the condition.");
     }
 
+    [Fact]
+    public void AClaimTheLatestRunCreditsNothing_DropsItsEarlierCredit()
+    {
+        using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null);
+        var onCoverage = typeof(LiveVerificationCoordinator).GetMethod("OnCoverage",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        var credits = (System.Collections.Generic.Dictionary<string, System.Collections.Generic.IReadOnlyList<Trulic.Verification.Coverage.OutcomeKey>>)
+            typeof(LiveVerificationCoordinator).GetField("_claimOutcomes",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(coordinator)!;
+        var outcome = Trulic.Verification.Coverage.OutcomeKey.At(new SourceLocation(5, 3), Trulic.Compiler.CodeGen.BranchSiteKind.If, 1);
+        Trulic.Verification.VerificationResult Claim(string name) =>
+            new($"forall_F_{name}", "credit.trulic", 4, 3, Trulic.Verification.VerificationState.Verified, null, TargetFunction: "Test.F");
+        var claims = new[] { "lost", "failed", "unanswered" };
+        onCoverage.Invoke(coordinator, [new Trulic.Verification.DriverRun([], [.. claims.Select(Claim)])
+        {
+            ClaimOutcomes = claims.ToDictionary(name => $"Test.F::forall_F_{name}",
+                _ => (System.Collections.Generic.IReadOnlyList<Trulic.Verification.Coverage.OutcomeKey>)[outcome], System.StringComparer.Ordinal),
+        }]);
+        Assert.Equal(3, credits.Count);
+
+        onCoverage.Invoke(coordinator, [new Trulic.Verification.DriverRun([],
+        [
+            Claim("lost") with { Reason = Trulic.Verification.VerificationFailureReason.OperationalResourceFailure },
+            Claim("failed") with { State = Trulic.Verification.VerificationState.Failed },
+        ])]);
+
+        Assert.Equal(new[] { "Test.F::forall_F_unanswered" }, credits.Keys.ToArray());
+        Assert.Equal(new[] { outcome }, credits["Test.F::forall_F_unanswered"]);
+    }
+
     private static ModuleDecl Parse(string source)
     {
         var (module, _) = TrulicParser.TryParse(source);

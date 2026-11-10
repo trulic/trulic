@@ -606,6 +606,8 @@ public sealed class LiveVerificationCoordinator : IDisposable
         lock (_gate)
         {
             _historyGeneration++;
+            foreach (var result in run.Results.Where(VerificationStatePolicy.IsForall))
+                _claimOutcomes.Remove(VerifyRun.ClaimKey(result.TargetFunction, result.EntryName));
             foreach (var (key, reached) in run.ClaimOutcomes)
                 _claimOutcomes[key] = reached;
         }

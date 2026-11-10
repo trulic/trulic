@@ -887,6 +887,46 @@ public class CSharpEmitterTests
         Assert.DoesNotContain("_ > 100", output);
     }
 
+    [Theory]
+    [InlineData("Integer", "long", "100")]
+    [InlineData("Decimal", "decimal", "100.00")]
+    [InlineData("Rational", "global::Trulic.Runtime.Rational", "0.123456789012345678901234567891")]
+    public void ComparisonPatterns_EmitParseableExactArmTests(string numeric, string host, string literal)
+    {
+        var files = EmitAll($$"""
+            module Test.Compare
+            union Box {
+              Wide(W: {{numeric}})
+              Nothing
+            }
+            pure Top(n: {{numeric}}): Integer {
+              return match n {
+                > {{literal}} => 1
+                _ => 0
+              };
+            }
+            pure Nested(b: Box): Integer {
+              return match b {
+                Wide { W: _ > {{literal}} } => 1
+                _ => 0
+              };
+            }
+            """);
+        var trees = files.Select(file => CSharpSyntaxTree.ParseText(file.SourceText)).ToArray();
+        Assert.Empty(trees.SelectMany(tree => tree.GetDiagnostics()));
+        var exact = $"(((global::Trulic.Runtime.Rational)(__m)) > global::Trulic.Runtime.Rational.ParseExact(\"{literal}\"))";
+        var tests = trees.SelectMany(tree => tree.GetRoot().DescendantNodes().OfType<IfStatementSyntax>())
+            .Select(test => System.Text.RegularExpressions.Regex.Replace(test.Condition.ToString(), @"__m\d+", "__m"))
+            .Where(test => test.Contains("Trulic.Runtime.Rational.ParseExact", StringComparison.Ordinal))
+            .ToArray();
+        Assert.Equal(
+            [
+                $"@__trulic_match_subject0 is {host} __m && {exact}",
+                $"@__trulic_match_subject1 is Box.Variants.Wide {{ W: {host} __m }} && {exact}",
+            ],
+            tests);
+    }
+
     // =========================================================================
     // v0.3 — Event emits tuple return codegen (inferred from body)
     // =========================================================================

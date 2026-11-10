@@ -60,7 +60,10 @@ public sealed partial class ConjectureSampler
                     return new(ReplayKind.OutsideDomain, $"{binding.Name} = {Show(value)} fails its type's checks");
                 env[binding.Name] = value;
             }
-            return ReplayOf(JudgeCase(conjecture, enclosingFunction, analysis, bindings, env, interpreter), FormatAssignment(env));
+            var verdict = JudgeCase(conjecture, enclosingFunction, analysis, bindings, env, interpreter);
+            if (verdict.Kind == CaseKind.Escaped && verdict.Escape is OperationCanceledException)
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(verdict.Escape);
+            return ReplayOf(verdict, FormatAssignment(env));
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception escaped)

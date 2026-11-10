@@ -709,4 +709,192 @@ public sealed class ClaimCrossCheckTests
         }
         finally { System.IO.Directory.Delete(root, recursive: true); }
     }
+
+    private sealed class RowFailure(System.Func<System.Exception> raise)
+    {
+        private int _raised;
+
+        public bool Armed { get; set; } = true;
+
+        public int Raised => System.Threading.Volatile.Read(ref _raised);
+
+        public System.IDisposable Observe() => ConjectureSampler.ObserveJudgedRowsForTests(() =>
+        {
+            if (!Armed) return;
+            System.Threading.Interlocked.Increment(ref _raised);
+            throw raise();
+        });
+    }
+
+    private static ModuleDecl LawModule(string numeric, string law) => Parsed($$"""
+        module Test.RunLoss
+        pure F(n: {{numeric}}): {{numeric}}
+          verify "zero" { (0) == 0 }
+          verify "law" forall (n){{law}}
+        { return n; }
+        """);
+
+    [Theory]
+    [InlineData("Integer")]
+    [InlineData("Rational")]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CA2201:Do not raise reserved exception types",
+        Justification = "Inject an allocation failure inside the run without exhausting the host.")]
+    public void AnExceptionInsideTheRun_KeepsItsKindInTheReplay(string numeric)
+    {
+        var kinds = new (string Name, System.Func<System.Exception>? Raise, ConjectureSampler.ReplayKind? Kind, VerificationFailureReason? Reason)[]
+        {
+            ("none", null, ConjectureSampler.ReplayKind.Held, null),
+            ("allocation", () => new System.OutOfMemoryException("allocation stopped"), ConjectureSampler.ReplayKind.Unknown, VerificationFailureReason.OperationalResourceFailure),
+            ("timeout", () => new System.TimeoutException("time stopped"), ConjectureSampler.ReplayKind.Unknown, VerificationFailureReason.OperationalResourceFailure),
+            ("cancellation", () => new System.OperationCanceledException("run cancelled"), null, null),
+            ("defect", () => new System.DivideByZeroException("divided by zero"), ConjectureSampler.ReplayKind.Falsified, null),
+            ("unsupported", () => new System.InvalidOperationException("unsupported value"), ConjectureSampler.ReplayKind.Unknown, null),
+        };
+        var byKind = new System.Collections.Generic.Dictionary<string, int>(System.StringComparer.Ordinal);
+        foreach (var (name, raise, kind, reason) in kinds)
+        {
+            var module = LawModule(numeric, " { (n) == n }");
+            var failure = new RowFailure(raise ?? (() => new System.InvalidOperationException("unarmed"))) { Armed = raise is not null };
+            using var observed = failure.Observe();
+            var function = Assert.Single(module.Declarations.OfType<FunctionDecl>());
+            var analysis = ModuleAnalysis.Build(module);
+            object one = numeric == "Integer" ? System.Numerics.BigInteger.One : new Trulic.Runtime.Rational(1);
+            var assignment = new System.Collections.Generic.Dictionary<string, object> { ["n"] = one };
+            if (kind is null)
+            {
+                Assert.Throws<System.OperationCanceledException>(() => ConjectureSampler.Replay(function.ForallBlocks.Single(), function, analysis, assignment));
+            }
+            else
+            {
+                var replay = ConjectureSampler.Replay(function.ForallBlocks.Single(), function, analysis, assignment);
+                Assert.Equal(kind, replay.Kind);
+                Assert.Equal(reason, replay.Reason);
+                byKind[replay.Kind + "/" + replay.Reason] = byKind.GetValueOrDefault(replay.Kind + "/" + replay.Reason) + 1;
+            }
+            Assert.Equal(raise is null ? 0 : 1, failure.Raised);
+        }
+        Assert.Equal(new System.Collections.Generic.Dictionary<string, int>(System.StringComparer.Ordinal)
+        {
+            ["Held/"] = 1,
+            ["Unknown/OperationalResourceFailure"] = 2,
+            ["Falsified/"] = 1,
+            ["Unknown/"] = 1,
+        }, byKind);
+    }
+
+    public static TheoryData<string, string> RunLossRoutes()
+    {
+        var routes = new TheoryData<string, string>();
+        foreach (var numeric in new[] { "Integer", "Rational" })
+        foreach (var route in new[] { "domain input", "counterexample" })
+            routes.Add(numeric, route);
+        return routes;
+    }
+
+    [Theory]
+    [MemberData(nameof(RunLossRoutes))]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CA2201:Do not raise reserved exception types",
+        Justification = "Inject an allocation failure inside the run without exhausting the host.")]
+    public void AnAllocationFailureInsideTheRun_IsAResourceLoss_AndIsNotCached(string numeric, string route)
+    {
+        var domain = route == "domain input";
+        var module = LawModule(numeric, domain ? " where n == 123456789 { (n) == n }" : " { (n) == n + 1 }");
+        var failure = new RowFailure(() => new System.OutOfMemoryException("allocation stopped"));
+        using var observed = failure.Observe();
+        var hashes = LogicHasher.ComputeTargetHashes([module]);
+        var root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "trulic-run-loss-" + System.Guid.NewGuid().ToString("N"));
+        try
+        {
+            var cache = ProofCache.ForRoot(root);
+            var first = ProofConjectureDispatcher.Run([module], ["run-loss.trulic"], cache, hashes);
+            cache.Flush();
+            Assert.Equal(1, failure.Raised);
+            var lost = Single(first);
+            Assert.Equal(VerificationState.Unverified, lost.State);
+            Assert.Equal(VerificationFailureReason.OperationalResourceFailure, lost.Reason);
+            Assert.Null(lost.Witness);
+            Assert.Null(lost.ProofEvidence);
+            Assert.Equal(CrossCheckKind.NotRun, lost.CrossCheck?.Kind);
+            Assert.Contains("OutOfMemoryException: allocation stopped", lost.Message, System.StringComparison.Ordinal);
+            Assert.Empty(first.ClaimOutcomes);
+
+            failure.Armed = false;
+            var workers = 0;
+            ProofConjectureDispatcher.Output second;
+            using (SolverBounds.ObserveWorkerStartsForTests(() => System.Threading.Interlocked.Increment(ref workers)))
+                second = ProofConjectureDispatcher.Run([module], ["run-loss.trulic"], ProofCache.ForRoot(root), hashes);
+            Assert.True(workers > 0, "the lost claim was answered from the cache");
+            var healthy = Single(second);
+            Assert.Equal(domain ? VerificationState.Verified : VerificationState.Failed, healthy.State);
+            Assert.Equal(CrossCheckKind.Confirmed, healthy.CrossCheck?.Kind);
+            Assert.Equal(domain ? null : VerificationFailureReason.ProofDisproven, healthy.Reason);
+            Assert.Equal(!domain, healthy.Witness is not null);
+            Assert.Equal(domain ? 1 : 0, second.ClaimOutcomes.Count);
+            Assert.Equal(1, failure.Raised);
+        }
+        finally
+        {
+            if (System.IO.Directory.Exists(root)) System.IO.Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData("Integer")]
+    [InlineData("Rational")]
+    public void AnOutcomeQueryStoppedByResources_KeepsTheProof_AndTheNextRunCreditsIt(string numeric)
+    {
+        var module = LawModule(numeric, " { (n) == n }");
+        var hashes = LogicHasher.ComputeTargetHashes([module]);
+        var root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "trulic-credit-loss-" + System.Guid.NewGuid().ToString("N"));
+        try
+        {
+            var stopped = 0;
+            var cache = ProofCache.ForRoot(root);
+            ProofConjectureDispatcher.Output first;
+            using (SolverBounds.ObserveWorkerStartsForTests(() =>
+            {
+                if (!new System.Diagnostics.StackTrace().ToString().Contains("ReachedByClaim", System.StringComparison.Ordinal)) return;
+                System.Threading.Interlocked.Increment(ref stopped);
+                throw new EncoderResourceException("outcome query stopped");
+            }))
+                first = ProofConjectureDispatcher.Run([module], ["credit-loss.trulic"], cache, hashes);
+            cache.Flush();
+            Assert.Equal(1, stopped);
+            var proven = Single(first);
+            Assert.Equal(VerificationState.Verified, proven.State);
+            Assert.Null(proven.SampledCases);
+            Assert.Equal(CrossCheckKind.Confirmed, proven.CrossCheck?.Kind);
+            Assert.Equal(VerificationFailureReason.OperationalResourceFailure, proven.Reason);
+            Assert.Equal("the proof holds, and the outcome query stopped, so the claim credits no outcome: outcome query stopped", proven.Message);
+            Assert.Empty(first.ClaimOutcomes);
+            Assert.Empty(first.Diagnostics);
+
+            ProofConjectureDispatcher.Output Again(out int workers)
+            {
+                var started = 0;
+                var reopened = ProofCache.ForRoot(root);
+                ProofConjectureDispatcher.Output output;
+                using (SolverBounds.ObserveWorkerStartsForTests(() => System.Threading.Interlocked.Increment(ref started)))
+                    output = ProofConjectureDispatcher.Run([module], ["credit-loss.trulic"], reopened, hashes);
+                reopened.Flush();
+                workers = started;
+                return output;
+            }
+            var second = Again(out var secondWorkers);
+            Assert.True(secondWorkers > 0, "the claim with no outcome credit was answered from the cache");
+            Assert.Equal(VerificationState.Verified, Single(second).State);
+            Assert.Null(Single(second).Reason);
+            Assert.Single(second.ClaimOutcomes);
+
+            var third = Again(out var thirdWorkers);
+            Assert.Equal(0, thirdWorkers);
+            Assert.Equal(VerificationState.Verified, Single(third).State);
+            Assert.Null(Single(third).Reason);
+            Assert.Equal(second.ClaimOutcomes.Single().Value, third.ClaimOutcomes.Single().Value);
+        }
+        finally
+        {
+            if (System.IO.Directory.Exists(root)) System.IO.Directory.Delete(root, recursive: true);
+        }
+    }
 }
