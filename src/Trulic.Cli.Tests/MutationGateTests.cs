@@ -46,7 +46,7 @@ public sealed class MutationGateTests : IDisposable
         Assert.DoesNotContain("verify row(s) failed or did not run", output, StringComparison.Ordinal);
     }
 
-    private const string EmptyBaseline = """{ "SchemaVersion": "0.4", "Catalog": 5, "Declarations": { } }""";
+    private const string EmptyBaseline = """{ "SchemaVersion": "0.4", "Catalog": 6, "Declarations": { } }""";
 
     private readonly string _dir;
 
@@ -738,7 +738,8 @@ public sealed class MutationGateTests : IDisposable
     [InlineData(2, 1)]
     [InlineData(3, 1)]
     [InlineData(4, 1)]
-    [InlineData(5, 0)]
+    [InlineData(5, 1)]
+    [InlineData(6, 0)]
     public void ACommittedDisagreement_IsNotCurrentProducerEvidence(int catalog, int measured)
     {
         Write("Weak.trulic", WeakSource);

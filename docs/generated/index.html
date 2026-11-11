@@ -2190,8 +2190,8 @@ domain check before it can become another Amount.</p>
 identity SMT discharges in microseconds. The <code>where</code> bound is
 required for <code>Verified</code>: <code>n * 2</code> is a checked 64-bit multiply that
 overflows (throws) near <code>Integer</code>'s extremes, so an unbounded claim
-is Refused for reachable overflow (ADR-0009 defect-freedom). Bounding
-the domain proves both the identity and that no defect is reachable.</p>
+fails: Z3 finds the overflowing input, and the run meets it (ADR-0009).
+Bounding the domain proves both the identity and that no defect is reachable.</p>
 <p><strong>Evidence:</strong> 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1</p>
 <p><strong>Mutation:</strong> no variants</p>
 <p><strong>Verified behaviors:</strong></p>

@@ -59,13 +59,10 @@ public sealed class VerifiedProofQueryTests : IDisposable
         Assert.Equal(VerificationState.Verified, proofs["forall_Identity_proved"].State);
         Assert.Equal(VerificationState.Failed, proofs["forall_FalseClaim_false"].State);
         var defect = proofs["forall_Increment_goal_holds_but_addition_can_overflow"];
-        // Z3 refuses the overflow claim (defect-freedom unproven), so the
-        // sampler answers it (#922) and reaches the overflow. A sampled
-        // answer hands out no verified query. Z3 proves the rounded claim,
-        // which hands out the second query.
-        Assert.Equal(VerificationState.Failed, defect.State);
-        Assert.NotNull(defect.SampledCases);
-        Assert.Contains("arithmetic overflow", defect.Message, StringComparison.Ordinal);
+        // Z3 finds the overflow and the run meets it at Z3's input (#1261), so
+        // the claim fails and hands out no verified query. Z3 proves the
+        // rounded claim, which hands out the second query.
+        ReachableDefect.IsFailedByZ3(defect, DefectKind.ArithmeticOverflow);
         var rounded = proofs["forall_Rounded_half"];
         Assert.Equal(VerificationState.Verified, rounded.State);
         Assert.Null(rounded.SampledCases);

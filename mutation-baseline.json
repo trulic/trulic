@@ -1,6 +1,6 @@
 {
   "SchemaVersion": "0.4",
-  "Catalog": 5,
+  "Catalog": 6,
   "Declarations": {
     "Commerce.Orders.AmountDue": {
       "Logic": "8fa73dc571b9c063",

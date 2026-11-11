@@ -211,6 +211,11 @@ Real filesystem probes of malformed UNC paths can stall before an assertion runs
 
 An unconditional delegated entry cannot expose a missing success-domain dependency. `TransitionOutcomeReachabilityTests.InheritedEntryDomain_UsesDelegatedSuccessBeforeOwnChecks` crosses source, guard and rejection gates with live controls, nested checks, local/imported unions and record kinds.
 
+The run that checks a proven claim samples at random, and a random input almost
+never lands on a rounding tie, so a wrong tie rule in the encoder proves a false
+claim and the samples agree. `RoundingTieGridTests` closes each claim's domain at
+the decision point, so Z3 must answer there and the run replays that input.
+
 A declaration population derived only from switch labels misses modifiers
 consumed before dispatch. `vscode-extension/test/compilerFacts.test.ts` checks
 a prefix independently of the switch; the grammar recovery gate uses both.

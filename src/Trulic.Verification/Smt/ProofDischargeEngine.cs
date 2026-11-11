@@ -163,6 +163,17 @@ public static class ProofDischargeEngine
                     CrossCheck: crossCheck);
         }
 
+        // Z3's model of a reachable defect fails the claim once the run meets
+        // that defect at Z3's input (ADR-0009, #1261). A run that holds there,
+        // or cannot answer, leaves the refusal and its sampler route as they were.
+        if (discharge is { Status: SmtEncoder.DischargeStatus.Refused, Defect: { } defect } && !compareCalleeRejections)
+        {
+            var replay = ClaimCrossCheck.ReplayCounterexample(proof, enclosingFunction, analysis, defect.Witness);
+            if (MeetsDefect(replay.Check, defect.Kind))
+                return new Result(Outcome.Failed, defect.Detail, null,
+                    Reason: VerificationFailureReason.ProofDisproven, Witness: defect.Witness, CrossCheck: replay.Check);
+        }
+
         return discharge.Status switch
         {
             SmtEncoder.DischargeStatus.Verified => new Result(
@@ -181,4 +192,12 @@ public static class ProofDischargeEngine
             _ => new Result(Outcome.Unverified, discharge.Detail, null, Reason: discharge.Reason),
         };
     }
+
+    // The run confirms Z3's defect when it fails at Z3's input on the same
+    // defect; `ConjectureSampler.Replay` names a defect by its label. A run
+    // that fails there on another ground confirms nothing:
+    // RoundingTieGridTests.AZ3DefectWhereTheRunFailsForAnotherReason_IsNotReportedAsThatDefect.
+    private static bool MeetsDefect(CrossCheck check, DefectKind kind) =>
+        check.Kind == CrossCheckKind.Confirmed
+        && check.Detail.StartsWith($"Z3's counterexample fails when run: defect ({kind.Label()}):", StringComparison.Ordinal);
 }

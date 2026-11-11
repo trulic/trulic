@@ -484,8 +484,8 @@ public class RationalProductionTests
         Assert.DoesNotContain(SemanticAnalyzer.Analyze([module]).Diagnostics,
             d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
         var function = Assert.Single(module.Declarations.OfType<FunctionDecl>());
-        Assert.Equal(ProofDischargeEngine.Outcome.Refused,
-            ProofDischargeEngine.Discharge(function.ForallBlocks[0], function, module).Outcome);
+        ReachableDefect.IsFailedByZ3(
+            ProofDischargeEngine.Discharge(function.ForallBlocks[0], function, module), DefectKind.NonRepresentableConversion);
         var sample = ConjectureSampler.Sample(function.ForallBlocks[0], function, module, 123, 20);
         Assert.Equal(ConjectureSampler.Outcome.Failed, sample.Outcome);
         Assert.Equal(1, sample.CasesRun);
@@ -552,7 +552,7 @@ public class RationalProductionTests
 
     [Theory]
     [InlineData(false, ProofDischargeEngine.Outcome.Verified)]
-    [InlineData(true, ProofDischargeEngine.Outcome.Refused)]
+    [InlineData(true, ProofDischargeEngine.Outcome.Failed)]
     public void HugeValue_IsLegalUntilExplicitBoundedConversion(bool convert, ProofDischargeEngine.Outcome expected)
     {
         const string huge = "10000000000000000000000000000000000000001.0";
@@ -567,7 +567,10 @@ public class RationalProductionTests
         Assert.DoesNotContain(SemanticAnalyzer.Analyze([module]).Diagnostics,
             d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
         var function = Assert.Single(module.Declarations.OfType<FunctionDecl>());
-        Assert.Equal(expected, ProofDischargeEngine.Discharge(function.ForallBlocks[0], function, module).Outcome);
+        var result = ProofDischargeEngine.Discharge(function.ForallBlocks[0], function, module);
+        Assert.Equal(expected, result.Outcome);
+        if (expected == ProofDischargeEngine.Outcome.Failed)
+            ReachableDefect.IsFailedByZ3(result, DefectKind.NonRepresentableConversion);
     }
     [Fact]
     public void RationalDomain_IsRealWithoutDecimalBounds()
@@ -655,7 +658,7 @@ public class RationalProductionTests
 
     [Theory]
     [InlineData("(x rounded Floor by 0.01).toDecimalExact()", ProofDischargeEngine.Outcome.Verified)]
-    [InlineData("x.toDecimalExact()", ProofDischargeEngine.Outcome.Refused)]
+    [InlineData("x.toDecimalExact()", ProofDischargeEngine.Outcome.Failed)]
     public void DecimalConversion_RequiresExactRepresentation(string expression, ProofDischargeEngine.Outcome expected)
     {
         var module = TrulicParser.Parse($$"""
@@ -668,7 +671,10 @@ public class RationalProductionTests
         Assert.DoesNotContain(SemanticAnalyzer.Analyze([module]).Diagnostics,
             d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
         var function = Assert.Single(module.Declarations.OfType<FunctionDecl>());
-        Assert.Equal(expected, ProofDischargeEngine.Discharge(function.ForallBlocks[0], function, module).Outcome);
+        var result = ProofDischargeEngine.Discharge(function.ForallBlocks[0], function, module);
+        Assert.Equal(expected, result.Outcome);
+        if (expected == ProofDischargeEngine.Outcome.Failed)
+            ReachableDefect.IsFailedByZ3(result, DefectKind.NonRepresentableConversion);
     }
 
     [Fact]

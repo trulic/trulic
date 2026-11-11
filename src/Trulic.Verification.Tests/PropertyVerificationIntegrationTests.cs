@@ -560,7 +560,8 @@ public class PropertyVerificationIntegrationTests : IDisposable
     /// <summary>
     /// Z3's refusal detail can itself end in a parenthesis, `(ADR-0009)`. The
     /// warning removes only the one parenthesis the sampled message wraps the
-    /// refusal in, so the detail reaches the reader whole.
+    /// refusal in, so the detail reaches the reader whole. Z3 cannot bound the
+    /// conversion here, and no conversion fails, so the sampler holds.
     /// </summary>
     [Fact]
     public void ASampledWarning_KeepsAParenthesisTheRefusalEndsWith()
@@ -568,26 +569,23 @@ public class PropertyVerificationIntegrationTests : IDisposable
         WriteSource("test.trulic", """
             module Repro.Defect
 
-            pure Spike(n: Integer): Integer
-              verify "row" { (1) == 1 }
-              verify "never negative" forall (n) where n >= 0 && n <= 100000000000 { (n) >= 0 }
+            pure Cents(x: Decimal): Decimal
+              verify "row" { (0.035) == 0.04 }
+              verify "within half a cent" forall (x) { (x) <= x + 0.005 }
             {
-              if (n == 77777777777) {
-                return n * n * n;
-              }
-              return n;
+              return (x rounded HalfEven to 2).toDecimalExact();
             }
             """);
 
         var run = VerifyRunner.Run(_tempDir);
 
-        var sampled = run.Results.Single(r => r.EntryName == "forall_Spike_never_negative");
+        var sampled = run.Results.Single(r => r.EntryName == "forall_Cents_within_half_a_cent");
         var diag = Assert.Single(run.Diagnostics,
             d => d.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.ProofRefusedDefectReachable);
         Assert.Equal(
-            "Forall claim 'never negative' on `Repro.Defect.Spike` is sampled, not proven: Z3 refused to prove it: "
-            + "arithmetic overflow is reachable — the Integer range obligation fails over the "
-            + "quantified domain; bound the input with a `where` clause on the claim or a `check` precondition so "
+            "Forall claim 'within half a cent' on `Repro.Defect.Cents` is sampled, not proven: Z3 refused to prove it: "
+            + "defect-freedom could not be established — the solver could not bound an intermediate to the Decimal "
+            + "range; bound the input with a `where` clause on the claim or a `check` precondition so "
             + $"`Verified` can promise defect-freedom (ADR-0009); it held on {sampled.SampledCases} sampled case(s)",
             diag.Message);
     }

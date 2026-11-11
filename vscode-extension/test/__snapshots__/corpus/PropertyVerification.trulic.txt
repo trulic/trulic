@@ -38,10 +38,10 @@
     | "/// required for `Verified`: `n * 2` is a checked 64-bit multiply that"→comment.line.documentation.trulic
  24 | /// overflows (throws) near `Integer`'s extremes, so an unbounded claim
     | "/// overflows (throws) near `Integer`'s extremes, so an unbounded claim"→comment.line.documentation.trulic
- 25 | /// is Refused for reachable overflow (ADR-0009 defect-freedom). Bounding
-    | "/// is Refused for reachable overflow (ADR-0009 defect-freedom). Bounding"→comment.line.documentation.trulic
- 26 | /// the domain proves both the identity and that no defect is reachable.
-    | "/// the domain proves both the identity and that no defect is reachable."→comment.line.documentation.trulic
+ 25 | /// fails: Z3 finds the overflowing input, and the run meets it (ADR-0009).
+    | "/// fails: Z3 finds the overflowing input, and the run meets it (ADR-0009)."→comment.line.documentation.trulic
+ 26 | /// Bounding the domain proves both the identity and that no defect is reachable.
+    | "/// Bounding the domain proves both the identity and that no defect is reachable."→comment.line.documentation.trulic
  27 | pure Double(n: Integer): Integer
     | "pure"→storage.type.function.trulic  "Double"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "n"→variable.parameter.trulic  ": "→meta.function.trulic  "Integer"→support.type.primitive.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "Integer"→support.type.primitive.trulic
  28 |   verify "concrete case" {

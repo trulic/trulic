@@ -244,7 +244,9 @@ public static class DiagnosticCodes
     /// <c>Reason.DefectFreedomUnproven</c>, and the message points the author at
     /// bounding the input with a <c>where</c> clause or <c>check</c> precondition.
     /// The refusal sends the claim to the sampler (#922), and a sampled claim
-    /// keeps this warning.
+    /// keeps this warning. When Z3 finds an input where the defect happens and
+    /// the run meets that defect there, the claim fails with that input instead
+    /// (#1261), so this code covers a defect Z3 cannot show at such an input.
     /// Distinct from <see cref="ProofRefusedNonExactOperation"/> (TRULIC3006, a
     /// non-exact Decimal operation). Default severity <c>warning</c>;
     /// overridable per #194.

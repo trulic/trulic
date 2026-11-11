@@ -39,6 +39,21 @@ inputs retain their typed bounds and representation restrictions. Conversion and
 checked Integer operations retain definedness obligations. Strict alias gates
 require proof; samples cannot replace it.
 
+`rounded` encodes exactly. The encoder divides the value by the grid step and
+floors the result with `to_int`. Each mode then selects the floor or the next
+grid index from the remainder against one half, the sign, and, for HalfEven,
+the parity of the floor. Three shortcuts return the operand without this logic
+or a grid numeral: an Integer operand at `to N`, a declared Decimal input at
+`to N` with `N >= 28`, and a constant already on the grid. Random samples
+almost never meet a tie, so `RoundingTieGridTests` sends each decision point
+through Z3 and the run: a tie for a half mode, a grid point for a directed mode,
+for each sign, grid form and operand. Its shortcut cells use a grid past the
+numeral budget, so a lost shortcut becomes visible. A hand edit of each mode's
+rule turned that mode's cells red once (#1261); CI does not repeat that edit.
+An exact conversion of a rounded value keeps its definedness obligation: Z3
+proves it on a bounded domain, and on an unbounded domain Z3 gives an input
+outside the range, which the run confirms (ADR-0009, amendment 2026-11-09).
+
 There is no mathematical bit cap. Allocation, cancellation and solver budgets are
 operational failures; they grant no proof, rejection or successful sample. Finite
 sampling retains its bounds, provenance and loss. Mutants are retyped, and invalid

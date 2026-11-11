@@ -101,8 +101,10 @@ public class ForallBindingTypeTests : IDisposable
         Assert.DoesNotContain(SemanticAnalyzer.Analyze([module]).Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         var fn = module.Declarations.OfType<FunctionDecl>().Single();
         var result = ProofDischargeEngine.Discharge(fn.ForallBlocks.Single(), fn, module);
-        var expected = earlierGuard ? ProofDischargeEngine.Outcome.Verified : ProofDischargeEngine.Outcome.Refused;
-        Assert.True(result.Outcome == expected, $"{result.Outcome}: {result.Detail}");
+        if (earlierGuard)
+            Assert.True(result.Outcome == ProofDischargeEngine.Outcome.Verified, $"{result.Outcome}: {result.Detail}");
+        else
+            ReachableDefect.IsFailedByZ3(result, DefectKind.ArithmeticOverflow);
     }
 
     [Fact]
@@ -122,10 +124,8 @@ public class ForallBindingTypeTests : IDisposable
             """);
 
         var result = Single(run, "all_bags");
-        Assert.Equal(VerificationState.Failed, result.State);
-        Assert.Equal(
-            "defect (arithmetic overflow) at case 3: result 9223372036854775808 exceeds the Integer range; q = 9223372036854775807",
-            result.Message);
+        ReachableDefect.IsFailedByZ3(result, DefectKind.ArithmeticOverflow);
+        Assert.Equal("arithmetic overflow is reachable — counter-example: q = 9223372036854775807", result.Message);
     }
 
     [Fact]
@@ -143,10 +143,8 @@ public class ForallBindingTypeTests : IDisposable
             """);
 
         var result = Single(run, "all_outer");
-        Assert.Equal(VerificationState.Failed, result.State);
-        Assert.Equal(
-            "defect (arithmetic overflow) at case 3: result 9223372036854775808 exceeds the Integer range; q = 9223372036854775807",
-            result.Message);
+        ReachableDefect.IsFailedByZ3(result, DefectKind.ArithmeticOverflow);
+        Assert.Equal("arithmetic overflow is reachable — counter-example: q = 9223372036854775807", result.Message);
     }
 
     [Fact]

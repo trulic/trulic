@@ -99,12 +99,10 @@ public class TemporalDomainTests : IDisposable
         Assert.Equal(VerificationState.Verified, instants.State);
         Assert.Null(instants.SampledCases);
 
-        // Z3 refuses the integer claim on reachable overflow, so the sampler
-        // answers it (#922) and reaches the overflow itself.
+        // The integer claim reaches an overflow: Z3 finds the input and the
+        // run meets the overflow there (#1261).
         var integers = Single(unbounded, "an_ordered_pair_never_gives_a_negative_difference");
-        Assert.Equal(VerificationState.Failed, integers.State);
-        Assert.NotNull(integers.SampledCases);
-        Assert.Contains("arithmetic overflow", integers.Message!, StringComparison.Ordinal);
+        ReachableDefect.IsFailedByZ3(integers, DefectKind.ArithmeticOverflow);
     }
 
     /// <summary>
