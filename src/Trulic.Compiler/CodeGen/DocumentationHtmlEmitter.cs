@@ -142,11 +142,12 @@ public static class DocumentationHtmlEmitter
         var name = DeclarationName(rawHeading);
         if (name is null) return null;
         var key = (Module: module.Name, Side: SideOf(rawHeading), Declaration: name);
-        // Should two headings share a name, the first keeps the plain id the
-        // whole-system tables link to.
-        var id = "d-" + module.Name + "." + name;
+        // The whole-system tables link to this id; should two headings still
+        // share one, the first keeps it.
+        var heading = HeadingId(module, key.Side, name);
+        var id = heading;
         for (var n = 2; !usedIds.Add(id); n++)
-            id = "d-" + module.Name + "." + name + "-" + n.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            id = heading + "-" + n.ToString(System.Globalization.CultureInfo.InvariantCulture);
         var kinds = module.Trust.Where(e => e.Declaration == name && SideOf(module, e) == key.Side)
             .Select(e => DocJson.NameOf(e.Kind).ToLowerInvariant()).Distinct();
         IEnumerable<string> missing = key.Side == DeclarationSide.Function
@@ -270,8 +271,23 @@ public static class DocumentationHtmlEmitter
         return set;
     }
 
-    private static string DeclarationLink(string module, string declaration) =>
-        $"<a href=\"#{MarkdownHtml.Attribute("d-" + module + "." + declaration)}\"><code>{MarkdownHtml.Text(declaration)}</code></a>";
+    /// <summary>The id of a declaration's heading: <c>d-Module.Name</c>, and
+    /// <c>d-Module.Name-function</c> for a function that shares its name
+    /// with a type of the module.</summary>
+    private static string HeadingId(DocModule module, DeclarationSide side, string name) =>
+        "d-" + module.Name + "." + name + (side == DeclarationSide.Function && HasType(module, name) ? "-function" : "");
+
+    private static bool HasType(DocModule module, string name) =>
+        module.Types.Any(d => d.Name == name)
+        || module.Traits.Any(d => d.Name == name)
+        || module.Unions.Any(d => d.Name == name)
+        || module.Enums.Any(d => d.Name == name)
+        || module.Errors.Any(d => d.Name == name)
+        || module.Shapes.Any(d => d.Name == name)
+        || module.Entities.Any(d => d.Name == name);
+
+    private static string DeclarationLink(DocModule module, DeclarationSide side, string declaration) =>
+        $"<a href=\"#{MarkdownHtml.Attribute(HeadingId(module, side, declaration))}\"><code>{MarkdownHtml.Text(declaration)}</code></a>";
 
     private static void WriteTrustReport(Action<string> line, DocSystem docs)
     {
@@ -287,7 +303,7 @@ public static class DocumentationHtmlEmitter
             line("</tbody></table>");
         }
         void Totals(string name, DocOwnerEvidence measured) => line($"<tr><td>{MarkdownHtml.Text(name)}</td><td>{MarkdownHtml.Text(measured.CoverageSummary)}</td><td>{MarkdownHtml.Text(measured.Mutation?.Summary ?? "not measured")}</td></tr>");
-        var rows = docs.Modules.SelectMany(m => m.Trust.Select(e => (Module: m.Name, Entry: e))).ToList();
+        var rows = docs.Modules.SelectMany(m => m.Trust.Select(e => (Module: m, Entry: e))).ToList();
         if (rows.Count == 0)
         {
             line("<p>No trust entries.</p>");
@@ -300,7 +316,7 @@ public static class DocumentationHtmlEmitter
             line("</thead>");
             line("<tbody>");
             foreach (var (module, entry) in rows)
-                line($"<tr><td>{MarkdownHtml.Text(module)}</td><td>{entry.Kind.Label()}</td><td>{DeclarationLink(module, entry.Declaration)}</td>"
+                line($"<tr><td>{MarkdownHtml.Text(module.Name)}</td><td>{entry.Kind.Label()}</td><td>{DeclarationLink(module, SideOf(module, entry), entry.Declaration)}</td>"
                     + $"<td><code>{MarkdownHtml.Text(entry.Subject)}</code></td><td>{Reason(entry.Reason)}</td></tr>");
             line("</tbody>");
             line("</table>");
@@ -313,7 +329,7 @@ public static class DocumentationHtmlEmitter
         line("<section id=\"sampled-equivalences\" class=\"page\">");
         line("<h1>Sampled mutation equivalences</h1>");
         line("<p>Deterministic comparisons retained in <code>mutation-baseline.json</code>. Sampling is evidence, not proof.</p>");
-        var rows = modules.SelectMany(m => m.Trust.Where(e => e.Kind == TrustKind.SampledEquivalence).Select(e => (Module: m.Name, Entry: e))).ToList();
+        var rows = modules.SelectMany(m => m.Trust.Where(e => e.Kind == TrustKind.SampledEquivalence).Select(e => (Module: m, Entry: e))).ToList();
         if (rows.Count == 0)
         {
             line("<p>No sampled equivalences.</p>");
@@ -326,7 +342,7 @@ public static class DocumentationHtmlEmitter
             line("</thead>");
             line("<tbody>");
             foreach (var (module, entry) in rows)
-                line($"<tr><td>{MarkdownHtml.Text(module)}</td><td>{DeclarationLink(module, entry.Declaration)}</td>"
+                line($"<tr><td>{MarkdownHtml.Text(module.Name)}</td><td>{DeclarationLink(module, DeclarationSide.Function, entry.Declaration)}</td>"
                     + $"<td><code>{MarkdownHtml.Text(entry.Subject)}</code></td><td>{Reason(entry.Reason)}</td></tr>");
             line("</tbody>");
             line("</table>");
@@ -340,7 +356,7 @@ public static class DocumentationHtmlEmitter
         line("<h1>Extern justifications</h1>");
         line("<p>Every <code>extern</code>, where trust enters the system, and the <code>because</code> that states what the domain relies on in its host implementation.</p>");
         var externs = modules.SelectMany(m => m.Functions
-            .Where(f => f.Kind == DocFunctionKind.Extern).Select(f => (Module: m.Name, Function: f))).ToList();
+            .Where(f => f.Kind == DocFunctionKind.Extern).Select(f => (Module: m, Function: f))).ToList();
         if (externs.Count == 0)
         {
             line("<p>No externs.</p>");
@@ -353,7 +369,7 @@ public static class DocumentationHtmlEmitter
             line("</thead>");
             line("<tbody>");
             foreach (var (module, function) in externs)
-                line($"<tr><td>{MarkdownHtml.Text(module)}</td><td>{DeclarationLink(module, function.Name)}</td>"
+                line($"<tr><td>{MarkdownHtml.Text(module.Name)}</td><td>{DeclarationLink(module, DeclarationSide.Function, function.Name)}</td>"
                     + $"<td>{DocJson.NameOf(function.Visibility)}</td><td>{Reason(function.Because)}</td></tr>");
             line("</tbody>");
             line("</table>");
@@ -368,7 +384,7 @@ public static class DocumentationHtmlEmitter
         line("<p>Missing happy-path rows of a function's own, and the rejection kinds it can produce against those a row demonstrates.</p>");
         var rows = modules.SelectMany(m => m.Functions
             .Where(f => f.Obligations is { Summary.Length: > 0 })
-            .Select(f => (Module: m.Name, Function: f.Name, Obligations: f.Obligations!))).ToList();
+            .Select(f => (Module: m, Function: f.Name, Obligations: f.Obligations!))).ToList();
         if (rows.Count == 0)
         {
             line("<p>No missing happy paths or rejection obligations.</p>");
@@ -381,7 +397,7 @@ public static class DocumentationHtmlEmitter
             line("</thead>");
             line("<tbody>");
             foreach (var (module, function, o) in rows)
-                line($"<tr{(o.IsMet ? "" : " class=\"unmet\"")}><td>{MarkdownHtml.Text(module)}</td><td>{DeclarationLink(module, function)}</td>"
+                line($"<tr{(o.IsMet ? "" : " class=\"unmet\"")}><td>{MarkdownHtml.Text(module.Name)}</td><td>{DeclarationLink(module, DeclarationSide.Function, function)}</td>"
                     + $"<td>{MarkdownHtml.Text(o.Summary)}</td></tr>");
             line("</tbody>");
             line("</table>");
