@@ -47,7 +47,7 @@ public sealed class DocumentationObligationPresentationTests
         var module = modules[0];
         if (surface == "markdown")
         {
-            var markdown = DocumentationMarkdownEmitter.Emit(module);
+            var markdown = DocRender.Markdown(module);
             var start = markdown.IndexOf("### `pure F(", StringComparison.Ordinal);
             var end = markdown.IndexOf("### `pure Caller(", start, StringComparison.Ordinal);
             var expected = "### `pure F(n: Integer): Integer`\n\n"
@@ -59,7 +59,7 @@ public sealed class DocumentationObligationPresentationTests
         }
         else if (surface == "json")
         {
-            using var doc = JsonDocument.Parse(DocumentationJsonEmitter.Emit(modules, SemanticAnalyzer.Analyze(modules)));
+            using var doc = JsonDocument.Parse(DocRender.Json(modules, SemanticAnalyzer.Analyze(modules)));
             var actual = doc.RootElement.GetProperty("modules")[0].GetProperty("functions")[0].GetProperty("obligations");
             var expected = new
             {
@@ -73,7 +73,7 @@ public sealed class DocumentationObligationPresentationTests
         }
         else
         {
-            var html = DocumentationHtmlEmitter.Emit(modules, [], null, "");
+            var html = DocRender.Html(modules, [], null, "");
             var start = html.IndexOf("<section id=\"obligation-map\"", StringComparison.Ordinal);
             var end = html.IndexOf("</section>\n", start, StringComparison.Ordinal) + "</section>\n".Length;
             var expected = "<section id=\"obligation-map\" class=\"page\">\n<h1>Obligation map</h1>\n"

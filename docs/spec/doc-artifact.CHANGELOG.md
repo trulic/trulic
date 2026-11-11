@@ -7,18 +7,69 @@ not listed in the schema is not part of the stable contract.
 
 When the shape changes:
 
-1. Bump the top-level `version` string in
-   `src/Trulic.Compiler/CodeGen/DocumentationJsonEmitter.cs`.
-2. Update `docs/spec/doc-artifact.schema.json` to describe the new shape.
-3. Add an entry below describing what changed and why.
-4. Regenerate `docs/generated/` so the committed samples round-trip under
+1. Change the `DocSystem` records in `src/Trulic.Compiler/Docs/` and fill
+   the new field in `DocSystemBuilder`. `docs.json` is the model
+   serialized, so no emitter changes for the JSON.
+2. Bump `DocSystem.ArtifactVersion`.
+3. Regenerate `docs/spec/doc-artifact.schema.json` from the records:
+   run `DocSchemaTests` with `UPDATE_GOLDENS=1`. The test fails while the
+   committed schema differs from the generated one.
+4. Add an entry below describing what changed and why.
+5. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
+
+## 0.34 — Typed doc model (#1381)
+
+`docs.json` is now the `DocSystem` model serialized. The Markdown, HTML and
+Mermaid output read the same model, and the schema is generated from its
+records. The JSON gains the facts the pages showed but the JSON did not
+have, and some values change shape:
+
+- Root `trackers`: the tracker URL templates of the project, by prefix.
+- Module `badge`: the worst outcome across the module's claims
+  (`verified`, `failed` and so on), as the index page shows it. Absent when
+  the build ran no claims.
+- Transition graphs gain `states` (the states of the status union) and, on a
+  union, `initState` (the state a creation seeds). A decorating block's
+  `transitions` now include its creation arrows from `init`, as the diagram
+  draws them.
+- `never[].from` is a list of states. Before 0.34 it was one string.
+- `transitionCoverage` is an object with `commands`, `rows` (the states in
+  matrix order) and `cells`. Before 0.34 it was the list of cells.
+- A fact handle's `members[]` and their `arrows[]` carry `text`: the source
+  form of the fact and of the arrow.
+- Verification assertions gain `inferred`: each input and expected value
+  whose text does not name its type, with that type (`value`, `type`).
+  Absent when there is none. A transition `rejects` row gains `notAllowed`:
+  the `command` and the `state` (union) or `record` (entity) it refuses.
+- A shape or entity example assignment gains `inferredType`.
+- Transition graphs gain `decorates` (the union whose graph a decorating
+  block takes over), `notes` (the block's own transitions that carry a doc
+  comment), `rationale` (each `because` of a transition or an arrow) and
+  `requirements` (each arrow that fulfils a reference). A command's
+  `params[]` carry their `tags`.
+- A function gains `callers`: the rows of other functions that took its
+  outcomes, as the page quotes them. Present when the build measured them.
+- A verification row's `expected` gains `spelledIs` (written with `is` or
+  `is not`), and a type alias's verify block gains `fulfills`.
+- The schema names each `$defs` entry after its model record:
+  `checkClause` is `check`, `enumDecl` is `enumeration`, `errorDecl` is
+  `error`, `forallBinding` is `binding`, `tagGovernanceEntry` is
+  `tagGovernance`, `verifyAssertion` is `assertion` and `verifyPatternItem`
+  is `patternItem`. The inline enums `forallStatus`, `verificationStatus` and
+  `typeVisibility` are no longer entries of their own; the rules that narrow
+  them stay. The `moduleVc` requirement anchor and its `moduleVcClaim`,
+  which no build wrote, are gone.
+- Tag applications (`shapes[].tags`, `entities[].tags`, `fields[].tags`,
+  `params[].tags`, `returnTags`) are objects with `name` (without `@`) and
+  `text` (the application as written). Before 0.34 a shape's or entity's
+  tag was its text, and any other tag its name.
 
 ## 0.33 — Exact Rational numeric model
 
 Adds required `numericModel: "exact-rational-v1"`. Numeric type references include Rational; fractional operations and all grids retain it. Explicit exact conversions select bounded storage.
 
-## 0.32 — 2026-11 (current)
+## 0.32 — 2026-11
 
 - Measured owner, module and system `evidence` records contain coverage counts, mutation counts, CC and typed source-outcome references.
 - JSON includes every mutation variant, its verdict and actual sampling provenance. Pages show counts and trust totals; zero variants says "no variants".

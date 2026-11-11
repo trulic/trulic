@@ -82,7 +82,7 @@ public class WholeRecordCommandTests
     public void TheMarkdownPage_ListsAWholeRecordsCommands()
     {
         var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(Profile())]);
-        var markdown = DocumentationMarkdownEmitter.Emit(analysis.Modules[0], config: null, externTaint: null, out _);
+        var markdown = DocRender.Markdown(analysis.Modules[0], config: null, out _);
 
         Assert.Contains(
             "| Command | Arrow |\n" +
@@ -100,7 +100,7 @@ public class WholeRecordCommandTests
     public void DocsJson_CarriesAWholeRecordsCommands()
     {
         var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(Profile())]);
-        var json = DocumentationJsonEmitter.Emit(analysis.Modules, analysis);
+        var json = DocRender.Json(analysis.Modules, analysis);
         Trulic.Compiler.Tests.CodeGen.DocArtifactSchemaTests.AssertConformsToSchema(json);
 
         using var doc = JsonDocument.Parse(json);

@@ -1,55 +1,81 @@
+using System.ComponentModel;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Docs;
 
 namespace Trulic.Compiler.CodeGen;
 
 /// <summary>The kinds of <see cref="TrustEntry"/>, in the order a report lists them (#1047).</summary>
-public static class TrustKind
+[JsonConverter(typeof(DocEnumConverter<TrustKind>))]
+public enum TrustKind
 {
     /// <summary>An <c>extern</c> a function's call graph reaches, one entry per extern; the reason is the extern's <c>because</c> text.</summary>
-    public const string ExternReached = "externReached";
+    ExternReached,
 
     /// <summary>A forall claim that Z3 and the sampler both refused; the reason is the refusal.</summary>
-    public const string Refused = "refused";
+    Refused,
 
     /// <summary>A forall claim that Z3 refused and the sampler held: evidence, not proof.</summary>
-    public const string Sampled = "sampled";
+    Sampled,
 
     /// <summary>A verify block of a contextual function whose rows observe a canonical capability default.</summary>
-    public const string ContextualDefault = "contextualDefault";
+    ContextualDefault,
 
     /// <summary>A mutation equivalence supported by deterministic sampling.</summary>
-    public const string SampledEquivalence = "sampledEquivalence";
+    SampledEquivalence,
+}
 
-    /// <summary>Every kind, in report order.</summary>
-    public static IReadOnlyList<string> All { get; } =
-        [ExternReached, Refused, Sampled, ContextualDefault, SampledEquivalence];
-
+/// <summary>What a page shows of a <see cref="TrustKind"/>.</summary>
+public static class TrustKinds
+{
     /// <summary>The words a page shows for <paramref name="kind"/>.</summary>
-    public static string Label(string kind) => kind switch
+    public static string Label(this TrustKind kind) => kind switch
     {
-        ExternReached => "extern reached",
-        Refused => "refused",
-        Sampled => "sampled",
-        ContextualDefault => "contextual default",
-        SampledEquivalence => "sampled equivalence",
+        TrustKind.ExternReached => "extern reached",
+        TrustKind.Refused => "refused",
+        TrustKind.Sampled => "sampled",
+        TrustKind.ContextualDefault => "contextual default",
+        TrustKind.SampledEquivalence => "sampled equivalence",
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "not a trust kind"),
     };
+
+    /// <summary>The name <c>docs.json</c> and the page's filter use for <paramref name="kind"/>: <c>externReached</c>.</summary>
+    public static string Name(this TrustKind kind) =>
+        JsonNamingPolicy.CamelCase.ConvertName(kind.ToString());
 }
 
 /// <summary>
 /// One thing a module's claims rest on (#1047): what a reader trusts when the
 /// module reads as green.
 /// </summary>
-/// <param name="Kind">One of <see cref="TrustKind"/>.</param>
+/// <param name="Kind">What the entry rests on.</param>
 /// <param name="Declaration">The declaration in the module the entry is about.</param>
 /// <param name="Subject">What it rests on: the extern reached, the claim or verify block, or the sampled mutation edit.</param>
 /// <param name="Reason">Why it is trusted, or <c>null</c> when nothing states it (an extern with no <c>because</c>, or a blank reason).</param>
-public sealed record TrustEntry(string Kind, string Declaration, string Subject, string? Reason)
+public sealed record TrustEntry(
+    [property: JsonPropertyOrder(0)]
+    [property: Description("The source or measured evidence on which a green build rests. Sampled equivalence is evidence, not proof.")]
+    TrustKind Kind,
+    [property: JsonPropertyOrder(1)]
+    [property: Description("The declaration in this module the entry is about.")]
+    string Declaration,
+    [property: JsonPropertyOrder(2)]
+    [property: Description("The extern, claim, verify block or sampled mutation edit.")]
+    string Subject,
+    string? Reason)
 {
+    /// <summary>The sampled mutation variant a <see cref="TrustKind.SampledEquivalence"/> entry rests on.</summary>
+    [JsonPropertyOrder(4)]
+    [DocOptional]
     public DocMutationVariant? Mutation { get; init; }
+
     /// <summary>A blank reason states nothing, so it is <c>null</c>.</summary>
+    [JsonPropertyOrder(3)]
+    [DocOptional]
+    [Description("The trust basis, including sample counts, seed, boundary inputs and input digest for sampled equivalence.")]
     public string? Reason { get; init; } = string.IsNullOrWhiteSpace(Reason) ? null : Reason;
 }
 
@@ -91,16 +117,10 @@ public static class TrustReport
             entries.AddRange(buildEntries.Where(e => e.Module == module.Name).Select(e => e.Entry));
 
         return entries
-            .OrderBy(e => IndexOfKind(e.Kind))
+            .OrderBy(e => e.Kind)
             .ThenBy(e => e.Declaration, StringComparer.Ordinal)
             .ThenBy(e => e.Subject, StringComparer.Ordinal)
             .ToList();
-    }
-
-    private static int IndexOfKind(string kind)
-    {
-        var index = TrustKind.All.ToList().IndexOf(kind);
-        return index >= 0 ? index : throw new ArgumentOutOfRangeException(nameof(kind), kind, "not a trust kind");
     }
 
     /// <summary>

@@ -87,13 +87,13 @@ public class SeededStartStateTests
         var spot = module.Declarations.OfType<UnionDecl>().Single(u => u.Name == "Spot");
         Assert.Equal([start], TransitionGraph.Of(meter.Transitions!, spot).StartStates);
 
-        var diagram = MermaidEmitter.Emit(meter, spot).Diagram;
+        var diagram = DocRender.Mermaid(meter, spot).Diagram;
         Assert.Contains($"{MermaidEmitter.StartNode} --> {start}\n", diagram, StringComparison.Ordinal);
 
-        var page = DocumentationMarkdownEmitter.Emit(module);
+        var page = DocRender.Markdown(module);
         Assert.Contains($"**Starts as:** `{start}`", page, StringComparison.Ordinal);
 
-        var json = Regex.Replace(DocumentationJsonEmitter.Emit(result.Modules, result), @"\s", "");
+        var json = Regex.Replace(DocRender.Json(result.Modules, result), @"\s", "");
         Assert.Contains($"\"startStates\":[\"{start}\"]", json, StringComparison.Ordinal);
     }
 
@@ -144,7 +144,7 @@ public class SeededStartStateTests
         var meter = module.Declarations.OfType<ShapeDecl>().Single();
         Assert.Equal("Integer", meter.Transitions!.SeededCase);
         Assert.Equal("Integer", meter.Transitions.StartState);
-        Assert.Contains("**Starts as:** `Integer`", DocumentationMarkdownEmitter.Emit(module), StringComparison.Ordinal);
+        Assert.Contains("**Starts as:** `Integer`", DocRender.Markdown(module), StringComparison.Ordinal);
     }
 
     /// <summary>

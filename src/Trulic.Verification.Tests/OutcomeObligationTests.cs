@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Testing;
 using Trulic.Verification.Coverage;
 using Xunit;
 
@@ -100,7 +101,7 @@ public sealed class OutcomeObligationTests : IDisposable
             (obligations.HappyPathsMet, obligations.RequiredHappyPaths, obligations.Summary, obligations.DocumentationSummary));
         Assert.Equal(new[] { "Fault.Bad" }, obligations.Rejections);
         Assert.Empty(obligations.Missing);
-        var json = Trulic.Compiler.CodeGen.DocumentationJsonEmitter.Emit(run.Modules, run.Analysis!, callerCredit: credit);
+        var json = DocRender.Json(run.Modules, run.Analysis!, callerCredit: credit);
         using var document = System.Text.Json.JsonDocument.Parse(json);
         var emitted = document.RootElement.GetProperty("modules")[0].GetProperty("functions")[0].GetProperty("obligations");
         Assert.Equal("{\"summary\":\"Rejections 1/1\",\"happyPaths\":0,\"requiredHappyPaths\":0,\"rejections\":[\"Fault.Bad\"],\"missing\":[]}",

@@ -2,6 +2,7 @@ using System.Text.Json;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Docs;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 
@@ -13,14 +14,14 @@ public class DocumentationJsonEmitterTests
     {
         var module = TrulicParser.Parse(source);
         var result = SemanticAnalyzer.Analyze([module]);
-        return DocumentationJsonEmitter.Emit([module], result);
+        return DocRender.Json([module], result);
     }
 
     private static string EmitJson(params string[] sources)
     {
         var modules = sources.Select(TrulicParser.Parse).ToList();
         var result = SemanticAnalyzer.Analyze(modules);
-        return DocumentationJsonEmitter.Emit(modules, result);
+        return DocRender.Json(modules, result);
     }
 
     private static JsonDocument ParseJson(string json) =>
@@ -166,7 +167,7 @@ public class DocumentationJsonEmitterTests
             "Test.Doc.Id", DocVerificationStatus.Forall, proof.Location.Line, proof.Location.Column);
 
         // Omitted on an AST-only artifact.
-        using (var plain = ParseJson(DocumentationJsonEmitter.Emit([module], result)))
+        using (var plain = ParseJson(DocRender.Json([module], result)))
         {
             var p = plain.RootElement.GetProperty("modules")[0]
                 .GetProperty("functions")[0].GetProperty("forallClaims")[0];
@@ -175,7 +176,7 @@ public class DocumentationJsonEmitterTests
         }
 
         // Present when the status map is supplied.
-        var json = DocumentationJsonEmitter.Emit([module], result,
+        var json = DocRender.Json([module], result,
             verificationStatus: new Dictionary<string, string>
             {
                 [key] = DocVerificationStatus.Proven,
@@ -207,7 +208,7 @@ public class DocumentationJsonEmitterTests
         var key = DocVerificationStatus.KeyFor("Test.Doc.Id", DocVerificationStatus.Forall,
             block.Location.Line, block.Location.Column);
 
-        using var doc = ParseJson(DocumentationJsonEmitter.Emit([module], result,
+        using var doc = ParseJson(DocRender.Json([module], result,
             verificationStatus: new Dictionary<string, string> { [key] = DocVerificationStatus.Sampled(200) }));
         var claim = doc.RootElement.GetProperty("modules")[0]
             .GetProperty("functions")[0].GetProperty("forallClaims")[0];
@@ -236,7 +237,7 @@ public class DocumentationJsonEmitterTests
             new Dictionary<string, Trulic.Compiler.Config.ConfigSeverityOverride>(),
             NamespacePrefix: "Acme");
 
-        var json = DocumentationJsonEmitter.Emit([module], result, config: config);
+        var json = DocRender.Json([module], result, config: config);
         var moduleJson = ParseJson(json).RootElement.GetProperty("modules")[0];
 
         Assert.Equal("Acme.Test.Plain", moduleJson.GetProperty("emitNamespace").GetString());
@@ -332,7 +333,7 @@ public class DocumentationJsonEmitterTests
     {
         var json = EmitJson("module Test.Empty");
         var doc = ParseJson(json);
-        Assert.Equal("0.33", doc.RootElement.GetProperty("version").GetString());
+        Assert.Equal(DocSystem.ArtifactVersion, doc.RootElement.GetProperty("version").GetString());
         Assert.True(doc.RootElement.TryGetProperty("modules", out var modules));
         Assert.Equal(1, modules.GetArrayLength());
         Assert.Equal("Test.Empty", modules[0].GetProperty("name").GetString());
@@ -561,8 +562,8 @@ public class DocumentationJsonEmitterTests
         var graph = doc.RootElement.GetProperty("modules")[0].GetProperty("shapes")[0].GetProperty("transitionGraph");
         Assert.Equal(
             """{"finalStates":["Shipped"],"transitions":[{"from":"Draft","to":"Active","name":"Activate"},"""
-            + """{"from":"Active","to":"Shipped","name":"Ship"}],"never":[{"from":"Shipped","to":"Draft","ever":false,"reason":"No revert"},"""
-            + """{"from":"Shipped","to":"Active","ever":true}]}""",
+            + """{"from":"Active","to":"Shipped","name":"Ship"}],"never":[{"from":["Shipped"],"to":"Draft","ever":false,"reason":"No revert"},"""
+            + """{"from":["Shipped"],"to":"Active","ever":true}],"states":["Draft","Active","Shipped"]}""",
             JsonSerializer.Serialize(graph));
     }
 
@@ -587,7 +588,7 @@ public class DocumentationJsonEmitterTests
         var union = doc.RootElement.GetProperty("modules")[0].GetProperty("unions")[0];
         Assert.Equal(
             """{"startStates":["Closed"],"finalStates":["Open"],"transitions":[{"from":"init","to":"Closed","name":"Build"},"""
-            + """{"from":"Closed","to":"Open","name":"Toggle"},{"from":"Open","to":"Open","unchanged":true,"name":"Touch"}],"never":[]}""",
+            + """{"from":"Closed","to":"Open","name":"Toggle"},{"from":"Open","to":"Open","unchanged":true,"name":"Touch"}],"never":[],"states":["Open","Closed"]}""",
             JsonSerializer.Serialize(union.GetProperty("transitionGraph")));
     }
 
@@ -903,11 +904,11 @@ public class DocumentationJsonEmitterTests
     {
         var module = TrulicParser.Parse("module Test.Stable");
         var result = SemanticAnalyzer.Analyze([module]);
-        var json = DocumentationJsonEmitter.Emit([module], result);
+        var json = DocRender.Json([module], result);
 
         var doc = ParseJson(json);
         Assert.False(doc.RootElement.TryGetProperty("generatedAt", out _));
-        Assert.Equal("0.33", doc.RootElement.GetProperty("version").GetString());
+        Assert.Equal(DocSystem.ArtifactVersion, doc.RootElement.GetProperty("version").GetString());
     }
 
     [Fact]
@@ -915,8 +916,8 @@ public class DocumentationJsonEmitterTests
     {
         var module = TrulicParser.Parse("module Test.Stable");
         var result = SemanticAnalyzer.Analyze([module]);
-        var first = DocumentationJsonEmitter.Emit([module], result);
-        var second = DocumentationJsonEmitter.Emit([module], result);
+        var first = DocRender.Json([module], result);
+        var second = DocRender.Json([module], result);
         Assert.Equal(first, second);
     }
 
@@ -2057,7 +2058,8 @@ public class DocumentationJsonEmitterTests
 
         Assert.True(func.TryGetProperty("returnTags", out var returnTags));
         Assert.Equal(1, returnTags.GetArrayLength());
-        Assert.Equal("Public", returnTags[0].GetString());
+        Assert.Equal("Public", returnTags[0].GetProperty("name").GetString());
+        Assert.Equal("@Public", returnTags[0].GetProperty("text").GetString());
     }
 
     [Fact]

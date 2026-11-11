@@ -170,7 +170,7 @@ public class TransitionBecauseTests
     [Fact]
     public void ThePage_ShowsEachRationaleNextToItsTransition()
     {
-        var md = DocumentationMarkdownEmitter.Emit(TrulicParser.Parse(Order(Members)));
+        var md = DocRender.Markdown(TrulicParser.Parse(Order(Members)));
 
         Assert.Contains(
             "**Transition rationale:**\n\n" +
@@ -184,7 +184,7 @@ public class TransitionBecauseTests
     public void DocsJson_CarriesEachRationaleOnItsEdge()
     {
         var module = TrulicParser.Parse(Order(Members));
-        var json = DocumentationJsonEmitter.Emit([module], SemanticAnalyzer.Analyze([module]));
+        var json = DocRender.Json([module], SemanticAnalyzer.Analyze([module]));
         using var doc = JsonDocument.Parse(json);
 
         var edges = doc.RootElement.GetProperty("modules")[0].GetProperty("unions")
@@ -225,7 +225,7 @@ public class TransitionBecauseTests
               }
             }
             """);
-        var json = DocumentationJsonEmitter.Emit([module], SemanticAnalyzer.Analyze([module]));
+        var json = DocRender.Json([module], SemanticAnalyzer.Analyze([module]));
         using var doc = JsonDocument.Parse(json);
 
         var commands = doc.RootElement.GetProperty("modules")[0].GetProperty("shapes")[0]
@@ -271,7 +271,7 @@ public class TransitionBecauseTests
 
         // The analysed module, whose decorating block holds the union's
         // transitions, is the one the build documents.
-        var md = DocumentationMarkdownEmitter.Emit(analysis.Modules[0], config: null, externTaint: null, out _);
+        var md = DocRender.Markdown(analysis.Modules[0], config: null, out _);
         var orderPage = md[md.IndexOf("## Shapes\n\n### `Order`", StringComparison.Ordinal)..];
         Assert.Contains(
             "**Transition rationale:**\n\n" +
@@ -280,7 +280,7 @@ public class TransitionBecauseTests
             "- **Pay: Submitted -> Paid when amount > 0** — any positive amount settles the order\n\n",
             orderPage, StringComparison.Ordinal);
 
-        var json = DocumentationJsonEmitter.Emit([.. analysis.Modules], analysis);
+        var json = DocRender.Json([.. analysis.Modules], analysis);
         using var doc = JsonDocument.Parse(json);
         var edges = doc.RootElement.GetProperty("modules")[0].GetProperty("shapes")
             .EnumerateArray().Single(s => s.GetProperty("name").GetString() == "Order")

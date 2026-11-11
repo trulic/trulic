@@ -33,7 +33,7 @@ public class ZoneDocArtifactTests
     [Fact]
     public void TheMarkdown_RendersTheZoneParameter()
     {
-        var markdown = DocumentationMarkdownEmitter.Emit(Module());
+        var markdown = DocRender.Markdown(Module());
 
         Assert.Contains("zone", markdown, System.StringComparison.Ordinal);
         Assert.Contains("Zone", markdown, System.StringComparison.Ordinal);
@@ -48,7 +48,7 @@ public class ZoneDocArtifactTests
     {
         var module = Module();
         var json = JsonDocument.Parse(
-            DocumentationJsonEmitter.Emit(
+            DocRender.Json(
                 [module], SemanticAnalyzer.Analyze([module])));
 
         var function = json.RootElement

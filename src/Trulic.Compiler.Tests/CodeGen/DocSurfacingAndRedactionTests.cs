@@ -98,11 +98,11 @@ public class DocSurfacingAndRedactionTests
     {
         var module = TrulicParser.Parse(source);
         var result = SemanticAnalyzer.Analyze([module]);
-        return DocumentationJsonEmitter.Emit([module], result);
+        return DocRender.Json([module], result);
     }
 
     private static string EmitMarkdown(string source) =>
-        DocumentationMarkdownEmitter.Emit(TrulicParser.Parse(source));
+        DocRender.Markdown(TrulicParser.Parse(source));
 
     private static JsonElement FindShape(JsonDocument doc, string name)
     {
@@ -227,8 +227,8 @@ public class DocSurfacingAndRedactionTests
     {
         using var doc = JsonDocument.Parse(EmitJson(Source));
         var tags = FindShape(doc, "Credentials").GetProperty("tags").EnumerateArray()
-            .Select(t => t.GetString()).ToList();
-        Assert.Equal(["@DataOwner(Team: \"Compliance\")"], tags);
+            .Select(t => (t.GetProperty("name").GetString(), t.GetProperty("text").GetString())).ToList();
+        Assert.Equal([("DataOwner", "@DataOwner(Team: \"Compliance\")")], tags);
     }
 
     [Fact]
@@ -268,8 +268,8 @@ public class DocSurfacingAndRedactionTests
             }
             """));
         var tags = FindEntity(doc, "Account").GetProperty("tags").EnumerateArray()
-            .Select(t => t.GetString()).ToList();
-        Assert.Equal(["@DataOwner(Team: \"Billing\")"], tags);
+            .Select(t => (t.GetProperty("name").GetString(), t.GetProperty("text").GetString())).ToList();
+        Assert.Equal([("DataOwner", "@DataOwner(Team: \"Billing\")")], tags);
     }
 
     [Fact]
@@ -540,6 +540,7 @@ public class DocSurfacingAndRedactionTests
         {
             inputs = new[] { redacted }, inputTypes = new[] { "Integer" },
             expected = new { kind = "equality", value = expected.ToString(System.Globalization.CultureInfo.InvariantCulture), valueType = "Integer" },
+            inferred = new[] { new { value = redacted, type = "Integer" } },
         }), JsonSerializer.Serialize(row));
         Assert.DoesNotContain("987654", md, StringComparison.Ordinal);
         Assert.DoesNotContain("987654", doc.RootElement.GetRawText(), StringComparison.Ordinal);
@@ -603,6 +604,7 @@ public class DocSurfacingAndRedactionTests
         {
             inputs = new[] { "User { Pin: [redacted], N: 20 }.N" }, inputTypes = new[] { "Integer" },
             expected = new { kind = "equality", value = "20", valueType = "Integer" },
+            inferred = new[] { new { value = "User { Pin: [redacted], N: 20 }.N", type = "Integer" } },
         }), JsonSerializer.Serialize(row));
     }
 

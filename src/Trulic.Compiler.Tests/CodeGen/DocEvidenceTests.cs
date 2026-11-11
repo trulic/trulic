@@ -14,13 +14,13 @@ public class DocEvidenceTests
         var analysis = SemanticAnalyzer.Analyze([module]);
         Assert.Empty(analysis.Diagnostics);
         var outcomes = Enum.GetValues<DocCoverageKind>().Select((kind, index) => new DocOutcomeEvidence(1, 1, "If", index,
-            kind, kind != DocCoverageKind.None, [new("Probe.Evidence.Identity", "identity_0", "row")])).ToArray();
+            kind, kind != DocCoverageKind.None, [new("Probe.Evidence.Identity", "identity_0", DocEvidenceReferenceKind.Row)])).ToArray();
         var variants = Enum.GetValues<DocMutationVerdict>().Select((verdict, index) => new DocMutationVariant("Probe.Evidence.Identity",
             ["Probe.Evidence.Identity"], "ArithmeticSwap", "+ -> -", index + 1, verdict, null, null, null, null, null, null)).ToArray();
         var owner = new DocOwnerEvidence(1, DocCoverageCounts.Of(outcomes), DocMutationCounts.Of(variants), outcomes, variants);
         var evidence = new DocEvidenceReport(new Dictionary<string, DocOwnerEvidence> { ["Probe.Evidence.Identity"] = owner },
             new Dictionary<string, DocOwnerEvidence> { [module.Name] = owner });
-        var json = DocumentationJsonEmitter.Emit([module], analysis, evidence: evidence);
+        var json = DocRender.Json([module], analysis, evidence: evidence);
         DocArtifactSchemaTests.AssertConformsToSchema(json);
         using var parsed = JsonDocument.Parse(json);
         var rendered = parsed.RootElement.GetProperty("modules")[0].GetProperty("outcomeOwners")[0].GetProperty("evidence");
@@ -28,7 +28,7 @@ public class DocEvidenceTests
             rendered.GetProperty("outcomes").EnumerateArray().Select(item => item.GetProperty("evidence").GetString()));
         Assert.Equal(9, rendered.GetProperty("variants").GetArrayLength());
         Assert.Equal(new[] { 9, 1, 1, 1, 1, 1, 1, 1, 1, 1 }, rendered.GetProperty("mutation").EnumerateObject().Select(item => item.Value.GetInt32()));
-        var markdown = DocumentationMarkdownEmitter.Emit(module, null, null, out var diagnostics, evidence: evidence);
+        var markdown = DocRender.Markdown(module, null, out var diagnostics, evidence: evidence);
         Assert.Empty(diagnostics);
         Assert.DoesNotContain("**Obligations:**", markdown, StringComparison.Ordinal);
         Assert.Equal(1, owner.PlainWithoutEvidence);
@@ -37,9 +37,9 @@ public class DocEvidenceTests
         Assert.Equal(2, markdown.Split("**Mutation:**", StringSplitOptions.None).Length - 1);
         Assert.DoesNotContain("%", markdown, StringComparison.Ordinal);
         Assert.Contains("**Totals:** " + owner.Summary, markdown, StringComparison.Ordinal);
-        Assert.NotEqual(json, DocumentationJsonEmitter.Emit([module], analysis, evidence: evidence with
+        Assert.NotEqual(json, DocRender.Json([module], analysis, evidence: evidence with
         { Owners = new Dictionary<string, DocOwnerEvidence> { ["Probe.Evidence.Identity"] = owner with { Coverage = new(2, 0, 1, 1, 1, 1) } } }));
-        Assert.NotEqual(markdown, DocumentationMarkdownEmitter.Emit(module, null, null, out _, evidence: evidence with
+        Assert.NotEqual(markdown, DocRender.Markdown(module, null, out _, evidence: evidence with
         { Owners = new Dictionary<string, DocOwnerEvidence> { ["Probe.Evidence.Identity"] = owner with { Mutation = DocMutationCounts.Of([]), Variants = [] } } }));
     }
 }

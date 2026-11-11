@@ -80,7 +80,7 @@ public sealed class PrivateDocumentationTests
     public void Schema_OwnRowRequirementMatchesVisibility(string visibility, int required, bool expected)
     {
         var schema = Json.Schema.JsonSchema.FromText(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "spec/doc-artifact.schema.json")));
-        var json = System.Text.Json.Nodes.JsonNode.Parse(DocumentationJsonEmitter.Emit(Modules, SemanticAnalyzer.Analyze(Modules)))!;
+        var json = System.Text.Json.Nodes.JsonNode.Parse(DocRender.Json(Modules, SemanticAnalyzer.Analyze(Modules)))!;
         var function = json["modules"]![1]!["functions"]![0]!;
         function["visibility"] = visibility;
         function["obligations"]!["requiredHappyPaths"] = required;
@@ -100,14 +100,14 @@ public sealed class PrivateDocumentationTests
         Assert.Equal(population, declaredTypes);
         var analysis = SemanticAnalyzer.Analyze(Modules);
         Assert.Empty(analysis.Diagnostics);
-        var json = DocumentationJsonEmitter.Emit(Modules, analysis);
+        var json = DocRender.Json(Modules, analysis);
         DocArtifactSchemaTests.AssertConformsToSchema(json);
         GoldenFile.AssertMatches(Path.Combine(GoldenFile.RepoRoot(), "src/Trulic.Compiler.Tests/CodeGen/Fixtures/private.doc.json"), json, "Private JSON artifact drift.");
         var pages = Modules.Select(module => new HtmlDocPage("m-" + module.Name, module.Name,
-            DocumentationMarkdownEmitter.Emit(module), module.Name)).ToArray();
+            DocRender.Markdown(module), module.Name)).ToArray();
         foreach (var page in pages)
             GoldenFile.AssertMatches(Path.Combine(GoldenFile.RepoRoot(), "src/Trulic.Compiler.Tests/CodeGen/Fixtures/" + page.Module + ".md"), page.Markdown, "Private Markdown page drift.");
-        var html = DocumentationHtmlEmitter.Emit(Modules, pages, null, "");
+        var html = DocRender.Html(Modules, pages, null, "");
         var anchors = Regex.Matches(html, "<div class=\"decl\" id=\"([^\"]+)\"")
             .Select(match => match.Groups[1].Value).OrderBy(n => n, StringComparer.Ordinal).ToArray();
         Assert.Equal(new[] { "d-Docs.Host.Internal", "d-Docs.Host.Public", "d-Docs.Private.A", "d-Docs.Private.E", "d-Docs.Private.F", "d-Docs.Private.H", "d-Docs.Private.PublicS", "d-Docs.Private.R", "d-Docs.Private.S", "d-Docs.Private.T", "d-Docs.Private.U" }, anchors);

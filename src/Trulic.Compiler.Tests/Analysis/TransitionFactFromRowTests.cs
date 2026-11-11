@@ -73,10 +73,10 @@ public class TransitionFactFromRowTests
         Assert.Equal(formatted, Formatter.FormatOrThrow(formatted), StringComparer.Ordinal);
 
         var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(formatted)]);
-        var markdown = DocumentationMarkdownEmitter.Emit(analysis.Modules[0], config: null, externTaint: null, out _);
+        var markdown = DocRender.Markdown(analysis.Modules[0], config: null, out _);
         Assert.Contains("[Ev.Refund] from OrderStatus.Paid", markdown, StringComparison.Ordinal);
 
-        var json = DocumentationJsonEmitter.Emit(analysis.Modules, analysis);
+        var json = DocRender.Json(analysis.Modules, analysis);
         Trulic.Compiler.Tests.CodeGen.DocArtifactSchemaTests.AssertConformsToSchema(json);
         using var doc = JsonDocument.Parse(json);
         var row = doc.RootElement.GetProperty("modules")[0].GetProperty("unions").EnumerateArray()
@@ -128,11 +128,11 @@ public class TransitionFactFromRowTests
         Assert.Null(TransitionFacts.FromStateOf(row));
 
         var analysis = SemanticAnalyzer.Analyze([module]);
-        var markdown = DocumentationMarkdownEmitter.Emit(analysis.Modules[0], config: null, externTaint: null, out _);
+        var markdown = DocRender.Markdown(analysis.Modules[0], config: null, out _);
         Assert.Contains("([\"a\", \"b\"], \"x\")", markdown, StringComparison.Ordinal);
         Assert.DoesNotContain(" from \"x\"", markdown, StringComparison.Ordinal);
 
-        var json = DocumentationJsonEmitter.Emit(analysis.Modules, analysis);
+        var json = DocRender.Json(analysis.Modules, analysis);
         using var doc = JsonDocument.Parse(json);
         var assertion = doc.RootElement.GetProperty("modules")[0].GetProperty("functions")[0]
             .GetProperty("verifications")[0].GetProperty("assertions")[0];

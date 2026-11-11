@@ -46,11 +46,11 @@ internal static class DocEvidenceEntries
         IReadOnlyList<ClaimCredit> claims)
     {
         var rows = owner.Runs.Where(run => run.Calls.Any(call => call.Took.Contains(outcome.Key)))
-            .Select(run => new DocEvidenceReference(run.Row.TargetFunction, run.Row.EntryName, "row"));
+            .Select(run => new DocEvidenceReference(run.Row.TargetFunction, run.Row.EntryName, DocEvidenceReferenceKind.Row));
         var proven = claims.Where(claim => claim.Target == owner.Target && claim.Reached?.Contains(outcome.Key) == true)
-            .Select(claim => new DocEvidenceReference(claim.ClaimTarget, claim.Name, claim.Sampled ? "sampled" : "proof"));
+            .Select(claim => new DocEvidenceReference(claim.ClaimTarget, claim.Name, claim.Sampled ? DocEvidenceReferenceKind.Sampled : DocEvidenceReferenceKind.Proof));
         return rows.Concat(proven).Distinct().OrderBy(reference => reference.Target, StringComparer.Ordinal)
-            .ThenBy(reference => reference.Entry, StringComparer.Ordinal).ThenBy(reference => reference.Kind, StringComparer.Ordinal).ToArray();
+            .ThenBy(reference => reference.Entry, StringComparer.Ordinal).ThenBy(reference => reference.Kind).ToArray();
     }
 
     internal static DocCoverageKind Kind(CoverageEvidence evidence) => evidence switch

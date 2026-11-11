@@ -1,5 +1,5 @@
 {
-  "version": "0.33",
+  "version": "0.34",
   "numericModel": "exact-rational-v1",
   "evidence": {
     "cc": 787,
@@ -34439,7 +34439,13 @@
                     "kind": "rejects",
                     "value": "InvalidUserId",
                     "valueType": "ValidationError"
-                  }
+                  },
+                  "inferred": [
+                    {
+                      "value": "InvalidUserId",
+                      "type": "ValidationError"
+                    }
+                  ]
                 },
                 {
                   "inputs": [
@@ -34535,7 +34541,8 @@
                 {
                   "path": "Content",
                   "value": "[0x48, 0x69]",
-                  "valueType": "Bytes"
+                  "valueType": "Bytes",
+                  "inferredType": "Bytes"
                 }
               ]
             }
@@ -34831,7 +34838,8 @@
           ]
         }
       ],
-      "trust": []
+      "trust": [],
+      "badge": "verified"
     },
     {
       "name": "Examples.AliasVerification",
@@ -35074,7 +35082,8 @@
       "shapes": [],
       "entities": [],
       "functions": [],
-      "trust": []
+      "trust": [],
+      "badge": "verified"
     },
     {
       "name": "Examples.CodedDispatch",
@@ -35823,7 +35832,17 @@
                     "kind": "equality",
                     "value": "None",
                     "valueType": "Option<String>"
-                  }
+                  },
+                  "inferred": [
+                    {
+                      "value": "[]",
+                      "type": "List<String>"
+                    },
+                    {
+                      "value": "None",
+                      "type": "Option<String>"
+                    }
+                  ]
                 }
               ]
             }
@@ -35905,7 +35924,13 @@
                     "kind": "equality",
                     "value": "[\"bulk\", \"fragile\", \"insured\"]",
                     "valueType": "List<String>"
-                  }
+                  },
+                  "inferred": [
+                    {
+                      "value": "[[\"bulk\"], [], [\"fragile\", \"insured\"]]",
+                      "type": "List<List<String>>"
+                    }
+                  ]
                 }
               ]
             }
@@ -35980,7 +36005,8 @@
           ]
         }
       ],
-      "trust": []
+      "trust": [],
+      "badge": "verified"
     },
     {
       "name": "Examples.Collation",
@@ -36190,7 +36216,8 @@
           ]
         }
       ],
-      "trust": []
+      "trust": [],
+      "badge": "verified"
     },
     {
       "name": "Examples.Core",
@@ -39453,7 +39480,9 @@
             ],
             "never": [
               {
-                "from": "Deleted",
+                "from": [
+                  "Deleted"
+                ],
                 "to": "Failed",
                 "ever": true,
                 "reason": "a late failure never undoes a deletion"
@@ -39475,7 +39504,17 @@
                       "kind": "equality",
                       "value": "DeletionCandidate",
                       "valueType": "DeletionStatus"
-                    }
+                    },
+                    "inferred": [
+                      {
+                        "value": "MarkForReview(NotAttempted)",
+                        "type": "DeletionStatus"
+                      },
+                      {
+                        "value": "DeletionCandidate",
+                        "type": "DeletionStatus"
+                      }
+                    ]
                   },
                   {
                     "inputs": [
@@ -39488,7 +39527,17 @@
                       "kind": "equality",
                       "value": "Deleted",
                       "valueType": "DeletionStatus"
-                    }
+                    },
+                    "inferred": [
+                      {
+                        "value": "Succeed(DeletionCandidate)",
+                        "type": "DeletionStatus"
+                      },
+                      {
+                        "value": "Deleted",
+                        "type": "DeletionStatus"
+                      }
+                    ]
                   },
                   {
                     "inputs": [
@@ -39501,6 +39550,20 @@
                       "kind": "rejects",
                       "value": "NotAllowed",
                       "valueType": "ValidationError"
+                    },
+                    "inferred": [
+                      {
+                        "value": "Succeed(NotAttempted)",
+                        "type": "DeletionStatus"
+                      },
+                      {
+                        "value": "NotAllowed",
+                        "type": "ValidationError"
+                      }
+                    ],
+                    "notAllowed": {
+                      "command": "Succeed",
+                      "state": "NotAttempted"
                     }
                   }
                 ]
@@ -39520,7 +39583,17 @@
                       "kind": "equality",
                       "value": "NeedsManualDeletion",
                       "valueType": "DeletionStatus"
-                    }
+                    },
+                    "inferred": [
+                      {
+                        "value": "Fail(DeletionCandidate, FailureReason.Permanent, 1)",
+                        "type": "DeletionStatus"
+                      },
+                      {
+                        "value": "NeedsManualDeletion",
+                        "type": "DeletionStatus"
+                      }
+                    ]
                   },
                   {
                     "inputs": [
@@ -39533,7 +39606,17 @@
                       "kind": "equality",
                       "value": "NeedsManualDeletion",
                       "valueType": "DeletionStatus"
-                    }
+                    },
+                    "inferred": [
+                      {
+                        "value": "Fail(DeletionCandidate, FailureReason.Transient, 3)",
+                        "type": "DeletionStatus"
+                      },
+                      {
+                        "value": "NeedsManualDeletion",
+                        "type": "DeletionStatus"
+                      }
+                    ]
                   },
                   {
                     "inputs": [
@@ -39546,7 +39629,17 @@
                       "kind": "equality",
                       "value": "Failed",
                       "valueType": "DeletionStatus"
-                    }
+                    },
+                    "inferred": [
+                      {
+                        "value": "Fail(DeletionCandidate, FailureReason.Transient, 2)",
+                        "type": "DeletionStatus"
+                      },
+                      {
+                        "value": "Failed",
+                        "type": "DeletionStatus"
+                      }
+                    ]
                   },
                   {
                     "inputs": [
@@ -39559,6 +39652,20 @@
                       "kind": "rejects",
                       "value": "NotAllowed",
                       "valueType": "ValidationError"
+                    },
+                    "inferred": [
+                      {
+                        "value": "Fail(Deleted, FailureReason.Transient, 1)",
+                        "type": "DeletionStatus"
+                      },
+                      {
+                        "value": "NotAllowed",
+                        "type": "ValidationError"
+                      }
+                    ],
+                    "notAllowed": {
+                      "command": "Fail",
+                      "state": "Deleted"
                     }
                   }
                 ]
@@ -39578,7 +39685,17 @@
                       "kind": "equality",
                       "value": "DeletionCandidate",
                       "valueType": "DeletionStatus"
-                    }
+                    },
+                    "inferred": [
+                      {
+                        "value": "Retry(Failed, 2)",
+                        "type": "DeletionStatus"
+                      },
+                      {
+                        "value": "DeletionCandidate",
+                        "type": "DeletionStatus"
+                      }
+                    ]
                   },
                   {
                     "inputs": [
@@ -39591,7 +39708,13 @@
                       "kind": "rejects",
                       "value": "DeletionError.GaveUp",
                       "valueType": "DeletionError"
-                    }
+                    },
+                    "inferred": [
+                      {
+                        "value": "Retry(Failed, 3)",
+                        "type": "DeletionStatus"
+                      }
+                    ]
                   },
                   {
                     "inputs": [
@@ -39604,6 +39727,20 @@
                       "kind": "rejects",
                       "value": "NotAllowed",
                       "valueType": "ValidationError"
+                    },
+                    "inferred": [
+                      {
+                        "value": "Retry(DeletionCandidate, 1)",
+                        "type": "DeletionStatus"
+                      },
+                      {
+                        "value": "NotAllowed",
+                        "type": "ValidationError"
+                      }
+                    ],
+                    "notAllowed": {
+                      "command": "Retry",
+                      "state": "DeletionCandidate"
                     }
                   }
                 ]
@@ -39633,7 +39770,17 @@
                       "kind": "equality",
                       "value": "NeedsManualDeletion",
                       "valueType": "DeletionStatus"
-                    }
+                    },
+                    "inferred": [
+                      {
+                        "value": "Fail(state, FailureReason.Permanent, attempts)",
+                        "type": "DeletionStatus"
+                      },
+                      {
+                        "value": "NeedsManualDeletion",
+                        "type": "DeletionStatus"
+                      }
+                    ]
                   }
                 ]
               },
@@ -39660,195 +39807,228 @@
                       "kind": "equality",
                       "value": "DeletionCandidate",
                       "valueType": "DeletionStatus"
-                    }
+                    },
+                    "inferred": [
+                      {
+                        "value": "Retry(state, attempts)",
+                        "type": "DeletionStatus"
+                      },
+                      {
+                        "value": "DeletionCandidate",
+                        "type": "DeletionStatus"
+                      }
+                    ]
                   }
                 ]
               }
-            ]
+            ],
+            "states": [
+              "NotAttempted",
+              "DeletionCandidate",
+              "Deleted",
+              "Failed",
+              "NeedsManualDeletion"
+            ],
+            "initState": "NotAttempted"
           },
-          "transitionCoverage": [
-            {
-              "state": "NotAttempted",
-              "command": "MarkForReview",
-              "allowed": true,
-              "arrows": [
-                {
-                  "to": "DeletionCandidate",
-                  "requiresEvidence": false,
-                  "references": [
-                    {
-                      "target": "Examples.Core.DeletionStatus",
-                      "entry": "DeletionStatus_review_Case1",
-                      "kind": "row"
-                    }
-                  ]
-                }
-              ]
-            },
-            {
-              "state": "NotAttempted",
-              "command": "Succeed",
-              "allowed": false
-            },
-            {
-              "state": "NotAttempted",
-              "command": "Fail",
-              "allowed": false
-            },
-            {
-              "state": "NotAttempted",
-              "command": "Retry",
-              "allowed": false
-            },
-            {
-              "state": "DeletionCandidate",
-              "command": "MarkForReview",
-              "allowed": false
-            },
-            {
-              "state": "DeletionCandidate",
-              "command": "Succeed",
-              "allowed": true,
-              "arrows": [
-                {
-                  "to": "Deleted",
-                  "requiresEvidence": false,
-                  "references": [
-                    {
-                      "target": "Examples.Core.DeletionStatus",
-                      "entry": "DeletionStatus_review_Case2",
-                      "kind": "row"
-                    }
-                  ]
-                }
-              ]
-            },
-            {
-              "state": "DeletionCandidate",
-              "command": "Fail",
-              "allowed": true,
-              "arrows": [
-                {
-                  "to": "NeedsManualDeletion",
-                  "requiresEvidence": true,
-                  "references": [
-                    {
-                      "target": "Examples.Core.DeletionStatus",
-                      "entry": "DeletionStatus_failures_Case1",
-                      "kind": "row"
-                    },
-                    {
-                      "target": "Examples.Core.DeletionStatus",
-                      "entry": "DeletionStatus_failures_Case2",
-                      "kind": "row"
-                    },
-                    {
-                      "target": "Examples.Core.DeletionStatus",
-                      "entry": "forall_DeletionStatus_a_permanent_failure_needs_a_person",
-                      "kind": "proof"
-                    }
-                  ],
-                  "when": "reason == Permanent || attempts >= 3"
-                },
-                {
-                  "to": "Failed",
-                  "requiresEvidence": false,
-                  "references": [
-                    {
-                      "target": "Examples.Core.DeletionStatus",
-                      "entry": "DeletionStatus_failures_Case3",
-                      "kind": "row"
-                    }
-                  ]
-                }
-              ]
-            },
-            {
-              "state": "DeletionCandidate",
-              "command": "Retry",
-              "allowed": false
-            },
-            {
-              "state": "Deleted",
-              "command": "MarkForReview",
-              "allowed": false
-            },
-            {
-              "state": "Deleted",
-              "command": "Succeed",
-              "allowed": false
-            },
-            {
-              "state": "Deleted",
-              "command": "Fail",
-              "allowed": false
-            },
-            {
-              "state": "Deleted",
-              "command": "Retry",
-              "allowed": false
-            },
-            {
-              "state": "Failed",
-              "command": "MarkForReview",
-              "allowed": false
-            },
-            {
-              "state": "Failed",
-              "command": "Succeed",
-              "allowed": false
-            },
-            {
-              "state": "Failed",
-              "command": "Fail",
-              "allowed": false
-            },
-            {
-              "state": "Failed",
-              "command": "Retry",
-              "allowed": true,
-              "arrows": [
-                {
-                  "to": "DeletionCandidate",
-                  "requiresEvidence": true,
-                  "references": [
-                    {
-                      "target": "Examples.Core.DeletionStatus",
-                      "entry": "DeletionStatus_retries_Case1",
-                      "kind": "row"
-                    },
-                    {
-                      "target": "Examples.Core.DeletionStatus",
-                      "entry": "forall_DeletionStatus_a_retry_returns_to_review",
-                      "kind": "proof"
-                    }
-                  ],
-                  "when": "attempts < 3"
-                }
-              ],
-              "otherwise": "DeletionError.GaveUp"
-            },
-            {
-              "state": "NeedsManualDeletion",
-              "command": "MarkForReview",
-              "allowed": false
-            },
-            {
-              "state": "NeedsManualDeletion",
-              "command": "Succeed",
-              "allowed": false
-            },
-            {
-              "state": "NeedsManualDeletion",
-              "command": "Fail",
-              "allowed": false
-            },
-            {
-              "state": "NeedsManualDeletion",
-              "command": "Retry",
-              "allowed": false
-            }
-          ]
+          "transitionCoverage": {
+            "commands": [
+              "MarkForReview",
+              "Succeed",
+              "Fail",
+              "Retry"
+            ],
+            "rows": [
+              "NotAttempted",
+              "DeletionCandidate",
+              "Deleted",
+              "Failed",
+              "NeedsManualDeletion"
+            ],
+            "cells": [
+              {
+                "state": "NotAttempted",
+                "command": "MarkForReview",
+                "allowed": true,
+                "arrows": [
+                  {
+                    "to": "DeletionCandidate",
+                    "requiresEvidence": false,
+                    "references": [
+                      {
+                        "target": "Examples.Core.DeletionStatus",
+                        "entry": "DeletionStatus_review_Case1",
+                        "kind": "row"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "state": "NotAttempted",
+                "command": "Succeed",
+                "allowed": false
+              },
+              {
+                "state": "NotAttempted",
+                "command": "Fail",
+                "allowed": false
+              },
+              {
+                "state": "NotAttempted",
+                "command": "Retry",
+                "allowed": false
+              },
+              {
+                "state": "DeletionCandidate",
+                "command": "MarkForReview",
+                "allowed": false
+              },
+              {
+                "state": "DeletionCandidate",
+                "command": "Succeed",
+                "allowed": true,
+                "arrows": [
+                  {
+                    "to": "Deleted",
+                    "requiresEvidence": false,
+                    "references": [
+                      {
+                        "target": "Examples.Core.DeletionStatus",
+                        "entry": "DeletionStatus_review_Case2",
+                        "kind": "row"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "state": "DeletionCandidate",
+                "command": "Fail",
+                "allowed": true,
+                "arrows": [
+                  {
+                    "to": "NeedsManualDeletion",
+                    "requiresEvidence": true,
+                    "references": [
+                      {
+                        "target": "Examples.Core.DeletionStatus",
+                        "entry": "DeletionStatus_failures_Case1",
+                        "kind": "row"
+                      },
+                      {
+                        "target": "Examples.Core.DeletionStatus",
+                        "entry": "DeletionStatus_failures_Case2",
+                        "kind": "row"
+                      },
+                      {
+                        "target": "Examples.Core.DeletionStatus",
+                        "entry": "forall_DeletionStatus_a_permanent_failure_needs_a_person",
+                        "kind": "proof"
+                      }
+                    ],
+                    "when": "reason == Permanent || attempts >= 3"
+                  },
+                  {
+                    "to": "Failed",
+                    "requiresEvidence": false,
+                    "references": [
+                      {
+                        "target": "Examples.Core.DeletionStatus",
+                        "entry": "DeletionStatus_failures_Case3",
+                        "kind": "row"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "state": "DeletionCandidate",
+                "command": "Retry",
+                "allowed": false
+              },
+              {
+                "state": "Deleted",
+                "command": "MarkForReview",
+                "allowed": false
+              },
+              {
+                "state": "Deleted",
+                "command": "Succeed",
+                "allowed": false
+              },
+              {
+                "state": "Deleted",
+                "command": "Fail",
+                "allowed": false
+              },
+              {
+                "state": "Deleted",
+                "command": "Retry",
+                "allowed": false
+              },
+              {
+                "state": "Failed",
+                "command": "MarkForReview",
+                "allowed": false
+              },
+              {
+                "state": "Failed",
+                "command": "Succeed",
+                "allowed": false
+              },
+              {
+                "state": "Failed",
+                "command": "Fail",
+                "allowed": false
+              },
+              {
+                "state": "Failed",
+                "command": "Retry",
+                "allowed": true,
+                "arrows": [
+                  {
+                    "to": "DeletionCandidate",
+                    "requiresEvidence": true,
+                    "references": [
+                      {
+                        "target": "Examples.Core.DeletionStatus",
+                        "entry": "DeletionStatus_retries_Case1",
+                        "kind": "row"
+                      },
+                      {
+                        "target": "Examples.Core.DeletionStatus",
+                        "entry": "forall_DeletionStatus_a_retry_returns_to_review",
+                        "kind": "proof"
+                      }
+                    ],
+                    "when": "attempts < 3"
+                  }
+                ],
+                "otherwise": "DeletionError.GaveUp"
+              },
+              {
+                "state": "NeedsManualDeletion",
+                "command": "MarkForReview",
+                "allowed": false
+              },
+              {
+                "state": "NeedsManualDeletion",
+                "command": "Succeed",
+                "allowed": false
+              },
+              {
+                "state": "NeedsManualDeletion",
+                "command": "Fail",
+                "allowed": false
+              },
+              {
+                "state": "NeedsManualDeletion",
+                "command": "Retry",
+                "allowed": false
+              }
+            ]
+          }
         }
       ],
       "enums": [
@@ -40009,7 +40189,8 @@
                 {
                   "path": "UpdatedAt",
                   "value": "None",
-                  "valueType": "Option<Instant>"
+                  "valueType": "Option<Instant>",
+                  "inferredType": "Option<Instant>"
                 }
               ]
             }
@@ -40270,13 +40451,17 @@
             ],
             "never": [
               {
-                "from": "Shipped",
+                "from": [
+                  "Shipped"
+                ],
                 "to": "Draft",
                 "ever": true,
                 "reason": "Audit trail violation: shipped orders cannot be reverted"
               },
               {
-                "from": "Cancelled",
+                "from": [
+                  "Cancelled"
+                ],
                 "to": "Paid",
                 "ever": false,
                 "reason": "Payment cannot process on cancelled orders"
@@ -40302,7 +40487,13 @@
                           "value": "OrderStatus.Confirmed"
                         }
                       ]
-                    }
+                    },
+                    "inferred": [
+                      {
+                        "value": "Confirm(Order.Draft)",
+                        "type": "Order"
+                      }
+                    ]
                   },
                   {
                     "inputs": [
@@ -40319,7 +40510,13 @@
                           "value": "OrderStatus.Paid"
                         }
                       ]
-                    }
+                    },
+                    "inferred": [
+                      {
+                        "value": "Pay(Order.Confirmed, 20.00)",
+                        "type": "Order"
+                      }
+                    ]
                   },
                   {
                     "inputs": [
@@ -40332,7 +40529,13 @@
                       "kind": "rejects",
                       "value": "OrderError.InvalidPayment",
                       "valueType": "OrderError"
-                    }
+                    },
+                    "inferred": [
+                      {
+                        "value": "Pay(Order.Confirmed, 19.99)",
+                        "type": "Order"
+                      }
+                    ]
                   },
                   {
                     "inputs": [
@@ -40349,7 +40552,13 @@
                           "value": "OrderStatus.Shipped"
                         }
                       ]
-                    }
+                    },
+                    "inferred": [
+                      {
+                        "value": "Ship(Order.Paid)",
+                        "type": "Order"
+                      }
+                    ]
                   },
                   {
                     "inputs": [
@@ -40362,6 +40571,20 @@
                       "kind": "rejects",
                       "value": "NotAllowed",
                       "valueType": "ValidationError"
+                    },
+                    "inferred": [
+                      {
+                        "value": "Ship(Order.Draft)",
+                        "type": "Order"
+                      },
+                      {
+                        "value": "NotAllowed",
+                        "type": "ValidationError"
+                      }
+                    ],
+                    "notAllowed": {
+                      "command": "Ship",
+                      "record": "Order.Draft"
                     }
                   },
                   {
@@ -40379,197 +40602,225 @@
                           "value": "OrderStatus.Cancelled(\"customer request\")"
                         }
                       ]
-                    }
+                    },
+                    "inferred": [
+                      {
+                        "value": "Cancel(Order.Draft, \"customer request\")",
+                        "type": "Order"
+                      }
+                    ]
                   }
                 ]
               }
+            ],
+            "states": [
+              "Draft",
+              "Confirmed",
+              "Paid",
+              "Shipped",
+              "Cancelled"
             ]
           },
-          "transitionCoverage": [
-            {
-              "state": "Draft",
-              "command": "Confirm",
-              "allowed": true,
-              "arrows": [
-                {
-                  "to": "Confirmed",
-                  "requiresEvidence": false,
-                  "references": [
-                    {
-                      "target": "Examples.Core.Order",
-                      "entry": "Order_lifecycle_transitions_Case1",
-                      "kind": "row"
-                    }
-                  ]
-                }
-              ]
-            },
-            {
-              "state": "Draft",
-              "command": "Pay",
-              "allowed": false
-            },
-            {
-              "state": "Draft",
-              "command": "Ship",
-              "allowed": false
-            },
-            {
-              "state": "Draft",
-              "command": "Cancel",
-              "allowed": true,
-              "arrows": [
-                {
-                  "to": "Cancelled",
-                  "requiresEvidence": true,
-                  "references": [
-                    {
-                      "target": "Examples.Core.Order",
-                      "entry": "Order_lifecycle_transitions_Case6",
-                      "kind": "row"
-                    }
-                  ]
-                }
-              ]
-            },
-            {
-              "state": "Confirmed",
-              "command": "Confirm",
-              "allowed": false
-            },
-            {
-              "state": "Confirmed",
-              "command": "Pay",
-              "allowed": true,
-              "arrows": [
-                {
-                  "to": "Paid",
-                  "requiresEvidence": true,
-                  "references": [
-                    {
-                      "target": "Examples.Core.Order",
-                      "entry": "Order_lifecycle_transitions_Case2",
-                      "kind": "row"
-                    },
-                    {
-                      "target": "Examples.Core.Order",
-                      "entry": "Order_lifecycle_transitions_Case3",
-                      "kind": "row"
-                    }
-                  ]
-                }
-              ]
-            },
-            {
-              "state": "Confirmed",
-              "command": "Ship",
-              "allowed": false
-            },
-            {
-              "state": "Confirmed",
-              "command": "Cancel",
-              "allowed": true,
-              "arrows": [
-                {
-                  "to": "Cancelled",
-                  "requiresEvidence": true,
-                  "references": [
-                    {
-                      "target": "Examples.Core.Order",
-                      "entry": "Order_lifecycle_transitions_Case6",
-                      "kind": "row"
-                    }
-                  ]
-                }
-              ]
-            },
-            {
-              "state": "Paid",
-              "command": "Confirm",
-              "allowed": false
-            },
-            {
-              "state": "Paid",
-              "command": "Pay",
-              "allowed": false
-            },
-            {
-              "state": "Paid",
-              "command": "Ship",
-              "allowed": true,
-              "arrows": [
-                {
-                  "to": "Shipped",
-                  "requiresEvidence": true,
-                  "references": [
-                    {
-                      "target": "Examples.Core.Order",
-                      "entry": "Order_lifecycle_transitions_Case4",
-                      "kind": "row"
-                    }
-                  ]
-                }
-              ]
-            },
-            {
-              "state": "Paid",
-              "command": "Cancel",
-              "allowed": true,
-              "arrows": [
-                {
-                  "to": "Cancelled",
-                  "requiresEvidence": true,
-                  "references": [
-                    {
-                      "target": "Examples.Core.Order",
-                      "entry": "Order_lifecycle_transitions_Case6",
-                      "kind": "row"
-                    }
-                  ]
-                }
-              ]
-            },
-            {
-              "state": "Shipped",
-              "command": "Confirm",
-              "allowed": false
-            },
-            {
-              "state": "Shipped",
-              "command": "Pay",
-              "allowed": false
-            },
-            {
-              "state": "Shipped",
-              "command": "Ship",
-              "allowed": false
-            },
-            {
-              "state": "Shipped",
-              "command": "Cancel",
-              "allowed": false
-            },
-            {
-              "state": "Cancelled",
-              "command": "Confirm",
-              "allowed": false
-            },
-            {
-              "state": "Cancelled",
-              "command": "Pay",
-              "allowed": false
-            },
-            {
-              "state": "Cancelled",
-              "command": "Ship",
-              "allowed": false
-            },
-            {
-              "state": "Cancelled",
-              "command": "Cancel",
-              "allowed": false
-            }
-          ]
+          "transitionCoverage": {
+            "commands": [
+              "Confirm",
+              "Pay",
+              "Ship",
+              "Cancel"
+            ],
+            "rows": [
+              "Draft",
+              "Confirmed",
+              "Paid",
+              "Shipped",
+              "Cancelled"
+            ],
+            "cells": [
+              {
+                "state": "Draft",
+                "command": "Confirm",
+                "allowed": true,
+                "arrows": [
+                  {
+                    "to": "Confirmed",
+                    "requiresEvidence": false,
+                    "references": [
+                      {
+                        "target": "Examples.Core.Order",
+                        "entry": "Order_lifecycle_transitions_Case1",
+                        "kind": "row"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "state": "Draft",
+                "command": "Pay",
+                "allowed": false
+              },
+              {
+                "state": "Draft",
+                "command": "Ship",
+                "allowed": false
+              },
+              {
+                "state": "Draft",
+                "command": "Cancel",
+                "allowed": true,
+                "arrows": [
+                  {
+                    "to": "Cancelled",
+                    "requiresEvidence": true,
+                    "references": [
+                      {
+                        "target": "Examples.Core.Order",
+                        "entry": "Order_lifecycle_transitions_Case6",
+                        "kind": "row"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "state": "Confirmed",
+                "command": "Confirm",
+                "allowed": false
+              },
+              {
+                "state": "Confirmed",
+                "command": "Pay",
+                "allowed": true,
+                "arrows": [
+                  {
+                    "to": "Paid",
+                    "requiresEvidence": true,
+                    "references": [
+                      {
+                        "target": "Examples.Core.Order",
+                        "entry": "Order_lifecycle_transitions_Case2",
+                        "kind": "row"
+                      },
+                      {
+                        "target": "Examples.Core.Order",
+                        "entry": "Order_lifecycle_transitions_Case3",
+                        "kind": "row"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "state": "Confirmed",
+                "command": "Ship",
+                "allowed": false
+              },
+              {
+                "state": "Confirmed",
+                "command": "Cancel",
+                "allowed": true,
+                "arrows": [
+                  {
+                    "to": "Cancelled",
+                    "requiresEvidence": true,
+                    "references": [
+                      {
+                        "target": "Examples.Core.Order",
+                        "entry": "Order_lifecycle_transitions_Case6",
+                        "kind": "row"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "state": "Paid",
+                "command": "Confirm",
+                "allowed": false
+              },
+              {
+                "state": "Paid",
+                "command": "Pay",
+                "allowed": false
+              },
+              {
+                "state": "Paid",
+                "command": "Ship",
+                "allowed": true,
+                "arrows": [
+                  {
+                    "to": "Shipped",
+                    "requiresEvidence": true,
+                    "references": [
+                      {
+                        "target": "Examples.Core.Order",
+                        "entry": "Order_lifecycle_transitions_Case4",
+                        "kind": "row"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "state": "Paid",
+                "command": "Cancel",
+                "allowed": true,
+                "arrows": [
+                  {
+                    "to": "Cancelled",
+                    "requiresEvidence": true,
+                    "references": [
+                      {
+                        "target": "Examples.Core.Order",
+                        "entry": "Order_lifecycle_transitions_Case6",
+                        "kind": "row"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "state": "Shipped",
+                "command": "Confirm",
+                "allowed": false
+              },
+              {
+                "state": "Shipped",
+                "command": "Pay",
+                "allowed": false
+              },
+              {
+                "state": "Shipped",
+                "command": "Ship",
+                "allowed": false
+              },
+              {
+                "state": "Shipped",
+                "command": "Cancel",
+                "allowed": false
+              },
+              {
+                "state": "Cancelled",
+                "command": "Confirm",
+                "allowed": false
+              },
+              {
+                "state": "Cancelled",
+                "command": "Pay",
+                "allowed": false
+              },
+              {
+                "state": "Cancelled",
+                "command": "Ship",
+                "allowed": false
+              },
+              {
+                "state": "Cancelled",
+                "command": "Cancel",
+                "allowed": false
+              }
+            ]
+          }
         }
       ],
       "functions": [
@@ -41218,7 +41469,8 @@
           ]
         }
       ],
-      "trust": []
+      "trust": [],
+      "badge": "verified"
     },
     {
       "name": "Examples.CourierDispatch",
@@ -42215,7 +42467,13 @@
                     "kind": "equality",
                     "value": "Dispatch.Unassigned",
                     "valueType": "Dispatch"
-                  }
+                  },
+                  "inferred": [
+                    {
+                      "value": "[CourierAt(\"far\", 9, true)]",
+                      "type": "List<Courier>"
+                    }
+                  ]
                 }
               ]
             },
@@ -42236,7 +42494,13 @@
                     "kind": "equality",
                     "value": "Dispatch.Assigned(\"free\")",
                     "valueType": "Dispatch"
-                  }
+                  },
+                  "inferred": [
+                    {
+                      "value": "[CourierAt(\"busy\", 1, false), CourierAt(\"free\", 2, true)]",
+                      "type": "List<Courier>"
+                    }
+                  ]
                 }
               ]
             },
@@ -42257,7 +42521,13 @@
                     "kind": "equality",
                     "value": "Dispatch.Assigned(\"a\")",
                     "valueType": "Dispatch"
-                  }
+                  },
+                  "inferred": [
+                    {
+                      "value": "[CourierAt(\"b\", 4, true), CourierAt(\"a\", 1, true)]",
+                      "type": "List<Courier>"
+                    }
+                  ]
                 }
               ]
             },
@@ -42278,7 +42548,13 @@
                     "kind": "equality",
                     "value": "Dispatch.Assigned(\"a\")",
                     "valueType": "Dispatch"
-                  }
+                  },
+                  "inferred": [
+                    {
+                      "value": "[CourierAt(\"a\", 3, true), CourierAt(\"b\", 3, true)]",
+                      "type": "List<Courier>"
+                    }
+                  ]
                 }
               ]
             },
@@ -42299,7 +42575,13 @@
                     "kind": "equality",
                     "value": "Dispatch.Assigned(\"edge\")",
                     "valueType": "Dispatch"
-                  }
+                  },
+                  "inferred": [
+                    {
+                      "value": "[CourierAt(\"edge\", 5, true)]",
+                      "type": "List<Courier>"
+                    }
+                  ]
                 }
               ]
             }
@@ -42340,7 +42622,13 @@
                     "kind": "equality",
                     "value": "Dispatch.Assigned(\"free\")",
                     "valueType": "Dispatch"
-                  }
+                  },
+                  "inferred": [
+                    {
+                      "value": "[CourierAt(\"busy\", 1, false), CourierAt(\"free\", 9, true)]",
+                      "type": "List<Courier>"
+                    }
+                  ]
                 }
               ]
             },
@@ -42359,7 +42647,13 @@
                     "kind": "equality",
                     "value": "Dispatch.Assigned(\"far\")",
                     "valueType": "Dispatch"
-                  }
+                  },
+                  "inferred": [
+                    {
+                      "value": "[CourierAt(\"far\", 9, true), CourierAt(\"near\", 2, true)]",
+                      "type": "List<Courier>"
+                    }
+                  ]
                 }
               ]
             },
@@ -42378,7 +42672,13 @@
                     "kind": "equality",
                     "value": "Dispatch.Unassigned",
                     "valueType": "Dispatch"
-                  }
+                  },
+                  "inferred": [
+                    {
+                      "value": "[CourierAt(\"busy\", 1, false)]",
+                      "type": "List<Courier>"
+                    }
+                  ]
                 }
               ]
             }
@@ -42419,7 +42719,13 @@
                     "kind": "equality",
                     "value": "[\"a\", \"b\"]",
                     "valueType": "List<String>"
-                  }
+                  },
+                  "inferred": [
+                    {
+                      "value": "[CourierAt(\"b\", 7, true), CourierAt(\"a\", 2, false)]",
+                      "type": "List<Courier>"
+                    }
+                  ]
                 }
               ]
             }
@@ -42529,7 +42835,13 @@
                     "kind": "equality",
                     "value": "10",
                     "valueType": "Integer"
-                  }
+                  },
+                  "inferred": [
+                    {
+                      "value": "[]",
+                      "type": "List<Integer>"
+                    }
+                  ]
                 }
               ]
             }
@@ -42576,7 +42888,13 @@
                     "kind": "equality",
                     "value": "true",
                     "valueType": "Boolean"
-                  }
+                  },
+                  "inferred": [
+                    {
+                      "value": "[CourierAt(\"a\", 2, true), CourierAt(\"b\", 4, false)]",
+                      "type": "List<Courier>"
+                    }
+                  ]
                 }
               ]
             },
@@ -42597,7 +42915,13 @@
                     "kind": "equality",
                     "value": "false",
                     "valueType": "Boolean"
-                  }
+                  },
+                  "inferred": [
+                    {
+                      "value": "[CourierAt(\"a\", 2, false)]",
+                      "type": "List<Courier>"
+                    }
+                  ]
                 }
               ]
             },
@@ -42618,7 +42942,13 @@
                     "kind": "equality",
                     "value": "true",
                     "valueType": "Boolean"
-                  }
+                  },
+                  "inferred": [
+                    {
+                      "value": "[CourierAt(\"a\", 5, true)]",
+                      "type": "List<Courier>"
+                    }
+                  ]
                 }
               ]
             },
@@ -42639,7 +42969,13 @@
                     "kind": "equality",
                     "value": "false",
                     "valueType": "Boolean"
-                  }
+                  },
+                  "inferred": [
+                    {
+                      "value": "[CourierAt(\"a\", 2, true), CourierAt(\"b\", 8, true)]",
+                      "type": "List<Courier>"
+                    }
+                  ]
                 }
               ]
             }
@@ -42680,7 +43016,13 @@
                     "kind": "equality",
                     "value": "true",
                     "valueType": "Boolean"
-                  }
+                  },
+                  "inferred": [
+                    {
+                      "value": "[CourierAt(\"a\", 1, true), CourierAt(\"b\", 2, true), CourierAt(\"c\", 3, false)]",
+                      "type": "List<Courier>"
+                    }
+                  ]
                 }
               ]
             },
@@ -42699,14 +43041,21 @@
                     "kind": "equality",
                     "value": "false",
                     "valueType": "Boolean"
-                  }
+                  },
+                  "inferred": [
+                    {
+                      "value": "[CourierAt(\"a\", 1, true), CourierAt(\"b\", 2, false)]",
+                      "type": "List<Courier>"
+                    }
+                  ]
                 }
               ]
             }
           ]
         }
       ],
-      "trust": []
+      "trust": [],
+      "badge": "verified"
     },
     {
       "name": "Examples.EventsAndProjections",
@@ -43658,9 +44007,11 @@
                             "path": "LastActivityAt",
                             "value": "Some(evt.At)"
                           }
-                        ]
+                        ],
+                        "text": "_ => with { CustomerId: evt.CustomerId, OrdersSubmitted: OrdersSubmitted + 1, LastActivityAt: Some(evt.At) }"
                       }
-                    ]
+                    ],
+                    "text": "OrderSubmitted evt"
                   },
                   {
                     "name": "PaymentCaptured",
@@ -43680,9 +44031,11 @@
                             "path": "LastActivityAt",
                             "value": "Some(evt.At)"
                           }
-                        ]
+                        ],
+                        "text": "_ => with { TotalPaid: TotalPaid + evt.Amount, LastActivityAt: Some(evt.At) }"
                       }
-                    ]
+                    ],
+                    "text": "PaymentCaptured evt"
                   },
                   {
                     "name": "InventoryReserved",
@@ -43692,9 +44045,11 @@
                           "_"
                         ],
                         "any": true,
-                        "unchanged": true
+                        "unchanged": true,
+                        "text": "_ => unchanged"
                       }
-                    ]
+                    ],
+                    "text": "InventoryReserved"
                   }
                 ]
               }
@@ -43789,9 +44144,11 @@
                             "path": "Submitted",
                             "value": "true"
                           }
-                        ]
+                        ],
+                        "text": "_ => with { Submitted: true }"
                       }
-                    ]
+                    ],
+                    "text": "OrderSubmitted"
                   },
                   {
                     "name": "PaymentCaptured",
@@ -43814,9 +44171,11 @@
                             "condition": "Submitted",
                             "rejects": "LedgerError.PaymentBeforeSubmission { OrderId: evt.OrderId }"
                           }
-                        ]
+                        ],
+                        "text": "_ => with { Received: Received + evt.Amount }"
                       }
-                    ]
+                    ],
+                    "text": "PaymentCaptured evt"
                   },
                   {
                     "name": "InventoryReserved",
@@ -43826,9 +44185,11 @@
                           "_"
                         ],
                         "any": true,
-                        "unchanged": true
+                        "unchanged": true,
+                        "text": "_ => unchanged"
                       }
-                    ]
+                    ],
+                    "text": "InventoryReserved"
                   }
                 ]
               }
@@ -44018,7 +44379,8 @@
           ]
         }
       ],
-      "trust": []
+      "trust": [],
+      "badge": "verified"
     },
     {
       "name": "Examples.FunctionImports",
@@ -45032,7 +45394,8 @@
           ]
         }
       ],
-      "trust": []
+      "trust": [],
+      "badge": "verified"
     },
     {
       "name": "Examples.Governance",
@@ -45255,7 +45618,10 @@
           "name": "User",
           "visibility": "public",
           "tags": [
-            "@DataOwner(Team: \"Compliance\", Contact: \"dpo@example.com\")"
+            {
+              "name": "DataOwner",
+              "text": "@DataOwner(Team: \"Compliance\", Contact: \"dpo@example.com\")"
+            }
           ],
           "fields": [
             {
@@ -45266,21 +45632,30 @@
               "name": "Email",
               "type": "Email",
               "tags": [
-                "PII"
+                {
+                  "name": "PII",
+                  "text": "@PII"
+                }
               ]
             },
             {
               "name": "FullName",
               "type": "String",
               "tags": [
-                "PII"
+                {
+                  "name": "PII",
+                  "text": "@PII"
+                }
               ]
             },
             {
               "name": "PasswordHash",
               "type": "String",
               "tags": [
-                "Secret"
+                {
+                  "name": "Secret",
+                  "text": "@Secret"
+                }
               ]
             }
           ],
@@ -45324,14 +45699,20 @@
               "name": "DisplayName",
               "type": "String",
               "tags": [
-                "Public"
+                {
+                  "name": "Public",
+                  "text": "@Public"
+                }
               ]
             },
             {
               "name": "EmailDomain",
               "type": "String",
               "tags": [
-                "Public"
+                {
+                  "name": "Public",
+                  "text": "@Public"
+                }
               ]
             }
           ],
@@ -45358,7 +45739,10 @@
               "name": "email",
               "type": "Email",
               "tags": [
-                "PII"
+                {
+                  "name": "PII",
+                  "text": "@PII"
+                }
               ]
             }
           ],
@@ -45400,14 +45784,20 @@
             "missing": []
           },
           "returnTags": [
-            "Public"
+            {
+              "name": "Public",
+              "text": "@Public"
+            }
           ],
           "params": [
             {
               "name": "email",
               "type": "Email",
               "tags": [
-                "PII"
+                {
+                  "name": "PII",
+                  "text": "@PII"
+                }
               ]
             }
           ],
@@ -45456,14 +45846,20 @@
             "missing": []
           },
           "returnTags": [
-            "Public"
+            {
+              "name": "Public",
+              "text": "@Public"
+            }
           ],
           "params": [
             {
               "name": "name",
               "type": "String",
               "tags": [
-                "PII"
+                {
+                  "name": "PII",
+                  "text": "@PII"
+                }
               ]
             }
           ],
@@ -45545,7 +45941,8 @@
           ]
         }
       ],
-      "trust": []
+      "trust": [],
+      "badge": "verified"
     },
     {
       "name": "Examples.GroupAndRank",
@@ -46291,7 +46688,13 @@
                     "kind": "equality",
                     "value": "\"aftonbladet.se\"",
                     "valueType": "String"
-                  }
+                  },
+                  "inferred": [
+                    {
+                      "value": "Row(\"Aftonbladet.se\", 1)",
+                      "type": "MediaImpression"
+                    }
+                  ]
                 },
                 {
                   "inputs": [
@@ -46304,7 +46707,13 @@
                     "kind": "equality",
                     "value": "\"aftonbladet.se\"",
                     "valueType": "String"
-                  }
+                  },
+                  "inferred": [
+                    {
+                      "value": "Row(\"AFTONBLADET.SE\", 1)",
+                      "type": "MediaImpression"
+                    }
+                  ]
                 }
               ]
             }
@@ -46345,7 +46754,13 @@
                     "kind": "equality",
                     "value": "false",
                     "valueType": "Boolean"
-                  }
+                  },
+                  "inferred": [
+                    {
+                      "value": "Row(\"expressen.se\", 0)",
+                      "type": "MediaImpression"
+                    }
+                  ]
                 }
               ]
             },
@@ -46364,7 +46779,13 @@
                     "kind": "equality",
                     "value": "false",
                     "valueType": "Boolean"
-                  }
+                  },
+                  "inferred": [
+                    {
+                      "value": "Row(\"Long Tail\", 90)",
+                      "type": "MediaImpression"
+                    }
+                  ]
                 }
               ]
             },
@@ -46383,7 +46804,13 @@
                     "kind": "equality",
                     "value": "true",
                     "valueType": "Boolean"
-                  }
+                  },
+                  "inferred": [
+                    {
+                      "value": "Row(\"expressen.se\", 90)",
+                      "type": "MediaImpression"
+                    }
+                  ]
                 }
               ]
             }
@@ -46498,7 +46925,13 @@
                     "kind": "equality",
                     "value": "Map<String, Integer> { \"a\": 5 }",
                     "valueType": "Map<String, Integer>"
-                  }
+                  },
+                  "inferred": [
+                    {
+                      "value": "Row(\"A\", 4)",
+                      "type": "MediaImpression"
+                    }
+                  ]
                 }
               ]
             }
@@ -46539,7 +46972,13 @@
                     "kind": "equality",
                     "value": "Map<String, Integer> { \"aftonbladet.se\": 100 }",
                     "valueType": "Map<String, Integer>"
-                  }
+                  },
+                  "inferred": [
+                    {
+                      "value": "[Row(\"Aftonbladet.se\", 40), Row(\"AFTONBLADET.SE\", 60)]",
+                      "type": "List<MediaImpression>"
+                    }
+                  ]
                 }
               ]
             },
@@ -46558,7 +46997,13 @@
                     "kind": "equality",
                     "value": "Map<String, Integer> {}",
                     "valueType": "Map<String, Integer>"
-                  }
+                  },
+                  "inferred": [
+                    {
+                      "value": "[Row(\"expressen.se\", 0), Row(\"long tail\", 500)]",
+                      "type": "List<MediaImpression>"
+                    }
+                  ]
                 }
               ]
             }
@@ -46605,7 +47050,13 @@
                     "kind": "equality",
                     "value": "[\"ab\", \"ex\"]",
                     "valueType": "List<String>"
-                  }
+                  },
+                  "inferred": [
+                    {
+                      "value": "[Row(\"sv\", 10), Row(\"Ab\", 40), Row(\"AB\", 60), Row(\"ex\", 50)]",
+                      "type": "List<MediaImpression>"
+                    }
+                  ]
                 }
               ]
             },
@@ -46626,7 +47077,13 @@
                     "kind": "equality",
                     "value": "[\"sv\"]",
                     "valueType": "List<String>"
-                  }
+                  },
+                  "inferred": [
+                    {
+                      "value": "[Row(\"sv\", 10)]",
+                      "type": "List<MediaImpression>"
+                    }
+                  ]
                 }
               ]
             },
@@ -46647,14 +47104,25 @@
                     "kind": "equality",
                     "value": "[]",
                     "valueType": "List<String>"
-                  }
+                  },
+                  "inferred": [
+                    {
+                      "value": "[Row(\"sv\", 10)]",
+                      "type": "List<MediaImpression>"
+                    },
+                    {
+                      "value": "[]",
+                      "type": "List<String>"
+                    }
+                  ]
                 }
               ]
             }
           ]
         }
       ],
-      "trust": []
+      "trust": [],
+      "badge": "verified"
     },
     {
       "name": "Examples.MutationStrengthened",
@@ -46915,7 +47383,8 @@
           ]
         }
       ],
-      "trust": []
+      "trust": [],
+      "badge": "verified"
     },
     {
       "name": "Commerce.Orders",
@@ -48448,7 +48917,9 @@
             ],
             "never": [
               {
-                "from": "Shipped",
+                "from": [
+                  "Shipped"
+                ],
                 "to": "Draft",
                 "ever": true,
                 "reason": "A shipped order cannot return to draft"
@@ -48474,7 +48945,13 @@
                           "value": "OrderStatus.Paid"
                         }
                       ]
-                    }
+                    },
+                    "inferred": [
+                      {
+                        "value": "Pay(Order.Draft, 20.00)",
+                        "type": "Order"
+                      }
+                    ]
                   },
                   {
                     "inputs": [
@@ -48487,7 +48964,13 @@
                       "kind": "rejects",
                       "value": "OrderError.InvalidPayment",
                       "valueType": "OrderError"
-                    }
+                    },
+                    "inferred": [
+                      {
+                        "value": "Pay(Order.Draft, 19.99)",
+                        "type": "Order"
+                      }
+                    ]
                   },
                   {
                     "inputs": [
@@ -48504,7 +48987,13 @@
                           "value": "OrderStatus.Shipped"
                         }
                       ]
-                    }
+                    },
+                    "inferred": [
+                      {
+                        "value": "Ship(Order.Draft with { Status: OrderStatus.Paid })",
+                        "type": "Order"
+                      }
+                    ]
                   },
                   {
                     "inputs": [
@@ -48517,6 +49006,20 @@
                       "kind": "rejects",
                       "value": "NotAllowed",
                       "valueType": "ValidationError"
+                    },
+                    "inferred": [
+                      {
+                        "value": "Ship(Order.Draft)",
+                        "type": "Order"
+                      },
+                      {
+                        "value": "NotAllowed",
+                        "type": "ValidationError"
+                      }
+                    ],
+                    "notAllowed": {
+                      "command": "Ship",
+                      "record": "Order.Draft"
                     }
                   },
                   {
@@ -48534,131 +49037,156 @@
                           "value": "OrderStatus.Cancelled { Reason: \"customer request\" }"
                         }
                       ]
-                    }
+                    },
+                    "inferred": [
+                      {
+                        "value": "Cancel(Order.Draft, \"customer request\")",
+                        "type": "Order"
+                      }
+                    ]
                   }
                 ]
               }
+            ],
+            "states": [
+              "Draft",
+              "Paid",
+              "Shipped",
+              "Cancelled"
             ]
           },
-          "transitionCoverage": [
-            {
-              "state": "Draft",
-              "command": "Pay",
-              "allowed": true,
-              "arrows": [
-                {
-                  "to": "Paid",
-                  "requiresEvidence": true,
-                  "references": [
-                    {
-                      "target": "Commerce.Orders.Order",
-                      "entry": "Order_lifecycle_Case1",
-                      "kind": "row"
-                    },
-                    {
-                      "target": "Commerce.Orders.Order",
-                      "entry": "Order_lifecycle_Case2",
-                      "kind": "row"
-                    }
-                  ]
-                }
-              ]
-            },
-            {
-              "state": "Draft",
-              "command": "Ship",
-              "allowed": false
-            },
-            {
-              "state": "Draft",
-              "command": "Cancel",
-              "allowed": true,
-              "arrows": [
-                {
-                  "to": "Cancelled",
-                  "requiresEvidence": true,
-                  "references": [
-                    {
-                      "target": "Commerce.Orders.Order",
-                      "entry": "Order_lifecycle_Case5",
-                      "kind": "row"
-                    }
-                  ]
-                }
-              ]
-            },
-            {
-              "state": "Paid",
-              "command": "Pay",
-              "allowed": false
-            },
-            {
-              "state": "Paid",
-              "command": "Ship",
-              "allowed": true,
-              "arrows": [
-                {
-                  "to": "Shipped",
-                  "requiresEvidence": false,
-                  "references": [
-                    {
-                      "target": "Commerce.Orders.Order",
-                      "entry": "Order_lifecycle_Case3",
-                      "kind": "row"
-                    }
-                  ]
-                }
-              ]
-            },
-            {
-              "state": "Paid",
-              "command": "Cancel",
-              "allowed": true,
-              "arrows": [
-                {
-                  "to": "Cancelled",
-                  "requiresEvidence": true,
-                  "references": [
-                    {
-                      "target": "Commerce.Orders.Order",
-                      "entry": "Order_lifecycle_Case5",
-                      "kind": "row"
-                    }
-                  ]
-                }
-              ]
-            },
-            {
-              "state": "Shipped",
-              "command": "Pay",
-              "allowed": false
-            },
-            {
-              "state": "Shipped",
-              "command": "Ship",
-              "allowed": false
-            },
-            {
-              "state": "Shipped",
-              "command": "Cancel",
-              "allowed": false
-            },
-            {
-              "state": "Cancelled",
-              "command": "Pay",
-              "allowed": false
-            },
-            {
-              "state": "Cancelled",
-              "command": "Ship",
-              "allowed": false
-            },
-            {
-              "state": "Cancelled",
-              "command": "Cancel",
-              "allowed": false
-            }
-          ]
+          "transitionCoverage": {
+            "commands": [
+              "Pay",
+              "Ship",
+              "Cancel"
+            ],
+            "rows": [
+              "Draft",
+              "Paid",
+              "Shipped",
+              "Cancelled"
+            ],
+            "cells": [
+              {
+                "state": "Draft",
+                "command": "Pay",
+                "allowed": true,
+                "arrows": [
+                  {
+                    "to": "Paid",
+                    "requiresEvidence": true,
+                    "references": [
+                      {
+                        "target": "Commerce.Orders.Order",
+                        "entry": "Order_lifecycle_Case1",
+                        "kind": "row"
+                      },
+                      {
+                        "target": "Commerce.Orders.Order",
+                        "entry": "Order_lifecycle_Case2",
+                        "kind": "row"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "state": "Draft",
+                "command": "Ship",
+                "allowed": false
+              },
+              {
+                "state": "Draft",
+                "command": "Cancel",
+                "allowed": true,
+                "arrows": [
+                  {
+                    "to": "Cancelled",
+                    "requiresEvidence": true,
+                    "references": [
+                      {
+                        "target": "Commerce.Orders.Order",
+                        "entry": "Order_lifecycle_Case5",
+                        "kind": "row"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "state": "Paid",
+                "command": "Pay",
+                "allowed": false
+              },
+              {
+                "state": "Paid",
+                "command": "Ship",
+                "allowed": true,
+                "arrows": [
+                  {
+                    "to": "Shipped",
+                    "requiresEvidence": false,
+                    "references": [
+                      {
+                        "target": "Commerce.Orders.Order",
+                        "entry": "Order_lifecycle_Case3",
+                        "kind": "row"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "state": "Paid",
+                "command": "Cancel",
+                "allowed": true,
+                "arrows": [
+                  {
+                    "to": "Cancelled",
+                    "requiresEvidence": true,
+                    "references": [
+                      {
+                        "target": "Commerce.Orders.Order",
+                        "entry": "Order_lifecycle_Case5",
+                        "kind": "row"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "state": "Shipped",
+                "command": "Pay",
+                "allowed": false
+              },
+              {
+                "state": "Shipped",
+                "command": "Ship",
+                "allowed": false
+              },
+              {
+                "state": "Shipped",
+                "command": "Cancel",
+                "allowed": false
+              },
+              {
+                "state": "Cancelled",
+                "command": "Pay",
+                "allowed": false
+              },
+              {
+                "state": "Cancelled",
+                "command": "Ship",
+                "allowed": false
+              },
+              {
+                "state": "Cancelled",
+                "command": "Cancel",
+                "allowed": false
+              }
+            ]
+          }
         }
       ],
       "functions": [
@@ -48745,7 +49273,17 @@
                     "kind": "equality",
                     "value": "order.Total",
                     "valueType": "Money"
-                  }
+                  },
+                  "inferred": [
+                    {
+                      "value": "order",
+                      "type": "Order"
+                    },
+                    {
+                      "value": "order.Total",
+                      "type": "Money"
+                    }
+                  ]
                 }
               ]
             }
@@ -48842,7 +49380,8 @@
           ]
         }
       ],
-      "trust": []
+      "trust": [],
+      "badge": "verified"
     },
     {
       "name": "Examples.PropertyVerification",
@@ -49858,7 +50397,17 @@
                     "kind": "equality",
                     "value": "n + n",
                     "valueType": "Integer"
-                  }
+                  },
+                  "inferred": [
+                    {
+                      "value": "n",
+                      "type": "Integer"
+                    },
+                    {
+                      "value": "n + n",
+                      "type": "Integer"
+                    }
+                  ]
                 }
               ]
             }
@@ -49936,7 +50485,21 @@
                     "kind": "equality",
                     "value": "it(b, a)",
                     "valueType": "Rational"
-                  }
+                  },
+                  "inferred": [
+                    {
+                      "value": "a",
+                      "type": "Amount"
+                    },
+                    {
+                      "value": "b",
+                      "type": "Amount"
+                    },
+                    {
+                      "value": "it(b, a)",
+                      "type": "Rational"
+                    }
+                  ]
                 }
               ]
             },
@@ -49962,7 +50525,17 @@
                     "kind": "equality",
                     "value": "a + 0.0",
                     "valueType": "Rational"
-                  }
+                  },
+                  "inferred": [
+                    {
+                      "value": "a",
+                      "type": "Amount"
+                    },
+                    {
+                      "value": "a + 0.0",
+                      "type": "Rational"
+                    }
+                  ]
                 }
               ]
             }
@@ -50031,7 +50604,13 @@
                     "kind": "equality",
                     "value": "n",
                     "valueType": "Integer"
-                  }
+                  },
+                  "inferred": [
+                    {
+                      "value": "n",
+                      "type": "Integer"
+                    }
+                  ]
                 }
               ]
             }
@@ -50106,7 +50685,13 @@
                     "kind": "equality",
                     "value": "amount",
                     "valueType": "Decimal"
-                  }
+                  },
+                  "inferred": [
+                    {
+                      "value": "amount",
+                      "type": "Decimal"
+                    }
+                  ]
                 }
               ]
             },
@@ -50137,14 +50722,25 @@
                     "value": "amount",
                     "valueType": "Decimal",
                     "comparisonOp": "<="
-                  }
+                  },
+                  "inferred": [
+                    {
+                      "value": "amount",
+                      "type": "Decimal"
+                    },
+                    {
+                      "value": "rate",
+                      "type": "Decimal"
+                    }
+                  ]
                 }
               ]
             }
           ]
         }
       ],
-      "trust": []
+      "trust": [],
+      "badge": "verified"
     },
     {
       "name": "Examples.Shared",
@@ -52252,7 +52848,13 @@
                     "kind": "rejects",
                     "value": "InvalidMoney",
                     "valueType": "ValidationError"
-                  }
+                  },
+                  "inferred": [
+                    {
+                      "value": "InvalidMoney",
+                      "type": "ValidationError"
+                    }
+                  ]
                 },
                 {
                   "inputs": [
@@ -52300,7 +52902,13 @@
                     "kind": "rejects",
                     "value": "InvalidQuantity",
                     "valueType": "ValidationError"
-                  }
+                  },
+                  "inferred": [
+                    {
+                      "value": "InvalidQuantity",
+                      "type": "ValidationError"
+                    }
+                  ]
                 },
                 {
                   "inputs": [
@@ -52348,7 +52956,13 @@
                     "kind": "rejects",
                     "value": "InvalidSku",
                     "valueType": "ValidationError"
-                  }
+                  },
+                  "inferred": [
+                    {
+                      "value": "InvalidSku",
+                      "type": "ValidationError"
+                    }
+                  ]
                 },
                 {
                   "inputs": [
@@ -52396,7 +53010,13 @@
                     "kind": "rejects",
                     "value": "InvalidEmail",
                     "valueType": "ValidationError"
-                  }
+                  },
+                  "inferred": [
+                    {
+                      "value": "InvalidEmail",
+                      "type": "ValidationError"
+                    }
+                  ]
                 },
                 {
                   "inputs": [
@@ -52444,7 +53064,13 @@
                     "kind": "rejects",
                     "value": "InvalidZipCode",
                     "valueType": "ValidationError"
-                  }
+                  },
+                  "inferred": [
+                    {
+                      "value": "InvalidZipCode",
+                      "type": "ValidationError"
+                    }
+                  ]
                 },
                 {
                   "inputs": [
@@ -52492,7 +53118,13 @@
                     "kind": "rejects",
                     "value": "InvalidRate",
                     "valueType": "ValidationError"
-                  }
+                  },
+                  "inferred": [
+                    {
+                      "value": "InvalidRate",
+                      "type": "ValidationError"
+                    }
+                  ]
                 },
                 {
                   "inputs": [
@@ -52531,7 +53163,13 @@
                     "kind": "rejects",
                     "value": "InvalidRate",
                     "valueType": "ValidationError"
-                  }
+                  },
+                  "inferred": [
+                    {
+                      "value": "InvalidRate",
+                      "type": "ValidationError"
+                    }
+                  ]
                 }
               ]
             }
@@ -52713,7 +53351,8 @@
           ]
         }
       ],
-      "trust": []
+      "trust": [],
+      "badge": "verified"
     },
     {
       "name": "Examples.TrustEntries",
@@ -52907,7 +53546,8 @@
           "subject": "against the run's clock",
           "reason": "a row observes the canonical Moment default"
         }
-      ]
+      ],
+      "badge": "verified"
     },
     {
       "name": "Examples.WeightedSettlement",
@@ -56635,7 +57275,13 @@
                     "kind": "rejects",
                     "value": "OutOfRange",
                     "valueType": "ValidationError"
-                  }
+                  },
+                  "inferred": [
+                    {
+                      "value": "OutOfRange",
+                      "type": "ValidationError"
+                    }
+                  ]
                 },
                 {
                   "inputs": [
@@ -56648,7 +57294,13 @@
                     "kind": "rejects",
                     "value": "OutOfRange",
                     "valueType": "ValidationError"
-                  }
+                  },
+                  "inferred": [
+                    {
+                      "value": "OutOfRange",
+                      "type": "ValidationError"
+                    }
+                  ]
                 },
                 {
                   "inputs": [
@@ -56661,7 +57313,13 @@
                     "kind": "rejects",
                     "value": "OffGrid",
                     "valueType": "ValidationError"
-                  }
+                  },
+                  "inferred": [
+                    {
+                      "value": "OffGrid",
+                      "type": "ValidationError"
+                    }
+                  ]
                 }
               ]
             }
@@ -56815,7 +57473,13 @@
                     "kind": "equality",
                     "value": "10.0 / 3.0",
                     "valueType": "Rational"
-                  }
+                  },
+                  "inferred": [
+                    {
+                      "value": "10.0 / 3.0",
+                      "type": "Rational"
+                    }
+                  ]
                 },
                 {
                   "inputs": [
@@ -57277,7 +57941,21 @@
                     "kind": "equality",
                     "value": "true",
                     "valueType": "Boolean"
-                  }
+                  },
+                  "inferred": [
+                    {
+                      "value": "total",
+                      "type": "Money"
+                    },
+                    {
+                      "value": "firstWeight",
+                      "type": "Rational"
+                    },
+                    {
+                      "value": "secondWeight",
+                      "type": "Rational"
+                    }
+                  ]
                 }
               ]
             }
@@ -57403,7 +58081,21 @@
                     "kind": "equality",
                     "value": "true",
                     "valueType": "Boolean"
-                  }
+                  },
+                  "inferred": [
+                    {
+                      "value": "total",
+                      "type": "Money"
+                    },
+                    {
+                      "value": "weight",
+                      "type": "Rational"
+                    },
+                    {
+                      "value": "totalWeight",
+                      "type": "Rational"
+                    }
+                  ]
                 }
               ]
             }
@@ -57470,7 +58162,17 @@
                     "kind": "equality",
                     "value": "amount.Value",
                     "valueType": "Rational"
-                  }
+                  },
+                  "inferred": [
+                    {
+                      "value": "amount",
+                      "type": "Money"
+                    },
+                    {
+                      "value": "amount.Value",
+                      "type": "Rational"
+                    }
+                  ]
                 }
               ]
             }
@@ -57559,7 +58261,8 @@
           ]
         }
       ],
-      "trust": []
+      "trust": [],
+      "badge": "verified"
     },
     {
       "name": "Patterns.Money",
@@ -63500,7 +64203,8 @@
           ]
         }
       ],
-      "trust": []
+      "trust": [],
+      "badge": "verified"
     },
     {
       "name": "Trulic.BuildTools.MutationReportPolicy",
@@ -69146,7 +69850,13 @@
                     "kind": "equality",
                     "value": "Some(200.0 / 3.0)",
                     "valueType": "Option<Rational>"
-                  }
+                  },
+                  "inferred": [
+                    {
+                      "value": "Some(200.0 / 3.0)",
+                      "type": "Option<Rational>"
+                    }
+                  ]
                 },
                 {
                   "inputs": [
@@ -69191,7 +69901,13 @@
                     "kind": "equality",
                     "value": "None",
                     "valueType": "Option<Rational>"
-                  }
+                  },
+                  "inferred": [
+                    {
+                      "value": "None",
+                      "type": "Option<Rational>"
+                    }
+                  ]
                 },
                 {
                   "inputs": [
@@ -69206,7 +69922,13 @@
                     "kind": "equality",
                     "value": "None",
                     "valueType": "Option<Rational>"
-                  }
+                  },
+                  "inferred": [
+                    {
+                      "value": "None",
+                      "type": "Option<Rational>"
+                    }
+                  ]
                 }
               ]
             }
@@ -69437,7 +70159,8 @@
           ]
         }
       ],
-      "trust": []
+      "trust": [],
+      "badge": "verified"
     },
     {
       "name": "Trulic.Cli.CliPolicy",
@@ -70773,7 +71496,8 @@
           ]
         }
       ],
-      "trust": []
+      "trust": [],
+      "badge": "verified"
     },
     {
       "name": "Trulic.Compiler.Analysis.CapabilityPolicy",
@@ -71694,7 +72418,8 @@
           ]
         }
       ],
-      "trust": []
+      "trust": [],
+      "badge": "verified"
     },
     {
       "name": "Trulic.Compiler.Analysis.ComplexityPolicy",
@@ -71981,7 +72706,8 @@
           ]
         }
       ],
-      "trust": []
+      "trust": [],
+      "badge": "verified"
     },
     {
       "name": "Trulic.Compiler.Analysis.ConversionLatticePolicy",
@@ -78850,7 +79576,8 @@
             "rowNote": null
           }
         }
-      ]
+      ],
+      "badge": "verified"
     },
     {
       "name": "Trulic.Compiler.Analysis.IntegerRangePolicy",
@@ -79328,7 +80055,8 @@
           ]
         }
       ],
-      "trust": []
+      "trust": [],
+      "badge": "verified"
     },
     {
       "name": "Trulic.Compiler.Analysis.IntrinsicCallPolicy",
@@ -90709,7 +91437,8 @@
           ]
         }
       ],
-      "trust": []
+      "trust": [],
+      "badge": "verified"
     },
     {
       "name": "Trulic.Compiler.Analysis.MatchPatternPolicy",
@@ -95410,7 +96139,8 @@
           ]
         }
       ],
-      "trust": []
+      "trust": [],
+      "badge": "verified"
     },
     {
       "name": "Trulic.Compiler.Analysis.ObligationPolicy",
@@ -96412,7 +97142,8 @@
           ]
         }
       ],
-      "trust": []
+      "trust": [],
+      "badge": "verified"
     },
     {
       "name": "Trulic.Compiler.Analysis.ScalarArithmeticPolicy",
@@ -104652,7 +105383,8 @@
             "rowNote": null
           }
         }
-      ]
+      ],
+      "badge": "verified"
     },
     {
       "name": "Trulic.Compiler.Analysis.TypeSpellingPolicy",
@@ -107042,7 +107774,8 @@
           ]
         }
       ],
-      "trust": []
+      "trust": [],
+      "badge": "verified"
     },
     {
       "name": "Trulic.Compiler.Analysis.VisibilityPolicy",
@@ -107843,7 +108576,8 @@
           ]
         }
       ],
-      "trust": []
+      "trust": [],
+      "badge": "verified"
     },
     {
       "name": "Trulic.Compiler.CodeGen.TypeMappingPolicy",
@@ -109948,7 +110682,8 @@
           ]
         }
       ],
-      "trust": []
+      "trust": [],
+      "badge": "verified"
     },
     {
       "name": "Trulic.Compiler.Config.ConfigSeverityPolicy",
@@ -113005,7 +113740,8 @@
           ]
         }
       ],
-      "trust": []
+      "trust": [],
+      "badge": "verified"
     },
     {
       "name": "Trulic.Lsp.LspPolicy",
@@ -115009,7 +115745,8 @@
           ]
         }
       ],
-      "trust": []
+      "trust": [],
+      "badge": "verified"
     },
     {
       "name": "Trulic.Verification.VerificationPolicy",
@@ -125101,7 +125838,8 @@
           ]
         }
       ],
-      "trust": []
+      "trust": [],
+      "badge": "verified"
     },
     {
       "name": "Trulic.Verification.CoveragePolicy",
@@ -127759,7 +128497,8 @@
           ]
         }
       ],
-      "trust": []
+      "trust": [],
+      "badge": "verified"
     },
     {
       "name": "Trulic.Verification.MutationPolicy",
@@ -134598,7 +135337,8 @@
           ]
         }
       ],
-      "trust": []
+      "trust": [],
+      "badge": "verified"
     },
     {
       "name": "Trulic.Verification.NumericEvidencePolicy",
@@ -135619,7 +136359,8 @@
           ]
         }
       ],
-      "trust": []
+      "trust": [],
+      "badge": "verified"
     },
     {
       "name": "Trulic.Verification.SmtEncodingPolicy",
@@ -142114,7 +142855,8 @@
           ]
         }
       ],
-      "trust": []
+      "trust": [],
+      "badge": "verified"
     },
     {
       "name": "Standard.Digests",
@@ -143010,7 +143752,13 @@
                     "kind": "rejects",
                     "value": "InvalidSha256Digest",
                     "valueType": "ValidationError"
-                  }
+                  },
+                  "inferred": [
+                    {
+                      "value": "InvalidSha256Digest",
+                      "type": "ValidationError"
+                    }
+                  ]
                 },
                 {
                   "inputs": [
@@ -143059,7 +143807,13 @@
                     "kind": "rejects",
                     "value": "InvalidSha512Digest",
                     "valueType": "ValidationError"
-                  }
+                  },
+                  "inferred": [
+                    {
+                      "value": "InvalidSha512Digest",
+                      "type": "ValidationError"
+                    }
+                  ]
                 },
                 {
                   "inputs": [
@@ -143108,7 +143862,13 @@
                     "kind": "rejects",
                     "value": "InvalidHmacSha256Tag",
                     "valueType": "ValidationError"
-                  }
+                  },
+                  "inferred": [
+                    {
+                      "value": "InvalidHmacSha256Tag",
+                      "type": "ValidationError"
+                    }
+                  ]
                 },
                 {
                   "inputs": [
@@ -143157,7 +143917,13 @@
                     "kind": "rejects",
                     "value": "InvalidHmacSha512Tag",
                     "valueType": "ValidationError"
-                  }
+                  },
+                  "inferred": [
+                    {
+                      "value": "InvalidHmacSha512Tag",
+                      "type": "ValidationError"
+                    }
+                  ]
                 },
                 {
                   "inputs": [
@@ -143206,7 +143972,13 @@
                     "kind": "rejects",
                     "value": "InvalidMd5Digest",
                     "valueType": "ValidationError"
-                  }
+                  },
+                  "inferred": [
+                    {
+                      "value": "InvalidMd5Digest",
+                      "type": "ValidationError"
+                    }
+                  ]
                 },
                 {
                   "inputs": [
@@ -143255,7 +144027,13 @@
                     "kind": "rejects",
                     "value": "InvalidSha1Digest",
                     "valueType": "ValidationError"
-                  }
+                  },
+                  "inferred": [
+                    {
+                      "value": "InvalidSha1Digest",
+                      "type": "ValidationError"
+                    }
+                  ]
                 },
                 {
                   "inputs": [
@@ -143282,7 +144060,8 @@
       "shapes": [],
       "entities": [],
       "functions": [],
-      "trust": []
+      "trust": [],
+      "badge": "verified"
     },
     {
       "name": "Standard.Encoding",
@@ -143790,7 +144569,8 @@
           ]
         }
       ],
-      "trust": []
+      "trust": [],
+      "badge": "verified"
     },
     {
       "name": "Standard.Security",
@@ -144841,7 +145621,8 @@
           ]
         }
       ],
-      "trust": []
+      "trust": [],
+      "badge": "verified"
     }
   ],
   "referenceIndex": [
@@ -145145,5 +145926,8 @@
       ],
       "propagatesThrough": []
     }
-  ]
+  ],
+  "trackers": {
+    "PRIV": "https://example.com/privacy/{id}"
+  }
 }

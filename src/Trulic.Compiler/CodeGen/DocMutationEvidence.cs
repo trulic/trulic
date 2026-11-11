@@ -1,3 +1,5 @@
+using System.ComponentModel;
+
 namespace Trulic.Compiler.CodeGen;
 
 public enum DocMutationVerdict
@@ -20,7 +22,10 @@ public sealed record DocSamplingEvidence(
 }
 
 public sealed record DocMutationVariant(
-    string Subject, IReadOnlyList<string> Owners, string Op, string Edit, int Occurrence, DocMutationVerdict Verdict,
+    string Subject,
+    [property: Description("Canonical executable owner identities. Checked declarations use check: targets; legal same-named functions remain separate. Commands and fact groups use their own targets.")]
+    IReadOnlyList<string> Owners,
+    string Op, string Edit, int Occurrence, DocMutationVerdict Verdict,
     DocEquivalenceVerdict? Equivalence, string? DiagnosticCode, string? Cause,
     string? Witness, string? Row, DocSamplingEvidence? Sampling,
     int OracleRows = 0, int DisqualifiedRows = 0, int ExecutedRows = 0, bool SiteReached = false, bool InDenominator = false, string? RowNote = null);

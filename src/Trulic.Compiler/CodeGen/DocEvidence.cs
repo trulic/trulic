@@ -1,10 +1,21 @@
+using System.ComponentModel;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Trulic.Compiler.Docs;
 
 namespace Trulic.Compiler.CodeGen;
 
 public enum DocCoverageKind { ByExample, ByProofOnly, SampledOnly, UnverifiedOnly, Dead, None }
-public sealed record DocEvidenceReference(string Target, string Entry, string Kind);
+public sealed record DocEvidenceReference(
+    [property: Description("The original recorded row or claim host, paired with entry and kind; a transition claim names its host declaration, not the command that receives coverage credit.")]
+    string Target,
+    string Entry,
+    DocEvidenceReferenceKind Kind);
+
+/// <summary>What an evidence reference names: a claim Z3 proved, a verify
+/// row, or a claim the sampler held. The members sort as their names do.</summary>
+[JsonConverter(typeof(DocEnumConverter<DocEvidenceReferenceKind>))]
+public enum DocEvidenceReferenceKind { Proof, Row, Sampled }
 public sealed record DocOutcomeEvidence(int Line, int Column, string Kind, int Ordinal,
     DocCoverageKind Evidence, bool RequiresEvidence, IReadOnlyList<DocEvidenceReference> References);
 public sealed record DocCoverageCounts(int ByExample, int ByProofOnly, int SampledOnly, int UnverifiedOnly, int Dead, int None)

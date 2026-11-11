@@ -1,6 +1,5 @@
 using System.Text;
-using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Ast;
+using Trulic.Compiler.Docs;
 
 namespace Trulic.Compiler.CodeGen;
 
@@ -30,27 +29,18 @@ public static class DocumentationHtmlEmitter
         + "missing: matches functions with an unmet obligation; missing:Variant names one. "
         + "Several terms must all match.";
 
-    /// <summary>Renders the page. <paramref name="mermaidScript"/> is the
-    /// pinned <c>mermaid.min.js</c>, inlined as it is.</summary>
-    public static string Emit(
-        IReadOnlyList<ModuleDecl> modules,
-        IReadOnlyList<HtmlDocPage> pages,
-        IReadOnlyList<ModuleTrustEntry>? buildTrust,
-        string mermaidScript,
-        IReadOnlyDictionary<string, DocCallerCredit>? callerCredit = null, DocEvidenceReport? evidence = null)
+    /// <summary>Renders the page of <paramref name="docs"/> from its
+    /// Markdown <paramref name="pages"/>. <paramref name="mermaidScript"/> is
+    /// the pinned <c>mermaid.min.js</c>, inlined as it is.</summary>
+    public static string Emit(DocSystem docs, IReadOnlyList<HtmlDocPage> pages, string mermaidScript)
     {
-        if (modules is null) throw new ArgumentNullException(nameof(modules));
+        if (docs is null) throw new ArgumentNullException(nameof(docs));
         if (pages is null) throw new ArgumentNullException(nameof(pages));
         if (mermaidScript is null) throw new ArgumentNullException(nameof(mermaidScript));
 
-        var externTaint = ExternTaintAnalyzer.Analyze(modules);
-        var trust = modules.ToDictionary(m => m.Name, m => TrustReport.For(m, modules, externTaint, buildTrust), StringComparer.Ordinal);
-        var obligations = modules.ToDictionary(
-            m => m.Name,
-            m => DocCallerCredit.ObligationsOf(m, modules, callerCredit),
-            StringComparer.Ordinal);
-        var tags = TagsByDeclaration(modules);
-        var requirements = RequirementsByDeclaration(modules);
+        var modules = docs.Modules;
+        var tags = TagsByDeclaration(docs);
+        var requirements = RequirementsByDeclaration(docs);
         var usedIds = new HashSet<string>(StringComparer.Ordinal);
         var pageIds = pages.Where(p => p.Module is not null).ToDictionary(p => p.Module + ".md", p => p.Id, StringComparer.Ordinal);
 
@@ -105,17 +95,17 @@ public static class DocumentationHtmlEmitter
             var module = page.Module is null ? null : modules.FirstOrDefault(m => m.Name == page.Module);
             var options = new MarkdownHtml.Options(
                 LinkTarget,
-                module is null ? null : raw => DeclarationAttributes(module, raw, trust, obligations, tags, requirements, usedIds),
+                module is null ? null : raw => DeclarationAttributes(module, raw, tags, requirements, usedIds),
                 page.Id);
             Line($"<section id=\"{MarkdownHtml.Attribute(page.Id)}\" class=\"{(module is null ? "page" : "page module")}\">");
             sb.Append(MarkdownHtml.Render(page.Markdown, options));
             Line("</section>");
         }
 
-        WriteTrustReport(Line, modules, trust, evidence);
-        WriteSampledEquivalences(Line, modules, trust);
+        WriteTrustReport(Line, docs);
+        WriteSampledEquivalences(Line, modules);
         WriteExternJustifications(Line, modules);
-        WriteObligationMap(Line, modules, obligations);
+        WriteObligationMap(Line, modules);
 
         Line("</main>");
         Line("<script>");
@@ -143,10 +133,8 @@ public static class DocumentationHtmlEmitter
     /// missing obligations, all lower-cased for the filter.
     /// </summary>
     private static string? DeclarationAttributes(
-        ModuleDecl module,
+        DocModule module,
         string rawHeading,
-        Dictionary<string, IReadOnlyList<TrustEntry>> trust,
-        Dictionary<string, Dictionary<string, FunctionObligations>> obligations,
         Dictionary<(string Module, string Declaration), SortedSet<string>> tags,
         Dictionary<(string Module, string Declaration), SortedSet<string>> requirements,
         HashSet<string> usedIds)
@@ -159,8 +147,8 @@ public static class DocumentationHtmlEmitter
         var id = "d-" + module.Name + "." + name;
         for (var n = 2; !usedIds.Add(id); n++)
             id = "d-" + module.Name + "." + name + "-" + n.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        var kinds = trust[module.Name].Where(e => e.Declaration == name).Select(e => e.Kind.ToLowerInvariant()).Distinct();
-        IEnumerable<string> missing = obligations[module.Name].TryGetValue(name, out var o) && !o.IsMet
+        var kinds = module.Trust.Where(e => e.Declaration == name).Select(e => e.Kind.Name().ToLowerInvariant()).Distinct();
+        IEnumerable<string> missing = module.Functions.FirstOrDefault(f => f.Name == name)?.Obligations is { IsMet: false } o
             ? [UnmetObligation, .. o.Missing.Select(v => v.ToLowerInvariant())]
             : [];
         var sb = new StringBuilder();
@@ -206,23 +194,23 @@ public static class DocumentationHtmlEmitter
         return end == 0 ? null : text.Substring(0, end);
     }
 
-    private static Dictionary<(string Module, string Declaration), SortedSet<string>> TagsByDeclaration(IReadOnlyList<ModuleDecl> modules)
+    private static Dictionary<(string Module, string Declaration), SortedSet<string>> TagsByDeclaration(DocSystem docs)
     {
         var map = new Dictionary<(string, string), SortedSet<string>>();
-        foreach (var tag in GovernanceViews.BuildTagGovernance(modules))
+        foreach (var tag in docs.TagGovernance)
             foreach (var site in tag.AppliedTo)
                 Set(map, (site.Module, site.Owner)).Add(tag.Name.ToLowerInvariant());
         return map;
     }
 
-    private static Dictionary<(string Module, string Declaration), SortedSet<string>> RequirementsByDeclaration(IReadOnlyList<ModuleDecl> modules)
+    private static Dictionary<(string Module, string Declaration), SortedSet<string>> RequirementsByDeclaration(DocSystem docs)
     {
         var map = new Dictionary<(string, string), SortedSet<string>>();
-        foreach (var requirement in GovernanceViews.BuildRequirements(modules))
+        foreach (var requirement in docs.Requirements)
         {
             foreach (var anchor in requirement.FulfilledBy)
             {
-                var owner = anchor.Function.Length > 0 ? anchor.Function : anchor.Shape;
+                var owner = anchor.Function ?? anchor.Shape;
                 if (owner is not null)
                     Set(map, (anchor.Module, owner)).Add(requirement.Id.ToLowerInvariant());
             }
@@ -243,22 +231,21 @@ public static class DocumentationHtmlEmitter
     private static string DeclarationLink(string module, string declaration) =>
         $"<a href=\"#{MarkdownHtml.Attribute("d-" + module + "." + declaration)}\"><code>{MarkdownHtml.Text(declaration)}</code></a>";
 
-    private static void WriteTrustReport(
-        Action<string> line, IReadOnlyList<ModuleDecl> modules, Dictionary<string, IReadOnlyList<TrustEntry>> trust, DocEvidenceReport? evidence)
+    private static void WriteTrustReport(Action<string> line, DocSystem docs)
     {
         line("<section id=\"trust-report\" class=\"page\">");
         line("<h1>Trust report</h1>");
         line("<p>What the system's claims rest on, module by module: the externs reached, the claims refused or only sampled, the rows that observe a canonical capability default, and the sampled mutation equivalences.</p>");
-        if (evidence is not null)
+        if (docs.Evidence is { } total)
         {
             line("<table><thead><tr><th>Module</th><th>Coverage and CC</th><th>Mutation</th></tr></thead><tbody>");
-            foreach (var entry in evidence.Modules)
-                Totals(entry.Key, entry.Value);
-            Totals("Total", evidence.Total());
+            foreach (var module in docs.Modules.Where(m => m.Evidence is not null).OrderBy(m => m.Name, StringComparer.Ordinal))
+                Totals(module.Name, module.Evidence!);
+            Totals("Total", total);
             line("</tbody></table>");
         }
         void Totals(string name, DocOwnerEvidence measured) => line($"<tr><td>{MarkdownHtml.Text(name)}</td><td>{MarkdownHtml.Text(measured.CoverageSummary)}</td><td>{MarkdownHtml.Text(measured.Mutation?.Summary ?? "not measured")}</td></tr>");
-        var rows = modules.SelectMany(m => trust[m.Name].Select(e => (Module: m.Name, Entry: e))).ToList();
+        var rows = docs.Modules.SelectMany(m => m.Trust.Select(e => (Module: m.Name, Entry: e))).ToList();
         if (rows.Count == 0)
         {
             line("<p>No trust entries.</p>");
@@ -271,7 +258,7 @@ public static class DocumentationHtmlEmitter
             line("</thead>");
             line("<tbody>");
             foreach (var (module, entry) in rows)
-                line($"<tr><td>{MarkdownHtml.Text(module)}</td><td>{TrustKind.Label(entry.Kind)}</td><td>{DeclarationLink(module, entry.Declaration)}</td>"
+                line($"<tr><td>{MarkdownHtml.Text(module)}</td><td>{entry.Kind.Label()}</td><td>{DeclarationLink(module, entry.Declaration)}</td>"
                     + $"<td><code>{MarkdownHtml.Text(entry.Subject)}</code></td><td>{Reason(entry.Reason)}</td></tr>");
             line("</tbody>");
             line("</table>");
@@ -279,13 +266,12 @@ public static class DocumentationHtmlEmitter
         line("</section>");
     }
 
-    private static void WriteSampledEquivalences(
-        Action<string> line, IReadOnlyList<ModuleDecl> modules, Dictionary<string, IReadOnlyList<TrustEntry>> trust)
+    private static void WriteSampledEquivalences(Action<string> line, IReadOnlyList<DocModule> modules)
     {
         line("<section id=\"sampled-equivalences\" class=\"page\">");
         line("<h1>Sampled mutation equivalences</h1>");
         line("<p>Deterministic comparisons retained in <code>mutation-baseline.json</code>. Sampling is evidence, not proof.</p>");
-        var rows = modules.SelectMany(m => trust[m.Name].Where(e => e.Kind == TrustKind.SampledEquivalence).Select(e => (Module: m.Name, Entry: e))).ToList();
+        var rows = modules.SelectMany(m => m.Trust.Where(e => e.Kind == TrustKind.SampledEquivalence).Select(e => (Module: m.Name, Entry: e))).ToList();
         if (rows.Count == 0)
         {
             line("<p>No sampled equivalences.</p>");
@@ -306,13 +292,13 @@ public static class DocumentationHtmlEmitter
         line("</section>");
     }
 
-    private static void WriteExternJustifications(Action<string> line, IReadOnlyList<ModuleDecl> modules)
+    private static void WriteExternJustifications(Action<string> line, IReadOnlyList<DocModule> modules)
     {
         line("<section id=\"extern-justifications\" class=\"page\">");
         line("<h1>Extern justifications</h1>");
         line("<p>Every <code>extern</code>, where trust enters the system, and the <code>because</code> that states what the domain relies on in its host implementation.</p>");
-        var externs = modules.SelectMany(m => m.Declarations.OfType<FunctionDecl>()
-            .Where(f => f.Kind == FunctionKind.Extern).Select(f => (Module: m.Name, Function: f))).ToList();
+        var externs = modules.SelectMany(m => m.Functions
+            .Where(f => f.Kind == DocFunctionKind.Extern).Select(f => (Module: m.Name, Function: f))).ToList();
         if (externs.Count == 0)
         {
             line("<p>No externs.</p>");
@@ -326,23 +312,21 @@ public static class DocumentationHtmlEmitter
             line("<tbody>");
             foreach (var (module, function) in externs)
                 line($"<tr><td>{MarkdownHtml.Text(module)}</td><td>{DeclarationLink(module, function.Name)}</td>"
-                    + $"<td>{function.Visibility.DocName()}</td><td>{Reason(function.Because)}</td></tr>");
+                    + $"<td>{DocJson.NameOf(function.Visibility)}</td><td>{Reason(function.Because)}</td></tr>");
             line("</tbody>");
             line("</table>");
         }
         line("</section>");
     }
 
-    private static void WriteObligationMap(
-        Action<string> line, IReadOnlyList<ModuleDecl> modules, Dictionary<string, Dictionary<string, FunctionObligations>> obligations)
+    private static void WriteObligationMap(Action<string> line, IReadOnlyList<DocModule> modules)
     {
         line("<section id=\"obligation-map\" class=\"page\">");
         line("<h1>Obligation map</h1>");
         line("<p>Missing happy-path rows of a function's own, and the rejection kinds it can produce against those a row demonstrates.</p>");
-        var rows = modules.SelectMany(m => m.Declarations.OfType<FunctionDecl>()
-            .Where(f => obligations[m.Name].ContainsKey(f.Name))
-            .Select(f => (Module: m.Name, Obligations: obligations[m.Name][f.Name])))
-            .Where(row => row.Obligations.DocumentationSummary.Length > 0).ToList();
+        var rows = modules.SelectMany(m => m.Functions
+            .Where(f => f.Obligations is { Summary.Length: > 0 })
+            .Select(f => (Module: m.Name, Function: f.Name, Obligations: f.Obligations!))).ToList();
         if (rows.Count == 0)
         {
             line("<p>No missing happy paths or rejection obligations.</p>");
@@ -354,9 +338,9 @@ public static class DocumentationHtmlEmitter
             line("<tr><th>Module</th><th>Function</th><th>Obligations</th></tr>");
             line("</thead>");
             line("<tbody>");
-            foreach (var (module, o) in rows)
-                line($"<tr{(o.IsMet ? "" : " class=\"unmet\"")}><td>{MarkdownHtml.Text(module)}</td><td>{DeclarationLink(module, o.Function)}</td>"
-                    + $"<td>{MarkdownHtml.Text(o.DocumentationSummary)}</td></tr>");
+            foreach (var (module, function, o) in rows)
+                line($"<tr{(o.IsMet ? "" : " class=\"unmet\"")}><td>{MarkdownHtml.Text(module)}</td><td>{DeclarationLink(module, function)}</td>"
+                    + $"<td>{MarkdownHtml.Text(o.Summary)}</td></tr>");
             line("</tbody>");
             line("</table>");
         }

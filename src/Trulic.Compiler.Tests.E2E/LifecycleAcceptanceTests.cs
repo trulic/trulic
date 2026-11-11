@@ -65,7 +65,7 @@ public class LifecycleAcceptanceTests
     {
         var (module, _, _) = Load();
 
-        var page = DocumentationMarkdownEmitter.Emit(module);
+        var page = DocRender.Markdown(module);
 
         Assert.DoesNotContain('\r', page);
         Assert.Contains("```mermaid\nflowchart LR\n", page);

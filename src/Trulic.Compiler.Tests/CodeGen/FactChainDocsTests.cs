@@ -61,11 +61,11 @@ public class FactChainDocsTests
     {
         var (module, status) = Uncertified();
 
-        var markdown = DocumentationMarkdownEmitter.Emit(module, config: null, externTaint: null, out _, verificationStatus: status);
+        var markdown = DocRender.Markdown(module, config: null, out _, verificationStatus: status);
 
         Assert.Contains("| `Tagged evt` | `Off => On when evt.Label < \"m\"` (uncertified) |\n", markdown, StringComparison.Ordinal);
         Assert.Contains("| `Tagged evt` | `_ => unchanged` |\n", markdown, StringComparison.Ordinal);
-        Assert.DoesNotContain("(uncertified)", DocumentationMarkdownEmitter.Emit(module, config: null, externTaint: null, out _), StringComparison.Ordinal);
+        Assert.DoesNotContain("(uncertified)", DocRender.Markdown(module, config: null, out _), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -74,7 +74,7 @@ public class FactChainDocsTests
         var (module, status) = Uncertified();
         var analysis = SemanticAnalyzer.Analyze([module]);
 
-        var json = DocumentationJsonEmitter.Emit(analysis.Modules, analysis, verificationStatus: status);
+        var json = DocRender.Json(analysis.Modules, analysis, verificationStatus: status);
         DocArtifactSchemaTests.AssertConformsToSchema(json);
 
         using var doc = JsonDocument.Parse(json);

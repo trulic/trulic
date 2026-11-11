@@ -82,13 +82,12 @@ public class DocumentationHtmlEmitterTests
     private static string Emit(string script = "/* mermaid */")
     {
         List<ModuleDecl> modules = [TrulicParser.Parse(Host), TrulicParser.Parse(Domain)];
-        var taint = ExternTaintAnalyzer.Analyze(modules);
         var pages = modules.Select(m => new HtmlDocPage(
             "m-" + m.Name,
             m.Name,
-            DocumentationMarkdownEmitter.Emit(m, config: null, taint, out _, allModules: modules, buildTrust: BuildEntries),
+            DocRender.Markdown(m, config: null, out _, allModules: modules, buildTrust: BuildEntries),
             m.Name)).ToList();
-        return DocumentationHtmlEmitter.Emit(modules, pages, BuildEntries, script);
+        return DocRender.Html(modules, pages, BuildEntries, script);
     }
 
     private static string Between(string html, string start, string end)
@@ -183,7 +182,7 @@ public class DocumentationHtmlEmitterTests
     {
         List<ModuleDecl> modules = [TrulicParser.Parse("module Test.Empty")];
 
-        var html = DocumentationHtmlEmitter.Emit(modules, [], buildTrust: null, "");
+        var html = DocRender.Html(modules, [], buildTrust: null, "");
 
         Assert.Contains(
             "<section id=\"trust-report\" class=\"page\">\n<h1>Trust report</h1>\n"
@@ -198,7 +197,7 @@ public class DocumentationHtmlEmitterTests
     {
         var script = Between(Emit("var s = \"</script>\";\n"), "<script>", "</script>\n</body>");
         var other = Between(
-            DocumentationHtmlEmitter.Emit([TrulicParser.Parse("module Test.Empty")], [], null, "var s = \"</script>\";\n"),
+            DocRender.Html([TrulicParser.Parse("module Test.Empty")], [], null, "var s = \"</script>\";\n"),
             "<script>",
             "</script>\n</body>");
 
@@ -217,7 +216,7 @@ public class DocumentationHtmlEmitterTests
             new("m-Test.Empty", "Test.Empty", "# Module: Test.Empty\n", "Test.Empty"),
         };
 
-        var html = DocumentationHtmlEmitter.Emit(modules, pages, buildTrust: null, "");
+        var html = DocRender.Html(modules, pages, buildTrust: null, "");
 
         Assert.Contains(
             "<section id=\"index\" class=\"page\">\n"

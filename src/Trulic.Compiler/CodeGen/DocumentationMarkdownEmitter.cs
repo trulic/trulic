@@ -1,33 +1,28 @@
+using System.Globalization;
 using System.Text;
-using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Config;
-using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Docs;
 
 namespace Trulic.Compiler.CodeGen;
 
 /// <summary>
-/// Emits human-readable Markdown documentation for a module.
-/// Sibling to <see cref="DocumentationJsonEmitter"/>: the JSON is the machine
-/// contract, this is the committable rendering.
+/// Renders the <see cref="DocSystem"/> as Markdown: one page per module, the
+/// module index and the derived views. It reads the model only (#1381); the
+/// JSON artifact is the same model serialized.
 /// </summary>
 public static class DocumentationMarkdownEmitter
 {
     /// <summary>
-    /// Render the Requirements Coverage page: one section per unique
-    /// <c>REQ-*</c> identifier, listing every site that claims to fulfil
-    /// it. This is a cross-module view — the full module list must be
-    /// passed, not a single module. Returns <c>null</c> when no
-    /// <c>fulfills</c> annotations exist anywhere in the repo, so the
-    /// caller can skip writing an empty page. Each heading links its ID
-    /// through the <see cref="TrulicProjectConfig.Trackers"/> of <paramref name="config"/>.
+    /// Render the Requirements Coverage page: one section per referenced
+    /// identifier, listing every site that claims to fulfil it, each heading
+    /// linked through the system's trackers. Returns <c>null</c> when no
+    /// <c>fulfills</c> annotation exists anywhere, so the caller can skip
+    /// writing an empty page.
     /// </summary>
-    public static string? EmitRequirements(IReadOnlyList<ModuleDecl> modules, TrulicProjectConfig? config = null)
+    public static string? EmitRequirements(DocSystem docs)
     {
-        var requirements = GovernanceViews.BuildRequirements(modules);
-        if (requirements.Count == 0) return null;
-        var trackers = (config ?? TrulicProjectConfig.Empty).Trackers;
+        if (docs is null) throw new ArgumentNullException(nameof(docs));
+        if (docs.Requirements.Count == 0) return null;
 
         var sb = new StringBuilder();
         sb.Append("# Requirements Coverage\n\n");
@@ -37,26 +32,26 @@ public static class DocumentationMarkdownEmitter
         sb.Append("(on a function or a transitions block), ");
         sb.Append("or transition arrow.\n\n");
 
-        foreach (var req in requirements)
+        foreach (var req in docs.Requirements)
         {
-            sb.Append("## ").Append(TrackerLinkSubstitution.Apply(req.Id, trackers)).Append("\n\n");
+            sb.Append("## ").Append(TrackerLinkSubstitution.Apply(req.Id, docs.Trackers)).Append("\n\n");
             foreach (var anchor in req.FulfilledBy)
             {
-                sb.Append("- **").Append(anchor.Module).Append("** — ").Append(anchor.Kind);
+                sb.Append("- **").Append(anchor.Module).Append("** — ").Append(DocJson.NameOf(anchor.Kind));
                 switch (anchor.Kind)
                 {
-                    case "function":
+                    case DocRequirementKind.Function:
                         sb.Append(" `").Append(anchor.Function).Append('`');
                         break;
-                    case "verification":
-                        if (anchor.Function.Length > 0)
+                    case DocRequirementKind.Verification:
+                        if (anchor.Function is not null)
                             sb.Append(" `").Append(anchor.Function).Append('`');
                         else if (anchor.Shape is not null)
                             sb.Append(" on `").Append(anchor.Shape).Append('`');
                         if (anchor.Verification is not null)
                             sb.Append(" / verify `").Append(anchor.Verification).Append('`');
                         break;
-                    case "transition":
+                    case DocRequirementKind.Transition:
                         if (anchor.Shape is not null)
                             sb.Append(" on `").Append(anchor.Shape).Append('`');
                         if (anchor.Transition is not null)
@@ -73,14 +68,14 @@ public static class DocumentationMarkdownEmitter
 
     /// <summary>
     /// Render the Tag Governance page: one section per tag, combining
-    /// declarations, application sites, and propagation targets.
-    /// Returns <c>null</c> when the repo has no tags, so callers can
-    /// skip writing an empty page.
+    /// declarations, application sites, and propagation targets. Returns
+    /// <c>null</c> when the system has no tags, so callers can skip writing
+    /// an empty page.
     /// </summary>
-    public static string? EmitTagGovernance(IReadOnlyList<ModuleDecl> modules)
+    public static string? EmitTagGovernance(DocSystem docs)
     {
-        var entries = GovernanceViews.BuildTagGovernance(modules);
-        if (entries.Count == 0) return null;
+        if (docs is null) throw new ArgumentNullException(nameof(docs));
+        if (docs.TagGovernance.Count == 0) return null;
 
         var sb = new StringBuilder();
         sb.Append("# Tag Governance\n\n");
@@ -89,7 +84,7 @@ public static class DocumentationMarkdownEmitter
         sb.Append("applied but never declared are surfaced with an empty ");
         sb.Append("**Declared in** section so drift is visible.\n\n");
 
-        foreach (var entry in entries)
+        foreach (var entry in docs.TagGovernance)
         {
             sb.Append("## @").Append(entry.Name).Append("\n\n");
 
@@ -106,11 +101,7 @@ public static class DocumentationMarkdownEmitter
                     sb.Append("- `").Append(d.Module).Append('`');
                     if (d.Propagates) sb.Append(" — propagates");
                     if (d.Blocks.Count > 0)
-                    {
-                        sb.Append(" — blocks [");
-                        sb.Append(string.Join(", ", d.Blocks));
-                        sb.Append(']');
-                    }
+                        sb.Append(" — blocks [").Append(string.Join(", ", d.Blocks)).Append(']');
                     sb.Append('\n');
                 }
                 sb.Append('\n');
@@ -126,7 +117,7 @@ public static class DocumentationMarkdownEmitter
                 sb.Append('\n');
                 foreach (var s in entry.AppliedTo)
                 {
-                    sb.Append("- `").Append(s.Module).Append("` — ").Append(s.Target);
+                    sb.Append("- `").Append(s.Module).Append("` — ").Append(DocJson.NameOf(s.Target));
                     sb.Append(" `").Append(s.Owner).Append('`');
                     if (s.Field is not null)
                         sb.Append(" (`").Append(s.Field).Append("`)");
@@ -156,33 +147,25 @@ public static class DocumentationMarkdownEmitter
     /// Render the module index as a tree of the module names: a heading for
     /// every name prefix that two or more modules share, a chain of prefixes
     /// with one child each collapsed into one name, and one entry per module
-    /// linking the page <see cref="Emit(ModuleDecl)"/> writes, summarized by
-    /// the rationale's first sentence. Always returns a page.
+    /// linking its page, summarized by the rationale's first sentence. Always
+    /// returns a page.
     /// <para>
-    /// <paramref name="moduleStatus"/> maps module name to the worst badge
-    /// across that module's claims (<c>DocClaimStatusMap.BuildModuleRollup</c>).
-    /// Three badges, because three different things can be true: a module
-    /// absent from the map declares no claim (<c>no claims</c>), a module
-    /// mapped to <c>null</c> declares one that verification never answered
-    /// (<c>no result</c>), and any other module carries its outcome. Passing
-    /// <c>null</c> for the whole map renders no badge at all, because a build
-    /// that ran no claims has no status to report (#407).
+    /// Each entry carries its module's badge (#407) when the build ran its
+    /// claims: <c>no claims</c> for a module that declares none, <c>no
+    /// result</c> for one whose claims verification never answered, and the
+    /// outcome otherwise. A build that ran no claims shows no badge. The
+    /// system's measured evidence closes the page when the build measured it.
     /// </para>
     /// </summary>
-    public static string EmitIndex(
-        IReadOnlyList<ModuleDecl> modules,
-        bool hasRequirements,
-        bool hasGovernance,
-        IReadOnlyDictionary<string, string?>? moduleStatus = null,
-        TrulicProjectConfig? config = null)
+    public static string EmitIndex(DocSystem docs, bool hasRequirements, bool hasGovernance)
     {
+        if (docs is null) throw new ArgumentNullException(nameof(docs));
         var sb = new StringBuilder();
         sb.Append("# Modules\n\n");
         sb.Append("Auto-generated by `trulic compile`. Each build replaces this folder whole, ");
         sb.Append("so do not edit or add files here.\n");
 
-        var tree = IndexNode.Build(modules);
-        WriteIndexGroup(sb, tree, level: 1, moduleStatus, config ?? TrulicProjectConfig.Empty);
+        WriteIndexGroup(sb, IndexNode.Build(docs.Modules), level: 1, docs.Trackers);
 
         if (hasRequirements || hasGovernance)
         {
@@ -190,6 +173,9 @@ public static class DocumentationMarkdownEmitter
             if (hasRequirements) sb.Append("- [Requirements Coverage](REQUIREMENTS.md)\n");
             if (hasGovernance) sb.Append("- [Tag Governance](GOVERNANCE.md)\n");
         }
+
+        if (docs.Evidence is { } evidence)
+            sb.Append("\n## System evidence\n\n**Evidence:** ").Append(evidence.Summary).Append('\n');
 
         return sb.ToString();
     }
@@ -199,12 +185,7 @@ public static class DocumentationMarkdownEmitter
     /// one list, then each subgroup under a heading one level deeper.
     /// Subgroups come last because a heading ends the list above it.
     /// </summary>
-    private static void WriteIndexGroup(
-        StringBuilder sb,
-        IndexNode group,
-        int level,
-        IReadOnlyDictionary<string, string?>? moduleStatus,
-        TrulicProjectConfig config)
+    private static void WriteIndexGroup(StringBuilder sb, IndexNode group, int level, IReadOnlyDictionary<string, string> trackers)
     {
         var shown = group.Children.Values.Select(IndexNode.Collapse).ToList();
         var entries = shown.Where(n => n.Children.Count == 0).ToList();
@@ -214,13 +195,13 @@ public static class DocumentationMarkdownEmitter
         {
             sb.Append('\n');
             if (group.Module is not null)
-                WriteIndexEntry(sb, group.Module, group.FullName, moduleStatus, config);
+                WriteIndexEntry(sb, group.Module, group.FullName, trackers);
             foreach (var entry in entries)
             {
                 var label = group.FullName.Length == 0
                     ? entry.FullName
                     : entry.FullName[(group.FullName.Length + 1)..];
-                WriteIndexEntry(sb, entry.Module!, label, moduleStatus, config);
+                WriteIndexEntry(sb, entry.Module!, label, trackers);
             }
         }
 
@@ -228,41 +209,38 @@ public static class DocumentationMarkdownEmitter
         {
             sb.Append('\n').Append('#', Math.Min(level + 1, 6))
               .Append(" `").Append(subgroup.FullName).Append("`\n");
-            WriteIndexGroup(sb, subgroup, level + 1, moduleStatus, config);
+            WriteIndexGroup(sb, subgroup, level + 1, trackers);
         }
     }
 
-    private static void WriteIndexEntry(
-        StringBuilder sb,
-        ModuleDecl module,
-        string label,
-        IReadOnlyDictionary<string, string?>? moduleStatus,
-        TrulicProjectConfig config)
+    private static void WriteIndexEntry(StringBuilder sb, DocModule module, string label, IReadOnlyDictionary<string, string> trackers)
     {
         // A module name is a dotted identifier, so it needs no URL escaping
-        // and the link target is exactly the file name `Emit` is written to.
+        // and the link target is exactly the file name its page is written to.
         sb.Append("- [`").Append(label).Append("`](").Append(module.Name).Append(".md)");
-        if (moduleStatus is not null)
-        {
-            var badge = moduleStatus.TryGetValue(module.Name, out var status)
-                ? status ?? "no result"
-                : "no claims";
-            sb.Append(" _[").Append(badge).Append("]_");
-        }
+        if (module.Badge is { } badge)
+            sb.Append(" _[").Append(BadgeText(badge)).Append("]_");
 
-        sb.Append(" — ").Append(SummarizeRationale(module.Rationale, config)).Append('\n');
+        sb.Append(" — ").Append(SummarizeRationale(module.Rationale, trackers)).Append('\n');
     }
+
+    private static string BadgeText(DocModuleBadge badge) => badge switch
+    {
+        DocModuleBadge.NoClaims => "no claims",
+        DocModuleBadge.NoResult => "no result",
+        _ => DocJson.NameOf(badge),
+    };
 
     /// <summary>One name segment of the index tree.</summary>
     private sealed class IndexNode(string fullName)
     {
         public string FullName { get; } = fullName;
 
-        public ModuleDecl? Module { get; private set; }
+        public DocModule? Module { get; private set; }
 
         public SortedDictionary<string, IndexNode> Children { get; } = new(StringComparer.Ordinal);
 
-        public static IndexNode Build(IReadOnlyList<ModuleDecl> modules)
+        public static IndexNode Build(IReadOnlyList<DocModule> modules)
         {
             var root = new IndexNode("");
             foreach (var module in modules)
@@ -299,177 +277,133 @@ public static class DocumentationMarkdownEmitter
     }
 
     /// <summary>
-    /// Render a module to Markdown. The output is self-contained: it lists the
-    /// module name, rationale, tags, types, traits, unions, errors, shapes,
-    /// entities, and functions — each surfacing its doc comment when present.
+    /// Render <paramref name="module"/>'s page: its name, rationale, tags,
+    /// types, traits, unions, enums, errors, shapes, entities and functions,
+    /// each with its doc comment, then its evidence and its trust report.
+    /// <paramref name="docs"/> gives the trackers its references link through.
     /// </summary>
-    public static string Emit(ModuleDecl module) =>
-        Emit(module, config: null, out _);
-
-    /// <summary>
-    /// Render a module to Markdown and surface any diagnostics collected by
-    /// sub-emitters (e.g. <see cref="MermaidEmitter"/> transition-state
-    /// validation warnings).
-    /// </summary>
-    public static string Emit(ModuleDecl module, out IReadOnlyList<Diagnostic> diagnostics) =>
-        Emit(module, config: null, out diagnostics);
-
-    /// <summary>
-    /// Render a module to Markdown, applying tracker link substitution from
-    /// <paramref name="config"/> to fulfills references and free-form doc strings.
-    /// </summary>
-    public static string Emit(
-        ModuleDecl module,
-        TrulicProjectConfig? config,
-        out IReadOnlyList<Diagnostic> diagnostics)
-        => Emit(module, config, externTaint: null, out diagnostics);
-
-    /// <summary>
-    /// Overload that surfaces the per-function <c>reachesExtern</c> flag (#280).
-    /// The caller builds one <see cref="ExternTaintAnalyzer"/> over the full
-    /// module set and passes it for every module so cross-module extern reach
-    /// resolves; <c>null</c> omits the flag.
-    /// </summary>
-    public static string Emit(
-        ModuleDecl module,
-        TrulicProjectConfig? config,
-        ExternTaintAnalyzer? externTaint,
-        out IReadOnlyList<Diagnostic> diagnostics,
-        IReadOnlyDictionary<string, string>? verificationStatus = null,
-        IReadOnlyList<ModuleDecl>? allModules = null,
-        IReadOnlyList<ModuleTrustEntry>? buildTrust = null,
-        DocInferredTypes? inferred = null,
-        IReadOnlyDictionary<string, DocCallerCredit>? callerCredit = null, DocEvidenceReport? evidence = null)
+    public static string Emit(DocSystem docs, DocModule module)
     {
-        var collected = new List<Diagnostic>();
-        var types = inferred ?? DocInferredTypes.None;
-        var result = EmitCore(module, config ?? TrulicProjectConfig.Empty, externTaint, collected, verificationStatus, allModules, buildTrust,
-            value => types.InferredOf(module.Name, value), callerCredit, evidence);
-        diagnostics = collected;
-        return result;
-    }
+        if (docs is null) throw new ArgumentNullException(nameof(docs));
+        if (module is null) throw new ArgumentNullException(nameof(module));
+        var page = new Page(docs.Trackers);
+        var sb = page.Builder;
+        sb.Append(module.IsExtern ? "# Extern module: " : "# Module: ").Append(module.Name).Append("\n\n");
+        sb.Append("_Numeric model: `").Append(docs.NumericModel).Append("` (language reference §4.8)._\n\n");
 
-    private static string EmitCore(ModuleDecl module, TrulicProjectConfig config, ExternTaintAnalyzer? externTaint, List<Diagnostic> diagnostics, IReadOnlyDictionary<string, string>? verificationStatus, IReadOnlyList<ModuleDecl>? allModules, IReadOnlyList<ModuleTrustEntry>? buildTrust, Func<AstNode, string?> inferredOf, IReadOnlyDictionary<string, DocCallerCredit>? callerCredit = null, DocEvidenceReport? evidence = null)
-    {
-        // An injected error variant (Unexpected) can originate in another
-        // module — an extern returning Result<_, ThisError>. Resolve those over the full module set so the
-        // Markdown error surface matches the JSON artifact; fall back to this
-        // module alone when the caller renders a single module.
-        var visibleModules = allModules ?? [module];
-        // #406 / ADR-0017: tag names whose sample values and verify literals are
-        // always redacted, collected over the visible module set so an imported
-        // `@Secret` still redacts.
-        var redactingTagNames = DocRedaction.CollectRedactingTagNames(visibleModules);
-        // ADR-0017, review N20: a row's literal reads its tagged fields as the
-        // placeholder, in every section that writes a row.
-        using var taggedFields = DocTaggedFields.Use(DocTaggedFields.Of(visibleModules, redactingTagNames));
-        var sb = new StringBuilder();
-        var header = module.IsExtern ? "# Extern module: " : "# Module: ";
-        sb.Append(header).Append(module.Name).Append("\n\n");
-        sb.Append("_Numeric model: `").Append(DocumentationJsonEmitter.NumericModel).Append("` (language reference §4.8)._\n\n");
-
-        // #306: surface the resolved emit namespace when a prefix moves the
-        // generated C# away from the module name. The header keeps the Trulic
-        // module name — the emit namespace is a host-binding annotation.
-        var emitNamespace = EmitNamespaceResolver.Resolve(module, config);
-        if (!string.Equals(emitNamespace, module.Name, StringComparison.Ordinal))
-        {
+        // #306: the emit namespace, when a prefix moves the generated C# away
+        // from the module name. The header keeps the Trulic module name.
+        if (module.EmitNamespace is { } emitNamespace)
             sb.Append("_Emit namespace: `").Append(emitNamespace).Append("`_\n\n");
-        }
 
-        // ADR-0005: surface the host C# implementation binding for extern modules.
+        // ADR-0005: the host C# implementation an extern module binds.
         if (module.ImplPaths.Count > 0)
-        {
             sb.Append("_Implemented by: ")
               .Append(string.Join(", ", module.ImplPaths.Select(p => $"`{p}`")))
               .Append("_\n\n");
-        }
 
-        if (module.Rationale is not null)
+        if (module.Rationale is { } rationale)
         {
             sb.Append("## Rationale\n\n");
-            var rationaleText = TrackerLinkSubstitution.Apply(
-                module.Rationale.Text.Trim(), config.Trackers);
-            sb.Append("> ").Append(rationaleText.Replace("\n", "\n> ")).Append("\n\n");
+            sb.Append("> ").Append(page.Link(rationale).Replace("\n", "\n> ")).Append("\n\n");
         }
 
-        var tags = module.Declarations.OfType<TagDecl>().ToList();
-        if (tags.Count > 0)
-            WriteTagsSection(sb, tags);
+        if (module.Tags.Count > 0)
+            WriteTagsSection(sb, module.Tags);
 
-        // A field machine's states resolve through the module's imports, as
-        // the generated IsTerminal resolves them.
-        var moduleLookup = CSharpEmitter.BuildModuleLookup(visibleModules);
-        var obligations = DocCallerCredit.ObligationsOf(module, visibleModules, callerCredit);
-        var analysis = ModuleAnalysis.Build(module, visibleModules);
-        var typed = analysis.Typed;
+        var evidence = module.OutcomeOwners
+            .Where(owner => owner.Evidence is not null)
+            .ToDictionary(owner => owner.Target, owner => owner.Evidence!, StringComparer.Ordinal);
+
         void WriteDeclarations(DeclarationHeadings headings)
         {
-            var declarations = module.Declarations.Where(d => headings.Shows(VisibilityRules.Of(d))).ToList();
-
-            var types = declarations.OfType<TypeAliasDecl>().ToList();
+            var types = module.Types.Where(d => headings.Shows(d.Visibility)).ToList();
             if (types.Count > 0)
-                WriteTypesSection(sb, headings, module.Name, types, config, verificationStatus, inferredOf);
+                WriteTypesSection(page, headings, types);
 
-            var traits = declarations.OfType<TraitDecl>().ToList();
+            var traits = module.Traits.Where(d => headings.Shows(d.Visibility)).ToList();
             if (traits.Count > 0)
-                WriteTraitsSection(sb, headings, traits);
+                WriteTraitsSection(page, headings, traits);
 
-            var unions = declarations.OfType<UnionDecl>().ToList();
+            var unions = module.Unions.Where(d => headings.Shows(d.Visibility)).ToList();
             if (unions.Count > 0)
-                WriteUnionsSection(sb, headings, unions, diagnostics, config, module.Name, verificationStatus, inferredOf, evidence);
+                WriteUnionsSection(page, headings, unions);
 
-            var enums = declarations.OfType<EnumDecl>().ToList();
+            var enums = module.Enums.Where(d => headings.Shows(d.Visibility)).ToList();
             if (enums.Count > 0)
-                WriteEnumsSection(sb, headings, enums);
+                WriteEnumsSection(page, headings, enums);
 
-            var errors = declarations.OfType<ErrorDecl>().ToList();
+            var errors = module.Errors.Where(d => headings.Shows(d.Visibility)).ToList();
             if (errors.Count > 0)
-                WriteErrorsSection(sb, headings, errors, module.Name, ExternContracts.InjectedErrors(visibleModules));
+                WriteErrorsSection(page, headings, errors);
 
-            var shapes = declarations.OfType<ShapeDecl>().ToList();
+            var shapes = module.Shapes.Where(d => headings.Shows(d.Visibility)).ToList();
             if (shapes.Count > 0)
-                WriteShapesSection(sb, headings, shapes, module, moduleLookup, diagnostics, config, redactingTagNames, module.Name, verificationStatus, inferredOf, evidence);
+                WriteShapesSection(page, headings, shapes);
 
-            var entities = declarations.OfType<EntityDecl>().ToList();
+            var entities = module.Entities.Where(d => headings.Shows(d.Visibility)).ToList();
             if (entities.Count > 0)
-                WriteEntitiesSection(sb, headings, entities, module, moduleLookup, diagnostics, config, redactingTagNames, module.Name, verificationStatus, inferredOf, evidence);
+                WriteEntitiesSection(page, headings, entities);
 
-            var functions = declarations.OfType<FunctionDecl>().ToList();
+            var functions = module.Functions.Where(d => headings.Shows(d.Visibility)).ToList();
             if (functions.Count > 0)
-                WriteFunctionsSection(sb, headings, functions, module.Name, externTaint, config, diagnostics, redactingTagNames, verificationStatus, obligations, inferredOf, typed.RowSlotOf, callerCredit, evidence);
+                WriteFunctionsSection(page, headings, functions, module.Name, evidence);
         }
 
         WriteDeclarations(DeclarationHeadings.Public);
-        if (module.Declarations.Any(d => VisibilityRules.Of(d) == Visibility.Private))
+        if (HasPrivate(module))
         {
             sb.Append("## Private\n\n");
             sb.Append("Only this module uses these declarations: another module cannot import them, and the host cannot call or name them.\n\n");
             WriteDeclarations(DeclarationHeadings.PrivateOnes);
         }
 
-        if (evidence is not null)
+        var nonFunctions = module.OutcomeOwners
+            .Where(owner => owner.Kind != DocOutcomeOwnerKind.Function && owner.Evidence is not null)
+            .ToList();
+        if (nonFunctions.Count > 0)
         {
-            var nonFunctions = DocOutcomeOwners.Of(module, analysis).Where(owner => owner.Kind != "function")
-                .Where(owner => evidence.Owners.ContainsKey(owner.Target)).Select(owner =>
-                    new KeyValuePair<string, DocOwnerEvidence>(owner.Target, evidence.Owners[owner.Target])).ToArray();
-            if (nonFunctions.Length > 0)
-            {
-                sb.Append("## Outcome owner evidence\n\n");
-                foreach (var owner in nonFunctions)
-                    sb.Append("### `").Append(owner.Key).Append("`\n\n**Evidence:** ").Append(owner.Value.CoverageSummary).Append("\n\n**Mutation:** ").Append(owner.Value.Mutation?.Summary ?? "not measured").Append("\n\n");
-            }
-            if (evidence.Modules.TryGetValue(module.Name, out var total))
-                sb.Append("## Module evidence\n\n**Evidence:** ").Append(total.CoverageSummary).Append("\n\n**Mutation:** ").Append(total.Mutation?.Summary ?? "not measured").Append("\n\n");
+            sb.Append("## Outcome owner evidence\n\n");
+            foreach (var owner in nonFunctions)
+                sb.Append("### `").Append(owner.Target).Append("`\n\n**Evidence:** ").Append(owner.Evidence!.CoverageSummary)
+                  .Append("\n\n**Mutation:** ").Append(owner.Evidence.Mutation?.Summary ?? "not measured").Append("\n\n");
         }
-        WriteTrustSection(sb, TrustReport.For(module, visibleModules, externTaint ?? ExternTaintAnalyzer.Analyze(visibleModules), buildTrust), evidence?.Modules.TryGetValue(module.Name, out var trustTotal) == true ? trustTotal : null);
+        if (module.Evidence is { } total)
+            sb.Append("## Module evidence\n\n**Evidence:** ").Append(total.CoverageSummary).Append("\n\n**Mutation:** ").Append(total.Mutation?.Summary ?? "not measured").Append("\n\n");
+        WriteTrustSection(sb, module.Trust, module.Evidence);
 
         return sb.ToString();
     }
 
-    // -------------------------------------------------------------------------
-    // Sections
-    // -------------------------------------------------------------------------
+    /// <summary>A page being written, and the trackers its references link through.</summary>
+    private sealed class Page(IReadOnlyDictionary<string, string> trackers)
+    {
+        public StringBuilder Builder { get; } = new();
+
+        /// <summary><paramref name="text"/> with each tracker reference linked.</summary>
+        public string Link(string text) => TrackerLinkSubstitution.Apply(text, trackers);
+
+        /// <summary>A <c>fulfills</c> reference: linked through its tracker, or as code.</summary>
+        public string Reference(string id)
+        {
+            // Compare by content: Regex.Replace returns a fresh string
+            // whenever its evaluator runs, matched or not.
+            var linked = Link(id);
+            return string.Equals(linked, id, StringComparison.Ordinal) ? $"`{id}`" : linked;
+        }
+
+        public string References(IEnumerable<string> ids) => string.Join(", ", ids.Select(Reference));
+    }
+
+    private static bool HasPrivate(DocModule module) =>
+        module.Types.Any(d => d.Visibility == DocVisibility.Private)
+        || module.Traits.Any(d => d.Visibility == DocVisibility.Private)
+        || module.Unions.Any(d => d.Visibility == DocVisibility.Private)
+        || module.Enums.Any(d => d.Visibility == DocVisibility.Private)
+        || module.Errors.Any(d => d.Visibility == DocVisibility.Private)
+        || module.Shapes.Any(d => d.Visibility == DocVisibility.Private)
+        || module.Entities.Any(d => d.Visibility == DocVisibility.Private)
+        || module.Functions.Any(d => d.Visibility == DocVisibility.Private);
 
     /// <summary>
     /// How one group of a module page's declarations is headed (#1247). The
@@ -484,7 +418,7 @@ public static class DocumentationMarkdownEmitter
         public static readonly DeclarationHeadings Public = new(false);
         public static readonly DeclarationHeadings PrivateOnes = new(true);
 
-        public bool Shows(Visibility? visibility) => (visibility == Visibility.Private) == Private;
+        public bool Shows(DocVisibility visibility) => (visibility == DocVisibility.Private) == Private;
 
         public void Section(StringBuilder sb, string title)
         {
@@ -495,7 +429,7 @@ public static class DocumentationMarkdownEmitter
         public string TypeLead(string keyword) => Private ? "private " + keyword + " " : "";
     }
 
-    private static void WriteTagsSection(StringBuilder sb, List<TagDecl> tags)
+    private static void WriteTagsSection(StringBuilder sb, IReadOnlyList<DocTag> tags)
     {
         sb.Append("## Tags\n\n");
         sb.Append("| Tag | Propagates | Blocks | Parameters |\n");
@@ -505,7 +439,7 @@ public static class DocumentationMarkdownEmitter
             var blocks = t.Blocks.Count == 0 ? "—" : string.Join(", ", t.Blocks);
             var parameters = t.Fields.Count == 0
                 ? "—"
-                : string.Join(", ", t.Fields.Select(f => $"`{f.Name}: {f.Type.Format()}`"));
+                : string.Join(", ", t.Fields.Select(f => $"`{f.Name}: {f.Type}`"));
             sb.Append("| `@").Append(t.Name).Append("` | ")
               .Append(t.Propagates ? "yes" : "no").Append(" | ")
               .Append(blocks).Append(" | ")
@@ -514,37 +448,33 @@ public static class DocumentationMarkdownEmitter
         sb.Append('\n');
     }
 
-    private static void WriteTypesSection(
-        StringBuilder sb, DeclarationHeadings headings, string moduleName, List<TypeAliasDecl> types,
-        TrulicProjectConfig config, IReadOnlyDictionary<string, string>? verificationStatus, Func<AstNode, string?> inferredOf)
+    private static void WriteTypesSection(Page page, DeclarationHeadings headings, List<DocTypeAlias> types)
     {
+        var sb = page.Builder;
         headings.Section(sb, "Types");
         foreach (var t in types)
         {
             sb.Append("### `").Append(headings.TypeLead("type")).Append(t.Name).Append("`\n\n");
-            WriteDoc(sb, t.Doc);
-            sb.Append("**Base type:** `").Append(t.BaseType.Format()).Append("`\n\n");
+            WriteDoc(sb, t.Docs);
+            sb.Append("**Base type:** `").Append(t.BaseType).Append("`\n\n");
             if (t.Checks.Count > 0)
             {
                 sb.Append("**Constraints:**\n\n");
-                for (var i = 0; i < t.Checks.Count; i++)
-                    WriteCheckClauseBullet(sb, t.Checks[i], config, "/types/" + t.Name, i);
+                foreach (var check in t.Checks)
+                    WriteCheckClauseBullet(page, check);
                 sb.Append('\n');
             }
-            if (t.VerifyBlocks.Count > 0)
+            if (t.Verifications.Count > 0)
             {
                 sb.Append("**Verified construction:**\n\n");
-                foreach (var v in t.VerifyBlocks)
+                foreach (var v in t.Verifications)
                 {
                     sb.Append("- **").Append(v.Name).Append("**");
-                    if (v.Doc is not null)
-                        sb.Append(" — ").Append(EscapePipe(SummarizeDoc(v.Doc)));
-                    AppendStatus(
-                        sb, verificationStatus, CheckOwners.CheckTarget(moduleName, t.Name),
-                        DocVerificationStatus.Verify, v.Location);
+                    AppendDocSummary(sb, v.Docs);
+                    AppendStatus(sb, v.Status, cases: null);
                     sb.Append('\n');
                     foreach (var assertion in v.Assertions)
-                        sb.Append("  - ").Append(FormatVerifyAssertion(assertion, inferredOf, [])).Append('\n');
+                        sb.Append("  - ").Append(FormatVerifyAssertion(assertion)).Append('\n');
                 }
                 sb.Append('\n');
             }
@@ -556,11 +486,9 @@ public static class DocumentationMarkdownEmitter
     /// <c>- `condition` rejects `rejects-expr`</c> optionally followed by
     /// <c>— &lt;because&gt;</c> when the check carries a rationale.
     /// </summary>
-    private static void WriteCheckClauseBullet(
-        StringBuilder sb, CheckClause check, TrulicProjectConfig config, string anchorBase, int index)
+    private static void WriteCheckClauseBullet(Page page, DocCheck check)
     {
-        var condition = EscapePipe(TrulicExpressionFormatter.Format(check.Condition));
-        var rejects = EscapePipe(TrulicExpressionFormatter.Format(check.RejectsExpr));
+        var sb = page.Builder;
         sb.Append("- ");
         if (check.Label is not null)
         {
@@ -568,48 +496,44 @@ public static class DocumentationMarkdownEmitter
             // anchor (the fragment minus its leading `#`, since an HTML id has
             // no `#`) so it can be linked and referenced by name across
             // refactors. Unlabelled checks keep the plain bullet.
-            var fragment = CheckAnchor.Fragment(anchorBase, check.Label, index);
-            sb.Append("<a id=\"").Append(fragment.Substring(1)).Append("\"></a>")
+            sb.Append("<a id=\"").Append(check.Anchor.Substring(1)).Append("\"></a>")
               .Append('`').Append(check.Label).Append("` ");
         }
-        sb.Append('`').Append(condition).Append("` rejects `").Append(rejects).Append('`');
+        sb.Append('`').Append(EscapePipe(check.Condition)).Append("` rejects `").Append(EscapePipe(check.Rejects)).Append('`');
         if (check.Because is not null)
-        {
-            var because = TrackerLinkSubstitution.Apply(check.Because, config.Trackers);
-            sb.Append(" — ").Append(EscapePipe(because));
-        }
+            sb.Append(" — ").Append(EscapePipe(page.Link(check.Because)));
         sb.Append('\n');
     }
 
-    private static void WriteTraitsSection(StringBuilder sb, DeclarationHeadings headings, List<TraitDecl> traits)
+    private static void WriteTraitsSection(Page page, DeclarationHeadings headings, List<DocTrait> traits)
     {
+        var sb = page.Builder;
         headings.Section(sb, "Traits");
         foreach (var t in traits)
         {
             sb.Append("### `").Append(headings.TypeLead("trait")).Append(t.Name).Append("`\n\n");
-            WriteDoc(sb, t.Doc);
+            WriteDoc(sb, t.Docs);
             if (t.Fields.Count > 0)
                 WriteFieldsTable(sb, t.Fields);
         }
     }
 
-    private static void WriteUnionsSection(
-        StringBuilder sb, DeclarationHeadings headings, List<UnionDecl> unions, List<Diagnostic> diagnostics, TrulicProjectConfig config,
-        string moduleName, IReadOnlyDictionary<string, string>? verificationStatus, Func<AstNode, string?> inferredOf, DocEvidenceReport? evidence)
+    private static void WriteUnionsSection(Page page, DeclarationHeadings headings, List<DocUnion> unions)
     {
+        var sb = page.Builder;
         headings.Section(sb, "Unions");
         foreach (var u in unions)
         {
             sb.Append("### `").Append(headings.TypeLead("union")).Append(WithTypeParams(u.Name, u.TypeParams)).Append("`\n\n");
-            WriteDoc(sb, u.Doc);
+            WriteDoc(sb, u.Docs);
             // A case named by a type (#1241, D8) is listed first, by the name
             // a pattern and the wire tag use, before the inline cases.
-            foreach (var typeCase in u.TypeCases)
-                sb.Append("- **`").Append(Analysis.UnionCases.NameOf(typeCase)).Append("`** _(type case: `")
-                  .Append(typeCase.Format()).Append("`)_\n");
+            foreach (var typeCase in u.Cases.Where(c => c.Kind == DocUnionCaseKind.Type))
+                sb.Append("- **`").Append(typeCase.Name).Append("`** _(type case: `")
+                  .Append(typeCase.Type).Append("`)_\n");
             WriteVariantList(sb, u.Variants);
-            if (u.Transitions is not null)
-                WriteTransitionDiagram(sb, u.Transitions, u, config, diagnostics, TargetOf(moduleName, u.Name), verificationStatus, inferredOf, evidence: evidence);
+            if (u.TransitionGraph is { } graph)
+                WriteTransitions(page, graph, u.TransitionCoverage);
         }
     }
 
@@ -618,21 +542,22 @@ public static class DocumentationMarkdownEmitter
     /// discriminant column shows the host numbering an unwritten member takes,
     /// so the stored value a reader sees is the one the emitted enum has.
     /// </summary>
-    private static void WriteEnumsSection(StringBuilder sb, DeclarationHeadings headings, List<EnumDecl> enums)
+    private static void WriteEnumsSection(Page page, DeclarationHeadings headings, List<DocEnumeration> enums)
     {
+        var sb = page.Builder;
         headings.Section(sb, "Enums");
         foreach (var en in enums)
         {
             sb.Append("### `").Append(headings.TypeLead("enum")).Append(en.Name).Append("`\n\n");
-            WriteDoc(sb, en.Doc);
+            WriteDoc(sb, en.Docs);
             sb.Append("| Member | Value | Wire string | Description |\n");
             sb.Append("|---|---|---|---|\n");
-            foreach (var (member, value) in en.EffectiveDiscriminants())
+            foreach (var member in en.Members)
             {
                 sb.Append("| `").Append(member.Name).Append("` | ")
-                  .Append(value.ToString(System.Globalization.CultureInfo.InvariantCulture)).Append(" | `")
+                  .Append(member.Value.ToString(CultureInfo.InvariantCulture)).Append(" | `")
                   .Append(EscapePipe(member.WireString)).Append("` | ")
-                  .Append(member.Doc is null ? "—" : EscapePipe(SummarizeDoc(member.Doc)))
+                  .Append(member.Docs is null ? "—" : EscapePipe(FlattenWhitespace(member.Docs)))
                   .Append(" |\n");
             }
             sb.Append('\n');
@@ -641,153 +566,126 @@ public static class DocumentationMarkdownEmitter
 
     /// <summary>
     /// A declaration name with its generic type parameters appended
-    /// (<c>Page&lt;T&gt;</c>), or the bare name when it has none. Type parameters
-    /// are introduced only by shape/union/entity declarations (§3.9.1).
+    /// (<c>Page&lt;T&gt;</c>), or the bare name when it has none.
     /// </summary>
     private static string WithTypeParams(string name, IReadOnlyList<string> typeParams) =>
         typeParams.Count == 0 ? name : $"{name}<{string.Join(", ", typeParams)}>";
 
-    private static void WriteErrorsSection(
-        StringBuilder sb, DeclarationHeadings headings, List<ErrorDecl> errors, string declaringModule,
-        HashSet<(string Module, string Name)> injected)
+    /// <summary>
+    /// The errors, each with its effective variants (#380): the declared ones
+    /// and those code generation adds, marked, so the page matches the
+    /// emitted error type.
+    /// </summary>
+    private static void WriteErrorsSection(Page page, DeclarationHeadings headings, List<DocError> errors)
     {
+        var sb = page.Builder;
         headings.Section(sb, "Errors");
         foreach (var e in errors)
         {
             sb.Append("### `").Append(headings.TypeLead("error")).Append(e.Name).Append("`\n\n");
-            WriteDoc(sb, e.Doc);
-            // #380: render the effective surface — declared variants plus any
-            // codegen injects (Unexpected) — marking the injected
-            // ones, so the rendered docs match the emitted error type.
-            var declaredNames = new HashSet<string>(
-                e.Variants.Select(v => v.Name), System.StringComparer.Ordinal);
-            var effective = ExternContracts.GetEffectiveErrorVariants(
-                declaringModule, e.Name, e.Variants, injected);
-            var injectedNames = new HashSet<string>(
-                effective.Select(v => v.Name).Where(n => !declaredNames.Contains(n)),
-                System.StringComparer.Ordinal);
-            WriteVariantList(sb, effective, injectedNames);
+            WriteDoc(sb, e.Docs);
+            WriteVariantList(sb, e.Variants);
         }
     }
 
-    private static void WriteShapesSection(StringBuilder sb, DeclarationHeadings headings, List<ShapeDecl> shapes, ModuleDecl module, IReadOnlyDictionary<string, ModuleDecl> moduleLookup, List<Diagnostic> diagnostics, TrulicProjectConfig config, IReadOnlyCollection<string> redactingTagNames, string moduleName, IReadOnlyDictionary<string, string>? verificationStatus, Func<AstNode, string?> inferredOf, DocEvidenceReport? evidence)
+    private static void WriteShapesSection(Page page, DeclarationHeadings headings, List<DocShape> shapes)
     {
+        var sb = page.Builder;
         headings.Section(sb, "Shapes");
         foreach (var s in shapes)
         {
             sb.Append("### `").Append(headings.TypeLead("shape")).Append(WithTypeParams(s.Name, s.TypeParams)).Append("`\n\n");
-            WriteDoc(sb, s.Doc);
+            WriteDoc(sb, s.Docs);
             WriteTypeLevelTags(sb, s.Tags);
-            if (s.TraitImpls.Count > 0)
-                sb.Append("**Implements:** ").Append(string.Join(", ", s.TraitImpls.Select(t => $"`{t.Format()}`"))).Append("\n\n");
+            if (s.Traits.Count > 0)
+                sb.Append("**Implements:** ").Append(string.Join(", ", s.Traits.Select(t => $"`{t}`"))).Append("\n\n");
             if (s.Fields.Count > 0)
                 WriteFieldsTable(sb, s.Fields);
             if (s.Checks.Count > 0)
-                WriteInvariantsSection(sb, s.Checks, config, "/shapes/" + s.Name);
+                WriteInvariantsSection(page, s.Checks);
             WriteImplementBlocks(sb, s.ImplementBlocks);
             if (s.Examples.Count > 0)
-                WriteExamplesSection(sb, s.Examples, s.Fields, redactingTagNames, inferredOf);
-            if (s.Transitions is not null)
-            {
-                var statusUnion = MermaidEmitter.ResolveStatusUnion(s.Transitions, s.Fields, module, moduleLookup);
-                WriteTransitionDiagram(sb, s.Transitions, statusUnion, config, diagnostics, TargetOf(moduleName, s.Name), verificationStatus, inferredOf,
-                    TransitionCoverage.UnionOwner(statusUnion, module, moduleLookup), evidence);
-            }
+                WriteExamplesSection(sb, s.Examples);
+            if (s.TransitionGraph is { } graph)
+                WriteTransitions(page, graph, s.TransitionCoverage);
         }
     }
 
-    private static void WriteEntitiesSection(StringBuilder sb, DeclarationHeadings headings, List<EntityDecl> entities, ModuleDecl module, IReadOnlyDictionary<string, ModuleDecl> moduleLookup, List<Diagnostic> diagnostics, TrulicProjectConfig config, IReadOnlyCollection<string> redactingTagNames, string moduleName, IReadOnlyDictionary<string, string>? verificationStatus, Func<AstNode, string?> inferredOf, DocEvidenceReport? evidence)
+    private static void WriteEntitiesSection(Page page, DeclarationHeadings headings, List<DocEntity> entities)
     {
+        var sb = page.Builder;
         headings.Section(sb, "Entities");
         foreach (var e in entities)
         {
             sb.Append("### `").Append(headings.TypeLead("entity")).Append(WithTypeParams(e.Name, e.TypeParams)).Append("`\n\n");
-            WriteDoc(sb, e.Doc);
+            WriteDoc(sb, e.Docs);
             WriteTypeLevelTags(sb, e.Tags);
-            if (e.TraitImpls.Count > 0)
-                sb.Append("**Implements:** ").Append(string.Join(", ", e.TraitImpls.Select(t => $"`{t.Format()}`"))).Append("\n\n");
-
-            var identity = EntityIdentityAnalyzer.ResolveForCodeGen(e);
-            if (identity.Count > 0)
-                sb.Append("**Identity:** ").Append(string.Join(", ", identity.Select(id => $"`{id}`"))).Append("\n\n");
-
+            if (e.Traits.Count > 0)
+                sb.Append("**Implements:** ").Append(string.Join(", ", e.Traits.Select(t => $"`{t}`"))).Append("\n\n");
+            if (e.IdentityFields.Count > 0)
+                sb.Append("**Identity:** ").Append(string.Join(", ", e.IdentityFields.Select(id => $"`{id}`"))).Append("\n\n");
             if (e.Fields.Count > 0)
                 WriteFieldsTable(sb, e.Fields);
             if (e.Checks.Count > 0)
-                WriteInvariantsSection(sb, e.Checks, config, "/entities/" + e.Name);
+                WriteInvariantsSection(page, e.Checks);
             WriteImplementBlocks(sb, e.ImplementBlocks);
             if (e.Examples.Count > 0)
-                WriteExamplesSection(sb, e.Examples, e.Fields, redactingTagNames, inferredOf);
-            if (e.Transitions is not null)
-            {
-                var statusUnion = MermaidEmitter.ResolveStatusUnion(e.Transitions, e.Fields, module, moduleLookup);
-                WriteTransitionDiagram(sb, e.Transitions, statusUnion, config, diagnostics, TargetOf(moduleName, e.Name), verificationStatus, inferredOf,
-                    TransitionCoverage.UnionOwner(statusUnion, module, moduleLookup), evidence);
-            }
+                WriteExamplesSection(sb, e.Examples);
+            if (e.TransitionGraph is { } graph)
+                WriteTransitions(page, graph, e.TransitionCoverage);
         }
     }
 
-    /// <summary>
-    /// Renders shape/entity-level tag applications (#408) as a
-    /// <c>**Tags:**</c> line — e.g. <c>`@DataOwner(Team: "Compliance")`</c> —
-    /// so a type's governance owner is visible in docs. Nothing is written when
-    /// the type carries no tags.
-    /// </summary>
-    private static void WriteTypeLevelTags(StringBuilder sb, IReadOnlyList<TagApplication> tags)
+    private static void WriteTypeLevelTags(StringBuilder sb, IReadOnlyList<DocTagUse> tags)
     {
         if (tags.Count == 0) return;
         sb.Append("**Tags:** ")
-          .Append(string.Join(" ", tags.Select(t => $"`{TrulicExpressionFormatter.FormatTag(t)}`")))
+          .Append(string.Join(" ", tags.Select(t => $"`{t.Text}`")))
           .Append("\n\n");
     }
 
     /// <summary>
     /// Renders <c>implement</c> blocks (#408) as a <c>**Trait mappings:**</c>
     /// bullet list, one bullet per aliased field: <c>`Trait.Field` ← `Source.Path`</c>.
-    /// Documents how the shape/entity satisfies a trait contract when field
-    /// names differ. Nothing is written when there are no implement blocks.
+    /// Nothing is written when there are no implement blocks.
     /// </summary>
-    private static void WriteImplementBlocks(StringBuilder sb, IReadOnlyList<ImplementBlock> blocks)
+    private static void WriteImplementBlocks(StringBuilder sb, IReadOnlyList<DocImplementBlock> blocks)
     {
         if (blocks.Count == 0) return;
         sb.Append("**Trait mappings:**\n\n");
         foreach (var block in blocks)
             foreach (var m in block.Mappings)
-                sb.Append("- `").Append(block.TraitName).Append('.').Append(m.TraitField)
-                  .Append("` ← `").Append(string.Join(".", m.SourcePath)).Append("`\n");
+                sb.Append("- `").Append(block.Trait).Append('.').Append(m.TraitField)
+                  .Append("` ← `").Append(m.Source).Append("`\n");
         sb.Append('\n');
     }
 
     /// <summary>
     /// Renders a shape or entity's <c>check</c> clauses as a
-    /// <c>**Invariants:**</c> bullet list. Mirrors the type-alias
-    /// <c>**Constraints:**</c> list; named differently because shapes declare
-    /// invariants over composed state rather than simple value constraints.
+    /// <c>**Invariants:**</c> bullet list, as a type alias's are its
+    /// <c>**Constraints:**</c>.
     /// </summary>
-    private static void WriteInvariantsSection(
-        StringBuilder sb, IReadOnlyList<CheckClause> checks, TrulicProjectConfig config, string anchorBase)
+    private static void WriteInvariantsSection(Page page, IReadOnlyList<DocCheck> checks)
     {
-        sb.Append("**Invariants:**\n\n");
-        for (var i = 0; i < checks.Count; i++)
-            WriteCheckClauseBullet(sb, checks[i], config, anchorBase, i);
-        sb.Append('\n');
+        page.Builder.Append("**Invariants:**\n\n");
+        foreach (var check in checks)
+            WriteCheckClauseBullet(page, check);
+        page.Builder.Append('\n');
     }
 
     /// <summary>
-    /// Renders a tag-application list as a signature prefix: <c>@PII @Secret </c>
+    /// Renders a tag list as a signature prefix: <c>@PII @Secret </c>
     /// (trailing space included), or the empty string when there are no tags.
     /// </summary>
-    private static string FormatTagPrefix(IReadOnlyList<TagApplication> tags) =>
-        tags.Count == 0
-            ? string.Empty
-            : string.Concat(tags.Select(t => TrulicExpressionFormatter.FormatTag(t) + " "));
+    private static string FormatTagPrefix(IReadOnlyList<DocTagUse> tags) =>
+        string.Concat(tags.Select(t => t.Text + " "));
 
     /// <summary>
     /// The page's last section (#1047): what the module's claims rest on, one
     /// row per entry, or "No trust entries." when nothing does. It is never
     /// left out, so an empty report reads as a statement.
     /// </summary>
-    private static void WriteTrustSection(StringBuilder sb, IReadOnlyList<TrustEntry> entries, DocOwnerEvidence? totals = null)
+    private static void WriteTrustSection(StringBuilder sb, IReadOnlyList<TrustEntry> entries, DocOwnerEvidence? totals)
     {
         sb.Append("## Trust\n\n");
         if (totals is not null)
@@ -801,7 +699,7 @@ public static class DocumentationMarkdownEmitter
         sb.Append("|------|-------------|----------|--------|\n");
         foreach (var entry in entries)
         {
-            sb.Append("| ").Append(TrustKind.Label(entry.Kind))
+            sb.Append("| ").Append(entry.Kind.Label())
               .Append(" | `").Append(entry.Declaration).Append('`')
               .Append(" | `").Append(TableCell(entry.Subject)).Append('`')
               .Append(" | ").Append(entry.Reason is null ? "_none stated_" : TableCell(entry.Reason))
@@ -813,54 +711,49 @@ public static class DocumentationMarkdownEmitter
     private static string TableCell(string text) =>
         EscapePipe(text.Replace("\r", "").Replace("\n", " "));
 
-    private static void WriteFunctionsSection(StringBuilder sb, DeclarationHeadings headings, List<FunctionDecl> functions, string moduleName, ExternTaintAnalyzer? externTaint, TrulicProjectConfig config, List<Diagnostic> diagnostics, IReadOnlyCollection<string> redactingTagNames, IReadOnlyDictionary<string, string>? verificationStatus, Dictionary<string, FunctionObligations> obligations, Func<AstNode, string?> inferredOf, Func<AstNode, RowSlot?> rowSlotOf, IReadOnlyDictionary<string, DocCallerCredit>? callerCredit, DocEvidenceReport? evidence)
+    private static void WriteFunctionsSection(
+        Page page, DeclarationHeadings headings, List<DocFunction> functions, string moduleName,
+        Dictionary<string, DocOwnerEvidence> evidence)
     {
+        var sb = page.Builder;
         headings.Section(sb, "Functions");
         foreach (var f in functions)
         {
-            IReadOnlyCollection<int>? RedactedFor(VerifyAssertion assertion) =>
-                ComputeRedactedInputIndexes(f.Params, redactingTagNames, assertion, rowSlotOf);
             // Signatures render tag annotations exactly as written in source:
             // `name: @Tag Type` for parameters, `): @Tag Type` for the return.
-            var paramList = string.Join(", ", f.Params.Select(p => $"{p.Name}: {FormatTagPrefix(p.Tags)}{p.Type.Format()}"));
-            var returnPart = $"{FormatTagPrefix(f.ReturnTags)}{f.ReturnType.Format()}";
+            var paramList = string.Join(", ", f.Params.Select(p => $"{p.Name}: {FormatTagPrefix(p.Tags)}{p.Type}"));
+            var returnPart = $"{FormatTagPrefix(f.ReturnTags)}{f.Returns}";
             // The modifier as the source writes it: `public` on a host-callable
             // extern (ADR-0005), `private` on a private function (#1247).
             var visibilityPrefix = f.Visibility switch
             {
-                Visibility.Public when f.Kind == FunctionKind.Extern => "public ",
-                Visibility.Private => "private ",
+                DocVisibility.Public when f.Kind == DocFunctionKind.Extern => "public ",
+                DocVisibility.Private => "private ",
                 _ => "",
             };
-            sb.Append("### `").Append(visibilityPrefix).Append(f.Kind.ToString().ToLowerInvariant()).Append(' ')
+            sb.Append("### `").Append(visibilityPrefix).Append(DocJson.NameOf(f.Kind)).Append(' ')
               .Append(f.Name).Append('(').Append(paramList).Append("): ").Append(returnPart).Append("`\n\n");
 
-            if (f.Visibility == Visibility.Internal)
+            if (f.Visibility == DocVisibility.Internal)
                 sb.Append("_(internal — not host-callable)_\n\n");
 
-            WriteDoc(sb, f.Doc);
+            WriteDoc(sb, f.Docs);
 
-            // #280: flag functions whose call graph reaches an extern — a
-            // forall claim here is undischargeable (TRULIC3013); verify rows
-            // are the executable obligations.
-            if (externTaint is not null && externTaint.ReachesExtern(moduleName + "." + f.Name))
+            // #280: a function whose call graph reaches an extern: a forall
+            // claim here is undischargeable (TRULIC3013); verify rows are the
+            // executable obligations.
+            if (f.ReachesExtern)
                 sb.Append("_Reaches an `extern`: a `verify … forall` claim on this function cannot be proven (TRULIC3013); use `verify` rows._\n\n");
 
             // #1046: what the domain relies on in an extern's host implementation.
-            // A blank one states no reason (TRULIC3019), so it is left out.
-            if (f.Because is { } because && !string.IsNullOrWhiteSpace(because))
+            if (f.Because is { } because)
                 sb.Append("**Trusted because:** ").Append(because.Replace("\r", "").Replace("\n", " ")).Append("\n\n");
 
-            if (evidence?.Owners.TryGetValue(moduleName + "." + f.Name, out var measured) == true)
+            if (evidence.TryGetValue(moduleName + "." + f.Name, out var measured))
                 sb.Append("**Evidence:** ").Append(measured.CoverageSummary).Append("\n\n**Mutation:** ").Append(measured.Mutation?.Summary ?? "not measured").Append("\n\n");
 
-            var effectiveRejects = ExternContracts.GetEffectiveRejects(f);
-            if (effectiveRejects is not null)
-                sb.Append("**Rejects:** `")
-                  .Append(f.Kind == FunctionKind.Extern
-                      ? effectiveRejects.Format()
-                      : string.Join(" | ", f.RejectsChannels.Select(c => c.Format())))
-                  .Append("`\n\n");
+            if (f.Rejects is { } rejects)
+                sb.Append("**Rejects:** `").Append(rejects).Append("`\n\n");
 
             if (f.Capabilities.Count > 0)
                 sb.Append("**Uses capabilities:** ")
@@ -870,197 +763,113 @@ public static class DocumentationMarkdownEmitter
             if (f.Checks.Count > 0)
             {
                 sb.Append("**Preconditions:**\n\n");
-                for (var i = 0; i < f.Checks.Count; i++)
-                    WriteCheckClauseBullet(sb, f.Checks[i], config, "/functions/" + f.Name, i);
+                foreach (var check in f.Checks)
+                    WriteCheckClauseBullet(page, check);
                 sb.Append('\n');
             }
 
-            var allFulfills = f.Fulfills
-                .Concat(f.VerifyBlocks.SelectMany(v => v.Fulfills))
-                .Concat(f.ForallBlocks.SelectMany(p => p.Fulfills))
-                .Distinct()
-                .ToList();
-            if (allFulfills.Count > 0)
-            {
-                var rendered = allFulfills.Select(x => RenderFulfillsRef(x, config, diagnostics, f.Location));
-                sb.Append("**Fulfills:** ").Append(string.Join(", ", rendered)).Append("\n\n");
-            }
+            if (f.Fulfills.Count > 0)
+                sb.Append("**Fulfills:** ").Append(page.References(f.Fulfills)).Append("\n\n");
 
-            var targetFunction = moduleName + "." + f.Name;
-
-            if (f.VerifyBlocks.Count > 0)
+            if (f.Verifications.Count > 0)
             {
                 sb.Append("**Verified behaviors:**\n\n");
-                foreach (var v in f.VerifyBlocks)
-                {
-                    sb.Append("- **").Append(v.Name).Append("**");
-                    if (v.Doc is not null)
-                        sb.Append(" — ").Append(EscapePipe(SummarizeDoc(v.Doc)));
-                    AppendStatus(sb, verificationStatus, targetFunction, DocVerificationStatus.Verify, v.Location);
-                    AppendFulfills(sb, v, config, diagnostics);
-                    sb.Append('\n');
-                    foreach (var assertion in v.Assertions)
-                    {
-                        sb.Append("  - ").Append(FormatVerifyAssertion(assertion, inferredOf, RedactedFor(assertion))).Append('\n');
-                    }
-                }
+                WriteVerifications(page, f.Verifications);
                 sb.Append('\n');
             }
 
             // #1278 D: the rows of other functions that took this function's
-            // outcomes, quoted call by call. CallerRows.Quotes redacts them
-            // (ADR-0017): an argument at this function's redacting
-            // parameter, and an input at the caller's.
-            if (callerCredit is not null && callerCredit.TryGetValue(targetFunction, out var credit) && credit.Quotes.Count > 0)
+            // outcomes, quoted call by call, redacted (ADR-0017).
+            if (f.Callers is { Quotes.Count: > 0 } callers)
             {
-                sb.Append("**Verified through callers:** ").Append(EscapePipe(credit.Summary)).Append("\n\n");
-                foreach (var quote in credit.Quotes)
+                sb.Append("**Verified through callers:** ").Append(EscapePipe(callers.Summary)).Append("\n\n");
+                foreach (var quote in callers.Quotes)
                     sb.Append("- `").Append(EscapePipe(quote)).Append("`\n");
                 sb.Append('\n');
             }
 
-            if (f.ForallBlocks.Count > 0)
-                WriteForallSection(sb, f.ForallBlocks, config, diagnostics, verificationStatus, targetFunction, RedactedFor, inferredOf);
+            if (f.ForallClaims.Count > 0)
+                WriteForallSection(page, f.ForallClaims);
+        }
+    }
+
+    /// <summary>Each verify block with its outcome and references, then its
+    /// rows. A transitions block's row that expects the block's own refusal
+    /// reads as a sentence (#744).</summary>
+    private static void WriteVerifications(Page page, IReadOnlyList<DocVerification> verifications)
+    {
+        var sb = page.Builder;
+        foreach (var v in verifications)
+        {
+            sb.Append("- **").Append(v.Name).Append("**");
+            AppendDocSummary(sb, v.Docs);
+            AppendStatus(sb, v.Status, cases: null);
+            if (v.Fulfills.Count > 0)
+                sb.Append(" — fulfills ").Append(page.References(v.Fulfills));
+            sb.Append('\n');
+            foreach (var assertion in v.Assertions)
+                sb.Append("  - ").Append(NotAllowedSentence(assertion.NotAllowed) ?? FormatVerifyAssertion(assertion)).Append('\n');
         }
     }
 
     /// <summary>
-    /// Renders the "Forall claims:" section. Each block lists its
-    /// name, forall-binding list (with explicit type annotation when the
-    /// source supplied one), optional `where` clause, optional `fulfills`,
-    /// and each assertion through the shared verify formatter — the
-    /// expectation formatter honours the assertion's comparison operator,
-    /// so `&lt;= item` / `&gt;= 0` round-trip faithfully.
+    /// Renders the "Forall claims:" section. Each claim lists its name, its
+    /// bindings (with the type the source wrote), its <c>where</c> clause,
+    /// its references, and each row, whose comparison operator the
+    /// expectation keeps, so <c>&lt;= item</c> / <c>&gt;= 0</c> round-trip.
     /// </summary>
-    private static void WriteForallSection(
-        StringBuilder sb,
-        IReadOnlyList<ForallBlock> blocks,
-        TrulicProjectConfig config,
-        List<Diagnostic> diagnostics,
-        IReadOnlyDictionary<string, string>? verificationStatus,
-        string targetFunction,
-        Func<VerifyAssertion, IReadOnlyCollection<int>?> redactedFor,
-        Func<AstNode, string?> inferredOf)
+    private static void WriteForallSection(Page page, IReadOnlyList<DocForallClaim> claims)
     {
+        var sb = page.Builder;
         sb.Append("**Forall claims:**\n\n");
-        foreach (var block in blocks)
+        foreach (var claim in claims)
         {
-            var bindingList = string.Join(", ", block.Bindings.Select(b =>
-                b.Type is null ? b.Name : $"{b.Name}: {b.Type.Format()}"));
-            sb.Append("- **").Append(block.Name).Append("**");
-            AppendStatus(sb, verificationStatus, targetFunction, DocVerificationStatus.Forall, block.Location);
+            var bindingList = string.Join(", ", claim.Bindings.Select(b => b.Type is null ? b.Name : $"{b.Name}: {b.Type}"));
+            sb.Append("- **").Append(claim.Name).Append("**");
+            AppendStatus(sb, claim.Status, claim.SampleCount);
             sb.Append(" — `forall (").Append(bindingList).Append(')');
-            if (block.Where is not null)
-                sb.Append(" where ").Append(TrulicExpressionFormatter.Format(block.Where));
+            if (claim.Where is not null)
+                sb.Append(" where ").Append(claim.Where);
             sb.Append('`');
-            if (block.Fulfills.Count > 0)
-            {
-                var rendered = block.Fulfills.Select(x => RenderFulfillsRef(x, config, diagnostics, block.Location));
-                sb.Append(" — fulfills ").Append(string.Join(", ", rendered));
-            }
+            if (claim.Fulfills.Count > 0)
+                sb.Append(" — fulfills ").Append(page.References(claim.Fulfills));
             sb.Append('\n');
-            if (verificationStatus is not null
-                && verificationStatus.TryGetValue(
-                    DocVerificationStatus.EvidenceKeyFor(
-                        targetFunction, DocVerificationStatus.Forall, block.Location.Line, block.Location.Column),
-                    out var evidence))
-            {
+            if (claim.AssumptionEvidence is { } evidence)
                 sb.Append("  - Assumption evidence: ").Append(evidence).Append('\n');
-            }
-            foreach (var assertion in block.Assertions)
-                sb.Append("  - ").Append(FormatVerifyAssertion(assertion, inferredOf, redactedFor(assertion))).Append('\n');
+            foreach (var assertion in claim.Assertions)
+                sb.Append("  - ").Append(FormatVerifyAssertion(assertion)).Append('\n');
         }
         sb.Append('\n');
     }
 
     /// <summary>
-    /// The status-map key's owner for a claim that hangs off a declaration
-    /// rather than a function. The verification driver files those rows under
-    /// <c>Module.Decl</c> (<c>IncrementalDriver.BuildEntries</c>), so the
-    /// renderers and <c>DocClaimStatusMap</c> have to spell it the same way or
-    /// the module summary badges a claim no page can show.
+    /// A claim's outcome badge (<c> _[verified]_</c>, <c> _[sampled(40)]_</c>),
+    /// or nothing when the build ran no claims or has no outcome for it (#407).
     /// </summary>
-    private static string TargetOf(string moduleName, string declName) =>
-        moduleName.Length == 0 ? declName : moduleName + "." + declName;
-
-    /// <summary>
-    /// Append a per-claim verification status badge (<c> _[verified]_</c>,
-    /// <c> _[refused]_</c>, …) when a status map is supplied and carries an
-    /// entry for this claim. Omitted entirely when no verification was run, so
-    /// a render without claims runs exactly as before (#407).
-    /// </summary>
-    private static void AppendStatus(
-        StringBuilder sb,
-        IReadOnlyDictionary<string, string>? verificationStatus,
-        string targetFunction,
-        string claimKind,
-        SourceLocation location)
+    private static void AppendStatus(StringBuilder sb, DocClaimStatus? status, int? cases)
     {
-        if (verificationStatus is null) return;
-        var key = DocVerificationStatus.KeyFor(targetFunction, claimKind, location.Line, location.Column);
-        if (verificationStatus.TryGetValue(key, out var status))
-            sb.Append(" _[").Append(status == DocVerificationStatus.Skipped ? "skipped: rows failed" : status).Append("]_");
-    }
-
-    /// <summary>The verify header's references, each through the tracker
-    /// links, so every verify site renders the clause the same way.</summary>
-    private static void AppendFulfills(StringBuilder sb, VerifyBlock v, TrulicProjectConfig config, List<Diagnostic> diagnostics)
-    {
-        if (v.Fulfills.Count == 0) return;
-        var rendered = v.Fulfills.Select(x => RenderFulfillsRef(x, config, diagnostics, v.Location));
-        sb.Append(" — fulfills ").Append(string.Join(", ", rendered));
-    }
-
-    /// <summary>
-    /// Render a structured fulfills reference, applying tracker link
-    /// substitution. Emits <see cref="DiagnosticCodes.FulfillsUnknownTracker"/>
-    /// when the reference looks like a tracker ID but no matching tracker is
-    /// configured.
-    /// </summary>
-    private static string RenderFulfillsRef(
-        string id,
-        TrulicProjectConfig config,
-        List<Diagnostic> diagnostics,
-        SourceLocation location)
-    {
-        // Try to apply configured tracker link substitution. Compare by
-        // content, not reference: Regex.Replace always returns a fresh
-        // string instance when it invokes the evaluator, so a reference
-        // check would treat "matched but no template configured" as
-        // "substituted" and skip the missing-tracker diagnostic below.
-        var substituted = TrackerLinkSubstitution.Apply(id, config.Trackers);
-        if (!string.Equals(substituted, id, StringComparison.Ordinal))
-            return substituted;
-
-        // The string was not substituted. Check if it looks like a tracker
-        // reference (PREFIX-digits) but no tracker is configured for it.
-        if (TrackerLinkSubstitution.LooksLikeTrackerRef(id, out var prefix)
-            && !config.Trackers.ContainsKey(prefix!))
+        if (status is not { } outcome) return;
+        sb.Append(" _[").Append(outcome switch
         {
-            diagnostics.Add(new Diagnostic(
-                DiagnosticCodes.FulfillsUnknownTracker,
-                $"Fulfills reference '{id}' uses prefix '{prefix}' but no tracker is configured for it. " +
-                $"Add a '{prefix}' entry to the 'trackers' map in trulic.json to enable linking.",
-                DiagnosticSeverity.Warning,
-                location));
-        }
-
-        return $"`{id}`";
+            DocClaimStatus.Sampled => DocVerificationStatus.Sampled(cases ?? 0),
+            DocClaimStatus.Skipped => "skipped: rows failed",
+            _ => DocJson.NameOf(outcome),
+        }).Append("]_");
     }
 
-    // -------------------------------------------------------------------------
-    // Helpers
-    // -------------------------------------------------------------------------
-
-    private static void WriteDoc(StringBuilder sb, DocComment? doc)
+    private static void AppendDocSummary(StringBuilder sb, string? docs)
     {
-        if (doc is null) return;
-        var cleaned = DocCommentNormalizer.Normalize(doc.Text);
-        if (cleaned.Length == 0) return;
-        sb.Append(cleaned).Append("\n\n");
+        if (docs is not null)
+            sb.Append(" — ").Append(EscapePipe(FlattenWhitespace(docs)));
     }
 
-    private static void WriteFieldsTable(StringBuilder sb, IReadOnlyList<FieldDecl> fields)
+    private static void WriteDoc(StringBuilder sb, string? docs)
+    {
+        if (docs is not null)
+            sb.Append(docs).Append("\n\n");
+    }
+
+    private static void WriteFieldsTable(StringBuilder sb, IReadOnlyList<DocField> fields)
     {
         sb.Append("| Field | Type | Tags | Description |\n");
         sb.Append("|-------|------|------|-------------|\n");
@@ -1068,38 +877,28 @@ public static class DocumentationMarkdownEmitter
         {
             var tagList = f.Tags.Count == 0
                 ? "—"
-                : string.Join(" ", f.Tags.Select(t => $"`{TrulicExpressionFormatter.FormatTag(t)}`"));
-            var desc = f.Doc is null ? "—" : EscapePipe(SummarizeDoc(f.Doc));
-            sb.Append("| `").Append(f.Name).Append("` | `").Append(f.Type.Format()).Append("` | ")
+                : string.Join(" ", f.Tags.Select(t => $"`{t.Text}`"));
+            var desc = f.Docs is null ? "—" : EscapePipe(FlattenWhitespace(f.Docs));
+            sb.Append("| `").Append(f.Name).Append("` | `").Append(f.Type).Append("` | ")
               .Append(tagList).Append(" | ").Append(desc).Append(" |\n");
         }
         sb.Append('\n');
     }
 
-    private static void WriteVariantList(
-        StringBuilder sb,
-        IReadOnlyList<UnionVariant> variants,
-        HashSet<string>? injectedNames = null)
+    private static void WriteVariantList(StringBuilder sb, IReadOnlyList<DocVariant> variants)
     {
         foreach (var v in variants)
         {
             sb.Append("- **`").Append(v.Name).Append('`');
+            // Variant fields render their tag annotations (`@PII Email: String`),
+            // matching the source form.
             if (v.Fields.Count > 0)
-            {
-                // Variant fields render their tag annotations (`@PII Email: String`),
-                // matching the source form.
-                sb.Append('(').Append(string.Join(", ", v.Fields.Select(f => $"{FormatTagPrefix(f.Tags)}{f.Name}: {f.Type.Format()}"))).Append(')');
-            }
+                sb.Append('(').Append(string.Join(", ", v.Fields.Select(f => $"{FormatTagPrefix(f.Tags)}{f.Name}: {f.Type}"))).Append(')');
             sb.Append("**");
-            // #380: mark a codegen-injected variant (Unexpected)
-            // so the rendered surface matches the JSON artifact and the emitted
-            // code, distinguished from the source declaration.
-            if (injectedNames is not null && injectedNames.Contains(v.Name))
+            // #380: a variant code generation adds (Unexpected).
+            if (v.Injected)
                 sb.Append(" _(injected)_");
-            if (v.Doc is not null)
-            {
-                sb.Append(" — ").Append(EscapePipe(SummarizeDoc(v.Doc)));
-            }
+            AppendDocSummary(sb, v.Docs);
             sb.Append('\n');
         }
         sb.Append('\n');
@@ -1107,25 +906,18 @@ public static class DocumentationMarkdownEmitter
 
     /// <summary>
     /// Renders every <c>example</c> block. A header line labels the example
-    /// (with optional documentation). Examples that carry field assignments
-    /// render them as a fenced <c>trulic</c> block; examples without any
-    /// assignments emit only the header line (no placeholder is inserted).
-    /// A value assigned to a field carrying a redacting tag (<c>@Secret</c> /
-    /// any <c>blocks [...]</c> tag) renders as the redaction placeholder
-    /// (#406 / ADR-0017) — always, with no opt-out.
+    /// (with its doc). An example with assignments renders them as a fenced
+    /// <c>trulic</c> block; one without emits only the header line. A value
+    /// at a field that carries a redacting tag renders as the placeholder
+    /// (#406, ADR-0017).
     /// </summary>
-    private static void WriteExamplesSection(
-        StringBuilder sb, IReadOnlyList<ExampleBlock> examples,
-        IReadOnlyList<FieldDecl> fields,
-        IReadOnlyCollection<string> redactingTagNames,
-        Func<AstNode, string?> inferredOf)
+    private static void WriteExamplesSection(StringBuilder sb, IReadOnlyList<DocExample> examples)
     {
         foreach (var ex in examples)
         {
             sb.Append("**Example `").Append(ex.Name)
-              .Append(ex.Type is null ? "" : ": " + ex.Type.Format()).Append("`**");
-            if (ex.Doc is not null)
-                sb.Append(" — ").Append(EscapePipe(SummarizeDoc(ex.Doc)));
+              .Append(ex.Type is null ? "" : ": " + ex.Type).Append("`**");
+            AppendDocSummary(sb, ex.Docs);
             sb.Append("\n\n");
 
             if (ex.Assignments.Count == 0)
@@ -1134,16 +926,9 @@ public static class DocumentationMarkdownEmitter
             sb.Append("```trulic\n");
             foreach (var a in ex.Assignments)
             {
-                var field = a.Path.Count > 0
-                    ? fields.FirstOrDefault(f => f.Name == a.Path[0])
-                    : null;
-                var redacted = field is not null && DocRedaction.ShouldRedact(field.Tags, redactingTagNames);
-                var value = redacted ? DocRedaction.Placeholder : TrulicExpressionFormatter.Format(a.Value);
-                sb.Append(string.Join(".", a.Path))
-                  .Append(": ")
-                  .Append(value);
+                sb.Append(a.Path).Append(": ").Append(a.Redacted ? DocRedaction.Placeholder : a.Value);
                 // #1241 (D5): the type of a value whose text does not name it.
-                if (!redacted && inferredOf(a.Value) is { } inferredType)
+                if (a.InferredType is { } inferredType)
                     sb.Append("  // ").Append(inferredType);
                 sb.Append('\n');
             }
@@ -1151,228 +936,150 @@ public static class DocumentationMarkdownEmitter
         }
     }
 
-    private static void WriteTransitionDiagram(
-        StringBuilder sb,
-        TransitionsBlock transitions,
-        UnionDecl statusUnion,
-        TrulicProjectConfig config,
-        List<Diagnostic> diagnostics,
-        string targetDeclaration,
-        IReadOnlyDictionary<string, string>? verificationStatus,
-        Func<AstNode, string?> inferredOf,
-        (UnionDecl Decl, string Target)? union = null, DocEvidenceReport? evidence = null)
+    /// <summary>
+    /// A <c>transitions</c> block (#744): the union a decorating block takes
+    /// over, the unions it is built from, its seed, a whole record's
+    /// commands, the facts' arrows, the coverage matrix and the diagram, the
+    /// requirements and rationale of its arrows, then its claims. Only the
+    /// diagram depends on there being edges to draw: a block that declares
+    /// nothing but a <c>verify</c> still owns a claim the module badge folds.
+    /// </summary>
+    private static void WriteTransitions(Page page, DocTransitionGraph graph, DocTransitionCoverage? coverage)
     {
-        // Only the DIAGRAM depends on there being edges to draw. A block that
-        // declares nothing but a `verify` still owns a claim the rollup folds
-        // into the module badge, so returning here would badge a claim with
-        // no page to explain it — the same disagreement one tier down.
-        WriteDecorates(sb, transitions, statusUnion);
-        WriteBuiltFrom(sb, transitions);
-        WriteInitRecord(sb, transitions);
-        if (transitions.WholeRecord)
-            WriteRecordCommands(sb, transitions);
-        WriteFacts(sb, transitions, transitions.WholeRecord ? null : TransitionFacts.StatesOf(statusUnion),
-            targetDeclaration, verificationStatus);
-        // A decorating block shows its union's arrows with its own clauses
-        // after the union's (#744, Q5). A whole record is one state, so it
-        // has neither the table nor the diagram (#744, D6).
-        var shown = TransitionDecoration.Displayed(transitions, statusUnion);
-        if (!transitions.WholeRecord)
+        var sb = page.Builder;
+        if (graph.Decorates is { } union)
+            sb.Append("**Decorates:** the transitions of union `").Append(union)
+              .Append("`, which declares the graph. Each transition takes the union's parameters first, then this block's own.\n\n");
+        WriteBuiltFrom(sb, graph);
+        if (graph.Init is { Count: > 0 } record)
+            sb.Append("**Initial record:** ")
+              .Append(string.Join(", ", record.Select(assignment => $"`{EscapePipe(assignment.Path + ": " + assignment.Value)}`")))
+              .Append("\n\n");
+        if (graph.WholeRecord)
+            WriteRecordCommands(sb, graph.Commands);
+        WriteFacts(sb, graph);
+        // A whole record is one state, so it has neither the table nor the
+        // diagram (#744, D6).
+        if (!graph.WholeRecord)
         {
-            WriteCoverageMatrix(sb, shown, statusUnion, targetDeclaration, verificationStatus, union, evidence);
-            // A decorating block draws its union's graph, which a union whose
-            // every transition creates still has.
-            if (transitions.Entries.Count > 0 || transitions.Never.Count > 0 || transitions.Handles.Count > 0
-                || TransitionDecoration.Decorates(transitions))
-                WriteTransitionStateDiagram(sb, transitions, statusUnion, diagnostics);
+            if (coverage is not null)
+                WriteCoverageMatrix(sb, coverage);
+            WriteTransitionStateDiagram(sb, graph);
         }
 
-        WriteTransitionFulfills(sb, shown, transitions, config, diagnostics);
-        WriteTransitionRationale(sb, shown);
-        // On a union's own block the row subject is a state of that union.
-        var stateUnion = transitions.TargetField is null ? statusUnion.Name : null;
-        WriteTransitionVerifications(sb, transitions, stateUnion, config, diagnostics, targetDeclaration, verificationStatus, inferredOf);
+        if (graph.Requirements.Count > 0)
+        {
+            sb.Append("**Transition requirements:**\n\n");
+            foreach (var requirement in graph.Requirements)
+                sb.Append("- **").Append(requirement.Command).Append(": ").Append(requirement.Arrow)
+                  .Append("** — fulfills ").Append(page.References(requirement.Fulfills)).Append('\n');
+            sb.Append('\n');
+        }
+
+        if (graph.Rationale.Count > 0)
+        {
+            sb.Append("**Transition rationale:**\n\n");
+            foreach (var line in graph.Rationale)
+                sb.Append("- **").Append(line.Arrow is null ? line.Command : $"{line.Command}: {line.Arrow}")
+                  .Append("** — ").Append(FlattenWhitespace(line.Because)).Append('\n');
+            sb.Append('\n');
+        }
+
+        if (graph.Verifications.Count > 0)
+        {
+            sb.Append("**Verified transitions:**\n\n");
+            WriteVerifications(page, graph.Verifications);
+            sb.Append('\n');
+        }
+        // A claim over a transition reads as a function's does.
+        if (graph.ForallClaims.Count > 0)
+            WriteForallSection(page, graph.ForallClaims);
     }
 
     /// <summary>The unions a block's facts come from (#744): a read model
     /// is "Built from" the events it folds.</summary>
-    private static void WriteBuiltFrom(StringBuilder sb, TransitionsBlock transitions)
+    private static void WriteBuiltFrom(StringBuilder sb, DocTransitionGraph graph)
     {
-        if (transitions.Handles.Count == 0)
+        if (graph.Handles.Count == 0)
             return;
         sb.Append("**Built from:** ")
-          .Append(string.Join(", ", transitions.Handles.Select(group => group.Rejects is null
-              ? $"`{group.Union.Format()}`"
-              : $"`{group.Union.Format()}` (rejects `{group.Rejects.Format()}`)")))
-          .Append("\n\n");
-    }
-
-    /// <summary>The record a block's <c>init { … }</c> seeds (#744): a read
-    /// model's first state, as a projection's page showed its <c>init</c>.</summary>
-    private static void WriteInitRecord(StringBuilder sb, TransitionsBlock transitions)
-    {
-        if (transitions.InitRecord is not { Count: > 0 } record)
-            return;
-        sb.Append("**Initial record:** ")
-          .Append(string.Join(", ", record.Select(assignment =>
-              $"`{EscapePipe(string.Join(".", assignment.Path) + ": " + TrulicExpressionFormatter.Format(assignment.Value))}`")))
+          .Append(string.Join(", ", graph.Handles.Select(group => group.Rejects is null
+              ? $"`{group.Union}`"
+              : $"`{group.Union}` (rejects `{group.Rejects}`)")))
           .Append("\n\n");
     }
 
     /// <summary>
-    /// Each fact's arrows (#744), one row each, as written: the sources,
-    /// the target or <c>unchanged</c>, the <c>with</c> updates and the
-    /// guard, then each <c>check</c>. A projection's page listed its
-    /// handlers the same way. An arm an earlier unguarded arrow takes first
-    /// is no arm of <c>Apply</c> (TRULIC2049): a listed arrow shows the
-    /// sources it is taken from, and one taken from none is left out.
-    /// <paramref name="states"/> are the block's states, null on a whole record.
-    /// "(uncertified)" marks an arrow whose chain the solver could not state,
-    /// as the coverage matrix marks a command's cell.
+    /// Each fact's arrows (#744), one row each, as written, then each
+    /// <c>check</c>. "(uncertified)" marks an arrow whose chain the solver
+    /// could not state, as the coverage matrix marks a command's cell.
     /// </summary>
-    private static void WriteFacts(
-        StringBuilder sb, TransitionsBlock transitions, IReadOnlyList<string>? states,
-        string targetDeclaration, IReadOnlyDictionary<string, string>? verificationStatus)
+    private static void WriteFacts(StringBuilder sb, DocTransitionGraph graph)
     {
-        var facts = transitions.Handles.SelectMany(group => group.Facts.Select(fact => (group, fact))).ToList();
+        var facts = graph.Handles.SelectMany(group => group.Members).ToList();
         if (facts.Count == 0)
             return;
         sb.Append("| Fact | Arrow |\n|------|-------|\n");
-        foreach (var (group, fact) in facts)
+        foreach (var fact in facts)
         {
-            var name = EscapePipe(FactHead(fact));
+            var name = EscapePipe(fact.Text);
             foreach (var arrow in fact.Arrows)
-            {
-                var taken = TransitionChains.FactArmSources(group, fact.Name, arrow, states);
-                if (taken.Count == 0 && !arrow.FromInit)
-                    continue;
-                var checks = string.Concat(arrow.Checks.Select(check =>
-                    $" `check {EscapePipe(TrulicExpressionFormatter.Format(check.Condition))} rejects {EscapePipe(TrulicExpressionFormatter.Format(check.RejectsExpr))}`"));
-                var uncertified = verificationStatus is not null
-                    && verificationStatus.TryGetValue(
-                        DocVerificationStatus.KeyFor(
-                            TransitionChains.FactChainOwner(targetDeclaration, group, fact.Name),
-                            DocVerificationStatus.Arrow, arrow.Location.Line, arrow.Location.Column),
-                        out var status)
-                    && status == DocVerificationStatus.Uncertified;
-                sb.Append("| `").Append(name).Append("` | `").Append(EscapePipe(FactArrow(arrow, arrow.FromAny ? null : taken))).Append('`')
-                  .Append(uncertified ? " (uncertified)" : "").Append(checks).Append(" |\n");
-            }
+                sb.Append("| `").Append(name).Append("` | `").Append(EscapePipe(arrow.Text)).Append('`')
+                  .Append(arrow.Uncertified ? " (uncertified)" : "").Append(CheckSpans(arrow.Checks)).Append(" |\n");
         }
         sb.Append('\n');
     }
+
+    private static string CheckSpans(IReadOnlyList<DocCheck> checks) =>
+        string.Concat(checks.Select(check => $" `check {EscapePipe(check.Condition)} rejects {EscapePipe(check.Rejects)}`"));
 
     /// <summary>
     /// A whole record's commands (#744), one row per arrow as written: the
-    /// command with its parameters, the arrow from <c>_</c> with its
-    /// <c>with</c> updates or <c>unchanged</c> and its guard, then each
-    /// <c>check</c>; a command's <c>otherwise</c> is a row of its own. The
-    /// record is one state, so the page has no coverage matrix or diagram
-    /// to show them; this is where they are listed. An arrow an earlier
-    /// unguarded arrow takes first (TRULIC2049) is left out, as the emitted
-    /// switch leaves it out.
+    /// command with its parameters, the arrow, then each <c>check</c>; a
+    /// command's <c>otherwise</c> is a row of its own. The record is one
+    /// state, so this is where its commands are listed.
     /// </summary>
-    private static void WriteRecordCommands(StringBuilder sb, TransitionsBlock transitions)
+    private static void WriteRecordCommands(StringBuilder sb, IReadOnlyList<DocCommand> commands)
     {
-        if (transitions.Entries.Count == 0)
+        if (commands.Count == 0)
             return;
         sb.Append("| Command | Arrow |\n|---------|-------|\n");
-        foreach (var entry in transitions.Entries)
+        foreach (var command in commands)
         {
-            var name = entry.Params.Count == 0
-                ? entry.Name
-                : $"{entry.Name}({string.Join(", ", entry.Params.Select(p => $"{p.Name}: {p.Type.Format()}"))})";
-            foreach (var arrow in entry.Arrows)
-            {
-                if (TransitionChains.Shadowed(entry, arrow))
-                    continue;
-                var checks = string.Concat(arrow.Checks.Select(check =>
-                    $" `check {EscapePipe(TrulicExpressionFormatter.Format(check.Condition))} rejects {EscapePipe(TrulicExpressionFormatter.Format(check.RejectsExpr))}`"));
-                sb.Append("| `").Append(EscapePipe(name)).Append("` | `").Append(EscapePipe(FactArrow(arrow, null))).Append('`')
-                  .Append(checks).Append(" |\n");
-            }
-            if (entry.OtherwiseRejects is { } otherwise)
+            var name = command.Params.Count == 0
+                ? command.Name
+                : $"{command.Name}({string.Join(", ", command.Params.Select(p => $"{p.Name}: {p.Type}"))})";
+            foreach (var arrow in command.Arrows)
+                sb.Append("| `").Append(EscapePipe(name)).Append("` | `").Append(EscapePipe(arrow.Text)).Append('`')
+                  .Append(CheckSpans(arrow.Checks)).Append(" |\n");
+            if (command.Otherwise is { } otherwise)
                 sb.Append("| `").Append(EscapePipe(name)).Append("` | `otherwise rejects ")
-                  .Append(EscapePipe(TrulicExpressionFormatter.Format(otherwise))).Append("` |\n");
+                  .Append(EscapePipe(otherwise)).Append("` |\n");
         }
         sb.Append('\n');
     }
 
-    /// <summary>A fact's head as written (#744 with #1241, D16): the
-    /// pattern, <c>Captured c</c>, <c>Captured(amount)</c> or the case
-    /// alone.</summary>
-    private static string FactHead(TransitionEntry fact) =>
-        fact.HeadPattern is { } head ? TrulicExpressionFormatter.Format(head)
-        : fact.Binding is { } binding ? $"{fact.Name} {binding}"
-        : fact.Name;
-
-    private static string FactArrow(TransitionArrow arrow, IReadOnlyList<string>? taken)
-    {
-        var listed = (taken ?? arrow.SourceVariants)
-            .Select(state => TransitionPatterns.SourceFor(arrow, state) is { } pattern
-                ? TrulicExpressionFormatter.Format(pattern)
-                : state)
-            .ToList();
-        var source = arrow.FromAny || listed.Count == 0 ? "_"
-            : listed.Count == 1 ? listed[0]
-            : $"[{string.Join(", ", listed)}]";
-        var updates = arrow.WithUpdates.Count == 0 ? null
-            : "with { " + string.Join(", ", arrow.WithUpdates.Select(update =>
-                $"{string.Join(".", update.Path)}: {TrulicExpressionFormatter.Format(update.Value)}")) + " }";
-        var target = arrow.TargetVariant is { } written
-            ? TrulicExpressionFormatter.Format(written) + (updates is null ? "" : " " + updates)
-            : updates ?? "unchanged";
-        var guard = arrow.Guard is { } condition ? " when " + TrulicExpressionFormatter.Format(condition) : "";
-        return $"{source} => {target}{guard}";
-    }
-
     /// <summary>
-    /// The line a decorating block's page opens with (#744, Q5): the graph is
-    /// the union's, and each transition takes the union's parameters before
-    /// the block's own, as the rows below pass them.
+    /// "Commands by state" (#744): one row per state and one column per
+    /// command. A cell reads "→ `Paid` when `amount &gt;= 10`", "keeps
+    /// `Open`", "otherwise rejects `E.M`", "not allowed", or "—" where the
+    /// command takes no part in the row; "(uncertified)" marks a chain the
+    /// solver could not state.
     /// </summary>
-    private static void WriteDecorates(StringBuilder sb, TransitionsBlock transitions, UnionDecl statusUnion)
+    private static void WriteCoverageMatrix(StringBuilder sb, DocTransitionCoverage coverage)
     {
-        if (!TransitionDecoration.Decorates(transitions))
-            return;
-        sb.Append("**Decorates:** the transitions of union `").Append(statusUnion.Name)
-          .Append("`, which declares the graph. Each transition takes the union's parameters first, then this block's own.\n\n");
-    }
-
-    /// <summary>
-    /// "Commands by state" (#744): the block's coverage matrix, one row per
-    /// state and one column per command, read from <see cref="TransitionCoverage"/>
-    /// as the JSON artifact's <c>transitionCoverage</c> is. A cell reads
-    /// "→ `Paid` when `amount &gt;= 10`", "keeps `Open`", "otherwise rejects
-    /// `E.M`", "not allowed", or "—" where the command takes no part in the
-    /// row; "(uncertified)" marks a chain the solver could not state. Omitted
-    /// when the block has no command or the governed union's states are not
-    /// known here.
-    /// </summary>
-    private static void WriteCoverageMatrix(
-        StringBuilder sb,
-        TransitionsBlock transitions,
-        UnionDecl statusUnion,
-        string targetDeclaration,
-        IReadOnlyDictionary<string, string>? verificationStatus,
-        (UnionDecl Decl, string Target)? union, DocEvidenceReport? evidence = null)
-    {
-        var commands = TransitionCoverage.Commands(transitions);
-        var states = TransitionGraph.Of(transitions, statusUnion).States;
-        if (commands.Count == 0 || states.Count == 0)
-            return;
-
+        var cells = coverage.Cells.ToDictionary(cell => (cell.State, cell.Command));
         sb.Append("**Commands by state:**\n\n| State |");
-        foreach (var command in commands)
+        foreach (var command in coverage.Commands)
             sb.Append(" `").Append(command).Append("` |");
-        sb.Append("\n|").Append(string.Concat(Enumerable.Repeat(" --- |", commands.Count + 1))).Append('\n');
-        foreach (var state in TransitionCoverage.Rows(transitions, states))
+        sb.Append("\n|").Append(string.Concat(Enumerable.Repeat(" --- |", coverage.Commands.Count + 1))).Append('\n');
+        foreach (var state in coverage.Rows)
         {
             sb.Append("| `").Append(state).Append("` |");
-            foreach (var command in commands)
+            foreach (var command in coverage.Commands)
             {
                 sb.Append(' ');
-                if (TransitionCoverage.CellOf(transitions, state, command, targetDeclaration, verificationStatus, union, evidence) is not { } cell)
+                if (!cells.TryGetValue((state, command), out var cell))
                     sb.Append('—');
                 else if (!cell.Allowed)
                     sb.Append("not allowed");
@@ -1380,12 +1087,12 @@ public static class DocumentationMarkdownEmitter
                 {
                     // A source pattern (#744 with #1241, D16) is written
                     // before its arrow: the guard reads the names it binds.
-                    var parts = cell.Steps.Select(step =>
+                    var parts = cell.Arrows.Select(step =>
                         (step.Pattern is { } pattern ? $"`{EscapePipe(pattern)}` " : "")
-                        + (step.Unchanged ? $"keeps `{step.Target}`" : $"→ `{step.Target}`")
+                        + (step.Unchanged ? $"keeps `{step.To}`" : $"→ `{step.To}`")
                         + (step.When is { } when ? $" when `{EscapePipe(when)}`" : "")
-                        + (step.Plain ? " (plain arrow; no row owed)" : "")
-                        + (step.References.Count == 0 ? "" : " [" + string.Join(", ", step.References.Select(reference => $"{reference.Kind} `{reference.Target}.{reference.Entry}`")) + "]"));
+                        + (step.RequiresEvidence ? "" : " (plain arrow; no row owed)")
+                        + (step.References.Count == 0 ? "" : " [" + string.Join(", ", step.References.Select(reference => $"{DocJson.NameOf(reference.Kind)} `{reference.Target}.{reference.Entry}`")) + "]"));
                     if (cell.Otherwise is { } rejects)
                         parts = parts.Append($"otherwise rejects `{EscapePipe(rejects)}`");
                     sb.Append(string.Join("; ", parts));
@@ -1399,226 +1106,148 @@ public static class DocumentationMarkdownEmitter
         sb.Append('\n');
     }
 
-    private static void WriteTransitionStateDiagram(
-        StringBuilder sb,
-        TransitionsBlock transitions,
-        UnionDecl statusUnion,
-        List<Diagnostic> diagnostics)
+    private static void WriteTransitionStateDiagram(StringBuilder sb, DocTransitionGraph graph)
     {
-        var result = MermaidEmitter.Emit(transitions, statusUnion);
-
-        diagnostics.AddRange(result.Diagnostics);
-
-        var mermaid = result.Diagram;
-        if (string.IsNullOrWhiteSpace(mermaid))
+        var mermaid = MermaidEmitter.Emit(graph);
+        if (mermaid.Length == 0)
             return;
 
         sb.Append("**State transitions:**\n\n");
 
-        // #504: the `using [...]` capability clause on the transitions block —
-        // otherwise the docs hide that state changes require e.g. `Moment`.
-        if (transitions.Capabilities.Count > 0)
+        // #504: the `using [...]` capability clause on the transitions block.
+        if (graph.Capabilities.Count > 0)
             sb.Append("**Uses capabilities:** ")
-              .Append(string.Join(", ", transitions.Capabilities.Select(c => $"`{c}`")))
+              .Append(string.Join(", ", graph.Capabilities.Select(c => $"`{c}`")))
               .Append("\n\n");
 
-        var documentedEntries = transitions.Entries.Where(e => e.Doc is not null).ToList();
-        if (documentedEntries.Count > 0)
+        if (graph.Notes.Count > 0)
         {
             sb.Append("**Transition notes:**\n\n");
-            foreach (var entry in documentedEntries)
-                sb.Append("- **").Append(entry.Name).Append("** — ")
-                  .Append(EscapePipe(SummarizeDoc(entry.Doc!))).Append('\n');
+            foreach (var note in graph.Notes)
+                sb.Append("- **").Append(note.Command).Append("** — ")
+                  .Append(EscapePipe(FlattenWhitespace(note.Docs))).Append('\n');
             sb.Append('\n');
         }
 
-        sb.Append("```mermaid\n").Append(mermaid);
-        // Guaranteed non-whitespace by the IsNullOrWhiteSpace check above; just
-        // ensure the closing fence sits on its own line.
-        if (mermaid[mermaid.Length - 1] != '\n') sb.Append('\n');
-        sb.Append("```\n\n");
+        sb.Append("```mermaid\n").Append(mermaid).Append("```\n\n");
 
-        WriteStartAndFinalStates(sb, transitions, statusUnion);
-        WriteNeverClaims(sb, transitions);
-    }
-
-    /// <summary>
-    /// "Starts as" and "Final states" (#744, #936): the states the entry
-    /// enters, and the states no arrow leaves. Read from the block's graph, so
-    /// the page says what <c>IsTerminal</c> answers.
-    /// </summary>
-    private static void WriteStartAndFinalStates(StringBuilder sb, TransitionsBlock transitions, UnionDecl statusUnion)
-    {
-        if (TransitionFacts.StatesOf(statusUnion).Count == 0)
-            return;
-        var graph = TransitionGraph.Of(transitions, statusUnion);
+        // "Starts as" and "Final states" (#744, #936): the states the entry
+        // enters, and the states no arrow leaves, as `IsTerminal` answers.
         if (graph.StartStates.Count > 0)
             sb.Append("**Starts as:** ").Append(string.Join(", ", graph.StartStates.Select(s => $"`{s}`"))).Append("\n\n");
-        if (graph.FinalStates.Count > 0)
-            sb.Append("**Final states:** ").Append(string.Join(", ", graph.FinalStates.Select(s => $"`{s}`"))).Append("\n\n");
-    }
+        if (graph.FinalStates is { Count: > 0 } finals)
+            sb.Append("**Final states:** ").Append(string.Join(", ", finals.Select(s => $"`{s}`"))).Append("\n\n");
 
-    /// <summary>
-    /// The block's <c>never</c> claims, one line each with its <c>because</c>.
-    /// <c>never ever</c> reads "never, by any route" (#744).
-    /// </summary>
-    private static void WriteNeverClaims(StringBuilder sb, TransitionsBlock transitions)
-    {
-        if (transitions.Never.Count == 0)
-            return;
-        sb.Append("**Never:**\n\n");
-        foreach (var claim in transitions.Never)
+        // The `never` claims, one line each with its `because`; `never ever`
+        // reads "by any route" (#744).
+        if (graph.Never.Count > 0)
         {
-            var sources = claim.FromInit ? claim.SourceVariants.Prepend("init") : claim.SourceVariants;
-            sb.Append("- `").Append(string.Join("`, `", sources)).Append("` never reaches `")
-              .Append(claim.TargetVariant).Append('`')
-              .Append(claim.Ever ? ", by any route" : " by one arrow");
-            if (claim.Because is not null)
-                sb.Append(" — ").Append(EscapePipe(FlattenWhitespace(MermaidEmitter.SanitizeLabel(claim.Because))));
-            sb.Append('\n');
-        }
-        sb.Append('\n');
-    }
-
-    private static void WriteTransitionFulfills(
-        StringBuilder sb,
-        TransitionsBlock shown,
-        TransitionsBlock transitions,
-        TrulicProjectConfig config,
-        List<Diagnostic> diagnostics)
-    {
-        var linked = shown.Entries
-            .SelectMany(e => e.Arrows.Where(a => a.Fulfills.Count > 0).Select(a => (Entry: e, Arrow: a)))
-            .ToList();
-        if (linked.Count == 0) return;
-
-        // A decorating block (#744, Q5) shows each of its union's arrows with
-        // the union's references and its own. The union's page warns for the
-        // union's; the block warns once for each reference it writes, at the
-        // transition that writes it, since an arrow's position is the union's
-        // and its clauses are copies of the one written.
-        var decorating = TransitionDecoration.Decorates(transitions);
-        List<Diagnostic> shownDiagnostics = decorating ? [] : diagnostics;
-        sb.Append("**Transition requirements:**\n\n");
-        foreach (var (entry, arrow) in linked)
-        {
-            var rendered = arrow.Fulfills.Select(x => RenderFulfillsRef(x, config, shownDiagnostics, arrow.Location));
-            sb.Append("- **").Append(entry.Name).Append(": ").Append(GovernanceViews.FormatArrow(arrow))
-              .Append("** — fulfills ").Append(string.Join(", ", rendered)).Append('\n');
-        }
-        sb.Append('\n');
-        if (!decorating) return;
-        foreach (var entry in transitions.Entries)
-            foreach (var arrow in entry.Arrows.Where(arrow => !arrow.ClauseCopy))
-                foreach (var id in arrow.Fulfills)
-                    RenderFulfillsRef(id, config, diagnostics, TransitionDecoration.SiteOf(transitions, entry, arrow));
-    }
-
-    /// <summary>
-    /// Why each transition and arrow is there (#744, §3.6.3): a header's
-    /// <c>because</c> under the transition's name, an arrow's beside the
-    /// arrow, as the requirements list shows a <c>fulfills</c>. Facts come
-    /// after the commands, named by their union and variant.
-    /// </summary>
-    private static void WriteTransitionRationale(StringBuilder sb, TransitionsBlock shown)
-    {
-        var lines = new List<(string Head, string Rationale)>();
-        foreach (var entry in shown.Entries)
-        {
-            if (entry.StatedRationale is { } stated)
-                lines.Add((entry.Name, stated));
-            foreach (var arrow in entry.Arrows)
-                if (arrow.StatedRationale is { } why)
-                    lines.Add(($"{entry.Name}: {GovernanceViews.FormatArrow(arrow)}", why));
-        }
-        foreach (var group in shown.Handles)
-            foreach (var fact in group.Facts)
-                foreach (var arrow in fact.Arrows)
-                    if (arrow.StatedRationale is { } why)
-                        lines.Add(($"{group.Union.Name}.{fact.Name}: {GovernanceViews.FormatArrow(arrow)}", why));
-        if (lines.Count == 0) return;
-
-        sb.Append("**Transition rationale:**\n\n");
-        foreach (var (head, rationale) in lines)
-            sb.Append("- **").Append(head).Append("** — ").Append(FlattenWhitespace(rationale)).Append('\n');
-        sb.Append('\n');
-    }
-
-    /// <summary>
-    /// Transition-level <c>verify</c> blocks, in the same shape as the
-    /// function-level "Verified behaviors" list. They generate real verify
-    /// entries, so a shape verified exclusively through them documents that
-    /// behavior — and carries the outcome, since the module rollup folds
-    /// these claims too.
-    /// </summary>
-    private static void WriteTransitionVerifications(
-        StringBuilder sb,
-        TransitionsBlock transitions,
-        string? stateUnion,
-        TrulicProjectConfig config,
-        List<Diagnostic> diagnostics,
-        string targetDeclaration,
-        IReadOnlyDictionary<string, string>? verificationStatus,
-        Func<AstNode, string?> inferredOf)
-    {
-        if (transitions.VerifyBlocks.Count > 0)
-        {
-            sb.Append("**Verified transitions:**\n\n");
-            foreach (var v in transitions.VerifyBlocks)
+            sb.Append("**Never:**\n\n");
+            foreach (var claim in graph.Never)
             {
-                sb.Append("- **").Append(v.Name).Append("**");
-                if (v.Doc is not null)
-                    sb.Append(" — ").Append(EscapePipe(SummarizeDoc(v.Doc)));
-                AppendStatus(sb, verificationStatus, targetDeclaration, DocVerificationStatus.Verify, v.Location);
-                AppendFulfills(sb, v, config, diagnostics);
+                sb.Append("- `").Append(string.Join("`, `", claim.From)).Append("` never reaches `")
+                  .Append(claim.To).Append('`')
+                  .Append(claim.Ever ? ", by any route" : " by one arrow");
+                if (claim.Reason is not null)
+                    sb.Append(" — ").Append(EscapePipe(FlattenWhitespace(MermaidEmitter.SanitizeLabel(claim.Reason))));
                 sb.Append('\n');
-                foreach (var assertion in v.Assertions)
-                    sb.Append("  - ").Append(NotAllowedSentence(assertion, stateUnion) ?? FormatVerifyAssertion(assertion, inferredOf)).Append('\n');
             }
             sb.Append('\n');
         }
-        // A claim over a transition (#744) reads as a function's does, under
-        // the host its status is filed under.
-        if (transitions.ForallBlocks.Count > 0)
-            WriteForallSection(sb, transitions.ForallBlocks, config, diagnostics, verificationStatus,
-                targetDeclaration, _ => null, inferredOf);
     }
 
     /// <summary>
-    /// A row that expects the block's own refusal reads as a sentence
-    /// (#744): <c>Ship(Draft) rejects NotAllowed</c> is "`Ship` is not
-    /// allowed while `Draft`". On a union's own block a subject the union
-    /// qualifies (<c>Post.Draft</c>) names the state bare. On a field machine
-    /// the subject is an example of the record, not a state, so the row reads
-    /// "`Ship` is not allowed on `Order.Draft`". Null for any other row.
+    /// A row that expects the block's own refusal (#744):
+    /// <c>Ship(Draft) rejects NotAllowed</c> reads "`Ship` is not allowed
+    /// while `Draft`", and on a field machine "`Ship` is not allowed on
+    /// `Order.Draft`". Null for any other row.
     /// </summary>
-    private static string? NotAllowedSentence(VerifyAssertion assertion, string? stateUnion)
+    private static string? NotAllowedSentence(DocNotAllowed? notAllowed) => notAllowed switch
     {
-        if (assertion.Expected.RejectsValue is not { } rejects
-            || !TransitionRejections.NamesNotAllowed(rejects)
-            || assertion.Inputs.Count != 1
-            || assertion.Inputs[0] is not CallExpr { Target: IdentifierExpr entry, Arguments.Count: > 0 } call)
-        {
-            return null;
-        }
-        var subject = TrulicExpressionFormatter.Format(call.Arguments[0]);
-        if (stateUnion is null)
-            return $"`{entry.Name}` is not allowed on `{EscapePipe(subject)}`";
-        if (subject.StartsWith(stateUnion + ".", StringComparison.Ordinal)
-            && subject.IndexOf('.', stateUnion.Length + 1) < 0)
-        {
-            subject = subject[(stateUnion.Length + 1)..];
-        }
-        return $"`{entry.Name}` is not allowed while `{EscapePipe(subject)}`";
+        null => null,
+        { State: { } state } => $"`{notAllowed.Command}` is not allowed while `{EscapePipe(state)}`",
+        _ => $"`{notAllowed.Command}` is not allowed on `{EscapePipe(notAllowed.Record ?? "")}`",
+    };
+
+    /// <summary>
+    /// A row as a single-line Markdown bullet body: its inputs as code, its
+    /// expectation as written, and the type of each value whose text does
+    /// not name it (#1241, D5). Each <c>|</c> is escaped so table cells survive.
+    /// </summary>
+    private static string FormatVerifyAssertion(DocAssertion assertion)
+    {
+        // A row of facts that names its starting state (#744) reads as written.
+        var inputBlock = assertion.From is { } from
+            ? $"{assertion.Inputs[0]} from {from}"
+            : assertion.Inputs.Count == 1 ? assertion.Inputs[0] : $"({string.Join(", ", assertion.Inputs)})";
+        var inferred = assertion.Inferred.Select(value => $"`{EscapePipe(value.Value)}: {value.Type}`").Distinct(StringComparer.Ordinal).ToList();
+        var suffix = inferred.Count == 0 ? "" : " — inferred: " + string.Join(", ", inferred);
+        return $"`{EscapePipe(inputBlock)}` {EscapePipe(FormatExpected(assertion.Expected))}{suffix}";
     }
 
     /// <summary>
-    /// Produces a single-line summary of a doc comment for use in Markdown table cells.
-    /// Normalizes leading whitespace via the shared helper, then flattens any
-    /// internal whitespace into single spaces in a single linear pass.
+    /// An expectation as written, compound forms such as <c>== value emits
+    /// [...]</c> and <c>is value tagged [@Tag]</c> included. A comparison
+    /// row prints in the spelling it was written with (#744; local review N6):
+    /// <c>is</c> or <c>is not</c>, or its operator.
     /// </summary>
-    private static string SummarizeDoc(DocComment doc) =>
-        FlattenWhitespace(DocCommentNormalizer.Normalize(doc.Text));
+    private static string FormatExpected(DocExpected expected)
+    {
+        var primary = expected.Kind switch
+        {
+            DocExpectedKind.Equality => $"{Keyword(expected)} {expected.Value}",
+            DocExpectedKind.Pattern => "is { " + string.Join(", ", expected.Fields!.Select(item =>
+                item.Path is not null ? $"{item.Path}: {item.Value}" : item.Predicate)) + " }",
+            DocExpectedKind.Rejects => "rejects " + expected.Value,
+            _ => "<unknown expectation>",
+        };
+        var parts = new List<string> { primary };
+        if (expected.Emits is not null)
+            parts.Add("emits [" + string.Join(", ", expected.Emits) + "]");
+        if (expected.TaggedWith is not null)
+            parts.Add((expected.NotTagged ? "not tagged [" : "tagged [") + string.Join(", ", expected.TaggedWith) + "]");
+        return string.Join(" ", parts);
+    }
+
+    /// <summary>The keyword of a comparison row as written: <c>is</c> for a
+    /// row tagged or spelled with <c>is</c>, <c>is not</c>, or its operator.</summary>
+    private static string Keyword(DocExpected expected)
+    {
+        if (expected.TaggedWith is not null) return "is";
+        return expected.ComparisonOp switch
+        {
+            null when expected.SpelledIs => "is",
+            DocComparison.NotEqual when expected.SpelledIs => "is not",
+            null => "==",
+            { } op => op.Text(),
+        };
+    }
+
+    /// <summary>
+    /// The index cell for a module's rationale: its first sentence, with the
+    /// same tracker substitution the page applies to the body, so an issue
+    /// reference is a link in both artifacts or in neither.
+    /// <para>
+    /// A module with no <c>rationale</c> block and one whose block is empty
+    /// are different facts, and the page shows the difference — it renders a
+    /// Rationale section whenever the block exists. The summary says which.
+    /// </para>
+    /// </summary>
+    private static string SummarizeRationale(string? rationale, IReadOnlyDictionary<string, string> trackers)
+    {
+        if (rationale is null) return "_no rationale_";
+
+        var flattened = FlattenWhitespace(rationale);
+        if (flattened.Length == 0) return "_empty rationale_";
+
+        // Cut first, substitute second: the sentence boundary is a fact about
+        // the authored text, not about a link the emitter injected. No fixture
+        // separates the two orders today, because an injected
+        // `[PREFIX-id](url)` cannot span a boundary — neither half holds a
+        // terminator followed by a space — and for the same reason cutting
+        // first can never split a token the substitution would replace.
+        return TrackerLinkSubstitution.Apply(FirstSentence(flattened), trackers);
+    }
 
     /// <summary>
     /// Collapses every run of whitespace — newlines included — into a single
@@ -1651,31 +1280,6 @@ public static class DocumentationMarkdownEmitter
         return sb.ToString();
     }
 
-    /// <summary>
-    /// The index cell for a module's rationale: its first sentence, with the
-    /// same tracker substitution the page applies to the body, so an issue
-    /// reference is a link in both artifacts or in neither.
-    /// <para>
-    /// A module with no <c>rationale</c> block and one whose block is empty
-    /// are different facts, and the page shows the difference — it renders a
-    /// Rationale section whenever the block exists. The summary says which.
-    /// </para>
-    /// </summary>
-    private static string SummarizeRationale(RationaleBlock? rationale, TrulicProjectConfig config)
-    {
-        if (rationale is null) return "_no rationale_";
-
-        var flattened = FlattenWhitespace(rationale.Text.Trim());
-        if (flattened.Length == 0) return "_empty rationale_";
-
-        // Cut first, substitute second: the sentence boundary is a fact about
-        // the authored text, not about a link the emitter injected. No fixture
-        // separates the two orders today, because an injected
-        // `[PREFIX-id](url)` cannot span a boundary — neither half holds a
-        // terminator followed by a space — and for the same reason cutting
-        // first can never split a token the substitution would replace.
-        return TrackerLinkSubstitution.Apply(FirstSentence(flattened), config.Trackers);
-    }
 
     /// <summary>
     /// The first sentence of already-flattened prose: text up to an unescaped
@@ -1808,72 +1412,4 @@ public static class DocumentationMarkdownEmitter
     private static string EscapePipe(string s) =>
         s.Replace("|", "\\|");
 
-    /// <summary>
-    /// Renders a <see cref="VerifyAssertion"/> as a single-line Markdown
-    /// bullet body. The expectation rendering comes from the shared
-    /// <see cref="VerifyExpectationFormatter"/>; this method adds the
-    /// Markdown-specific escaping (backtick-wrapping inputs, escaping `|`
-    /// so table cells survive). An input at a redacted index (#406 /
-    /// ADR-0017 — the parameter carries <c>@Secret</c> or another
-    /// <c>blocks [...]</c> tag) renders as the redaction placeholder.
-    /// </summary>
-    private static string FormatVerifyAssertion(
-        VerifyAssertion assertion,
-        Func<AstNode, string?> inferredOf,
-        IReadOnlyCollection<int>? redactedInputIndexes = null)
-    {
-        // A value written at a tagged field reads as the placeholder (N20).
-        if (DocTaggedFields.Current is { } tagged)
-            assertion = tagged.Redact(assertion);
-        var inputs = string.Join(", ", assertion.Inputs.Select((input, i) =>
-            redactedInputIndexes is not null && redactedInputIndexes.Contains(i)
-                ? RedactedInput(input)
-                : TrulicExpressionFormatter.Format(input)));
-        // A row of facts that names its starting state (#744) reads as written.
-        var inputBlock = TransitionFacts.FromStateOf(assertion) is { } from
-            ? $"{TrulicExpressionFormatter.Format(assertion.Inputs[0])} from {TrulicExpressionFormatter.Format(from)}"
-            : assertion.Inputs.Count == 1 ? inputs : $"({inputs})";
-        var expected = VerifyExpectationFormatter.Format(assertion.Expected);
-        // #1241 (D5): the type of each value whose text does not name it.
-        var values = assertion.Inputs
-            .Where((_, i) => redactedInputIndexes is null || !redactedInputIndexes.Contains(i))
-            .Append(assertion.Expected.EqualityValue)
-            .Append(assertion.Expected.RejectsValue);
-        var inferred = values
-            .Where(value => value is not null)
-            .Select(value => value is FieldAssignment named ? named.Value : value!)
-            .Select(value => inferredOf(value) is { } type ? $"`{EscapePipe(TrulicExpressionFormatter.Format(value))}: {type}`" : null)
-            .Where(entry => entry is not null)
-            .Distinct(StringComparer.Ordinal)
-            .ToList();
-        var suffix = inferred.Count == 0 ? "" : " — inferred: " + string.Join(", ", inferred);
-        return $"`{EscapePipe(inputBlock)}` {EscapePipe(expected)}{suffix}";
-    }
-
-    private static string RedactedInput(AstNode input) => input is FieldAssignment named
-        ? $"{string.Join(".", named.Path)}: {DocRedaction.Placeholder}"
-        : DocRedaction.Placeholder;
-
-    /// <summary>
-    /// The written verify-row input indexes whose typer-owned slots name a
-    /// redacting parameter. <c>null</c> when no parameter is tagged.
-    /// </summary>
-    private static HashSet<int>? ComputeRedactedInputIndexes(
-        IReadOnlyList<ParamDecl> parameters,
-        IReadOnlyCollection<string> redactingTagNames,
-        VerifyAssertion assertion,
-        Func<AstNode, RowSlot?> rowSlotOf)
-    {
-        var redacting = new HashSet<string>(parameters
-            .Where(parameter => DocRedaction.ShouldRedact(parameter.Tags, redactingTagNames))
-            .Select(parameter => parameter.Name), StringComparer.Ordinal);
-        if (redacting.Count == 0)
-            return null;
-        HashSet<int>? indexes = null;
-        for (var i = 0; i < assertion.Inputs.Count; i++)
-            if (rowSlotOf(assertion.Inputs[i]) is { Kind: RowSlotKind.Parameter } slot
-                && redacting.Contains(slot.Name))
-                (indexes ??= new HashSet<int>()).Add(i);
-        return indexes;
-    }
 }

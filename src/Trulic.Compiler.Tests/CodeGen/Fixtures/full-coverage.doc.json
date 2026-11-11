@@ -1,5 +1,5 @@
 {
-  "version": "0.33",
+  "version": "0.34",
   "numericModel": "exact-rational-v1",
   "modules": [
     {
@@ -224,7 +224,10 @@
                   "name": "Email",
                   "type": "String",
                   "tags": [
-                    "PII"
+                    {
+                      "name": "PII",
+                      "text": "@PII"
+                    }
                   ]
                 }
               ]
@@ -244,7 +247,10 @@
                   "name": "Email",
                   "type": "String",
                   "tags": [
-                    "PII"
+                    {
+                      "name": "PII",
+                      "text": "@PII"
+                    }
                   ]
                 }
               ]
@@ -294,7 +300,10 @@
           "visibility": "public",
           "docs": "A line item in a cart.",
           "tags": [
-            "@Owner(Team: \"Checkout\")"
+            {
+              "name": "Owner",
+              "text": "@Owner(Team: \"Checkout\")"
+            }
           ],
           "fields": [
             {
@@ -311,7 +320,10 @@
               "type": "String",
               "docs": "Reservation token — never rendered in docs.",
               "tags": [
-                "Secret"
+                {
+                  "name": "Secret",
+                  "text": "@Secret"
+                }
               ]
             }
           ],
@@ -396,9 +408,11 @@
                             "path": "Total",
                             "value": "Total + 1"
                           }
-                        ]
+                        ],
+                        "text": "_ => with { Total: Total + 1 }"
                       }
-                    ]
+                    ],
+                    "text": "OrderPlaced"
                   }
                 ]
               }
@@ -518,7 +532,9 @@
             ],
             "never": [
               {
-                "from": "Paid",
+                "from": [
+                  "Paid"
+                ],
                 "to": "Draft",
                 "ever": false,
                 "reason": "Payment cannot be undone"
@@ -543,71 +559,95 @@
                           "value": "OrderStatus.Confirmed"
                         }
                       ]
-                    }
+                    },
+                    "inferred": [
+                      {
+                        "value": "Confirm(Order.Draft)",
+                        "type": "Order"
+                      }
+                    ]
                   }
                 ],
                 "fulfills": [
                   "SPEC-LIFE-001"
                 ]
               }
+            ],
+            "states": [
+              "Draft",
+              "Confirmed",
+              "Paid",
+              "Cancelled"
             ]
           },
-          "transitionCoverage": [
-            {
-              "state": "Draft",
-              "command": "Confirm",
-              "allowed": true,
-              "arrows": [
-                {
-                  "to": "Confirmed",
-                  "requiresEvidence": false,
-                  "references": []
-                }
-              ]
-            },
-            {
-              "state": "Draft",
-              "command": "Pay",
-              "allowed": false
-            },
-            {
-              "state": "Confirmed",
-              "command": "Confirm",
-              "allowed": false
-            },
-            {
-              "state": "Confirmed",
-              "command": "Pay",
-              "allowed": true,
-              "arrows": [
-                {
-                  "to": "Paid",
-                  "requiresEvidence": false,
-                  "references": []
-                }
-              ]
-            },
-            {
-              "state": "Paid",
-              "command": "Confirm",
-              "allowed": false
-            },
-            {
-              "state": "Paid",
-              "command": "Pay",
-              "allowed": false
-            },
-            {
-              "state": "Cancelled",
-              "command": "Confirm",
-              "allowed": false
-            },
-            {
-              "state": "Cancelled",
-              "command": "Pay",
-              "allowed": false
-            }
-          ]
+          "transitionCoverage": {
+            "commands": [
+              "Confirm",
+              "Pay"
+            ],
+            "rows": [
+              "Draft",
+              "Confirmed",
+              "Paid",
+              "Cancelled"
+            ],
+            "cells": [
+              {
+                "state": "Draft",
+                "command": "Confirm",
+                "allowed": true,
+                "arrows": [
+                  {
+                    "to": "Confirmed",
+                    "requiresEvidence": false,
+                    "references": []
+                  }
+                ]
+              },
+              {
+                "state": "Draft",
+                "command": "Pay",
+                "allowed": false
+              },
+              {
+                "state": "Confirmed",
+                "command": "Confirm",
+                "allowed": false
+              },
+              {
+                "state": "Confirmed",
+                "command": "Pay",
+                "allowed": true,
+                "arrows": [
+                  {
+                    "to": "Paid",
+                    "requiresEvidence": false,
+                    "references": []
+                  }
+                ]
+              },
+              {
+                "state": "Paid",
+                "command": "Confirm",
+                "allowed": false
+              },
+              {
+                "state": "Paid",
+                "command": "Pay",
+                "allowed": false
+              },
+              {
+                "state": "Cancelled",
+                "command": "Confirm",
+                "allowed": false
+              },
+              {
+                "state": "Cancelled",
+                "command": "Pay",
+                "allowed": false
+              }
+            ]
+          }
         }
       ],
       "functions": [
@@ -717,14 +757,20 @@
             "missing": []
           },
           "returnTags": [
-            "Public"
+            {
+              "name": "Public",
+              "text": "@Public"
+            }
           ],
           "params": [
             {
               "name": "email",
               "type": "String",
               "tags": [
-                "PII"
+                {
+                  "name": "PII",
+                  "text": "@PII"
+                }
               ]
             }
           ],
@@ -896,5 +942,6 @@
       ],
       "propagatesThrough": []
     }
-  ]
+  ],
+  "trackers": {}
 }
