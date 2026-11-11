@@ -140,6 +140,12 @@ public class FieldNameAnalyzerTests
         Assert.Equal(help, diagnostic.Help);
     }
 
+    /// <summary>A <c>with</c> over a built-in value itself is refused once,
+    /// by the type checker.</summary>
+    [Fact]
+    public void AWithOverABuiltInValue_IsRefusedOnce() =>
+        Assert.Single(FieldDiagnostics("pure G(s: String): String {\n  return s with { Length: 1 };\n}"));
+
     /// <summary>The payload a <c>rejects</c> row expects builds nothing: its
     /// repeat is named, not set.</summary>
     [Fact]

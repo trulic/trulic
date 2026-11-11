@@ -353,7 +353,9 @@ internal static class FieldNameAnalyzer
                     : (null, null);
             if (fields is null)
             {
-                if (BuiltInOf(type, analysis) is not { } builtIn) return null;
+                // A `with` over a built-in value itself is the type checker's
+                // TRULIC2010 ("has no fields to set").
+                if (BuiltInOf(type, analysis) is not { } builtIn || i == 0 && !reads) return null;
                 // An `is { … }` reads `Text` on every value (#1249).
                 if (reads && IntrinsicMemberCalls.UniversalProjection(segment.Name)) return null;
                 if (reads && ScalarMemberPatterns.MemberTypeOf(type!, segment.Name, name.Node.Location, analysis) is { } member)
@@ -439,9 +441,7 @@ internal static class FieldNameAnalyzer
             name.Node.Location)
         {
             Help = !reads
-                ? at == 0
-                    ? "a built-in value has no fields to set"
-                    : $"a built-in value has no fields: set it whole, `{Spelled(name.Path.Take(at))}: …`"
+                ? $"a built-in value has no fields: set it whole, `{Spelled(name.Path.Take(at))}: …`"
                 : closest is not null
                     ? $"did you mean `{closest}`?"
                     : members.Count == 0
