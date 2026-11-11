@@ -735,7 +735,7 @@ public class ExpressionKindTypingConvergenceTests
 
     /// <summary>
     /// The <see cref="AstNode"/> kinds <c>ExpressionEmitter.Emit</c> type-tests,
-    /// in the switch of <c>EmitRead</c> it wraps (#1360), read from its IL so the axis tracks the actual switch rather than a
+    /// read from its IL so the axis tracks the actual switch rather than a
     /// hand-maintained mirror — the same technique the binder's convergence
     /// gates use. Shared with <see cref="BytesReceiverGridTests"/>, whose
     /// receiver-kind axis derives its population from this read rather than
@@ -746,7 +746,7 @@ public class ExpressionKindTypingConvergenceTests
         var emitter = typeof(Trulic.Compiler.CodeGen.ExpressionEmitter);
         var emit = emitter
             .GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)
-            .Single(m => m.Name == "EmitRead"
+            .Single(m => m.Name == "Emit"
                 && m.GetParameters().Length == 1
                 && m.GetParameters()[0].ParameterType == typeof(AstNode));
 
