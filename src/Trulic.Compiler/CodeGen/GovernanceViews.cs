@@ -30,7 +30,7 @@ internal static class GovernanceViews
         string Kind,
         string Function,        // owning function for a function and a function verification; empty otherwise
         string? Verification,   // verify-block name when Kind == "verification"
-        string? Shape,          // shape/entity/union name when Kind == "transition", or the owner of a transitions-block or type-alias verification
+        string? Shape,          // shape/entity name when Kind == "transition" or for a transitions-block verification
         string? Transition);    // "Source -> Target" when Kind == "transition"
 
     /// <summary>One tag and every site where it's declared, applied, or
@@ -85,13 +85,6 @@ internal static class GovernanceViews
                     foreach (var req in fb.Fulfills)
                         Add(byId, req, new Anchor(module.Name, "verification", func.Name, fb.Name, null, null));
             }
-
-            // A type alias's verify block names its alias where a transitions
-            // block's names its declaration.
-            foreach (var alias in module.Declarations.OfType<TypeAliasDecl>())
-                foreach (var vb in alias.VerifyBlocks)
-                    foreach (var req in vb.Fulfills)
-                        Add(byId, req, new Anchor(module.Name, "verification", string.Empty, vb.Name, alias.Name, null));
 
             foreach (var shape in module.Declarations.OfType<ShapeDecl>())
                 CollectTransitionFulfils(byId, module.Name, shape.Name, shape.Transitions);

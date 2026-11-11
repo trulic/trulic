@@ -278,9 +278,6 @@ public static partial class DocSystemBuilder
     private static DocTypeAlias TypeAlias(ModuleScope scope, TypeAliasDecl alias)
     {
         var target = CheckOwners.CheckTarget(scope.Name, alias.Name);
-        var diagnostics = scope.DiagnosticsOf(alias);
-        foreach (var block in alias.VerifyBlocks)
-            CheckTrackers(scope.Context, block.Fulfills, block.Location, diagnostics);
         return new DocTypeAlias(
             alias.Name,
             VisibilityOf(alias.Visibility),

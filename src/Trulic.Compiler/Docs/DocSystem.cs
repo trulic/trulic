@@ -669,7 +669,7 @@ public sealed record DocRequirementAnchor(
     [property: Description("Verify-block name, with or without `forall`. Present only when `kind` is `verification`. Exactly one of `function` or `shape` names the block's owner.")]
     string? Verification,
     [property: DocOptional]
-    [property: Description("Shape, entity, union or type alias name. Present when `kind` is `transition`, or when `kind` is `verification` and the block sits in that declaration's transitions block or is the type alias's verify block.")]
+    [property: Description("Shape, entity or union name. Present when `kind` is `transition`, or when `kind` is `verification` and the block sits in that declaration's transitions block.")]
     string? Shape,
     [property: DocOptional]
     [property: Description("Transition label in the form `<transition-name>: <source> -> <target>`. Present only when `kind` is `transition`.")]
