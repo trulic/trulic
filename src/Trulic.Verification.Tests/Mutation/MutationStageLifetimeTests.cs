@@ -33,6 +33,9 @@ public sealed class MutationStageLifetimeTests : IDisposable
     [ThreadStatic]
     private static int? t_selectorInRow;
 
+    [ThreadStatic]
+    private static ManualResetEventSlim? t_gate;
+
     private readonly string _tempDir;
 
     public MutationStageLifetimeTests()
@@ -358,10 +361,11 @@ public sealed class MutationStageLifetimeTests : IDisposable
                 Run = runContext =>
                 {
                     t_selectorInRow = Selector();
-                    if (!_open.IsSet)
+                    var gate = t_gate ?? _open;
+                    if (!gate.IsSet)
                     {
                         _heldSignal.Release();
-                        _open.Wait(HangGuard.GateBound);
+                        gate.Wait(HangGuard.GateBound);
                     }
                     entry.Run(runContext);
                     Interlocked.Increment(ref _rowsFinished);
@@ -380,10 +384,13 @@ public sealed class MutationStageLifetimeTests : IDisposable
 
         public int SelectedCount(int id) => Requests.Single(r => r.Id == id).Selected.Count;
 
-        /// <summary>One call of the production batch on this thread, and what it left behind.</summary>
-        public (Call Call, ExecutionStage.RunFragment? Fragment) Invoke(int id, CancellationToken cancellationToken)
+        /// <summary>One call of the production batch on this thread, and what it left behind.
+        /// With <paramref name="gate"/>, the call's rows wait at that gate, not the shared one.</summary>
+        public (Call Call, ExecutionStage.RunFragment? Fragment) Invoke(
+            int id, CancellationToken cancellationToken, ManualResetEventSlim? gate = null)
         {
             t_selectorInRow = null;
+            t_gate = gate;
             ExecutionStage.RunFragment? fragment = null;
             Exception? failure = null;
             try
@@ -393,6 +400,10 @@ public sealed class MutationStageLifetimeTests : IDisposable
             catch (Exception e)
             {
                 failure = e;
+            }
+            finally
+            {
+                t_gate = null;
             }
             return (new Call(id, failure, fragment?.Results.Count ?? -1, t_selectorInRow, Selector(),
                 Thread.CurrentThread.IsThreadPoolThread), fragment);
@@ -524,7 +535,8 @@ public sealed class MutationStageLifetimeTests : IDisposable
         Executed: true);
 
     /// <summary>A fake stage on one route. Each call counts itself, signals,
-    /// waits at the gate, then runs <see cref="Body"/>.</summary>
+    /// waits at the gate, then runs <see cref="Body"/> with its entry ordinal
+    /// (1 for the first call to enter).</summary>
     private sealed class FakeStage(Route route) : IVariantExecutionStage, IVariantBatchStage
     {
         private int _entries;
@@ -536,7 +548,9 @@ public sealed class MutationStageLifetimeTests : IDisposable
 
         public SemaphoreSlim Ended { get; } = new(0);
 
-        public Func<CancellationToken, ExecutionStage.RunFragment> Body { get; init; } = _ => Agreeing();
+        public Func<int, CancellationToken, ExecutionStage.RunFragment> Body { get; init; } = (_, _) => Agreeing();
+
+        public ConcurrentQueue<CancellationToken> Tokens { get; } = new();
 
         public ConcurrentQueue<(string? Flow, bool Pool)> Calls { get; } = new();
 
@@ -546,13 +560,14 @@ public sealed class MutationStageLifetimeTests : IDisposable
 
         private ExecutionStage.RunFragment Call(CancellationToken cancellationToken)
         {
-            Interlocked.Increment(ref _entries);
+            var ordinal = Interlocked.Increment(ref _entries);
             Calls.Enqueue((Flow.Value, Thread.CurrentThread.IsThreadPoolThread));
+            Tokens.Enqueue(cancellationToken);
             Entered.Set();
             try
             {
                 Release.Wait(HangGuard.GateBound, CancellationToken.None);
-                var fragment = Body(cancellationToken);
+                var fragment = Body(ordinal, cancellationToken);
                 Interlocked.Increment(ref _returned);
                 return fragment;
             }
@@ -598,7 +613,7 @@ public sealed class MutationStageLifetimeTests : IDisposable
     public void AStagesOwnTimeout_IsItsFailure_NotTheWallClock(Route route)
     {
         var thrown = new TimeoutException("the stage's own");
-        var stage = new FakeStage(route) { Body = _ => throw thrown };
+        var stage = new FakeStage(route) { Body = (_, _) => throw thrown };
         using var runner = new MutationRunner(stage);
 
         var failure = Assert.Throws<AggregateException>(() => runner.Run(Baseline(Single), Options()));
@@ -665,5 +680,489 @@ public sealed class MutationStageLifetimeTests : IDisposable
 
         Assert.True(await stage.Ended.WaitAsync(WaitBudget), "the drained call never ended");
         Assert.Equal((1, 1), (stage.Entries, stage.Returned));
+    }
+
+    /// <summary>
+    /// Runs queued tasks on the pool and counts each one that has ended. When
+    /// it counts a stage call, the call's task has completed, so the runner's
+    /// bounded wait can only see it end. A held scheduler starts no task until
+    /// <see cref="Open"/>, so a call queued before then cannot end before the
+    /// runner waits for it.
+    /// </summary>
+    private sealed class CountingScheduler(bool held = false) : TaskScheduler
+    {
+        private readonly object _gate = new();
+        private readonly List<Task> _pending = [];
+        private bool _open = !held;
+
+        public SemaphoreSlim Queued { get; } = new(0);
+
+        public SemaphoreSlim Ended { get; } = new(0);
+
+        public void Open()
+        {
+            List<Task> pending;
+            lock (_gate)
+            {
+                _open = true;
+                pending = [.. _pending];
+                _pending.Clear();
+            }
+            pending.ForEach(Start);
+        }
+
+        protected override void QueueTask(Task task)
+        {
+            bool start;
+            lock (_gate)
+            {
+                start = _open;
+                if (!start) _pending.Add(task);
+            }
+            Queued.Release();
+            if (start) Start(task);
+        }
+
+        private void Start(Task task) =>
+            ThreadPool.UnsafeQueueUserWorkItem(_ =>
+            {
+                TryExecuteTask(task);
+                Ended.Release();
+            }, null);
+
+        protected override bool TryExecuteTaskInline(Task task, bool taskWasPreviouslyQueued) => false;
+
+        protected override IEnumerable<Task> GetScheduledTasks()
+        {
+            lock (_gate) return [.. _pending];
+        }
+    }
+
+    private static MutationRunOptions TwoAtOnce() => Options() with { MaxDegreeOfParallelism = 2 };
+
+    /// <summary>The one exception in <paramref name="inner"/> besides the run's own
+    /// cancellation, which carries <paramref name="runToken"/>.</summary>
+    private static Exception BesideTheRunsCancellation(
+        System.Collections.ObjectModel.ReadOnlyCollection<Exception> inner, CancellationToken runToken)
+    {
+        Assert.Equal(2, inner.Count);
+        var own = Assert.Single(inner, e => e is OperationCanceledException oce && oce.CancellationToken == runToken);
+        Assert.Equal(typeof(OperationCanceledException), own.GetType());
+        Assert.Null(own.InnerException);
+        return Assert.Single(inner, e => !ReferenceEquals(e, own));
+    }
+
+    /// <summary>
+    /// Two calls at once: the first to enter waits for the second, then throws
+    /// <paramref name="first"/>; the second waits at its gate. Once the first
+    /// call's task has ended, the run is cancelled, and then the gate opens.
+    /// </summary>
+    private async Task<(Exception Thrown, CancellationToken RunToken)> FirstThrowsThenTheRunIsCancelled(
+        Route route, Exception first)
+    {
+        using var secondIn = new ManualResetEventSlim(false);
+        using var hold = new ManualResetEventSlim(false);
+        var stage = new FakeStage(route)
+        {
+            Body = (ordinal, _) =>
+            {
+                if (ordinal == 1)
+                {
+                    secondIn.Wait(HangGuard.GateBound, CancellationToken.None);
+                    throw first;
+                }
+                secondIn.Set();
+                hold.Wait(HangGuard.GateBound, CancellationToken.None);
+                return Agreeing();
+            },
+        };
+        var scheduler = new CountingScheduler();
+        using var runner = new MutationRunner(stage, stageScheduler: scheduler);
+        using var cancellation = new CancellationTokenSource();
+        var baseline = Baseline(Boundary);
+        var run = Task.Run(() => runner.Run(baseline, TwoAtOnce(), cancellation.Token));
+        try
+        {
+            Assert.True(await scheduler.Ended.WaitAsync(WaitBudget), "the first call never ended");
+            cancellation.Cancel();
+        }
+        finally
+        {
+            secondIn.Set();
+            hold.Set();
+        }
+
+        var thrown = await Record.ExceptionAsync(() => run.WaitAsync(WaitBudget));
+        Assert.NotNull(thrown);
+        var token = Assert.Single(stage.Tokens.Distinct());
+        Assert.True(token.IsCancellationRequested);
+        Assert.NotEqual(cancellation.Token, token);
+        Assert.Equal((2, 1), (stage.Entries, stage.Returned));
+        return (thrown, token);
+    }
+
+    [Theory]
+    [InlineData(Route.Batch)]
+    [InlineData(Route.PerVariant)]
+    public async Task AFaultAndACancellation_BothReachTheCaller(Route route)
+    {
+        var fault = new InvalidOperationException("the first call's fault");
+        var (thrown, runToken) = await FirstThrowsThenTheRunIsCancelled(route, fault);
+
+        var failure = Assert.IsType<AggregateException>(thrown);
+        Assert.Same(fault, BesideTheRunsCancellation(failure.InnerExceptions, runToken));
+    }
+
+    [Theory]
+    [InlineData(Route.Batch)]
+    [InlineData(Route.PerVariant)]
+    public async Task AForeignCancellationAndTheRunsOwn_ReachTheCallerAsOneCancellation_ThatHoldsBoth(Route route)
+    {
+        // The run's own catch turns an aggregate of cancellations into one,
+        // and keeps the aggregate as its inner exception.
+        var foreign = new OperationCanceledException("another token", new CancellationToken(canceled: true));
+        var (thrown, runToken) = await FirstThrowsThenTheRunIsCancelled(route, foreign);
+
+        var cancelled = Assert.IsType<OperationCanceledException>(thrown);
+        Assert.Equal(runToken, cancelled.CancellationToken);
+        var inner = Assert.IsType<AggregateException>(cancelled.InnerException);
+        Assert.Same(foreign, BesideTheRunsCancellation(inner.InnerExceptions, runToken));
+    }
+
+    [Theory]
+    [InlineData(Route.Batch)]
+    [InlineData(Route.PerVariant)]
+    public void TwoFaults_BothReachTheCaller_AndNoOtherVariantStarts(Route route)
+    {
+        var first = new InvalidOperationException("first");
+        var second = new FormatException("second");
+        using var bothIn = new CountdownEvent(2);
+        var stage = new FakeStage(route)
+        {
+            Body = (ordinal, _) =>
+            {
+                bothIn.Signal();
+                bothIn.Wait(HangGuard.GateBound, CancellationToken.None);
+                throw ordinal == 1 ? first : second;
+            },
+        };
+        using var runner = new MutationRunner(stage);
+
+        var failure = Assert.Throws<AggregateException>(() => runner.Run(Baseline(Boundary), TwoAtOnce()));
+
+        Assert.Equal(2, failure.InnerExceptions.Count);
+        Assert.Contains(failure.InnerExceptions, e => ReferenceEquals(e, first));
+        Assert.Contains(failure.InnerExceptions, e => ReferenceEquals(e, second));
+        Assert.Equal((2, 0), (stage.Entries, stage.Returned));
+    }
+
+    [Theory]
+    [InlineData(Route.Batch)]
+    [InlineData(Route.PerVariant)]
+    public async Task ACancellationAlone_ReachesTheCallerAsTheRunsCancellation(Route route)
+    {
+        using var bothIn = new CountdownEvent(2);
+        using var hold = new ManualResetEventSlim(false);
+        var stage = new FakeStage(route)
+        {
+            Body = (_, _) =>
+            {
+                bothIn.Signal();
+                hold.Wait(HangGuard.GateBound, CancellationToken.None);
+                return Agreeing();
+            },
+        };
+        using var runner = new MutationRunner(stage);
+        using var cancellation = new CancellationTokenSource();
+        var baseline = Baseline(Boundary);
+        var run = Task.Run(() => runner.Run(baseline, TwoAtOnce(), cancellation.Token));
+        try
+        {
+            Assert.True(bothIn.Wait(WaitBudget), "two calls never ran at once");
+            cancellation.Cancel();
+        }
+        finally
+        {
+            hold.Set();
+        }
+
+        var cancelled = await Assert.ThrowsAsync<OperationCanceledException>(() => run.WaitAsync(WaitBudget));
+        Assert.Null(cancelled.InnerException);
+        Assert.Equal(Assert.Single(stage.Tokens.Distinct()), cancelled.CancellationToken);
+        Assert.NotEqual(cancellation.Token, cancelled.CancellationToken);
+        Assert.Equal((2, 2), (stage.Entries, stage.Returned));
+    }
+
+    public enum CancellationSource
+    {
+        Foreign,
+        TheRun,
+    }
+
+    [Theory]
+    [InlineData(Route.Batch, CancellationSource.Foreign)]
+    [InlineData(Route.Batch, CancellationSource.TheRun)]
+    [InlineData(Route.PerVariant, CancellationSource.Foreign)]
+    [InlineData(Route.PerVariant, CancellationSource.TheRun)]
+    public void ACancellationTheStageThrows_WhileTheRunGoesOn_IsAFault_AndStopsTheRun(
+        Route route, CancellationSource source)
+    {
+        // One at a time: no variant starts after the first one fails.
+        var baseline = Baseline(Boundary);
+        var counting = new FakeStage(route);
+        using (var runner = new MutationRunner(counting))
+            runner.Run(baseline, Options() with { MaxDegreeOfParallelism = 1 });
+        Assert.True(counting.Entries >= 2, $"{counting.Entries} variants reach execution");
+
+        OperationCanceledException? thrown = null;
+        var stage = new FakeStage(route)
+        {
+            Body = (_, runToken) =>
+            {
+                thrown = source == CancellationSource.Foreign
+                    ? new OperationCanceledException("another token", new CancellationToken(canceled: true))
+                    : new OperationCanceledException("the run's token", runToken);
+                throw thrown;
+            },
+        };
+        using var failing = new MutationRunner(stage);
+
+        var failure = Assert.Throws<AggregateException>(
+            () => failing.Run(baseline, Options() with { MaxDegreeOfParallelism = 1 }));
+
+        Assert.Same(thrown, Assert.Single(failure.InnerExceptions));
+        Assert.Equal(source == CancellationSource.TheRun, thrown!.CancellationToken == Assert.Single(stage.Tokens));
+        Assert.Equal((1, 0), (stage.Entries, stage.Returned));
+    }
+
+    [Theory]
+    [InlineData(Route.Batch)]
+    [InlineData(Route.PerVariant)]
+    public void AFault_StopsTheRun_NoQueuedVariantStarts(Route route)
+    {
+        var baseline = Baseline(Boundary);
+        var counting = new FakeStage(route);
+        using (var runner = new MutationRunner(counting))
+            runner.Run(baseline, Options() with { MaxDegreeOfParallelism = 1 });
+        Assert.True(counting.Entries >= 2, $"{counting.Entries} variants reach execution");
+
+        var fault = new InvalidOperationException("the first call's fault");
+        var stage = new FakeStage(route) { Body = (_, _) => throw fault };
+        using var failing = new MutationRunner(stage);
+
+        var failure = Assert.Throws<AggregateException>(
+            () => failing.Run(baseline, Options() with { MaxDegreeOfParallelism = 1 }));
+
+        Assert.Same(fault, Assert.Single(failure.InnerExceptions));
+        Assert.Equal((1, 0), (stage.Entries, stage.Returned));
+    }
+
+    [Theory]
+    [InlineData(Route.Batch)]
+    [InlineData(Route.PerVariant)]
+    public async Task AFault_AfterTheCancellationWon_IsDiscarded(Route route)
+    {
+        // The call cannot start before the run is cancelled, so the
+        // cancellation ends the runner's wait; the drain waits the call out
+        // and drops what it gives.
+        var late = new InvalidOperationException("after the cancellation");
+        var stage = new FakeStage(route) { Body = (_, _) => throw late };
+        var scheduler = new CountingScheduler(held: true);
+        using var runner = new MutationRunner(stage, stageScheduler: scheduler);
+        using var cancellation = new CancellationTokenSource();
+        var baseline = Baseline(Single);
+        var run = Task.Run(() => runner.Run(baseline, Options(), cancellation.Token));
+        try
+        {
+            Assert.True(await scheduler.Queued.WaitAsync(WaitBudget), "the stage call was never queued");
+            cancellation.Cancel();
+        }
+        finally
+        {
+            scheduler.Open();
+        }
+
+        var cancelled = await Assert.ThrowsAsync<OperationCanceledException>(() => run.WaitAsync(WaitBudget));
+        Assert.Null(cancelled.InnerException);
+        Assert.Equal(Assert.Single(stage.Tokens), cancelled.CancellationToken);
+        Assert.True(await stage.Ended.WaitAsync(WaitBudget), "the drained call never ended");
+        Assert.Equal((1, 0), (stage.Entries, stage.Returned));
+    }
+
+    public enum Ending
+    {
+        Returns,
+        Cancelled,
+    }
+
+    public static TheoryData<Ending, Ending> Exits()
+    {
+        var data = new TheoryData<Ending, Ending>();
+        foreach (var first in Enum.GetValues<Ending>())
+            foreach (var last in Enum.GetValues<Ending>())
+                data.Add(first, last);
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(Exits))]
+    public async Task ADisposedBatch_KeepsWhatItsLastCallUses_AfterAnEarlierCallEnds(Ending firstExit, Ending lastExit)
+    {
+        var baseline = Baseline(Boundary);
+        using var stage = new HeldBatchStage(forwardDispose: false, shut: false);
+        using (var runner = new MutationRunner(stage))
+            runner.Run(baseline, Options());
+        var batch = stage.Real!;
+        var multiRow = stage.BatchIds.Where(id => stage.SelectedCount(id) >= 2).ToList();
+        Assert.True(multiRow.Count >= 2, $"{multiRow.Count} variants select two rows or more");
+        var (firstId, lastId) = (multiRow[0], multiRow[1]);
+
+        using var firstGate = new ManualResetEventSlim(false);
+        using var lastGate = new ManualResetEventSlim(false);
+        using var firstCancellation = new CancellationTokenSource();
+        using var lastCancellation = new CancellationTokenSource();
+        var first = Task.Run(() => stage.Invoke(firstId, firstCancellation.Token, firstGate).Call);
+        var last = Task.Run(() => stage.Invoke(lastId, lastCancellation.Token, lastGate).Call);
+        Call firstCall, lastCall;
+        try
+        {
+            Assert.Equal(2, stage.CountHeld(2));
+            batch.Dispose();
+            Assert.Equal(0, stage.Unloads);
+
+            if (firstExit == Ending.Cancelled) firstCancellation.Cancel();
+            firstGate.Set();
+            firstCall = await first.WaitAsync(WaitBudget);
+            Assert.Equal(0, stage.Unloads);
+
+            if (lastExit == Ending.Cancelled) lastCancellation.Cancel();
+            lastGate.Set();
+            lastCall = await last.WaitAsync(WaitBudget);
+        }
+        finally
+        {
+            firstGate.Set();
+            lastGate.Set();
+            await Task.WhenAll(first, last).WaitAsync(WaitBudget);
+        }
+
+        Assert.Equal(Expected(firstId, firstExit, firstCall, firstCancellation.Token), firstCall);
+        Assert.Equal(Expected(lastId, lastExit, lastCall, lastCancellation.Token), lastCall);
+        Assert.Equal(1, stage.Unloads);
+        Assert.Equal(stage.RowsFinished, stage.RowsFinishedAtUnload);
+
+        Call Expected(int id, Ending exit, Call actual, CancellationToken token)
+        {
+            if (exit == Ending.Returns) return new Call(id, null, stage.SelectedCount(id), id, 0, true);
+            var stopped = Assert.IsAssignableFrom<OperationCanceledException>(actual.Failure);
+            Assert.Equal(token, stopped.CancellationToken);
+            return new Call(id, actual.Failure, -1, id, 0, true);
+        }
+    }
+
+    /// <summary>The production stage on one route, which holds each successful
+    /// fragment at a gate before it hands it back.</summary>
+    private sealed class LateSuccessStage(Route route) : IVariantExecutionStage, IVariantBatchStage
+    {
+        private readonly ExecutionStageAdapter _inner = new();
+        private int _succeeded;
+
+        public ManualResetEventSlim Release { get; } = new(true);
+
+        public SemaphoreSlim Ended { get; } = new(0);
+
+        public int Succeeded => Volatile.Read(ref _succeeded);
+
+        private ExecutionStage.RunFragment Late(Func<ExecutionStage.RunFragment> run)
+        {
+            try
+            {
+                var fragment = run();
+                Interlocked.Increment(ref _succeeded);
+                Release.Wait(HangGuard.GateBound);
+                return fragment;
+            }
+            finally
+            {
+                Ended.Release();
+            }
+        }
+
+        public ExecutionStage.RunFragment Run(
+            IReadOnlyList<ModuleDecl> modules,
+            IReadOnlyList<string> modulePaths,
+            Trulic.Compiler.Config.TrulicProjectConfig? config,
+            MetadataReference[] references,
+            Func<VerifyEntry, bool>? entryFilter,
+            CancellationToken cancellationToken) =>
+            route == Route.PerVariant
+                ? Late(() => _inner.Run(modules, modulePaths, config, references, entryFilter, cancellationToken))
+                : throw new InvalidOperationException("Every variant belongs to the batch.");
+
+        public IVariantBatch Prepare(
+            MutationScope scope,
+            Trulic.Compiler.Config.TrulicProjectConfig? config,
+            MetadataReference[] references,
+            IReadOnlyList<VariantBatchRequest> requests,
+            ParallelOptions parallelOptions,
+            CancellationToken cancellationToken) =>
+            new Batch(this, route == Route.Batch
+                ? _inner.Prepare(scope, config, references, requests, parallelOptions, cancellationToken)
+                : null);
+
+        private sealed class Batch(LateSuccessStage owner, IVariantBatch? inner) : IVariantBatch
+        {
+            public bool Contains(int id) => inner?.Contains(id) == true;
+
+            public ExecutionStage.RunFragment Run(int id, CancellationToken cancellationToken) =>
+                owner.Late(() => inner!.Run(id, cancellationToken));
+
+            public void Dispose() => inner?.Dispose();
+        }
+    }
+
+    private static int Stored(string cacheRoot)
+    {
+        var directory = Path.Combine(cacheRoot, ".trulic", "mutation-cache");
+        return Directory.Exists(directory) ? Directory.GetFiles(directory, "*.json").Length : 0;
+    }
+
+    [Theory]
+    [InlineData(Route.Batch)]
+    [InlineData(Route.PerVariant)]
+    public void ASuccessThatComesAfterTheWallClock_IsNotStored(Route route)
+    {
+        var baseline = Baseline(Single);
+        var onTimeRoot = Path.Combine(_tempDir, "on-time");
+        var onTime = new LateSuccessStage(route);
+        MutationRunReport onTimeReport;
+        using (var runner = new MutationRunner(onTime))
+            onTimeReport = runner.Run(baseline, Options() with { CacheRoot = onTimeRoot });
+        // The same success inside the clock is stored, so the store is observable.
+        Assert.Equal((1, 1), (onTime.Succeeded, Stored(onTimeRoot)));
+        Assert.NotEqual(MutationVariantOutcome.Unassessed, Assert.Single(onTimeReport.Variants).Outcome);
+
+        var lateRoot = Path.Combine(_tempDir, "late");
+        var late = new LateSuccessStage(route);
+        late.Release.Reset();
+        MutationRunReport report;
+        try
+        {
+            using var runner = new MutationRunner(late);
+            report = runner.Run(baseline, Options() with
+            {
+                CacheRoot = lateRoot,
+                VariantWallClock = TimeSpan.FromMilliseconds(100),
+            });
+        }
+        finally
+        {
+            late.Release.Set();
+        }
+
+        Assert.True(late.Ended.Wait(WaitBudget), "the late call never ended");
+        Assert.Equal((1, 0), (late.Succeeded, Stored(lateRoot)));
+        var variant = Assert.Single(report.Variants);
+        Assert.Equal((MutationVariantOutcome.Unassessed, 0), (variant.Outcome, variant.ExecutedRowCount));
     }
 }
