@@ -835,6 +835,10 @@ internal sealed partial class Typer
     /// (<c>Value</c> and <c>Text</c> are its own).</summary>
     private readonly HashSet<AstNode> _wantsPayload = new(ByReference.Instance);
 
+    /// <summary>The <c>Option</c> type of each read narrowed to its payload,
+    /// for the next round of a root (#1360).</summary>
+    private readonly Dictionary<AstNode, BoundType> _narrowedFrom = new(ByReference.Instance);
+
     private LetStatement? _unannotated;
 
     private BoundType Boolean(AstNode at) => _analysis.BuiltInType("Boolean", at.Location);
@@ -1540,9 +1544,16 @@ internal sealed partial class Typer
                 }
                 // A guarded `Option` read where its payload is wanted is the
                 // payload (#1360).
+                // A later round reads the read's recorded type, which is
+                // already the payload, so it decides from the `Option` again.
+                if (typer._narrowedFrom.TryGetValue(node, out var unnarrowed)) type = unnarrowed;
                 var payload = Narrowed(node, type, expected);
                 _typed.RecordUnwrap(node, payload is not null);
-                if (payload is not null) type = payload;
+                if (payload is not null)
+                {
+                    typer._narrowedFrom[node] = type!;
+                    type = payload;
+                }
                 // A bare variant at a slot whose union does not declare it is
                 // TRULIC2099's refusal; it is Error here, so no rule refuses
                 // it a second time.

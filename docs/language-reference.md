@@ -4156,7 +4156,8 @@ when `o` is `None`, a fault outside the closed defect set (§3.11). So
 elsewhere it is **`TRULIC2186`**: in a body, a `check`, a verify row and a
 `forall` claim. A guard is a fact the division guard reads too (§4.8.3):
 `o != None` or `o == Some(…)`, in an enclosing `if`, after an early return
-(`if (o == None) { return …; }`), in a `check`, on the left of `&&` (or
+(`if (o == None) { return …; }`), in a function's earlier `check` (not a
+shape's or an alias's, §4.8.3), on the left of `&&` (or
 `o == None ||`), in an `if` expression, or in a claim's `where` filter. A
 `let` over a guarded read carries the guard: after `let n = o`, `n` holds a
 value too. A guard over one value proves nothing about another, and a guard
@@ -6361,7 +6362,7 @@ Numeric result comparisons widen both values to their exact common representatio
 
 ### 4.8.3 Divisor guards (no division by zero)
 
-A divisor must be provably nonzero. Nonzero literals, refined aliases, function checks, enclosing conditions, early returns and short-circuit conditions can establish that fact. The rule reaches every expression root, including rows, checks, examples, tag arguments and transition seeds. Shape checks run independently; one does not guard another. Division by zero is a defect, not a rejection.
+A divisor must be provably nonzero. Nonzero literals, refined aliases, function checks, enclosing conditions, early returns and short-circuit conditions can establish that fact. The rule reaches every expression root, including rows, checks, examples, tag arguments and transition seeds. Shape and alias checks run independently, since the boundary parser runs every one of them; one does not guard another. Division by zero is a defect, not a rejection.
 
 ```trulic emit
 module Docs.GuardedSplit

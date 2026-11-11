@@ -59,7 +59,8 @@ public sealed class OptionGuardTests : IDisposable
     }
 
     /// <summary>Each guard form emits a read of the payload, and each row,
-    /// the <c>None</c> rows included, runs and passes.</summary>
+    /// the <c>None</c> rows included, runs and passes; so does a read typed
+    /// again in a later round, after a <c>let</c> a later use pins.</summary>
     [Fact]
     public void AGuardedRead_EmitsThePayloadAndRuns()
     {
@@ -126,6 +127,19 @@ public sealed class OptionGuardTests : IDisposable
               return o;
             }
 
+            pure Pinned(o: Option<Integer>): Integer
+              verify "rows" {
+                (Some(3)) == 4
+                (None) == 0
+              }
+            {
+              if (o == None) {
+                return 0;
+              }
+              let xs = [];
+              return o + xs.add(1).Length;
+            }
+
             pure First(b: Box): Integer
               verify "rows" {
                 (Box { Items: [4, 5] }) == 4
@@ -142,7 +156,7 @@ public sealed class OptionGuardTests : IDisposable
         var run = VerifyRunner.Run(_root);
 
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
-        Assert.Equal(13, run.Results.Count);
+        Assert.Equal(15, run.Results.Count);
         Assert.All(run.Results, row => Assert.Equal(VerificationState.Verified, row.State));
     }
 

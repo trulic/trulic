@@ -151,7 +151,9 @@ internal static class OptionPresence
     internal static IEnumerable<(ExpressionRoot Root, IReadOnlyList<AstNode> Facts)> Roots(
         ModuleDecl module, IReadOnlyList<ModuleDecl> modules)
     {
-        var codeRoots = CodeRootEnumerator.Enumerate(module, modules).ToList();
+        // The accumulating boundary parser runs every alias check, so an
+        // earlier alias check proves nothing for a later one.
+        var codeRoots = CodeRootEnumerator.Enumerate(module, modules, boundaryParser: true).ToList();
         var filters = ClaimFilters(module);
         foreach (var root in ExpressionRootEnumerator.Enumerate(module, modules))
         {

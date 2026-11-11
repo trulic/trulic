@@ -226,6 +226,25 @@ public sealed class OptionPresenceTests
             errors.Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column}"));
     }
 
+    /// <summary>The accumulating boundary parser runs every alias check, so an
+    /// earlier alias check proves nothing for a later one; the same check
+    /// still guards its read.</summary>
+    [Fact]
+    public void AnEarlierAliasCheck_GuardsNoLaterRead()
+    {
+        var errors = Errors("""
+            module Test.AliasChecks
+            error E { Bad }
+            type Positive: Option<Integer>
+              check value != None rejects E.Bad
+              check value.Value > 0 rejects E.Bad
+              check value == None || value.Value < 9 rejects E.Bad
+            """);
+        Assert.Equal(
+            ["TRULIC2186 5:15"],
+            errors.Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column}"));
+    }
+
     /// <summary>A variant of a union whose name a guarded field also
     /// spells still reads the variant: <c>Status.Draft</c> is never
     /// <c>Status.Value.Draft</c>.</summary>
