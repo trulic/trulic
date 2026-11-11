@@ -654,11 +654,13 @@ public class VariantConstructionAnalyzerTests
     }
 
     /// <summary>An expectation states one value per field, on the `emits`
-    /// surface as on the `rejects` one.</summary>
+    /// surface as on the `rejects` one. The rule for a field written twice in
+    /// any list is <c>FieldNameAnalyzer</c>'s (#1353), so this rule says
+    /// nothing more, and the analysis reports it once.</summary>
     [Fact]
-    public void AnEmitsPayloadNamingAFieldTwice_IsReported()
+    public void AnEmitsPayloadNamingAFieldTwice_IsTheFieldNameRules()
     {
-        var diagnostic = Assert.Single(Analyze("""
+        const string source = """
             module Test.EmitsTwice
             union Ev { Done(N: Integer) }
             contextual F(n: Integer): Integer
@@ -669,13 +671,13 @@ public class VariantConstructionAnalyzerTests
               emit Ev.Done { N: n };
               return n;
             }
-            """));
+            """;
+        Assert.Empty(Analyze(source));
 
-        Assert.Equal(DiagnosticCodes.InvalidVariantConstructionField, diagnostic.Code);
-        Assert.Equal(
-            "Variant 'Ev.Done' expectation names field 'N' twice. "
-            + "An expectation states one value per field.",
-            diagnostic.Message);
+        var diagnostic = Assert.Single(
+            SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics,
+            d => d.Code == DiagnosticCodes.DuplicateFieldName);
+        Assert.StartsWith("This expectation names 'N' twice", diagnostic.Message, StringComparison.Ordinal);
         Assert.Equal(5, diagnostic.Location.Line);
     }
 }

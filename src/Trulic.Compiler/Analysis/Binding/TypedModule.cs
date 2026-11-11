@@ -119,6 +119,7 @@ internal sealed class TypedModule
     private readonly Dictionary<SiteKey, BoundType> _receiversAt = new();
     private readonly List<(Diagnostic Diagnostic, AstNode Root, IReadOnlyList<AstNode> Causes)> _holes = [];
     private readonly Dictionary<AstNode, Hole> _holeNodes = new(ByReference.Instance);
+    private readonly Dictionary<FieldAssignment, BoundType?> _fieldOwners = new(ByReference.Instance);
 
     internal TypedModule(ModuleDecl module) => Module = module;
 
@@ -147,6 +148,24 @@ internal sealed class TypedModule
     internal Hole? HoleAt(AstNode node) => _holeNodes.TryGetValue(node, out var hole) ? hole : null;
 
     internal void RecordHole(AstNode node, Hole hole) => _holeNodes[node] = hole;
+
+    /// <summary>
+    /// The record whose field <paramref name="field"/> names, where no
+    /// expression around the assignment gives it: an <c>is { … }</c>
+    /// expectation's field (the row's result, or the record a transition row
+    /// runs on), and a transition arrow's or a fact's <c>with</c> update (the
+    /// record the block governs). Null as the owner where the pass could not
+    /// type it; false where the assignment is none of these.
+    /// <para>
+    /// The typing pass reads it to type the value at its field, and
+    /// <see cref="FieldNameAnalyzer"/> reads it to refuse a name the record
+    /// does not declare (#1353), so the two read one owner.
+    /// </para>
+    /// </summary>
+    internal bool TryGetFieldOwner(FieldAssignment field, out BoundType? owner) =>
+        _fieldOwners.TryGetValue(field, out owner);
+
+    internal void RecordFieldOwner(FieldAssignment field, BoundType? owner) => _fieldOwners[field] = owner;
 
     private static bool Within(SourceLocation at, AstNode root)
     {

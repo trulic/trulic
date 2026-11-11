@@ -502,14 +502,20 @@ public class VerifyPredicateEmitGridTests
         // ONE form is moved off per cell. The emitted row short-circuits on the
         // first mismatch, so falsifying all four at once only ever observes the
         // first — emitting item 1 alone left every later item unpinned.
+        //
+        // An `is { }` names each field once (TRULIC2036, #1353), so in the
+        // shared row the chain reads `Count`, a field of its own that holds
+        // the same value as `Total`.
         var forms = Enum.GetValues<PredicateForm>();
         var separator = Environment.NewLine + "      ";
-        var moved = Falsifications(form).ElementAt(falsification);
+        string InRow(PredicateForm f, string item) =>
+            f == PredicateForm.ComparisonChain ? item.Replace("Total:", "Count:", StringComparison.Ordinal) : item;
+        var moved = InRow(form, Falsifications(form).ElementAt(falsification));
 
         AssertRowsDecide(
-            FunctionModule(string.Join(separator, forms.Select(Holding))),
+            FunctionModule(string.Join(separator, forms.Select(f => InRow(f, Holding(f))))),
             FunctionModule(string.Join(separator,
-                forms.Select(f => f == form ? moved : Holding(f)))));
+                forms.Select(f => f == form ? moved : InRow(f, Holding(f))))));
     }
 
     [Fact]
@@ -738,10 +744,12 @@ public class VerifyPredicateEmitGridTests
         shape Thing {
           Total: Integer
           Lines: List<Integer>
+          Count: Integer
 
           example Ex {
             Total: 5
             Lines: [1, 2]
+            Count: 5
           }
         }
 

@@ -107,12 +107,13 @@ public static class VariantConstructionAnalyzer
                     var name = a.Path.Count == 1 ? a.Path[0] : null;
                     // AN EXPECTATION MAY NOT ADMIT WHAT NO ANALYZER READS. The
                     // totality exemption below lets a partial payload through,
-                    // and a multi-segment path or a field written twice would
-                    // then travel to the emitter, which pairs a payload item
-                    // with ONE declared field and silently drops the rest — so
-                    // a row could report a verdict over a condition nothing
-                    // compared. Both are refused here, with the wording the
-                    // `rejects` side uses.
+                    // and a multi-segment path would then travel to the
+                    // emitter, which pairs a payload item with ONE declared
+                    // field and silently drops the rest — so a row could
+                    // report a verdict over a condition nothing compared. It
+                    // is refused here, with the wording the `rejects` side
+                    // uses. A field written twice, in any construction, is
+                    // FieldNameAnalyzer's (#1353).
                     if (isExpectation && name is null)
                     {
                         yield return new Diagnostic(
@@ -122,15 +123,8 @@ public static class VariantConstructionAnalyzer
                             a.Location);
                         continue;
                     }
-                    if (name is not null && !assigned.Add(name) && isExpectation)
-                    {
-                        yield return new Diagnostic(
-                            DiagnosticCodes.InvalidVariantConstructionField,
-                            DuplicateFieldMessage(vr.Owner, vr.Variant, name),
-                            DiagnosticSeverity.Error,
-                            a.Location);
+                    if (name is not null && !assigned.Add(name))
                         continue;
-                    }
                     if (name is not null && !declared.Contains(name))
                         yield return new Diagnostic(
                             DiagnosticCodes.InvalidVariantConstructionField,
@@ -190,8 +184,8 @@ public static class VariantConstructionAnalyzer
         + $"Declared fields: {string.Join(", ", variant.Fields.Select(f => f.Name))}.";
 
     /// <summary>
-    /// The two rules an EXPECTATION payload owes on top of the field-name rule
-    /// above. Both exist because an expectation is admitted partially: a
+    /// The rule an EXPECTATION payload owes on top of the field-name rule
+    /// above. It exists because an expectation is admitted partially: a
     /// condition the emitter cannot pair with one declared field would
     /// otherwise be dropped in silence while the row still reported a verdict.
     /// Stated here so a <c>rejects</c> payload and an <c>emits</c> payload are
@@ -202,12 +196,6 @@ public static class VariantConstructionAnalyzer
         $"Variant '{owner}.{variant.Name}' expectation names the path "
         + $"'{string.Join(".", path)}'. A payload expectation names one declared "
         + "field of the member, not a path through it.";
-
-    /// <inheritdoc cref="PayloadPathMessage"/>
-    internal static string DuplicateFieldMessage(
-        string owner, UnionVariant variant, string field) =>
-        $"Variant '{owner}.{variant.Name}' expectation names field '{field}' twice. "
-        + "An expectation states one value per field.";
 
     /// <summary>Every verify assertion one function
     /// carries, in declaration order. Shared with

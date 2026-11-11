@@ -410,7 +410,7 @@ public static class DiagnosticCodes
     public const string EntityOptionalIdentityField = "TRULIC2034";
     public const string EntityCollectionIdentityField = "TRULIC2035";
 
-    // Duplicate field names on shapes/entities
+    // A field named twice: in a declaration, or in a list of field names (FieldNameAnalyzer, #1353)
     public const string DuplicateFieldName = "TRULIC2036";
 
     // Mermaid diagram state validation

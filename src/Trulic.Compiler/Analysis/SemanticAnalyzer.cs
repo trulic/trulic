@@ -608,6 +608,14 @@ public sealed class SemanticAnalyzer
         foreach (var module in rewrittenModules)
             AddModuleDiagnostics(module.Name, FallOffAnalyzer.Analyze(module, analyses.For(module)));
 
+        // Phase 14b: a field name set twice in one list of assignments, or
+        // one the record does not declare (#1353, TRULIC2036, TRULIC2010).
+        // The rewritten tree is the one whose typed table gives each list its
+        // record, and the one codegen lowers.
+        foreach (var module in rewrittenModules)
+            AddModuleDiagnostics(module.Name, FieldNameAnalyzer.Analyze(
+                module, tables[module.Name], analyses.For(module)));
+
         // Phase 15: every divisor must be provably non-zero (#355). `/` is total
         // in codegen; the author guards the divisor (check / if / early-return)
         // and the rejection carries their chosen error. Runs on the rewritten

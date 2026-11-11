@@ -1914,6 +1914,9 @@ fields. A union, an enum, a trait or an alias over one of them there is
 other than `List<T> { }` and a `Map<K, V> { … }` literal: `Integer { }` and
 `Option<Integer> { }` are `TRULIC2152`. A field with no value
 in the braces is `TRULIC2153`. A pattern names only the fields it tests, so neither rule judges a pattern.
+A field named twice is `TRULIC2036`, in a construction and in a pattern, and a
+name a shape or an entity does not declare is `TRULIC2010`, with the declared
+fields (§5.6 states both rules for every list of field names).
 An alias over a `trait` is `TRULIC2154`: a trait has no values of its own to
 wrap.
 
@@ -2417,11 +2420,11 @@ declared field order and a gap would misalign it. An EXPECTATION builds nothing.
 It states which fields must match, so it names the ones it compares and says
 nothing about the rest — the rule a `rejects` payload (§6.1.3) and an `emits`
 event (§7.5) both follow. What being partial does NOT license, on either
-surface: a field the variant does not declare, a field named twice, and a path
-through a field (`Info.Code: 7`). All three are `TRULIC2070`, in the same words,
-because the run pairs each written field with one declared field — a condition
-it cannot pair would be dropped in silence while the row still reported a
-verdict.
+surface: a field the variant does not declare and a path through a field
+(`Info.Code: 7`) are `TRULIC2070`, in the same words, and a field named twice
+is `TRULIC2036`, as in every list of field names (§5.6), because the run pairs
+each written field with one declared field — a condition it cannot pair would
+be dropped in silence while the row still reported a verdict.
 
 ### 3.5.2 Enums (Closed Constant Sets)
 
@@ -6749,6 +6752,27 @@ order with {
 }
 ```
 
+**Each field once, and only declared ones (#1353).** A list of field names
+sets or names each field once: a construction, a `with`, an `is { … }`
+expectation, an `example`, an `init { … }`, an arrow's or a fact's `with`, and
+a tag's arguments, wherever the tag is written. A name written twice is **`TRULIC2036`** at the second, and
+the message gives the line and column of the first. In a `with`, a field set
+whole and again through a deeper path (`In: …, In.A: 1`, or a list and one of
+its elements, `Lines: …, Lines[0]: …`) is set twice too; two
+paths that share only a prefix (`In.A: 1, In.B: 2`) set two fields, as above,
+and so do two indexes the rule reads as different values (`Lines[0].A`,
+`Lines[1].A`). In an `is { … }` two conditions on one field are one condition
+joined with `&&` (`Qty: > 0 && < 5`, §6.3.1). A name the record does not
+declare is **`TRULIC2010`** at the name, at each segment of a path, and the
+help lists the declared fields with a "did you mean" when one is close. The
+record is the base's type in a `with`, the shape or the entity a construction
+names, the result (or the record a transition row runs on) in a value item of
+an `is { … }` (a chain item's name is read as a value: `TRULIC2002`),
+and the record the block governs in an arrow's `with`. An `is { … }` reads its
+path, so a member of a value that is not a record (`Items.Length`) and the
+`Text` every value has are not field names. A variant's payload and a pattern
+keep their own rules for an unknown name (§3.5.1).
+
 ## 5.7 Benefits of Deep Path Updates
 
 **1. Readability:**
@@ -7074,7 +7098,8 @@ subject returns, so these rows are refused before the run:
 | --- | --- |
 | An owner no visible declaration names, or one behind a qualifier the module does not bind | **TRULIC2001** |
 | A member the channel does not carry | **TRULIC3004** |
-| A payload field the member does not declare, names twice, or reaches through by a path | **TRULIC2070** |
+| A payload field the member does not declare, or reaches through by a path | **TRULIC2070** |
+| A payload field named twice | **TRULIC2036** |
 | A member applied to more than one argument list — `TooBig(9)(10)` | **TRULIC2070** |
 | A positional payload over a member of two or more fields | **TRULIC2067** |
 | A positional payload of the wrong length | **TRULIC2096** |
@@ -7238,6 +7263,13 @@ pure Bill(amount: Decimal): Receipt
 The rule in one sentence: *about one field → colon; about the subject as a whole
 → a bare boolean expression* (e.g. `Items.contains(x)`). A colon-less field
 comparison (`Total > 30.00`) is rewritten to the colon form by `compile fix`.
+Each field is named once: two items on one field are `TRULIC2036`, so a range
+is one chain (`Total: > 30.00 && < 100.00`), and `compile fix` joins a
+colon-less comparison to the item just before it when both compare one field
+(`Total > 30.00, Total < 100.00` becomes that chain). A value item
+(`Total: 35.0`) on a name the subject does not declare is `TRULIC2010`, at
+each segment of a dotted item, with a "did you mean" (§5.6); a chain item
+(`Totl: > 30.00`) reads its name as a value, so there it is `TRULIC2002`.
 
 ## 6.4 Table of Tuples
 
