@@ -30,7 +30,6 @@ internal sealed partial class Typer
     /// <summary>The expected values of generic union rows nothing pins
     /// (#744, C5): the row's TRULIC2145 is their cause.</summary>
     private readonly HashSet<AstNode> _unpinnedRowValues = new(ByReference.Instance);
-    private readonly Dictionary<AstNode, BoundType?> _assignmentOwners = new(ByReference.Instance);
     private readonly Dictionary<AstNode, FunctionDecl> _rowOwners = new(ByReference.Instance);
     private readonly Dictionary<AstNode, TransitionHead> _transitionHeads = new(ByReference.Instance);
     private readonly HashSet<AstNode> _opaqueRejections = new(ByReference.Instance);
@@ -288,7 +287,7 @@ internal sealed partial class Typer
         {
             if (item.Field is not null)
             {
-                _assignmentOwners[item.Field] = result;
+                _typed.RecordFieldOwner(item.Field, result);
                 _variantTests.Add(item.Field.Value);
                 Own(item.Field);
             }
@@ -420,6 +419,7 @@ internal sealed partial class Typer
                 }
                 foreach (var update in arrow.WithUpdates)
                 {
+                    _typed.RecordFieldOwner(update, owner);
                     Self(update.Value, owner);
                     if (update.Path.Count > 0 && owner is not null)
                         Slot(update.Value, _analysis.MemberTypeOf(owner, update.Path[0]));
@@ -484,6 +484,7 @@ internal sealed partial class Typer
                     }
                     foreach (var update in arrow.WithUpdates)
                     {
+                        _typed.RecordFieldOwner(update, owner);
                         Root(update.Value);
                         if (update.Path.Count > 0 && owner is not null)
                             Slot(update.Value, _analysis.MemberTypeOf(owner, update.Path[0]));
@@ -1361,7 +1362,7 @@ internal sealed partial class Typer
                     or IfStatement or ExprStatement:
                     Statement(node, ref env, null);
                     return;
-                case FieldAssignment field when typer._assignmentOwners.TryGetValue(field, out var owner):
+                case FieldAssignment field when typer._typed.TryGetFieldOwner(field, out var owner):
                     Assignment(field, env, owner);
                     return;
                 case FieldAssignment or IndexedFieldAssignment:
@@ -2779,7 +2780,7 @@ internal sealed partial class Typer
                     typer._rootSlots[value] = instance;
                 foreach (var item in head.Expected?.PatternItems ?? [])
                     if (item.Field is not null)
-                        typer._assignmentOwners[item.Field] = instance;
+                        typer._typed.RecordFieldOwner(item.Field, instance);
                 return;
             }
             // Nothing pins the instantiation: the row is refused here, and a

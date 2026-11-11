@@ -55,6 +55,43 @@ public class VerifyGrammarRewriterTests
         Assert.Contains("is { Total: > 30.00 }", result.Output);
     }
 
+    /// <summary>An <c>is { … }</c> states one condition per field (#1353):
+    /// colon-less comparisons on one field, written next to each other or
+    /// after a chain on it, become one chain, and the fixed module analyses
+    /// clean of both the colon rule and the repeat rule. A comment between
+    /// the two stays, so there each item only gets its colon.</summary>
+    [Theory]
+    [InlineData("Total > 30.00, Total < 100.00", "Total: > 30.00 && < 100.00")]
+    [InlineData("Total > 30.00,\n      Total < 100.00, Total != 50.00", "Total: > 30.00 && < 100.00 && != 50.00")]
+    [InlineData("Total: > 30.00, Total < 100.00", "Total: > 30.00 && < 100.00")]
+    [InlineData("Total > 30.00, Items.Length: 1, Total < 100.00", "Total: > 30.00, Items.Length: 1, Total: < 100.00")]
+    [InlineData("Total > 30.00, // lower bound\n      Total < 100.00", "Total: > 30.00, // lower bound\n      Total: < 100.00")]
+    public void ColonlessComparisonsOnOneField_AreJoinedIntoOneChain(string items, string expected)
+    {
+        var source = $$"""
+            module Test
+            shape Order {
+              Total: Decimal
+              Items: List<Integer>
+            }
+            pure Check(o: Order): Order
+              verify "range" {
+                (Order { Total: 40.00, Items: [1] }) is { {{items}} }
+              }
+            {
+              return o;
+            }
+            """;
+        var result = VerifyGrammarRewriter.Rewrite(source);
+
+        Assert.Contains($"is {{ {expected} }}", result.Output);
+        var codes = SemanticAnalyzer.Analyze([TrulicParser.Parse(result.Output!)]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.Code).ToList();
+        Assert.DoesNotContain(DiagnosticCodes.ColonlessFieldComparison, codes);
+        if (!expected.Contains("Items", StringComparison.Ordinal) && !expected.Contains("//", StringComparison.Ordinal))
+            Assert.DoesNotContain(DiagnosticCodes.DuplicateFieldName, codes);
+    }
+
     [Fact]
     public void MalformedArity_MismatchedArgCount_IsLeftForTheAuthor()
     {

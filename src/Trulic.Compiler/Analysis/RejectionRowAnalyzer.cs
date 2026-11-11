@@ -219,10 +219,9 @@ public static class RejectionRowAnalyzer
     }
 
     /// <summary>
-    /// A braced payload's fields: each must be one the member declares, each may
-    /// be written once — a field written twice states two values for one slot,
-    /// which no rejection can meet — and each value must fit the field's
-    /// declared type. An omitted field is not reported: an expectation states
+    /// A braced payload's fields: each must be one the member declares, and each
+    /// value must fit the field's declared type. A field written twice is
+    /// <see cref="FieldNameAnalyzer"/>'s. An omitted field is not reported: an expectation states
     /// which fields must match.
     /// </summary>
     private static IEnumerable<Diagnostic> NamedPayloadDiagnostics(
@@ -258,15 +257,10 @@ public static class RejectionRowAnalyzer
                 continue;
             }
 
+            // A field named twice is FieldNameAnalyzer's (#1353); its second
+            // value is not checked again.
             if (!seen.Add(name))
-            {
-                yield return new Diagnostic(
-                    DiagnosticCodes.InvalidVariantConstructionField,
-                    VariantConstructionAnalyzer.DuplicateFieldMessage(owner, member, name),
-                    DiagnosticSeverity.Error,
-                    assignment.Location);
                 continue;
-            }
 
             foreach (var diagnostic in SlotDiagnostics(
                 assignment.Value, field, owner, member.Name, slots))

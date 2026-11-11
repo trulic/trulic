@@ -42,6 +42,31 @@ public class VerifyExpectationAnalyzerTests
         Assert.Contains("Total: > 30.00", d.Message);
     }
 
+    /// <summary>A second comparison on the field the item before it
+    /// compares suggests the one chain an <c>is { … }</c> takes (#1353), not
+    /// a second item on the field.</summary>
+    [Theory]
+    [InlineData("Total > 30.00, Total < 100.00")]
+    [InlineData("Total: > 30.00, Total < 100.00")]
+    public void ASecondComparisonOnOneField_SuggestsTheJoinedChain(string items)
+    {
+        var diags = Analyze(Header + $$"""
+
+            pure Check(o: Order): Order
+              verify "range" {
+                (Order { Total: 40.00, Items: [1] }) is { {{items}} }
+              }
+            {
+              return o;
+            }
+            """);
+
+        var joined = diags.Last();
+        Assert.Equal(DiagnosticCodes.ColonlessFieldComparison, joined.Code);
+        Assert.Contains("join it to the item before it", joined.Message, StringComparison.Ordinal);
+        Assert.Contains("'Total: > 30.00 && < 100.00'", joined.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void ColonBoundComparison_IsAccepted()
     {

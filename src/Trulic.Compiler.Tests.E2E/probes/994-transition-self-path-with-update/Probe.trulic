@@ -1,14 +1,11 @@
 module Probe
 
-// A `with` update names a FIELD, and the analyzer reads only the value beside
-// the name: `FieldAssignment.Path` is a list of strings that no walk validates.
-// A path written off the receiver therefore passes analysis, and
-// `TransitionEmitter` builds the update from the path verbatim — `self = self.self
-// with { … }` — which the host compiler refuses.
-//
-// So `self` is not writable, and the language does not say so: the refusal comes
-// from Roslyn. `UndefinedReferenceAnalyzer` admits `self.<field>` as a READ
-// (#979), and a read is the only position the two owners agree on.
+// A `with` update names a FIELD of the record, so a path written off the
+// receiver (`self.Note`) names a field `self` that `Order` does not declare.
+// The analysis refuses it as TRULIC2010 at the path, with the declared fields
+// (#1353); before, `TransitionEmitter` built `self = self.self with { … }` and
+// the host compiler refused it. `UndefinedReferenceAnalyzer` admits
+// `self.<field>` as a READ (#979), never as a field a `with` sets.
 
 union St {
   Draft

@@ -1011,6 +1011,12 @@ internal static class GateProvenanceAudit
                 "the population is every function the examples, stdlib and snapshot corpora "
                 + "declare, and the two sides are the predicate and the emitted signature",
                 Owner.Filling("examples/, stdlib/ and the snapshot fixtures")),
+            ["FieldNameGridTests"] = new(
+                Closed, "PositionAxis_HoldsEveryListOfFieldNames",
+                "the positions are hand-written, and this test crosses their holders against every "
+                + "AST node that holds a field assignment, an indexed one or an is-item, found by "
+                + "reflection; WithExpr types its list as AstNode, so it is named",
+                Owner.Filling("src/Trulic.Compiler/Ast/Expressions.cs")),
             ["ForeignSpellingResidualTests"] = new(
                 Derived, "TheRetiredSpellings_SurviveOnlyWhereAReasonIsWritten",
                 "the files come from git ls-files (CitationIntegrityTests.TrackedFiles), so every "

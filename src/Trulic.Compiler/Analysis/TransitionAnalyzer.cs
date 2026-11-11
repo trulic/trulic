@@ -670,12 +670,9 @@ public static class TransitionAnalyzer
                         $"which is not a field of '{declName}'",
                     DiagnosticSeverity.Error,
                     assignment.Location);
-            else if (!set.Add(name))
-                yield return new Diagnostic(
-                    DiagnosticCodes.DuplicateFieldName,
-                    $"`init` of the `transitions` block of {declKind} '{declName}' sets '{name}' twice",
-                    DiagnosticSeverity.Error,
-                    assignment.Location);
+            // A field set twice is FieldNameAnalyzer's, as in every list (#1353).
+            else
+                set.Add(name);
         }
         var missing = fields.Where(f => !set.Contains(f.Name)).Select(f => $"'{f.Name}'").ToList();
         if (missing.Count > 0)

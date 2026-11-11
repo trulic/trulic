@@ -16,7 +16,9 @@ namespace Trulic.Compiler.Analysis;
 ///   named record (<c>TooManyItems(c, m)</c> → <c>TooManyItems { Count: c, Max: m }</c>),
 ///   using the declared field order;</item>
 ///   <item>a colon-less single-field <c>is { … }</c> comparison →
-///   the colon binder (<c>Total &gt; 30.00</c> → <c>Total: &gt; 30.00</c>);</item>
+///   the colon binder (<c>Total &gt; 30.00</c> → <c>Total: &gt; 30.00</c>),
+///   joined with <c>&amp;&amp;</c> to the item before it when that item
+///   compares the same field;</item>
 ///   <item>a transition row that rejects the retired injected member, bare or
 ///   qualified, → the block's own <c>NotAllowed</c> (#744).</item>
 /// </list>
@@ -95,12 +97,29 @@ public static class VerifyGrammarRewriter
             if (edit is not null) edits.Add(edit.Value);
         }
 
-        // ADR-0012: colon-less field comparison → colon binder.
+        // ADR-0012: colon-less field comparison → colon binder. A comparison
+        // on the field the item before it compares joins that item instead
+        // (`Qty > 0, Qty < 10` → `Qty: > 0 && < 10`): an `is { … }` states one
+        // condition per field (#1353).
         foreach (var site in VerifyExpectationAnalyzer.CollectColonlessSites(module))
         {
             if (site.FieldPath.End is not { } end) continue;
             var at = Offset(lineStarts, source.Length, end.Line, end.Column);
-            edits.Add(new Edit(at, at, ":"));
+            // The join drops the text between the two items, so it runs only
+            // when that text is the comma: a comment there stays, and the
+            // item gets its colon.
+            if (site.JoinsInto is { } before
+                && before.End is { } beforeEnd
+                && Offset(lineStarts, source.Length, beforeEnd.Line, beforeEnd.Column) is var from
+                && source[from..Offset(lineStarts, source.Length, site.Item.Location.Line, site.Item.Location.Column)]
+                    .Trim() == ",")
+            {
+                edits.Add(new Edit(from, at, " &&"));
+            }
+            else
+            {
+                edits.Add(new Edit(at, at, ":"));
+            }
         }
 
         // #744: the block owns its refusal, `NotAllowed`.

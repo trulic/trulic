@@ -92,6 +92,10 @@
 1355-an-arm-closed-by-if-else
 1355-an-if-arm-leaks-a-tag-in-the-function
 1355-an-if-arm-returns-a-tagged-value
+1356-a-with-that-names-no-field
+1357-a-field-set-twice
+1357-a-payload-field-set-twice
+1358-an-expectation-that-names-no-field
 592-bare-pattern-hidden-base-collision
 592-foreign-module-qualifier
 592-implicit-import-alias

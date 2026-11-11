@@ -192,17 +192,19 @@ public class RejectionRowAnalyzerTests
     }
 
     /// <summary>An expectation states one value per field, so a field written
-    /// twice states a contradiction no rejection can meet.</summary>
+    /// twice states a contradiction no rejection can meet. The rule for a
+    /// field written twice in any list is <c>FieldNameAnalyzer</c>'s (#1353),
+    /// so this rule says nothing more, and the analysis reports it once.</summary>
     [Fact]
-    public void AFieldWrittenTwice_IsReported()
+    public void AFieldWrittenTwice_IsTheFieldNameRules()
     {
-        var diagnostic = Assert.Single(Analyze(Module("(1) rejects Boom { X: 1, X: 2 }")));
+        var source = Module("(1) rejects Boom { X: 1, X: 2 }");
+        Assert.Empty(Analyze(source));
 
-        Assert.Equal(DiagnosticCodes.InvalidVariantConstructionField, diagnostic.Code);
-        Assert.Equal(
-            "Variant 'MyErr.Boom' expectation names field 'X' twice. "
-            + "An expectation states one value per field.",
-            diagnostic.Message);
+        var diagnostic = Assert.Single(
+            SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics,
+            d => d.Code == DiagnosticCodes.DuplicateFieldName);
+        Assert.StartsWith("This expectation names 'X' twice", diagnostic.Message, StringComparison.Ordinal);
     }
 
     /// <summary>An empty braced payload names no field, so it compares the

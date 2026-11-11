@@ -20,18 +20,26 @@ public static class VerifyExpectationAnalyzer
 {
     /// <summary>A colon-less field comparison: <see cref="Item"/> is the offending
     /// pattern item and <see cref="FieldPath"/> the comparison's left operand,
-    /// whose end position is where <c>compile fix</c> inserts the colon.</summary>
-    public sealed record Site(VerifyPatternItem Item, AstNode FieldPath);
+    /// whose end position is where <c>compile fix</c> inserts the colon.
+    /// <see cref="JoinsInto"/> is the item just before it when that item
+    /// compares the same field: an <c>is { … }</c> states one condition per
+    /// field (#1353), so the fix joins the comparison to that item with
+    /// <c>&amp;&amp;</c> instead of adding a second item on the field.</summary>
+    public sealed record Site(VerifyPatternItem Item, AstNode FieldPath, VerifyPatternItem? JoinsInto = null);
 
     public static IEnumerable<Diagnostic> Analyze(ModuleDecl module)
     {
         foreach (var site in CollectColonlessSites(module))
         {
             var path = PathText(site.FieldPath);
+            var fixedForm = site.JoinsInto is { Predicate: { } before }
+                ? $"join it to the item before it, which compares '{path}' too: "
+                  + $"'{path}: {ConditionText(before)} && {ComparisonText(site.Item.Predicate!)}'"
+                : $"bind it with a colon: '{path}: {ComparisonText(site.Item.Predicate!)}'";
             yield return new Diagnostic(
                 DiagnosticCodes.ColonlessFieldComparison,
-                $"Field expectation '{path}' uses a colon-less comparison; bind it with a colon: "
-                + $"'{path}: {ComparisonText(site.Item.Predicate!)}'. The colon is the single field binder; "
+                $"Field expectation '{path}' uses a colon-less comparison; {fixedForm}. "
+                + "The colon is the single field binder; "
                 + "only a whole-subject predicate stays bare (ADR-0012).",
                 DiagnosticSeverity.Error,
                 site.Item.Location);
@@ -136,23 +144,49 @@ public static class VerifyExpectationAnalyzer
     public static IReadOnlyList<Site> CollectColonlessSites(ModuleDecl module)
     {
         var sites = new List<Site>();
-        foreach (var item in PatternItems(module))
+        foreach (var items in PatternLists(module))
         {
-            if (item.ColonBound || item.Predicate is null)
-                continue;
-            if (item.Predicate is BinaryExpr cmp && IsComparison(cmp.Operator) && IsFieldPath(cmp.Left))
-                sites.Add(new Site(item, cmp.Left));
+            for (var i = 0; i < items.Count; i++)
+            {
+                if (ColonlessPath(items[i]) is not { } path)
+                    continue;
+                var joins = i > 0 && FieldOf(items[i - 1]) is { } before
+                    && before.SequenceEqual(PathParts(path), StringComparer.Ordinal);
+                sites.Add(new Site(items[i], path, joins ? items[i - 1] : null));
+            }
         }
         return sites;
     }
 
-    private static IEnumerable<VerifyPatternItem> PatternItems(ModuleDecl module)
+    /// <summary>The left operand of a colon-less field comparison, or null.</summary>
+    private static AstNode? ColonlessPath(VerifyPatternItem item) =>
+        !item.ColonBound && item.Predicate is BinaryExpr cmp && IsComparison(cmp.Operator) && IsFieldPath(cmp.Left)
+            ? cmp.Left
+            : null;
+
+    /// <summary>The field an item states a condition on: a comparison
+    /// chain's (<c>Qty: &gt; 0</c>) or a colon-less comparison's
+    /// (<c>Qty &gt; 0</c>). Null for a value equality, a nested block, and a
+    /// whole-subject predicate.</summary>
+    private static IReadOnlyList<string>? FieldOf(VerifyPatternItem item) =>
+        item.BoundPath ?? (ColonlessPath(item) is { } path ? PathParts(path) : null);
+
+    private static IReadOnlyList<string> PathParts(AstNode path) => path switch
+    {
+        IdentifierExpr id => [id.Name],
+        QualifiedIdentifierExpr q => q.Parts,
+        _ => [],
+    };
+
+    private static IEnumerable<VerifyPatternItem> PatternItems(ModuleDecl module) =>
+        PatternLists(module).SelectMany(items => items);
+
+    private static IEnumerable<IReadOnlyList<VerifyPatternItem>> PatternLists(ModuleDecl module)
     {
         foreach (var block in AllVerifyBlocks(module))
             foreach (var assertion in block.Assertions)
                 if (assertion.Expected.PatternItems is { } items)
-                    foreach (var item in items)
-                        yield return item;
+                    yield return items;
     }
 
     private static IEnumerable<VerifyBlock> AllVerifyBlocks(ModuleDecl module)
@@ -200,6 +234,13 @@ public static class VerifyExpectationAnalyzer
         QualifiedIdentifierExpr q => string.Join(".", q.Parts),
         _ => "<field>",
     };
+
+    /// <summary>A condition on one field without the field: a comparison
+    /// (<c>&gt; 0</c>) or a chain of them (<c>&gt; 0 &amp;&amp; &lt; 10</c>).</summary>
+    private static string ConditionText(AstNode predicate) =>
+        predicate is BinaryExpr chain && ComparisonPatterns.IsChainOperator(chain.Operator)
+            ? $"{ConditionText(chain.Left)} {chain.Operator} {ConditionText(chain.Right)}"
+            : ComparisonText(predicate);
 
     private static string ComparisonText(AstNode predicate) =>
         predicate is BinaryExpr cmp

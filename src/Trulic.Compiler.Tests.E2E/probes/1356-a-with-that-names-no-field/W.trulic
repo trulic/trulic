@@ -1,0 +1,15 @@
+module P.W
+
+// A `with` over a parameter names `Nam`, which `Item` does not declare.
+// Analysis reads the base's type and refuses the name with the declared
+// fields; the host's CS0117 never runs.
+shape Item {
+  Name: String
+  Qty: Integer
+}
+
+pure Rename(i: Item, n: String): Item
+  verify "v" { (Item { Name: "a", Qty: 1 }, "b") is { Qty: 1 } }
+{
+  return i with { Nam: n };
+}
