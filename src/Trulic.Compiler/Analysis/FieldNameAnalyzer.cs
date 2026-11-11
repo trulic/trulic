@@ -365,11 +365,19 @@ internal static class FieldNameAnalyzer
                     : (null, null);
             if (fields is null)
             {
+                // An `is { … }` reads `Text` on every value (#1249).
+                if (reads && IntrinsicMemberCalls.UniversalProjection(segment.Name)) return null;
+                if (reads && type is not null && WholeCases(type, analysis) is { } cases)
+                {
+                    // An alias over one reads its base through `Value` (§3.3.1).
+                    if (Binding.ExpressionTypes.AliasValue(type, segment.Name, analysis) is not { } held)
+                        return NoCaseMember(name, i, type, cases);
+                    type = segment.Index is null ? held : ItemOf(held, analysis);
+                    continue;
+                }
                 // A `with` over a built-in value itself is the type checker's
                 // TRULIC2010 ("has no fields to set").
                 if (BuiltInOf(type, analysis) is not { } builtIn || i == 0 && !reads) return null;
-                // An `is { … }` reads `Text` on every value (#1249).
-                if (reads && IntrinsicMemberCalls.UniversalProjection(segment.Name)) return null;
                 if (reads && ScalarMemberPatterns.MemberTypeOf(type!, segment.Name, name.Node.Location, analysis) is { } member)
                 {
                     type = segment.Index is null ? member : ItemOf(member, analysis);
@@ -406,6 +414,43 @@ internal static class FieldNameAnalyzer
                 type = ItemOf(type, analysis);
         }
         return null;
+    }
+
+    /// <summary>The cases of the union, error or enum that <paramref name="type"/>
+    /// names whole, through its aliases; null for any other type. Such a value
+    /// has no member of its own: a case's field is read off the case, as in a
+    /// body (TRULIC2123).</summary>
+    private static IReadOnlyList<UnionVariant>? WholeCases(BoundType type, ModuleAnalysis analysis) =>
+        analysis.UnionOfCase(type) is null && analysis.ResolveBaseType(type) is { } resolved
+            ? analysis.DeclarationOf(resolved.Base)?.Declaration switch
+            {
+                UnionDecl union => union.Variants,
+                ErrorDecl error => error.Variants,
+                EnumDecl e => e.Variants,
+                _ => null,
+            }
+            : null;
+
+    /// <summary>The refusal of segment <paramref name="at"/>, read off a whole
+    /// union, error or enum value. The help names the cases that declare it.</summary>
+    private static Diagnostic NoCaseMember(Written name, int at, BoundType type, IReadOnlyList<UnionVariant> cases)
+    {
+        var segment = name.Path[at];
+        var owner = type.Type.Format();
+        var carriers = cases
+            .Where(c => c.Fields.Any(f => string.Equals(f.Name, segment.Name, StringComparison.Ordinal)))
+            .Select(c => c.Name)
+            .ToList();
+        return new Diagnostic(
+            DiagnosticCodes.InvalidFieldAccess,
+            $"'{owner}' has no member '{segment.Name}'.",
+            DiagnosticSeverity.Error,
+            name.Node.Location)
+        {
+            Help = carriers.Count == 0
+                ? $"a '{owner}' value is one of its cases and has no member a path can read; compare it whole, or `match` on its cases"
+                : $"`{segment.Name}` belongs to the case {string.Join(" and ", carriers.Select(c => $"`{c}`"))}, not to every '{owner}': compare the value whole, `== {owner}.{carriers[0]}(…)`",
+        };
     }
 
     /// <summary>The item an index reads from <paramref name="collection"/>:

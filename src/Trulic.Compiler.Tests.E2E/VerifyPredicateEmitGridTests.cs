@@ -986,12 +986,12 @@ public class VerifyPredicateEmitGridTests
         Assert.Contains(falsifiedRows, r => r.Outcome == VerifyOutcome.Fail);
     }
 
-    private sealed record RowResult(string Name, VerifyOutcome Outcome, RecordingRunContext Context);
+    internal sealed record RowResult(string Name, VerifyOutcome Outcome, RecordingRunContext Context);
 
     // Analysis-clean is the premise, not a side assertion: the claim under test
     // is about a program analysis ACCEPTS, so a fixture that fails
     // analysis would make the Roslyn result meaningless.
-    private static List<RowResult> RunVerifyRows(string source)
+    internal static List<RowResult> RunVerifyRows(string source)
     {
         var module = TrulicParser.Parse(source);
         var analysis = SemanticAnalyzer.Analyze([module]);

@@ -174,13 +174,24 @@ public static class BytesMembers
     {
         var sites = new Dictionary<Site, Found>();
         foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
-        {
-            foreach (var site in BoundSites.CollectMemberOperations(root, analysis, IsCandidate))
-            {
-                Record(site.Node, site.Scope, site.Types, analysis, sites);
-            }
-        }
+            Record(root, analysis, sites);
         return sites;
+    }
+
+    /// <summary>The sites of one emitter-built root, such as the path an
+    /// <c>is { … }</c> expectation reads off its subject (#1353).</summary>
+    internal static IReadOnlyDictionary<Site, Found> Collect(
+        ExpressionRoot root, ModuleAnalysis analysis)
+    {
+        var sites = new Dictionary<Site, Found>();
+        Record(root, analysis, sites);
+        return sites;
+    }
+
+    private static void Record(ExpressionRoot root, ModuleAnalysis analysis, Dictionary<Site, Found> sites)
+    {
+        foreach (var site in BoundSites.CollectMemberOperations(root, analysis, IsCandidate))
+            Record(site.Node, site.Scope, site.Types, analysis, sites);
     }
 
     /// <summary>
