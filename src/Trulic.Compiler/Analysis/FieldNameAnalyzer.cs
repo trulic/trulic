@@ -311,11 +311,23 @@ internal static class FieldNameAnalyzer
         return shorter.Count == longer.Count ? (a, a) : (shorter, longer);
     }
 
-    private static bool SameIndex(AstNode? a, AstNode? b) => (a, b) switch
+    /// <summary>
+    /// Whether two indexes are one index: both absent, or one expression
+    /// written the same way. A node the switch does not read (an <c>if</c>, a
+    /// call) answers "different". The emitter rebuilds the paths under one
+    /// such index as one item (<c>ExpressionEmitter.ByItem</c>).
+    /// </summary>
+    internal static bool SameIndex(AstNode? a, AstNode? b) => (a, b) switch
     {
         (null, null) => true,
         (LiteralExpr x, LiteralExpr y) => x.Kind == y.Kind && x.RawValue == y.RawValue,
         (IdentifierExpr x, IdentifierExpr y) => x.Name == y.Name,
+        (QualifiedIdentifierExpr x, QualifiedIdentifierExpr y) => x.HeadTypeArguments.Count == 0
+            && y.HeadTypeArguments.Count == 0 && x.Parts.SequenceEqual(y.Parts, StringComparer.Ordinal),
+        (MemberAccessExpr x, MemberAccessExpr y) => x.MemberName == y.MemberName && SameIndex(x.Object, y.Object),
+        (UnaryExpr x, UnaryExpr y) => x.Operator == y.Operator && SameIndex(x.Operand, y.Operand),
+        (BinaryExpr x, BinaryExpr y) => x.Operator == y.Operator && SameIndex(x.Left, y.Left) && SameIndex(x.Right, y.Right),
+        (IndexExpr x, IndexExpr y) => SameIndex(x.Collection, y.Collection) && SameIndex(x.Index, y.Index),
         _ => false,
     };
 

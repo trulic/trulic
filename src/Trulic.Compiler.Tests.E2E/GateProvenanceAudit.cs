@@ -1759,6 +1759,10 @@ internal static class GateProvenanceAudit
             ["WithExpressionTargetTypingE2ETests"] = new(
                 NoClaim, "",
                 "two shapes that did not compile, each asserted by building"),
+            ["WithSharedPrefixE2ETests"] = new(
+                NoClaim, "",
+                "hand-written programs whose shared with paths did not compile, each run "
+                + "for its value or its refusal"),
             ["WorkflowCoverageMergeTests"] = new(
                 Derived, "EveryThreshold_RecordsTheDerivationItComesFrom",
                 "the thresholds come from the workflow's own environment rather than from a list "

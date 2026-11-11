@@ -39,8 +39,9 @@ public class FieldNameAnalyzerTests
         """;
 
     /// <summary>§5.6: two deep paths that share a prefix set two fields.
-    /// Two indexes the rule reads as different values name two elements, and
-    /// an index it cannot read as one value is no repeat it can show.</summary>
+    /// Two indexes written differently name two elements, even where they are
+    /// equal at run time, and so do two the rule does not read node by node
+    /// (an <c>if</c>).</summary>
     [Theory]
     [InlineData("In.A: 1, In.B: 2")]
     [InlineData("Lines[0].A: 1, Lines[1].A: 2")]
@@ -48,6 +49,8 @@ public class FieldNameAnalyzerTests
     [InlineData("Qty: 1, In.A: 2")]
     [InlineData("Lines[0]: Inner { A: 1, B: 2 }, Lines[1].A: 2")]
     [InlineData("Lines[0]: Inner { A: 1, B: 2 }, Lines[1]: Inner { A: 1, B: 2 }")]
+    [InlineData("Lines[i.Qty].A: 1, Lines[i.Qty + 0].A: 2")]
+    [InlineData("Lines[if (i.Qty > 0) { 0 } else { 1 }].A: 1, Lines[if (i.Qty > 0) { 1 } else { 0 }].A: 2")]
     public void PathsThatSetDifferentFields_AreNoRepeat(string update)
     {
         Assert.Empty(FieldDiagnostics(Copy(update)));
@@ -57,6 +60,7 @@ public class FieldNameAnalyzerTests
     [InlineData("Qty: 1, Qty: 2", "This `with` sets 'Qty' twice; the first is at line 14, column 19.", "set 'Qty' once")]
     [InlineData("In.A: 1, In.A: 2", "This `with` sets 'In.A' twice; the first is at line 14, column 19.", "set 'In.A' once")]
     [InlineData("Lines[0].A: 1, Lines[0].A: 2", "This `with` sets 'Lines[0].A' twice; the first is at line 14, column 19.", "set 'Lines[0].A' once")]
+    [InlineData("Lines[i.Qty + 0].A: 1, Lines[i.Qty + 0].A: 2", "This `with` sets 'Lines[i.Qty + 0].A' twice; the first is at line 14, column 19.", "set 'Lines[i.Qty + 0].A' once")]
     [InlineData("In: i.In, In.A: 2", "This `with` sets 'In' twice, whole and through 'In.A'; the first is at line 14, column 19.", "set 'In' whole once, or set only its fields")]
     [InlineData("In.A: 2, In: i.In", "This `with` sets 'In' twice, whole and through 'In.A'; the first is at line 14, column 19.", "set 'In' whole once, or set only its fields")]
     [InlineData("Lines: [], Lines[0]: Inner { A: 1, B: 2 }", "This `with` sets 'Lines' twice, whole and through 'Lines[0]'; the first is at line 14, column 19.", "set 'Lines' whole once, or set only its fields")]

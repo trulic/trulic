@@ -45,7 +45,7 @@ public class FrameworkEmissionQualificationTests
         new("ExpressionEmitter.cs", "ConvertContainerValue", "List", 1),
         new("ExpressionEmitter.cs", "EmitCoercedCore", "Decimal", 3),
         new("ExpressionEmitter.cs", "EmitCoercedCore", "List", 1),
-        new("ExpressionEmitter.cs", "EmitIndexedSegments", "List", 1),
+        new("ExpressionEmitter.cs", "EmitIndexedSegmentsAt", "List", 1),
         new("ExpressionEmitter.cs", "EmitIntrinsicCallAtListSlot", "List", 1),
         new("ExpressionEmitter.cs", "ElementArgumentSlot", "List", 1),
         new("ExpressionEmitter.cs", "EmitListAtSlot", "List", 1),
