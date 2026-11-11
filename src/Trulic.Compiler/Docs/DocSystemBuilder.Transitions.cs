@@ -14,7 +14,7 @@ public static partial class DocSystemBuilder
     /// diagnostics it finds go to <paramref name="host"/>, in the order its
     /// page shows them: a state that is not a case of the union, then the
     /// references of the arrows, of the verify blocks and of the forall
-    /// claims (TRULIC9001).
+    /// claims (<see cref="DiagnosticCodes.FulfillsUnknownTracker"/>).
     /// </summary>
     /// <param name="target">The host's module-qualified name, under which its claims and arrow rows are filed.</param>
     /// <param name="owner">The governed union with its module-qualified name, under which a decorating block's lent chains are filed (#744, Q5); null on a union's own block.</param>
@@ -293,7 +293,7 @@ public static partial class DocSystemBuilder
                 entry.Name,
                 Docs(entry.Doc),
                 entry.StatedRationale,
-                [.. entry.Params.Select(p => new DocParam(p.Name, p.Type.Format(), []))],
+                [.. entry.Params.Select(p => new DocParam(p.Name, p.Type.Format(), TagUses(p.Tags)))],
                 arrows,
                 entry.OtherwiseRejects is { } otherwise ? TrulicExpressionFormatter.Format(otherwise) : null);
         })];
@@ -394,7 +394,7 @@ public static partial class DocSystemBuilder
     }
 
     /// <summary>
-    /// Reports the references of the arrows the page lists (TRULIC9001). A
+    /// Reports the references of the arrows the page lists (<see cref="DiagnosticCodes.FulfillsUnknownTracker"/>). A
     /// decorating block (#744, Q5) shows each of its union's arrows with the
     /// union's references and its own; the union's page reports the union's,
     /// and the block reports each reference it writes once, at the transition

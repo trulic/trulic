@@ -95,6 +95,7 @@ public sealed record DocOutcomeOwner(
     [property: Description("The owner's identity, as evidence and the mutation baseline name it.")]
     string Target,
     DocOutcomeOwnerKind Kind,
+    [property: DocRange(1)]
     [property: Description("Cyclomatic complexity.")]
     int Cc,
     [property: DocOptional]
@@ -252,6 +253,7 @@ public sealed record DocEnumeration(
     DocVisibility Visibility,
     [property: DocOptional]
     string? Docs,
+    [property: DocNonEmpty]
     IReadOnlyList<DocEnumMember> Members);
 
 /// <summary>An enum member with its effective discriminant.</summary>
@@ -259,6 +261,7 @@ public sealed record DocEnumMember(
     string Name,
     [property: DocOptional]
     string? Docs,
+    [property: DocSigned]
     [property: Description("The stored value, the host numbering an unwritten member takes included.")]
     long Value,
     [property: DocOptional]
@@ -372,6 +375,7 @@ public sealed record DocExampleAssignment(
     [property: Description("Rendered source-like expression.")]
     string? Value,
     [property: DocOptional]
+    [property: DocNonEmptyText]
     [property: Description("The type the typing pass gives the value.")]
     string? ValueType,
     [property: DocOptional]
@@ -445,6 +449,7 @@ public sealed record DocObligations(
     string Summary,
     [property: Description("Happy-path rows, capped at `requiredHappyPaths`.")]
     int HappyPaths,
+    [property: DocRange(0, Maximum = 1)]
     int RequiredHappyPaths,
     [property: Description("The rejection kinds the function can produce.")]
     IReadOnlyList<string> Rejections,
@@ -495,11 +500,12 @@ public sealed record DocVerification(
     IReadOnlyList<string> Fulfills);
 
 /// <summary>A <c>verify … forall</c> claim.</summary>
+[Description("A `verify … forall` block. It binds a list of `forall` quantifiers, optionally restricts the domain via `where`, and carries one or more assertions whose `expected.comparisonOp` may be `==`, `!=`, `<`, `<=`, `>`, or `>=`.")]
 public sealed record DocForallClaim(
     [property: Description("Label string written after the `verify` keyword.")]
     string Name,
     [property: DocOptional]
-    [property: Description("Outcome of a `verify … forall` claim (#922). `proven`: Z3 proved it. `sampled`: Z3 refused it and the sampler found no counterexample in `sampleCount` cases, which is not a proof. `failed`, `refused` and `unverified` mean what they mean for `verificationStatus`. `skipped`: the run did not discharge ")]
+    [property: Description("Outcome of a `verify … forall` claim (#922). `proven`: Z3 proved it. `sampled`: Z3 refused it and the sampler found no counterexample in `sampleCount` cases, which is not a proof. `failed`, `refused` and `unverified` mean what they mean for a verify block's `status`. `skipped`: the run did not discharge the claim because a verify row of the same function failed or did not run.")]
     DocClaimStatus? Status,
     [property: DocOptional]
     [property: Description("Cases the sampler ran. Present only when `status` is `sampled`.")]
@@ -533,6 +539,7 @@ public sealed record DocAssertion(
     [property: Description("The state a row of facts folds from when it names one; its one input is then the sequence.")]
     string? From,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [property: DocNonEmptyText]
     [property: Description("The type of each input, one for each; absent when one input has none.")]
     IReadOnlyList<string>? InputTypes,
     DocExpected Expected,
@@ -551,6 +558,7 @@ public sealed record DocExpected(
     [property: Description("Rendered expression for `equality` and `rejects` kinds.")]
     string? Value,
     [property: DocOptional]
+    [property: DocNonEmptyText]
     [property: Description("The type the typing pass gives `value`, as a program writes it (#1241, D5). Omitted when the analysis gives it none.")]
     string? ValueType,
     [property: DocOptional]
@@ -661,7 +669,7 @@ public sealed record DocRequirementAnchor(
     [property: Description("Verify-block name, with or without `forall`. Present only when `kind` is `verification`. Exactly one of `function` or `shape` names the block's owner.")]
     string? Verification,
     [property: DocOptional]
-    [property: Description("Shape, entity or union name. Present when `kind` is `transition`, or when `kind` is `verification` and the block sits in that declaration's transitions block.")]
+    [property: Description("Shape, entity, union or type alias name. Present when `kind` is `transition`, or when `kind` is `verification` and the block sits in that declaration's transitions block or is the type alias's verify block.")]
     string? Shape,
     [property: DocOptional]
     [property: Description("Transition label in the form `<transition-name>: <source> -> <target>`. Present only when `kind` is `transition`.")]

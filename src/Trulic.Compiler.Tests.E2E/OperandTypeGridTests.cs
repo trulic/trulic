@@ -127,8 +127,8 @@ public class OperandTypeGridTests
         HostAccepted,
 
         /// <summary>
-        /// The position's cells reach the documentation emitters
-        /// (<c>DocumentationMarkdownEmitter</c>, <c>DocumentationJsonEmitter</c>)
+        /// The position's cells reach the doc model
+        /// (<c>DocSystemBuilder</c>, which every docs format reads)
         /// and the SMT encoder, none of which this classifier compiles. The
         /// filter IS lowered — it is not lowered to anything Roslyn sees.
         /// </summary>

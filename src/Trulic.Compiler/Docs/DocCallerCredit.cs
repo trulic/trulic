@@ -1,4 +1,4 @@
-namespace Trulic.Compiler.CodeGen;
+namespace Trulic.Compiler.Docs;
 
 /// <summary>
 /// What a function's doc page shows of the rows of other functions that took

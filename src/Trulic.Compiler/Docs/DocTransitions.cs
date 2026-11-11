@@ -57,7 +57,12 @@ public sealed record DocTransitionGraph(
     IReadOnlyList<DocTransitionRationale> Rationale,
     [property: DocOptional]
     [property: Description("Each arrow that fulfils a reference.")]
-    IReadOnlyList<DocTransitionRequirement> Requirements);
+    IReadOnlyList<DocTransitionRequirement> Requirements)
+{
+    /// <summary>The <c>from</c> of an arrow that enters the block (an
+    /// <c>init</c> or creation arrow) rather than leaving a state.</summary>
+    public const string Entry = Analysis.TransitionGraph.Entry;
+}
 
 /// <summary>A <c>handles</c> group: a union the block takes facts from.</summary>
 public sealed record DocHandlesGroup(

@@ -1,5 +1,6 @@
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Docs;
 
 namespace Trulic.Compiler.CodeGen;
 

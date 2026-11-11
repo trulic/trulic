@@ -17,7 +17,11 @@ namespace Trulic.Compiler.Tests.Docs;
 /// properties <c>docs.json</c> writes, in the order it writes them. A
 /// property is required unless it is <see cref="DocOptionalAttribute"/> or
 /// left out when null; a <see cref="DescriptionAttribute"/> becomes its
-/// description, and a <see cref="DocConstAttribute"/> its one value. Each
+/// description, and a <see cref="DocConstAttribute"/> its one value. An
+/// integer is never negative unless it is <see cref="DocSignedAttribute"/>;
+/// <see cref="DocRangeAttribute"/>, <see cref="DocNonEmptyAttribute"/>,
+/// <see cref="DocNonEmptyTextAttribute"/> and <see cref="DocPatternAttribute"/>
+/// state the other bounds. Each
 /// record is one <c>$defs</c> entry, named after the record without its
 /// <c>Doc</c> prefix, and admits no other property. <see cref="RulesOf"/>
 /// adds what one property's type cannot state: which values a property
@@ -80,7 +84,7 @@ internal static class DocSchema
             if (!optional && !omittedWhenNull)
                 required.Add(property.Name);
 
-            var value = ValueSchema(property.PropertyType, definitions);
+            var value = Bounded(member, ValueSchema(property.PropertyType, definitions));
             // A property written as null when it holds nothing.
             if (!optional && !omittedWhenNull && Nullability.Create(member).WriteState == NullabilityState.Nullable)
                 value = new Dictionary<string, object> { ["anyOf"] = new object[] { value, new Dictionary<string, object> { ["type"] = "null" } } };
@@ -191,6 +195,27 @@ internal static class DocSchema
         new() { ["properties"] = new Dictionary<string, object> { [Json(property)] = new Dictionary<string, object> { ["allOf"] = rules } } };
 
     /// <summary><paramref name="value"/> as <c>docs.json</c> writes it.</summary>
+    /// <summary><paramref name="value"/> with the bounds the model states
+    /// on <paramref name="member"/>; an integer is never negative unless it
+    /// is <see cref="DocSignedAttribute"/>.</summary>
+    private static Dictionary<string, object> Bounded(PropertyInfo member, Dictionary<string, object> value)
+    {
+        if (value.GetValueOrDefault("type") is "integer" && !member.IsDefined(typeof(DocSignedAttribute), inherit: false))
+        {
+            var range = member.GetCustomAttribute<DocRangeAttribute>();
+            value["minimum"] = range?.Minimum ?? 0;
+            if (range is { Maximum: < int.MaxValue })
+                value["maximum"] = range.Maximum;
+        }
+        if (member.IsDefined(typeof(DocNonEmptyAttribute), inherit: false))
+            value["minItems"] = 1;
+        if (member.IsDefined(typeof(DocNonEmptyTextAttribute), inherit: false))
+            (value.GetValueOrDefault("items") as Dictionary<string, object> ?? value)["minLength"] = 1;
+        if (member.GetCustomAttribute<DocPatternAttribute>() is { } pattern)
+            value["pattern"] = pattern.Pattern;
+        return value;
+    }
+
     private static object Value(object value) => value is Enum member ? EnumName(member.GetType(), member.ToString()) : value;
 
     private static Dictionary<string, object> ValueSchema(Type type, SortedDictionary<string, Type> definitions)

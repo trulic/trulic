@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Text;
-using Trulic.Compiler.Config;
 using Trulic.Compiler.Docs;
 
 namespace Trulic.Compiler.CodeGen;
@@ -467,15 +466,7 @@ public static class DocumentationMarkdownEmitter
             if (t.Verifications.Count > 0)
             {
                 sb.Append("**Verified construction:**\n\n");
-                foreach (var v in t.Verifications)
-                {
-                    sb.Append("- **").Append(v.Name).Append("**");
-                    AppendDocSummary(sb, v.Docs);
-                    AppendStatus(sb, v.Status, cases: null);
-                    sb.Append('\n');
-                    foreach (var assertion in v.Assertions)
-                        sb.Append("  - ").Append(FormatVerifyAssertion(assertion)).Append('\n');
-                }
+                WriteVerifications(page, t.Verifications);
                 sb.Append('\n');
             }
         }

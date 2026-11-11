@@ -87,7 +87,8 @@
         "inputTypes": {
           "type": "array",
           "items": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1
           },
           "description": "The type of each input, one for each; absent when one input has none."
         },
@@ -371,22 +372,28 @@
       "additionalProperties": false,
       "properties": {
         "byExample": {
-          "type": "integer"
+          "type": "integer",
+          "minimum": 0
         },
         "byProofOnly": {
-          "type": "integer"
+          "type": "integer",
+          "minimum": 0
         },
         "sampledOnly": {
-          "type": "integer"
+          "type": "integer",
+          "minimum": 0
         },
         "unverifiedOnly": {
-          "type": "integer"
+          "type": "integer",
+          "minimum": 0
         },
         "dead": {
-          "type": "integer"
+          "type": "integer",
+          "minimum": 0
         },
         "none": {
-          "type": "integer"
+          "type": "integer",
+          "minimum": 0
         }
       }
     },
@@ -546,7 +553,8 @@
           "type": "array",
           "items": {
             "$ref": "#/$defs/enumMember"
-          }
+          },
+          "minItems": 1
         }
       },
       "allOf": [
@@ -678,6 +686,7 @@
         },
         "valueType": {
           "type": "string",
+          "minLength": 1,
           "description": "The type the typing pass gives the value."
         },
         "inferredType": {
@@ -757,6 +766,7 @@
         },
         "valueType": {
           "type": "string",
+          "minLength": 1,
           "description": "The type the typing pass gives `value`, as a program writes it (#1241, D5). Omitted when the analysis gives it none."
         },
         "comparisonOp": {
@@ -929,6 +939,7 @@
     },
     "forallClaim": {
       "type": "object",
+      "description": "A `verify … forall` block. It binds a list of `forall` quantifiers, optionally restricts the domain via `where`, and carries one or more assertions whose `expected.comparisonOp` may be `==`, `!=`, `<`, `<=`, `>`, or `>=`.",
       "required": [
         "name",
         "bindings",
@@ -950,10 +961,11 @@
             "failed",
             "skipped"
           ],
-          "description": "Outcome of a `verify … forall` claim (#922). `proven`: Z3 proved it. `sampled`: Z3 refused it and the sampler found no counterexample in `sampleCount` cases, which is not a proof. `failed`, `refused` and `unverified` mean what they mean for `verificationStatus`. `skipped`: the run did not discharge "
+          "description": "Outcome of a `verify … forall` claim (#922). `proven`: Z3 proved it. `sampled`: Z3 refused it and the sampler found no counterexample in `sampleCount` cases, which is not a proof. `failed`, `refused` and `unverified` mean what they mean for a verify block's `status`. `skipped`: the run did not discharge the claim because a verify row of the same function failed or did not run."
         },
         "sampleCount": {
           "type": "integer",
+          "minimum": 0,
           "description": "Cases the sampler ran. Present only when `status` is `sampled`."
         },
         "assumptionEvidence": {
@@ -1478,34 +1490,44 @@
       "additionalProperties": false,
       "properties": {
         "variants": {
-          "type": "integer"
+          "type": "integer",
+          "minimum": 0
         },
         "byRow": {
-          "type": "integer"
+          "type": "integer",
+          "minimum": 0
         },
         "byDefect": {
-          "type": "integer"
+          "type": "integer",
+          "minimum": 0
         },
         "byAnalysis": {
-          "type": "integer"
+          "type": "integer",
+          "minimum": 0
         },
         "byProof": {
-          "type": "integer"
+          "type": "integer",
+          "minimum": 0
         },
         "equivalentZ3": {
-          "type": "integer"
+          "type": "integer",
+          "minimum": 0
         },
         "equivalentSampled": {
-          "type": "integer"
+          "type": "integer",
+          "minimum": 0
         },
         "survivors": {
-          "type": "integer"
+          "type": "integer",
+          "minimum": 0
         },
         "noIndependentOracle": {
-          "type": "integer"
+          "type": "integer",
+          "minimum": 0
         },
         "unassessed": {
-          "type": "integer"
+          "type": "integer",
+          "minimum": 0
         }
       }
     },
@@ -1550,7 +1572,8 @@
           "type": "string"
         },
         "occurrence": {
-          "type": "integer"
+          "type": "integer",
+          "minimum": 1
         },
         "verdict": {
           "enum": [
@@ -1631,13 +1654,16 @@
           ]
         },
         "oracleRows": {
-          "type": "integer"
+          "type": "integer",
+          "minimum": 0
         },
         "disqualifiedRows": {
-          "type": "integer"
+          "type": "integer",
+          "minimum": 0
         },
         "executedRows": {
-          "type": "integer"
+          "type": "integer",
+          "minimum": 0
         },
         "siteReached": {
           "type": "boolean"
@@ -1723,10 +1749,13 @@
         },
         "happyPaths": {
           "type": "integer",
+          "minimum": 0,
           "description": "Happy-path rows, capped at `requiredHappyPaths`."
         },
         "requiredHappyPaths": {
-          "type": "integer"
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1
         },
         "rejections": {
           "type": "array",
@@ -1781,16 +1810,19 @@
       "additionalProperties": false,
       "properties": {
         "line": {
-          "type": "integer"
+          "type": "integer",
+          "minimum": 0
         },
         "column": {
-          "type": "integer"
+          "type": "integer",
+          "minimum": 0
         },
         "kind": {
           "type": "string"
         },
         "ordinal": {
-          "type": "integer"
+          "type": "integer",
+          "minimum": 0
         },
         "evidence": {
           "enum": [
@@ -1836,6 +1868,7 @@
         },
         "cc": {
           "type": "integer",
+          "minimum": 1,
           "description": "Cyclomatic complexity."
         },
         "evidence": {
@@ -1843,10 +1876,12 @@
         },
         "lines": {
           "type": "integer",
+          "minimum": 0,
           "description": "Measured executable lines. Present when the build ran its claims."
         },
         "outcomes": {
           "type": "integer",
+          "minimum": 0,
           "description": "Measured outcomes. Present when the build ran its claims."
         }
       }
@@ -1863,7 +1898,8 @@
       "additionalProperties": false,
       "properties": {
         "cc": {
-          "type": "integer"
+          "type": "integer",
+          "minimum": 0
         },
         "coverage": {
           "$ref": "#/$defs/coverageCounts"
@@ -2066,7 +2102,7 @@
         },
         "shape": {
           "type": "string",
-          "description": "Shape, entity or union name. Present when `kind` is `transition`, or when `kind` is `verification` and the block sits in that declaration's transitions block."
+          "description": "Shape, entity, union or type alias name. Present when `kind` is `transition`, or when `kind` is `verification` and the block sits in that declaration's transitions block or is the type alias's verify block."
         },
         "transition": {
           "type": "string",
@@ -2095,25 +2131,32 @@
       "additionalProperties": false,
       "properties": {
         "seed": {
-          "type": "integer"
+          "type": "integer",
+          "minimum": 0
         },
         "requested": {
-          "type": "integer"
+          "type": "integer",
+          "minimum": 0
         },
         "attempted": {
-          "type": "integer"
+          "type": "integer",
+          "minimum": 0
         },
         "compared": {
-          "type": "integer"
+          "type": "integer",
+          "minimum": 0
         },
         "excluded": {
-          "type": "integer"
+          "type": "integer",
+          "minimum": 0
         },
         "lost": {
-          "type": "integer"
+          "type": "integer",
+          "minimum": 0
         },
         "requiredBoundaryCases": {
-          "type": "integer"
+          "type": "integer",
+          "minimum": 0
         },
         "boundariesComplete": {
           "type": "boolean"
@@ -2125,7 +2168,8 @@
           }
         },
         "inputDigest": {
-          "type": "string"
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
         },
         "parameterDomains": {
           "type": "array",

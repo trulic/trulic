@@ -2,6 +2,7 @@ using System.Text.Json;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Mutation;
 using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Docs;
 using Trulic.Compiler.Syntax;
 using Trulic.Testing;
 using Trulic.Verification.Coverage;

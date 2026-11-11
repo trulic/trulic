@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Docs;
 using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Tests.CodeGen;

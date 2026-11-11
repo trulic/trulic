@@ -23,6 +23,42 @@ public sealed class DocConstAttribute(string value) : Attribute
     public string Value { get; } = value;
 }
 
+/// <summary>Marks an integer property of the model that can be negative.
+/// The generated schema gives every other integer <c>minimum: 0</c>: the
+/// model's integers are counts, positions and sizes.</summary>
+[AttributeUsage(AttributeTargets.Property)]
+public sealed class DocSignedAttribute : Attribute;
+
+/// <summary>Bounds an integer property of the model in the generated schema.
+/// <see cref="Minimum"/> replaces the default <c>0</c>; <see cref="Maximum"/>
+/// is left out unless set.</summary>
+[AttributeUsage(AttributeTargets.Property)]
+public sealed class DocRangeAttribute(int minimum) : Attribute
+{
+    /// <summary>The least value the property holds.</summary>
+    public int Minimum { get; } = minimum;
+
+    /// <summary>The greatest value the property holds; <see cref="int.MaxValue"/> leaves it unbounded.</summary>
+    public int Maximum { get; init; } = int.MaxValue;
+}
+
+/// <summary>Marks a list property of the model that holds at least one item.</summary>
+[AttributeUsage(AttributeTargets.Property)]
+public sealed class DocNonEmptyAttribute : Attribute;
+
+/// <summary>Marks a string property of the model, or a list of strings, whose
+/// text is never empty. On a list it bounds each item.</summary>
+[AttributeUsage(AttributeTargets.Property)]
+public sealed class DocNonEmptyTextAttribute : Attribute;
+
+/// <summary>Constrains a string property of the model to a regular expression in the generated schema.</summary>
+[AttributeUsage(AttributeTargets.Property)]
+public sealed class DocPatternAttribute(string pattern) : Attribute
+{
+    /// <summary>The ECMA-262 expression the whole value matches.</summary>
+    public string Pattern { get; } = pattern;
+}
+
 /// <summary>Writes an enum of the model as its camel-cased member name
 /// (<c>externReached</c>, <c>verified</c>).</summary>
 public sealed class DocEnumConverter<TEnum>() : JsonStringEnumConverter<TEnum>(JsonNamingPolicy.CamelCase)

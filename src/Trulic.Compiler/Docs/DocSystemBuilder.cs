@@ -41,7 +41,7 @@ public sealed record DocBuild(DocSystem System, IReadOnlyList<DocDiagnostic> Dia
 /// redaction (ADR-0017), trust entries, obligations, evidence and transition
 /// graphs, so each format renders the model and no format reads the AST.
 /// It also reports what the docs find wrong in the source: an unknown
-/// tracker prefix (TRULIC9001) and a transition state that is not a case of
+/// tracker prefix (<see cref="DiagnosticCodes.FulfillsUnknownTracker"/>) and a transition state that is not a case of
 /// the governed union.
 /// </summary>
 public static partial class DocSystemBuilder
@@ -240,7 +240,7 @@ public static partial class DocSystemBuilder
     /// badge carries its case count (<c>sampled(N)</c>).</summary>
     private static (DocClaimStatus Status, int? Cases) ParseStatus(string status) =>
         DocVerificationStatus.SampledCases(status) is { } cases ? (DocClaimStatus.Sampled, cases)
-        : Enum.TryParse<DocClaimStatus>(status, ignoreCase: true, out var named) && DocJson.NameOf(named) == status ? (named, null)
+        : System.Enum.TryParse<DocClaimStatus>(status, ignoreCase: true, out var named) && DocJson.NameOf(named) == status ? (named, null)
         : throw new InvalidOperationException($"'{status}' is not a claim badge");
 
     private static DocVisibility VisibilityOf(Visibility visibility) => visibility switch
@@ -259,7 +259,10 @@ public static partial class DocSystemBuilder
         return cleaned.Length == 0 ? null : cleaned;
     }
 
-    private static DocTagUse TagUse(TagApplication tag) => new(tag.Name, TrulicExpressionFormatter.FormatTag(tag));
+    /// <summary>A tag as applied, its arguments at tagged fields of the tag
+    /// read as the placeholder (ADR-0017).</summary>
+    private static DocTagUse TagUse(TagApplication tag) =>
+        new(tag.Name, TrulicExpressionFormatter.FormatTag(DocTaggedFields.Current?.Redact(tag) ?? tag));
 
     private static List<DocTagUse> TagUses(IReadOnlyList<TagApplication> tags) => [.. tags.Select(TagUse)];
 
@@ -275,6 +278,9 @@ public static partial class DocSystemBuilder
     private static DocTypeAlias TypeAlias(ModuleScope scope, TypeAliasDecl alias)
     {
         var target = CheckOwners.CheckTarget(scope.Name, alias.Name);
+        var diagnostics = scope.DiagnosticsOf(alias);
+        foreach (var block in alias.VerifyBlocks)
+            CheckTrackers(scope.Context, block.Fulfills, block.Location, diagnostics);
         return new DocTypeAlias(
             alias.Name,
             VisibilityOf(alias.Visibility),
@@ -511,7 +517,7 @@ public static partial class DocSystemBuilder
     /// <summary>
     /// Reports each reference of <paramref name="ids"/> that looks like a
     /// tracker identifier (<c>PREFIX-digits</c>) whose prefix no tracker of
-    /// <c>trulic.json</c> names (TRULIC9001). A reference a template
+    /// <c>trulic.json</c> names (<see cref="DiagnosticCodes.FulfillsUnknownTracker"/>). A reference a template
     /// substitutes, and one that names no tracker, needs nothing.
     /// </summary>
     private static void CheckTrackers(Context context, IEnumerable<string> ids, SourceLocation location, List<Diagnostic> diagnostics)

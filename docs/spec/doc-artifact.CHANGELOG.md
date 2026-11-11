@@ -33,7 +33,9 @@ have, and some values change shape:
   union, `initState` (the state a creation seeds). A decorating block's
   `transitions` now include its creation arrows from `init`, as the diagram
   draws them.
-- `never[].from` is a list of states. Before 0.34 it was one string.
+- `never[]` holds one entry per claim as written, and its `from` is the
+  claim's list of states. Before 0.34 a claim over several states wrote one
+  entry per state, each with one `from` string.
 - `transitionCoverage` is an object with `commands`, `rows` (the states in
   matrix order) and `cells`. Before 0.34 it was the list of cells.
 - A fact handle's `members[]` and their `arrows[]` carry `text`: the source
@@ -41,7 +43,8 @@ have, and some values change shape:
 - Verification assertions gain `inferred`: each input and expected value
   whose text does not name its type, with that type (`value`, `type`).
   Absent when there is none. A transition `rejects` row gains `notAllowed`:
-  the `command` and the `state` (union) or `record` (entity) it refuses.
+  the `command` and the `state` (union) or `record` (entity) it refuses,
+  with tagged fields redacted as the row is.
 - A shape or entity example assignment gains `inferredType`.
 - Transition graphs gain `decorates` (the union whose graph a decorating
   block takes over), `notes` (the block's own transitions that carry a doc
@@ -62,8 +65,15 @@ have, and some values change shape:
   which no build wrote, are gone.
 - Tag applications (`shapes[].tags`, `entities[].tags`, `fields[].tags`,
   `params[].tags`, `returnTags`) are objects with `name` (without `@`) and
-  `text` (the application as written). Before 0.34 a shape's or entity's
-  tag was its text, and any other tag its name.
+  `text` (the application as written, with each argument bound to a
+  redacting field as `[redacted]`). Before 0.34 a shape's or entity's tag
+  was its text, and any other tag its name.
+- The schema keeps the bounds of 0.33: every integer except an enum
+  member's `value` is at least 0, and the bounds 0.33 named (`cc` of an
+  outcome owner and a variant's `occurrence` at least 1,
+  `requiredHappyPaths` at most 1, an enum's `members` not empty,
+  `valueType` and `inputTypes[]` not empty, `inputDigest` 64 hex digits)
+  still hold.
 
 ## 0.33 — Exact Rational numeric model
 

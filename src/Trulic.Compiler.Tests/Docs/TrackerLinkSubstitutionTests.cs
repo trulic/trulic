@@ -1,6 +1,6 @@
-using Trulic.Compiler.Config;
+using Trulic.Compiler.Docs;
 
-namespace Trulic.Compiler.Tests.Config;
+namespace Trulic.Compiler.Tests.Docs;
 
 public class TrackerLinkSubstitutionTests
 {

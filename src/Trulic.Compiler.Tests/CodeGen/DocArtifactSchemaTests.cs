@@ -458,18 +458,18 @@ public class DocArtifactSchemaTests
     }
 
     [Fact]
-    public void SchemaVersion_MatchesEmitterVersion()
+    public void SchemaVersion_IsTheModelVersionAndHeadsTheChangelog()
     {
-        // Force a test failure when the version constant in the emitter is
-        // bumped without updating the CHANGELOG entry. The test doesn't
-        // directly read the emitter constant (it's internal), but it pins
-        // the schema's top-level `version` property so a change in either
-        // side is visible in code review.
-        var schemaText = File.ReadAllText(SchemaPath);
-        var parsed = JsonDocument.Parse(schemaText);
-        var version = parsed.RootElement
+        // The schema pins the version DocSystem.ArtifactVersion writes, and
+        // the newest CHANGELOG entry is that version's: a bump without an
+        // entry, or an entry without a bump, goes red here.
+        var version = JsonDocument.Parse(File.ReadAllText(SchemaPath)).RootElement
             .GetProperty("properties")
             .GetProperty("version");
         Assert.Equal(DocSystem.ArtifactVersion, version.GetProperty("const").GetString());
+
+        var changelog = Path.Combine(GoldenFile.RepoRoot(), "docs", "spec", "doc-artifact.CHANGELOG.md");
+        var newest = File.ReadLines(changelog).First(line => line.StartsWith("## ", StringComparison.Ordinal));
+        Assert.StartsWith($"## {DocSystem.ArtifactVersion} — ", newest);
     }
 }

@@ -1,6 +1,6 @@
 using System.ComponentModel;
 
-namespace Trulic.Compiler.CodeGen;
+namespace Trulic.Compiler.Docs;
 
 public enum DocMutationVerdict
 {
@@ -13,7 +13,7 @@ public enum DocEquivalenceVerdict { Proved, EquivalentBySampling, Disproved, Ref
 public sealed record DocSamplingEvidence(
     ulong Seed, int Requested, int Attempted, int Compared, int Excluded, int Lost,
     int RequiredBoundaryCases, bool BoundariesComplete, IReadOnlyList<string> BoundaryInputs,
-    string InputDigest, IReadOnlyList<string> ParameterDomains,
+    [property: DocPattern("^[0-9a-f]{64}$")] string InputDigest, IReadOnlyList<string> ParameterDomains,
     string? Limitation, string? ProverDiagnosticCode, string? ProverCause)
 {
     [System.Text.Json.Serialization.JsonIgnore]
@@ -25,7 +25,7 @@ public sealed record DocMutationVariant(
     string Subject,
     [property: Description("Canonical executable owner identities. Checked declarations use check: targets; legal same-named functions remain separate. Commands and fact groups use their own targets.")]
     IReadOnlyList<string> Owners,
-    string Op, string Edit, int Occurrence, DocMutationVerdict Verdict,
+    string Op, string Edit, [property: DocRange(1)] int Occurrence, DocMutationVerdict Verdict,
     DocEquivalenceVerdict? Equivalence, string? DiagnosticCode, string? Cause,
     string? Witness, string? Row, DocSamplingEvidence? Sampling,
     int OracleRows = 0, int DisqualifiedRows = 0, int ExecutedRows = 0, bool SiteReached = false, bool InDenominator = false, string? RowNote = null);

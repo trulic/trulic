@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using Trulic.Compiler.Analysis.Mutation;
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Docs;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification.Mutation;
 using Xunit;
@@ -176,7 +177,7 @@ public class RationalMutationTests
             var evidence = new Dictionary<string, MutationRatchet.Entry>
             {
                 ["M.F"] = new("0000000000000001", "0000000000000002",
-                    Trulic.Compiler.CodeGen.DocMutationCounts.Of([]), []),
+                    DocMutationCounts.Of([]), []),
             };
             var text = MutationRatchet.Write(evidence);
             Assert.NotNull(MutationRatchet.Read(text).Stored);

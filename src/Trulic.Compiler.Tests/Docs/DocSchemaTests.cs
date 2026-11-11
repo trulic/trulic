@@ -55,6 +55,25 @@ public class DocSchemaTests
             $"{emitter.Name} reads the source; a docs format reads the DocSystem only (#1381):\n" + string.Join("\n", found));
     }
 
+    [Theory]
+    [MemberData(nameof(Emitters))]
+    public void EmitterSource_ImportsNoSourceNamespace(Type emitter)
+    {
+        // The signatures cannot see a local or a static call; the source
+        // text can. Each file of the emitter, partial files included.
+        var directory = Path.Combine(GoldenFile.RepoRoot(), "src", "Trulic.Compiler", "CodeGen");
+        var files = Directory.GetFiles(directory, emitter.Name + ".cs")
+            .Concat(Directory.GetFiles(directory, emitter.Name + ".*.cs"))
+            .ToList();
+        Assert.NotEmpty(files);
+        var found = (from file in files
+                     from line in File.ReadLines(file).Select((text, index) => (text, index))
+                     where SourceNamespaces.Any(ns => line.text.Contains(ns, StringComparison.Ordinal))
+                     select $"{Path.GetFileName(file)}:{line.index + 1}: {line.text.Trim()}").ToList();
+        Assert.True(found.Count == 0,
+            $"{emitter.Name} names the source; a docs format reads the DocSystem only (#1381):\n" + string.Join("\n", found));
+    }
+
     /// <summary>The type of the source that <paramref name="type"/> names, itself or as an element or argument.</summary>
     private static Type? FromSource(Type type)
     {

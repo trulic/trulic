@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Trulic.Compiler.Docs;
 using Trulic.Testing;
 using Trulic.Verification.Coverage;
 using Xunit;
@@ -378,7 +379,7 @@ public class TrulicCoverageTests : IDisposable
         Assert.Equal(ids.Count, ids.Distinct().Count());
         using var json = System.Text.Json.JsonDocument.Parse(DocRender.Json(run.Modules, run.Analysis!,
             ownerFigures: owners.ToDictionary(owner => owner.Target,
-                owner => new Compiler.CodeGen.DocOwnerFigures(owner.Lines.Count, owner.Outcomes.Count()))));
+                owner => new Compiler.Docs.DocOwnerFigures(owner.Lines.Count, owner.Outcomes.Count()))));
         var figures = json.RootElement.GetProperty("modules")[0].GetProperty("outcomeOwners");
         Assert.Equal(new[] { 2, 2, 1, 4 }, figures.EnumerateArray().Select(o => o.GetProperty("cc").GetInt32()));
         Assert.Equal(new int?[] { 2, 2, 1, 4 }, owners.Select(owner => owner.CyclomaticComplexity));

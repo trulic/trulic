@@ -1,9 +1,8 @@
 using System.ComponentModel;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using Trulic.Compiler.Docs;
 
-namespace Trulic.Compiler.CodeGen;
+namespace Trulic.Compiler.Docs;
 
 public enum DocCoverageKind { ByExample, ByProofOnly, SampledOnly, UnverifiedOnly, Dead, None }
 public sealed record DocEvidenceReference(

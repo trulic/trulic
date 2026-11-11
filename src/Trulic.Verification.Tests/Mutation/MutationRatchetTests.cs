@@ -5,6 +5,7 @@ using System.Text.Json;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Analysis.Mutation;
+using Trulic.Compiler.Docs;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification.Mutation;
 using Xunit;
@@ -91,7 +92,7 @@ public sealed class MutationRatchetTests
         var module = Parse(Source);
         var current = MutationRatchet.Current(new[] { module });
         var measured = current.ToDictionary(pair => pair.Key, pair => pair.Value with
-        { Verdicts = Trulic.Compiler.CodeGen.DocMutationCounts.Of([]), Variants = [] }, StringComparer.Ordinal);
+        { Verdicts = DocMutationCounts.Of([]), Variants = [] }, StringComparer.Ordinal);
         var first = MutationRatchet.Write(measured);
         Assert.Equal(first, MutationRatchet.Write(measured.Reverse().ToDictionary(pair => pair.Key, pair => pair.Value)));
         Assert.DoesNotContain("\r", first, StringComparison.Ordinal);
@@ -285,13 +286,13 @@ public sealed class MutationRatchetTests
     [InlineData(2)]
     public void Read_PreservesPartialRefusalEvidence(int requiredBoundaries)
     {
-        var sample = new Trulic.Compiler.CodeGen.DocSamplingEvidence(1285, 1000, 0, 0, 0, 0,
+        var sample = new DocSamplingEvidence(1285, 1000, 0, 0, 0, 0,
             requiredBoundaries, false, [], new string('0', 64), [], null, null, null);
-        var variant = new Trulic.Compiler.CodeGen.DocMutationVariant("M.F", ["M.F"], "ArithmeticSwap", "+ -> -", 1,
-            Trulic.Compiler.CodeGen.DocMutationVerdict.Indistinguishable, Trulic.Compiler.CodeGen.DocEquivalenceVerdict.Refused,
+        var variant = new DocMutationVariant("M.F", ["M.F"], "ArithmeticSwap", "+ -> -", 1,
+            DocMutationVerdict.Indistinguishable, DocEquivalenceVerdict.Refused,
             "TRULIC3015", "unsupported inputs", null, null, sample);
         var entry = new MutationRatchet.Entry("0000000000000000", "0000000000000000",
-            Trulic.Compiler.CodeGen.DocMutationCounts.Of([variant]), [variant]);
+            DocMutationCounts.Of([variant]), [variant]);
         var json = MutationRatchet.Write(new Dictionary<string, MutationRatchet.Entry> { ["M.F"] = entry });
         var result = MutationRatchet.Read(json);
         Assert.Null(result.Problem);
@@ -320,12 +321,12 @@ public sealed class MutationRatchetTests
     [InlineData("missingProverCause")]
     public void Read_DeclinesIncompleteOrContradictoryEvidence(string defect)
     {
-        var sample = new Trulic.Compiler.CodeGen.DocSamplingEvidence(1285, 1000, 1000, 1000, 0, 0, 1, true,
+        var sample = new DocSamplingEvidence(1285, 1000, 1000, 1000, 0, 0, 1, true,
             ["n = 0"], new string('0', 64), ["n: Integer"], null, "TRULIC3015", "unknown");
-        var variant = new Trulic.Compiler.CodeGen.DocMutationVariant("M.F", ["M.F"], "ArithmeticSwap", "+ -> -", 1,
-            Trulic.Compiler.CodeGen.DocMutationVerdict.EquivalentBySampling, Trulic.Compiler.CodeGen.DocEquivalenceVerdict.EquivalentBySampling,
+        var variant = new DocMutationVariant("M.F", ["M.F"], "ArithmeticSwap", "+ -> -", 1,
+            DocMutationVerdict.EquivalentBySampling, DocEquivalenceVerdict.EquivalentBySampling,
             "TRULIC3006", "1000 compared", null, null, sample);
-        var entry = new MutationRatchet.Entry("0000000000000000", "0000000000000000", Trulic.Compiler.CodeGen.DocMutationCounts.Of([variant]), [variant]);
+        var entry = new MutationRatchet.Entry("0000000000000000", "0000000000000000", DocMutationCounts.Of([variant]), [variant]);
         var json = System.Text.Json.Nodes.JsonNode.Parse(MutationRatchet.Write(new Dictionary<string, MutationRatchet.Entry> { ["M.F"] = entry }))!;
         Assert.Null(MutationRatchet.Read(json.ToJsonString()).Problem);
         var stored = json["Declarations"]!["M.F"]!;

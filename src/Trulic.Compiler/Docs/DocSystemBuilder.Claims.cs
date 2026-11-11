@@ -54,7 +54,7 @@ public static partial class DocSystemBuilder
         new(block.Name,
             Docs(block.Doc),
             StatusOf(scope, target, DocVerificationStatus.Verify, block.Location)?.Status,
-            [.. block.Assertions.Select(assertion => Assertion(scope, assertion, redactedFor?.Invoke(assertion), notAllowed?.Invoke(assertion)))],
+            [.. block.Assertions.Select(assertion => Assertion(scope, assertion, redactedFor?.Invoke(assertion), notAllowed))],
             block.Fulfills.ToList());
 
     /// <summary>A <c>verify … forall</c> claim. A <c>sampled(N)</c> badge is
@@ -95,7 +95,7 @@ public static partial class DocSystemBuilder
     /// value, which never reaches the model (#406).
     /// </summary>
     private static DocAssertion Assertion(
-        ModuleScope scope, VerifyAssertion assertion, IReadOnlyCollection<int>? redacted, DocNotAllowed? notAllowed)
+        ModuleScope scope, VerifyAssertion assertion, IReadOnlyCollection<int>? redacted, Func<VerifyAssertion, DocNotAllowed?>? notAllowed)
     {
         if (DocTaggedFields.Current is { } tagged)
             assertion = tagged.Redact(assertion);
@@ -136,7 +136,8 @@ public static partial class DocSystemBuilder
             inputTypes.All(type => type is not null) ? inputTypes.Select(type => type!).ToList() : null,
             Expected(scope, expected),
             inferred,
-            notAllowed);
+            // Read from the redacted row: its subject can hold a tagged field's value.
+            notAllowed?.Invoke(assertion));
     }
 
     /// <summary>The operator a row compares with; null for the default <c>==</c>.</summary>

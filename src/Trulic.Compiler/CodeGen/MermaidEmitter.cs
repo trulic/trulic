@@ -1,5 +1,4 @@
 using System.Text;
-using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Docs;
 
 namespace Trulic.Compiler.CodeGen;
@@ -44,7 +43,7 @@ public static class MermaidEmitter
 
         // The start: `init State`, or the case a field machine's seed
         // enters, and the edges a creation transition draws from it.
-        if (graph.InitState is not null || graph.Transitions.Any(edge => edge.From == TransitionGraph.Entry))
+        if (graph.InitState is not null || graph.Transitions.Any(edge => edge.From == DocTransitionGraph.Entry))
             sb.Append($"    {StartNode}((\" \"))\n");
         if (graph.InitState is { } start)
         {
@@ -58,7 +57,7 @@ public static class MermaidEmitter
         var drawn = new HashSet<string>(StringComparer.Ordinal);
         foreach (var transition in graph.Transitions.Where(edge => !edge.Unchanged))
         {
-            var source = transition.From == TransitionGraph.Entry ? StartNode : transition.From;
+            var source = transition.From == DocTransitionGraph.Entry ? StartNode : transition.From;
             // A source pattern (#744 with #1241, D16) names what the guard reads.
             var name = transition.Pattern is { } pattern ? $"{transition.Name} from {pattern}" : transition.Name;
             var edge = $"    {source} -->|{EdgeLabel(name, transition.When)}| {transition.To}";
@@ -72,7 +71,7 @@ public static class MermaidEmitter
         {
             foreach (var from in claim.From)
             {
-                var source = from == TransitionGraph.Entry ? StartNode : from;
+                var source = from == DocTransitionGraph.Entry ? StartNode : from;
                 var kind = claim.Ever ? "never, by any route" : "never";
                 var text = claim.Reason is null ? kind : $"{kind}: {claim.Reason}";
                 sb.Append($"    {source} -.->|{Label(text)}| {claim.To}\n");
