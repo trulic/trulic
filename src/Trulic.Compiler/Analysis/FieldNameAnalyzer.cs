@@ -435,7 +435,7 @@ internal static class FieldNameAnalyzer
             name.Node.Location)
         {
             Help = carriers.Count == 0
-                ? $"'{owner}' is one of its cases and declares no member a path can read; compare it whole"
+                ? $"a '{owner}' value is one of its cases and has no member a path can read; compare it whole, or `match` on its cases"
                 : $"`{segment.Name}` belongs to the case {string.Join(" and ", carriers.Select(c => $"`{c}`"))}, not to every '{owner}': compare the value whole, `== {owner}.{carriers[0]}(…)`",
         };
     }

@@ -150,7 +150,7 @@ public class FieldNameAnalyzerTests
     [InlineData("type Choice: Pick\nunion Pick {\n  One(Who: String)\n  Two\n}\npure G(): Choice\n  verify \"v\" { () is { Who: \"ab\" } }\n{\n  return Pick.One(\"ab\");\n}",
         "'Choice' has no member 'Who'.", "`Who` belongs to the case `One`, not to every 'Choice': compare the value whole, `== Choice.One(…)`")]
     [InlineData("enum Shade {\n  Light\n  Dark\n}\npure G(): Shade\n  verify \"v\" { () is { Light: true } }\n{\n  return Shade.Light;\n}",
-        "'Shade' has no member 'Light'.", "'Shade' is one of its cases and declares no member a path can read; compare it whole")]
+        "'Shade' has no member 'Light'.", "a 'Shade' value is one of its cases and has no member a path can read; compare it whole, or `match` on its cases")]
     public void APathOffAWholeUnionOrEnum_IsRefused(string declarations, string message, string help)
     {
         var diagnostic = Assert.Single(FieldDiagnostics(declarations));
