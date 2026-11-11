@@ -6770,8 +6770,13 @@ names, the result (or the record a transition row runs on) in a value item of
 an `is { … }` (a chain item's name is read as a value: `TRULIC2002`),
 and the record the block governs in an arrow's `with`. An `is { … }` reads its
 path, so a member of a value that is not a record (`Items.Length`) and the
-`Text` every value has are not field names. A variant's payload and a pattern
-keep their own rules for an unknown name (§3.5.1).
+`Text` every value has are not field names; a member the value does not have
+(`Items.Lenght`) is `TRULIC2010` with the members it does have. A whole union,
+error or enum value has no member but `Text`: a case's field is not a member
+of every value of its union, so `is { Who: "ab" }` over a `Pick` with a case
+`One(Who: String)` is `TRULIC2010`, as `p.Who` is TRULIC2123 in a body, and
+the help names the case to compare whole (`== Pick.One(…)`). A variant's
+payload and a pattern keep their own rules for an unknown name (§3.5.1).
 
 ## 5.7 Benefits of Deep Path Updates
 

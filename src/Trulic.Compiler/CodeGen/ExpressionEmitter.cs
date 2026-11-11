@@ -456,6 +456,22 @@ public static partial class ExpressionEmitter
         IReadOnlyDictionary<Analysis.BytesMembers.Site, string>? shapesBySite) =>
         _bytesMembers = shapesBySite;
 
+    /// <summary>Adds the byte-string member sites of one emitter-built root,
+    /// as <see cref="AddTemporalMemberShapes"/> adds its time members.</summary>
+    internal static void AddBytesMemberShapes(
+        IReadOnlyDictionary<Analysis.BytesMembers.Site, Analysis.BytesMembers.Found> found)
+    {
+        var merged = _bytesMembers is null
+            ? new Dictionary<Analysis.BytesMembers.Site, string>()
+            : _bytesMembers.ToDictionary(pair => pair.Key, pair => pair.Value);
+        foreach (var pair in found)
+        {
+            if (pair.Value.Shape is { } shape)
+                merged[pair.Key] = shape;
+        }
+        _bytesMembers = merged;
+    }
+
     [System.ThreadStatic]
     private static IReadOnlyDictionary<Analysis.IntrinsicOperations.Site, Analysis.IntrinsicOperations.Found>?
         _intrinsicOperations;

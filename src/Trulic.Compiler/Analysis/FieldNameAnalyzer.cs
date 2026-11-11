@@ -351,6 +351,12 @@ internal static class FieldNameAnalyzer
                 : type is not null && FieldsOf(type, analysis) is { } declared
                     ? (type.Type.Format(), declared)
                     : (null, null);
+            if (fields is null && reads && type is not null
+                && !IntrinsicMemberCalls.UniversalProjection(segment.Name)
+                && WholeCases(type, analysis) is { } cases)
+            {
+                return NoCaseMember(name, i, type, cases);
+            }
             if (fields is null)
             {
                 // A `with` over a built-in value itself is the type checker's
@@ -394,6 +400,44 @@ internal static class FieldNameAnalyzer
                 type = ItemOf(type, analysis);
         }
         return null;
+    }
+
+    /// <summary>The cases of a union, an error or an enum that a value of
+    /// <paramref name="type"/> is as a whole, through its aliases, or null for
+    /// any other type. Such a value declares no member of its own: a case's
+    /// payload field is read off the case, as a body reads it (TRULIC2123).</summary>
+    private static IReadOnlyList<(string Name, IReadOnlyList<string> Fields)>? WholeCases(
+        BoundType type, ModuleAnalysis analysis) =>
+        analysis.UnionOfCase(type) is null
+        && analysis.ResolveBaseType(type) is { } resolved
+            ? analysis.DeclarationOf(resolved.Base)?.Declaration switch
+            {
+                UnionDecl union => [.. union.Variants.Select(v => (v.Name, (IReadOnlyList<string>)[.. v.Fields.Select(f => f.Name)]))],
+                ErrorDecl error => [.. error.Variants.Select(v => (v.Name, (IReadOnlyList<string>)[.. v.Fields.Select(f => f.Name)]))],
+                EnumDecl e => [.. e.Members.Select(m => (m.Name, (IReadOnlyList<string>)[]))],
+                _ => null,
+            }
+            : null;
+
+    /// <summary>The refusal of segment <paramref name="at"/>, which reads a
+    /// member off a whole union, error or enum value. The help names the cases
+    /// that carry the field, compared whole.</summary>
+    private static Diagnostic NoCaseMember(
+        Written name, int at, BoundType type, IReadOnlyList<(string Name, IReadOnlyList<string> Fields)> cases)
+    {
+        var segment = name.Path[at];
+        var owner = type.Type.Format();
+        var carriers = cases.Where(c => c.Fields.Contains(segment.Name, StringComparer.Ordinal)).Select(c => c.Name).ToList();
+        return new Diagnostic(
+            DiagnosticCodes.InvalidFieldAccess,
+            $"'{owner}' has no member '{segment.Name}'.",
+            DiagnosticSeverity.Error,
+            name.Node.Location)
+        {
+            Help = carriers.Count == 0
+                ? $"'{owner}' is one of its cases and declares no member a path can read; compare it whole"
+                : $"`{segment.Name}` belongs to the case {string.Join(" and ", carriers.Select(c => $"`{c}`"))}, not to every '{owner}': compare the value whole, `== {owner}.{carriers[0]}(…)`",
+        };
     }
 
     /// <summary>The item an index reads from <paramref name="collection"/>:

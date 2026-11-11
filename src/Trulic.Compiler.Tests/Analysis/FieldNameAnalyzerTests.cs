@@ -140,6 +140,32 @@ public class FieldNameAnalyzerTests
         Assert.Equal(help, diagnostic.Help);
     }
 
+    /// <summary>A whole union or enum value declares no member: a case's
+    /// payload field is read off the case, as a body reads it (TRULIC2123),
+    /// so an <c>is { … }</c> that reads it off the whole value is refused
+    /// before the host refuses it. <c>Text</c> reads on every value.</summary>
+    [Theory]
+    [InlineData("union Pick {\n  One(Who: String)\n  Two\n}\npure G(): Pick\n  verify \"v\" { () is { Who: \"ab\" } }\n{\n  return Pick.One(\"ab\");\n}",
+        "'Pick' has no member 'Who'.", "`Who` belongs to the case `One`, not to every 'Pick': compare the value whole, `== Pick.One(…)`")]
+    [InlineData("type Choice: Pick\nunion Pick {\n  One(Who: String)\n  Two\n}\npure G(): Choice\n  verify \"v\" { () is { Who: \"ab\" } }\n{\n  return Pick.One(\"ab\");\n}",
+        "'Choice' has no member 'Who'.", "`Who` belongs to the case `One`, not to every 'Choice': compare the value whole, `== Choice.One(…)`")]
+    [InlineData("enum Shade {\n  Light\n  Dark\n}\npure G(): Shade\n  verify \"v\" { () is { Light: true } }\n{\n  return Shade.Light;\n}",
+        "'Shade' has no member 'Light'.", "'Shade' is one of its cases and declares no member a path can read; compare it whole")]
+    public void APathOffAWholeUnionOrEnum_IsRefused(string declarations, string message, string help)
+    {
+        var diagnostic = Assert.Single(FieldDiagnostics(declarations));
+
+        Assert.Equal(DiagnosticCodes.InvalidFieldAccess, diagnostic.Code);
+        Assert.Equal(message, diagnostic.Message);
+        Assert.Equal(help, diagnostic.Help);
+    }
+
+    /// <summary><c>Text</c> reads on a whole value of every kind.</summary>
+    [Theory]
+    [InlineData("enum Shade {\n  Light\n  Dark\n}\npure G(): Shade\n  verify \"v\" { () is { Text: \"Light\" } }\n{\n  return Shade.Light;\n}")]
+    public void TextOffAWholeValue_IsNoRefusal(string declarations) =>
+        Assert.Empty(FieldDiagnostics(declarations));
+
     /// <summary>A <c>with</c> over a built-in value itself is refused once,
     /// by the type checker.</summary>
     [Fact]
