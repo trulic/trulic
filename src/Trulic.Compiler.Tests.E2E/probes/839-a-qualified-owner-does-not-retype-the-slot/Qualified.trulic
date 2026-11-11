@@ -4,7 +4,7 @@ import Test.LibQ { Box }
 
 // The owner reaches the identity question as a SPELLING. `Test.LibQ.Box` and
 // `Box` name one declaration, so both must classify the same — and the
-// library's `Value` is typed `Count`, which means `Decimal` where the shape was
+// library's `Value` is typed `Count`, which means `Rational` where the shape was
 // written and `Integer` here. The slot is the library's, so the construction is
 // legal and the host compiles it.
 //

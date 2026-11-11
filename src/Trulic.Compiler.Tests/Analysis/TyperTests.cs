@@ -330,12 +330,14 @@ public class TyperTests
     [Theory]
     [InlineData("Decimal")]
     [InlineData("Integer")]
+    [InlineData("Rational")]
     public void AConstantFoldSeed_AccumulatesAtTheNumericSlot(string declared)
     {
+        var expected = declared == "Integer" ? "Integer" : "Rational";
         var result = Analyze($$"""
             module Test.Fold
 
-            pure F(xs: List<{{declared}}>): {{declared}}
+            pure F(xs: List<{{declared}}>): {{expected}}
             {
               return xs.fold(0, acc => x => acc + x);
             }
@@ -343,9 +345,9 @@ public class TyperTests
         var (typed, module) = Table(result, "Test.Fold");
         var fold = Nodes(module).OfType<CallExpr>().Single(call => call.Arguments.Count == 2);
         var step = Assert.IsType<LambdaExpr>(fold.Arguments[1]);
-        Assert.Equal(declared, Name(typed.TypeOf(fold)));
+        Assert.Equal(expected, Name(typed.TypeOf(fold)));
         Assert.True(typed.TryGetLambdaParameter(step, out var accumulator));
-        Assert.Equal(declared, Name(accumulator));
+        Assert.Equal(expected, Name(accumulator));
     }
 
     [Fact]

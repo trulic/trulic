@@ -14,6 +14,10 @@ When the shape changes:
 4. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
+## 0.33 — Exact Rational numeric model
+
+Adds required `numericModel: "exact-rational-v1"`. Numeric type references include Rational; fractional operations and all grids retain it. Explicit exact conversions select bounded storage.
+
 ## 0.32 — 2026-11 (current)
 
 - Measured owner, module and system `evidence` records contain coverage counts, mutation counts, CC and typed source-outcome references.

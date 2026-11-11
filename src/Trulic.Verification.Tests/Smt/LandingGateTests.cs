@@ -34,7 +34,10 @@ public class LandingGateTests
         try
         {
             File.WriteAllText(Path.Combine(tempDir, "Gate.trulic"), Module);
-            return VerifyRunner.Run(tempDir);
+            var run = VerifyRunner.Run(tempDir);
+            var blocked = run.Diagnostics.Where(d => d.Code is "TRULIC0001" or "TRULIC2115" or "TRULIC2076").ToArray();
+            Assert.True(blocked.Length == 0, string.Join("\n", blocked.Select(d => d.ToString())));
+            return run;
         }
         finally
         {
@@ -51,7 +54,7 @@ public class LandingGateTests
           Negative
         }
 
-        type Money: Decimal
+        type Money: Rational
           check value >= 0.0 rejects MoneyError.Negative
 
         type Quantity: Integer
@@ -103,7 +106,7 @@ public class LandingGateTests
           return w.Value;
         }
 
-        pure FromParam(w: WireId): Integer
+        pure FromParam(w: SmallWireId): Integer
           verify "rows" { (1) == 2 }
         {
           let next: WireId = w.Value + 1;
@@ -385,6 +388,8 @@ public class LandingGateTests
           let w = WireId(match i { 1 => 1, _ => i });
           return w.Value;
         }
+        type SmallWireId: Integer
+          check value >= 0 && value <= 1000000 rejects OutOfRange("outside increment range")
         """;
 
     private Diagnostic UnprovenAt(int line, int column) =>

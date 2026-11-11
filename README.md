@@ -14,7 +14,7 @@ One module, three kinds of logic: a state machine on an entity, a pure function,
 ```trulic emit
 module Commerce.Orders
 
-type Money: Decimal
+type Money: Rational
   check value >= 0.0 rejects OrderError.InvalidMoney
   verify "zero is money" {
     (-0.01) rejects OrderError.InvalidMoney
@@ -111,17 +111,18 @@ The shell constructs values, calls transitions and functions, and decides what a
 
 ```csharp
 using Commerce.Orders;
+using Trulic.Runtime;
 
 var order = new Order(
     Id: Guid.NewGuid(),
-    Total: 20.00m,
+    Total: Money.Create(Rational.FromDecimal(20.00m)).Value,
     DueAt: new DateTimeOffset(2026, 3, 1, 0, 0, 0, TimeSpan.Zero),
     Status: OrderStatus.Draft);
 
 // A transition returns Result<Order, TransitionRejection<OrderStatus, OrderError>>: NotAllowed
 // when the state has no arrow for it, or Rejected with an OrderError. The shell decides what
 // a rejection means.
-var paid = OrderTransitions.Pay(order, 19.99m);
+var paid = OrderTransitions.Pay(order, Money.Create(Rational.FromDecimal(19.99m)).Value);
 Console.WriteLine(paid.Match(
     ok: o => $"paid, status {o.Status}",
     error: e => e.RejectedError is OrderError.Variants.InvalidPayment p
@@ -139,9 +140,9 @@ Console.WriteLine(order.IsOverdue(now));
 ```
 
 ```
-rejected: expected 20.00, received 19.99
+rejected: expected 20, received 1999/100
 refused: NotAllowed(Draft, Ship)
-18.0000
+18
 True
 ```
 
@@ -151,10 +152,10 @@ True
 `dotnet build` runs the source generator and emits one C# file per declaration into your project. Abridged, the surface for the module above is:
 
 ```csharp
-public readonly record struct Money                     // implicit from decimal; each construction but default runs the check
+public readonly record struct Money                     // implicit from Rational; each construction but default runs the check
 {
-    public Money(decimal Value);
-    public static Money Create(decimal value);
+    public Money(Rational Value);
+    public static Money Create(Rational value);
 }
 
 public readonly record struct Rate                      // the same shape as Money

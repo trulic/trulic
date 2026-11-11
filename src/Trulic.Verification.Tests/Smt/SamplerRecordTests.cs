@@ -57,7 +57,7 @@ public class SamplerRecordTests : IDisposable
     // the sampler.
     private const string Account = @"
 shape Account {
-  Balance: Decimal
+  Balance: Rational
   Limit: Decimal
 
   check Balance >= 0.0 rejects Negative
@@ -73,7 +73,7 @@ shape Account {
         var r = Sample(@"
 module S
 " + Account + @"
-pure Third(a: Account): Decimal
+pure Third(a: Account): Rational
   verify ""a third is within the limit"" forall (a) {
     (a) <= a.Limit
   }
@@ -91,7 +91,7 @@ pure Third(a: Account): Decimal
         var r = Sample(@"
 module S
 " + Account + @"
-pure Third(a: Account): Decimal
+pure Third(a: Account): Rational
   verify ""a third is under one"" forall (a) {
     (a) < 1.0
   }
@@ -117,7 +117,7 @@ shape Wallet {
   check Spare >= 0.0 rejects NoSpare
 }
 
-pure Share(w: Wallet): Decimal
+pure Share(w: Wallet): Rational
   verify ""a share is not negative"" forall (w) {
     (w) >= 0.0
   }
@@ -143,7 +143,7 @@ shape Book {
   check Entries.Length <= 3 rejects TooMany
 }
 
-pure Share(b: Book): Decimal
+pure Share(b: Book): Rational
   verify ""a share is not negative"" forall (b) {
     (b) >= 0.0
   }
@@ -167,7 +167,7 @@ shape Box<T> {
   check Weight >= 0.0 rejects Light
 }
 
-pure Share(b: Box<Integer>): Decimal
+pure Share(b: Box<Integer>): Rational
   verify ""a share is not negative"" forall (b) {
     (b) >= 0.0
   }
@@ -191,7 +191,7 @@ shape Box<T> {
   check Weight >= 0.0 rejects Light
 }
 
-pure Share(b: Box<String>): Decimal
+pure Share(b: Box<String>): Rational
   verify ""a share is not negative"" forall (b) {
     (b) >= 0.0
   }
@@ -220,7 +220,7 @@ shape Odd {
   check B * B == A + 0.7 rejects NotSquareEither
 }
 
-pure Share(o: Odd): Decimal
+pure Share(o: Odd): Rational
   verify ""a share is small"" forall (o) {
     (o) <= 1000000.0
   }
@@ -260,7 +260,7 @@ pure Halved(a: Account): Account
         var r = Sample(@"
 module S
 " + Account + @"
-pure Shifted(a: Account): Decimal
+pure Shifted(a: Account): Rational
   verify ""the shifted balance is small"" forall (a) {
     (a) <= 1000000.0
   }
@@ -274,11 +274,11 @@ pure Shifted(a: Account): Decimal
     }
 
     [Fact]
-    public void ThePipeline_SamplesARecordClaimZ3Refuses()
+    public void ThePipeline_ProvesTheExactRecordClaim()
     {
         File.WriteAllText(Path.Combine(_tempDir, "Records.trulic"), @"module Sampler.Records
 " + Account + @"
-pure Third(a: Account): Decimal
+pure Third(a: Account): Rational
   verify ""happy"" {
     (Account { Balance: 3.0, Limit: 9.0 }) == 1.0
   }
@@ -292,8 +292,7 @@ pure Third(a: Account): Decimal
         var run = VerifyRunner.Run(_tempDir);
         var claim = Assert.Single(run.Results, r => r.EntryName == "forall_Third_a_third_is_within_the_limit");
         Assert.True(claim.State == VerificationState.Verified, $"{claim.State}: {claim.Message}");
-        Assert.NotNull(claim.SampledCases);
-        Assert.True(claim.SampledCases > 0);
+        Assert.Null(claim.SampledCases);
         Assert.DoesNotContain(run.Diagnostics, d => d.Code == "TRULIC3008");
     }
 
@@ -311,7 +310,7 @@ type Rich: Account check value.Balance >= 100.0 rejects Poor(""a rich account ho
         var r = Sample(@"
 module S
 " + Account + Rich + @"
-pure Third(r: Rich): Decimal
+pure Third(r: Rich): Rational
   verify ""a third of a rich balance is at least 30"" forall (r) {
     (r) >= 30.0
   }
@@ -333,7 +332,7 @@ shape Vault {
   Owner: Rich
 }
 
-pure Third(v: Vault): Decimal
+pure Third(v: Vault): Rational
   verify ""a third of the owner's balance is at least 30"" forall (v) {
     (v) >= 30.0
   }

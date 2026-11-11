@@ -55,7 +55,14 @@ internal static partial class LandingProofGenerator
                 Tier: VcTier.Fast,
                 Discharge: (subject, ctx) =>
                 {
-                    var unproven = proved.Value;
+                    string? unproven;
+                    var reason = VerificationFailureReason.RefusedOperator;
+                    try { unproven = proved.Value; }
+                    catch (EncoderResourceException exception)
+                    {
+                        unproven = "the mandatory landing proof could not complete: " + exception.Message;
+                        reason = VerificationFailureReason.OperationalResourceFailure;
+                    }
                     if (unproven is not null)
                         ctx.Diagnostics.Add(new Diagnostic(
                             DiagnosticCodes.UnprovenLanding,
@@ -63,8 +70,10 @@ internal static partial class LandingProofGenerator
                             + $"and {unproven}.",
                             DiagnosticSeverity.Error, at)
                         {
-                            Help = $"seed the {record.Name} with constants, which the build judges, "
-                                + "or with values Z3 proves its checks accept.",
+                            Help = reason == VerificationFailureReason.OperationalResourceFailure
+                                ? "the landing still requires proof; samples cannot replace an aborted encoding"
+                                : $"seed the {record.Name} with constants, which the build judges, "
+                                    + "or with values Z3 proves its checks accept.",
                         });
                     return new VerificationResult(
                         EntryName: subject.EntryName,
@@ -75,7 +84,7 @@ internal static partial class LandingProofGenerator
                         Message: unproven is null ? $"Z3 proves the seed is a valid {record.Name}" : unproven,
                         TargetFunction: subject.TargetFunction,
                         Claim: ModuleVcClaim.AliasLanding,
-                        Reason: unproven is null ? null : VerificationFailureReason.RefusedOperator,
+                        Reason: unproven is null ? null : reason,
                         Tier: VcTier.Fast);
                 });
         }
@@ -107,7 +116,7 @@ internal static partial class LandingProofGenerator
             var sites = RootSites.Collect(root, analysis);
             return new RootProof(ctx, root, sites, analysis, module).ProveSeed(record, seed);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (ex is not (OperationCanceledException or EncoderResourceException))
         {
             return $"Z3 does not read the seed (the gate failed to encode it: {ex.Message})";
         }
@@ -122,6 +131,7 @@ internal static partial class LandingProofGenerator
         /// </summary>
         public string? ProveSeed(CheckedType record, IReadOnlyList<FieldAssignment> seed)
         {
+            var definitionMark = _encoder.OverflowObligations.Count;
             var facts = new List<BoolExpr>(_baseFacts);
             var fields = new Dictionary<string, Expr>(StringComparer.Ordinal);
             var unread = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -165,11 +175,14 @@ internal static partial class LandingProofGenerator
                 {
                     holds = _encoder.EncodeBool(check.Condition, fields);
                 }
-                catch (Exception ex) when (ex is EncoderUnknownException or Z3Exception)
+                catch (Exception ex) when (ex is not EncoderResourceException && (ex is EncoderUnknownException or Z3Exception))
                 {
                     _encoder.TrimPath(depth);
                     return $"Z3 does not read {Unreadable(check.Condition, ex)}";
                 }
+
+                try { _encoder.EnsureDefined(facts.Concat(StandingAxioms()), definitionMark); }
+                catch (EncoderUnknownException exception) when (exception is not EncoderResourceException) { return "Z3 does not establish operation definedness: " + exception.Message; }
 
                 using var solver = SolverBounds.NewSolver(_ctx, coreFallback: true);
                 foreach (var fact in facts.Concat(StandingAxioms()))

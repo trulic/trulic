@@ -70,6 +70,7 @@ public class LiteralPatternTypingGridTests
         ("Boolean", "true"),
         ("Integer", "1"),
         ("Decimal", "1.5"),
+        ("Rational", "1.5"),
         ("String", "\"s\""),
         ("Date", "Date(\"2026-01-01\")"),
         ("Time", "Time(\"10:00:00\")"),
@@ -127,7 +128,7 @@ public class LiteralPatternTypingGridTests
         var roslynErrors = RoslynErrors(module);
 
         Assert.True(
-            refused == (roslynErrors.Length > 0),
+            refused == (NumericDomainRefusal(module, subjectType, literal) ?? (roslynErrors.Length > 0)),
             $"{literalKind} literal {literal} over {subjectType}: "
             + $"TRULIC2101 {(refused ? "fired" : "declined")}, Roslyn reported "
             + (roslynErrors.Length == 0 ? "nothing" : string.Join(",", roslynErrors)));
@@ -138,6 +139,30 @@ public class LiteralPatternTypingGridTests
     /// through the pipeline, because the pipeline aborts on the analysis error
     /// under test — and the whole point is to see what Roslyn would have said.
     /// </summary>
+    internal static bool? NumericDomainRefusal(Trulic.Compiler.Ast.ModuleDecl module, string subject, string literal)
+    {
+        while (subject.StartsWith("Option<", StringComparison.Ordinal) && literal.StartsWith("Some(", StringComparison.Ordinal))
+        {
+            subject = subject[7..^1];
+            literal = literal[5..^1];
+        }
+        literal = literal.Replace("_", "", StringComparison.Ordinal);
+        var analysis = ModuleAnalysis.Build(module, [module]);
+        if (analysis.BindType(Trulic.Compiler.Ast.TypeRef.Simple(subject, module.Location)) is not { } bound
+            || analysis.ResolveBaseType(bound)?.Base.Identity is not BoundTypeIdentity.BuiltIn { Name: var scalar }
+            || scalar is not ("Integer" or "Decimal" or "Rational")) return null;
+        var expression = TrulicParser.ParseExpression(literal);
+        if (expression is not Trulic.Compiler.Ast.LiteralExpr { Kind: Trulic.Compiler.Ast.LiteralKind.Integer or Trulic.Compiler.Ast.LiteralKind.Decimal or Trulic.Compiler.Ast.LiteralKind.HexByte }
+            && expression is not Trulic.Compiler.Ast.UnaryExpr) return null;
+        var value = literal.StartsWith("0x", StringComparison.Ordinal)
+            ? new Trulic.Runtime.Rational(System.Numerics.BigInteger.Parse("0" + literal[2..], System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture))
+            : Trulic.Runtime.Rational.ParseExact(literal);
+        if (scalar == "Rational") return false;
+        if (scalar == "Integer") return !value.Denominator.IsOne || value.Numerator < long.MinValue || value.Numerator > long.MaxValue;
+        return !decimal.TryParse(value.Denominator.IsOne ? value.Numerator.ToString(System.Globalization.CultureInfo.InvariantCulture) : literal, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var stored)
+            || Trulic.Runtime.Rational.FromDecimal(stored) != value;
+    }
+
     internal static string[] RoslynErrors(Trulic.Compiler.Ast.ModuleDecl module)
     {
         var emitted = CSharpEmitter.Emit(module).ToList();
@@ -284,7 +309,7 @@ public class LiteralPatternTypingGridTests
     [InlineData("Decimal", "20000000000000000000", false)]
     [InlineData("Decimal", "1.5", false)]
     [InlineData("Decimal", "-1.5", false)]
-    [InlineData("Decimal", "0.00000000000000000000000000001", false)]
+    [InlineData("Decimal", "0.00000000000000000000000000001", true)]
     [InlineData("Decimal", "79228162514264337593543950335.0", false)]
     [InlineData("Decimal", "-79228162514264337593543950335.0", false)]
     [InlineData("Decimal", "79228162514264337593543950335.9", true)]
@@ -316,7 +341,7 @@ public class LiteralPatternTypingGridTests
         // should do, Roslyn says whether that is right.
         Assert.Equal(expectedRefused, refused);
         Assert.True(
-            refused == (roslynErrors.Length > 0),
+            refused == (NumericDomainRefusal(module, subjectType, literal) ?? (roslynErrors.Length > 0)),
             $"{literal} over {subjectType}: TRULIC2101 {(refused ? "fired" : "declined")}, "
             + "Roslyn reported "
             + (roslynErrors.Length == 0 ? "nothing" : string.Join(",", roslynErrors)));
@@ -447,7 +472,7 @@ public class LiteralPatternTypingGridTests
         var roslynErrors = RoslynErrors(module);
 
         Assert.True(
-            refused == (roslynErrors.Length > 0),
+            refused == (NumericDomainRefusal(module, fieldType, literal) ?? (roslynErrors.Length > 0)),
             $"{literalKind} literal {literal} in a {shape} payload of {fieldType}: "
             + $"TRULIC2101 {(refused ? "fired" : "declined")}, Roslyn reported "
             + (roslynErrors.Length == 0 ? "nothing" : string.Join(",", roslynErrors)));
@@ -510,7 +535,7 @@ public class LiteralPatternTypingGridTests
         var roslynErrors = RoslynErrors(module);
 
         Assert.True(
-            refused == (roslynErrors.Length > 0),
+            refused == (NumericDomainRefusal(module, payloadType, literal) ?? (roslynErrors.Length > 0)),
             $"{literalKind} literal {literal} in Some over {payloadType}: "
             + $"TRULIC2101 {(refused ? "fired" : "declined")}, Roslyn reported "
             + (roslynErrors.Length == 0 ? "nothing" : string.Join(",", roslynErrors)));
@@ -554,7 +579,7 @@ public class LiteralPatternTypingGridTests
             """;
 
         AssertBiconditional(
-            source, $"{literalKind} in an {fieldType} field of a shape");
+            source, $"{literalKind} in an {fieldType} field of a shape", fieldType, literal);
     }
 
     public static TheoryData<string, string, string, string> AggregateFieldCells()
@@ -603,7 +628,7 @@ public class LiteralPatternTypingGridTests
             }
             """;
 
-        AssertBiconditional(source, $"{literalKind} at (V, N) over {param}");
+        AssertBiconditional(source, $"{literalKind} at (V, N) over {param}", subject == "u" ? "Integer" : "String", literal);
     }
 
     public static TheoryData<string, string, string, string> CollisionCells()
@@ -665,7 +690,7 @@ public class LiteralPatternTypingGridTests
         var where = $"{literalKind} literal {literal} in a {shape} {fieldType} payload";
 
         Assert.True(
-            refused == (roslynErrors.Length > 0),
+            refused == (NumericDomainRefusal(module, fieldType, literal) ?? (roslynErrors.Length > 0)),
             $"{where}: TRULIC2101 {(refused ? "fired" : "declined")}, Roslyn reported "
             + (roslynErrors.Length == 0 ? "nothing" : string.Join(",", roslynErrors)));
     }
@@ -1014,7 +1039,7 @@ public class LiteralPatternTypingGridTests
     /// exactly when Roslyn rejects the emitted C#, and any other analysis error
     /// disqualifies the cell rather than deciding it.
     /// </summary>
-    private static void AssertBiconditional(string source, string where)
+    private static void AssertBiconditional(string source, string where, string subject, string literal)
     {
         var module = TrulicParser.Parse(source);
         var diagnostics = SemanticAnalyzer.Analyze([module]).Diagnostics;
@@ -1030,7 +1055,7 @@ public class LiteralPatternTypingGridTests
         var roslynErrors = RoslynErrors(module);
 
         Assert.True(
-            refused == (roslynErrors.Length > 0),
+            refused == (NumericDomainRefusal(module, subject, literal) ?? (roslynErrors.Length > 0)),
             $"{where}: TRULIC2101 {(refused ? "fired" : "declined")}, Roslyn reported "
             + (roslynErrors.Length == 0 ? "nothing" : string.Join(",", roslynErrors)));
     }

@@ -44,6 +44,10 @@ public static class VerificationContext
     /// </summary>
     public static IVerificationRunContext? Current => _current.Value;
 
+    /// <summary>Whether execution stopped for an operational limit rather than a domain outcome.</summary>
+    public static bool IsOperationalFailure(Exception exception) =>
+        exception is OutOfMemoryException or OperationCanceledException or TimeoutException;
+
     /// <summary>
     /// Sets the active context for the current async flow. The manifest's
     /// <c>Run</c> delegate calls this with the executor-supplied context

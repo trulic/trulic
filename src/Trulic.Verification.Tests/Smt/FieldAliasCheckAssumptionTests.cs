@@ -25,7 +25,7 @@ public class FieldAliasCheckAssumptionTests
         return ProofDischargeEngine.Discharge(fn.ForallBlocks[0], fn, module);
     }
 
-    private static string AmountDueOver(string totalType) => $@"
+    private static string AmountDueOver(string totalType, string idType = "Integer") => $@"
 module T
 
 type Money: Decimal
@@ -39,7 +39,7 @@ error MoneyError {{
 }}
 
 entity Order {{
-  Id: Uuid
+  Id: {idType}
   Total: {totalType}
 }}
 
@@ -73,14 +73,16 @@ pure AmountDue(order: Order, waived: Boolean): Decimal
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
     }
 
-    [Fact]
-    public void Proof_OverUnconstrainedDecimalField_StillFails()
+    [Theory]
+    [InlineData("Integer", ProofDischargeEngine.Outcome.Failed)]
+    [InlineData("Uuid", ProofDischargeEngine.Outcome.Unverified)]
+    public void Proof_OverUnconstrainedDecimalField_RequiresCompleteWitnessReplay(string idType, ProofDischargeEngine.Outcome expected)
     {
         // Control: with a plain `Decimal` field a negative total is a real
         // counter-example, so the fix must assume the alias check rather
         // than blanket-pass field projections.
-        var r = Discharge(AmountDueOver("Decimal"));
-        Assert.Equal(ProofDischargeEngine.Outcome.Failed, r.Outcome);
+        var r = Discharge(AmountDueOver("Decimal", idType));
+        Assert.Equal(expected, r.Outcome);
     }
 
     /// <summary>

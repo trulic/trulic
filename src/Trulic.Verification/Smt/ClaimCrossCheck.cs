@@ -18,18 +18,20 @@ internal static class ClaimCrossCheck
     /// claim too, and disputed when the run holds, or when the run puts a
     /// value Z3 chose wholly outside the domain or past every row.
     /// </summary>
-    internal static CrossCheck ReplayCounterexample(
+    internal static (CrossCheck Check, VerificationFailureReason? Reason) ReplayCounterexample(
         ForallBlock block, FunctionDecl fn, ModuleAnalysis analysis, WitnessModel? witness)
     {
         if (Run(block, fn, analysis, witness) is not { } run)
-            return new(CrossCheckKind.NotRun, "Z3's counterexample holds a value the interpreter cannot build");
-        return OfCounterexample(run.Replay, run.Complete);
+            return (new(CrossCheckKind.NotRun, "Z3's counterexample holds a value the interpreter cannot build"), null);
+        return (OfCounterexample(run.Replay, run.Complete), run.Replay.Reason);
     }
 
     /// <summary>What a run of Z3's counterexample says about it. A value Z3
     /// chose that the run puts outside the domain or past every row disputes
     /// Z3 only when the model gave every value (<paramref name="complete"/>).</summary>
-    internal static CrossCheck OfCounterexample(ConjectureSampler.ReplayResult replay, bool complete) => replay.Kind switch
+    internal static CrossCheck OfCounterexample(ConjectureSampler.ReplayResult replay, bool complete) => replay.Reason == VerificationFailureReason.OperationalResourceFailure
+        ? new(CrossCheckKind.NotRun, replay.Detail)
+        : replay.Kind switch
     {
         ConjectureSampler.ReplayKind.Falsified => new(
             CrossCheckKind.Confirmed, $"Z3's counterexample fails when run: {replay.Detail}", Cases: 1),
@@ -54,24 +56,26 @@ internal static class ClaimCrossCheck
     /// there or the run puts the input outside the domain. When Z3 finds none,
     /// the claim holds vacuously (<c>TRULIC3025</c>).
     /// </summary>
-    internal static CrossCheck CheckDomain(
+    internal static (CrossCheck Check, VerificationFailureReason? Reason) CheckDomain(
         ForallBlock block, FunctionDecl fn, ModuleAnalysis analysis,
         ProofDischargeEngine.DomainInput domain, string sampleDetail)
     {
         if (domain.Answer == ProofDischargeEngine.DomainAnswer.Empty)
-            return new(CrossCheckKind.EmptyDomain,
-                "no input satisfies the claim's domain (its `where` clause, its bindings' checks and a row's preconditions)");
+            return (new(CrossCheckKind.EmptyDomain,
+                "no input satisfies the claim's domain (its `where` clause, its bindings' checks and a row's preconditions)"), null);
         if (domain.Answer == ProofDischargeEngine.DomainAnswer.Unknown)
-            return new(CrossCheckKind.NotRun,
-                $"no sample ran in the claim's domain ({sampleDetail}), and Z3 could not find an input in it: {domain.Detail}");
+            return (new(CrossCheckKind.NotRun,
+                $"no sample ran in the claim's domain ({sampleDetail}), and Z3 could not find an input in it: {domain.Detail}"), domain.Transient ? domain.Reason : null);
         if (Run(block, fn, analysis, domain.Witness) is not { } run)
-            return new(CrossCheckKind.NotRun, "Z3's domain input holds a value the interpreter cannot build");
-        return OfDomainInput(run.Replay, run.Complete);
+            return (new(CrossCheckKind.NotRun, "Z3's domain input holds a value the interpreter cannot build"), null);
+        return (OfDomainInput(run.Replay, run.Complete), run.Replay.Reason);
     }
 
     /// <summary>What a run of Z3's domain input says about a proof no sample
     /// reached.</summary>
-    internal static CrossCheck OfDomainInput(ConjectureSampler.ReplayResult replay, bool complete) => replay.Kind switch
+    internal static CrossCheck OfDomainInput(ConjectureSampler.ReplayResult replay, bool complete) => replay.Reason == VerificationFailureReason.OperationalResourceFailure
+        ? new(CrossCheckKind.NotRun, replay.Detail)
+        : replay.Kind switch
     {
         ConjectureSampler.ReplayKind.Held => new(
             CrossCheckKind.Confirmed, $"no sample ran in the domain, and Z3's input holds when run: {replay.Detail}", Cases: 1),

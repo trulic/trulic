@@ -1,6 +1,6 @@
 module Test.LibB
 
-type Count: Decimal
+type Count: Rational
 
 union Signal {
   Idle

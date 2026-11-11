@@ -1,5 +1,7 @@
 # Module: Trulic.Cli.CliPolicy
 
+_Numeric model: `exact-rational-v1` (language reference §4.8)._
+
 ## Rationale
 
 > Single source of truth for the CLI's pure command-surface decisions:
@@ -32,6 +34,26 @@ The result of a requested proof artifact operation.
 - **`TimedOut`**
 
 ## Functions
+
+### `pure NeedsCompileDefault(command: String, buildInvocation: Boolean, requestsHelp: Boolean): Boolean`
+
+Select the build before parsing its options; help remains on the branch.
+
+**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+
+**Mutation:** 5 variants · 5 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
+**Verified behaviors:**
+
+- **default build routing** _[verified]_
+  - `(command: "compile", buildInvocation: true, requestsHelp: false)` == true
+  - `(command: "compile", buildInvocation: true, requestsHelp: true)` == false
+  - `(command: "compile", buildInvocation: false, requestsHelp: false)` == false
+  - `(command: "compile", buildInvocation: false, requestsHelp: true)` == false
+  - `(command: "init", buildInvocation: true, requestsHelp: false)` == false
+  - `(command: "init", buildInvocation: true, requestsHelp: true)` == false
+  - `(command: "init", buildInvocation: false, requestsHelp: false)` == false
+  - `(command: "init", buildInvocation: false, requestsHelp: true)` == false
 
 ### `pure ReportKindOf(name: String): ReportKind`
 
@@ -72,13 +94,13 @@ the Z3 proof checker. Generation alone cannot satisfy the request.
 
 ## Module evidence
 
-**Evidence:** 7 outcomes · 7 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 7
+**Evidence:** 7 outcomes · 7 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 8
 
-**Mutation:** 5 variants · 5 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 10 variants · 10 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 ## Trust
 
-**Totals:** 7 outcomes · 7 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 7; mutation: 5 variants · 5 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Totals:** 7 outcomes · 7 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 8; mutation: 10 variants · 10 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 

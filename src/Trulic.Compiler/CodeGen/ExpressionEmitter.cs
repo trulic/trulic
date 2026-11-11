@@ -479,10 +479,15 @@ public static partial class ExpressionEmitter
         IReadOnlyDictionary<Analysis.Binding.ExpressionTypes.ExpressionSite, Analysis.BoundType>? targets) =>
         _numericListElementTargets = targets;
 
+    [System.ThreadStatic]
+    private static IReadOnlyDictionary<Analysis.Binding.ExpressionTypes.ExpressionSite, Analysis.BoundType>? _patternExpressionTypes;
+
     internal static void SetExpressionTypes(
         Analysis.ModuleAnalysis? analysis,
-        IReadOnlyDictionary<Analysis.Binding.ExpressionTypes.ExpressionSite, Analysis.BoundType>? types)
+        IReadOnlyDictionary<Analysis.Binding.ExpressionTypes.ExpressionSite, Analysis.BoundType>? types,
+        IReadOnlyDictionary<Analysis.Binding.ExpressionTypes.ExpressionSite, Analysis.BoundType>? patternTypes = null)
     {
+        _patternExpressionTypes = patternTypes;
         _typeAnalysis = analysis;
         _expressionTypes = types;
     }
@@ -706,19 +711,15 @@ public static partial class ExpressionEmitter
             : expr;
 
     /// <summary>
-    /// Wraps <paramref name="expr"/> in the INTERMEDIATE hops of
-    /// <paramref name="declaredType"/>'s alias chain, so an explicit cast to
-    /// the chain's terminal primitive compiles: <c>(bool)((Bit)(x))</c> where
-    /// <c>x</c> is a <c>Flag</c>. The mirror of the coercion in
-    /// <see cref="EmitCoerced"/> — one relation, the other direction — and a
-    /// no-op for a non-alias or a one-hop alias, which convert in one step
-    /// (#645).
+    /// Reads <paramref name="expr"/> through every hop of <paramref name="declaredType"/>,
+    /// including its terminal representation. C# cannot chain an alias conversion
+    /// and a numeric widening in one cast.
     /// </summary>
     public static string EmitAliasHopsDown(string expr, TypeRef? declaredType)
     {
         if (declaredType is null) return expr;
         var chain = AliasChain(declaredType);
-        for (var i = 1; i < chain.Count - 1; i++)
+        for (var i = 1; i < chain.Count; i++)
             expr = $"({CommonEmitter.ResolveType(chain[i])})({expr})";
         return expr;
     }
@@ -765,6 +766,7 @@ public static partial class ExpressionEmitter
         _intrinsicOperations = null;
         _numericListElementTargets = null;
         _expressionTypes = null;
+        _patternExpressionTypes = null;
         _typeAnalysis = null;
         _boundTypeNamespaces = null;
         _namesOwnedInCSharp = null;
@@ -774,7 +776,8 @@ public static partial class ExpressionEmitter
 
     /// <summary>Test hook: true when every module-scoped registry is cleared.</summary>
     internal static bool RegistriesCleared =>
-        _constructFieldTypes is null
+        _patternExpressionTypes is null
+        && _constructFieldTypes is null
         && _literalOperandTypes is null
         && _literalSpellings is null
         && _temporalMembers is null
@@ -899,6 +902,13 @@ public static partial class ExpressionEmitter
     {
         if (_typeAnalysis?.BindType(targetType) is not { } bound
             || _typeAnalysis.ResolveBaseType(bound) is not { AliasHops: > 0 } resolved)
+        {
+            return null;
+        }
+        if (SourceTypeOf(value) is { } source
+            && Analysis.Binding.ConversionLattice.HasNumericComparisonValue(source, _typeAnalysis)
+            && Analysis.Binding.ConversionLattice.ComparisonJoin(source, resolved.Base, _typeAnalysis) is { } common
+            && !Analysis.Binding.ConversionLattice.StoredLands(common, resolved.Base, _typeAnalysis))
         {
             return null;
         }
@@ -1034,6 +1044,15 @@ public static partial class ExpressionEmitter
                 if (resolved.AliasHops == 0)
                     return Stage(EmitCoerced(value, target, typeUntypedNone: true), CommonEmitter.ResolveType(target));
 
+                if (Analysis.Binding.ExpressionTypes.AsNumericLiteral(value) is not null
+                    && resolved.Base.Identity is Analysis.BoundTypeIdentity.BuiltIn { Name: var number }
+                    && Analysis.Binding.ConversionLattice.IsNumeric(number))
+                {
+                    var captured = Stage(EmitCoercedCore(value, resolved.Base.Type, typeUntypedNone: true),
+                        CommonEmitter.ResolveType(resolved.Base));
+                    hasAliasLanding = true;
+                    return RewrapAlias(captured, resolved);
+                }
                 if (SourceTypeOf(value) is { } source)
                 {
                     if (Analysis.ModuleAnalysis.SameType(source, bound))
@@ -1851,6 +1870,9 @@ public static partial class ExpressionEmitter
     /// </summary>
     public static string EmitCoerced(AstNode value, TypeRef? targetType, bool typeUntypedNone = false)
     {
+        if (targetType is not null && _typeAnalysis?.BindType(targetType) is { } numericSlot
+            && EmitNumericAliasLiteral(value, _typeAnalysis.ResolveBaseType(numericSlot)) is { } numericLiteral)
+            return numericLiteral;
         if (targetType is not null
             && _typeAnalysis?.BindType(targetType) is { } unionSlot
             && EmitAtTypeUnion(value, unionSlot, typeUntypedNone) is { } atUnion)
@@ -1981,6 +2003,8 @@ public static partial class ExpressionEmitter
     private static string EmitCoerced(
         AstNode value, Analysis.BoundType target, bool typeUntypedNone = false)
     {
+        if (EmitNumericAliasLiteral(value, _typeAnalysis?.ResolveBaseType(target)) is { } numericLiteral)
+            return numericLiteral;
         if (EmitAtTypeUnion(value, target, typeUntypedNone) is { } atUnion)
             return atUnion;
         // A branching value takes a trait slot in each result, as at the
@@ -2079,7 +2103,8 @@ public static partial class ExpressionEmitter
         if (source is not { Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: var from }, TypeArguments.Count: 0 }
             || target is not { Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: var to }, TypeArguments.Count: 0 }
             || !Analysis.Binding.ConversionLattice.IsNumeric(from)
-            || !Analysis.Binding.ConversionLattice.IsNumeric(to))
+            || !Analysis.Binding.ConversionLattice.IsNumeric(to)
+            || !Analysis.Binding.ConversionLattice.Accepts(from, to))
         {
             return null;
         }
@@ -2089,7 +2114,7 @@ public static partial class ExpressionEmitter
             : $"checked(({hostTarget})({value}))";
     }
 
-    private static Analysis.BoundType? SourceTypeOf(AstNode value) => SourceTypeOf(value, 0);
+    internal static Analysis.BoundType? SourceTypeOf(AstNode value) => SourceTypeOf(value, 0);
 
     private static Analysis.BoundType? SourceTypeOf(AstNode value, int segment)
     {
@@ -2103,17 +2128,26 @@ public static partial class ExpressionEmitter
 
     private static Analysis.BoundType? PatternSubjectTypeOf(AstNode value)
     {
-        if (_expressionTypes is not { } expressionTypes)
-            return null;
-        return expressionTypes.TryGetValue(
-            new Analysis.Binding.ExpressionTypes.ExpressionSite(value.Location, value.End), out var exact)
-            ? exact
+        var site = new Analysis.Binding.ExpressionTypes.ExpressionSite(value.Location, value.End);
+        if (_patternExpressionTypes?.TryGetValue(site, out var rewritten) == true) return rewritten;
+        return _expressionTypes?.TryGetValue(site, out var original) == true ? original : null;
+    }
+
+    private static string? ExactLiteralText(AstNode value)
+    {
+        if (Analysis.Binding.WholeNumberConstants.TryLiteral(value, out var whole))
+            return whole.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return Analysis.Binding.ExpressionTypes.AsNumericLiteral(value) is { } literal
+            ? (value is UnaryExpr { Operator: "-" } ? "-" : "") + literal.RawValue
             : null;
     }
 
     private static string EmitCoercedCore(
         AstNode value, TypeRef? targetType, bool typeUntypedNone)
     {
+        if (targetType is not null && Analysis.Binding.ResultFlow.Branches(value)
+            && _typeAnalysis?.BindType(targetType) is { } branchSlot)
+            return EmitResultsAtSlot(value, branchSlot);
         if (targetType is not null
             && value is LiteralExpr { Kind: LiteralKind.String } strLit
             && CommonEmitter.EmitStringLiteralScalar(targetType.Name, EmitLiteral(strLit)) is { } scalar)
@@ -2128,10 +2162,14 @@ public static partial class ExpressionEmitter
         // resolution this method does not have.
         if (typeUntypedNone && targetType is not null && IsUntypedNone(value))
             return TypedNone(value, CommonEmitter.ResolveType(targetType));
+        if (targetType?.Name is "Rational" or "Decimal"
+            && ExactLiteralText(value) is { } literalText)
+        {
+            var captured = $"global::Trulic.Runtime.Rational.ParseExact(\"{literalText}\")";
+            return targetType.Name == "Decimal" ? captured + ".ToDecimalExact()" : captured;
+        }
         if (WideDecimalConstant(value, targetType?.Name) is { } wideDecimal)
             return wideDecimal;
-        if (ConstantArithmeticAt(value, targetType) is { } arithmetic)
-            return arithmetic;
         // `Some(x)` infers its element type from the emitted argument, which
         // for an integer literal is `int` — not the `long`/`decimal` the
         // declared target carries. A boxed Option<int> never equals an
@@ -2172,7 +2210,7 @@ public static partial class ExpressionEmitter
         // Bytes slot (language reference §10.1). The array the construction
         // reads never escapes `TrulicBytes.From`.
         if (targetType is { Name: "Bytes" } && value is ListExpr list)
-            return $"{EmittedTypeNames.TrulicBytes}.From(new byte[] {{ {string.Join(", ", list.Elements.Select(Emit))} }})";
+            return $"{EmittedTypeNames.TrulicBytes}.From(new byte[] {{ {string.Join(", ", list.Elements.Select(element => element is BinaryExpr or UnaryExpr { Operand: not LiteralExpr } ? $"checked((byte)({Emit(element)}))" : Emit(element)))} }})";
         if (targetType is { Name: "List", TypeArgs.Count: 1 }
             && EmitListForElement(value, new ListElement(null, targetType.TypeArgs[0])) is { } typedList)
         {
@@ -2387,7 +2425,6 @@ public static partial class ExpressionEmitter
         { } hoisted when HoistedTextOf(hoisted) is { } hoistedText => hoistedText,
         // Constant arithmetic, a negation of it among them, is folded whole, so
         // no intermediate is one the host overflows on.
-        { } constant when UntargetedConstantArithmetic(constant) is { } folded => folded,
         LiteralExpr { Kind: LiteralKind.String } lit
             when _literalOperandTypes is { } typed
                  && typed.TryGetValue(lit.Location, out var scalarType)
@@ -3111,7 +3148,7 @@ public static partial class ExpressionEmitter
     {
         LiteralKind.String => $"\"{CommonEmitter.EscapeStringLiteral(lit.RawValue)}\"",
         LiteralKind.Integer => EmitIntegerLiteral(lit.RawValue),
-        LiteralKind.Decimal => lit.RawValue + "m",
+        LiteralKind.Decimal => $"global::Trulic.Runtime.Rational.ParseExact(\"{lit.RawValue}\")",
         LiteralKind.Boolean => lit.RawValue.ToLowerInvariant(),
         LiteralKind.None => "default",
         // RawValue already carries the `0x` prefix from the lexer.
@@ -3426,13 +3463,17 @@ public static partial class ExpressionEmitter
         }
         if (EmitOptionOrdering(bin) is { } optionOrdering)
             return optionOrdering;
-        var left = ScalarOperand(bin, bin.Left, bin.Right, EmitOperandBeside(bin.Left, bin.Right));
-        var right = ScalarOperand(bin, bin.Right, bin.Left, EmitOperandBeside(bin.Right, bin.Left));
+        var left = ScalarOperand(bin, bin.Left, bin.Right, EmitOperand(bin.Left));
+        var right = ScalarOperand(bin, bin.Right, bin.Left, EmitOperand(bin.Right));
         var op = CommonEmitter.MapOperator(bin.Operator);
-        // Trulic `/` is real division (Integer / Integer yields a Decimal);
-        // cast the left operand so C# does not perform integer division.
-        if (bin.Operator == "/")
-            return $"((decimal)({left}) / ({right}))";
+        if (bin.Operator == "/" || bin.Operator is "+" or "-" or "*"
+            && EmittedBaseName(bin) == "Rational")
+            return $"(((global::Trulic.Runtime.Rational)({left})) {op} ((global::Trulic.Runtime.Rational)({right})))";
+        if (bin.Operator is "+" or "-" or "*" && EmittedBaseName(bin) == "Integer")
+        {
+            var method = Analysis.ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.IntegerMethod(bin.Operator);
+            return $"{EmittedTypeNames.TrulicMath}.{method}({left}, {right})";
+        }
         // A window times a whole count multiplies TICKS. C# would otherwise
         // convert the count to a `double` and drop ticks (#796). The shape
         // comes from the analysis tier, which is the one that types the
@@ -3451,6 +3492,19 @@ public static partial class ExpressionEmitter
         // over `string`, so the analysis tier names the site and the shape.
         if (bin.Operator is "<" or "<=" or ">" or ">=" && TemporalShapeOf(bin, 0) is { } ordering)
             return FormatTemporal(ordering, left, right);
+        if (bin.Operator is "<" or "<=" or ">" or ">="
+            && OperandType(bin.Left) is { } leftType && OperandType(bin.Right) is { } rightType
+            && _typeAnalysis is { } numericAnalysis
+            && numericAnalysis.ResolveBaseType(leftType)?.Base.Type.Name is { } leftName
+            && numericAnalysis.ResolveBaseType(rightType)?.Base.Type.Name is { } rightName
+            && Analysis.Binding.ConversionLattice.IsNumeric(leftName)
+            && Analysis.Binding.ConversionLattice.IsNumeric(rightName)
+            && leftName != rightName
+            && Analysis.Binding.ConversionLattice.NumericJoin(leftName, rightName) is { } common)
+        {
+            var hostType = CommonEmitter.MapType(common);
+            return $"((({hostType})({ScalarRead(leftType, EmitOperand(bin.Left))})) {op} (({hostType})({ScalarRead(rightType, EmitOperand(bin.Right))})))";
+        }
         return $"({left} {op} {right})";
     }
 
@@ -3489,17 +3543,22 @@ public static partial class ExpressionEmitter
         var r = OperandType(right);
         if (l is null || r is null)
             return l ?? r;
-        // A constant operand (`0`, `Some(0)`, `[]`) is emitted at the other
-        // operand's type, as at any slot.
-        if (IsConstantOperand(left) != IsConstantOperand(right))
+        if (!HasComputedConstant(left) && !HasComputedConstant(right)
+            && IsConstantOperand(left) != IsConstantOperand(right)
+            && !(l.Identity is Analysis.BoundTypeIdentity.BuiltIn { Name: var leftNumeric }
+                && r.Identity is Analysis.BoundTypeIdentity.BuiltIn { Name: var rightNumeric }
+                && Analysis.Binding.ConversionLattice.IsNumeric(leftNumeric)
+                && Analysis.Binding.ConversionLattice.IsNumeric(rightNumeric)))
             return IsConstantOperand(left) ? r : l;
-        if (ComparisonJoin(l, r, analysis) is { } joined)
+        if (Analysis.Binding.ConversionLattice.ComparisonJoin(l, r, analysis) is { } joined)
             return joined;
         return analysis.ResolveBaseType(l)?.Base is { Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: var ln } } lb
             && analysis.ResolveBaseType(r)?.Base is { Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: var rn } } rb
             && Analysis.Binding.ConversionLattice.NumericJoin(ln, rn) is { } numeric
                 ? numeric == ln ? lb : rb
-                : null;
+                : IsConstantOperand(left) != IsConstantOperand(right)
+                    ? IsConstantOperand(left) ? r : l
+                    : null;
     }
 
     private static Analysis.BoundType? OperandType(AstNode operand) =>
@@ -3618,82 +3677,37 @@ public static partial class ExpressionEmitter
               && ComparisonListType(side, other) is { } listType
               && EmitListAtSlot(side, listType) is { } list
                 ? list
-                : EmitOperand(side);
-
-    /// <summary>
-    /// An operand beside <paramref name="other"/>. Constant arithmetic past
-    /// <c>long</c> beside a <c>Decimal</c> operand runs as <c>decimal</c>, so
-    /// it is spelled as its folded decimal constant: the host has no integral
-    /// type for it and refuses its own folding (CS0220). An alias operand the
-    /// rewriter reached through <c>.Value</c> is read at its base.
-    /// </summary>
-    private static string EmitOperandBeside(AstNode operand, AstNode other) =>
-        Analysis.Binding.WholeNumberConstants.IsArithmetic(operand)
-        && Analysis.Binding.WholeNumberConstants.Fold(operand) is { } folded
-        && (folded < long.MinValue || folded > long.MaxValue)
-        && _typeAnalysis is { } analysis
-        && (SourceTypeOf(other) ?? UnwrappedAliasType(other, analysis)) is { } otherType
-        && analysis.ResolveBaseType(otherType)?.Base is
-            { Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: "Decimal" } }
-        && FoldedConstantAt(folded, "decimal") is { } wide
-            ? wide
-            : EmitOperand(operand);
+                : side is SomeExpr constantSome && _typeAnalysis is { } constantAnalysis
+                  && EqualityType(side, other) is { } commonOption
+                  && EmitSomeAt(constantSome, commonOption, constantAnalysis) is { } sharedSome
+                    ? sharedSome
+                : EqualityType(side, other) is { Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: var numeric } } target
+                  && Analysis.Binding.ConversionLattice.IsNumeric(numeric)
+                    ? $"(({CommonEmitter.ResolveType(target)})({ScalarRead(OperandType(side), EmitOperand(side))}))"
+                    : EmitOperand(side);
 
     private static Analysis.BoundType? ComparisonContainerType(AstNode side, AstNode other)
     {
         if (_typeAnalysis is not { } analysis
-            || IsConstantEqualityBuilder(side)
-            || IsConstantEqualityBuilder(other)
+            || (IsConstantEqualityBuilder(side) || IsConstantEqualityBuilder(other))
+                && !HasComputedConstant(side) && !HasComputedConstant(other)
             || SourceTypeOf(side) is not { } left
             || SourceTypeOf(other) is not { } right)
         {
             return null;
         }
-        return ComparisonJoin(left, right, analysis);
+        return Analysis.Binding.ConversionLattice.ComparisonJoin(left, right, analysis);
     }
 
-    private static Analysis.BoundType? ComparisonJoin(
-        Analysis.BoundType left,
-        Analysis.BoundType right,
-        Analysis.ModuleAnalysis analysis)
+    private static bool HasComputedConstant(AstNode value) => value switch
     {
-        if (Analysis.ModuleAnalysis.SameType(left, right))
-            return left;
-        var l = analysis.ResolveBaseType(left)?.Base;
-        var r = analysis.ResolveBaseType(right)?.Base;
-        if (l is null || r is null)
-            return null;
-        if (l.Identity is Analysis.BoundTypeIdentity.BuiltIn { Name: var leftName }
-            && r.Identity is Analysis.BoundTypeIdentity.BuiltIn { Name: var rightName }
-            && leftName == rightName
-            && leftName is "List" or "Option" or "Map"
-            && l.TypeArguments.Count == r.TypeArguments.Count)
-        {
-            var arguments = new List<Analysis.BoundType>(l.TypeArguments.Count);
-            for (var i = 0; i < l.TypeArguments.Count; i++)
-            {
-                if (ComparisonJoin(l.TypeArguments[i], r.TypeArguments[i], analysis) is not { } joined)
-                    return null;
-                arguments.Add(joined);
-            }
-            return new Analysis.BoundType(
-                new TypeRef(leftName, [.. arguments.Select(argument => argument.Type)], left.Type.Location),
-                new Analysis.BoundTypeIdentity.BuiltIn(leftName),
-                arguments);
-        }
-        if (left.TypeArguments.Count == 0 && right.TypeArguments.Count == 0)
-        {
-            var leftResolution = analysis.ResolveBaseType(left);
-            var rightResolution = analysis.ResolveBaseType(right);
-            if (leftResolution is not null
-                && rightResolution is not null
-                && Analysis.ModuleAnalysis.SameType(leftResolution.Base, rightResolution.Base))
-            {
-                return leftResolution.AliasHops <= rightResolution.AliasHops ? left : right;
-            }
-        }
-        return null;
-    }
+        BinaryExpr { Operator: "+" or "-" or "*" } => Analysis.NumericNarrowingAnalyzer.IsConstant(value),
+        UnaryExpr unary => HasComputedConstant(unary.Operand),
+        SomeExpr some => HasComputedConstant(some.Value),
+        ListExpr list => list.Elements.Any(HasComputedConstant),
+        CallExpr call when IsListRepeat(call) => HasComputedConstant(call.Arguments[0]),
+        _ => false,
+    };
 
     private static bool IsConstantEqualityBuilder(AstNode value) => value switch
     {
@@ -3804,6 +3818,23 @@ public static partial class ExpressionEmitter
         return ConvertContainerValue(Emit(value), source, target, analysis, depth: 0);
     }
 
+    internal static string? EmitComparisonValue(
+        AstNode value, Analysis.BoundType source, Analysis.BoundType target, Analysis.BoundType? slot = null)
+    {
+        if (_typeAnalysis is not { } analysis) return null;
+        if (value is LiteralExpr or NoneExpr or UnaryExpr { Operand: LiteralExpr })
+            return EmitCoerced(value, target.Type, typeUntypedNone: true);
+        if (value is SomeExpr && slot is not null
+            && Analysis.Binding.ConversionLattice.StoredLands(source, slot, analysis))
+            return ConvertContainerValue(EmitCoerced(value, slot.Type, typeUntypedNone: true), slot, target, analysis, depth: 0);
+        var emitted = value is SomeExpr some ? EmitSomeAt(some, source, analysis)
+            : IsListBuilder(value) ? EmitListAtSlot(value, source) : null;
+        return ConvertContainerValue(emitted ?? Emit(value), source, target, analysis, depth: 0);
+    }
+
+    internal static string? ConvertComparisonValue(string value, Analysis.BoundType source, Analysis.BoundType target) =>
+        _typeAnalysis is { } analysis ? ConvertContainerValue(value, source, target, analysis, depth: 0) : null;
+
     private static string? ConvertContainerValue(
         string value,
         Analysis.BoundType source,
@@ -3827,6 +3858,9 @@ public static partial class ExpressionEmitter
             && Analysis.Binding.ConversionLattice.Spelled(source, target, analysis) is { } conversion)
         {
             var converted = UnwrapAlias(value, conversion.SourceUnwrapHops);
+            if (sourceBase is not null && targetBase is not null
+                && NumericPayloadConversion(converted, sourceBase, targetBase) is { } widened)
+                converted = widened;
             foreach (var landing in conversion.TargetLandings)
                 converted = LandAt(landing, converted);
             // A shape lands at a trait it declares as the trait's interface,
@@ -4053,7 +4087,7 @@ public static partial class ExpressionEmitter
     /// </summary>
     private static string? WideDecimalConstant(AstNode value, string? width)
     {
-        if (width is not "Decimal")
+        if (width is not "Decimal" || Analysis.Binding.WholeNumberConstants.IsArithmetic(value))
             return null;
         var (negated, operand) = value is UnaryExpr { Operator: "-", Operand: var inner }
             ? (true, inner)
@@ -4065,60 +4099,6 @@ public static partial class ExpressionEmitter
         var constant = EmitNumericLiteralForTarget(width, wide);
         return negated ? $"checked(-({constant}))" : constant;
     }
-
-    /// <summary>
-    /// Constant arithmetic at a built-in whole-number or <c>Decimal</c> slot,
-    /// emitted as its exactly folded value at the slot's width, because the
-    /// host folds operation by operation at the literals' own type (#1035).
-    /// Null for a bare or negated literal, another slot, or a value the width
-    /// does not hold.
-    /// </summary>
-    private static string? ConstantArithmeticAt(AstNode value, TypeRef? target) =>
-        target is { TypeArgs.Count: 0, Name: "Integer" or "Decimal" }
-        && value is not UnaryExpr { Operand: LiteralExpr }
-        && Analysis.Binding.WholeNumberConstants.IsArithmetic(value)
-        && Analysis.Binding.WholeNumberConstants.Fold(value) is { } folded
-            ? FoldedConstantAt(folded, CommonEmitter.MapType(target.Name))
-            : null;
-
-    /// <summary>A folded whole number spelled as a constant of the host type
-    /// <paramref name="hostType"/>; null where that type does not hold it.</summary>
-    private static string? FoldedConstantAt(System.Numerics.BigInteger folded, string hostType) => hostType switch
-    {
-        "decimal" when folded >= new System.Numerics.BigInteger(decimal.MinValue)
-                       && folded <= new System.Numerics.BigInteger(decimal.MaxValue)
-            => folded.ToString(System.Globalization.CultureInfo.InvariantCulture) + "m",
-        "long" when folded == long.MinValue => "long.MinValue",
-        "long" when folded >= long.MinValue && folded <= long.MaxValue
-            => folded.ToString(System.Globalization.CultureInfo.InvariantCulture) + "L",
-        "int" when folded > int.MinValue && folded <= int.MaxValue
-            => folded.ToString(System.Globalization.CultureInfo.InvariantCulture),
-        _ => null,
-    };
-
-    /// <summary>
-    /// Constant arithmetic nothing types, spelled as its folded value at the
-    /// binder's width (#1035). The binder types an untargeted whole number
-    /// <c>Integer</c>; the host folds <c>2147483647 + 1</c> at <c>int</c> and
-    /// overflows at compile time (CS0220), and folds
-    /// <c>(2147483647 + 1) - 1</c> the same way although its value fits
-    /// <c>int</c>. A value within <c>int</c> is spelled bare and stays the
-    /// host's <c>int</c>, as a single literal within <c>int</c> is; a value
-    /// past <c>int</c> takes the <c>L</c> suffix, as a single literal past
-    /// <c>int</c> does (<see cref="EmitIntegerLiteral"/>), and so does the
-    /// <c>int</c> minimum, as the untargeted literal <c>-2147483648</c> does
-    /// (<see cref="EmitUnary"/>). The slot owner
-    /// draws the same line for an unannotated <c>let</c> over such a value
-    /// (<c>NumericNarrowingAnalyzer.BoundToAWholeNumberConstant</c>). Null for
-    /// a value past <c>long</c>: the slot owner refuses it, or it is the
-    /// operand of <c>Decimal</c> arithmetic (<see cref="EmitOperandBeside"/>).
-    /// </summary>
-    private static string? UntargetedConstantArithmetic(AstNode value) =>
-        Analysis.Binding.WholeNumberConstants.IsArithmetic(value)
-        && Analysis.Binding.WholeNumberConstants.Fold(value) is { } folded
-        && folded >= long.MinValue && folded <= long.MaxValue
-            ? FoldedConstantAt(folded, folded > int.MinValue && folded <= int.MaxValue ? "int" : "long")
-            : null;
 
     /// <summary>An integer literal whose negation is past <c>long</c>: a
     /// magnitude above 9223372036854775808; null for any other node.</summary>
@@ -4143,9 +4123,18 @@ public static partial class ExpressionEmitter
     /// reuse the ordinary integer emit (bare when it fits <c>int</c>).
     /// </summary>
     private static string EmitNumericLiteralForTarget(string trulicType, LiteralExpr lit) =>
-        string.Equals(trulicType, "Decimal", System.StringComparison.Ordinal)
-            ? lit.RawValue + "m"
+        trulicType == "Rational"
+            ? $"global::Trulic.Runtime.Rational.ParseExact(\"{lit.RawValue}\")"
+            : string.Equals(trulicType, "Decimal", System.StringComparison.Ordinal)
+            ? $"global::Trulic.Runtime.Rational.ParseExact(\"{lit.RawValue}\").ToDecimalExact()"
             : EmitLiteral(lit);
+
+    private static string ScalarRead(Analysis.BoundType? type, string emitted) =>
+        _typeAnalysis is { } analysis && type is not null
+        && analysis.ResolveBaseType(type) is
+            { AliasHops: > 0 and var hops, Base: { Identity: Analysis.BoundTypeIdentity.BuiltIn, TypeArguments.Count: 0 } }
+            ? UnwrapAlias(emitted, hops)
+            : emitted;
 
     private static string EmitUnary(UnaryExpr un)
     {
@@ -4153,12 +4142,14 @@ public static partial class ExpressionEmitter
         // magnitude past `long` and cannot negate it into one.
         if (un.Operator == "-" && LongMinimumOf(un.Operand) is { } minimum)
             return minimum;
-        var operand = Emit(un.Operand);
+        var operand = ScalarRead(OperandType(un.Operand), Emit(un.Operand));
         var op = CommonEmitter.MapOperator(un.Operator);
         // Guard unary negation: `checked(-x)` throws on the single overflowing
         // case (negating the minimum value) instead of returning it unchanged.
         if (un.Operator == "-")
-            return $"checked(-({operand}))";
+            return EmittedTypeOf(un) == EmittedTypeNames.Rational
+                ? $"-((global::Trulic.Runtime.Rational)({operand}))"
+                : $"checked(-({operand}))";
         return $"{op}({operand})";
     }
 
@@ -4169,9 +4160,8 @@ public static partial class ExpressionEmitter
     /// padded spelling, <c>-09223372036854775808</c>, is the same value.
     /// </summary>
     private static string? LongMinimumOf(AstNode operand) =>
-        operand is LiteralExpr { Kind: LiteralKind.Integer, RawValue: var raw }
-        && ulong.TryParse(raw, out var magnitude)
-        && magnitude == 9223372036854775808UL
+        Analysis.Binding.WholeNumberConstants.TryLiteral(operand, out var magnitude)
+        && magnitude == (System.Numerics.BigInteger.One << 63)
             ? "long.MinValue"
             : null;
 
@@ -4190,6 +4180,7 @@ public static partial class ExpressionEmitter
         if (subject is null)
             return EmitPattern(pattern);
         var subjectType = recordedSubjectType ?? PatternSubjectTypeOf(subject);
+        if (EmitNumericPattern(pattern, subjectType) is { } numeric) return numeric;
         var width = subjectType is { } recorded && _typeAnalysis is { } analysis
                     && analysis.ResolveBaseType(recorded)?.Base.Identity is
                         Analysis.BoundTypeIdentity.BuiltIn { Name: var name }
@@ -4291,6 +4282,8 @@ public static partial class ExpressionEmitter
         new(".Head", ".First", MemberLoweringRoute.Option, MemberContractOwner.IntrinsicSignature),
         new(".FirstOrNone", ".First", MemberLoweringRoute.Option, MemberContractOwner.IntrinsicSignature),
         new(".Last", ".Last", MemberLoweringRoute.Option, MemberContractOwner.IntrinsicSignature),
+        new(".toDecimalExact", ".ToDecimalExact", MemberLoweringRoute.Native, MemberContractOwner.IntrinsicSignature),
+        new(".toIntegerExact", ".ToIntegerExact", MemberLoweringRoute.Native, MemberContractOwner.IntrinsicSignature),
         new(".toLower", "ToLower", MemberLoweringRoute.Case, MemberContractOwner.Other),
         new(".toUpper", "ToUpper", MemberLoweringRoute.Case, MemberContractOwner.Other),
         new(".split", null, MemberLoweringRoute.Split, MemberContractOwner.CollectionOperation),
@@ -4531,7 +4524,7 @@ public static partial class ExpressionEmitter
     {
         if (HoistedTextOf(call) is { } hoisted)
             return hoisted;
-        slots = slots with { FoldSeedWidth = slots.FoldSeedWidth ?? BoundFoldWidth(call) };
+        slots = slots with { FoldSeedWidth = BoundFoldWidth(call) ?? slots.FoldSeedWidth };
         // The compile-time constructors — total, bounded companions to the
         // `[...]` literal (`List.Repeat(item, count)` builds a count-sized list)
         // and the literal-argument-only `Bytes` decoders (runtime/partial
@@ -4777,6 +4770,8 @@ public static partial class ExpressionEmitter
             EmitIntrinsicArgument(argument, operation.Conversions[index]!)).ToList();
         return operation.Name switch
         {
+            "toDecimalExact" => $"((global::Trulic.Runtime.Rational)({value})).ToDecimalExact()",
+            "toIntegerExact" => $"((global::Trulic.Runtime.Rational)({value})).ToIntegerExact()",
             "startsWith" => $"{EmittedTypeNames.TrulicString}.StartsWith({value}, {args[0]})",
             "endsWith" => $"{EmittedTypeNames.TrulicString}.EndsWith({value}, {args[0]})",
             "slice" => $"{EmittedTypeNames.TrulicString}.Slice({value}, {args[0]}, {args[1]})",
@@ -5018,7 +5013,7 @@ public static partial class ExpressionEmitter
         AstNode argument, Analysis.BoundTypeConversion conversion)
     {
         var value = EmitCoercedCore(
-            argument, conversion.SourceResolution.Base.Type, typeUntypedNone: false);
+            argument, conversion.SourceResolution.Declared.Type, typeUntypedNone: false);
         value = UnwrapAlias(value, conversion.SourceUnwrapHops);
         foreach (var landing in conversion.TargetLandings)
             value = LandAt(landing, value);
@@ -5118,10 +5113,22 @@ public static partial class ExpressionEmitter
     {
         var read = conversion.SourceResolution.AliasPath[conversion.SourceUnwrapHops];
         var linkFrom = conversion.TargetResolution.AliasPath[conversion.TargetLandings.Count];
+        var raw = EmitNumericAliasLiteral(value, conversion.SourceResolution) ?? Emit(value);
+        raw = UnwrapAlias(raw, conversion.SourceUnwrapHops);
+        if (!Analysis.ModuleAnalysis.SameType(read, linkFrom)
+            && NumericPayloadConversion(raw, read, linkFrom) is { } widened)
+            return (widened, linkFrom);
         return conversion.SourceUnwrapHops == 0 && !Analysis.ModuleAnalysis.SameType(read, linkFrom)
             ? (EmitCoercedCore(value, linkFrom.Type, typeUntypedNone: true), linkFrom)
-            : (UnwrapAlias(Emit(value), conversion.SourceUnwrapHops), read);
+            : (raw, read);
     }
+
+    private static string? EmitNumericAliasLiteral(AstNode value, Analysis.ResolvedBoundType? target) =>
+        target is { AliasHops: > 0 }
+        && Analysis.Binding.ExpressionTypes.AsNumericLiteral(value) is not null
+        && Analysis.Binding.ConversionLattice.IsNumeric(target.Base.Type.Name)
+            ? LandUpThePath(EmitCoercedCore(value, target.Base.Type, typeUntypedNone: true), target)
+            : null;
 
     private static string UnwrapAlias(string value, int hops)
     {
@@ -6126,7 +6133,9 @@ public static partial class ExpressionEmitter
                 : $"{{ IsError: true, Error: {{ Kind: {EmitPattern(pattern)} }} }}";
         // An alias over a primitive emits as a record, and a constant or
         // relational pattern applies only to the primitive it wraps.
-        var value = EmitPatternOver(pattern, match.Subject);
+        var success = _typeAnalysis?.BindType(handling.Success);
+        var primitive = success is null ? null : _typeAnalysis?.ResolveBaseType(success)?.Base;
+        var value = EmitPattern(pattern, primitive);
         for (var i = 0; i < handling.SuccessAliasHops; i++)
             value = $"{{ Value: {value} }}";
         return $"{{ IsError: false, Value: {value} }}";
@@ -6145,6 +6154,7 @@ public static partial class ExpressionEmitter
         // A case of a union with type cases matches the wrapper's tag, then
         // its value (#1241, D7, D8).
         _ when TypeUnionCasePattern(pattern, target) is { } wrapped => wrapped,
+        _ when EmitNumericPattern(pattern, target) is { } numericPattern => numericPattern,
         IdentifierExpr { Name: "_" } => "_",
         // A lowercase name binds the value at its position (#1241, D16).
         IdentifierExpr id when Analysis.Binding.ExpressionTypes.IsBinder(id) =>
@@ -6377,17 +6387,37 @@ public static partial class ExpressionEmitter
         };
     }
 
+    private static string? EmitNumericPattern(AstNode pattern, Analysis.BoundType? target)
+    {
+        if (_armMemberTests is not { } tests || PatternNumericType(target) is null) return null;
+        var comparison = ComparisonPatterns.AsLeadingOperatorPattern(pattern);
+        var operand = comparison?.Operand ?? pattern;
+        var literal = Analysis.Binding.ExpressionTypes.AsNumericLiteral(operand)
+            ?? (operand is LiteralExpr { Kind: LiteralKind.HexByte } hex ? hex : null);
+        if (literal is null)
+        {
+            if (operand is not BinaryExpr { Operator: "+" or "-" or "*" or "/" }) return null;
+            var computedName = $"__m{_scalarPatternCounter++}";
+            var computedHops = target is null ? 0 : _typeAnalysis?.ResolveBaseType(target)?.AliasHops ?? 0;
+            tests.Add($"((global::Trulic.Runtime.Rational)({UnwrapAlias(computedName, computedHops)})) {comparison?.Operator ?? "=="} ((global::Trulic.Runtime.Rational)({Emit(operand)}))");
+            return CommonEmitter.ResolveType(target!) + " " + computedName;
+        }
+        var isWhole = Analysis.Binding.WholeNumberConstants.TryLiteral(operand, out var whole);
+        var digits = isWhole ? whole.ToString(System.Globalization.CultureInfo.InvariantCulture) : literal.RawValue;
+        var sign = !isWhole && operand is UnaryExpr { Operator: "-" } ? "-" : "";
+        var name = $"__m{_scalarPatternCounter++}";
+        var hops = target is null ? 0 : _typeAnalysis?.ResolveBaseType(target)?.AliasHops ?? 0;
+        var actual = UnwrapAlias(name, hops);
+        tests.Add($"((global::Trulic.Runtime.Rational)({actual})) {comparison?.Operator ?? "=="} global::Trulic.Runtime.Rational.ParseExact(\"{sign}{digits}\")");
+        return CommonEmitter.ResolveType(target!) + " " + name;
+    }
+
     private static string? PatternNumericType(Analysis.BoundType? target)
     {
         var name = target is null
             ? null
             : _typeAnalysis?.ResolveBaseType(target)?.Base.Type.Name ?? target.Type.Name;
-        return name is not null
-               && Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType(name)
-                  is Analysis.MatchPatternPolicy.ScalarClass.Variants.Integral
-                     or Analysis.MatchPatternPolicy.ScalarClass.Variants.Fractional
-            ? name
-            : null;
+        return name is not null && Analysis.Binding.ConversionLattice.IsNumeric(name) ? name : null;
     }
 
     private static Analysis.BoundType? OptionPayloadTarget(Analysis.BoundType? target) =>
@@ -6688,22 +6718,20 @@ public static partial class ExpressionEmitter
     {
         var parts = fields.Select(f =>
         {
+            var field = f.Field;
+            var target = f.Type is null ? null : _typeAnalysis?.BindType(f.Type);
+            if (PatternNeedsPrimitive(f.Pattern) && target is not null
+                && _typeAnalysis?.ResolveBaseType(target) is { AliasHops: > 0 } resolved)
+            {
+                field += string.Concat(Enumerable.Repeat(".Value", resolved.AliasHops));
+                target = resolved.Base;
+            }
             var pattern = f.Pattern switch
             {
                 IdentifierExpr { Name: "_" } => "_",
                 IdentifierExpr id => BinderPattern(id, Emit(id)),
-                _ => EmitPattern(
-                    f.Pattern,
-                    f.Type is null ? null : _typeAnalysis?.BindType(f.Type)),
+                _ => EmitPattern(f.Pattern, target),
             };
-            var field = f.Field;
-            if (PatternNeedsPrimitive(f.Pattern)
-                && f.Type is not null
-                && _typeAnalysis?.BindType(f.Type) is { } bound
-                && _typeAnalysis.ResolveBaseType(bound) is { AliasHops: > 0 } resolved)
-            {
-                field += string.Concat(Enumerable.Repeat(".Value", resolved.AliasHops));
-            }
             return $"{field}: {pattern}";
         });
         return $"{typeName} {{ {string.Join(", ", parts)} }}";
@@ -6899,26 +6927,10 @@ public static partial class ExpressionEmitter
     private static string EmitRounded(RoundedExpr rounded)
     {
         var mode = MapRoundingMode(rounded.RoundingMode);
-
-        // Round in decimal through the single runtime implementation, so every
-        // mode behaves identically to its documented semantics. A `/` operand
-        // already divides in decimal (EmitBinary).
-        var value = rounded.Operand is BinaryExpr { Operator: "/" }
-            ? Emit(rounded.Operand)
-            : $"(decimal)({Emit(rounded.Operand)})";
-        var result = rounded.Increment is not null
-            ? $"{EmittedTypeNames.TrulicMath}.RoundToIncrement({value}, {Emit(rounded.Increment)}, {mode})"
+        var value = $"((global::Trulic.Runtime.Rational)({ScalarRead(OperandType(rounded.Operand), Emit(rounded.Operand))}))";
+        return rounded.Increment is { } increment
+            ? $"{value}.Round(((global::Trulic.Runtime.Rational)({Emit(increment)})), {mode})"
             : $"{EmittedTypeNames.TrulicMath}.Round({value}, {rounded.DecimalPlaces}, {mode})";
-
-        // A whole-number result (`to 0`, or a whole increment over a whole
-        // number) is an `Integer`, usable where one is expected, such as a page
-        // count. The decimal -> long cast is checked by the runtime, so an
-        // out-of-range result throws rather than wrapping.
-        // An operand nothing types emits as a decimal, and the checker refuses
-        // it at an integer slot for that reason (TRULIC2115).
-        return Analysis.Rounding.ResultIsWhole(rounded, EmittedBaseName) == true
-            ? $"({CommonEmitter.MapType("Integer")}){result}"
-            : result;
     }
 
     /// <summary>

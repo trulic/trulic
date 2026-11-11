@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Numerics;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Analysis.IntegerRangePolicy;
@@ -11,17 +12,9 @@ using Trulic.Compiler.Diagnostics;
 namespace Trulic.Compiler.Analysis;
 
 /// <summary>
-/// Refuses comparison literals outside the emitted integer representation and
-/// reports dead bounded-integer constraints in <c>check</c> clauses (#372).
-///
-/// <para>The verification tiers reason over unbounded mathematical ℤ, but
-/// codegen lowers <c>Integer</c> to <c>long</c> with checked arithmetic. A constraint like
-/// <c>check value &gt; 9223372036854775807 rejects TooSmall</c> therefore looks
-/// satisfiable to the prover yet is dead in the emitted code — no <c>long</c>
-/// can exceed <c>long.MaxValue</c>, so the check rejects every value. This
-/// analyzer closes that gap by reporting a literal that is out of the operand's
-/// range, or a boundary comparison that can never hold, at the source location
-/// rather than letting it ship as silently-dead generated code.</para>
+/// Refuses out-of-range Integer literals, including values with no declared
+/// slot, and reports dead bounded Integer checks. Contextual numeric captures
+/// and signed literal atoms retain the binder's representation decision.
 /// </summary>
 public static class IntegerRangeAnalyzer
 {
@@ -169,6 +162,24 @@ public static class IntegerRangeAnalyzer
             }
         }
 
+        foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
+        {
+            var literals = BoundSites.CollectEvaluated(root, analysis,
+                static node => node is LiteralExpr { Kind: LiteralKind.Integer or LiteralKind.HexByte }
+                    or UnaryExpr { Operator: "-", Operand: LiteralExpr { Kind: LiteralKind.Integer or LiteralKind.HexByte } }).ToArray();
+            var signedOperands = new HashSet<SourceLocation>(literals.Select(site => site.Node).OfType<UnaryExpr>()
+                .Select(unary => unary.Operand.Location));
+            foreach (var site in literals)
+            {
+                if (site.Node is LiteralExpr && signedOperands.Contains(site.Node.Location)
+                    || analysis.Typed.SlotAt(site.Node) is not null
+                    || analysis.Typed.TypeOf(site.Node) is not { Identity: BoundTypeIdentity.BuiltIn { Name: "Integer" } } own
+                    || diagnostics.Any(diagnostic => diagnostic.Code == DiagnosticCodes.IntegerCheckOutOfRange
+                        && diagnostic.Location == site.Node.Location))
+                    continue;
+                CheckSlotLiterals(site.Node, own, analysis, site.Scope, diagnostics);
+            }
+        }
         return diagnostics;
     }
 
@@ -236,21 +247,8 @@ public static class IntegerRangeAnalyzer
     private static bool TryIntegerLiteral(
         AstNode node, out BigInteger value, out SourceLocation location)
     {
-        value = default;
         location = node.Location;
-        if (node is UnaryExpr { Operator: "-" } negative)
-        {
-            if (TryIntegerLiteral(negative.Operand, out var inner, out _))
-            {
-                value = -inner;
-                return true;
-            }
-            return false;
-        }
-        if (node is LiteralExpr { Kind: LiteralKind.Integer } lit
-            && BigInteger.TryParse(lit.RawValue, NumberStyles.Integer, CultureInfo.InvariantCulture, out value))
-            return true;
-        return false;
+        return WholeNumberConstants.TryLiteral(node, out value);
     }
 
     private static string Mirror(string op) => op switch

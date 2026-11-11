@@ -28,9 +28,9 @@ public class MutationCatalogV2Tests
     private const string CallsFixture = """
         module Probe.Transpose
 
-        type Money: Decimal
+        type Money: Rational
 
-        pure Margin(revenue: Money, cost: Money, rate: Decimal): Decimal
+        pure Margin(revenue: Money, cost: Money, rate: Decimal): Rational
           verify "margin" {
             (100.0, 40.0, 1.0) == 60.0
           }
@@ -38,7 +38,7 @@ public class MutationCatalogV2Tests
           return (revenue.Value - cost.Value) * rate;
         }
 
-        pure Report(earned: Money, spent: Money): Decimal
+        pure Report(earned: Money, spent: Money): Rational
           verify "report" {
             (100.0, 40.0) == 60.0
             (50.0, 50.0) == 0.0
@@ -535,7 +535,7 @@ public class MutationCatalogV2Tests
         var variants = Generate("""
             module Probe.RoundingDigits
 
-            pure Share(total: Decimal): Decimal
+            pure Share(total: Decimal): Rational
               verify "share" {
                 (10.00) == 3.33
               }
@@ -543,7 +543,7 @@ public class MutationCatalogV2Tests
               return total / 3 rounded HalfUp to 2;
             }
 
-            pure Pages(items: Integer): Integer
+            pure Pages(items: Integer): Rational
               verify "pages" {
                 (10) == 4
               }
@@ -551,7 +551,7 @@ public class MutationCatalogV2Tests
               return items / 3 rounded Ceiling to 0;
             }
 
-            pure Nickel(price: Decimal): Decimal
+            pure Nickel(price: Decimal): Rational
               verify "nickel" {
                 (1.12) == 1.10
               }
@@ -559,7 +559,7 @@ public class MutationCatalogV2Tests
               return price rounded HalfUp by 0.05;
             }
 
-            pure Tens(n: Integer): Integer
+            pure Tens(n: Integer): Rational
               verify "tens" {
                 (14) == 10
               }
@@ -575,46 +575,40 @@ public class MutationCatalogV2Tests
                 "to 0 -> to 1",
                 "by 0.05 -> by 0.005",
                 "by 0.05 -> by 0.5",
-                "by 10 -> by 1",
-                "by 10 -> by 100",
+                "by 10 -> by 1.0",
+                "by 10 -> by 100.0",
             ],
             Edits(variants, MutationOp.RoundingDigitStep));
 
-        // Analysis judges two steps: `to 0 -> to 1` makes the Integer result a
-        // Decimal, which the Integer return refuses, and `by 1` over an
-        // Integer changes nothing (TRULIC2155). Every other step analyses clean.
-        Assert.Equal(
-            ["to 0 -> to 1", "by 10 -> by 1"],
-            variants.Where(v => v.Op == MutationOp.RoundingDigitStep && Errors(v).Any())
-                .Select(v => $"{v.Original} -> {v.Replacement}").ToArray());
+        Assert.DoesNotContain(variants, v => v.Op == MutationOp.RoundingDigitStep && Errors(v).Any());
     }
 
     [Fact]
-    public void ARoundingAtTheLastPlace_DoesNotStepPastIt()
+    public void ARoundingAtTheLastExponent_DoesNotStepPastIt()
     {
-        // A Decimal holds 28 places, and `to 29` is not a program.
+        // The parser exponent has signed 32-bit width; the grid is not Decimal storage.
         var variants = Generate("""
             module Probe.RoundingLastPlace
 
-            pure Fine(total: Decimal): Decimal
+            pure Fine(total: Decimal): Rational
               verify "fine" {
                 (1.5) == 1.5
               }
             {
-              return total rounded HalfUp to 28;
+              return total rounded HalfUp to 2147483647;
             }
             """);
 
-        Assert.Equal(["to 28 -> to 27"], Edits(variants, MutationOp.RoundingDigitStep));
+        Assert.Equal(["to 2147483647 -> to 2147483646"], Edits(variants, MutationOp.RoundingDigitStep));
     }
 
     [Fact]
-    public void AnIncrementADecimalCannotHoldTenTimes_StepsOnlyDown()
+    public void AnIncrementBeyondDecimalStorage_StepsBothWaysExactly()
     {
         var variants = Generate("""
             module Probe.RoundingHugeIncrement
 
-            pure Coarse(total: Decimal): Decimal
+            pure Coarse(total: Decimal): Rational
               verify "coarse" {
                 (1.0) == 0.0
               }
@@ -624,7 +618,8 @@ public class MutationCatalogV2Tests
             """);
 
         Assert.Equal(
-            ["by 10000000000000000000000000000.0 -> by 1000000000000000000000000000.0"],
+            ["by 10000000000000000000000000000.0 -> by 1000000000000000000000000000.00",
+             "by 10000000000000000000000000000.0 -> by 100000000000000000000000000000.0"],
             Edits(variants, MutationOp.RoundingDigitStep));
     }
 
@@ -637,8 +632,8 @@ public class MutationCatalogV2Tests
           Normal
           Ended
           Capped
-          Scaled(Factor: Decimal)
-          Shrunk(Factor: Decimal)
+          Scaled(Factor: Rational)
+          Shrunk(Factor: Rational)
         }
 
         shape Budget {

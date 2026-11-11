@@ -30,7 +30,7 @@ from the aggregate adapter's C# syntax tree — as far as that reading reaches, 
 - `shard-reports` → `!Policy.ShardsComplete(shardCount, ExpectedShards, reportCount, artifacts.SetEquals(Targets.Select(t => "mutation-report-" + t.Shard)))`
 - `scored-mutants` → `!Policy.HasScore(scored)`
 - `readme-markers` → `!Policy.MarkersComplete(absent.Length)`
-- `score-floor` → `Policy.FloorFault(faults.Count, (decimal)(score ?? 0), floor)`
+- `score-floor` → `Policy.FloorFault(faults.Count, score ?? 0, floor)`
 <!-- derived:stryker-fail-modes end -->
 
 A run raising any of them fails the aggregate job, annotates each mode it raised,

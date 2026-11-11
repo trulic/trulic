@@ -256,11 +256,11 @@ public sealed class ListSlotElementGridTests
     [Fact]
     public void TheGrid_CrossesEveryAxis()
     {
-        Assert.Equal(["Decimal", "Integer"], Numerics);
+        Assert.Equal(["Decimal", "Integer", "Rational"], Numerics);
         Assert.Equal(5, Spellings.Count);
         Assert.Equal(14, Positions.Count);
         Assert.Equal(2 * (Numerics.Length + 4), Elements.Count);
-        Assert.Equal(5 * 14 * 12 * 2, Cells().Count);
+        Assert.Equal(5 * 14 * 14 * 2, Cells().Count);
     }
 
     internal static void ACell_PassesAndItsCounterpartFails(string spelling, string position, string element, string slot)
@@ -510,6 +510,11 @@ public sealed class ListSlotElementGridTests
               return {{left}} == {{right}};
             }
             """;
+        if (reason is "scalar" or "nested")
+        {
+            BuiltInHeadE2ETests.AssertEveryRowPasses(1, module);
+            return;
+        }
         var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(module)]);
         var diagnostic = Assert.Single(analysis.Diagnostics,
             d => d.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.MismatchedScalarEquality);
@@ -652,9 +657,8 @@ public sealed class ListSlotElementGridTests
     /// <summary>The scalar rule the list join follows: an <c>Integer</c>
     /// constant and a <c>Decimal</c> constant do not compare.</summary>
     [Fact]
-    public void AnIntegerAndADecimalConstant_DoNotCompare()
-    {
-        var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse("""
+    public void AnIntegerAndAFractionalConstant_CompareExactly() =>
+        BuiltInHeadE2ETests.AssertEveryRowPasses(1, """
             module Probe.ListSlot
 
             pure F(n: Integer): Boolean
@@ -662,14 +666,7 @@ public sealed class ListSlotElementGridTests
             {
               return 1 == 1.5 && n == 0;
             }
-            """)]);
-        Assert.Equal(
-            ["TRULIC2116: `Integer == Decimal` is not an equality this language defines. An `Integer` and a `Decimal` are different declared types, and this language compares only identical ones. The numeric widening applies where a value fills a slot, not at an equality. Bring both sides to one type first — a `let` takes an annotation — then compare."],
-            analysis.Diagnostics
-                .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
-                .Select(d => $"{d.Code}: {d.Message}")
-                .ToList());
-    }
+            """);
 
     /// <summary>
     /// A list builder at a list element argument of an intrinsic (<c>add</c>,
@@ -798,7 +795,7 @@ public sealed class ListSlotElementGridTests
             .OrderBy(line => line, StringComparer.Ordinal)];
     }
 
-    internal static List<string> RunRows(IReadOnlyList<string> sources, bool withActual)
+    internal static List<string> RunRows(IReadOnlyList<string> sources, bool withActual, bool fullNames = false)
     {
         var analysis = SemanticAnalyzer.Analyze([.. sources.Select(TrulicParser.Parse)]);
         var errors = analysis.Diagnostics
@@ -824,7 +821,7 @@ public sealed class ListSlotElementGridTests
             {
                 var context = new RecordingRunContext();
                 entry.Run(context);
-                var row = entry.Name.Split('_')[^1];
+                var row = fullNames ? entry.Name : entry.Name.Split('_')[^1];
                 return context.Outcome switch
                 {
                     VerifyOutcome.Pass => $"{row}: Pass",

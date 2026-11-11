@@ -30,12 +30,13 @@ internal static class __TrulicVerificationManifest
                     long __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<long>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ObligationPolicy.OwnRowsOwed"), global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.OwnRowsOwed(true));
                     long __actual = __result;
                     long __expected = 1;
-                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<decimal>((decimal)(__actual), (decimal)(__expected)))
+                    long __comparisonActual = __actual;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<long>((long)(__comparisonActual), (long)(__expected)))
                         ctx.Pass();
                     else
-                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__comparisonActual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -60,12 +61,13 @@ internal static class __TrulicVerificationManifest
                     long __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<long>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.ObligationPolicy.OwnRowsOwed"), global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.OwnRowsOwed(false));
                     long __actual = __result;
                     long __expected = 0;
-                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<decimal>((decimal)(__actual), (decimal)(__expected)))
+                    long __comparisonActual = __actual;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<long>((long)(__comparisonActual), (long)(__expected)))
                         ctx.Pass();
                     else
-                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__comparisonActual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -95,7 +97,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -125,7 +127,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -155,7 +157,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -185,7 +187,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -215,7 +217,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -245,7 +247,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -275,7 +277,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -305,7 +307,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }

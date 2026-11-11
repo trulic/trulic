@@ -106,7 +106,7 @@ public class ProofDischargeBenchmarks : IDisposable
         AssertOutcome(Smt_DecimalRealProof_Bare(), ProofDischargeEngine.Outcome.Verified);
         AssertOutcome(Smt_DecimalRealProof_IncrementalSimplifier(), ProofDischargeEngine.Outcome.Verified);
         AssertOutcome(Smt_DecimalRealProof_InitialValues(), ProofDischargeEngine.Outcome.Verified);
-        AssertOutcome(Smt_DecimalRefusal(), ProofDischargeEngine.Outcome.Refused);
+        AssertOutcome(Smt_ExactConversionRefusal(), ProofDischargeEngine.Outcome.Refused);
 
         AssertOutcome(DischargeBare(_falseProof), ProofDischargeEngine.Outcome.Failed);
         AssertOutcome(DischargeWithSimplifier(_falseProof), ProofDischargeEngine.Outcome.Failed);
@@ -163,11 +163,11 @@ public class ProofDischargeBenchmarks : IDisposable
             new SmtInitialValue("b", "0"));
 
     /// <summary>
-    /// The #268 refusal predicate: a proof over <c>rounded</c> division must be
-    /// refused before Z3 is ever invoked, so this measures the predicate walk only.
+    /// Settlement cannot make every Decimal input exactly representable after division.
+    /// The proof must decline its explicit representation obligation.
     /// </summary>
-    [Benchmark(Description = "Refusal predicate: rounded division (#268)")]
-    public ProofDischargeEngine.Result Smt_DecimalRefusal() =>
+    [Benchmark(Description = "Exact Decimal representation obligation")]
+    public ProofDischargeEngine.Result Smt_ExactConversionRefusal() =>
         ProofDischargeEngine.Discharge(_refusedProof.Proof, _refusedProof.Function, _proofModule);
 
     // ----- Checked proof artifacts over canonical queries exported by the runner
@@ -336,18 +336,8 @@ public class ProofDischargeBenchmarks : IDisposable
     // ----- Source: one module covering all three encoding classes plus a
     // conjecture, so the dispatcher benchmarks exercise both claim kinds.
     //
-    // `Sum`'s commutativity proof carries a `where` bound for the same reason
-    // `Double`'s does: `a + b` over the whole Decimal range can overflow, and
-    // a claim whose defect-freedom side cannot be discharged is `Refused`
-    // without reaching the encoding this benchmark exists to measure
-    // (ADR-0009). The bound states the domain; it does not weaken what the
-    // Decimal-as-Real path costs, which is what `Smt_Decimal` times.
-    // Its Decimals are quarters of an Integer: a sum of two free Decimals can
-    // need more digits than the host holds, so the solver refuses it (#751),
-    // while `a * 0.25` bounds its digits and stays on the Real encoding.
-    // The exported decimal query is `Max`, a claim over free Decimals with no
-    // arithmetic: the proof checker does not replay a query that mixes
-    // Integer and Real terms, so the proof artifacts keep a pure Real query.
+    // Integer bounds discharge checked arithmetic; fractional computations stay Rational.
+    // The bounded conversion fixture cannot represent every settled Decimal input.
 
     private const string ProofModuleSource = """
         module Bench.Proofs
@@ -379,7 +369,7 @@ public class ProofDischargeBenchmarks : IDisposable
           return n;
         }
 
-        pure Sum(a: Integer, b: Integer): Decimal
+        pure Sum(a: Integer, b: Integer): Rational
           verify "addition commutes" forall (a, b) where a >= -1000000 && a <= 1000000 && b >= -1000000 && b <= 1000000 {
             (a, b) == b * 0.25 + a * 0.25
           }
@@ -397,10 +387,10 @@ public class ProofDischargeBenchmarks : IDisposable
             (total, 2) <= total
           }
         {
-          return total / parts rounded HalfUp to 2;
+          return (total / parts rounded HalfUp to 2).toDecimalExact();
         }
 
-        pure ApplyDiscount(amount: Decimal, rate: Decimal): Decimal
+        pure ApplyDiscount(amount: Decimal, rate: Decimal): Rational
           verify "zero rate is the identity" forall (amount) {
             (amount, 0.0) == amount
           }

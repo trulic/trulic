@@ -189,6 +189,7 @@ internal static class SmtWorkerProtocol
     {
         using var declarationSolver = context.MkSolver();
         declarationSolver.FromString(request.Query);
+        if (!NumericEvidencePolicy.NumericEvidencePolicyFunctions.AdmitsModel(false, HasRealQuantifier(declarationSolver.Assertions), true)) return NumericEvidenceUnknown("real quantifiers require a Rational-domain rule");
         var declarations = Declarations(declarationSolver.Assertions);
         using var solver = NewSolver(context, request, declarations);
         // A check the default strategy spent the whole limit on is asked
@@ -198,6 +199,7 @@ internal static class SmtWorkerProtocol
         // own for the check. An answer it gives is Z3's, and an unknown stays
         // unknown. One check site, so the worker's checks stay countable.
         Status status;
+        string? primaryUnknown = null;
         for (var core = false; ; core = true)
         {
             if (core)
@@ -209,7 +211,13 @@ internal static class SmtWorkerProtocol
             status = solver.Check();
             if (core || status != Status.UNKNOWN || !request.CoreFallback || !SpentItsLimit(solver, request.Rlimit))
                 break;
+            primaryUnknown = solver.ReasonUnknown;
         }
+        if (status == Status.SATISFIABLE && !NumericEvidencePolicy.NumericEvidencePolicyFunctions.AdmitsModel(HasAlgebraic(solver.Model), false, true))
+            return NumericEvidenceUnknown("algebraic Real assignments are not Rational witnesses");
+        if (status == Status.SATISFIABLE
+            && declarationSolver.Assertions.Any(assertion => !solver.Model.Evaluate(assertion, true).IsTrue))
+            return NumericEvidenceUnknown("the full input, refinement, path and outcome query did not validate in the model");
         var values = new Dictionary<string, string>(StringComparer.Ordinal);
         var bindings = new List<SmtModelBinding>();
         if (status == Status.SATISFIABLE)
@@ -237,7 +245,8 @@ internal static class SmtWorkerProtocol
 
         return new SmtWorkerResponse(
             status,
-            status == Status.UNKNOWN ? solver.ReasonUnknown : null,
+            status == Status.UNKNOWN
+                ? (primaryUnknown is null ? solver.ReasonUnknown : primaryUnknown + "; SMT core: " + solver.ReasonUnknown) : null,
             values,
             bindings,
             solver.UnsatCore.Select(expression => expression.ToString()).ToArray(),
@@ -303,6 +312,8 @@ internal static class SmtWorkerProtocol
         var assertions = context.ParseSMTLIB2String(request.Query);
         using var optimize = SolverBounds.NewNativeWorkerOptimize(context, request.Rlimit, request.TimeoutMs);
         optimize.Assert(assertions);
+        if (!NumericEvidencePolicy.NumericEvidencePolicyFunctions.AdmitsModel(false, HasRealQuantifier(assertions), true))
+            return NumericEvidenceUnknown("real quantifiers require a Rational-domain rule");
         var declarations = Declarations(assertions);
         var handles = new List<Optimize.Handle>(request.Objectives.Count);
         foreach (var objective in request.Objectives)
@@ -313,6 +324,14 @@ internal static class SmtWorkerProtocol
                 : optimize.MkMinimize((ArithExpr)expression));
         }
         var status = optimize.Check();
+        if (status == Status.SATISFIABLE && !NumericEvidencePolicy.NumericEvidencePolicyFunctions.AdmitsModel(HasAlgebraic(optimize.Model), false, true))
+            return NumericEvidenceUnknown("algebraic Real assignments are not Rational witnesses");
+        if (status == Status.SATISFIABLE && assertions.Any(assertion => !optimize.Model.Evaluate(assertion, true).IsTrue))
+            return NumericEvidenceUnknown("the full optimization query did not validate in the model");
+        if (status == Status.UNKNOWN)
+            return new SmtWorkerResponse(status, optimize.ReasonUnknown,
+                new Dictionary<string, string>(), Array.Empty<SmtModelBinding>(),
+                Array.Empty<string>(), Array.Empty<string>());
         var bounds = new List<string>(handles.Count);
         for (var index = 0; index < handles.Count; index++)
             bounds.Add(request.Objectives[index].Maximize
@@ -325,6 +344,54 @@ internal static class SmtWorkerProtocol
             Array.Empty<SmtModelBinding>(),
             Array.Empty<string>(),
             bounds);
+    }
+
+    private static SmtWorkerResponse NumericEvidenceUnknown(string detail) => new(
+        Status.UNKNOWN, "numeric evidence refused: " + detail,
+        new Dictionary<string, string>(), Array.Empty<SmtModelBinding>(),
+        Array.Empty<string>(), Array.Empty<string>());
+
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
+        Justification = "These expressions belong to the live request/model context; traversal must not dispose shared roots.")]
+    private static bool HasRealQuantifier(IEnumerable<Expr> roots)
+    {
+        var pending = new Stack<Expr>(roots);
+        while (pending.TryPop(out var expression))
+        {
+            if (expression is Quantifier quantifier)
+            {
+                if (quantifier.BoundVariableSorts.Any(sort => sort is RealSort)) return true;
+                pending.Push(quantifier.Body);
+            }
+            else if (expression.IsApp)
+                foreach (var argument in expression.Args) pending.Push(argument);
+        }
+        return false;
+    }
+
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
+        Justification = "These expressions belong to the live request/model context; traversal must not dispose shared roots.")]
+    private static bool HasAlgebraic(Model model)
+    {
+        var values = new Stack<Expr>();
+        foreach (var declaration in model.ConstDecls)
+            if (model.ConstInterp(declaration) is { } value) values.Push(value);
+        foreach (var declaration in model.FuncDecls)
+        {
+            var function = model.FuncInterp(declaration);
+            if (function?.Else is { } otherwise) values.Push(otherwise);
+            foreach (var entry in function?.Entries ?? [])
+            {
+                values.Push(entry.Value);
+                foreach (var argument in entry.Args) values.Push(argument);
+            }
+        }
+        while (values.TryPop(out var value))
+        {
+            if (value is AlgebraicNum) return true;
+            if (value.IsApp) foreach (var argument in value.Args) values.Push(argument);
+        }
+        return false;
     }
 
     private static List<FuncDecl> Declarations(IEnumerable<Expr> roots)

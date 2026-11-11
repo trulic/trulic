@@ -1,14 +1,8 @@
-using System.Globalization;
 using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>
-/// What a <see cref="RoundedExpr"/> yields, given whether its operand is a
-/// whole number (#749). The analyzer, the emitter and the SMT tier read this
-/// one owner, so the type an author is told and the value a run produces
-/// cannot disagree.
-/// </summary>
+/// <summary>Shared typing and exact grid capture for <see cref="RoundedExpr"/>.</summary>
 public static class Rounding
 {
     /// <summary>The base types whose values are whole numbers.</summary>
@@ -16,11 +10,8 @@ public static class Rounding
         baseType is "Integer";
 
     /// <summary>The <c>by</c> increment's value, or null for the <c>to</c> form.</summary>
-    public static decimal? IncrementOf(RoundedExpr rounded) =>
-        rounded.Increment is LiteralExpr literal
-        && decimal.TryParse(literal.RawValue, NumberStyles.Number, CultureInfo.InvariantCulture, out var value)
-            ? value
-            : null;
+    public static Trulic.Runtime.Rational? IncrementOf(RoundedExpr rounded) =>
+        rounded.Increment is LiteralExpr literal ? Trulic.Runtime.Rational.ParseExact(literal.RawValue) : null;
 
     /// <summary>
     /// Whether the result is a whole number: <c>to 0</c>, or a whole increment
@@ -29,7 +20,7 @@ public static class Rounding
     public static bool YieldsWholeNumber(RoundedExpr rounded, bool wholeOperand) =>
         rounded.Increment is null
             ? rounded.DecimalPlaces == 0
-            : wholeOperand && IncrementOf(rounded) is { } increment && increment == decimal.Truncate(increment);
+            : wholeOperand && IncrementOf(rounded) is { } increment && increment.Denominator.IsOne;
 
     /// <summary>
     /// Whether a rounded term's result is a whole number, or null when that
@@ -48,12 +39,11 @@ public static class Rounding
 
     /// <summary>
     /// Whether a value is a whole number, read from its shape: <c>/</c> is a
-    /// <c>Decimal</c> whatever its operands (§4.8), <c>+ - *</c> and a
+    /// <c>Rational</c> whatever its operands (§4.8), <c>+ - *</c> and a
     /// negation are whole when every operand is, an <c>if</c>, <c>match</c>
     /// or <c>table</c> when every result is, a <c>rounded</c> term by its
     /// result, and any other value by its base type. Null when a part nothing
-    /// types decides it. The binder leaves <c>/</c> untyped, so a leaf-only
-    /// reading guessed the other operand's type for <c>done / total * 100</c>.
+    /// types decides it.
     /// </summary>
     public static bool? IsWholeNumber(AstNode node, Func<AstNode, string?> baseOf) => node switch
     {
@@ -75,20 +65,6 @@ public static class Rounding
         left == false || right == false ? false
         : left is null || right is null ? null
         : true;
-
-    /// <summary>
-    /// Why the rounding changes nothing over a whole-number operand, or null
-    /// when it can change the value. A whole number has no fraction, and it
-    /// already sits on every grid whose step divides 1.
-    /// </summary>
-    public static string? WholeNumberNoOp(RoundedExpr rounded)
-    {
-        if (rounded.Increment is null)
-            return "a whole number has no fraction to round";
-        return IncrementOf(rounded) is { } increment && increment > 0m && 1m % increment == 0m
-            ? $"every whole number is already a multiple of {increment.ToString(CultureInfo.InvariantCulture)}"
-            : null;
-    }
 
     /// <summary>The source spelling of the rounding suffix, without its operand.</summary>
     public static string Suffix(RoundedExpr rounded) =>

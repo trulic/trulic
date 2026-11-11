@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Microsoft.Z3;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
@@ -46,7 +47,8 @@ internal static class RejectionProducibility
         string rejectsName,
         UnionVariant variant,
         ModuleAnalysis analysis,
-        uint rlimitForTests = 0)
+        uint rlimitForTests = 0,
+        System.Action<WitnessModel>? captureWitness = null)
     {
         // Every `check` in declaration order, and the indices of those whose
         // reject constructs the target variant. Execution reaches a later check
@@ -74,15 +76,6 @@ internal static class RejectionProducibility
         if (targetCheckIndices.Count == 0 && bodyPaths.Count == 0)
             return Verdict.Dead;
 
-        // With no preceding checks, an unconditional body construction is
-        // trivially producible; short-circuit before touching Z3. When leading
-        // checks exist, even an empty path is gated by them (a `check false`
-        // before the body makes the body unreachable), so it must go through the
-        // solver below.
-        if (fn.Checks.Count == 0)
-            foreach (var path in bodyPaths)
-                if (path is { Count: 0 }) return Verdict.Producible;
-
         using var ctx = new Context(new Dictionary<string, string> { ["model"] = "false" });
         // The proof tier's inliner: a `check` or a body guard on the path to a
         // rejection site may call a same-module function (#897).
@@ -92,14 +85,20 @@ internal static class RejectionProducibility
         // constraints (#458): a variant is only producible over legal inputs.
         var env = new Dictionary<string, Expr>(System.StringComparer.Ordinal);
         var assumptions = new List<BoolExpr>();
+        try
+        {
         foreach (var param in fn.Params)
         {
             var baseName = analysis.BaseTypeName(param.Type);
             var sort = SmtTypeMapping.SortFor(ctx, baseName);
             var c = ctx.MkConst(ctx.MkSymbol(param.Name), sort);
+            exprEncoder.NoteInput(c, baseName);
             env[param.Name] = c;
             AssumeAliasChecks(ctx, exprEncoder, analysis, param.Type, c, assumptions);
         }
+        }
+        catch (EncoderUnknownException resourceCandidate) when (resourceCandidate is not EncoderResourceException) { return Verdict.Unknown; }
+        catch (Z3Exception) { return Verdict.Unknown; }
 
         var anyUnknown = false;
 
@@ -113,14 +112,14 @@ internal static class RejectionProducibility
                 var siteAssumptions = new List<BoolExpr>(assumptions);
                 AssumeLeadingChecks(exprEncoder, allCheckConds, k, env, siteAssumptions);
                 var encoded = exprEncoder.EncodeBool(allCheckConds[k], env);
-                if (IsSat(ctx, siteAssumptions, exprEncoder.DomainAxioms, ctx.MkNot(encoded), rlimitForTests))
+                if (IsSat(ctx, exprEncoder, siteAssumptions, exprEncoder.DomainAxioms, ctx.MkNot(encoded), rlimitForTests, env, captureWitness))
                     return Verdict.Producible;
             }
             // EncoderUnknownException: the condition is outside the encoder's
             // scope. Z3Exception / a solver UNKNOWN (rethrown as
             // EncoderUnknownException by IsSat): the solver could not decide it.
             // Either way the site is undecided, never evidence of deadness.
-            catch (EncoderUnknownException)
+            catch (EncoderUnknownException resourceCandidate) when (resourceCandidate is not EncoderResourceException)
             {
                 anyUnknown = true;
             }
@@ -141,10 +140,10 @@ internal static class RejectionProducibility
                 var bodyAssumptions = new List<BoolExpr>(assumptions);
                 AssumeLeadingChecks(exprEncoder, allCheckConds, allCheckConds.Count, env, bodyAssumptions);
                 var guard = EncodePath(ctx, exprEncoder, env, path);
-                if (IsSat(ctx, bodyAssumptions, exprEncoder.DomainAxioms, guard, rlimitForTests))
+                if (IsSat(ctx, exprEncoder, bodyAssumptions, exprEncoder.DomainAxioms, guard, rlimitForTests, env, captureWitness))
                     return Verdict.Producible;
             }
-            catch (EncoderUnknownException)
+            catch (EncoderUnknownException resourceCandidate) when (resourceCandidate is not EncoderResourceException)
             {
                 anyUnknown = true;
             }
@@ -163,21 +162,7 @@ internal static class RejectionProducibility
     {
         var aliasEnv = new Dictionary<string, Expr>(System.StringComparer.Ordinal) { ["value"] = value };
         foreach (var clause in analysis.AliasChecksOf(type))
-        {
-            try
-            {
-                assumptions.Add(enc.EncodeBool(clause.Condition, aliasEnv));
-            }
-            // An alias check the encoder or Z3 can't translate is dropped from
-            // the antecedent — weaker constraints only make producibility MORE
-            // satisfiable, which never turns a live variant dead.
-            catch (EncoderUnknownException)
-            {
-            }
-            catch (Z3Exception)
-            {
-            }
-        }
+            assumptions.Add(enc.EncodeBool(clause.Condition, aliasEnv));
     }
 
     // Assumes the first <paramref name="count"/> check conditions hold: a site
@@ -218,14 +203,19 @@ internal static class RejectionProducibility
     // false, which would falsely read as UNSAT / dead (ADR-0010: unknown is
     // never a dead contract member).
     private static bool IsSat(
-        Context ctx, IReadOnlyList<BoolExpr> assumptions, IReadOnlyList<BoolExpr> axioms,
-        BoolExpr goal, uint rlimit)
+        Context ctx, SmtExprEncoder encoder, IReadOnlyList<BoolExpr> assumptions, IReadOnlyList<BoolExpr> axioms,
+        BoolExpr goal, uint rlimit, IReadOnlyDictionary<string, Expr> inputs,
+        System.Action<WitnessModel>? captureWitness)
     {
         using var solver = SolverBounds.NewSolver(ctx, rlimit);
         foreach (var a in assumptions) solver.Assert(a);
         foreach (var a in axioms) solver.Assert(a);
         solver.Assert(goal);
-        return solver.Check() switch
+        var status = encoder.CheckWitness(solver, assumptions, inputs.Values.ToArray());
+        if (status == Status.SATISFIABLE)
+            captureWitness?.Invoke(new WitnessModel(WitnessKind.Shape, Fields: inputs.ToDictionary(pair => pair.Key,
+                pair => new WitnessModel(WitnessKind.Primitive, PrimitiveValue: Z3Values.Render(solver.Model.Eval(pair.Value))))));
+        return status switch
         {
             Status.SATISFIABLE => true,
             Status.UNSATISFIABLE => false,

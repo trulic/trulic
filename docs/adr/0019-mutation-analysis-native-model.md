@@ -20,7 +20,8 @@ amended: 2026-11-04
 > expected side. Schema 0.4 stores exact counts and typed variant verdicts,
 > including the actual sample counts, seed, boundary inputs, parameter domains
 > and a digest of the complete assignment schedule. Unchanged declarations
-> retain this evidence, and builds replay configured diagnostics from it.
+> reuse only complete current-producer measurements, as required by
+> [ADR-0044](0044-exact-rational-arithmetic.md). Builds replay configured diagnostics.
 > Schema 0.3 and its human-acceptance keys are retired (#1280/#1285).
 > A refused or disproved survivor remains TRULIC3017 on every build.
 > The typed doc model renders owner, module and trust totals without percentages;
@@ -57,8 +58,9 @@ the four-state verification model. This ADR records the native re-derivation.
 > **Amendment 2026-10-21 (#922).** Mutation analysis is a step of
 > `trulic compile`, not a command of its own: `compile mutate`, its flags, its
 > exit codes and the JSON run artifact are removed. The build ratchets against
-> one `mutation-baseline.json` at the root — only declarations whose Logic Hash
-> changed against it, or that it does not name, are mutated — and a survivor on
+> one `mutation-baseline.json` at the root. [ADR-0044](0044-exact-rational-arithmetic.md)
+> requires current-producer evidence before unchanged declarations can reuse verdicts.
+> Missing, expired or incomplete live evidence triggers measurement. A survivor on
 > a public declaration is the error `TRULIC3017`, which `trulic.json` can
 > override. Re-discharging the mutated declaration's proofs and the equivalence
 > check always run. `VariantsLost` and `NothingAssessed` fail the build.
@@ -85,15 +87,11 @@ the four-state verification model. This ADR records the native re-derivation.
 > as a value outside a table cell, a match arm result, an arrow target and a
 > rejection. `GuardDeletion` removes an `if` without `else` and drops a match
 > arm's `when` guard. A variant step, in every position, takes the next
-> declared variant whose payload has the same shape. A rounding step across the
-> whole-number boundary can change the result's type, and the generator does
-> not see the slot that decides whether it compiles: an `Integer` slot refuses
-> `to 1` where `to 0` was written, and a `Decimal` slot widens the `Integer` that
-> `to 0` makes, which is the slip from öre to krona. So that step is generated
-> and the analysis gate judges it, as it judges a `by` step to a whole
-> increment of 1 over an `Integer`, which changes nothing (TRULIC2155). Numeric literal perturbation and an `Integer` `*` edit
-> stay out: a literal edit is killed by almost any row and says little, and
-> `*` to `/` changes an `Integer` expression's type. The baseline (schema 0.3)
+> declared variant whose payload has the same shape. `MutationCatalogV2Tests`
+> pins the complete catalog and retyping contract. Numeric candidates follow
+> [ADR-0044](0044-exact-rational-arithmetic.md): quantization retains Rational
+> across precision zero, and bounded representation conversions stay explicit.
+> The baseline (current schema 0.4)
 > names the catalog version that measured it. Another catalog mutates every
 > declaration. Only `--update-baseline` writes the file, so a plain build
 > measures again until the new catalog is recorded. A
@@ -198,6 +196,7 @@ unsupported evaluation or a lost input into agreement. A distinguishing sample
 names the input and a row with `___` as its expected side. The preserved
 migration set and duplicate-rank control are in `SampledEquivalenceTests`.
 A final refusal remains indistinguishable with its cause.
+Check-edit and checked-alias equivalence follow [ADR-0044](0044-exact-rational-arithmetic.md).
 
 **Command: `compile mutate`.** A separate command in the `compile X` family —
 mutation answers a different question (specification strength, not code

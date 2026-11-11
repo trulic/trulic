@@ -6,6 +6,7 @@ namespace Trulic.Compiler.Analysis;
 
 internal enum IntrinsicReceiverKind
 {
+    Numeric,
     Exact,
     List,
     StringList,
@@ -173,6 +174,10 @@ internal static class IntrinsicCallSignatures
         var baseReceiver = resolved.Base;
         return signature.ReceiverKind switch
         {
+            IntrinsicReceiverKind.Numeric
+                when baseReceiver.Identity is BoundTypeIdentity.BuiltIn numeric
+                     && Binding.ConversionLattice.IsNumeric(numeric.Name) =>
+                new ResolvedBoundIntrinsicReceiver(receiver, baseReceiver, resolved.AliasHops),
             IntrinsicReceiverKind.Exact
                 when baseReceiver.Identity is BoundTypeIdentity.BuiltIn exact
                      && string.Equals(exact.Name, signature.ReceiverType, StringComparison.Ordinal) =>
@@ -393,6 +398,7 @@ internal static class IntrinsicCallSignatures
     {
         var (receiverKind, receiverType) = policy.Receiver switch
         {
+            Policy.ReceiverContract.Variants.NumericReceiver => (IntrinsicReceiverKind.Numeric, "numeric"),
             Policy.ReceiverContract.Variants.Exact exact => (IntrinsicReceiverKind.Exact, exact.TypeName),
             Policy.ReceiverContract.Variants.ListReceiver => (IntrinsicReceiverKind.List, "List<T>"),
             Policy.ReceiverContract.Variants.StringListReceiver => (IntrinsicReceiverKind.StringList, "List<String>"),

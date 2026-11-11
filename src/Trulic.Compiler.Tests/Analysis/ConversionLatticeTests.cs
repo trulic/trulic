@@ -13,6 +13,48 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// </summary>
 public class ConversionLatticeTests
 {
+    [Fact]
+    public void NumericComparisonWalk_HandlesCyclesAndRepeatedSiblingPairs()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.ComparisonCycles
+            type TextTree: Map<String, TextTree>
+            type Left: List<Right>
+            type Right: List<Left>
+            type WithNumber: Map<WithNumber, Rational>
+            type NestedNumber: List<List<Map<String, Option<Decimal>>>>
+            type OptionNumber: List<Option<Map<OptionNumber, Rational>>>
+            """);
+        var analysis = ModuleAnalysis.Build(module);
+        BoundType Bound(string name) => analysis.BindType(TypeRef.Simple(name))!;
+        var expected = new Dictionary<string, bool>
+        {
+            ["Integer"] = true, ["Decimal"] = true, ["Rational"] = true,
+            ["String"] = false, ["TextTree"] = false, ["Left"] = false, ["Right"] = false,
+            ["WithNumber"] = true, ["NestedNumber"] = true, ["OptionNumber"] = true,
+        };
+        Assert.Equal(10, expected.Count);
+        foreach (var pair in expected)
+            Assert.Equal(pair.Value, ConversionLattice.HasNumericComparisonValue(Bound(pair.Key), analysis));
+        Assert.Null(ConversionLattice.ComparisonJoin(Bound("Left"), Bound("Right"), analysis));
+        Assert.True(ModuleAnalysis.SameType(Bound("TextTree"),
+            ConversionLattice.ComparisonJoin(Bound("TextTree"), Bound("TextTree"), analysis)!));
+        var integers = analysis.BindType(new TypeRef("Map", [TypeRef.Simple("Integer"), TypeRef.Simple("Integer")], new SourceLocation(0, 0)))!;
+        var rationals = analysis.BindType(new TypeRef("Map", [TypeRef.Simple("Rational"), TypeRef.Simple("Rational")], new SourceLocation(0, 0)))!;
+        Assert.True(ModuleAnalysis.SameType(rationals, ConversionLattice.ComparisonJoin(integers, rationals, analysis)!));
+    }
+
+    [Fact]
+    public void NumericComparisonCarriers_ClassifyTheWholeGenericVocabulary()
+    {
+        var names = SymbolTable.BuiltInGenericArities.Keys.Order(StringComparer.Ordinal).ToArray();
+        Assert.Equal(new[] { "List", "Map", "Option", "Result" }, names);
+        Assert.Equal(new[] { true, true, true, false }, names.Select(
+            Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.ComparisonCarrier));
+        Assert.All(SymbolTable.BuiltInTypeNames, name =>
+            Assert.False(Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.ComparisonCarrier(name)));
+    }
+
     private static readonly ModuleAnalysis Analysis = Build();
 
     private static ModuleAnalysis Build()

@@ -164,14 +164,15 @@ public class ParserErrorPathTests
         // report a located diagnostic instead.
         var errors = ParseErrors(WrapInFunction("  return a / b rounded HalfUp to 99999999999999;"));
         AssertMessageContains(errors, "decimal places", "`99999999999999`");
-        AssertHelpContains(errors, "28");
+        AssertHelpContains(errors, "nonnegative Integer");
     }
 
     [Fact]
-    public void RoundedDivision_PlacesAboveDecimalScale_Fails()
+    public void RoundedDivision_PlacesAboveDecimalScale_Parses()
     {
-        var errors = ParseErrors(WrapInFunction("  return a / b rounded HalfUp to 29;"));
-        AssertMessageContains(errors, "between 0 and 28", "`29`");
+        var module = TrulicParser.Parse(WrapInFunction("  return a / b rounded HalfUp to 29;"));
+        var function = Assert.Single(module.Declarations.OfType<FunctionDecl>());
+        Assert.Equal(29, Assert.IsType<RoundedExpr>(Assert.IsType<ReturnStatement>(function.Body!.Statements[0]).Value).DecimalPlaces);
     }
 
     [Fact]

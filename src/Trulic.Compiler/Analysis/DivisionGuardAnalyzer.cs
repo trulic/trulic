@@ -464,7 +464,7 @@ public static class DivisionGuardAnalyzer
         // sit on either side of the comparison; mirroring the operator when it is
         // on the right keeps the sign reasoning in one place.
         string op;
-        decimal k;
+        Trulic.Runtime.Rational k;
         if (SameExpr(cmp.Left, divisor) && AsNumericLiteral(cmp.Right) is { } kr)
         {
             op = cmp.Operator;
@@ -472,7 +472,7 @@ public static class DivisionGuardAnalyzer
         }
         else if (SameExpr(cmp.Right, divisor) && AsNumericLiteral(cmp.Left) is { } kl)
         {
-            op = Mirror(cmp.Operator);
+            op = ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.MirrorComparison(cmp.Operator);
             k = kl;
         }
         else
@@ -480,38 +480,15 @@ public static class DivisionGuardAnalyzer
             return false;
         }
 
-        return op switch
-        {
-            "!=" => k == 0,            // d != 0
-            "==" => k != 0,            // d == 5
-            ">" => k >= 0,             // d > 0 (or any non-negative bound)
-            ">=" => k > 0,             // d >= 1
-            "<" => k <= 0,             // d < 0
-            "<=" => k < 0,             // d <= -1
-            _ => false,
-        };
+        return ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.GuardExcludesZero(op, k.Numerator.Sign);
     }
 
-    /// <summary>Operator as seen when the operands are swapped (<c>0 &lt; d</c> ≡ <c>d &gt; 0</c>).</summary>
-    private static string Mirror(string op) => op switch
+    private static Trulic.Runtime.Rational? AsNumericLiteral(AstNode node)
     {
-        "<" => ">",
-        ">" => "<",
-        "<=" => ">=",
-        ">=" => "<=",
-        _ => op, // == and != are symmetric
-    };
-
-    /// <summary>The decimal value of a numeric literal (or a negated one), else null.</summary>
-    private static decimal? AsNumericLiteral(AstNode node)
-    {
-        if (node is UnaryExpr { Operator: "-" } neg && AsNumericLiteral(neg.Operand) is { } inner)
-            return -inner;
-
-        return node is LiteralExpr { Kind: LiteralKind.Integer or LiteralKind.Decimal } lit
-               && decimal.TryParse(lit.RawValue, NumberStyles.Number, CultureInfo.InvariantCulture, out var value)
-            ? value
-            : null;
+        if (node is UnaryExpr { Operator: "-" } neg && AsNumericLiteral(neg.Operand) is { } inner) return -inner;
+        if (node is not LiteralExpr { Kind: LiteralKind.Integer or LiteralKind.Decimal } literal) return null;
+        try { return Trulic.Runtime.Rational.ParseExact(literal.RawValue); }
+        catch (FormatException) { return null; }
     }
 
     // -------------------------------------------------------------------------

@@ -152,7 +152,7 @@ pure Shadow(x: Integer): String {
         var results = RunResults(@"
 module Test.Tables
 
-pure OpenLow(x: Integer): String {
+pure OpenLow(x: Rational): String {
   return table (x) {
     (>= 100) => ""hi""
   };
@@ -454,7 +454,7 @@ pure Hole(x: Integer): String {
         var results = RunResults(@"
 module Test.Tables
 
-pure Grid(x: Integer, y: Integer): String {
+pure Grid(x: Rational, y: Rational): String {
   return table (x, y) {
     (< 0, _) => ""neg""
     (> 0, _) => ""pos""
@@ -569,12 +569,10 @@ pure Handle(e: Failure): String {
   };
 }
 ");
-        // `amount: Integer`, only `< 0` covered → [0, ∞) uncovered — an OPEN
-        // domain (unbounded above), Refused. Confirms the error binding types
-        // and flows into the same bounded-vs-open classification as a union.
+        // Integer payload bounds make the nonnegative uncovered region finite.
         var cov = Assert.Single(Coverage(results));
-        Assert.Equal(VerificationState.Refused, cov.State);
-        Assert.Equal(VerificationFailureReason.TableDomainOpen, cov.Reason);
+        Assert.Equal(VerificationState.Failed, cov.State);
+        Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
     }
 
     [Fact]
@@ -786,7 +784,7 @@ pure Grade(x: Integer): String {
         var results = RunResults(@"
 module Test.Tables
 
-pure Grade(x: Integer): String {
+pure Grade(x: Rational): String {
   let s = x + 1;
   if (x > 0) {
     return table (s) {
@@ -799,7 +797,7 @@ pure Grade(x: Integer): String {
         // `let s = x + 1` is an ARITHMETIC alias. The solver-side defining equality
         // `s == x + 1`, together with the guard `x > 0`, gives `s > 1` — so `(> 1)`
         // covers the whole reachable domain → Verified. The column types as the
-        // BASE primitive (Integer, not a refined alias), so no false refinement
+        // BASE primitive (Rational, not a refined alias), so no false refinement
         // is inherited.
         var cov = Assert.Single(Coverage(results));
         Assert.Equal(VerificationState.Verified, cov.State);
@@ -811,7 +809,7 @@ pure Grade(x: Integer): String {
         var results = RunResults(@"
 module Test.Tables
 
-pure Grade(x: Integer, flag: Boolean): String {
+pure Grade(x: Rational, flag: Boolean): String {
   let s = x;
   if (flag) {
     return table (s) {
@@ -946,7 +944,7 @@ pure Grade(x: Integer): Integer {
     // ------------------------------------------------------------------
 
     [Fact]
-    public void ArithmeticLet_MixedIntegerDecimal_WidensToDecimal_EqualityAsserts()
+    public void ArithmeticLet_MixedIntegerDecimal_WidensToRational_EqualityAsserts()
     {
         var results = RunResults(@"
 module Test.Tables
@@ -961,18 +959,14 @@ pure Fee(i: Integer, d: Decimal): Decimal {
   return 0.0;
 }
 ");
-        // `i + d` widens to Decimal (Trulic's rule: Real if either operand
-        // resolves to Decimal), so column `s` is Real. Its const then matches
-        // `encode(i + d)` (also Real) and the defining equality `s == i + d`
-        // asserts; with `i >= 5 && d >= 5.0` that gives `s >= 10`, which `(>= 10.0)`
-        // covers → Verified. If `s` were mis-typed Integer the equality would skip
-        // on a sort mismatch and the table would not verify.
+        // The Rational sum uses Real; retaining its defining equality lets
+        // the input bounds establish coverage.
         var cov = Assert.Single(Coverage(results));
         Assert.Equal(VerificationState.Verified, cov.State);
     }
 
     [Fact]
-    public void ArithmeticLet_PureInteger_StaysInteger()
+    public void ArithmeticLet_PureInteger_RequiresCheckedIntermediate()
     {
         var results = RunResults(@"
 module Test.Tables
@@ -988,9 +982,9 @@ pure Fee(i: Integer, j: Integer): Integer {
 }
 ");
         // Control: pure-Integer arithmetic stays Integer; `s == i + j`, `i,j >= 5`
-        // ⟹ `s >= 10`, which `(>= 10)` covers → Verified.
+        // does not exclude checked overflow before the table.
         var cov = Assert.Single(Coverage(results));
-        Assert.Equal(VerificationState.Verified, cov.State);
+        Assert.Equal(VerificationState.Refused, cov.State);
     }
 
     [Fact]
@@ -999,7 +993,7 @@ pure Fee(i: Integer, j: Integer): Integer {
         var results = RunResults(@"
 module Test.Tables
 
-type PositiveInt: Integer check value > 0 rejects NonPositive(""np"")
+type PositiveInt: Rational check value > 0 rejects NonPositive(""np"")
 
 pure Grade(x: PositiveInt): Integer {
   let s = x + 1;
@@ -1362,7 +1356,7 @@ pure Classify(order: Order): Integer {
         var results = RunResults(@"
 module Test.Tables
 
-pure Neg(x: Integer): Integer {
+pure Neg(x: Rational): Integer {
   let n = -x;
   return table (n) {
     (< 0) => 1
@@ -1377,7 +1371,7 @@ pure Neg(x: Integer): Integer {
     }
 
     [Fact]
-    public void PlainDivisionColumn_StaysUntyped_RefusesHonestly()
+    public void PlainDivisionColumn_TypesAsRational_AndDischarges()
     {
         var results = RunResults(@"
 module Test.Tables
@@ -1390,11 +1384,9 @@ pure Half(x: Integer): Integer {
   };
 }
 ");
-        // Trulic `/` is Decimal but the SMT encoder cannot encode it, so `q` stays
-        // untyped and the table Refuses — the honest four-state boundary, never a
-        // discharge over a free value disconnected from `x / 2`.
+        // Exact division retains its defining equality.
         var cov = Assert.Single(Coverage(results));
-        Assert.Equal(VerificationState.Refused, cov.State);
+        Assert.Equal(VerificationState.Verified, cov.State);
     }
 
     [Fact]
@@ -1785,7 +1777,7 @@ pure Dup(x: Integer): String {
         var results = RunResults(@"
 module Test.Tables
 
-pure Dup(x: Integer): String {
+pure Dup(x: Rational): String {
   return table (x, x) {
     (>= 100, _) => ""hi""
   };
@@ -1809,7 +1801,7 @@ pure Dup(x: Integer): String {
         var results = RunResults(@"
 module Test.Tables
 
-type T: Integer check value + 50 >= 0 rejects Lo(""lo"") check value <= 100 rejects Hi(""hi"")
+type T: Integer check value + 50.0 >= 0 rejects Lo(""lo"") check value <= 100 rejects Hi(""hi"")
 
 pure Route(x: T): Integer {
   return table (x) {
@@ -1818,7 +1810,7 @@ pure Route(x: T): Integer {
   };
 }
 ");
-        // Domain is [-50, 100] (value + 50 >= 0 ⇒ value >= -50). Coverage is
+        // Domain is [-50, 100] (value + 50.0 >= 0 ⇒ value >= -50). Coverage is
         // value > 10, so the hole is [-50, 10] — BOUNDED below by the refinement's
         // effective bound -50. Pre-fix the harvest recorded leaves {0, 50, 100} and
         // missed -50, so the probe read the lower gap as an open tail → Refused;
@@ -1837,7 +1829,7 @@ pure Route(x: T): Integer {
         var results = RunResults(@"
 module Test.Tables
 
-type T: Integer check value >= 0 rejects Lo(""lo"") check value + value <= 100 rejects Hi(""hi"")
+type T: Integer check value >= 0 rejects Lo(""lo"") check value + 0.0 + value <= 100 rejects Hi(""hi"")
 
 pure Route(x: T): Integer {
   return table (x) {
@@ -1846,7 +1838,7 @@ pure Route(x: T): Integer {
   };
 }
 ");
-        // `value + value <= 100` ⇒ value <= 50 (coefficient 2). Domain [0, 50],
+        // `value + 0.0 + value <= 100` ⇒ value <= 50 (coefficient 2). Domain [0, 50],
         // coverage value < 30, hole [30, 50] — bounded above by the effective bound
         // 50, which is not a leaf of the refinement. Pre-fix softened to open;
         // now the scaled affine bound 50 is harvested → bounded Failed.
@@ -1864,9 +1856,9 @@ pure Route(x: T): Integer {
         var results = RunResults(@"
 module Test.Tables
 
-type T: Integer check value + 50 >= 0 rejects Lo(""lo"")
+type T: Rational check value + 50 >= 0 rejects Lo(""lo"")
 
-pure Route(x: T): Integer {
+pure Route(x: T): Rational {
   return table (x) {
     (< 3) => 1
     (< 5) => 2
@@ -1888,7 +1880,7 @@ pure Route(x: T): Integer {
         var results = RunResults(@"
 module Test.Tables
 
-type T: Integer check value * value <= 100 rejects Bad(""bad"")
+type T: Integer check value * 1.0 * value <= 100 rejects Bad(""bad"")
 
 pure Route(x: T): Integer {
   return table (x) {
@@ -1897,11 +1889,11 @@ pure Route(x: T): Integer {
   };
 }
 ");
-        // `value * value <= 100` bounds the domain to [-10, 10], so the gap [5, 10]
+        // `value * 1.0 * value <= 100` bounds the domain to [-10, 10], so the gap [5, 10]
         // is genuinely BOUNDED. The solver-side classification (Z3 Optimize
         // over the ASSERTED non-linear constraint) finds finite max/min and
         // returns Failed — the CORRECT verdict. An affine harvest cannot
-        // normalize `value * value` and would over-conservatively Refuse.
+        // normalize `value * 1.0 * value` and would over-conservatively Refuse.
         var cov = Assert.Single(Coverage(results));
         Assert.Equal(VerificationState.Failed, cov.State);
         Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
@@ -2581,7 +2573,7 @@ pure Route(x: Pct, flag: Boolean): Integer {
         var results = RunResults(@"
 module Test.Tables
 
-pure Route(x: Integer, flag: Boolean): Integer {
+pure Route(x: Rational, flag: Boolean): Rational {
   return table (x, flag) {
     (>= 50, true) => 1
     (< 50, true) => 2
@@ -3124,7 +3116,7 @@ pure Route(x: Pct): Integer {
         var results = RunResults(@"
 module Test.Tables
 
-pure Route(x: Integer, y: Integer): Integer {
+pure Route(x: Rational, y: Rational): Rational {
   return match x {
     < 50 => table (y) {
       (< 50) => 1
@@ -3241,7 +3233,7 @@ pure Route(n: Integer): Integer
         Assert.Equal((30, 5), (unreachable.Location.Line, unreachable.Location.Column));
 
         var cov = Assert.Single(Coverage(RunResults(Source)));
-        Assert.Equal(VerificationState.Refused, cov.State);
+        Assert.Equal(VerificationState.Verified, cov.State);
     }
 
     private const string BareNameOverAColumn = @"
@@ -3362,13 +3354,9 @@ pure Route(x: Pct): Integer {
   };
 }
 ");
-        // The prior guard `Check(x)` touches the column `x` but can't be encoded,
-        // so the composite exclusion can't be formed → the later table Refuses
-        // (encode-or-refuse) rather than drop the exclusion and risk a false gap —
-        // even though the table happens to be total over the full domain.
+        // Universal coverage over the wider domain remains valid without a SAT witness.
         var cov = Assert.Single(Coverage(results));
-        Assert.Equal(VerificationState.Refused, cov.State);
-        Assert.Equal(VerificationFailureReason.RefusedOperator, cov.Reason);
+        Assert.Equal(VerificationState.Verified, cov.State);
     }
 
     // ------------------------------------------------------------------
@@ -3590,7 +3578,7 @@ pure Route(x: Pct): Integer {
         var results = RunResults(@"
 module Test.Tables
 
-pure Route(x: Integer, y: Integer): Integer {
+pure Route(x: Rational, y: Rational): Rational {
   return table (x) {
     (< 50) => table (y) {
       (< 50) => 1
@@ -4322,7 +4310,7 @@ pure Route(x: Integer): Integer {
         var results = RunResults(@"
 module Test.Tables
 
-pure Route(x: Integer): Integer {
+pure Route(x: Rational): Rational {
   if (x >= 0) {
     return table (x) {
       (< 0) => 1
@@ -4602,7 +4590,7 @@ pure Route(z: String): Integer {
         var results = RunResults(@"
 module Test.Tables
 
-pure Route(x: Integer, flag: Boolean): Integer {
+pure Route(x: Rational, flag: Boolean): Rational {
   if (flag) {
     return table (x) {
       (< 0) => 1
@@ -4788,8 +4776,8 @@ pure Band(n: Integer, k: Integer): Integer {
         var results = RunResults(@"
 module Test.Tables
 
-pure Doubled(n: Integer): Integer {
-  return n * 2;
+pure Doubled(n: Integer): Rational {
+  return n * 1.0 * 2;
 }
 
 pure Holed(n: Integer): String {

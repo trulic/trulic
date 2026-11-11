@@ -4,12 +4,12 @@ import Test.LibS as Signal { Ready }
 
 rationale {
   A same-named local union wins over an import qualifier for a qualified brace
-  form. The local variant's Decimal payload accepts the divided value.
+  form. The local variant's Rational payload accepts the divided value.
 }
 
 union Signal {
   Idle
-  Ready(Amount: Decimal)
+  Ready(Amount: Rational)
 }
 
 pure Emit(a: Integer): Signal

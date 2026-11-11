@@ -3,13 +3,13 @@ module Probe.PatternEdge
 // `Ready` names a variant AND a function. A pattern is syntactically a call,
 // so a value-site walk riding the raw child walk resolves `Ready(...)` in a
 // pattern to the FUNCTION and checks the pattern against its `Integer`
-// parameter. The variant's payload is `Decimal`, so every pattern below is
+// parameter. The variant's payload is `Rational`, so every pattern below is
 // well-typed and every module lowers to compiling C# — any diagnostic here is
 // read off the wrong declaration.
 
 union Signal {
   Idle
-  Ready(Amount: Decimal)
+  Ready(Amount: Rational)
 }
 
 pure Ready(k: Integer): Integer

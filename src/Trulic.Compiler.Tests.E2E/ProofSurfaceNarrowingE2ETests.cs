@@ -27,10 +27,10 @@ public class ProofSurfaceNarrowingE2ETests
             "a division into a Decimal slot on a proof row",
             """
             module Test.SilenceDecimalSlot
-            pure Half(x: Decimal): Decimal
+            pure Half(x: Decimal): Rational
               verify "halves" { (4.0) == 2.0 }
               verify "half is at or below x" forall (x: Decimal) where x >= 0.0 {
-                (x / 2) <= x
+                ((x / 2).toDecimalExact()) <= x
               }
             { return x / 2; }
             """
@@ -42,7 +42,7 @@ public class ProofSurfaceNarrowingE2ETests
             pure Twice(n: Integer): Integer
               verify "doubles" { (5) == 10 }
               verify "twice is at or above n" forall (n: Integer) where n >= 0 {
-                (n / 2 rounded Floor to 0) <= n
+                ((n / 2 rounded Floor to 0).toIntegerExact()) <= n
               }
             { return n + n; }
             """
@@ -63,7 +63,7 @@ public class ProofSurfaceNarrowingE2ETests
             "a division inside a where clause over Decimal bindings",
             """
             module Test.SilenceDecimalWhere
-            pure Scale(x: Decimal): Decimal
+            pure Scale(x: Decimal): Rational
               verify "scales" { (2.0) == 4.0 }
               verify "scaling keeps the sign" forall (x: Decimal) where x / 2 >= 0.0 {
                 (x) >= 0.0
@@ -87,16 +87,12 @@ public class ProofSurfaceNarrowingE2ETests
             """
         },
         {
-            // The qualified constructor doors are newly WALKED by this rule, so
-            // their silence is newly load-bearing: an over-fire here is a
-            // non-overridable error on a legal program. The payload is
-            // `Decimal`, so the division lands in a slot that accepts it.
-            "a division into a qualified variant payload whose slot is Decimal",
+            "a division into a qualified variant payload whose slot is Rational",
             """
             module Test.SilenceVariantPayload
             union Signal {
               Idle
-              Ready(Amount: Decimal)
+              Ready(Amount: Rational)
             }
             pure Announce(x: Decimal): Signal
               verify "announces" { (4.0) == Signal.Ready(2.0) }
@@ -104,10 +100,10 @@ public class ProofSurfaceNarrowingE2ETests
             """
         },
         {
-            "a division into a qualified error-form payload whose slot is Decimal",
+            "a division into a qualified error-form payload whose slot is Rational",
             """
             module Test.SilenceErrorPayload
-            error E { Bad(Amount: Decimal) }
+            error E { Bad(Amount: Rational) }
             pure Positive(x: Decimal): Decimal
               rejects E
               verify "accepts a positive, refuses the rest" {
@@ -119,10 +115,10 @@ public class ProofSurfaceNarrowingE2ETests
             """
         },
         {
-            "a division bound to a Decimal parameter in a where clause",
+            "a division bound to a Rational parameter in a where clause",
             """
-            module Test.SilenceDecimalArgument
-            pure Wrap(x: Decimal): Decimal
+            module Test.SilenceRationalArgument
+            pure Wrap(x: Rational): Rational
               verify "wraps" { (1.0) == 1.0 }
             { return x; }
             pure Twice(n: Integer): Integer
@@ -224,7 +220,7 @@ public class ProofSurfaceNarrowingE2ETests
             SemanticAnalyzer.Analyze([module]).Diagnostics,
             x => x.Severity == DiagnosticSeverity.Error);
 
-        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExplicitRounding, d.Code);
+        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExactConversion, d.Code);
         Assert.Contains("'Integer'", d.Message, StringComparison.Ordinal);
     }
 }

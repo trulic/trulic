@@ -55,7 +55,7 @@ public class IfRejectPreconditionE2ETests
         }
 
         shape MoneyValue {
-          Amount: Decimal
+          Amount: Rational
           Currency: String
 
           example TenUsd {

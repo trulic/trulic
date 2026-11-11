@@ -493,15 +493,17 @@ public static class ProofConjectureDispatcher
         var witness = dischargeResult.Witness;
 
         // The run checks every answer Z3 gave (#1049).
-        CrossCheck? crossCheck = null;
+        CrossCheck? crossCheck = dischargeResult.CrossCheck;
         // A domain query Z3 could not finish under load is not frozen into
         // the cache, as an Unverified claim is not (#392): a later run asks
         // again, and may find the domain empty (TRULIC3025).
         var cacheable = true;
+        VerificationFailureReason? crossCheckLoss = null;
         if (dischargeResult.Outcome == ProofDischargeEngine.Outcome.Failed)
         {
             lock (analysisGate)
-                crossCheck = ClaimCrossCheck.ReplayCounterexample(block, fn, analysis, witness);
+                if (crossCheck is null)
+                    (crossCheck, crossCheckLoss) = ClaimCrossCheck.ReplayCounterexample(block, fn, analysis, witness);
         }
         else if (dischargeResult.Outcome == ProofDischargeEngine.Outcome.Verified)
         {
@@ -511,11 +513,15 @@ public static class ProofConjectureDispatcher
                 // No sample ran in the domain, because none reached it or
                 // the sampler cannot draw a binding: Z3 supplies an input to
                 // run, or finds none, and the claim holds vacuously (D5).
-                if (sample.Declined is ConjectureSampler.Decline.NoSampleReached or ConjectureSampler.Decline.BindingDomain)
+                if (sample.Reason == VerificationFailureReason.OperationalResourceFailure)
+                {
+                    crossCheckLoss = sample.Reason;
+                    crossCheck = check;
+                }
+                else if (sample.Declined is ConjectureSampler.Decline.NoSampleReached or ConjectureSampler.Decline.BindingDomain)
                 {
                     var domain = ProofDischargeEngine.FindDomainInput(block, fn, module, analysis);
-                    cacheable = !domain.Transient;
-                    crossCheck = ClaimCrossCheck.CheckDomain(block, fn, analysis, domain, sample.Detail);
+                    (crossCheck, crossCheckLoss) = ClaimCrossCheck.CheckDomain(block, fn, analysis, domain, sample.Detail);
                 }
                 else
                 {
@@ -523,14 +529,23 @@ public static class ProofConjectureDispatcher
                 }
             }
         }
+        if (crossCheckLoss is not null)
+        {
+            state = VerificationStatePolicy.FromPolicy(state.ToPolicy().StateAfterResourceLoss(true));
+            reason = crossCheckLoss;
+            message = crossCheck!.Detail;
+            witness = null;
+            cacheable = false;
+            verifiedProofQuery = null;
+        }
         if (crossCheck?.Kind == CrossCheckKind.Disputed)
         {
             // A disputed answer is the toolchain's: a counterexample that
             // holds leaves the claim unanswered, and a proof the run
             // falsifies fails. Neither Z3's text nor its witness is shown.
-            state = dischargeResult.Outcome == ProofDischargeEngine.Outcome.Failed
-                ? VerificationState.Unverified
-                : VerificationState.Failed;
+            state = dischargeResult.Outcome == ProofDischargeEngine.Outcome.Verified
+                ? VerificationState.Failed
+                : VerificationState.Unverified;
             reason = VerificationFailureReason.ToolchainDisagreement;
             message = crossCheck.Detail;
             witness = null;
@@ -546,7 +561,7 @@ public static class ProofConjectureDispatcher
             TargetFunction: targetFunction,
             Reason: reason,
             Witness: witness,
-            ProofEvidence: dischargeResult.ProofEvidence,
+            ProofEvidence: state == VerificationState.Verified ? dischargeResult.ProofEvidence : null,
             CrossCheck: crossCheck);
         // A proof credits the outcomes its domain reaches (#1276); a failed
         // one credits nothing, its counterexample is a missing row.
@@ -554,7 +569,17 @@ public static class ProofConjectureDispatcher
         if (state == VerificationState.Verified)
         {
             lock (analysisGate)
-                reached = OutcomeReachability.ReachedByClaim(block, fn, module, analysis);
+                try { reached = OutcomeReachability.ReachedByClaim(block, fn, module, analysis); }
+                catch (EncoderResourceException exception)
+                {
+                    reached = null;
+                    cacheable = false;
+                    result = result with
+                    {
+                        Reason = VerificationFailureReason.OperationalResourceFailure,
+                        Message = $"the proof holds, and the outcome query stopped, so the claim credits no outcome: {exception.Message}",
+                    };
+                }
         }
         return new ClaimSlot(result, block.Name, verifiedProofQuery, WasMiss: true, reached, cacheable);
     }
@@ -586,7 +611,8 @@ public static class ProofConjectureDispatcher
             sampleResult = ConjectureSampler.Sample(block, fn, module, analysis, seed);
         }
         var sampled = MapConjectureOutcome(sampleResult.Outcome);
-        var state = VerificationStatePolicy.FromPolicy(sampled.ToPolicy().SampledForallState());
+        var state = VerificationStatePolicy.FromPolicy(sampled.ToPolicy().SampledForallState()
+            .StateAfterResourceLoss(sampleResult.Reason == VerificationFailureReason.OperationalResourceFailure));
         var (message, reason) = state switch
         {
             VerificationState.Failed => (
@@ -607,8 +633,8 @@ public static class ProofConjectureDispatcher
             State: state,
             Message: message,
             TargetFunction: targetFunction,
-            Reason: reason,
-            SampledCases: sampleResult.CasesRun), sampleResult.Taken);
+            Reason: sampleResult.Reason ?? reason,
+            SampledCases: sampleResult.CasesRun), state == VerificationState.Verified ? sampleResult.Taken : null);
     }
 
     /// <summary>

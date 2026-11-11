@@ -186,13 +186,8 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
 
         foreach (var result in run.Results)
         {
-            if (result.State == VerificationState.Verified
-                && !settings.Verbose
-                && !ResultOutput.CarriesADomainNote(result)
-                && !ResultOutput.IsNotCrossChecked(result))
-            {
+            if (!settings.Verbose && !ResultOutput.PrintsByDefault(result))
                 continue;
-            }
             ResultOutput.RenderResult(result, system.Directory);
         }
         foreach (var claim in run.SkippedClaims)

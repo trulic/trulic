@@ -309,7 +309,8 @@ internal sealed class CapturingRunContext : IVerificationRunContext, IVerificati
         _expected = expected;
     }
 
-    public VerificationResult ToResult(VerifyEntry entry, string? exceptionMessage)
+    public VerificationResult ToResult(VerifyEntry entry, string? exceptionMessage,
+        VerificationFailureReason? exceptionReason = null)
     {
         // No outcome reported + no exception → treat as Unverified.
         // Exception bubbled out of the Run delegate → Unverified with the
@@ -351,6 +352,7 @@ internal sealed class CapturingRunContext : IVerificationRunContext, IVerificati
             BranchPath: _branchPath.Count > 0 ? _branchPath : null,
             Trace: trace,
             Calls: _calls.Count > 0 ? _calls.ConvertAll(c => c.ToRecord(_branchPath.Count)) : null,
-            Subject: Subject());
+            Subject: Subject(),
+            Reason: exceptionReason);
     }
 }

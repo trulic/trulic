@@ -121,9 +121,11 @@ public class DocsSnippetsCompilationTests
         "docs/language-reference.md#Docs.ContextualVerification",
         "docs/language-reference.md#Docs.DecimalDivision",
         "docs/language-reference.md#Docs.DecoratedMachine",
+        "docs/language-reference.md#Docs.ExactSettlement",
         "docs/language-reference.md#Docs.Facts",
         "docs/language-reference.md#Docs.GenericExample",
         "docs/language-reference.md#Docs.GuardedArrows",
+        "docs/language-reference.md#Docs.GuardedSplit",
         "docs/language-reference.md#Docs.HandlingForm",
         "docs/language-reference.md#Docs.Inference",
         "docs/language-reference.md#Docs.LetUses",
@@ -185,6 +187,7 @@ public class DocsSnippetsCompilationTests
         "docs/language-reference.md#Docs.Loaded",
         "docs/language-reference.md#Docs.MapKeys",
         "docs/language-reference.md#Docs.OtherKind",
+        "docs/language-reference.md#Docs.NumericCapture",
         "docs/language-reference.md#Docs.PatternOperand",
         "docs/language-reference.md#Docs.Tally",
         "docs/language-reference.md#Docs.TwoTraits",
@@ -357,11 +360,13 @@ public class DocsSnippetsCompilationTests
         // rows a run produces rather than as prose nothing re-takes.
         ("docs/language-reference.md#Docs.DecimalDivision", 2),
         ("docs/language-reference.md#Docs.DecoratedMachine", 5),
+        ("docs/language-reference.md#Docs.ExactSettlement", 3),
         ("docs/language-reference.md#Docs.Facts", 4),
         ("docs/language-reference.md#Docs.GenericExample", 1),
         // §3.6.1's guarded arrows (#744): two chains, a row per target and
         // the `otherwise` rejection, and the claim about `Fail` (§6.9.6).
         ("docs/language-reference.md#Docs.GuardedArrows", 5),
+        ("docs/language-reference.md#Docs.GuardedSplit", 2),
         ("docs/language-reference.md#Docs.HandlingForm", 6),
         ("docs/language-reference.md#Docs.Inference", 3),
         ("docs/language-reference.md#Docs.LetUses", 1),
@@ -566,8 +571,9 @@ public class DocsSnippetsCompilationTests
         // 13 -> 14 with the sure-failure check of a carried landing (#751):
         // §3.3's example carries its landing's rejection, and the gate now
         // asks whether that landing fails on every path. It does not.
-        Assert.Equal(16, claims.Count(x => x.Result.State == VerificationState.Verified));
-        Assert.Equal(17, claims.Count);
+        // 14 -> 16 with §3.6.1's type cases (#744 with #1241, D8).
+        Assert.Equal(17, claims.Count(x => x.Result.State == VerificationState.Verified));
+        Assert.Equal(18, claims.Count);
     }
 
     [Fact]
@@ -591,21 +597,13 @@ public class DocsSnippetsCompilationTests
         var checkedOnly = unexecuted.Count(s =>
             !s.IsIgnored && s.DemonstratedFailure is null && !s.SkipsVerifyExecution);
 
-        Assert.Equal(27, ignored);
+        Assert.Equal(26, ignored);
         // 11 since §3.5.3's `Docs.Tally` demonstrated TRULIC2168 beside a row
         // (#1241, D8).
-        Assert.Equal(11, demonstratesFailure);
+        Assert.Equal(12, demonstratesFailure);
         Assert.Equal(0, optedOut);
-        // 18 -> 19 and 50 -> 51 with #744: the usage guide's union machine
-        // (§8) is checked. 55 -> 57 across the two: #744's checked machine and
-        // #1241's demonstrated `Docs.Tally` each add one unexecuted block.
-        // 19 -> 18 and 57 -> 56 with #1249: §3.15.2's `Docs.SubjectInAGuard`,
-        // the guard written for a member a pattern could not read, is gone
-        // now that the pattern reads it.
-        // 18 -> 19 and 56 -> 57 with #748: §6.1's labelled-row example is
-        // checked, while the executable parity tests run the behavior.
-        Assert.Equal(19, checkedOnly);
-        Assert.Equal(57, unexecuted.Count);
+        Assert.Equal(18, checkedOnly);
+        Assert.Equal(56, unexecuted.Count);
     }
 
     /// <summary>

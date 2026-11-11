@@ -707,7 +707,7 @@ public class MatchEncodingTests
     }
 
     [Fact]
-    public void ATotalIntervalMatch_RefusesForTheUnencodedPatternRatherThanForCoverage()
+    public void ATotalIntervalMatch_IsEncoded_NotRefusedForCoverage()
     {
         var location = new SourceLocation(1, 1);
         var subject = new IdentifierExpr("n", location);
@@ -733,10 +733,13 @@ public class MatchEncodingTests
         var encoder = new SmtExprEncoder(ctx);
         var env = new Dictionary<string, Expr> { ["n"] = ctx.MkIntConst("n") };
 
-        var refusal = Assert.Throws<EncoderUnknownException>(() => encoder.Encode(totalMatch, env));
+        // The two intervals close the Integer domain, so the match encodes
+        // as `n >= 0` and needs no value for an unmatched subject.
+        var encoded = (BoolExpr)encoder.Encode(totalMatch, env);
+        using var solver = ctx.MkSolver();
+        solver.Assert(ctx.MkNot(ctx.MkEq(encoded, ctx.MkGe((ArithExpr)env["n"], ctx.MkInt(0)))));
 
-        Assert.DoesNotContain("do not close the subject's domain", refusal.Message, StringComparison.Ordinal);
-        Assert.Contains("match arm pattern", refusal.Message, StringComparison.Ordinal);
+        Assert.Equal(Status.UNSATISFIABLE, solver.Check());
     }
 
     /// <summary>

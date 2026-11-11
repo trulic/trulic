@@ -61,7 +61,7 @@ public sealed class MutationBatchTests : IDisposable
     private const string Share = """
         module Probe.BatchShare
 
-        pure Share(n: Decimal): Decimal
+        pure Share(n: Decimal): Rational
           verify "share" {
             (0.0) == 0.0
             (4.0) == 25.0

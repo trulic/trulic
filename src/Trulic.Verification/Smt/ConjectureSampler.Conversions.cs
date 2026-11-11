@@ -38,6 +38,7 @@ public sealed partial class ConjectureSampler
     {
         null or Conversion.None => static value => value,
         Conversion.ToBase { Hops: >= 0 } or Conversion.ToAlias { Hops: >= 0 } => static value => value,
+        Conversion.Widen { To: "Rational", From: "Integer" or "Decimal" } => static value => ToRational(value),
         Conversion.Widen { From: "Integer", To: "Decimal" } => static value => WidenInteger(value),
         Conversion.Path(var first, var then) => Compose(ConverterFor(first), ConverterFor(then)),
         _ => throw new InterpreterUnknownException($"slot conversion `{conversion.GetType().Name}` is not interpreted"),

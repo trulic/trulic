@@ -24,6 +24,17 @@ When the shape changes:
 3. Add an entry below describing what changed and why.
 4. Update `VerificationResultSchemaTests` if a new field / enum member is added.
 
+## 0.14 — Operational resource loss
+
+`OperationalResourceFailure` identifies execution stopped by allocation, cancellation
+or time resources. The row stays Unverified and cannot distinguish a mutation.
+One `Verified` row carries it too: a proven forall claim whose outcome query
+stopped after the proof and its cross-check finished. That claim credits no
+outcome and is not cached.
+`OutcomeReachability` marks module outcome-analysis losses separately from concrete verify rows.
+Rational arithmetic has no mathematical bit cap. Operational loss provides no
+proof, domain rejection or arithmetic counterexample.
+
 ## 0.13 — Cross-check of Z3's answer
 
 `CrossCheck` records what the sampler's interpreter said about Z3's answer
@@ -46,6 +57,7 @@ whose counterexample holds when run is `Unverified` with this reason, and a
 proven claim that a sample falsifies is `Failed` with it. Both report the
 locked error `TRULIC3024`. `ClaimCrossCheckTests` and `CrossCheckProbeTests`
 check the cross-check, with a seeded encoder fault.
+
 
 ## 0.12 — Independent check calls and owner namespaces
 

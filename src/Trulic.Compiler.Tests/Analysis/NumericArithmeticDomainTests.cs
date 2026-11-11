@@ -22,14 +22,14 @@ public class NumericArithmeticDomainTests
     [Fact]
     public void EveryNumericPair_PreservesTheOperatorMappingAndSymmetry()
     {
-        (NumericKind Kind, string Name)[] kinds = [(NumericKind.Integer, "Integer"), (NumericKind.Decimal, "Decimal")];
+        (NumericKind Kind, string Name)[] kinds = [(NumericKind.Integer, "Integer"), (NumericKind.Decimal, "Decimal"), (NumericKind.Decimal, "Rational")];
         string[] operators = ["+", "-", "*", "/", "<", "<=", ">", ">=", "==", "!=", "%", "unknown"];
         var counts = new Dictionary<string, int>();
         var sums = new Dictionary<string, int>();
         foreach (var (left, leftName) in kinds)
         foreach (var (right, rightName) in kinds)
         {
-            var sumName = leftName == "Decimal" || rightName == "Decimal" ? "Decimal" : "Integer";
+            var sumName = leftName != "Integer" || rightName != "Integer" ? "Rational" : "Integer";
             var sum = ArithmeticResult.Denotes(sumName);
             Assert.Equal(sum, ScalarArithmeticPolicyFunctions.SumResult(left, right));
             Assert.Equal(sum, ScalarArithmeticPolicyFunctions.SumResult(right, left));
@@ -39,7 +39,7 @@ public class NumericArithmeticDomainTests
                 var expectedName = op switch
                 {
                     "+" or "-" or "*" => sumName,
-                    "/" => "Decimal",
+                    "/" => "Rational",
                     "<" or "<=" or ">" or ">=" => "Boolean",
                     _ => null,
                 };
@@ -58,12 +58,12 @@ public class NumericArithmeticDomainTests
         }
         Assert.Equal(4, counts.Count);
         Assert.Equal(3, counts["Integer"]);
-        Assert.Equal(13, counts["Decimal"]);
-        Assert.Equal(16, counts["Boolean"]);
-        Assert.Equal(16, counts["Refused"]);
+        Assert.Equal(33, counts["Rational"]);
+        Assert.Equal(36, counts["Boolean"]);
+        Assert.Equal(36, counts["Refused"]);
         Assert.Equal(2, sums.Count);
         Assert.Equal(1, sums["Integer"]);
-        Assert.Equal(3, sums["Decimal"]);
+        Assert.Equal(8, sums["Rational"]);
     }
 
     [Theory]

@@ -12,7 +12,7 @@ namespace Trulic.Verification.Tests.Smt;
 /// <summary>
 /// The pure parts of the landing gate's text (#751): a Z3 numeral as an
 /// author writes it (<see cref="Z3Values"/>), the host's rounding as the gate
-/// reads it (<see cref="RoundingRefinement"/>), a node as the gate spells it
+/// reads it (<see cref="Rational.Round"/>), a node as the gate spells it
 /// (<see cref="LandingProofGenerator.Describe"/>) and the remedies of a landing
 /// (<see cref="LandingProofGenerator.Remedies"/>). The nodes are built by hand:
 /// each is the shape the parser gives, and these functions read nothing else.
@@ -79,24 +79,30 @@ public class LandingGateTextTests
                     yield return [value, places, mode];
     }
 
-    /// <summary>
-    /// The gate's rounding of a value the host holds is the host's: each mode,
-    /// at a tie, either side of one and on a value already held, on both
-    /// signs, against <see cref="TrulicMath.Round"/> itself.
-    /// </summary>
     [Theory]
     [MemberData(nameof(RoundingCases))]
     public void ARoundedValue_IsTheOneTheHostComputes(string value, int places, string mode)
     {
-        var host = TrulicMath.Round(decimal.Parse(value, CultureInfo.InvariantCulture), places, Enum.Parse<TrulicRounding>(mode));
-        Assert.Equal(
-            Z3Values.Rational(host.ToString(CultureInfo.InvariantCulture)),
-            RoundingRefinement.RoundTo(Z3Values.Rational(value)!.Value, places, mode));
+        var expected = TrulicMath.Round(decimal.Parse(value, CultureInfo.InvariantCulture), places, Enum.Parse<TrulicRounding>(mode));
+        var module = Trulic.Compiler.Syntax.TrulicParser.Parse($$"""
+            module RoundingDifferential
+            pure Round(x: Rational): Rational
+              verify "zero" { (0.0) == 0.0 }
+              verify "point" forall (x) where x == {{value}} {
+                (x) == {{expected.Numerator}}.0 / {{expected.Denominator}}.0
+              }
+            { return x rounded {{mode}} to {{places}}; }
+            """);
+        Assert.DoesNotContain(Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([module]).Diagnostics,
+            diagnostic => diagnostic.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+        var function = Assert.Single(module.Declarations.OfType<Trulic.Compiler.Ast.FunctionDecl>());
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified,
+            ProofDischargeEngine.Discharge(function.ForallBlocks[0], function, module).Outcome);
     }
 
     [Fact]
     public void AModeTheHostDoesNotHave_GivesNoValue() =>
-        Assert.Null(RoundingRefinement.RoundTo((1, 3), 2, "Sideways"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new Rational(1, 3).Round(new Rational(1, 100), (TrulicRounding)99));
 
     [Theory]
     [InlineData("0.25", null, true)]
@@ -108,8 +114,22 @@ public class LandingGateTextTests
     [InlineData("79228162514264337593543950336", null, false)]
     [InlineData("79228162514264337593543950335", null, true)]
     [InlineData("x", null, false)]
-    public void ARoundingKeeps_OnlyAValueTheHostHolds(string z3, int? places, bool kept) =>
-        Assert.Equal(kept, RoundingRefinement.Keeps(z3, places));
+    public void ARoundingKeeps_OnlyAValueTheHostHolds(string z3, int? places, bool kept)
+    {
+        var representable = false;
+        if (Z3Values.Rational(z3) is { } fraction)
+        {
+            var value = new Rational(fraction.Num, fraction.Den);
+            try
+            {
+                _ = value.ToDecimalExact();
+                representable = places is null || value.IsOnGrid(new Rational(1, BigInteger.Pow(10, places.Value)));
+            }
+            catch (InvalidOperationException) { }
+            catch (OverflowException) { }
+        }
+        Assert.Equal(kept, representable);
+    }
 
     private static IdentifierExpr Name(string name) => new(name, At);
 

@@ -1843,7 +1843,7 @@
           "match": "\\b(if|else|match|table|return|reject|rejects|check|because|forall|exists|foreach|in|with|emit|emits|where)\\b"
         },
         {
-          "comment": "Decorated division: `a / b rounded <Mode> to <places>` or `... by <increment>`",
+          "comment": "Exact grid quantization: `a / b rounded <Mode> to <places>` or `... by <increment>`",
           "name": "keyword.operator.rounding.trulic",
           "match": "\\b(rounded)\\s+(HalfUp|HalfEven|HalfDown|Truncate|Floor|Ceiling|Away)\\b\\s+(to|by)\\b",
           "captures": {
@@ -2016,7 +2016,7 @@
         },
         {
           "name": "support.type.primitive.trulic",
-          "match": "\\b(Integer|Decimal|Bytes|Date|Time|Instant|LocalDateTime|Uuid|Duration|CalendarDuration|Boolean|String|Locale|Zone|DayOfWeek)\\b"
+          "match": "\\b(Integer|Decimal|Rational|Bytes|Date|Time|Instant|LocalDateTime|Uuid|Duration|CalendarDuration|Boolean|String|Locale|Zone|DayOfWeek)\\b"
         },
         {
           "comment": "SymbolTable.BuiltInErrorNames — built in, so not a custom type.",

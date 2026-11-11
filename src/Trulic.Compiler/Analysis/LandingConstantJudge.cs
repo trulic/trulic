@@ -6,6 +6,7 @@ using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Runtime;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -25,10 +26,8 @@ namespace Trulic.Compiler.Analysis;
 /// </para>
 /// <para>
 /// A constant is a number (a literal, a negated one, or <c>+ - *</c> over
-/// them) or a string literal. The arithmetic is the host's: <c>long</c> with
-/// overflow checks for an <c>Integer</c> base and <c>decimal</c> for a
-/// <c>Decimal</c> one, so a value and a bound compare as the emitted check
-/// compares them. A string is read as the runtime reads it: <c>Length</c>,
+/// them) or a string literal. Integer-only operations are checked; fractional
+/// constants and operations use exact Rational values, as the emitted check does. A string is read as the runtime reads it: <c>Length</c>,
 /// <c>contains</c>, <c>startsWith</c>, <c>endsWith</c> and <c>==</c>, all
 /// ordinal, over a string with no surrogate pair (where <c>Length</c> counts
 /// code points and the host counts UTF-16 units, the judge does not guess). A
@@ -266,6 +265,7 @@ internal static class LandingConstantJudge
                 .Where(d => d is not null)
                 .SelectMany(d => new[] { d!.Value, d.Value + 0.01m, d.Value - 0.01m, d.Value + 1m, d.Value - 1m })
                 .Select(d => d.ToString(d == decimal.Truncate(d) ? "0.0" : "0.0###########################", CultureInfo.InvariantCulture))),
+            "Rational" => DecimalSeeds.Concat(numbers),
             "Boolean" => BooleanSeeds,
             _ => Array.Empty<string>(),
         };
@@ -460,9 +460,19 @@ internal static class LandingConstantJudge
     }
 
     // A constant is a long, a decimal or a string (ConstantOf).
-    private static string Render(object value) => value is string text
-        ? $"\"{CommonEmitter.EscapeStringLiteral(text)}\""
-        : ((IFormattable)value).ToString(null, CultureInfo.InvariantCulture);
+    private static string Render(object value) => value switch
+    {
+        string text => $"\"{CommonEmitter.EscapeStringLiteral(text)}\"",
+        Rational rational => RenderRational(rational),
+        _ => ((IFormattable)value).ToString(null, CultureInfo.InvariantCulture),
+    };
+
+    private static string RenderRational(Rational value)
+    {
+        try { return value.ToDecimalExact().ToString(CultureInfo.InvariantCulture); }
+        catch (OverflowException) { return value.ToString(); }
+        catch (InvalidOperationException) { return value.ToString(); }
+    }
 
     /// <summary>The host value of a constant at a slot of the given base: a
     /// number (a literal, a negated one, or <c>+ - *</c> over them) or a
@@ -476,7 +486,7 @@ internal static class LandingConstantJudge
         return value switch
         {
             long l when isDecimal => (decimal)l,
-            long or decimal => value,
+            long or decimal or Rational => value,
             ListValue { IsComplete: true } list when node is ListExpr => list,
             _ => null,
         };
@@ -532,8 +542,7 @@ internal static class LandingConstantJudge
             {
                 LiteralExpr { Kind: LiteralKind.Integer } literal
                     when long.TryParse(literal.RawValue.Replace("_", ""), NumberStyles.None, CultureInfo.InvariantCulture, out var l) => l,
-                LiteralExpr { Kind: LiteralKind.Decimal } literal
-                    when decimal.TryParse(literal.RawValue.Replace("_", ""), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var d) => d,
+                LiteralExpr { Kind: LiteralKind.Decimal } literal => Rational.ParseExact(literal.RawValue),
                 LiteralExpr { Kind: LiteralKind.Boolean } literal => literal.RawValue == "true",
                 LiteralExpr { Kind: LiteralKind.String } literal when !HasSurrogate(literal.RawValue) => literal.RawValue,
                 MemberAccessExpr { MemberName: "Length" } member => Evaluate(member.Object, scope) switch
@@ -568,7 +577,8 @@ internal static class LandingConstantJudge
                 UnaryExpr { Operator: "-" } unary => Evaluate(unary.Operand, scope) switch
                 {
                     long l => (object)checked(-l),
-                    decimal d => -d,
+                    decimal d => -Rational.FromDecimal(d),
+                    Rational rational => -rational,
                     _ => null,
                 },
                 UnaryExpr { Operator: "!" } unary => Evaluate(unary.Operand, scope) is bool b ? !b : null,
@@ -695,10 +705,10 @@ internal static class LandingConstantJudge
                 "*" => checked(ll * rl),
                 _ => Compare(op, ll.CompareTo(rl)),
             };
-        if (left is long or decimal && right is long or decimal)
+        if (left is long or decimal or Rational && right is long or decimal or Rational)
         {
-            var ld = Convert.ToDecimal(left, CultureInfo.InvariantCulture);
-            var rd = Convert.ToDecimal(right, CultureInfo.InvariantCulture);
+            var ld = Exact(left);
+            var rd = Exact(right);
             return op switch
             {
                 "+" => ld + rd,
@@ -709,6 +719,14 @@ internal static class LandingConstantJudge
         }
         return null;
     }
+
+    private static Rational Exact(object value) => value switch
+    {
+        Rational rational => rational,
+        decimal number => Rational.FromDecimal(number),
+        long integer => new Rational(integer),
+        _ => throw new ArgumentException("Expected an exact numeric constant.", nameof(value)),
+    };
 
     private static object? Compare(string op, int order) => op switch
     {

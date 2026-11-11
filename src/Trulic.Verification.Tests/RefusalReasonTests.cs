@@ -75,23 +75,14 @@ public class RefusalReasonTests : IDisposable
             Assert.Equal(reason, kind.ReasonFor());
     }
 
-    /// <summary>
-    /// A claim the predicate declines for a non-exact <c>Decimal</c> division
-    /// carries <c>RefusedOperator</c>, end to end, and keeps it once sampled.
-    /// </summary>
-    /// <remarks>
-    /// Red before #897: the predicate-refusal exit built its result without a
-    /// reason, so this row arrived with <c>null</c> and every consumer that
-    /// grouped by reason lost it. The census worked around it by reading the
-    /// message text.
-    /// </remarks>
+    /// <summary>Exact fractional arithmetic proves without an arithmetic refusal.</summary>
     [Fact]
-    public void APredicateRefusedClaim_CarriesTheOperatorReason()
+    public void ExactRationalDivision_IsProvenWithoutARefusal()
     {
         WriteSource("divide.trulic", """
             module Test.Divide
 
-            pure Share(total: Decimal): Decimal
+            pure Share(total: Decimal): Rational
               verify "shares" { (9.0) == 3.0 }
               verify "a share is not negative" forall (total: Decimal) where total >= 0.0 {
                 (total) >= 0.0
@@ -103,12 +94,9 @@ public class RefusalReasonTests : IDisposable
 
         var claim = Single(VerifyRunner.Run(_tempDir), "forall_Share_");
 
-        // Z3 refuses the non-exact division and the sampler then holds the
-        // claim (#922). The sampled row keeps Z3's reason, so a consumer that
-        // groups by reason still sees why the claim is not proven.
         Assert.Equal(VerificationState.Verified, claim.State);
-        Assert.NotNull(claim.SampledCases);
-        Assert.Equal(VerificationFailureReason.RefusedOperator, claim.Reason);
+        Assert.Null(claim.SampledCases);
+        Assert.Null(claim.Reason);
     }
 
     /// <summary>
@@ -427,6 +415,7 @@ public class RefusalReasonTests : IDisposable
             {
                 // 9 -> 10: a payload field whose type does not resolve, in a
                 // union's equality (#744).
+                ("DefectFreedomUnproven", 2),
                 ("EqualityInexpressible", 10),
                 // 12 -> 13: an assumed inexact Decimal product (#910); 13 -> 15:
                 // a payload case's field with no sort, or a value of another
@@ -435,7 +424,7 @@ public class RefusalReasonTests : IDisposable
                 // built case's or record's field value of a form this tier does
                 // not encode (#744, recheck R5); 18 -> 19: a capability-bearing
                 // row is refused before any supplied input disappears (#748).
-                ("RefusedOperator", 19),
+                ("RefusedOperator", 17),
             },
             byReason.OrderBy(kv => kv.Key, StringComparer.Ordinal)
                 .Select(kv => (kv.Key, kv.Value))

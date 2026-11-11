@@ -186,7 +186,7 @@ Examples of this principle in action:
 
 - **User recursion**: the verifier has no general termination check, so the language rejects user-written recursion outright rather than silently assuming termination.
 - **Sampling a raw `String`**: random Unicode sampling gives false confidence on a function whose interesting inputs depend on lexical structure. The language refuses the claim and asks for a constrained alias (`Email`, `CountryCode`, etc.) with a generator derived from its `check` predicate.
-- **`Decimal` rounding ops in Z3 discharge**: SMT reals cannot model banker's rounding, so the encoder statically refuses to prove a claim over a `Decimal` rounding-bearing operation; the sampler answers the claim, its badge reads `sampled(N)`, and the refusal still warns. A `rounded` division of a whole number by a positive whole literal is exact, and it discharges (#807).
+- **Exact arithmetic and solver evidence**: Rational arithmetic and explicit grids retain exact values. A Real model can contain irrational values, so positive witness evidence requires exact Rational validation. Unsupported evidence remains refused or sampled with its provenance; see [reference §4.8.8](language-reference.md#488-smt-evidence-and-operational-limits).
 - **Unprovable claims**: a `verify … forall` claim Z3 reached but could not close is a hard error (`TRULIC3007`), not a polite warning, and it is not sampled. The author must restrict the claim, or wait for the toolchain to widen.
 - **A civil label converted to an instant**: a date and a time of day with no zone do not always name one point on the timeline, so `LocalDateTime.at(Zone)` refuses the two cases where they do not. This is the clearest example the language has, and it is worked below.
 

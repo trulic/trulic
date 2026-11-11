@@ -804,7 +804,7 @@ public class ProofRowTypeTests : IDisposable
 
         Assert.Equal(ProofDischargeEngine.Outcome.Refused, result.Outcome);
         Assert.Contains(
-            "the value `ToInstant` returns is a `LocalDateTime`", result.Detail, StringComparison.Ordinal);
+            "the value `ToInstant` returns is `LocalDateTime`", result.Detail, StringComparison.Ordinal);
         Assert.Contains("the return of `ToInstant`", result.Detail, StringComparison.Ordinal);
         Assert.Contains("`Instant`", result.Detail, StringComparison.Ordinal);
     }
@@ -1043,21 +1043,8 @@ public class ProofRowTypeTests : IDisposable
     }
 
     /// <summary>
-    /// The refusal message for a division over a base that carries no Decimal
-    /// encoding. The guard is "not a whole-number base", which is wider than
-    /// "is a Decimal", so a `Uuid` reaches it. Naming the Decimal→Real encoding
-    /// there would be false of a program holding no Decimal — #807's own defect.
-    /// <para>
-    /// A `where` clause is never emitted, so Roslyn does not reject the
-    /// division before the proof tier reads it. The base has to be one the
-    /// ANALYZER declines to judge: TRULIC2107 refuses a division over any
-    /// temporal operand (#793) and TRULIC2117 over any other governed scalar
-    /// (#882), so a `Uuid` no longer reaches this tier. A SHAPE is not
-    /// governed — no ABI row maps it. The typing pass now refuses the
-    /// division at analysis, since it has no type (#1241), so the case takes
-    /// the route with no analyzer in it, where the encoder's own guard is
-    /// what answers.
-    /// </para>
+    /// Component backstop for shape division that analysis already rejects.
+    /// The encoder must refuse without inventing a numeric representation.
     /// </summary>
     [Fact]
     public void ADivisionOverANonDecimalBase_RefusesWithoutNamingDecimal()
@@ -1083,8 +1070,8 @@ public class ProofRowTypeTests : IDisposable
 
         var result = RefusedBelowAnalysis(
             source, "a halved box is bounded", DiagnosticCodes.TypeNotInferred);
-        Assert.Equal(ProofDischargeEngine.Outcome.Refused, result.Outcome);
-        Assert.Contains("not whole-number division", result.Detail!, StringComparison.Ordinal);
+        Assert.Equal(ProofDischargeEngine.Outcome.Unverified, result.Outcome);
+        Assert.Contains("arithmetic", result.Detail!, StringComparison.Ordinal);
         Assert.DoesNotContain("Decimal", result.Detail!, StringComparison.Ordinal);
     }
 

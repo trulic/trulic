@@ -156,7 +156,7 @@ pure Outer(n: Integer): Integer
     }
 
     [Fact]
-    public void Proof_FunctionCheckWithRefusedOperator_Refuses()
+    public void Proof_FunctionCheckWithExactDivision_ConstrainsTheDomain()
     {
         // The precondition itself uses a non-exact Decimal `/`, which the
         // encoder cannot assume soundly. The refusal predicate must now walk
@@ -179,7 +179,7 @@ pure Halved(x: Decimal): Decimal
 ");
         var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ForallBlocks.Count > 0);
         var r = ProofDischargeEngine.Discharge(fn.ForallBlocks[0], fn, module);
-        Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
     }
 
     [Fact]

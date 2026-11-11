@@ -44,7 +44,7 @@ pure MatrixComplete(result: String): Boolean
 }
 
 /// The floor applies only after all completeness faults have been collected.
-pure FloorFault(faults: Integer, score: Decimal, floor: Decimal): Boolean
+pure FloorFault(faults: Integer, score: Rational, floor: Rational): Boolean
   verify "Floor precedence" {
     (0, score: 64.0, floor: 65.0) == true
     (0, score: 65.0, floor: 65.0) == false
@@ -150,7 +150,7 @@ pure MarkersComplete(absent: Integer): Boolean
   return absent == 0;
 }
 
-pure Badge(score: Decimal): String
+pure Badge(score: Rational): String
   verify "Badge boundaries" {
     (49.0) == "red"
     (50.0) == "orange"
@@ -174,7 +174,7 @@ pure Overlaps(start: Integer, end: Integer, otherStart: Integer, otherEnd: Integ
   return start < otherEnd && otherStart < end;
 }
 
-pure TargetMet(score: Decimal, target: Decimal): Boolean
+pure TargetMet(score: Rational, target: Rational): Boolean
   verify "Shard target" {
     (score: 89.0, target: 90.0) == false
     (score: 90.0, target: 90.0) == true
@@ -182,4 +182,49 @@ pure TargetMet(score: Decimal, target: Decimal): Boolean
   }
 {
   return score >= target;
+}
+
+/// An absent denominator is missing evidence, distinct from a measured zero score.
+pure Score(detected: Integer, scored: Integer): Option<Rational>
+  verify "exact ratios and absence" {
+    (detected: 2, scored: 3) == Some(200.0 / 3.0)
+    (detected: 0, scored: 3) == Some(0.0)
+    (detected: 13, scored: 20) == Some(65.0)
+    (detected: 0, scored: 0) == None
+    (detected: 0, scored: -1) == None
+  }
+{
+  return if (scored > 0) { Some(detected * 100.0 / scored) } else { None };
+}
+
+pure SummaryPercentage(score: Rational): Rational
+  verify "two display places" {
+    (65.445) == 65.44
+    (65.455) == 65.46
+    (100.0) == 100.0
+  }
+{
+  return score rounded HalfEven to 2;
+}
+
+pure BadgePercentage(score: Rational): Rational
+  verify "one display place" {
+    (65.45) == 65.4
+    (65.55) == 65.6
+    (66.45) == 66.4
+    (66.95) == 67.0
+    (100.0) == 100.0
+  }
+{
+  return score rounded HalfEven to 1;
+}
+
+pure WholePercentage(score: Rational): Rational
+  verify "whole display point" {
+    (64.5) == 64.0
+    (65.5) == 66.0
+    (100.0) == 100.0
+  }
+{
+  return score rounded HalfEven to 0;
 }

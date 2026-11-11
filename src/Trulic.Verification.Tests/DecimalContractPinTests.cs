@@ -6,25 +6,7 @@ using Xunit;
 
 namespace Trulic.Verification.Tests;
 
-/// <summary>
-/// Turnstile pins for limits this tree does NOT hold yet, one per
-/// <c>[Fact]</c>: the <c>Decimal</c> rounding gap at each end of the range
-/// (#910), the verdict a <c>verify</c> row gives a defect, an obligation no
-/// tier raises for a result's alias check, and a value no input can carry
-/// (#979). Each records the CURRENT answer exactly, in both directions, as
-/// <c>probes/README.md</c> prescribes: a fix flips the pin red, and retiring it
-/// means asserting the corrected answer and re-citing.
-///
-/// <para>None is a defect this change introduces. All are limits the
-/// <c>Decimal</c> contract now names in the reference, and the reason they are
-/// pins rather than prose is that a limit stated only in prose has no
-/// executable counterpart — the axis
-/// <c>docs/testing/unfalsifiable-surface-taxonomy.md</c> calls out.</para>
-///
-/// <para>They live at the tier where a verdict is produced: parse → analyze →
-/// emit → Roslyn → execute → discharge, from source on disk, so a claim written
-/// three ways is read three ways in one run.</para>
-/// </summary>
+/// <summary>Exact arithmetic and explicit storage boundaries through the production pipeline.</summary>
 public class DecimalContractPinTests : IDisposable
 {
     private readonly string _tempDir;
@@ -46,32 +28,22 @@ public class DecimalContractPinTests : IDisposable
     private void WriteSource(string name, string content) =>
         File.WriteAllText(Path.Combine(_tempDir, name), content);
 
-    /// <summary>
-    /// A `Decimal` ROUNDS at the 28th fractional digit rather than throwing.
-    /// The runtime rounds <c>Halve(1e-28)</c> to <c>0</c>, so "a positive
-    /// input stays positive" is false for the smallest positive `Decimal`.
-    ///
-    /// <para>RETIRED (#910). The proof tier encoded `Decimal` as an exact real,
-    /// where halving a positive is positive, and reported `Verified`. It now
-    /// refuses a `*` whose exact product can need more than 28 places, so the
-    /// claim goes to the sampler. The sampler evaluates in the host decimal and
-    /// draws the scale extreme, so the claim reports `Failed` with that value
-    /// as the counter-example. A `verify` row states the rounding directly and
-    /// passes. All three surfaces now agree.</para>
-    /// </summary>
     [Fact]
-    public void HalvingAtTheScaleLimit_IsRefusedByTheProof_AndFalsifiedByTheSampler()
+    public void HalvingAtTheScaleLimit_RemainsExact_AndRejectsTheRoundingClaim()
     {
         WriteSource("halve.trulic", """
             module Audit.DecimalPrecision
 
-            pure Halve(a: Decimal): Decimal
+            pure Halve(a: Decimal): Rational
               verify "ordinary" { (4.0) == 2.0 }
-              verify "the smallest positive Decimal halves to zero" {
-                (0.0000000000000000000000000001) == 0.0
+              verify "the smallest positive Decimal halves exactly" {
+                (0.0000000000000000000000000001) == 0.00000000000000000000000000005
               }
               verify "a positive input stays positive" forall (a) where a > 0.0 {
                 (a) > 0.0
+              }
+              verify "halving does not round to zero" forall (a) where a > 0.0 {
+                (a) == 0.0
               }
             {
               return a * 0.5;
@@ -80,52 +52,22 @@ public class DecimalContractPinTests : IDisposable
 
         var run = VerifyRunner.Run(_tempDir);
 
-        // The row demonstrates the rounding: halving the smallest positive
-        // Decimal is zero at run time.
-        var row = Assert.Single(
-            run.Results, r => r.EntryName.Contains("halves_to_zero", StringComparison.Ordinal));
-        Assert.Equal(VerificationState.Verified, row.State);
-
-        // The proof refuses the product, and the sampler it hands the claim to
-        // falsifies it with the value the row states.
+        Assert.Equal(4, run.Results.Count);
+        Assert.Equal(3, run.Results.Count(result => result.State == VerificationState.Verified));
+        Assert.Equal(VerificationState.Failed, Assert.Single(run.Results, result => result.EntryName.EndsWith("halving_does_not_round_to_zero", StringComparison.Ordinal)).State);
         var proof = Assert.Single(run.Results, r => r.EntryName == "forall_Halve_a_positive_input_stays_positive");
-        Assert.Equal(VerificationState.Failed, proof.State);
-        Assert.NotNull(proof.SampledCases);
-        Assert.Contains(
-            "0.0000000000000000000000000001", proof.Message, StringComparison.Ordinal);
+        Assert.Null(proof.SampledCases);
 
         var module = Trulic.Compiler.Syntax.TrulicParser.Parse(
             File.ReadAllText(Path.Combine(_tempDir, "halve.trulic")));
         var fn = module.Declarations.OfType<Trulic.Compiler.Ast.FunctionDecl>().Single();
         var z3 = Trulic.Verification.Smt.ProofDischargeEngine.Discharge(fn.ForallBlocks[0], fn, module);
-        Assert.Equal(Trulic.Verification.Smt.ProofDischargeEngine.Outcome.Refused, z3.Outcome);
-        Assert.Contains("more digits than a Decimal holds", z3.Detail, StringComparison.Ordinal);
+        Assert.Equal(Trulic.Verification.Smt.ProofDischargeEngine.Outcome.Verified, z3.Outcome);
+
     }
 
-    /// <summary>
-    /// A defect reached by a `verify` ROW gets a third answer. The conjecture
-    /// tier reports `failed` naming the defect and the proof tier reports
-    /// `refused`, both through one owner; the emitted verify delegate catches
-    /// first and calls `ctx.Unverified(__ex.Message)`, so the row reports
-    /// `unverified` carrying the host's own sentence.
-    ///
-    /// <para>The verdict question — is a defect inside a row `failed` or
-    /// `unverified` — is #941's, which owns one answer across all three tiers
-    /// (ADR-0002's table assigns it to `unverified` today). The MESSAGE is not a
-    /// separate question: naming the defect needs the exception, and the
-    /// emitted delegate hands the executor a string. So this pin records both
-    /// halves, and retiring it means the row names the defect the way the other
-    /// two tiers do.</para>
-    ///
-    /// <para>The host sentence is asserted as a SUBSTRING of the row's message
-    /// and nothing else about it, because the text belongs to the host and this
-    /// language promises nothing about its wording. What must go red is the row
-    /// ceasing to be `unverified`, or ceasing to carry host text at all — so
-    /// the assertion names a phrase only the host writes, and not merely the
-    /// absence of the defect's name.</para>
-    /// </summary>
     [Fact]
-    public void ADefectInAVerifyRow_IsUnverified_CarryingTheHostsOwnSentence()
+    public void AnExplicitConversionDefectInAVerifyRow_IsUnverified()
     {
         WriteSource("row-defect.trulic", """
             module Audit.DecimalRowDefect
@@ -136,7 +78,7 @@ public class DecimalContractPinTests : IDisposable
                 (79228162514264337593543950335.0) == 0.0
               }
             {
-              return a * a;
+              return (a * a).toDecimalExact();
             }
             """);
 
@@ -145,25 +87,10 @@ public class DecimalContractPinTests : IDisposable
         var row = Assert.Single(
             run.Results, r => r.EntryName.Contains("overflows_at_run_time", StringComparison.Ordinal));
         Assert.Equal(VerificationState.Unverified, row.State);
-        // The language's own sentence for this defect is "result exceeds the
-        // Decimal range", so asserting the DEFECT NAME's absence is not enough
-        // — a row that gained Trulic's wording would still satisfy it. The host
-        // substring is what says the row still carries host text.
-        Assert.DoesNotContain("arithmetic overflow", row.Message, StringComparison.Ordinal);
-        Assert.Contains("too large or too small", row.Message, StringComparison.Ordinal);
+        Assert.Equal("The exact value exceeds Decimal range.", row.Message);
+
     }
 
-    /// <summary>
-    /// A function whose declared RETURN is a refined alias can produce a value
-    /// the alias rejects.
-    ///
-    /// <para>RETIRED (#751). No tier raised an obligation for the result's
-    /// alias check: the quantified proof said <c>Verified</c>, the runtime
-    /// rejected the return, and the same bound written as a claim of its own
-    /// was disproven. The landing gate now owns the obligation, through the
-    /// door the pin named first: the tier records it. A return Z3 cannot
-    /// prove valid is a build error (TRULIC3020) with the counterexample.</para>
-    /// </summary>
     [Fact]
     public void AResultLeavingItsAliasRange_IsALandingTheBuildRejects()
     {
@@ -174,7 +101,7 @@ public class DecimalContractPinTests : IDisposable
               OutOfRange
             }
 
-            type Amount: Decimal
+            type Amount: Rational
               check value >= -1000000.0 && value <= 1000000.0 rejects AmountError.OutOfRange
 
             pure Sum(a: Amount, b: Amount): Amount
@@ -195,29 +122,8 @@ public class DecimalContractPinTests : IDisposable
         Assert.Contains("may not be a valid Amount", error.Message, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// A refined alias whose <c>check</c> arithmetic can overflow declares
-    /// values no input can carry, and the row that names one is
-    /// <c>unverified</c> with the HOST's sentence.
-    ///
-    /// <para><c>value * value</c> leaves the <c>Decimal</c> range past about
-    /// <c>2.8 x 10^14</c>, so the constructor for <c>Big(10^15)</c> throws while
-    /// evaluating the check rather than deciding it. Both quantified tiers
-    /// exclude that band from the claim's domain (reference 6.9.3), which is
-    /// the same answer read two ways; a ROW names one input and cannot exclude
-    /// it.</para>
-    ///
-    /// <para>Pre-existing, and reachable from any refined alias whose check
-    /// carries arithmetic. Retiring it is an owner's choice between two doors —
-    /// Analysis reports an alias whose check can raise a defect, or
-    /// the alias boundary answers a rejection for it — and this pin reddens on
-    /// either, which is why it prescribes neither. The host sentence it asserts
-    /// is the same divergence #941 owns for the three surfaces; the uninhabited
-    /// band belongs to #910's contract, and the pin cites #979 until the
-    /// decision has an issue of its own.</para>
-    /// </summary>
     [Fact]
-    public void AnAliasCheckThatOverflows_LeavesTheRowUnverified_WithTheHostsSentence()
+    public void AnAliasCheck_UsesExactArithmeticAcrossTheDecimalInputRange()
     {
         WriteSource("alias-check-overflow.trulic", """
             module Audit.AliasCheckOverflow
@@ -233,7 +139,7 @@ public class DecimalContractPinTests : IDisposable
               verify "inside the band the check can be evaluated on" {
                 (2.0) == 2.0
               }
-              verify "the check cannot be evaluated on this input" {
+              verify "the check remains exact on this input" {
                 (1000000000000000.0) == 1000000000000000.0
               }
               verify "bounded" forall (n) {
@@ -249,72 +155,37 @@ public class DecimalContractPinTests : IDisposable
 
         var run = VerifyRunner.Run(_tempDir);
 
-        // The band the check CAN be evaluated on: the row runs and passes.
-        var inside = Assert.Single(
-            run.Results, r => r.EntryName.Contains("inside_the_band", StringComparison.Ordinal));
-        Assert.Equal(VerificationState.Verified, inside.State);
-
-        // Outside it the alias constructor throws, and the row carries the
-        // host's own sentence rather than a rejection or a defect name.
-        var outside = Assert.Single(
-            run.Results, r => r.EntryName.Contains("cannot_be_evaluated", StringComparison.Ordinal));
-        Assert.Equal(VerificationState.Unverified, outside.State);
-        Assert.Contains("too large or too small", outside.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain("BigError", outside.Message, StringComparison.Ordinal);
-
-        // Both quantified tiers exclude the band, so neither disagrees with the
-        // other about a claim the row cannot answer.
+        Assert.Equal(5, run.Results.Count);
+        var inhabitation = Assert.Single(run.Results, result => result.Claim == ModuleVcClaim.CheckSatisfiability);
+        Assert.Equal(VerificationState.Verified, inhabitation.State);
+        var rows = run.Results.Where(r => r.Claim == ModuleVcClaim.None && !r.EntryName.StartsWith("forall_", StringComparison.Ordinal)).ToArray();
+        Assert.Equal(2, rows.Length);
+        Assert.All(rows, row => Assert.Equal(VerificationState.Verified, row.State));
         var proved = Assert.Single(run.Results, r => r.EntryName == "forall_Id_bounded");
-        Assert.Equal(VerificationState.Verified, proved.State);
+        Assert.Equal(VerificationState.Failed, proved.State);
         var sampled = SamplerTier.Answer(run, "forall_Id_bounded_sampled");
-        Assert.Equal(VerificationState.Verified, sampled.State);
+        Assert.Equal(VerificationState.Failed, sampled.State);
+
     }
 
-    /// <summary>
-    /// The rounding limit at the OTHER end. §3.1.4 marks Rounding inherited,
-    /// and the proof tier's exact-rational model misses it in both directions:
-    /// at the scale limit a <c>Decimal</c> rounds toward zero where the tier
-    /// proves an identity (the pin above), and at the range edge it rounds back
-    /// INSIDE the range where the tier refuses an overflow.
-    ///
-    /// <para><c>Decimal.MaxValue + 0.1</c> needs a 29th digit, so the host drops
-    /// the fractional scale and returns <c>Decimal.MaxValue</c> — no throw. The
-    /// encoder bounds the EXACT rational, which does pass the coefficient
-    /// bound, so Z3 refuses for a defect no run reaches while the row and the
-    /// sampler both pass. Since #922 the refusal hands the claim to the
-    /// sampler, so the pipeline's row is sampled, and keeps Z3's reason.</para>
-    ///
-    /// <para>At THIS end the direction is the safe one — a refusal, never a
-    /// false <c>Verified</c> — which is the refuse-don't-pretend posture
-    /// ADR-0002 asks for rather than a soundness hole. The other end is not:
-    /// the pin above holds a <c>Verified</c> the run falsifies at the scale
-    /// limit. The gap is one limit read at two ends, and only one of them
-    /// declines.</para>
-    ///
-    /// <para>Retiring it is an owner's choice between two doors, and this pin
-    /// reddens on either: the tier models the scale reduction the host performs
-    /// before it throws, which costs the linear arithmetic core the way
-    /// ADR-0007 §2 says <c>FPSort</c> does, and which ADR-0007 §1 already names
-    /// as the reason a rounding-bearing operation is kept away from the solver;
-    /// or the emitted runtime enforces the exact-result bound the encoder
-    /// states. #910 owns the rounding rule; the pin cites it and #979 until the
-    /// decision has an issue of its own.</para>
-    /// </summary>
     [Fact]
-    public void AResultThatRoundsBackIntoRange_IsRefusedByZ3_ForAnOverflowNoRunReaches()
+    public void AResultBeyondDecimalRange_RemainsExactUntilExplicitConversion()
     {
         WriteSource("round-back.trulic", """
             module Audit.RoundBack
 
-            pure Nudge(a: Decimal): Decimal
-              verify "at the maximum the tenth rounds away" {
-                (79228162514264337593543950335.0) == 79228162514264337593543950335.0
+            pure Nudge(a: Decimal): Rational
+              verify "at the maximum the tenth stays exact" {
+                (79228162514264337593543950335.0) == 79228162514264337593543950335.1
               }
               verify "adding a tenth does not decrease" forall (a) {
                 (a) >= a
               }
               verify "adding a tenth does not decrease, sampled" forall (a) {
                 (a) >= a
+              }
+              verify "the tenth does not disappear" forall (a) {
+                (a) == a
               }
             {
               return a + 0.1;
@@ -323,24 +194,14 @@ public class DecimalContractPinTests : IDisposable
 
         var run = VerifyRunner.Run(_tempDir);
 
-        // The host rounds rather than throwing, so the row that names the
-        // maximum runs and passes.
-        var row = Assert.Single(
-            run.Results, r => r.EntryName.Contains("the_tenth_rounds_away", StringComparison.Ordinal));
-        Assert.Equal(VerificationState.Verified, row.State);
-
-        // The sampler evaluates in the host decimal and draws that maximum, so
-        // it agrees with the row.
+        Assert.Equal(4, run.Results.Count);
+        Assert.Equal(3, run.Results.Count(result => result.State == VerificationState.Verified));
+        Assert.Equal(VerificationState.Failed, Assert.Single(run.Results, result => result.EntryName.EndsWith("the_tenth_does_not_disappear", StringComparison.Ordinal)).State);
         var sampled = SamplerTier.Answer(run, "forall_Nudge_adding_a_tenth_does_not_decrease__sampled");
         Assert.Equal(VerificationState.Verified, sampled.State);
-
-        // Z3 reasons over exact rationals and refuses the overflow the
-        // rounding removes. The refusal sends the claim to the sampler, so the
-        // row is sampled, not proven, and the reason is still Z3's.
         var proved = Assert.Single(run.Results, r => r.EntryName == "forall_Nudge_adding_a_tenth_does_not_decrease");
-        Assert.Equal(VerificationState.Verified, proved.State);
-        Assert.NotNull(proved.SampledCases);
-        Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, proved.Reason);
-        Assert.Contains("(Z3 refused to prove it: ", proved.Message, StringComparison.Ordinal);
+        Assert.Null(proved.SampledCases);
+        Assert.Null(proved.Reason);
+
     }
 }

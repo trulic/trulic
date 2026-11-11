@@ -44,6 +44,7 @@ public sealed class IntrinsicReceiverGridTests
             ["Option"] = "Option<Integer>",
             ["Integer"] = "Integer",
             ["Decimal"] = "Decimal",
+            ["Rational"] = "Rational",
             ["Boolean"] = "Boolean",
             ["Uuid"] = "Uuid",
             ["Instant"] = "Instant",
@@ -195,6 +196,13 @@ public sealed class IntrinsicReceiverGridTests
             [("Map", "Keys")] = ("List<String>", "r.Keys"),
             [("Map", "Values")] = ("List<Integer>", "r.Values"),
             [("Map", "Length")] = ("Integer", "r.Length"),
+
+            [("Integer", "toDecimalExact")] = ("Decimal", "r.toDecimalExact()"),
+            [("Integer", "toIntegerExact")] = ("Integer", "r.toIntegerExact()"),
+            [("Decimal", "toDecimalExact")] = ("Decimal", "r.toDecimalExact()"),
+            [("Decimal", "toIntegerExact")] = ("Integer", "r.toIntegerExact()"),
+            [("Rational", "toDecimalExact")] = ("Decimal", "r.toDecimalExact()"),
+            [("Rational", "toIntegerExact")] = ("Integer", "r.toIntegerExact()"),
 
             [("Instant", "add")] = ("Instant", "r.add(dur)"),
             [("LocalDateTime", "add")] = ("LocalDateTime", "r.add(dur)"),
@@ -363,7 +371,7 @@ public sealed class IntrinsicReceiverGridTests
         var population = IntegerResults().Select(entry => entry.Cell).ToHashSet(StringComparer.Ordinal);
         foreach (var cell in Carried.Keys.Where(cell => BinderResult(cell)?.Identity is BoundTypeIdentity.BuiltIn { Name: "Integer" }))
             Assert.Contains($"{cell.Kind}.{cell.Member}", population);
-        Assert.Equal(23, IntegerResults().Count);
+        Assert.Equal(26, IntegerResults().Count);
     }
 
     /// <summary>
@@ -502,8 +510,9 @@ public sealed class IntrinsicReceiverGridTests
             ["Boolean"] = null!,
             ["CalendarDuration"] = null!,
             ["DayOfWeek"] = null!,
-            ["Decimal"] = null!,
-            ["Integer"] = null!,
+            ["Decimal"] = "'Decimal' carries toDecimalExact, toIntegerExact.",
+            ["Rational"] = "'Rational' carries toDecimalExact, toIntegerExact.",
+            ["Integer"] = "'Integer' carries toDecimalExact, toIntegerExact.",
             ["Locale"] = null!,
             ["Option"] = null!,
             ["Uuid"] = null!,
@@ -761,6 +770,7 @@ public sealed class IntrinsicReceiverGridTests
             ["Option"] = "None",
             ["Integer"] = "1",
             ["Decimal"] = "1.0",
+            ["Rational"] = "1.0",
             ["Boolean"] = "true",
             ["Uuid"] = "\"6f9619ff-8b86-d011-b42d-00cf4fc964ff\"",
             ["Instant"] = "\"2026-01-01T00:00:00Z\"",
@@ -876,20 +886,20 @@ public sealed class IntrinsicReceiverGridTests
     {
         var cells = PathSpellingCells().Count(cell => (string)cell[2] == "call-then-keys");
         Assert.Equal(PathKinds.Count() * IntrinsicMemberCalls.All.Count, cells);
-        Assert.Equal((18, CallThenKeysMembers, 18 * CallThenKeysMembers),
+        Assert.Equal((19, CallThenKeysMembers, 19 * CallThenKeysMembers),
             (PathKinds.Count(), IntrinsicMemberCalls.All.Count, cells));
     }
 
     /// <summary>The size of the intrinsic vocabulary that the
     /// <c>call-then-keys</c> spelling crosses on each kind.</summary>
-    private const int CallThenKeysMembers = 51;
+    private const int CallThenKeysMembers = 53;
 
     /// <summary>The call-form axis: each kind × each zero-argument member ×
     /// the value and the path, pinned as numbers.</summary>
     [Fact]
     public void TheCallFormAxis_HasEveryCell() =>
         Assert.Equal(
-            (18, 11, 18 * 11 * 2),
+            (19, 11, 19 * 11 * 2),
             (PathKinds.Count(), IntrinsicMemberCalls.All.Count(IntrinsicMemberCalls.ZeroArgument),
                 CallFormCells().Count));
 
@@ -999,7 +1009,7 @@ public sealed class IntrinsicReceiverGridTests
     [Fact]
     public void TheKeyedResultAxis_HasEveryRow() =>
         Assert.Equal(
-            "Duration.add Instant.add List.contains List.get LocalDateTime.add Map.containsKey Map.get String.contains String.toLower String.toUpper Time.add",
+            "Decimal.toDecimalExact Decimal.toIntegerExact Duration.add Instant.add Integer.toDecimalExact Integer.toIntegerExact List.contains List.get LocalDateTime.add Map.containsKey Map.get Rational.toDecimalExact Rational.toIntegerExact String.contains String.toLower String.toUpper Time.add",
             string.Join(" ", KeyedResultCells().Where(cell => (string)cell[2] == "value")
                 .Select(cell => $"{cell[0]}.{cell[1]}")));
 
@@ -1869,6 +1879,9 @@ public sealed class IntrinsicReceiverGridTests
     }
     public static TheoryData<string, string, string> AliasCells() => new()
     {
+        { "type A: Integer", "A", "r.toDecimalExact()" },
+        { "type A: Decimal", "A", "r.toIntegerExact()" },
+        { "type A: Rational", "A", "r.toDecimalExact()" },
         { "type A: String", "A", "r.Length" },
         { "type A: String", "A", "r.toLower(Locale.Invariant)" },
         { "type A: String", "A", "r.split(\",\")" },
@@ -2030,18 +2043,18 @@ public sealed class IntrinsicReceiverGridTests
     public void TheAliasLoweringCube_HasEveryCell()
     {
         var cells = AliasLoweringCells();
-        Assert.Equal(4284, cells.Count);
-        Assert.Equal(204, AliasRefusalCells().Count);
+        Assert.Equal(4500, cells.Count);
+        Assert.Equal(216, AliasRefusalCells().Count);
         foreach (var route in new[] { "local", "imported" })
         {
-            Assert.Equal(2142, cells.Count(cell => (string)cell[6] == route));
-            Assert.Equal(102, AliasRefusalCells().Count(cell => (string)cell[3] == route));
+            Assert.Equal(2250, cells.Count(cell => (string)cell[6] == route));
+            Assert.Equal(108, AliasRefusalCells().Count(cell => (string)cell[3] == route));
         }
         foreach (var context in new[] { "body", "result-field-predicate", "generic-result-field-predicate" })
-            Assert.Equal(1428, cells.Count(cell => (string)cell[7] == context));
+            Assert.Equal(1500, cells.Count(cell => (string)cell[7] == context));
         foreach (var route in new[] { "local", "imported" })
         foreach (var context in new[] { "body", "result-field-predicate", "generic-result-field-predicate" })
-            Assert.Equal(714, cells.Count(cell => (string)cell[6] == route && (string)cell[7] == context));
+            Assert.Equal(750, cells.Count(cell => (string)cell[6] == route && (string)cell[7] == context));
         Assert.Equal(cells.Count, cells.Select(cell => string.Join("/", cell)).Distinct(StringComparer.Ordinal).Count());
     }
 

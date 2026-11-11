@@ -16,6 +16,42 @@ namespace Trulic.Verification.Tests.Smt;
 /// </summary>
 public class ProjectionDomainAxiomTests
 {
+    public static IEnumerable<object[]> HostLengthCells =>
+        from receiver in new[] { "builtin", "declared-shadow", "declared-other" }
+        from alias in new[] { false, true }
+        select new object[] { receiver, alias };
+
+    [Theory]
+    [MemberData(nameof(HostLengthCells))]
+    public void CheckSatisfiability_LengthBeyondTheHostIntegerWidth_IsTyped(string receiver, bool alias)
+    {
+        var declaration = receiver switch
+        {
+            "builtin" => "",
+            "declared-shadow" => "shape String { Length: Integer }",
+            _ => "shape Packet { Length: Integer }",
+        };
+        var type = receiver == "declared-other" ? "Packet" : "String";
+        var source = alias ? "Source" : type;
+        var module = TrulicParser.Parse($$"""
+            module HostLengthEvidence
+            {{declaration}}
+            {{(alias ? "type Source: " + type : "")}}
+            type Restricted: {{source}} check value.Length == 2147483648 rejects OutOfRange("too long")
+            """);
+        var diagnostics = Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([module]).Diagnostics;
+        if (receiver == "declared-shadow")
+        {
+            var error = Assert.Single(diagnostics, d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+            Assert.Equal("TRULIC2003", error.Code);
+            return;
+        }
+        Assert.DoesNotContain(diagnostics, d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+        var result = Assert.Single(ModuleVcGenerator.Run([module], ["length.trulic"]).Results,
+            row => row.EntryName == "vc.check.Restricted");
+        Assert.Equal(receiver == "builtin" ? VerificationState.Failed : VerificationState.Verified, result.State);
+    }
+
     private static ModuleVcGenerator.Output Run(string source)
     {
         var module = TrulicParser.Parse(source);

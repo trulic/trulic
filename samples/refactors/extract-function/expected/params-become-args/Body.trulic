@@ -1,12 +1,12 @@
 module Fix.Body
 
-pure Price(quantity: Integer, unitPrice: Decimal, taxRate: Decimal): Decimal
+pure Price(quantity: Integer, unitPrice: Decimal, taxRate: Decimal): Rational
 {
   let subtotal = Subtotal(quantity, unitPrice);
   return subtotal + subtotal * taxRate;
 }
 
-pure Subtotal(quantity: Integer, unitPrice: Decimal): Decimal
+pure Subtotal(quantity: Integer, unitPrice: Decimal): Rational
 {
   return quantity * unitPrice;
 }

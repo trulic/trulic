@@ -48,16 +48,6 @@ GuardCapabilityAnalyzer | ExpressionEmitter.EmitStatementCore | ExprStatement Ma
 GuardCapabilityAnalyzer | ExpressionEmitter.EmitStatementCore | MatchExpr ReturnStatement TableExpr | a return wrapper has no guard; the walk enters its value; a table row has no when guard; the walk enters its row results
 GuardCapabilityAnalyzer | ExpressionEmitter.EmitStatementCore | MatchExpr ReturnStatement | a return wrapper has no guard; the walk enters its value
 GuardCapabilityAnalyzer | SiblingCallQualifier.Rewrite | MatchExpr TableExpr | a table row has no when guard; #880 owns a non-constant cell operand
-IntegerRangeAnalyzer | ExpressionEmitter.EmitStatementCore | ExprStatement MatchExpr ReturnStatement TableExpr | a return wrapper adds no integer operation; the walk enters its value
-IntegerRangeAnalyzer | ExpressionEmitter.EmitStatementCore | ExprStatement MatchExpr ReturnStatement | a return wrapper adds no integer operation; the walk enters its value
-IntegerRangeAnalyzer | ExpressionEmitter.EmitStatementCore | MatchExpr ReturnStatement TableExpr | a return wrapper adds no integer operation; the walk enters its value
-IntegerRangeAnalyzer | ExpressionEmitter.EmitStatementCore | MatchExpr ReturnStatement | a return wrapper adds no integer operation; the walk enters its value
-IntegerRangeAnalyzer | ExpressionEmitter.EmitStatementCore | ReturnStatement TableExpr | a return wrapper adds no integer operation; the walk enters its value
-ScalarArithmeticAnalyzer | ExpressionEmitter.EmitStatementCore | ExprStatement MatchExpr ReturnStatement TableExpr | a return wrapper adds no arithmetic; the walk enters its value
-ScalarArithmeticAnalyzer | ExpressionEmitter.EmitStatementCore | ExprStatement MatchExpr ReturnStatement | a return wrapper adds no arithmetic; the walk enters its value
-ScalarArithmeticAnalyzer | ExpressionEmitter.EmitStatementCore | MatchExpr ReturnStatement TableExpr | a return wrapper adds no arithmetic; the walk enters its value
-ScalarArithmeticAnalyzer | ExpressionEmitter.EmitStatementCore | MatchExpr ReturnStatement | a return wrapper adds no arithmetic; the walk enters its value
-ScalarArithmeticAnalyzer | ExpressionEmitter.EmitStatementCore | ReturnStatement TableExpr | a return wrapper adds no arithmetic; the walk enters its value
 ValueNameCaseAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr | the rule reads every name a match's arm patterns bind, by position and by field too (#1241 D16); an arm-body wrapper binds none, and the walk enters the expression it wraps
 ValueNameCaseAnalyzer | ExpressionEmitter.Emit | IfExpr MatchExpr TableExpr | the rule reads every name a match's arm patterns bind (#1241 D16); an if binds none, and the walk enters its branches
 ValueNameCaseAnalyzer | ExpressionEmitter.EmitStatementCore | ExprStatement MatchExpr ReturnStatement TableExpr | a return wrapper declares no name; the walk enters its value

@@ -17,6 +17,20 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// </summary>
 public class LandingConstantJudgeTests
 {
+    [Theory]
+    [InlineData("0.0000000000000000000000000001 * 0.5", "0.00000000000000000000000000005")]
+    [InlineData("79228162514264337593543950335.0 + 0.1", "79228162514264337593543950335.1")]
+    [InlineData("0.1234567890123456789012345678901", "0.1234567890123456789012345678901")]
+    public void FractionalConstants_RetainTheirExactArithmeticAndDigits(string expression, string expected)
+    {
+        Assert.Equal(Trulic.Runtime.Rational.ParseExact(expected), LandingConstantJudge.ConstantOf(Constant(expression), isDecimal: false));
+        foreach (var accepted in new[] { true, false })
+        {
+            var alias = Alias("Rational", "value " + (accepted ? "== " : "!= ") + expected);
+            Assert.Equal(accepted, LandingConstantJudge.Passes(Constant(expression), alias, isDecimal: false));
+        }
+    }
+
     private const string SureFailure = "TRULIC2173";
 
     private static TypeAliasDecl Alias(string baseType, string check)
@@ -191,7 +205,7 @@ public class LandingConstantJudgeTests
 
         var error = Assert.Single(diagnostics, d => d.Code == SureFailure);
         Assert.Equal(
-            "-2.50 is not a valid Money: it fails `value >= 0.0` (MoneyError.Negative). "
+            "-2.5 is not a valid Money: it fails `value >= 0.0` (MoneyError.Negative). "
             + "The value fails on every path, so a declared rejection does not make it valid.",
             error.Message);
         Assert.Equal(

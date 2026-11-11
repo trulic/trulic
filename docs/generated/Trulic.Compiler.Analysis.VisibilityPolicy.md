@@ -1,5 +1,7 @@
 # Module: Trulic.Compiler.Analysis.VisibilityPolicy
 
+_Numeric model: `exact-rational-v1` (language reference §4.8)._
+
 ## Enums
 
 ### `DeclarationVisibility`

@@ -324,10 +324,11 @@ public class ReachabilityDomainParityTests
 
         var missing = new List<string>();
         var compared = 0;
+        var numericCompared = 0;
         var assumptions = 0;
         var fixtureClaims = new List<string>();
         var collisionClaims = new List<string>();
-        foreach (var system in Corpus(fixtures, collisions))
+        foreach (var system in Corpus(fixtures, collisions).Concat(NumericSystems()))
         foreach (var index in Enumerable.Range(0, system.Count))
         {
             // Each module as the dispatcher reads it: lowered and rewritten
@@ -339,6 +340,7 @@ public class ReachabilityDomainParityTests
             {
                 if (Compare(module, fn, claim, analysis, missing) is not var (stated, domain)) continue;
                 compared++;
+                if (module.Name.StartsWith("Test.NumericParity", StringComparison.Ordinal)) numericCompared++;
                 assumptions += stated.Count;
                 if (ReferenceEquals(system, fixtures))
                     fixtureClaims.Add($"{fn.Name} \"{claim.Name}\": {string.Join(" ; ", stated)}");
@@ -348,6 +350,7 @@ public class ReachabilityDomainParityTests
         }
 
         Assert.Empty(missing);
+        Assert.Equal(12, numericCompared);
         // Both sides, whole: the check of the library's `Qty`, never this
         // module's, over an alias input, a shape's field, an entity's field,
         // a field read through an alias over a shape, and a union payload.
@@ -395,6 +398,30 @@ public class ReachabilityDomainParityTests
             fixtureClaims);
         Assert.True(compared >= 14, $"only {compared} claims were compared");
         Assert.True(assumptions >= 90, $"only {assumptions} assumptions were compared");
+    }
+
+    private static IEnumerable<IReadOnlyList<ModuleDecl>> NumericSystems()
+    {
+        foreach (var input in new[] { "Integer", "Decimal", "Rational" })
+        foreach (var representation in new[] { "Integer", "Decimal" })
+        foreach (var record in new[] { false, true })
+        {
+            var type = record ? "Box" : input;
+            var value = record ? "x.Amount" : "x";
+            var sample = record ? "Box { Amount: 0 }" : "0";
+            var module = TrulicParser.Parse($$"""
+                module Test.NumericParity{{input}}{{representation}}{{record}}
+                shape Box { Amount: {{input}} }
+                pure Identity(x: {{type}}): Rational
+                  verify "zero" { ({{sample}}) == 0.0 }
+                  verify "representable input" forall (x) where ({{value}} + 0.0).to{{representation}}Exact() >= 0 {
+                    (x) == {{value}}
+                  }
+                { return {{value}}; }
+                """);
+            Assert.Empty(Errors([module]));
+            yield return new[] { module };
+        }
     }
 
     private static IEnumerable<string> Errors(IReadOnlyList<ModuleDecl> system) =>

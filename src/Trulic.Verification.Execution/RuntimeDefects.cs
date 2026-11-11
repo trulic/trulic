@@ -9,13 +9,13 @@ namespace Trulic.Verification;
 /// </summary>
 public enum DefectKind
 {
-    /// <summary>An arithmetic result outside the runtime range of its type — an
-    /// integer width, or the <c>Decimal</c> value bound (language reference
-    /// §3.1.4).</summary>
+    /// <summary>Checked arithmetic outside its runtime range. Bounded representation
+    /// checks use <see cref="NonRepresentableConversion"/>.</summary>
     ArithmeticOverflow,
 
     DivisionByZero,
     OutOfBoundsIndex,
+    NonRepresentableConversion,
 }
 
 /// <summary>
@@ -100,6 +100,7 @@ public static class RuntimeDefects
         DefectKind.ArithmeticOverflow => VerificationPolicy.DefectKind.ArithmeticOverflow,
         DefectKind.DivisionByZero => VerificationPolicy.DefectKind.DivisionByZero,
         DefectKind.OutOfBoundsIndex => VerificationPolicy.DefectKind.OutOfBoundsIndex,
+        DefectKind.NonRepresentableConversion => VerificationPolicy.DefectKind.NonRepresentableConversion,
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "unlabelled defect kind"),
     };
 }

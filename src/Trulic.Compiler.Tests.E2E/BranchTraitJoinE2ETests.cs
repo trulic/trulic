@@ -129,7 +129,7 @@ public class BranchTraitJoinE2ETests
         var lets = analyses.Modules[0].Declarations.OfType<Trulic.Compiler.Ast.FunctionDecl>().Single()
             .Body!.Statements.OfType<Trulic.Compiler.Ast.LetStatement>().ToList();
         Assert.Equal(
-            ["List<Decimal>", "Map<String, Decimal>", "Option<Decimal>"],
+            ["List<Rational>", "Map<String, Rational>", "Option<Rational>"],
             lets.Select(let => typed.TypeOf(let)?.Type.Format()).ToList());
         var rows = ListSlotElementGridTests.RunRows([Source], withActual: true);
         Assert.Equal(2, rows.Count);
@@ -153,6 +153,6 @@ public class BranchTraitJoinE2ETests
               return 0;
             }
             """));
-        Assert.Contains("`List<Integer>` and `List<Decimal>`", error.Message, StringComparison.Ordinal);
+        Assert.Contains("`List<Integer>` and `List<Rational>`", error.Message, StringComparison.Ordinal);
     }
 }

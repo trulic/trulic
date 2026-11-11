@@ -926,7 +926,7 @@ public class CallSiteEffectLoweringE2ETests
     [Theory]
     [InlineData("emitting-callee", "binary-operand", ".Intents", ".Result + 1")]
     [InlineData("rejecting-callee", "binary-operand", ".IsError", ".Value + 1")]
-    [InlineData("emitting-callee", "match-subject", ".Intents", ".Result;")]
+    [InlineData("emitting-callee", "match-subject", ".Intents", ".Result));")]
     public void TheHoistedCall_IsReadThroughItsTemp(string callee, string positionId, string unwrap, string read)
     {
         var position = Positions.Single(p => p.Id == positionId);
@@ -937,7 +937,9 @@ public class CallSiteEffectLoweringE2ETests
         Assert.Contains(" @__trulic_r0 = ", text, StringComparison.Ordinal);
         Assert.DoesNotContain("var @__trulic_r0", text, StringComparison.Ordinal);
         Assert.Contains("@__trulic_r0" + unwrap, text, StringComparison.Ordinal);
-        Assert.Contains("@__trulic_r0" + read, text, StringComparison.Ordinal);
+        Assert.Contains(positionId == "binary-operand"
+            ? $"TrulicMath.AddInteger(@__trulic_r0{(callee == "rejecting-callee" ? ".Value" : ".Result")}, 1)"
+            : "@__trulic_r0" + read, text, StringComparison.Ordinal);
     }
 
     [Fact]

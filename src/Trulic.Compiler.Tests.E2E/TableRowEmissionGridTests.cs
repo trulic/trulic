@@ -23,7 +23,7 @@ public class TableRowEmissionGridTests
     [AxisClosedAgainst(
         "Trulic.Compiler.Analysis.MatchArmSubsumption.CoverageKind",
         nameof(TheColumnFamilies_AreEveryCoverageKind))]
-    public enum TableColumnFamily { Boolean, Option, Union, IntegerInterval, DecimalInterval, Product, StringTotalMember }
+    public enum TableColumnFamily { Boolean, Option, Union, IntegerInterval, DecimalInterval, RationalInterval, Product, StringTotalMember }
 
     [AxisWithNoOwner("a row set closes the column, closes it then repeats, leaves a value open, or closes it with a fallback")]
     public enum TableRowSet { Total, TotalDeadTail, Partial, PartialFallback }
@@ -117,6 +117,9 @@ public class TableRowEmissionGridTests
         TableColumnFamily.DecimalInterval => new("Decimal",
             [("> 0.0", "7"), ("<= 0.0", "8")], [("> 0.0", "7")],
             [new("1.0", 7, 7), new("0.0", 8, null)]),
+        TableColumnFamily.RationalInterval => new("Rational",
+            [("> 0", "7"), ("<= 0", "8")], [("> 0", "7")],
+            [new("1", 7, 7), new("0", 8, null)]),
         TableColumnFamily.Product => new("Pair",
             [("Pair { Left: true, Right: true }", "7"), ("Pair { Left: true, Right: false }", "8"),
              ("Pair { Left: false, Right: true }", "9"), ("Pair { Left: false, Right: false }", "10")],

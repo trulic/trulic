@@ -49,7 +49,7 @@ public class SamplerBoundaryTests
                 error RangeError { Outside }
                 type Narrow: Decimal
                   check value >= 0.0 && value < 1.0 rejects RangeError.Outside
-                pure Id(n: Narrow): Decimal
+                pure Id(n: Narrow): Rational
                   verify "inside" { (0.5) == 0.5 }
                   verify "not the edge" forall (n) {
                     (n) != 0.9999999999999999999999999999
@@ -115,7 +115,7 @@ public class SamplerBoundaryTests
         var r = Sample($@"
 module T
 
-pure Id(x: Decimal): Decimal
+pure Id(x: Decimal): Rational
   verify ""concrete"" {{ (1.0) == 1.0 }}
   verify ""identity"" forall (x) where {filter} {{
     (x) == x
@@ -170,6 +170,7 @@ pure Id(n: {typeName}): {typeName}
     public void BothTiersDeclineAnOverflowingDecimalBody(
         string typeName, string body, string filter, string claim)
     {
+        body = "(" + body + ").toDecimalExact()";
         var source = $@"
 module T
 
@@ -186,8 +187,7 @@ pure Compute(a: {typeName}): {typeName}
 ";
         var sampled = Sample(source);
         Assert.Equal(ConjectureSampler.Outcome.Failed, sampled.Outcome);
-        Assert.Contains("arithmetic overflow", sampled.Detail, System.StringComparison.Ordinal);
-        Assert.Contains("Decimal range", sampled.Detail, System.StringComparison.Ordinal);
+        Assert.Contains("non-representable conversion", sampled.Detail, StringComparison.Ordinal);
 
         var proved = Discharge(source);
         Assert.Equal(ProofDischargeEngine.Outcome.Refused, proved.Outcome);
@@ -207,7 +207,7 @@ pure Compute(a: {typeName}): {typeName}
         const string source = @"
 module T
 
-pure Double(a: Decimal): Decimal
+pure Double(a: Decimal): Rational
   verify ""concrete"" { (2.0) == 4.0 }
   verify ""non-negative"" forall (a) where a >= 0.0 && a <= 1000.0 {
     (a) >= 0.0
@@ -244,6 +244,7 @@ pure Double(a: Decimal): Decimal
     public void BothTiersDeclineAnOverflowingTwoBindingBody(
         string typeName, string body, string filter, string claim)
     {
+        if (typeName == "Decimal") body = "(" + body + ").toDecimalExact()";
         var source = $@"
 module T
 
@@ -258,7 +259,7 @@ pure Compute(a: {typeName}, b: {typeName}): {typeName}
 ";
         var sampled = Sample(source);
         Assert.Equal(ConjectureSampler.Outcome.Failed, sampled.Outcome);
-        Assert.Contains("arithmetic overflow", sampled.Detail, System.StringComparison.Ordinal);
+        Assert.Contains(typeName == "Decimal" ? "non-representable conversion" : "arithmetic overflow", sampled.Detail, System.StringComparison.Ordinal);
 
         var proved = Discharge(source);
         Assert.Equal(ProofDischargeEngine.Outcome.Refused, proved.Outcome);
@@ -278,6 +279,7 @@ pure Compute(a: {typeName}, b: {typeName}): {typeName}
     [InlineData("Integer", "a - c")]
     public void BothTiersDeclineAnOverflowingThreeBindingBody(string typeName, string body)
     {
+        if (typeName == "Decimal") body = "(" + body + ").toDecimalExact()";
         var source = $@"
 module T
 
@@ -292,7 +294,7 @@ pure Compute(a: {typeName}, b: {typeName}, c: {typeName}): {typeName}
 ";
         var sampled = Sample(source, caseCount: ConjectureSampler.DefaultCaseCount);
         Assert.Equal(ConjectureSampler.Outcome.Failed, sampled.Outcome);
-        Assert.Contains("arithmetic overflow", sampled.Detail, System.StringComparison.Ordinal);
+        Assert.Contains(typeName == "Decimal" ? "non-representable conversion" : "arithmetic overflow", sampled.Detail, System.StringComparison.Ordinal);
 
         var proved = Discharge(source);
         Assert.Equal(ProofDischargeEngine.Outcome.Refused, proved.Outcome);
@@ -320,7 +322,7 @@ error AmountError {
 type Amount: Decimal
   check value >= -1000000.0 && value <= 1000000.0 rejects AmountError.OutOfRange
 
-pure Sum(a: Amount, b: Amount): Decimal
+pure Sum(a: Amount, b: Amount): Rational
   verify ""concrete"" { (1.0, 2.0) == 3.0 }
   verify ""the sum stays inside the alias"" forall (a, b) {
     (a, b) <= 1000000.0
@@ -629,7 +631,7 @@ error AmountError { OutOfRange }
 type Amount: Decimal
   check value >= -1000000.0 && value <= 1000000.0 rejects AmountError.OutOfRange
 
-pure Add(a: Amount, b: Amount): Decimal
+pure Add(a: Amount, b: Amount): Rational
   verify ""concrete"" { (1.0, 2.0) == 3.0 }
   verify ""commutes"" forall (a, b) {
     (a, b) == b + a
@@ -662,7 +664,7 @@ error AmountError { OutOfRange }
 type Amount: Decimal
   check value >= -1000000.0 && value <= 1000000.0 rejects AmountError.OutOfRange
 
-pure Id(a: Amount): Decimal
+pure Id(a: Amount): Rational
   verify ""concrete"" { (1.0) == 1.0 }
   verify ""identity"" forall (a) {
     (a) == a + 0.0
@@ -783,6 +785,12 @@ pure Id(a: Amount): Decimal
         return new Dictionary<string, object[]>(StringComparer.Ordinal)
         {
             ["Integer"] = Whole(long.MinValue, long.MaxValue, 10_000_000_000L),
+            ["Rational"] =
+            [
+                new Trulic.Runtime.Rational(0), new Trulic.Runtime.Rational(1, 3),
+                new Trulic.Runtime.Rational(-1, 3), new Trulic.Runtime.Rational(1, 1000003),
+                new Trulic.Runtime.Rational(-1, 1000003), new Trulic.Runtime.Rational(BigInteger.Pow(10, 50)), new Trulic.Runtime.Rational(1000), new Trulic.Runtime.Rational(-1000),
+            ],
             ["Decimal"] =
             [
                 0m, 1m, -1m,
@@ -833,6 +841,18 @@ pure Id(a: Amount): Decimal
         }
 
         Assert.Equal(numeric, ExpectedSets.Keys.OrderBy(t => t, StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void DecimalRandomDraw_ConstructsAnExactCoefficientAndScale()
+    {
+        Assert.Equal(0.001m, ConjectureSampler.Draw("Decimal", [], new CoefficientAndScaleRandom(),
+            caseIdx: 100_000, crossedRank: 0, crossedCount: 1, sweepRadix: 1));
+    }
+
+    private sealed class CoefficientAndScaleRandom : Random
+    {
+        public override int Next(int minValue, int maxValue) => minValue < 0 ? 1 : 3;
     }
 
     /// <summary>A draw past the boundary phase, which is the random arm.</summary>

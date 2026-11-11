@@ -255,13 +255,43 @@ public class WorkflowMutationHonestyTests
     }
 
     [Theory]
-    [InlineData(65.45, "65.5")]
-    [InlineData(65.55, "65.5")]
-    [InlineData(66.45, "66.5")]
-    [InlineData(66.95, "67")]
-    [InlineData(100.0, "100")]
-    public void BadgePercentage_RoundsTheBinaryValue(double score, string expected) =>
-        Assert.Equal(expected, Trulic.BuildTools.MutationReportAdapter.BadgePercentage(score));
+    [InlineData("66.6666666666667", 1)]
+    [InlineData("66.6666666666666", 0)]
+    [InlineData("66.66666666666665", 0)]
+    public void AggregateFloor_UsesExactCountRatio(string floor, int expectedExit)
+    {
+        var work = Directory.CreateTempSubdirectory("exact-mutation-score");
+        try
+        {
+            var config = new Dictionary<string, object>
+            {
+                ["stryker-config"] = new { thresholds = new { @break = decimal.Parse(floor, System.Globalization.CultureInfo.InvariantCulture) } },
+            };
+            File.WriteAllText(Path.Combine(work.FullName, "stryker-config.json"), JsonSerializer.Serialize(config));
+            File.WriteAllText(Path.Combine(work.FullName, "README.md"), ReadmeFixture);
+            foreach (var shard in ShardNames())
+            {
+                WriteShardReport(work.FullName, shard, true, MutationScore.At);
+                var path = Directory.GetFiles(Path.Combine(work.FullName, "shards", "mutation-report-" + shard), "mutation-report.json", SearchOption.AllDirectories).Single();
+                File.WriteAllText(path, "{\"files\":{\"rule.cs\":{\"mutants\":[{\"status\":\"Killed\"},{\"status\":\"Killed\"},{\"status\":\"Survived\"}]}}}");
+            }
+            using var output = new StringWriter();
+            Assert.Equal(expectedExit, Trulic.BuildTools.MutationReportAdapter.Run(work.FullName, "success", "trulic/trulic", null, output));
+            var faults = output.ToString().Split(Environment.NewLine).Where(line => line.StartsWith("::error::", StringComparison.Ordinal)).ToArray();
+            Assert.Equal(expectedExit, faults.Length);
+            if (expectedExit == 1) Assert.Equal(ReadmeFixture, File.ReadAllText(Path.Combine(work.FullName, "README.md")));
+        }
+        finally { work.Delete(recursive: true); }
+    }
+
+    [Theory]
+    [InlineData("65.45", "65.4")]
+    [InlineData("65.55", "65.6")]
+    [InlineData("66.45", "66.4")]
+    [InlineData("66.95", "67")]
+    [InlineData("100.0", "100")]
+    public void BadgePercentage_RoundsTheExactValue(string score, string expected) =>
+        Assert.Equal(expected, Trulic.BuildTools.MutationReportAdapter.BadgePercentage(Trulic.Runtime.Rational.ParseExact(score)));
 
     private static async Task<(int Exit, string Output, string Error)> RunCommand(string root, params string[] args)
     {

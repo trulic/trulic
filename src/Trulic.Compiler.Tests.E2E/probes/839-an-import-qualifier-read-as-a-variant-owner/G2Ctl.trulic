@@ -11,7 +11,7 @@ union Beacon {
   Ready(Amount: Integer)
 }
 
-pure Use(a: Integer): Decimal
+pure Use(a: Integer): Rational
   verify "uses" {
     (4) == 2.0
   }

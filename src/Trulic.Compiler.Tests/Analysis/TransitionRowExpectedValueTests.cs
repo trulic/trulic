@@ -116,7 +116,7 @@ public class TransitionRowExpectedValueTests
         }
 
         shape Meter {
-          Level: Decimal
+          Level: Rational
 
           transitions {
             init { Level: 0.0 }
@@ -171,7 +171,7 @@ public class TransitionRowExpectedValueTests
     [InlineData("door", "[Ev.Tick] is { Status: Ev.Tick }", DiagnosticCodes.ForeignUnionVariantValue, "DoorState")]
     [InlineData("door", "[Ev.Tick] is { Seen: Ticket { Id: 1 } }", DiagnosticCodes.DeclaredTypeMismatch, "Integer")]
     [InlineData("desk", "Park(Desk { Spot: Lot.Empty, Seen: 0 }, 3) is { Spot: Ev.Tick }", DiagnosticCodes.ForeignUnionVariantValue, "Lot")]
-    [InlineData("meter", "[Ev.Tick] is { Level: Lot.Empty }", DiagnosticCodes.DeclaredTypeMismatch, "Decimal")]
+    [InlineData("meter", "[Ev.Tick] is { Level: Lot.Empty }", DiagnosticCodes.DeclaredTypeMismatch, "Rational")]
     public void AnExpectedValueOfAnotherType_IsRefusedByAnalysis(string block, string row, string code, string result)
     {
         Assert.Equal([], Errors(Kinds()).Select(d => $"{d.Code} {d.Message}"));

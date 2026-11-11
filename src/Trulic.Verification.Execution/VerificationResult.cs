@@ -22,8 +22,7 @@ public enum VerificationState
     Unverified,
 
     /// <summary>
-    /// Encoder or runner deliberately declined (e.g. Decimal rounding
-    /// refusal, raw-<c>String</c> sampling refusal).
+    /// Encoder or runner deliberately declined (e.g. raw-<c>String</c> sampling refusal).
     /// </summary>
     Refused,
 }
@@ -118,7 +117,10 @@ public sealed record CrossCheck(CrossCheckKind Kind, string Detail, int? Cases =
 /// <param name="Reason">
 /// Why a non-<c>Verified</c> outcome occurred. Null on <c>Verified</c>,
 /// except on a sampled forall claim (<see cref="SampledCases"/> set), where it
-/// names why Z3 refused the proof.
+/// names why Z3 refused the proof, and on a proven forall claim whose outcome
+/// query stopped on a resource limit, where it is
+/// <see cref="VerificationFailureReason.OperationalResourceFailure"/>: the
+/// proof stands, and the claim credits no outcome.
 /// Populated by both the unified runtime (refused / unverified paths)
 /// and the module-VC generator (every failure / refusal / encoder error).
 /// <para>

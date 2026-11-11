@@ -1,5 +1,7 @@
 # Module: Examples.CourierDispatch
 
+_Numeric model: `exact-rational-v1` (language reference §4.8)._
+
 ## Rationale
 
 > Dispatch rules for a courier fleet. A job goes to the nearest free courier

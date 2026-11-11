@@ -645,8 +645,9 @@ internal static class GateProvenanceAudit
                 + "there enters this gate with no edit",
                 Owner.Filling("examples/")),
             ["CodeGenExecutionTests"] = new(
-                NoClaim, "",
-                "execution pins, one generated method per test"),
+                Derived, "AliasBranchAxes_CrossTheNumericAndTextPopulation",
+                "numeric and text scalar kinds come from the built-in vocabulary; the census independently pins the four kinds and all 144 alias-depth, branch and slot cells",
+                Owner.Resolving("Trulic.Compiler.Analysis.SymbolTable", "BuiltInTypeNames")),
             ["CodegenPathParityTests"] = new(
                 Derived, "Codegen_Is_Identical_Across_Paths",
                 "the corpus is the snapshot fixtures plus examples/ and stdlib/, read from those "
@@ -945,6 +946,14 @@ internal static class GateProvenanceAudit
             ["EmittedCodeExecutionTests"] = new(
                 NoClaim, "",
                 "full-pipeline execution pins, one generated function per test"),
+            ["NumericPlatformConversionTests"] = new(
+                Derived, "EmittedPrograms_DoNotDependOnPlatformFloatingConversion",
+                "the emitted corpus is independently derived from shipped sources; ten injected conversion routes test the semantic walk, while handwritten host implementations require a separate audit",
+                Owner.Filling("examples/, stdlib/, src/, docs/ and src/Trulic.Compiler.Tests.E2E/probes/")),
+            ["NumericRuntimeUpgradeDocTests"] = new(
+                Derived, "UpgradeGate_CoversEveryNativeTestProject",
+                "the native test projects come from project files under src/, identified by the test-project declaration or naming convention, independently of the documented project list",
+                Owner.Filling("src/**/*.csproj")),
             ["EmittedCodeInferenceGateTests"] = new(
                 Derived, "EmittedProgram_LeavesNoTypeToTheHost",
                 "the population is examples/, stdlib/, every dogfooded .trulic module, every "
@@ -1514,7 +1523,7 @@ internal static class GateProvenanceAudit
                 + "a scalar combination the grid never refuses — the same judgement as "
                 + "TemporalArithmeticGridTests, whose axis this one copies"),
             ["ScalarEqualityAnalyzerTests"] = new(
-                Derived, "EqualityAccepts_IsIdentityOfBaseNamesOnly",
+                Derived, "EqualityAccepts_IsIdentityOrExactNumericJoin",
                 "the pair axis is every pair of ConversionLattice.ScalarNames, crossed against the "
                 + "owner's own answer. The refusal and silence cases beside it are InlineData "
                 + "rows and make no claim of their own",

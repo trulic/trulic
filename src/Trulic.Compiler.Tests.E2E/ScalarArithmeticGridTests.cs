@@ -80,7 +80,7 @@ public class ScalarArithmeticGridTests
     /// </summary>
     private static readonly HashSet<string> Numeric = new(StringComparer.Ordinal)
     {
-        "Decimal", "Integer",
+        "Decimal", "Integer", "Rational",
     };
 
     /// <summary>
@@ -93,7 +93,7 @@ public class ScalarArithmeticGridTests
     private static bool Documented(string left, string op, string right)
     {
         if (op is "==" or "!=")
-            return string.Equals(left, right, StringComparison.Ordinal);
+            return string.Equals(left, right, StringComparison.Ordinal) || Numeric.Contains(left) && Numeric.Contains(right);
         if (Numeric.Contains(left) && Numeric.Contains(right))
             return true;
         if (left == "String" && right == "String")
@@ -268,11 +268,11 @@ public class ScalarArithmeticGridTests
     /// its own type.
     /// </summary>
     private static string LiteralKindOf(string type, string feed) =>
-        feed == "value" && type is "Integer" ? "Integer" : type;
+        feed == "value" && type is "Decimal" ? "Rational" : type;
 
     /// <summary>A value-fed operand that is a BARE literal rather than a constructor spelling.</summary>
     private static bool IsBareLiteral(string type, string feed) =>
-        feed == "value" && type is "Integer" or "Decimal" or "String";
+        feed == "value" && type is "Integer" or "Decimal" or "Rational" or "String";
 
     private static readonly string[] Comparisons = ["<", "<=", ">", ">=", "==", "!="];
 
@@ -295,22 +295,22 @@ public class ScalarArithmeticGridTests
             // ordered against `String`, and same-name equality — with a
             // value-fed number reading as the literal it spells, so `42 == b`
             // over an `Integer` is one name against itself.
-            ["documented"] = 208,
+            ["documented"] = 410,
             // A documented `/` whose divisor is a numeric parameter, which the
             // zero rule still answers for.
-            ["documented+unguarded-division"] = 8,
+            ["documented+unguarded-division"] = 18,
             // A string literal target-typed into a `Uuid` at a comparison: the
             // text is refused, and the equality it then forms is same-name.
             ["literal-text-" + DiagnosticCodes.ScalarLiteralNamesNoValue + "+documented"] = 8,
             // The same literal at an ORDERING: the text is refused, and the
             // ordering over two identifiers is refused beside it.
             ["literal-text-" + DiagnosticCodes.ScalarLiteralNamesNoValue + "+undefined-scalar"] = 16,
-            ["mismatched-scalar-equality"] = 436,
-            ["rendering-not-arithmetic"] = 56,
-            ["undefined-scalar"] = 1708,
+            ["mismatched-scalar-equality"] = 520,
+            ["rendering-not-arithmetic"] = 64,
+            ["undefined-scalar"] = 2060,
             // A refused `/` whose divisor the zero rule still asks about: a
             // numeric parameter, or a value-fed constructor spelling.
-            ["undefined-scalar+unguarded-division"] = 120,
+            ["undefined-scalar+unguarded-division"] = 144,
         };
 
         var actual = new SortedDictionary<string, int>(StringComparer.Ordinal);
@@ -343,7 +343,7 @@ public class ScalarArithmeticGridTests
             + "move this figure with the reason.\n" + OperandTypeGridTests.NewTotalsWithheld);
     }
 
-    private const int ExpectedTotalCells = 2560;
+    private const int ExpectedTotalCells = 3240;
 
     /// <summary>
     /// One expression, bound to a <c>let</c> and then used, so no cell can pass
@@ -397,7 +397,7 @@ public class ScalarArithmeticGridTests
     {
         "Boolean" => "true",
         "Integer" => "42",
-        "Decimal" => "1.50",
+        "Decimal" or "Rational" => "1.50",
         "String" => "\"abc\"",
         "Uuid" => "\"11111111-1111-1111-1111-111111111111\"",
         "Bytes" => "Bytes.FromHex(\"00ff\")",

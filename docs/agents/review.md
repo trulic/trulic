@@ -18,6 +18,9 @@ Rank findings by these consequences, the worst first:
 - Give `file:line` and a trigger that a caller can reach. A guess from a name is not a finding.
 - When a finding is one instance of a pattern, name the pattern and list every instance in the diff.
 - Mark a defect in code that the diff does not change as pre-existing.
+- When examples change, check corpus expectations in every consuming test project, including the LSP and extension.
+- Check changed source text as strict UTF-8 when generated punctuation differs across platforms.
+- When verification fixtures add or remove parser entry-point references, run `HarnessAltitudeAuditTests` and refresh its audited counts.
 - A change that rewrites or synthesizes a name, such as a pattern head or a qualified case, can lose the declaring module. Try it with a selective import that hides the declaration, a local declaration of the same name, and the name nested one level deeper.
 
 ## Skip
@@ -33,3 +36,5 @@ Report at most three nits. Report no nits when the review has a blocker.
 ## Summary
 
 Start the summary with the count, for example "3 findings: 1 blocker, 2 nits". When nothing needs a fix, write "No findings".
+
+For outcome-analysis changes, follow owner identity and claim kind into concrete-row filters, mutation baselines, suggestions and incremental reports. Inference tests must inspect the binder expression type independently of destination widening; include an arithmetic control that fits the destination with a different type.

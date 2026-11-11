@@ -13,11 +13,11 @@ public class GridSampleTests
         new(StringComparer.Ordinal)
         {
             ["IntrinsicReceiverGridTests.AnAliasIntrinsic_RunsLikeItsBase"] =
-                (IntrinsicReceiverGridTests.AliasLoweringCells, IntrinsicReceiverGridTests.AliasLoweringAxes, 309),
+                (IntrinsicReceiverGridTests.AliasLoweringCells, IntrinsicReceiverGridTests.AliasLoweringAxes, 327),
             ["ListSlotElementGridTests.ACell_PassesAndItsCounterpartFails"] =
-                (ListSlotElementGridTests.Cells, ListSlotElementGridTests.Axes, 336),
+                (ListSlotElementGridTests.Cells, ListSlotElementGridTests.Axes, 392),
             ["OperandTypeGridTests.Cell_MatchesItsExpectedClassification"] =
-                (OperandTypeGridTests.Cells, OperandTypeGridTests.Axes, 1764),
+                (OperandTypeGridTests.Cells, OperandTypeGridTests.Axes, 2025),
         };
 
     public static TheoryData<string> SampledGrids() => [.. Grids.Keys];

@@ -565,7 +565,7 @@ public class OutcomeReachabilityTests
     private const string RoundedSumSource = """
         module Test.Reach
 
-        pure Pick(a: Decimal, b: Decimal): Decimal
+        pure Pick(a: Decimal, b: Decimal): Rational
           verify "a positive a takes the sum" forall (a: Decimal, b: Decimal) where a > 0.0 {
             (a, b) == it(a, b)
           }
@@ -657,13 +657,13 @@ public class OutcomeReachabilityTests
     }
 
     [Fact]
-    public void AnOutcomeOnlyANonDecimalReaches_IsNotDead_AndTheRestAreStillAsked()
+    public void ExactDecimalDomain_ProvesEveryImpossibleOutcomeDead()
     {
         // The first then side is dead over `Decimal`s, but Z3 reaches it with
         // a real no `Decimal` holds: it is left undecided, not credited, and
         // the second then side, which no real takes, is still proved dead.
         // (A model that is no input ends no question: the rest go on.)
-        var outcome = Assert.Single(Dead("""
+        var outcomes = Dead("""
             module Test.Reach
 
             pure Tiny(d: Decimal): Integer
@@ -679,10 +679,11 @@ public class OutcomeReachabilityTests
               }
               return 0;
             }
-            """));
-        Assert.Equal(
-            (new OutcomeKey(11, 3, BranchSiteKind.If, 1), (OutcomeKey?)new OutcomeKey(8, 3, BranchSiteKind.If, 0), "11", "", ""),
-            (outcome.Key, outcome.Parent, string.Join(",", outcome.ConditionLines), string.Join(",", outcome.CheckLines), string.Join(",", outcome.AliasTypes)));
+            """);
+        Assert.Equal(3, outcomes.Count);
+        Assert.Equal(new[] { new OutcomeKey(8, 3, BranchSiteKind.If, 1),
+            new OutcomeKey(8, 7, BranchSiteKind.Condition, 3), new OutcomeKey(11, 3, BranchSiteKind.If, 1) },
+            outcomes.Select(outcome => outcome.Key).OrderBy(key => key.Line).ThenBy(key => key.Column).ToArray());
     }
 
     [Fact]
@@ -691,7 +692,7 @@ public class OutcomeReachabilityTests
         var (module, fn, analysis) = Parse("""
             module Test.Reach
 
-            pure Sum(a: Decimal, b: Decimal): Decimal
+            pure Sum(a: Decimal, b: Decimal): Rational
               verify "addition commutes" forall (a: Decimal, b: Decimal) {
                 (a, b) == it(b, a)
               }

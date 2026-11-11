@@ -100,11 +100,10 @@ public class DecimalDomainTests
     /// change retires.
     /// </summary>
     [Fact]
-    public void TheBound_SeparatesAProvableProductFromAnUnprovableOne()
+    public void ExactProduct_RemainsProvableBeyondTheDecimalRange()
     {
         var unbounded = Discharge("where a >= 0.0");
-        Assert.Equal(ProofDischargeEngine.Outcome.Refused, unbounded.Outcome);
-        Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, unbounded.Reason);
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, unbounded.Outcome);
 
         Assert.Equal(
             ProofDischargeEngine.Outcome.Verified,
@@ -120,7 +119,7 @@ public class DecimalDomainTests
         var module = TrulicParser.Parse($@"
 module T
 
-pure Double(a: Decimal): Decimal
+pure Double(a: Decimal): Rational
   verify ""a double is never negative"" forall (a) {whereClause} {{
     (a) >= 0.0
   }}

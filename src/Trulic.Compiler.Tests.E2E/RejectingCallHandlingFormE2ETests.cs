@@ -531,11 +531,11 @@ public class RejectingCallHandlingFormE2ETests
               rejects MathError
               check n != {{zero}} rejects MathError.DivideByZero
               verify "doubles a nonzero number" {
-                ({{two}}) == {{alias.Alias}}({{two}} * {{two}})
+                ({{two}}) == {{alias.Alias}}({{(alias.Base == "Decimal" ? $"({two} * {two}).toDecimalExact()" : $"{two} * {two}")}})
                 ({{zero}}) rejects MathError.DivideByZero
               }
             {
-              return {{alias.Alias}}(n * {{two}});
+              return {{alias.Alias}}({{(alias.Base == "Decimal" ? $"(n * {two}).toDecimalExact()" : $"n * {two}")}});
             }
 
             {{body}}
@@ -560,7 +560,7 @@ public class RejectingCallHandlingFormE2ETests
             var emitted = string.Concat(CodeGenPipeline
                 .EmitProject([TrulicParser.Parse(source)], ["Alias.trulic"], config: null)
                 .Select(e => e.SourceText));
-            Assert.Contains("IsError: false, Value: { Value: { Value: 4 } }", emitted, StringComparison.Ordinal);
+            Assert.Contains("IsError: false, Value: { Value: { Value: long __m", emitted, StringComparison.Ordinal);
         }
         var assembly = Load([TrulicParser.Parse(source)], ["Alias.trulic"], $"{aliasId}/{host}");
         var answers = alias.HostInputs.Zip(alias.HostAnswers).ToList();

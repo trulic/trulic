@@ -1376,7 +1376,7 @@ public class DeclaredTypeSlotE2ETests
     [InlineData("oi == Some(if (p) { n } else { s1 })", "`Integer == String`", "An `Integer` is not a `String`", 45)]
     [InlineData("n == (if (p) { n / 2 } else { s1 })", "`Integer == String`", "An `Integer` is not a `String`", 44)]
     [InlineData("n == (match n {\n    0 => n / 2\n    _ => s1\n  })", "`Integer == String`", "An `Integer` is not a `String`", 10)]
-    [InlineData("(if (p) { n } else { s1 }) == d rounded HalfUp to 0", "`String == Integer`", "A `String` is not an `Integer`", 35)]
+    [InlineData("(if (p) { n } else { s1 }) == d rounded HalfUp to 0", "`String == Rational`", "A `String` is not a `Rational`", 35)]
     [InlineData("d == (if (p) { n rounded HalfUp by 10 } else { s1 })", "`Decimal == String`", "A `Decimal` is not a `String`", 61)]
     public void ABuiltInResultOfAnEqualityOperandOfAnotherKind_IsRefused(
         string comparison, string pair, string reason, int column) =>
@@ -1472,9 +1472,9 @@ public class DeclaredTypeSlotE2ETests
         "let v = if (p) { xs } else { ys };\n  return v.Length;")]
     [InlineData("xs: Ob, ys: Option<B>", "Ob(Some(BA(B.Ex))), None", "Integer", "6", "0",
         "let v = if (p) { xs } else { ys };\n  return match v {\n    Some(x) => x.Total\n    None => 0\n  };")]
-    [InlineData("num: Integer", "7", "Decimal", "1.5", "7.0",
+    [InlineData("num: Integer", "7", "Rational", "1.5", "7.0",
         "let v = if (p) { Some(1.5) } else { Some(num) };\n  return match v {\n    Some(x) => x\n    None => 0.0\n  };")]
-    [InlineData("num: Integer", "7", "Decimal", "7.0", "1.5",
+    [InlineData("num: Integer", "7", "Rational", "7.0", "1.5",
         "let v = if (p) { Some(num) } else { Some(1.5) };\n  return match v {\n    Some(x) => x\n    None => 0.0\n  };")]
     [InlineData("num: Integer", "7", "Integer", "1", "1",
         "let v = if (p) { [Some(1.5)] } else { [Some(num)] };\n  return v.Length;")]
@@ -1697,7 +1697,7 @@ public class DeclaredTypeSlotE2ETests
             DiagnosticCodes.WholeNumberConstantOutsideSlotRange,
             "`9223372036854775807 + 1` (its value is 9223372036854775808) cannot fill the `Count` slot required here by "
             + "parameter 'c' of function 'L.Take': `Count` is an `Integer`, which holds -9223372036854775808 to "
-            + "9223372036854775807. Write a value in that range, or widen the slot to a `Decimal`, which holds it.",
+            + "9223372036854775807. Use a `Rational` operand before arithmetic, then choose a destination that represents the result exactly.",
             (7, 17));
     }
 

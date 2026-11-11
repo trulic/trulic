@@ -198,6 +198,8 @@ public class TrustReportTests
             """
             # Extern module: Test.Host
 
+            _Numeric model: `exact-rational-v1` (language reference §4.8)._
+
             _Implemented by: `Host.impl.cs`_
 
             ## Functions
@@ -239,6 +241,8 @@ public class TrustReportTests
         Assert.Equal(
             """
             # Extern module: Test.Blank
+
+            _Numeric model: `exact-rational-v1` (language reference §4.8)._
 
             _Implemented by: `Blank.impl.cs`_
 

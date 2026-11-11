@@ -19,6 +19,20 @@ namespace Trulic.Compiler.Tests.CodeGen;
 /// </summary>
 public class DocArtifactSchemaTests
 {
+    [Fact]
+    public void NumericModel_IsExplicitInMachineAndReaderArtifacts()
+    {
+        var module = TrulicParser.Parse("""
+            module ExactDocs
+            pure Third(): Rational verify "third" { () == 1 / 3 } { return 1 / 3; }
+            """);
+        var analysis = SemanticAnalyzer.Analyze([module]);
+        using var json = JsonDocument.Parse(DocumentationJsonEmitter.Emit([module], analysis));
+        Assert.Equal("exact-rational-v1", json.RootElement.GetProperty("numericModel").GetString());
+        Assert.Contains("_Numeric model: `exact-rational-v1` (language reference §4.8)._", DocumentationMarkdownEmitter.Emit(module), StringComparison.Ordinal);
+        AssertConformsToSchema(json.RootElement.GetRawText());
+    }
+
     private static readonly string SchemaPath =
         Path.Combine(AppContext.BaseDirectory, "spec", "doc-artifact.schema.json");
 
@@ -455,6 +469,6 @@ public class DocArtifactSchemaTests
         var version = parsed.RootElement
             .GetProperty("properties")
             .GetProperty("version");
-        Assert.Equal("0.32", version.GetProperty("const").GetString());
+        Assert.Equal("0.33", version.GetProperty("const").GetString());
     }
 }
