@@ -5443,39 +5443,41 @@ public static partial class ExpressionEmitter
         var baseType = SourceTypeOf(with.Base);
         var assignments = new List<string>();
 
-        foreach (var node in with.Assignments)
+        // Paths that share a first field rebuild it once (#1353): C# refuses
+        // a second initializer of one member, and the record re-runs its
+        // checks once, on the finished value.
+        var paths = with.Assignments.Select(node => (Node: node, Path: PathOf(node))).ToList();
+        foreach (var group in paths.GroupBy(entry => entry.Path.Segments[0].FieldName))
         {
-            if (node is IndexedFieldAssignment indexed)
+            List<WithPath> named = [.. group.Select(entry => entry.Path)];
+            if (named.Count > 1 && SharesAField(named, 0))
             {
-                assignments.Add(EmitIndexedFieldAssignment(baseExpr, baseType, indexed));
+                assignments.Add(EmitIndexedSegments(baseExpr, baseType, named, 0));
+                continue;
             }
-            else if (node is FieldAssignment a)
+            foreach (var (node, path) in group)
+                assignments.Add(EmitAssignment(node, path));
+        }
+
+        string EmitAssignment(AstNode node, WithPath path)
+        {
+            if (node is IndexedFieldAssignment)
+                return EmitIndexedSegments(baseExpr, baseType, [path], 0);
+            var a = (FieldAssignment)node;
+            if (a.Path.Count == 1)
             {
-                if (a.Path.Count == 1)
-                {
-                    // A resolvable field type target-types the value; an
-                    // unresolvable one passes null, which EmitCoerced treats as
-                    // plain Emit — so this is additive, never a change in what
-                    // an already-compiling assignment emits.
-                    var fieldType = baseType is not null
-                        ? _typeAnalysis?.MemberTypeOf(baseType, a.Path[0])?.Type
-                        : baseTypeName is null ? null : LookupFieldType(baseTypeName, a.Path[0]);
-                    assignments.Add($"{a.Path[0]} = {EmitCoerced(a.Value, fieldType)}");
-                }
-                else
-                {
-                    // Deep path: Flags.Priority -> Flags = base.Flags with { Priority = value }
-                    var target = ResolvePathType(baseType, a.Path);
-                    var deepPath = BuildDeepWith(
-                        baseExpr, baseType, a.Path, EmitCoerced(a.Value, target));
-                    assignments.Add(deepPath);
-                }
+                // A resolvable field type target-types the value; an
+                // unresolvable one passes null, which EmitCoerced treats as
+                // plain Emit — so this is additive, never a change in what
+                // an already-compiling assignment emits.
+                var fieldType = baseType is not null
+                    ? _typeAnalysis?.MemberTypeOf(baseType, a.Path[0])?.Type
+                    : baseTypeName is null ? null : LookupFieldType(baseTypeName, a.Path[0]);
+                return $"{a.Path[0]} = {EmitCoerced(a.Value, fieldType)}";
             }
-            else
-            {
-                throw new NotSupportedException(
-                    $"Unsupported with-assignment node type: {node.GetType().Name}");
-            }
+            // Deep path: Flags.Priority -> Flags = base.Flags with { Priority = value }
+            var target = ResolvePathType(baseType, a.Path);
+            return BuildDeepWith(baseExpr, baseType, a.Path, EmitCoerced(a.Value, target));
         }
 
         // #502: parenthesized so the with-expression survives as a binary
@@ -5531,32 +5533,105 @@ public static partial class ExpressionEmitter
         return current?.Type;
     }
 
-    private static string EmitIndexedFieldAssignment(
-        string root, Analysis.BoundType? rootType, IndexedFieldAssignment indexed)
+    /// <summary>
+    /// One path of a <c>with</c>: its segments, and its value emitted at the
+    /// slot the path ends at (null where the slot does not resolve).
+    /// </summary>
+    internal sealed record WithPath(IReadOnlyList<PathSegment> Segments, Func<Analysis.BoundType?, string> Value);
+
+    private static WithPath PathOf(AstNode node) => node switch
     {
-        return EmitIndexedSegments(root, rootType, indexed.Segments, 0, indexed.Value);
+        IndexedFieldAssignment indexed => new(
+            indexed.Segments, slot => slot is null ? Emit(indexed.Value) : EmitCoerced(indexed.Value, slot)),
+        FieldAssignment a => PathOf(a, slot => EmitCoerced(a.Value, slot?.Type)),
+        _ => throw new NotSupportedException($"Unsupported with-assignment node type: {node.GetType().Name}"),
+    };
+
+    internal static WithPath PathOf(FieldAssignment assignment, Func<Analysis.BoundType?, string> value) =>
+        new([.. assignment.Path.Select(name => new PathSegment(name, null, assignment.Location))], value);
+
+    /// <summary>
+    /// Whether <paramref name="paths"/>, which name one field at
+    /// <paramref name="offset"/>, rebuild it as one value: each indexes it,
+    /// or each reaches past it. A field set whole beside a deeper path is a
+    /// repeat analysis refuses (TRULIC2036), so it keeps one initializer per
+    /// path.
+    /// </summary>
+    internal static bool SharesAField(IReadOnlyList<WithPath> paths, int offset) =>
+        paths.All(path => path.Segments[offset].Index is not null)
+        || paths.All(path => path.Segments[offset].Index is null && path.Segments.Count > offset + 1);
+
+    /// <summary>
+    /// The initializers of <paramref name="paths"/> at <paramref name="offset"/>
+    /// over a record <paramref name="root"/>: one for each field they name.
+    /// </summary>
+    private static string EmitFields(
+        string root, Analysis.BoundType? rootType, IReadOnlyList<WithPath> paths, int offset)
+    {
+        var fields = new List<string>();
+        foreach (var group in paths.GroupBy(path => path.Segments[offset].FieldName))
+        {
+            List<WithPath> named = [.. group];
+            if (SharesAField(named, offset))
+                fields.Add(EmitIndexedSegments(root, rootType, named, offset));
+            else
+                fields.AddRange(named.Select(path => EmitIndexedSegments(root, rootType, [path], offset)));
+        }
+        return string.Join(", ", fields);
+    }
+
+    /// <summary>
+    /// The items of one collection that <paramref name="paths"/> update, in
+    /// written order: the paths under one index
+    /// (<see cref="Analysis.FieldNameAnalyzer.SameIndex"/>) rebuild that item
+    /// once. An item set whole beside a deeper path is a repeat analysis
+    /// refuses, so it keeps its own update.
+    /// </summary>
+    private static List<List<WithPath>> ByItem(IReadOnlyList<WithPath> paths, int offset)
+    {
+        var items = new List<List<WithPath>>();
+        foreach (var path in paths)
+        {
+            var item = path.Segments.Count == offset + 1 ? null : items.FirstOrDefault(other =>
+                other[0].Segments.Count > offset + 1
+                && Analysis.FieldNameAnalyzer.SameIndex(other[0].Segments[offset].Index, path.Segments[offset].Index));
+            if (item is null)
+                items.Add([path]);
+            else
+                item.Add(path);
+        }
+        return items;
     }
 
     private static string EmitIndexedSegments(
         string root,
         Analysis.BoundType? rootType,
-        IReadOnlyList<PathSegment> segments,
-        int offset,
-        AstNode value)
+        List<WithPath> paths,
+        int offset) =>
+        EmitIndexedSegmentsAt(
+            root,
+            rootType is null ? null : _typeAnalysis?.MemberTypeOf(rootType, paths[0].Segments[offset].FieldName),
+            paths,
+            offset);
+
+    /// <summary>
+    /// The initializer of the field <paramref name="paths"/> name at
+    /// <paramref name="offset"/>, which <see cref="SharesAField"/> admits:
+    /// one record rebuilt with every path under it, or one collection with
+    /// each item it indexes updated in turn.
+    /// </summary>
+    private static string EmitIndexedSegmentsAt(
+        string root,
+        Analysis.BoundType? fieldType,
+        IReadOnlyList<WithPath> paths,
+        int offset)
     {
-        if (offset >= segments.Count)
-            return Emit(value);
+        var collectionName = paths[0].Segments[offset].FieldName;
 
-        var seg = segments[offset];
-        var collectionName = seg.FieldName;
-        var fieldType = rootType is null
-            ? null
-            : _typeAnalysis?.MemberTypeOf(rootType, collectionName);
-
-        if (seg.Index is not null)
+        if (paths[0].Segments[offset].Index is not null)
         {
-            var indexExpr = Emit(seg.Index);
             var resolution = fieldType is null ? null : _typeAnalysis?.ResolveBaseType(fieldType);
+            var items = ByItem(paths, offset);
             if (resolution?.Base is
                 {
                     Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: "List" },
@@ -5565,22 +5640,29 @@ public static partial class ExpressionEmitter
             {
                 var receiver = UnwrapAlias(
                     $"{root}.{collectionName}", resolution.AliasHops);
-                string updated;
-                if (offset == segments.Count - 1)
+                var updated = receiver;
+                foreach (var item in items)
                 {
-                    updated = $"{receiver}.SetItem({indexExpr}, "
-                        + $"{EmitCoerced(value, list.TypeArguments[0])})";
-                }
-                else
-                {
-                    var parameter = $"__{collectionName.ToLowerInvariant()}";
+                    var indexExpr = Emit(item[0].Segments[offset].Index!);
+                    if (item[0].Segments.Count == offset + 1)
+                    {
+                        updated += $".SetItem({indexExpr}, {item[0].Value(list.TypeArguments[0])})";
+                        continue;
+                    }
+                    // One item reads itself through UpdateItem. Two or more
+                    // each read the item from the list the `with` starts
+                    // from, as a map entry does: each is rebuilt and checked
+                    // on its own, and two indexes equal at run time keep the
+                    // later item.
+                    var parameter = items.Count == 1
+                        ? $"__{collectionName.ToLowerInvariant()}"
+                        : $"{receiver}[{indexExpr}]";
                     var element = list.TypeArguments[0];
                     var elementResolution = _typeAnalysis?.ResolveBaseType(element);
                     var elementRoot = elementResolution is null
                         ? parameter
                         : UnwrapAlias(parameter, elementResolution.AliasHops);
-                    var listInner = EmitIndexedSegments(
-                        elementRoot, element, segments, offset + 1, value);
+                    var listInner = EmitFields(elementRoot, element, item, offset + 1);
                     // The item a nested path under an index rebuilds is a
                     // record C#'s `with` builds unchecked: it re-runs its
                     // checks and keeps the throw, as a nested path's does.
@@ -5588,7 +5670,9 @@ public static partial class ExpressionEmitter
                         $"({elementRoot} with {{ {listInner} }})", elementResolution?.Base ?? element, land: false);
                     if (elementResolution is not null)
                         replaced = RewrapAlias(replaced, elementResolution);
-                    updated = $"{receiver}.UpdateItem({indexExpr}, ({CommonEmitter.ResolveType(element)} {parameter}) => {replaced})";
+                    updated += items.Count == 1
+                        ? $".UpdateItem({indexExpr}, ({CommonEmitter.ResolveType(element)} {parameter}) => {replaced})"
+                        : $".SetItem({indexExpr}, {replaced})";
                 }
                 return $"{collectionName} = {RewrapAlias(updated, resolution)}";
             }
@@ -5601,63 +5685,83 @@ public static partial class ExpressionEmitter
             {
                 var receiver = UnwrapAlias(
                     $"{root}.{collectionName}", resolution.AliasHops);
-                var key = EmitCoerced(seg.Index, map.TypeArguments[0]);
-                string mapReplacement;
-                if (offset == segments.Count - 1)
+                var updated = receiver;
+                foreach (var item in items)
                 {
-                    mapReplacement = EmitCoerced(value, map.TypeArguments[1]);
+                    var key = EmitCoerced(item[0].Segments[offset].Index!, map.TypeArguments[0]);
+                    string mapReplacement;
+                    if (item[0].Segments.Count == offset + 1)
+                    {
+                        mapReplacement = item[0].Value(map.TypeArguments[1]);
+                    }
+                    else
+                    {
+                        // The entry is read from the map the `with` starts
+                        // from, as a list item is.
+                        var element = map.TypeArguments[1];
+                        var elementResolution = _typeAnalysis?.ResolveBaseType(element);
+                        var elementRoot = $"{receiver}.Get({key}).Value";
+                        if (elementResolution is not null)
+                            elementRoot = UnwrapAlias(elementRoot, elementResolution.AliasHops);
+                        var mapInner = EmitFields(elementRoot, element, item, offset + 1);
+                        mapReplacement = Rechecked(
+                            $"({elementRoot} with {{ {mapInner} }})", elementResolution?.Base ?? element, land: false);
+                        if (elementResolution is not null)
+                            mapReplacement = RewrapAlias(mapReplacement, elementResolution);
+                    }
+                    updated += $".Set({key}, {mapReplacement})";
                 }
-                else
-                {
-                    var element = map.TypeArguments[1];
-                    var elementResolution = _typeAnalysis?.ResolveBaseType(element);
-                    var elementRoot = $"{receiver}.Get({key}).Value";
-                    if (elementResolution is not null)
-                        elementRoot = UnwrapAlias(elementRoot, elementResolution.AliasHops);
-                    var mapInner = EmitIndexedSegments(
-                        elementRoot, element, segments, offset + 1, value);
-                    mapReplacement = Rechecked(
-                        $"({elementRoot} with {{ {mapInner} }})", elementResolution?.Base ?? element, land: false);
-                    if (elementResolution is not null)
-                        mapReplacement = RewrapAlias(mapReplacement, elementResolution);
-                }
-                var updated = $"{receiver}.Set({key}, {mapReplacement})";
                 return $"{collectionName} = {RewrapAlias(updated, resolution)}";
             }
 
-            if (offset == segments.Count - 1)
+            // Only a collection whose type the analysis does not resolve
+            // reaches here, so there is no record type to re-check; a program
+            // the analysis admits has one.
+            var untyped = $"{root}.{collectionName}";
+            foreach (var item in items)
             {
-                // Items[idx]: newItem — direct element replacement
-                return $"{collectionName} = {root}.{collectionName}.SetItem({indexExpr}, {Emit(value)})";
+                var indexExpr = Emit(item[0].Segments[offset].Index!);
+                if (item[0].Segments.Count == offset + 1)
+                {
+                    // Items[idx]: newItem — direct element replacement
+                    untyped += $".SetItem({indexExpr}, {item[0].Value(null)})";
+                    continue;
+                }
+                // Nested: Items[idx].Rest... — use UpdateItem with a lambda.
+                var lambdaParam = $"__{collectionName.ToLowerInvariant()}";
+                var inner = EmitFields(lambdaParam, null, item, offset + 1);
+                untyped += $".UpdateItem({indexExpr}, {lambdaParam} => {lambdaParam} with {{ {inner} }})";
             }
-
-            // Nested: Items[idx].Rest... — use UpdateItem with a lambda. Only
-            // a collection whose type the analysis does not resolve reaches
-            // here, so there is no record type to re-check; a program the
-            // analysis admits has one.
-            var lambdaParam = $"__{collectionName.ToLowerInvariant()}";
-            var inner = EmitIndexedSegments(lambdaParam, null, segments, offset + 1, value);
-            return $"{collectionName} = {root}.{collectionName}.UpdateItem({indexExpr}, {lambdaParam} => {lambdaParam} with {{ {inner} }})";
+            return $"{collectionName} = {untyped}";
         }
 
         // Non-indexed segment: plain field access
-        if (offset == segments.Count - 1)
-        {
-            return $"{collectionName} = "
-                + (fieldType is null ? Emit(value) : EmitCoerced(value, fieldType));
-        }
+        if (paths[0].Segments.Count == offset + 1)
+            return $"{collectionName} = {paths[0].Value(fieldType)}";
 
         var fieldResolution = fieldType is null ? null : _typeAnalysis?.ResolveBaseType(fieldType);
         var fieldRoot = fieldResolution is null
             ? $"{root}.{collectionName}"
             : UnwrapAlias($"{root}.{collectionName}", fieldResolution.AliasHops);
-        var remaining = EmitIndexedSegments(
-            fieldRoot, fieldType, segments, offset + 1, value);
+        var remaining = EmitFields(fieldRoot, fieldType, paths, offset + 1);
         var replacement = Rechecked(
             $"({fieldRoot} with {{ {remaining} }})", fieldResolution?.Base ?? fieldType, land: false);
         if (fieldResolution is not null)
             replacement = RewrapAlias(replacement, fieldResolution);
         return $"{collectionName} = {replacement}";
+    }
+
+    /// <summary>
+    /// The initializer an arrow's or a fact's <c>with</c> writes for the
+    /// <paramref name="paths"/> under one field of <paramref name="rootFields"/>,
+    /// which <see cref="SharesAField"/> admits (#1353).
+    /// </summary>
+    internal static string EmitSharedField(
+        string root, IReadOnlyList<FieldDecl> rootFields, IReadOnlyList<WithPath> paths)
+    {
+        var declared = rootFields.FirstOrDefault(field => field.Name == paths[0].Segments[0].FieldName)?.Type;
+        return EmitIndexedSegmentsAt(
+            root, declared is null ? null : _typeAnalysis?.BindType(declared), paths, 0);
     }
 
     /// <summary>

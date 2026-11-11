@@ -6724,33 +6724,34 @@ contextual ProcessOrder(order: Order): Order
 }
 ```
 
-**Optimization:**
-
-Tooling can **optimize common paths** to avoid redundant copying:
-
-**Before Optimization (Naive):**
-
-```csharp
-// Would create intermediate copies wastefully
-order with { Header = order.Header with { Status = Processing } }
-     with { Header = order.Header with { Audit = ... } }
-```
-
-**After Optimization:**
+**Paths that share a prefix rebuild it once (#1353).** The compiler merges
+the paths under one field into one rebuilt value, because C# refuses a second
+initializer of one member and because a record checks the value it holds when
+the update is complete:
 
 ```csharp
-// Tooling merges common path prefixes
 order with {
-    Header = order.Header with {
+    Header = (order.Header with {
         Status = Processing,
-        Audit = order.Header.Audit with {
-            UpdatedBy = "System",
-            UpdatedAt = moment
-        }
-    },
-    Items = order.Items.SetItem(0, order.Items[0] with { Quantity = 1 })
+        Audit = (order.Header.Audit with { UpdatedBy = "System", UpdatedAt = moment })
+    }),
+    Items = order.Items.UpdateItem(0, (LineItem __items) => (__items with { Quantity = 1 }))
 }
 ```
+
+So a record that two paths change runs its checks (§3.6) one time, on the
+finished value: `In.Low: 5, In.High: 6` moves a range from `0..1` to `5..6`
+and does not stop at `5..1`, which `check Low <= High` refuses. The paths under
+one index of a `List` or one key of a `Map` (`Items[0].Quantity`,
+`Items[0].Price`) rebuild that item one time. One index is one expression
+written the same way from names, literals, member reads, operators and index
+reads, the rule that also finds a repeat (TRULIC2036); any other index (a call,
+an `if`) is an item of its own. Indexes written differently (`Items[i]`,
+`Items[j]`) are different items: each is read
+from the collection the `with` starts from, rebuilt and checked on its own, and
+the collection takes them in the order the `with` writes them. So when `i` and
+`j` are equal at run time, the item written later is kept. An arrow's `with`
+merges its paths the same way.
 
 **Each field once, and only declared ones (#1353).** A list of field names
 sets or names each field once: a construction, a `with`, an `is { … }`

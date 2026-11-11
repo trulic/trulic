@@ -1358,13 +1358,25 @@ public static class TransitionEmitter
             return "self";
         }
 
-        foreach (var update in arrow.WithUpdates)
+        // Paths that share a first field rebuild it once (#1353), as an
+        // expression's `with` does.
+        foreach (var group in arrow.WithUpdates.GroupBy(update => update.Path[0]))
         {
-            var fieldType = ExpressionEmitter.ResolveFieldPathType(fields, update.Path);
-            var value = LineValue(ExpressionEmitter.EmitCoerced(update.Value, fieldType), update.Value.Location);
-            updates.Add(update.Path.Count == 1
-                ? $"{update.Path[0]} = {value}"
-                : ExpressionEmitter.BuildDeepWith("self", fields, update.Path, value));
+            List<ExpressionEmitter.WithPath> paths = [.. group.Select(update => ExpressionEmitter.PathOf(
+                update, slot => LineValue(ExpressionEmitter.EmitCoerced(update.Value, slot?.Type), update.Value.Location)))];
+            if (paths.Count > 1 && ExpressionEmitter.SharesAField(paths, 0))
+            {
+                updates.Add(ExpressionEmitter.EmitSharedField("self", fields, paths));
+                continue;
+            }
+            foreach (var update in group)
+            {
+                var fieldType = ExpressionEmitter.ResolveFieldPathType(fields, update.Path);
+                var value = LineValue(ExpressionEmitter.EmitCoerced(update.Value, fieldType), update.Value.Location);
+                updates.Add(update.Path.Count == 1
+                    ? $"{update.Path[0]} = {value}"
+                    : ExpressionEmitter.BuildDeepWith("self", fields, update.Path, value));
+            }
         }
         if (updates.Count == 0)
             return "self";
