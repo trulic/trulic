@@ -2308,6 +2308,14 @@ public static class DiagnosticCodes
     /// </summary>
     public const string ForallParameterNotBound = "TRULIC2184";
 
+    /// <summary>
+    /// A function body has a path that ends with no <c>return</c> and no
+    /// <c>reject</c> (#1355): an <c>if</c> without <c>else</c>, an empty block,
+    /// a <c>match</c> arm, or a last statement that gives no value. The message
+    /// names the path; <c>ExpressionEmitter.FallOff</c> states the rule.
+    /// </summary>
+    public const string BodyEndsWithoutValue = "TRULIC2185";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

@@ -603,7 +603,10 @@ public static class TaintAnalyzer
     /// <summary>
     /// Walk a statement-position (or statement-shaped trailing) match: its arm
     /// blocks are emitted through EmitBlock, so they are walked in the same
-    /// return position as the enclosing block.
+    /// return position as the enclosing block. A bare nested match arm and a
+    /// bare <c>if</c> arm are statements as well, so their blocks are return
+    /// paths too; <see cref="CollectMatchStatementReturnTags"/> reads the same
+    /// arm kinds for the summary callers see.
     /// </summary>
     private static void WalkMatchStatement(
         MatchExpr match,
@@ -623,11 +626,28 @@ public static class TaintAnalyzer
             var armScope = ArmScope(subject, arm, ctx, locals);
             if (arm.Guard is not null)
                 WalkExpression(arm.Guard, func, ctx, armScope, declaredReturnTags, diagnostics);
-            if (arm.Body is Block armBlock)
-                WalkBlock(armBlock, isReturnPosition, func, ctx,
-                    armScope, declaredReturnTags, diagnostics);
-            else
-                WalkExpression(arm.Body, func, ctx, armScope, declaredReturnTags, diagnostics);
+            switch (arm.Body)
+            {
+                case Block armBlock:
+                    WalkBlock(armBlock, isReturnPosition, func, ctx,
+                        armScope, declaredReturnTags, diagnostics);
+                    break;
+
+                // A bare nested match or `if` arm is a statement too (#1355):
+                // its own arm blocks and branches are return paths.
+                case ExprStatement { Expression: MatchExpr nested }:
+                    WalkMatchStatement(nested, isReturnPosition, func, ctx,
+                        armScope, declaredReturnTags, diagnostics);
+                    break;
+
+                case IfStatement:
+                    WalkStatement(arm.Body, func, ctx, armScope, declaredReturnTags, diagnostics);
+                    break;
+
+                default:
+                    WalkExpression(arm.Body, func, ctx, armScope, declaredReturnTags, diagnostics);
+                    break;
+            }
         }
     }
 
@@ -1925,7 +1945,10 @@ public static class TaintAnalyzer
     /// <summary>
     /// Collect the return-path tags of a statement-position (or statement-shaped
     /// trailing) match: block arms return via their statements and trailing
-    /// expressions; <c>return</c>-statement arms return their value directly.
+    /// expressions; <c>return</c>-statement arms return their value directly;
+    /// a bare <c>if</c> arm returns through its branches and a bare nested
+    /// match through its own arms (#1355), the same arm kinds
+    /// <see cref="BlockReturnSemantics.ReturnedExpressions"/> reads.
     /// </summary>
     private static void CollectMatchStatementReturnTags(
         MatchExpr match,
@@ -1950,6 +1973,18 @@ public static class TaintAnalyzer
 
                 case ReturnStatement ret:
                     output.UnionWith(InferExpressionTags(ret.Value, func, ctx, armScope));
+                    break;
+
+                case IfStatement armIf:
+                    CollectReturnPathTags(armIf.ThenBlock, isReturnPosition, func, ctx,
+                        new LocalScope(armScope), output);
+                    if (armIf.ElseBlock is not null)
+                        CollectReturnPathTags(armIf.ElseBlock, isReturnPosition, func, ctx,
+                            new LocalScope(armScope), output);
+                    break;
+
+                case ExprStatement { Expression: MatchExpr nested }:
+                    CollectMatchStatementReturnTags(nested, isReturnPosition, func, ctx, armScope, output);
                     break;
 
                 default:

@@ -1,0 +1,36 @@
+module P.C
+
+// F returns its @PII email from an `if` that is the arm itself, with no
+// braces. G returns F's result as @Audit only, so the summary of F must
+// carry @PII through that arm (#1355).
+
+tag PII propagates
+tag Audit propagates
+
+union U {
+  A
+  B
+}
+
+pure F(email: @PII String, u: U, n: Integer): String
+  verify "v" {
+    ("e", U.A, 1) == "e"
+    ("e", U.A, 0) == ""
+    ("e", U.B, 0) == ""
+  }
+{
+  match u {
+    A => if (n > 0) { return email; } else { return ""; }
+    B => {
+      return "";
+    }
+  };
+}
+
+pure G(email: @PII String, u: U, n: Integer): @Audit String
+  verify "g" {
+    ("e", U.B, 0) == ""
+  }
+{
+  return F(email, u, n);
+}

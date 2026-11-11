@@ -1,0 +1,30 @@
+module P.Arm
+
+union Light {
+  Red
+  Green
+}
+
+// Every path returns: the `Red` arm ends on an `if` whose two branches
+// return. The emitter once read only a last `return`, so it left the host a
+// path after the match and the host refused the body with CS0161.
+pure Wait(light: Light, seconds: Integer): Integer
+  verify "waits" {
+    (Light.Red, 5) == 5
+    (Light.Red, 0) == 1
+    (Light.Green, 5) == 0
+  }
+{
+  match light {
+    Red => {
+      if (seconds > 0) {
+        return seconds;
+      } else {
+        return 1;
+      }
+    }
+    Green => {
+      return 0;
+    }
+  };
+}

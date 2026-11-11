@@ -5775,7 +5775,7 @@ public static partial class ExpressionEmitter
             sb.AppendLine($"{indent}    }}");
             sb.AppendLine($"{indent}}}");
         }
-        if (MatchAlwaysExits(match))
+        if (AlwaysExits(match))
             sb.AppendLine($"{indent}throw new {EmittedFrameworkTypeNames.InvalidOperationException}(\"Non-exhaustive match\");");
         else
         {
@@ -5829,43 +5829,63 @@ public static partial class ExpressionEmitter
     }
 
     /// <summary>
-    /// Conservative control-flow check: true when the emitted code for
-    /// <paramref name="body"/> is guaranteed to return or reject on every
-    /// path. The statement-match lowering uses it to give host flow analysis
-    /// an unconditional terminal throw when every selected arm exits.
+    /// Whether the emitted code for <paramref name="body"/> returns or rejects
+    /// on every path (<see cref="FallOff"/>). The statement-match lowering uses
+    /// it to give host flow analysis an unconditional terminal throw when every
+    /// live arm exits.
     /// </summary>
-    private static bool AlwaysExits(AstNode body) => body switch
-    {
-        ReturnStatement or RejectStatement => true,
-        Block block => BlockAlwaysExits(block),
-        MatchExpr match when BlockReturnSemantics.IsStatementShaped(match) => MatchAlwaysExits(match),
-        ExprStatement { Expression: MatchExpr expr } when BlockReturnSemantics.IsStatementShaped(expr) => MatchAlwaysExits(expr),
-        _ => false,
-    };
+    private static bool AlwaysExits(AstNode body) => FallOff(body, _typeAnalysis) is null;
 
-    internal static bool BlockAlwaysExits(Block block)
-    {
-        // A statement-shaped match as the trailing expression is emitted
-        // inline by EmitBlock — its arms drive control flow directly, and
-        // the block only exits when every arm exits. Any other trailing
-        // expression is wrapped in a `return ...;` and always exits.
-        if (block.TrailingExpr is not null)
-            return block.TrailingExpr is MatchExpr trailing && BlockReturnSemantics.IsStatementShaped(trailing)
-                ? MatchAlwaysExits(trailing)
-                : true;
-
-        return block.Statements.Count > 0 && AlwaysExits(block.Statements[^1]);
-    }
+    internal static bool BlockAlwaysExits(Block block) => AlwaysExits(block);
 
     /// <summary>
-    /// A statement-shaped match always exits when every emitted arm body exits —
-    /// the terminal non-exhaustive throw is itself an exit. Only
-    /// the <see cref="LiveArms"/> are considered: a dropped dead arm is not
-    /// emitted, so a non-exiting body on such an arm must not force a stray
-    /// host control-flow path after arms whose live bodies all exit.
+    /// Where control reaches the end of <paramref name="body"/> without a
+    /// <c>return</c> or <c>reject</c>, or null when every path exits. A block
+    /// exits at its first statement that exits, and the code after it is dead.
+    /// An <c>if</c> exits when both its branches exit; a <c>match</c> in
+    /// statement position, an arm's bare nested <c>match</c> among them, exits
+    /// when every live arm exits, because the lowering
+    /// (<c>EmitMatchStatement</c>, which takes every such match) closes it
+    /// with a <c>throw</c> for the values no arm takes. Only a block's
+    /// trailing <c>match</c> asks whether it is statement-shaped, because a
+    /// value-shaped one is the block's value. This lowering and
+    /// <c>TRULIC2185</c> read this one rule, so analysis refuses exactly the
+    /// bodies the host would refuse with CS0161. The live arms are the typed
+    /// ones when <paramref name="analysis"/> is given, as <see cref="LiveArms"/>
+    /// reads them.
     /// </summary>
-    private static bool MatchAlwaysExits(MatchExpr match) =>
-        LiveArms(match).All(a => AlwaysExits(a.Arm.Body));
+    internal static AstNode? FallOff(AstNode body, Analysis.ModuleAnalysis? analysis) => body switch
+    {
+        ReturnStatement or RejectStatement => null,
+        Block block => BlockFallOff(block, analysis),
+        IfStatement { ElseBlock: { } elseBlock } closed =>
+            FallOff(closed.ThenBlock, analysis) ?? FallOff(elseBlock, analysis),
+        ExprStatement { Expression: MatchExpr match } => MatchFallOff(match, analysis),
+        MatchExpr match => MatchFallOff(match, analysis),
+        _ => body,
+    };
+
+    /// <summary>A block exits when one of its statements exits; otherwise it
+    /// falls off where its last statement does, or at itself when empty. Each
+    /// statement is read once, so nested open branches stay linear.</summary>
+    private static AstNode? BlockFallOff(Block block, Analysis.ModuleAnalysis? analysis)
+    {
+        AstNode? open = block;
+        foreach (var statement in block.Statements)
+            if ((open = FallOff(statement, analysis)) is null)
+                return null;
+        return block.TrailingExpr switch
+        {
+            MatchExpr trailing when BlockReturnSemantics.IsStatementShaped(trailing) => FallOff(trailing, analysis),
+            not null => null,
+            _ => open,
+        };
+    }
+
+    private static AstNode? MatchFallOff(MatchExpr match, Analysis.ModuleAnalysis? analysis) =>
+        (analysis is null ? Analysis.MatchArmSubsumption.LiveArms(match) : Analysis.MatchArmSubsumption.LiveArms(match, analysis))
+            .Select(live => FallOff(live.Arm.Body, analysis))
+            .FirstOrDefault(point => point is not null);
 
     /// <summary>
     /// The <c>Option</c> slot the <c>if</c> or <c>match</c> being emitted

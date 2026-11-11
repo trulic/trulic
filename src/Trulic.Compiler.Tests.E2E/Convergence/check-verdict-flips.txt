@@ -248,3 +248,8 @@
 - probe:694-an-effectful-call-in-a-conditional-position	Warning TRULIC3003 70:1 # Forwarded callee rejections count toward the whole-error contract (CarriedRejection_IsUsedForWholeAndMemberChannels)
 - doc:docs/language-reference.md#Docs.GuardedSplit	Error TRULIC3001 4:1 # The partial SplitEvenly example gains executable verification rows
 - probe:796-date-division-and-addition	Error TRULIC2115 36:10 # Refused timeline arithmetic stays untyped, so no invented Rational result adds a secondary return mismatch; both TRULIC2107 rejections remain
++ probe:1355-a-path-that-returns-nothing	Error TRULIC2185 5:1 # the `if (n < 0)` has no `else`, so analysis refuses the body at the function before the host compile (#1355)
++ probe:1355-a-nested-arm-returns-a-tagged-value	Error TRULIC2046 53:10 # F's taint summary now reads a bare nested match arm, so G's @Audit-only return of F's @PII value is refused (#1355)
++ probe:1355-an-if-arm-returns-a-tagged-value	Error TRULIC2046 35:10 # F's taint summary now reads a bare `if` arm, so G's @Audit-only return of F's @PII value is refused (#1355)
++ probe:1355-a-nested-arm-leaks-a-tag-in-the-function	Error TRULIC2046 30:9 # the taint walk now reads a bare nested match arm as a statement, so its block's @PII value is a return path of the @Audit-only F (#1355)
++ probe:1355-an-if-arm-leaks-a-tag-in-the-function	Error TRULIC2046 22:30 # the taint walk now reads a bare `if` arm as a statement, so its `return email` is a return path of the @Audit-only F (#1355)
