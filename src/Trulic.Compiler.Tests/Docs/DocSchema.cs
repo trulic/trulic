@@ -194,7 +194,6 @@ internal static class DocSchema
     private static Dictionary<string, object> Inside(string property, params Dictionary<string, object>[] rules) =>
         new() { ["properties"] = new Dictionary<string, object> { [Json(property)] = new Dictionary<string, object> { ["allOf"] = rules } } };
 
-    /// <summary><paramref name="value"/> as <c>docs.json</c> writes it.</summary>
     /// <summary><paramref name="value"/> with the bounds the model states
     /// on <paramref name="member"/>; an integer is never negative unless it
     /// is <see cref="DocSignedAttribute"/>.</summary>
@@ -216,6 +215,7 @@ internal static class DocSchema
         return value;
     }
 
+    /// <summary><paramref name="value"/> as <c>docs.json</c> writes it.</summary>
     private static object Value(object value) => value is Enum member ? EnumName(member.GetType(), member.ToString()) : value;
 
     private static Dictionary<string, object> ValueSchema(Type type, SortedDictionary<string, Type> definitions)

@@ -126,6 +126,48 @@ public class WholeRecordCommandTests
         Assert.False(rename.TryGetProperty("otherwise", out _));
     }
 
+    /// <summary>A command's parameter carries its tags in docs.json, each
+    /// argument bound to a redacting field read as the placeholder (#1381
+    /// review): <c>Mark</c>'s <c>Key</c> carries <c>@Secret</c>.</summary>
+    [Fact]
+    public void DocsJson_CarriesACommandParamsTags_Redacted()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.Tagged
+
+            tag Secret propagates blocks [Logging]
+
+            tag Mark {
+              @Secret
+              Key: String
+            }
+
+            shape Profile {
+              Name: String
+
+              transitions {
+                init { Name: "" }
+
+                Rename(name: @Mark(Key: "s3cr3t") String) {
+                  _ => with { Name: name }
+                }
+              }
+            }
+            """);
+        var analysis = SemanticAnalyzer.Analyze([module]);
+        Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var json = DocRender.Json(analysis.Modules, analysis);
+        Trulic.Compiler.Tests.CodeGen.DocArtifactSchemaTests.AssertConformsToSchema(json);
+
+        Assert.DoesNotContain("s3cr3t", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("s3cr3t", DocRender.Markdown(module), StringComparison.Ordinal);
+        using var doc = JsonDocument.Parse(json);
+        var param = Assert.Single(doc.RootElement.GetProperty("modules")[0].GetProperty("shapes")[0]
+            .GetProperty("transitionGraph").GetProperty("commands")[0].GetProperty("params").EnumerateArray());
+        var tag = Assert.Single(param.GetProperty("tags").EnumerateArray());
+        Assert.Equal(("Mark", "@Mark(Key: [redacted])"), (tag.GetProperty("name").GetString(), tag.GetProperty("text").GetString()));
+    }
+
     /// <summary>A requirement an arrow fulfills names the arrow on the page
     /// and in the traceability view: a whole record's arrow from <c>_</c>
     /// with its updates, a kept state as <c>unchanged</c>, a creation arrow

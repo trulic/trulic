@@ -98,9 +98,9 @@ jobs:
             mutate: --mutate "**/Analysis/T[a-x]*.cs"
           - name: analysis-u-z
             mutate: --mutate "**/Analysis/[U-Z]*.cs"
-          # Doc/manifest emitters are ~2.5k mutants on their own — isolate them.
+          # The doc model and the doc/manifest emitters are ~2.5k mutants on their own — isolate them.
           - name: codegen-docs
-            mutate: --mutate "**/CodeGen/Documentation*.cs" --mutate "**/CodeGen/Manifest*.cs"
+            mutate: --mutate "**/CodeGen/Documentation*.cs" --mutate "**/CodeGen/Manifest*.cs" --mutate "**/Docs/**/*.cs"
           - name: codegen-core-expression
             mutate: --mutate "**/CodeGen/ExpressionEmitter*.cs"
           - name: codegen-core-common

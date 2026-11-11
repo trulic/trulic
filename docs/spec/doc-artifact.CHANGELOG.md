@@ -55,6 +55,10 @@ have, and some values change shape:
   outcomes, as the page quotes them. Present when the build measured them.
 - A verification row's `expected` gains `spelledIs` (written with `is` or
   `is not`), and a type alias's verify block gains `fulfills`.
+- `requirements[].fulfilledBy[]` gains an anchor for each reference on a
+  type alias's verify block: `kind` is `verification`, `shape` names the
+  type alias, and `function` is absent. Before 0.34 `shape` named only a
+  shape, entity or union, and a type alias's references were not listed.
 - The schema names each `$defs` entry after its model record:
   `checkClause` is `check`, `enumDecl` is `enumeration`, `errorDecl` is
   `error`, `forallBinding` is `binding`, `tagGovernanceEntry` is
