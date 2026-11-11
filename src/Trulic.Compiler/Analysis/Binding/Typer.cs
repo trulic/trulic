@@ -824,10 +824,14 @@ internal sealed partial class Typer
     /// <see cref="OptionPresence"/>).</summary>
     private ISet<AstNode> _present = new HashSet<AstNode>(ByReference.Instance);
 
-    /// <summary>Guarded reads that stay an <c>Option</c>: a match subject, the
-    /// receiver of <c>.Value</c>, and an operand compared with an
-    /// <c>Option</c>.</summary>
+    /// <summary>Guarded reads that stay an <c>Option</c>: a match subject and
+    /// an operand compared with an <c>Option</c>.</summary>
     private readonly HashSet<AstNode> _keepsOption = new(ByReference.Instance);
+
+    /// <summary>Reads no slot types that want a payload: an operand, and the
+    /// receiver of a member the <c>Option</c> does not declare
+    /// (<c>Value</c> and <c>Text</c> are its own).</summary>
+    private readonly HashSet<AstNode> _wantsPayload = new(ByReference.Instance);
 
     private LetStatement? _unannotated;
 
@@ -1409,10 +1413,6 @@ internal sealed partial class Typer
                     }
                     var pin = annotation is null && pins.TryGetValue(let, out var pinned) ? pinned : null;
                     if (pin is not null) _typed.RecordPin(let, pin);
-                    // An unannotated `let` over a guarded `Option` keeps the
-                    // `Option`, as the binder types its name; the guard holds
-                    // for the name too, so each read of it narrows (#1360).
-                    if (annotation is null && pin is null) typer._keepsOption.Add(let.Value);
                     var value = Value(let.Value, env, annotation ?? pin);
                     _typed.RecordType(let, annotation ?? value ?? pin);
                     if (annotation is null && pin is null && (value is null || Unfinished(value))
@@ -1600,8 +1600,8 @@ internal sealed partial class Typer
 
         /// <summary>Marks <paramref name="left"/> or <paramref name="right"/>
         /// to stay an <c>Option</c> when it is a guarded read and the other
-        /// operand is <c>None</c>, a <c>Some(…)</c> or another
-        /// <c>Option</c>.</summary>
+        /// operand is <c>None</c>, a <c>Some(…)</c> or another <c>Option</c>
+        /// that no guard narrows.</summary>
         private void KeepsOptionBeside(AstNode left, AstNode right, ImmutableDictionary<string, Symbol> env)
         {
             foreach (var (read, other) in new[] { (left, right), (right, left) })
@@ -1609,7 +1609,6 @@ internal sealed partial class Typer
                 if (!typer._present.Contains(read)) continue;
                 if (other is NoneExpr or LiteralExpr { Kind: LiteralKind.None } or SomeExpr
                     || !typer._present.Contains(other)
-                       && other is IdentifierExpr or QualifiedIdentifierExpr or MemberAccessExpr or CallExpr
                        && Peek(other, env) is { } otherType && OwnOptionPayload(otherType) is not null)
                     typer._keepsOption.Add(read);
             }
@@ -1624,9 +1623,11 @@ internal sealed partial class Typer
 
         /// <summary>
         /// The payload type of a read that a guard proves holds a value
-        /// (<see cref="OptionPresence"/>, #1360), where the read fills no
-        /// <c>Option</c>: a slot of another type, an operand or a receiver.
-        /// Null where the read stays the <c>Option</c>.
+        /// (<see cref="OptionPresence"/>, #1360), where a payload is wanted: a
+        /// slot of another type, an operand, or the receiver of a member the
+        /// <c>Option</c> does not declare. Null where the read stays the
+        /// <c>Option</c>: an <c>Option</c> slot, and a place no slot types,
+        /// such as an unannotated <c>let</c>, a list element or a table input.
         /// </summary>
         private BoundType? Narrowed(AstNode node, BoundType? type, BoundType? expected)
         {
@@ -1636,10 +1637,10 @@ internal sealed partial class Typer
                 || typer._keepsOption.Contains(node)
                 || OwnOptionPayload(type) is not { } payload)
                 return null;
-            return expected is not null && _analysis.ResolveBaseType(expected)?.Base is
-                { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" } }
-                ? null
-                : _analysis.Relocate(payload, node.Location);
+            var wanted = expected is null
+                ? typer._wantsPayload.Contains(node)
+                : _analysis.ResolveBaseType(expected)?.Base is not { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" } };
+            return wanted ? _analysis.Relocate(payload, node.Location) : null;
         }
 
         /// <summary>The payload of an <c>Option</c> itself; null for any
@@ -2583,7 +2584,7 @@ internal sealed partial class Typer
                     return;
                 }
                 case MemberAccessExpr member:
-                    if (member.MemberName == "Value") typer._keepsOption.Add(member.Object);
+                    if (member.MemberName is not ("Value" or "Text")) typer._wantsPayload.Add(member.Object);
                     Value(member.Object, env, null);
                     return;
                 case FieldAssignment { Path: [var name] } named:
@@ -2596,6 +2597,8 @@ internal sealed partial class Typer
                     // TRULIC2117): an operand typed by the other is no slot.
                     typer._rowSlots.Add(binary.Left);
                     typer._rowSlots.Add(binary.Right);
+                    typer._wantsPayload.Add(binary.Left);
+                    typer._wantsPayload.Add(binary.Right);
                     _typed.RecordOperand(binary.Left);
                     _typed.RecordOperand(binary.Right);
                     if (binary.Operator is "&&" or "||" or "and" or "or")
@@ -2645,6 +2648,7 @@ internal sealed partial class Typer
                     return;
                 }
                 case UnaryExpr unary:
+                    typer._wantsPayload.Add(unary.Operand);
                     Value(unary.Operand, env,
                         unary.Operator is "not" or "!" ? Condition(unary.Operand, $"the operand of `{unary.Operator}`") : null);
                     return;

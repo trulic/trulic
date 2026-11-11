@@ -55,7 +55,7 @@ internal static class OptionPresence
                     continue;
                 foreach (var (wrapper, receiver, at) in ValueReads(site, analysis))
                     if (wrapper != "Option" || !Proves(receiver, factsAt[site.Node]))
-                        diagnostics.Add(UnwrapRefused(wrapper, Formatter.FormatExpression(receiver), at));
+                        diagnostics.Add(UnwrapRefused(wrapper, receiver, at));
             }
         }
         return diagnostics;
@@ -98,18 +98,23 @@ internal static class OptionPresence
 
     /// <summary>
     /// <c>.Value</c> on an <c>Option</c> no guard covers, or on a
-    /// <c>Result</c>, which no Trulic test can guard.
+    /// <c>Result</c>, which no Trulic test can guard. A guard proves only a
+    /// read (a name or a path), so over a call, an index or an <c>if</c> the
+    /// remedy names the value first.
     /// </summary>
-    internal static Diagnostic UnwrapRefused(string wrapper, string receiver, SourceLocation location) => new(
-        DiagnosticCodes.UnwrapRefused,
-        wrapper == "Option"
-            ? $"`{receiver}.Value` throws when `{receiver}` is `None`, and no guard rules that out here. "
-              + $"Rule it out first, as `if ({receiver} == None) {{ return …; }}`, then read `{receiver}` itself "
-              + "as its value, or match `Some(x)`."
-            : $"`{receiver}.Value` throws when `{receiver}` holds an error. A `Result` has no `.Value`; "
-              + "pass it on whole.",
-        DiagnosticSeverity.Error,
-        location);
+    internal static Diagnostic UnwrapRefused(string wrapper, AstNode receiver, SourceLocation location)
+    {
+        var spelled = Formatter.FormatExpression(receiver);
+        var message = wrapper != "Option"
+            ? $"`{spelled}.Value` throws when `{spelled}` holds an error. A `Result` has no `.Value`; pass it on whole."
+            : $"`{spelled}.Value` throws when `{spelled}` is `None`, and no guard rules that out here. "
+              + (Parts(receiver) is null
+                  ? $"Name it first, as `let x = {spelled};`, then rule out `None` with `if (x == None) {{ return …; }}` "
+                    + "and read `x` itself as its value, or match `Some(x)`."
+                  : $"Rule it out first, as `if ({spelled} == None) {{ return …; }}`, then read `{spelled}` itself "
+                    + "as its value, or match `Some(x)`.");
+        return new(DiagnosticCodes.UnwrapRefused, message, DiagnosticSeverity.Error, location);
+    }
 
     /// <summary>Whether a fact proves that <paramref name="read"/> holds a
     /// value: <c>read != None</c> or <c>read == Some(…)</c>, either way round.

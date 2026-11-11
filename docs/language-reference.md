@@ -4290,7 +4290,9 @@ Under such a guard the value reads as its payload, with or without `.Value`.
 A bare `o` fills a slot of the payload's type, an operand of an operator and
 a receiver of a member, as `o.Value` does; it still fills an `Option` slot,
 a comparison with `None`, `Some(…)` or another `Option`, and a `match`
-subject as the `Option` itself. A `Some(x)` arm reads the payload too. A `Result`
+subject as the `Option` itself. Where no slot types it, as in an unannotated
+`let`, a list element or a table input, it stays the `Option` too, and
+`o.Text` renders the `Option`, since `Text` is a member of the `Option`. A `Some(x)` arm reads the payload too. A `Result`
 has no `.Value` at all, guarded or not: it is `TRULIC2185`, and a `Result`
 passes on whole. `.Value` on an alias reads its base (§3.3.1): over
 `type Maybe: Option<Integer>`, `m.Value` is the `Option<Integer>`.

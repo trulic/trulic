@@ -165,6 +165,24 @@ public sealed class OptionPresenceTests
             errors.Select(d => $"{d.Location.Line}:{d.Location.Column} {d.Message}"));
     }
 
+    /// <summary>A guard proves only a read, so over a call the remedy names
+    /// the value first: the guard it would otherwise offer does nothing.</summary>
+    [Fact]
+    public void OverACall_TheRemedyNamesTheValueFirst()
+    {
+        var diagnostic = Assert.Single(Errors(Prelude + """
+            pure Read(o: Option<Integer>): Integer {
+              if (Id(o) == None) { return 0; }
+              return Id(o).Value;
+            }
+            """));
+        Assert.Equal(
+            "`Id(o).Value` throws when `Id(o)` is `None`, and no guard rules that out here. Name it first, as "
+            + "`let x = Id(o);`, then rule out `None` with `if (x == None) { return …; }` and read `x` itself as "
+            + "its value, or match `Some(x)`.",
+            diagnostic.Message);
+    }
+
     /// <summary><c>.Value</c> on an alias reads its base: over an alias of an
     /// <c>Option</c> it is the <c>Option</c>, with no guard.</summary>
     [Fact]

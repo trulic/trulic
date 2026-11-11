@@ -146,6 +146,120 @@ public sealed class OptionGuardTests : IDisposable
         Assert.All(run.Results, row => Assert.Equal(VerificationState.Verified, row.State));
     }
 
+    /// <summary>A guarded read that no slot types stays the <c>Option</c>: a
+    /// list element and a <c>map</c> result in an unannotated <c>let</c>, a
+    /// <c>Some(…)</c> payload, an <c>if</c> branch, a table input, a side of
+    /// an equality with another <c>Option</c>, and the receiver of
+    /// <c>Text</c>, which the <c>Option</c> declares. Each emits and runs as
+    /// it did without the guard.</summary>
+    [Fact]
+    public void AGuardedReadNoSlotTypes_StaysTheOption()
+    {
+        Write("K.trulic", """
+            module V.K
+
+            pure Listed(o: Option<Integer>): List<Option<Integer>>
+              verify "rows" {
+                (Some(3)) == [Some(3), None]
+                (None) == []
+              }
+            {
+              if (o == None) {
+                return [];
+              }
+              let xs = [o, None];
+              return xs;
+            }
+
+            pure Mapped(o: Option<Integer>, xs: List<Integer>): List<Option<Integer>>
+              verify "rows" {
+                (Some(3), [1]) == [Some(3)]
+                (None, [1]) == []
+              }
+            {
+              if (o == None) {
+                return [];
+              }
+              let ys = xs.map(x => o);
+              return ys;
+            }
+
+            pure Wrapped(o: Option<Integer>): Option<Option<Integer>>
+              verify "rows" {
+                (Some(3)) == Some(Some(3))
+                (None) == None
+              }
+            {
+              if (o == None) {
+                return None;
+              }
+              let s = Some(o);
+              return s;
+            }
+
+            pure Either(o: Option<Integer>, c: Boolean): Option<Integer>
+              verify "rows" {
+                (Some(3), true) == Some(3)
+                (Some(3), false) == Some(1)
+                (None, true) == None
+              }
+            {
+              if (o == None) {
+                return None;
+              }
+              let n = if (c) { o } else { Some(1) };
+              return n;
+            }
+
+            pure Tabled(o: Option<Integer>): Integer
+              verify "rows" {
+                (Some(1)) == 10
+                (Some(2)) == 20
+                (None) == 0
+              }
+            {
+              if (o == None) {
+                return 0;
+              }
+              return table (o) {
+                (Some(1)) => 10
+                (_) => 20
+              };
+            }
+
+            pure Indexed(o: Option<Integer>, os: List<Option<Integer>>): Boolean
+              verify "rows" {
+                (Some(3), [Some(3)]) == true
+                (Some(3), [None]) == false
+                (None, [None]) == false
+              }
+            {
+              if (o == None) {
+                return false;
+              }
+              return o == os[0];
+            }
+
+            pure Rendered(o: Option<Integer>): String
+              verify "rows" {
+                (Some(2)) == "Some(2)"
+                (None) == "none"
+              }
+            {
+              if (o == None) {
+                return "none";
+              }
+              return o.Text;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_root);
+
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(17, run.Results.Count);
+        Assert.All(run.Results, row => Assert.Equal(VerificationState.Verified, row.State));
+    }
+
     /// <summary>A false claim over a guarded read is not proven: Z3 encodes
     /// neither <c>None</c> nor <c>Some(…)</c>, and the sampler draws no
     /// <c>Option</c>, so each claim stays undischarged.</summary>
