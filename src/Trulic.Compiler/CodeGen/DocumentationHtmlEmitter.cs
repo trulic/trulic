@@ -250,12 +250,8 @@ public static class DocumentationHtmlEmitter
         {
             foreach (var anchor in requirement.FulfilledBy)
             {
-                (DeclarationSide Side, string Name)? owner =
-                    anchor.Function is { } function ? (DeclarationSide.Function, function)
-                    : (anchor.Shape ?? anchor.TypeAlias) is { } type ? (DeclarationSide.Type, type)
-                    : null;
-                if (owner is { } found)
-                    Set(map, (anchor.Module, found.Side, found.Name)).Add(requirement.Id.ToLowerInvariant());
+                var side = anchor.Function is null ? DeclarationSide.Type : DeclarationSide.Function;
+                Set(map, (anchor.Module, side, anchor.Function ?? anchor.Shape ?? anchor.TypeAlias!)).Add(requirement.Id.ToLowerInvariant());
             }
         }
         return map;

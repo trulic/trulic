@@ -501,26 +501,22 @@ public static partial class DocSystemBuilder
     /// anchor, or when the build ran no claims.</summary>
     private static DocClaimStatus? AnchorStatus(GovernanceViews.Anchor anchor, IReadOnlyList<DocModule> built)
     {
-        if (anchor.Verification is not { } block || built.FirstOrDefault(m => m.Name == anchor.Module) is not { } module)
+        if (anchor.Verification is not { } block)
             return null;
+        var module = built.First(m => m.Name == anchor.Module);
         IEnumerable<(string Name, DocClaimStatus? Status)> blocks =
             anchor.Function.Length > 0
                 ? module.Functions.Where(f => f.Name == anchor.Function).SelectMany(f =>
                     f.Verifications.Select(v => (v.Name, v.Status)).Concat(f.ForallClaims.Select(c => (c.Name, c.Status))))
             : anchor.TypeAlias is { } alias
                 ? module.Types.Where(t => t.Name == alias).SelectMany(t => t.Verifications.Select(v => (v.Name, v.Status)))
-            : anchor.Shape is { } owner
-                ? GraphsOf(module, owner).SelectMany(g =>
-                    g.Verifications.Select(v => (v.Name, v.Status)).Concat(g.ForallClaims.Select(c => (c.Name, c.Status))))
-            : [];
+            : module.Shapes.Where(s => s.Name == anchor.Shape).Select(s => s.TransitionGraph)
+                .Concat(module.Entities.Where(e => e.Name == anchor.Shape).Select(e => e.TransitionGraph))
+                .Concat(module.Unions.Where(u => u.Name == anchor.Shape).Select(u => u.TransitionGraph))
+                .OfType<DocTransitionGraph>().SelectMany(g =>
+                    g.Verifications.Select(v => (v.Name, v.Status)).Concat(g.ForallClaims.Select(c => (c.Name, c.Status))));
         return blocks.FirstOrDefault(b => b.Name == block).Status;
     }
-
-    private static IEnumerable<DocTransitionGraph> GraphsOf(DocModule module, string owner) =>
-        module.Shapes.Where(s => s.Name == owner).Select(s => s.TransitionGraph)
-            .Concat(module.Entities.Where(e => e.Name == owner).Select(e => e.TransitionGraph))
-            .Concat(module.Unions.Where(u => u.Name == owner).Select(u => u.TransitionGraph))
-            .OfType<DocTransitionGraph>();
 
     private static DocTagGovernance TagGovernance(GovernanceViews.TagEntry entry) =>
         new(entry.Name,

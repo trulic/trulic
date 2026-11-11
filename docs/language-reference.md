@@ -7690,7 +7690,7 @@ To facilitate "Zero-Repro" debugging in production environments, the runtime sup
 
 ## 6.8 The `fulfills` Keyword (Requirement Traceability)
 
-The `fulfills` keyword links a `verify` block, a `pure` function, or a transition arrow to one or more external specification references — such as issue tracker IDs, ticket numbers, or URLs. This creates a machine-readable chain from business requirement to executable proof.
+The `fulfills` keyword links a `verify` block, `pure` function, or transition arrow to one or more external specification references — such as issue tracker IDs, ticket numbers, or URLs. This creates a machine-readable chain from business requirement to executable proof.
 
 ### Syntax
 
