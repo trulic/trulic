@@ -50,7 +50,7 @@ public sealed class OptionGuardTests : IDisposable
         var run = VerifyRunner.Run(_root);
 
         Assert.Equal(
-            ["TRULIC2185 8:14", "TRULIC2185 11:12"],
+            ["TRULIC2186 8:14", "TRULIC2186 11:12"],
             run.Diagnostics
                 .Where(d => d.Severity == DiagnosticSeverity.Error)
                 .OrderBy(d => d.Location.Line)

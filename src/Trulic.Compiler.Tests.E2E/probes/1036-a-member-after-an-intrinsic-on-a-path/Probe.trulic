@@ -5,7 +5,7 @@ rationale {
   value. `Box.Full.Items.Head.Value` drew TRULIC2123 naming `Head`, so the
   member-surface rule read the intrinsic as a field of the list (#1085). The
   path now reaches `Value` on the `Option` that `Head` gives. No guard
-  proves that it holds a value, so it is TRULIC2185, as `xs.Head.Value` is
+  proves that it holds a value, so it is TRULIC2186, as `xs.Head.Value` is
   (#1360).
 }
 

@@ -3,7 +3,7 @@ module Probe
 rationale {
   `o.Value` threw on `None`, and Z3 proved the claim over it: the page
   marked the claim proven though `Unwrap(None)` threw. No guard proves that
-  `o` holds a value at either read, so analysis refuses both (TRULIC2185)
+  `o` holds a value at either read, so analysis refuses both (TRULIC2186)
   before either tier runs.
 }
 

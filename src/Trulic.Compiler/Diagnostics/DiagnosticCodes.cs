@@ -2329,7 +2329,7 @@ public static class DiagnosticCodes
     /// <c>Some(x)</c> pattern. <c>.Value</c> on an alias reads its base and
     /// stays.
     /// </summary>
-    public const string UnwrapRefused = "TRULIC2185";
+    public const string UnwrapRefused = "TRULIC2186";
 
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";

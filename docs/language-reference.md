@@ -4277,7 +4277,7 @@ destructure of a variant whose field is named `Value` is not such a layer:
 **A guard proves that an `Option` holds a value (#1360).** `o.Value` throws
 when `o` is `None`, a fault outside the closed defect set (§3.11). So
 `o.Value` is legal only where a guard proves that `o` holds a value, and
-elsewhere it is **`TRULIC2185`**: in a body, a `check`, a verify row and a
+elsewhere it is **`TRULIC2186`**: in a body, a `check`, a verify row and a
 `forall` claim. A guard is a fact the division guard reads too (§4.8.3):
 `o != None` or `o == Some(…)`, in an enclosing `if`, after an early return
 (`if (o == None) { return …; }`), in a `check`, on the left of `&&` (or
@@ -4297,7 +4297,7 @@ a comparison with `None`, `Some(…)` or another `Option`, and a `match`
 subject as the `Option` itself. Where no slot types it, as in an unannotated
 `let`, a list element or a table input, it stays the `Option` too, and
 `o.Text` renders the `Option`, since `Text` is a member of the `Option`. A `Some(x)` arm reads the payload too. A `Result`
-has no `.Value` at all, guarded or not: it is `TRULIC2185`, and a `Result`
+has no `.Value` at all, guarded or not: it is `TRULIC2186`, and a `Result`
 passes on whole. `.Value` on an alias reads its base (§3.3.1): over
 `type Maybe: Option<Integer>`, `m.Value` is the `Option<Integer>`.
 

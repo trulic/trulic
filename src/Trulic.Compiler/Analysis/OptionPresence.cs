@@ -16,7 +16,7 @@ namespace Trulic.Compiler.Analysis;
 /// rows. There the value reads as its payload: <c>o.Value</c> is total, and a
 /// bare <c>o</c> fills a slot of the payload's type (<see cref="Typer"/>).
 /// Elsewhere <c>o.Value</c> throws on <c>None</c>, a fault outside the closed
-/// defect set (ADR-0009), and is <c>TRULIC2185</c>.
+/// defect set (ADR-0009), and is <c>TRULIC2186</c>.
 /// </summary>
 internal static class OptionPresence
 {
@@ -35,7 +35,7 @@ internal static class OptionPresence
         return present;
     }
 
-    /// <summary>The <c>TRULIC2185</c> refusals: each <c>.Value</c> on an
+    /// <summary>The <c>TRULIC2186</c> refusals: each <c>.Value</c> on an
     /// <c>Option</c> that no guard proves holds a value, and each on a
     /// <c>Result</c>.</summary>
     internal static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module, ModuleAnalysis analysis)

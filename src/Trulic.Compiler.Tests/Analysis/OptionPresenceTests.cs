@@ -8,7 +8,7 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// <c>o.Value</c> on an <c>Option</c> needs a guard that proves <c>o</c>
 /// holds a value, and under that guard a bare <c>o</c> reads as its payload
 /// (#1360, <see cref="OptionPresence"/>). Elsewhere <c>o.Value</c> is
-/// TRULIC2185, and on a <c>Result</c> it is TRULIC2185 always.
+/// TRULIC2186, and on a <c>Result</c> it is TRULIC2186 always.
 /// </summary>
 public sealed class OptionPresenceTests
 {
@@ -26,7 +26,7 @@ public sealed class OptionPresenceTests
         """;
 
     /// <summary>Each body in which a guard proves the read holds a value:
-    /// no TRULIC2185, and no other error.</summary>
+    /// no TRULIC2186, and no other error.</summary>
     [Theory]
     [InlineData("if (o != None) { return o.Value; }\n  return 0;")]
     [InlineData("if (None != o) { return o.Value; }\n  return 0;")]
@@ -48,7 +48,7 @@ public sealed class OptionPresenceTests
             """));
 
     /// <summary>Each body in which no guard proves the read holds a value:
-    /// TRULIC2185 at the member.</summary>
+    /// TRULIC2186 at the member.</summary>
     [Theory]
     [InlineData("return o.Value;", 11, 12)]
     [InlineData("if (o != None) { return 0; }\n  return o.Value;", 12, 12)]
@@ -94,7 +94,7 @@ public sealed class OptionPresenceTests
             }
             """);
         Assert.Equal(
-            ["TRULIC2185 15:56"],
+            ["TRULIC2186 15:56"],
             errors.Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column}"));
     }
 
@@ -204,7 +204,7 @@ public sealed class OptionPresenceTests
     }
 
     /// <summary>An unguarded read of a payload's field through
-    /// <c>.Value</c>, on a name and on a field path, is one TRULIC2185 at
+    /// <c>.Value</c>, on a name and on a field path, is one TRULIC2186 at
     /// the member and nothing else.</summary>
     [Fact]
     public void AnUnguardedFieldThroughValue_IsOneRefusal()
@@ -222,7 +222,7 @@ public sealed class OptionPresenceTests
             }
             """);
         Assert.Equal(
-            ["TRULIC2185 9:12", "TRULIC2185 9:26"],
+            ["TRULIC2186 9:12", "TRULIC2186 9:26"],
             errors.Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column}"));
     }
 

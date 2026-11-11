@@ -319,7 +319,7 @@ public sealed class PathSegmentLoweringTests : IDisposable
 
         var diagnostic = Assert.Single(VerifyRunner.Run(_root).Diagnostics);
         Assert.Equal(
-            ("TRULIC2185", 16, 30),
+            ("TRULIC2186", 16, 30),
             (diagnostic.Code, diagnostic.Location.Line, diagnostic.Location.Column));
     }
 

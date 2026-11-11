@@ -1494,7 +1494,7 @@ public sealed class IntrinsicCallAnalyzerTests
         Assert.Empty(diagnostics);
     }
 
-    /// <summary>The errors less TRULIC2185, which refuses each unguarded
+    /// <summary>The errors less TRULIC2186, which refuses each unguarded
     /// <c>.Value</c> on an <c>Option</c> beside the receiver rule (#1360).</summary>
     private static List<Trulic.Compiler.Diagnostics.Diagnostic> ReceiverErrors(params string[] sources) =>
         Errors(sources).Where(d => d.Code != Trulic.Compiler.Diagnostics.DiagnosticCodes.UnwrapRefused).ToList();
