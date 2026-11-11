@@ -1,0 +1,184 @@
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
+
+namespace Trulic.Compiler.Tests.Analysis;
+
+/// <summary>
+/// <c>o.Value</c> on an <c>Option</c> needs a guard that proves <c>o</c>
+/// holds a value, and under that guard a bare <c>o</c> reads as its payload
+/// (#1360, <see cref="OptionPresence"/>). Elsewhere <c>o.Value</c> is
+/// TRULIC2185, and on a <c>Result</c> it is TRULIC2185 always.
+/// </summary>
+public sealed class OptionPresenceTests
+{
+    private const string Prelude = """
+        module Test.Presence
+        error E { Bad }
+        shape Box {
+          O: Option<Integer>
+          Xs: List<Integer>
+        }
+        pure Id(o: Option<Integer>): Option<Integer>
+          verify "same" { (None) == None }
+        { return o; }
+
+        """;
+
+    /// <summary>Each body in which a guard proves the read holds a value:
+    /// no TRULIC2185, and no other error.</summary>
+    [Theory]
+    [InlineData("if (o != None) { return o.Value; }\n  return 0;")]
+    [InlineData("if (None != o) { return o.Value; }\n  return 0;")]
+    [InlineData("if (o == None) { return 0; }\n  return o.Value;")]
+    [InlineData("if (o == None) { return 0; } else { return o.Value; }")]
+    [InlineData("if (o == Some(3)) { return o.Value; }\n  return 0;")]
+    [InlineData("return if (o != None) { o.Value } else { 0 };")]
+    [InlineData("return if (o != None && o.Value > 0) { 1 } else { 0 };")]
+    [InlineData("return if (o == None || o.Value > 0) { 1 } else { 0 };")]
+    [InlineData("if (b.O == None) { return 0; }\n  return b.O.Value;")]
+    [InlineData("if (b.Xs.Head == None) { return 0; }\n  return b.Xs.Head.Value;")]
+    [InlineData("if (o == None) { return 0; }\n  let n = o;\n  return n.Value;")]
+    [InlineData("let s = Some(2);\n  return s.Value;")]
+    public void AGuardedValue_IsAccepted(string body) =>
+        Assert.Empty(Errors(Prelude + $$"""
+            pure Read(b: Box, o: Option<Integer>): Integer {
+              {{body}}
+            }
+            """));
+
+    /// <summary>Each body in which no guard proves the read holds a value:
+    /// TRULIC2185 at the member.</summary>
+    [Theory]
+    [InlineData("return o.Value;", 11, 12)]
+    [InlineData("if (o != None) { return 0; }\n  return o.Value;", 12, 12)]
+    [InlineData("if (o == None) { return o.Value; }\n  return 0;", 11, 29)]
+    [InlineData("if (p != None) { return o.Value; }\n  return 0;", 11, 29)]
+    [InlineData("return if (o != None || p != None) { o.Value } else { 0 };", 11, 42)]
+    [InlineData("if (o == Some(3) || o == None) { return o.Value; }\n  return 0;", 11, 45)]
+    [InlineData("return b.O.Value;", 11, 14)]
+    [InlineData("return b.Xs.Head.Value;", 11, 20)]
+    [InlineData("return Id(o).Value;", 11, 16)]
+    [InlineData("if (o == None) { return 0; }\n  let o = p;\n  return o.Value;", 13, 12)]
+    public void AnUnguardedValue_IsRefusedAtTheMember(string body, int line, int column)
+    {
+        var diagnostic = Assert.Single(Errors(Prelude + $$"""
+            pure Read(b: Box, o: Option<Integer>, p: Option<Integer>): Integer {
+              {{body}}
+            }
+            """));
+        Assert.Equal(
+            (DiagnosticCodes.UnwrapRefused, line, column),
+            (diagnostic.Code, diagnostic.Location.Line, diagnostic.Location.Column));
+    }
+
+    /// <summary>A function's <c>check</c> guards its body and the checks
+    /// after it, and a claim's <c>where</c> filter guards its rows; an
+    /// unguarded check, row or claim is refused.</summary>
+    [Fact]
+    public void ChecksAndClaimFilters_GuardWhatFollows()
+    {
+        var errors = Errors(Prelude + """
+            pure Read(o: Option<Integer>): Integer
+              rejects E
+              check o != None rejects E.Bad
+              check o.Value > 0 rejects E.Bad
+              verify "law" forall (o: Option<Integer>) where o != None { (o) == o.Value }
+              verify "open" forall (o: Option<Integer>) { (o) == o.Value }
+              verify "row" {
+                (Some(2)) == Some(2).Value
+                (None) rejects Bad
+              }
+            {
+              return o.Value;
+            }
+            """);
+        Assert.Equal(
+            ["TRULIC2185 15:56"],
+            errors.Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column}"));
+    }
+
+    /// <summary>A guarded bare read fills a payload slot, an operand and a
+    /// <c>let</c> it is read through; it still fills an <c>Option</c> slot,
+    /// an equality and a <c>match</c> subject as the <c>Option</c>.</summary>
+    [Fact]
+    public void AGuardedBareRead_IsThePayloadWhereAPayloadIsWanted()
+    {
+        Assert.Empty(Errors(Prelude + """
+            pure Payload(o: Option<Integer>): Integer {
+              if (o == None) { return 0; }
+              return o;
+            }
+            pure Operand(o: Option<Integer>): Integer {
+              return if (o != None) { o * 2 } else { 0 };
+            }
+            pure Bound(o: Option<Integer>): Integer {
+              if (o == None) { return 0; }
+              let n = o;
+              return n + 1;
+            }
+            pure Kept(o: Option<Integer>, p: Option<Integer>): Option<Integer> {
+              if (o == None) { return None; }
+              if (o == p) { return o; }
+              return match o {
+                Some(x) => Some(x + 1)
+                None => None
+              };
+            }
+            """));
+    }
+
+    /// <summary>An unguarded bare read stays the <c>Option</c>: at an
+    /// <c>Integer</c> slot it is TRULIC2115.</summary>
+    [Fact]
+    public void AnUnguardedBareRead_StaysTheOption()
+    {
+        var diagnostic = Assert.Single(Errors(Prelude + """
+            pure Read(o: Option<Integer>): Integer {
+              return o;
+            }
+            """));
+        Assert.Equal(DiagnosticCodes.ScalarSlotTypeMismatch, diagnostic.Code);
+    }
+
+    /// <summary><c>.Value</c> on a <c>Result</c> is refused under any guard,
+    /// and each message names the receiver and the remedy.</summary>
+    [Fact]
+    public void TheMessages_NameTheReceiverAndTheRemedy()
+    {
+        var errors = Errors(Prelude + """
+            pure Read(r: Result<Integer, E>): Integer {
+              return r.Value;
+            }
+            pure Other(o: Option<Integer>): Integer {
+              return o.Value;
+            }
+            """).Where(d => d.Code == DiagnosticCodes.UnwrapRefused);
+        Assert.Equal(
+            [
+                "11:12 `r.Value` throws when `r` holds an error. A `Result` has no `.Value`; pass it on whole.",
+                "14:12 `o.Value` throws when `o` is `None`, and no guard rules that out here. Rule it out first, "
+                + "as `if (o == None) { return …; }`, then read `o` itself as its value, or match `Some(x)`.",
+            ],
+            errors.Select(d => $"{d.Location.Line}:{d.Location.Column} {d.Message}"));
+    }
+
+    /// <summary><c>.Value</c> on an alias reads its base: over an alias of an
+    /// <c>Option</c> it is the <c>Option</c>, with no guard.</summary>
+    [Fact]
+    public void ValueOnAnAliasOfAnOption_IsTheOption()
+    {
+        Assert.Empty(Errors("""
+            module Test.AliasUnwrap
+            type Maybe: Option<Integer>
+            pure Read(m: Maybe): Option<Integer> {
+              return m.Value;
+            }
+            """));
+    }
+
+    private static List<Diagnostic> Errors(string source) =>
+        SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error && d.Code != DiagnosticCodes.MissingHappyPathVerification)
+            .ToList();
+}

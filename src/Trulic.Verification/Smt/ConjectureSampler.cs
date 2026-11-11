@@ -1770,6 +1770,10 @@ public sealed partial class ConjectureSampler
 
         private object EvalNode(AstNode node, Dictionary<string, object> env)
         {
+            // The sampler holds no `Option` value, so a read the typed table
+            // takes as an `Option`'s payload (#1360) is out of its scope.
+            if (_analysis?.Typed.Unwraps(node) == true)
+                throw new InterpreterUnknownException("a read of an `Option`'s payload under a guard");
             switch (node)
             {
                 // An alias's `.Value` is the value itself: the interpreter

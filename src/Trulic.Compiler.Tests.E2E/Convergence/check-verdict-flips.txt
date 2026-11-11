@@ -223,3 +223,6 @@
 + probe:1030-bare-variant-pattern-in-a-lambda	Info TRULIC6008 36:10 # #745 suggests count(p) for the length of a filtered list
 + probe:1030-bare-variant-pattern-in-a-lambda	Info TRULIC6008 49:10 # #745 suggests count(p) for the length of a filtered list
 + probe:1032-variant-pattern-over-a-map-callback	Info TRULIC6008 55:10 # #745 suggests count(p) for the length of a filtered list
++ probe:1036-a-member-after-an-intrinsic-on-a-path	Error TRULIC2185 24:30 # #1360 refuses `.Value` on an `Option`
++ probe:1360-a-claim-over-option-value	Error TRULIC2185 14:14 # #1360 refuses `.Value` on an `Option`
++ probe:1360-a-claim-over-option-value	Error TRULIC2185 17:12 # #1360 refuses `.Value` on an `Option`

@@ -101,7 +101,7 @@ public sealed class IntrinsicCallAnalyzerTests
     [Fact]
     public void ACallResultReceiver_IsNamedAsWritten()
     {
-        var diagnostic = Assert.Single(Errors("""
+        var diagnostic = Assert.Single(ReceiverErrors("""
             module Probe.Col
 
             pure F(xs: List<String>): Integer
@@ -132,7 +132,7 @@ public sealed class IntrinsicCallAnalyzerTests
     [InlineData("(if (b) { xs } else { xs }).Head.Value.Head", "if (…).Head.Value")]
     public void ACallResultReceiver_IsNamedAsWrittenOnEachShape(string expression, string described)
     {
-        var diagnostic = Assert.Single(Errors($$"""
+        var diagnostic = Assert.Single(ReceiverErrors($$"""
             module Probe.Shapes
 
             shape Order {
@@ -172,7 +172,7 @@ public sealed class IntrinsicCallAnalyzerTests
     [Fact]
     public void AReceiverWithOnlyABoundType_IsJudged()
     {
-        var errors = Errors("""
+        var errors = ReceiverErrors("""
             module Probe.BoundReceivers
 
             pure F(s: String, xs: List<String>, o: Option<String>): Integer
@@ -1493,6 +1493,11 @@ public sealed class IntrinsicCallAnalyzerTests
 
         Assert.Empty(diagnostics);
     }
+
+    /// <summary>The errors less TRULIC2185, which refuses each unguarded
+    /// <c>.Value</c> on an <c>Option</c> beside the receiver rule (#1360).</summary>
+    private static List<Trulic.Compiler.Diagnostics.Diagnostic> ReceiverErrors(params string[] sources) =>
+        Errors(sources).Where(d => d.Code != Trulic.Compiler.Diagnostics.DiagnosticCodes.UnwrapRefused).ToList();
 
     private static List<Trulic.Compiler.Diagnostics.Diagnostic> Errors(params string[] sources)
     {

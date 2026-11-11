@@ -189,6 +189,7 @@ TRULIC2181	DuplicateRowInput
 TRULIC2182	UnknownRowLabel
 TRULIC2183	ExtraPositionalRowInput
 TRULIC2184	ForallParameterNotBound
+TRULIC2185	UnwrapRefused
 TRULIC3001	MissingHappyPathVerification
 TRULIC3002	MissingRejectionVerification
 TRULIC3003	DeadContractMember

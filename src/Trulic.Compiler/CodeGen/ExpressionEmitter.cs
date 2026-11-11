@@ -2380,8 +2380,19 @@ public static partial class ExpressionEmitter
         _ => false,
     };
 
+    /// <summary>A read of an <c>Option</c> that a guard proves holds a value,
+    /// at a place that wants the payload (#1360): the read, then
+    /// <c>.Value</c>.</summary>
+    private static string Unwrapped(string read) =>
+        System.Text.RegularExpressions.Regex.IsMatch(read, @"^@?[A-Za-z_][\w.@]*$") ? $"{read}.Value" : $"({read}).Value";
+
     /// <summary>Emits a C# expression from an AST node.</summary>
-    public static string Emit(AstNode node) => node switch
+    public static string Emit(AstNode node) =>
+        _typeAnalysis?.Typed.Unwraps(node) == true ? Unwrapped(EmitRead(node)) : EmitRead(node);
+
+    /// <summary>Emits a C# expression from an AST node, as read: an
+    /// <c>Option</c> stays one.</summary>
+    private static string EmitRead(AstNode node) => node switch
     {
         // A call the statement's prelude hoisted reads as its temp (#694).
         { } hoisted when HoistedTextOf(hoisted) is { } hoistedText => hoistedText,

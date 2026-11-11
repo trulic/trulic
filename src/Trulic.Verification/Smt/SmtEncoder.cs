@@ -207,6 +207,7 @@ internal sealed partial class SmtEncoder : IDisposable
             TableBase = TableBaseOf(analysis),
             TableWidens = TableWidensOf(analysis),
             ReadsAliasValue = AliasValueReadsOf(analysis),
+            ReadsOptionPayload = analysis.Typed.Unwraps,
             ReadsVariant = VariantReadsOf(analysis),
             NeedsPrecisionProof = ProofRefusalPredicate.ArithmeticPastPrecision(module, analysis),
             // R2.11: an inexact Decimal `+ - *` is the host's rounding of its
@@ -314,6 +315,7 @@ internal sealed partial class SmtEncoder : IDisposable
             TableBase = TableBaseOf(analysis),
             TableWidens = TableWidensOf(analysis),
             ReadsAliasValue = AliasValueReadsOf(analysis),
+            ReadsOptionPayload = analysis.Typed.Unwraps,
             ReadsVariant = VariantReadsOf(analysis),
             // The landing proof gate (#751) reads the host's rounding: an
             // inexact `+ - *`, a `/` and a `rounded … to N` are rounded values

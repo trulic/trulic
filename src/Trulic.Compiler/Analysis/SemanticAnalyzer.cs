@@ -609,6 +609,11 @@ public sealed class SemanticAnalyzer
             AddModuleDiagnostics(module.Name,
                 DivisionGuardAnalyzer.Analyze(module, analyses.For(module)));
 
+        // An `Option` read as its payload needs a guard the same walk proves
+        // (#1360).
+        foreach (var module in rewrittenModules)
+            AddModuleDiagnostics(module.Name, OptionPresence.Analyze(module, analyses.For(module)));
+
         // Phase 16: integer-literal ranges in emitted comparisons (#372,
         // #1172). Refuse a literal the host integer cannot represent. Retain
         // the advisory diagnostic for a dead bounded-integer check.

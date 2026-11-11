@@ -372,16 +372,6 @@ internal static class ExpressionTypes
         if (node is MemberAccessExpr member)
         {
             var objectType = Read(member.Object, scope, types, boundTypes, analysis, binders);
-            if (member.MemberName == "Value"
-                && objectType is not null
-                && analysis.ResolveBaseType(objectType)?.Base is
-                    {
-                        Identity: BoundTypeIdentity.BuiltIn { Name: "Option" or "Result" },
-                        TypeArguments.Count: > 0,
-                    } baseWrapped)
-            {
-                return analysis.Relocate(baseWrapped.TypeArguments[0], member.Location);
-            }
             if (member.MemberName == "Length"
                 && objectType is not null
                 && analysis.ResolveBaseType(objectType)?.Base.Identity is
@@ -394,6 +384,18 @@ internal static class ExpressionTypes
                 var ownedField = analysis.MemberTypeOf(objectType, member.MemberName);
                 if (ownedField is not null)
                     return analysis.Relocate(ownedField, member.Location);
+                // `x.Value` on an alias reads its base, one hop, as the typer
+                // reads it; a declared field wins. On an `Option` itself it
+                // reads the payload, which a guard must prove is there
+                // (OptionPresence, #1360). A `Result` has no `Value`.
+                if (member.MemberName == "Value")
+                {
+                    var resolved = analysis.ResolveBaseType(objectType);
+                    if (resolved is { AliasHops: >= 1, AliasPath: var path })
+                        return analysis.Relocate(path[1], member.Location);
+                    if (resolved is { Base: { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" }, TypeArguments: [var held] } })
+                        return analysis.Relocate(held, member.Location);
+                }
             }
             else if (DeclaredName(member.Object, scope, analysis) is { } declaredObject)
             {

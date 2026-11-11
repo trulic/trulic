@@ -475,7 +475,7 @@ public sealed class ColorColorCallTests
         "pure Inner(Status: Option<Status>): Status {\n  return Status.Value;\n}",
         "Status.Value", "Value", "Option<Status>", 14, 10)]
     [InlineData(
-        "type MaybeStatus: Option<Status>\n\npure Inner(Status: MaybeStatus): Status {\n  return Status.Value;\n}",
+        "type MaybeStatus: Option<Status>\n\npure Inner(Status: MaybeStatus): Option<Status> {\n  return Status.Value;\n}",
         "Status.Value", "Value", "MaybeStatus", 16, 10)]
     [InlineData(
         "pure Outer(Status: Box<Status>): Status {\n  return Status.Draft;\n}",
