@@ -140,7 +140,7 @@ public sealed class OptionGuardTests : IDisposable
 
         var run = VerifyRunner.Run(_root);
 
-        Assert.Empty(run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         Assert.Equal(13, run.Results.Count);
         Assert.All(run.Results, row => Assert.Equal(VerificationState.Verified, row.State));
     }
