@@ -2386,117 +2386,117 @@ public static partial class ExpressionEmitter
     private static string Unwrapped(string read) =>
         System.Text.RegularExpressions.Regex.IsMatch(read, @"^@?[A-Za-z_][\w.@]*$") ? $"{read}.Value" : $"({read}).Value";
 
-    /// <summary>Emits a C# expression from an AST node.</summary>
-    public static string Emit(AstNode node) =>
-        _typeAnalysis?.Typed.Unwraps(node) == true ? Unwrapped(EmitRead(node)) : EmitRead(node);
-
-    /// <summary>Emits a C# expression from an AST node, as read: an
-    /// <c>Option</c> stays one.</summary>
-    private static string EmitRead(AstNode node) => node switch
+    /// <summary>Emits a C# expression from an AST node. A read the typer
+    /// marks as unwrapped (#1360) gets <c>.Value</c> after it.</summary>
+    public static string Emit(AstNode node)
     {
-        // A call the statement's prelude hoisted reads as its temp (#694).
-        { } hoisted when HoistedTextOf(hoisted) is { } hoistedText => hoistedText,
-        // Constant arithmetic, a negation of it among them, is folded whole, so
-        // no intermediate is one the host overflows on.
-        { } constant when UntargetedConstantArithmetic(constant) is { } folded => folded,
-        LiteralExpr { Kind: LiteralKind.String } lit
-            when _literalOperandTypes is { } typed
-                 && typed.TryGetValue(lit.Location, out var scalarType)
-                 && CommonEmitter.EmitStringLiteralScalar(scalarType, EmitLiteral(lit)) is { } scalar => scalar,
-        LiteralExpr lit => EmitLiteral(lit),
-        IdentifierExpr id => EmitIdentifier(id),
-        // A parenless member on a byte string spelled as a bare dotted name —
-        // a field inside its own shape's `check`. Same table, same reason as
-        // the member-access form below; only the spelling differs.
-        QualifiedIdentifierExpr bytesQualified
-            when BytesShapeOf(bytesQualified) is { } qualifiedShape
-                 && BytesReceiverOf(bytesQualified) is { } qualifiedReceiver
-            => FormatTemporal(qualifiedShape, Emit(qualifiedReceiver)),
-        QualifiedIdentifierExpr intrinsicQualified
-            when IntrinsicOperationOf(intrinsicQualified) is { } operation
-                 && IntrinsicReceiverOf(intrinsicQualified) is { } receiver
-            => EmitIntrinsicOperation(operation, intrinsicQualified, receiver, []),
-        QualifiedIdentifierExpr qid when GenericUnionSpelling(qid, qid) is { } instance => $"{instance}.{qid.Parts[^1]}",
-        QualifiedIdentifierExpr qid => EmitQualifiedIdentifier(qid),
-        BinaryExpr bin => EmitBinary(bin),
-        UnaryExpr un => EmitUnary(un),
-        CallExpr call => EmitCall(call),
-        // `.Length` is an intrinsic, not a host member: it lowers to the
-        // runtime's TrulicString.Length overloads so a string counts Unicode
-        // code points (#375) while lists, maps, and arrays keep their element
-        // count — the emitter has no receiver types, so C# overload resolution
-        // dispatches (and a constrained string alias resolves via its implicit
-        // conversion to string).
-        // A time component — `local.Date`, `d.DayOfWeek`, `t.Hour` (#795,
-        // ADR-0029). Ordered FIRST among the member forms. A passthrough emits
-        // a host member with the wrong type: `.Date` on a host `System.DateTime`
-        // gives another `System.DateTime`, and `.DayOfWeek` gives the host
-        // enumeration.
-        MemberAccessExpr component when TemporalShapeOf(component, 0) is { } shape
-            => FormatTemporal(shape, EmitResolvedReceiver(component.Object)),
-        // A member on a `Bytes` receiver whose lowering the general path would
-        // get wrong: `.Reverse` gives a byte string back where the collection
-        // path gives a list, and an alias-typed receiver needs its wrapper
-        // peeled, which no static helper's argument conversion reaches past
-        // one hop. Ordered before `Length` and the zero-argument route for
-        // those two reasons.
-        MemberAccessExpr bytesMember when BytesShapeOf(bytesMember) is { } bytesShape
-            => FormatTemporal(bytesShape, Emit(bytesMember.Object)),
-        MemberAccessExpr { MemberName: "Length" } ma when !ReadsDeclaredMember(ma) => EmitLength(EmitResolvedReceiver(ma.Object), SourceTypeOf(ma.Object)),
-        // `.Text` is the EXPLICIT invariant rendering (#724); `String + T`
-        // emits no implicit `ToString()`. Like
-        // `.Length` it is a compiler-known projection, not a host member: a
-        // passthrough would emit `x.Text` and reach CS1061, and on a mapped host
-        // type it would be untyped passthrough (#739). One runtime owner, so a
-        // value reads the same in a domain string and in a diagnostic.
-        MemberAccessExpr { MemberName: "Text" } tx when !ReadsDeclaredMember(tx) =>
-            EmitTextProjection(EmitResolvedReceiver(tx.Object), SourceTypeOf(tx.Object)),
-        // Every OTHER zero-argument intrinsic, written without parentheses.
-        // `Length` and `Text` are spelled out above because they lower to a
-        // helper rather than through EmitCall; the rest lower exactly as their
-        // call form does, so they are routed to it instead of being given a
-        // second lowering here. Without this they reached the passthrough below
-        // and emitted a C# member that does not exist — CS1061 on a program
-        // analysis accepted (#729). An intrinsic that TAKES an argument is not
-        // routed: parenless, it names no complete operation.
-        MemberAccessExpr ma when Analysis.IntrinsicMemberCalls.ZeroArgument(ma.MemberName) && !ReadsDeclaredMember(ma)
-            => EmitZeroArgumentIntrinsic(ma),
-        MemberAccessExpr ma => DeclaredMember(
-            UnwrapAliasOfADeclaration(SourceTypeOf(ma.Object), ma.MemberName, EmitReceiver(ma.Object)), ma.MemberName,
-            declared: ReadsDeclaredMember(ma)),
-        IndexExpr idx => $"{Emit(idx.Collection)}[{Emit(idx.Index)}]",
-        WithExpr with => EmitWith(with),
-        MatchExpr match => EmitMatch(match),
-        TableExpr table => EmitTable(table),
-        ConstructExpr ctor => EmitConstruct(ctor),
-        SomeExpr some => EmitSome(some),
-        NoneExpr => "default",
-        IfExpr ife => EmitIfExpr(ife),
-        ListExpr list => EmitList(list),
-        RoundedExpr rounded => EmitRounded(rounded),
-        FieldAssignment fa => EmitFieldAssignment(fa),
-        LambdaExpr lambda => EmitLambdaExpr(lambda),
-        // The match-arm parser fallbacks (StatementParser.Statement.Try())
-        // wrap any expression body in an ExprStatement before falling
-        // through to the bare Expr branch — so `Draft => 0` arms arrive
-        // here as ExprStatement(LiteralExpr 0). Transparently unwrap.
-        ExprStatement es => Emit(es.Expression),
-        // The verify subject keyword `it` (ADR-0012) must be lowered to a
-        // concrete subject call (SubjectApplicationLowerer) before emission;
-        // reaching it here is a bug in the manifest lowering, not user input.
-        ItExpr => throw new InvalidOperationException(
-            "ExpressionEmitter reached a raw `it` subject keyword; verify rows must be lowered "
-            + "via SubjectApplicationLowerer before emission."),
-        // Fail closed: a node that is not expression-emittable must not
-        // render as `/* unsupported expr: X */` — uncompilable C# that surfaces
-        // only when the generated code is compiled. Throwing here makes that
-        // a loud codegen failure. Reaching it on user input is
-        // a compiler bug: the analyzer (TRULIC2050) rejects non-expression
-        // constructs in expression position first, via the same CanEmit gate.
-        _ => throw new InvalidOperationException(
-            $"ExpressionEmitter cannot lower {node.GetType().Name} as a C# expression; "
-            + "it is not expression-emittable (see ExpressionEmitter.CanEmit / TRULIC2050)."),
-    };
+        var read = node switch
+        {
+            // A call the statement's prelude hoisted reads as its temp (#694).
+            { } hoisted when HoistedTextOf(hoisted) is { } hoistedText => hoistedText,
+            // Constant arithmetic, a negation of it among them, is folded whole, so
+            // no intermediate is one the host overflows on.
+            { } constant when UntargetedConstantArithmetic(constant) is { } folded => folded,
+            LiteralExpr { Kind: LiteralKind.String } lit
+                when _literalOperandTypes is { } typed
+                     && typed.TryGetValue(lit.Location, out var scalarType)
+                     && CommonEmitter.EmitStringLiteralScalar(scalarType, EmitLiteral(lit)) is { } scalar => scalar,
+            LiteralExpr lit => EmitLiteral(lit),
+            IdentifierExpr id => EmitIdentifier(id),
+            // A parenless member on a byte string spelled as a bare dotted name —
+            // a field inside its own shape's `check`. Same table, same reason as
+            // the member-access form below; only the spelling differs.
+            QualifiedIdentifierExpr bytesQualified
+                when BytesShapeOf(bytesQualified) is { } qualifiedShape
+                     && BytesReceiverOf(bytesQualified) is { } qualifiedReceiver
+                => FormatTemporal(qualifiedShape, Emit(qualifiedReceiver)),
+            QualifiedIdentifierExpr intrinsicQualified
+                when IntrinsicOperationOf(intrinsicQualified) is { } operation
+                     && IntrinsicReceiverOf(intrinsicQualified) is { } receiver
+                => EmitIntrinsicOperation(operation, intrinsicQualified, receiver, []),
+            QualifiedIdentifierExpr qid when GenericUnionSpelling(qid, qid) is { } instance => $"{instance}.{qid.Parts[^1]}",
+            QualifiedIdentifierExpr qid => EmitQualifiedIdentifier(qid),
+            BinaryExpr bin => EmitBinary(bin),
+            UnaryExpr un => EmitUnary(un),
+            CallExpr call => EmitCall(call),
+            // `.Length` is an intrinsic, not a host member: it lowers to the
+            // runtime's TrulicString.Length overloads so a string counts Unicode
+            // code points (#375) while lists, maps, and arrays keep their element
+            // count — the emitter has no receiver types, so C# overload resolution
+            // dispatches (and a constrained string alias resolves via its implicit
+            // conversion to string).
+            // A time component — `local.Date`, `d.DayOfWeek`, `t.Hour` (#795,
+            // ADR-0029). Ordered FIRST among the member forms. A passthrough emits
+            // a host member with the wrong type: `.Date` on a host `System.DateTime`
+            // gives another `System.DateTime`, and `.DayOfWeek` gives the host
+            // enumeration.
+            MemberAccessExpr component when TemporalShapeOf(component, 0) is { } shape
+                => FormatTemporal(shape, EmitResolvedReceiver(component.Object)),
+            // A member on a `Bytes` receiver whose lowering the general path would
+            // get wrong: `.Reverse` gives a byte string back where the collection
+            // path gives a list, and an alias-typed receiver needs its wrapper
+            // peeled, which no static helper's argument conversion reaches past
+            // one hop. Ordered before `Length` and the zero-argument route for
+            // those two reasons.
+            MemberAccessExpr bytesMember when BytesShapeOf(bytesMember) is { } bytesShape
+                => FormatTemporal(bytesShape, Emit(bytesMember.Object)),
+            MemberAccessExpr { MemberName: "Length" } ma when !ReadsDeclaredMember(ma) => EmitLength(EmitResolvedReceiver(ma.Object), SourceTypeOf(ma.Object)),
+            // `.Text` is the EXPLICIT invariant rendering (#724); `String + T`
+            // emits no implicit `ToString()`. Like
+            // `.Length` it is a compiler-known projection, not a host member: a
+            // passthrough would emit `x.Text` and reach CS1061, and on a mapped host
+            // type it would be untyped passthrough (#739). One runtime owner, so a
+            // value reads the same in a domain string and in a diagnostic.
+            MemberAccessExpr { MemberName: "Text" } tx when !ReadsDeclaredMember(tx) =>
+                EmitTextProjection(EmitResolvedReceiver(tx.Object), SourceTypeOf(tx.Object)),
+            // Every OTHER zero-argument intrinsic, written without parentheses.
+            // `Length` and `Text` are spelled out above because they lower to a
+            // helper rather than through EmitCall; the rest lower exactly as their
+            // call form does, so they are routed to it instead of being given a
+            // second lowering here. Without this they reached the passthrough below
+            // and emitted a C# member that does not exist — CS1061 on a program
+            // analysis accepted (#729). An intrinsic that TAKES an argument is not
+            // routed: parenless, it names no complete operation.
+            MemberAccessExpr ma when Analysis.IntrinsicMemberCalls.ZeroArgument(ma.MemberName) && !ReadsDeclaredMember(ma)
+                => EmitZeroArgumentIntrinsic(ma),
+            MemberAccessExpr ma => DeclaredMember(
+                UnwrapAliasOfADeclaration(SourceTypeOf(ma.Object), ma.MemberName, EmitReceiver(ma.Object)), ma.MemberName,
+                declared: ReadsDeclaredMember(ma)),
+            IndexExpr idx => $"{Emit(idx.Collection)}[{Emit(idx.Index)}]",
+            WithExpr with => EmitWith(with),
+            MatchExpr match => EmitMatch(match),
+            TableExpr table => EmitTable(table),
+            ConstructExpr ctor => EmitConstruct(ctor),
+            SomeExpr some => EmitSome(some),
+            NoneExpr => "default",
+            IfExpr ife => EmitIfExpr(ife),
+            ListExpr list => EmitList(list),
+            RoundedExpr rounded => EmitRounded(rounded),
+            FieldAssignment fa => EmitFieldAssignment(fa),
+            LambdaExpr lambda => EmitLambdaExpr(lambda),
+            // The match-arm parser fallbacks (StatementParser.Statement.Try())
+            // wrap any expression body in an ExprStatement before falling
+            // through to the bare Expr branch — so `Draft => 0` arms arrive
+            // here as ExprStatement(LiteralExpr 0). Transparently unwrap.
+            ExprStatement es => Emit(es.Expression),
+            // The verify subject keyword `it` (ADR-0012) must be lowered to a
+            // concrete subject call (SubjectApplicationLowerer) before emission;
+            // reaching it here is a bug in the manifest lowering, not user input.
+            ItExpr => throw new InvalidOperationException(
+                "ExpressionEmitter reached a raw `it` subject keyword; verify rows must be lowered "
+                + "via SubjectApplicationLowerer before emission."),
+            // Fail closed: a node that is not expression-emittable must not
+            // render as `/* unsupported expr: X */` — uncompilable C# that surfaces
+            // only when the generated code is compiled. Throwing here makes that
+            // a loud codegen failure. Reaching it on user input is
+            // a compiler bug: the analyzer (TRULIC2050) rejects non-expression
+            // constructs in expression position first, via the same CanEmit gate.
+            _ => throw new InvalidOperationException(
+                $"ExpressionEmitter cannot lower {node.GetType().Name} as a C# expression; "
+                + "it is not expression-emittable (see ExpressionEmitter.CanEmit / TRULIC2050)."),
+        };
+        return _typeAnalysis?.Typed.Unwraps(node) == true ? Unwrapped(read) : read;
+    }
 
     /// <summary>The length of a list, a map, a string or a byte string, with
     /// the element types of a list or a map spelled.</summary>

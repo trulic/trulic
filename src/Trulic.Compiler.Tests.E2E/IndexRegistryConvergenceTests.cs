@@ -161,6 +161,14 @@ public class IndexRegistryConvergenceTests
             + "rewrite only reads it, so the analysis and the code-gen path write the same name "
             + "(#1241, D14)"),
 
+        ["_guardedPaths"] = new(
+            "the guarded Option paths of the module being rewritten, keyed by the location of "
+            + "the path", "only the paths whose prefix a guard proves holds a value and whose "
+            + "payload answers the next segment",
+            "where does this path read through an Option's Value", true,
+            "GuardedPaths.Resolve reads it from a typing pass over a first rewrite; the rewrite "
+            + "only reads it, so the analysis and the code-gen path expand the same paths (#1360)"),
+
         ["_handlingScope"] = new(
             "as _moduleLookup, set on BOTH paths from the same local", "none, deliberately",
             "which ModuleDecl declares a handling-form callee, so its error union resolves there",
