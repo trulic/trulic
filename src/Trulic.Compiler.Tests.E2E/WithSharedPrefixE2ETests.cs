@@ -23,6 +23,10 @@ public class WithSharedPrefixE2ETests
 
         type Span: Range
 
+        type Count: Integer
+
+        type Small: Count
+
         shape Holder {
           In: Range
           Tag: Integer
@@ -33,6 +37,19 @@ public class WithSharedPrefixE2ETests
           Items: List<Range>
           Named: Map<String, Range>
           Rows: List<Holder>
+        }
+
+        shape Flagged {
+          Flags: Map<Boolean, Range>
+        }
+
+        shape Row {
+          Tag: Integer
+          Flags: Map<Boolean, Range>
+        }
+
+        shape Table {
+          Rows: List<Row>
         }
 
         union Phase {
@@ -170,6 +187,58 @@ public class WithSharedPrefixE2ETests
           return EndsAt(moved.Named, "a");
         }
 
+        pure MoveItemsInterleaved(i: Integer, j: Integer): Integer
+          verify "keeps the item whose last path is written later" {
+            (0, 1) == 1060001
+            (0, 0) == 1060001
+          }
+        {
+          let moved = Holds() with { Items[i].Low: 1, Items[j].Low: 0, Items[i].High: 6 };
+          return Ends(moved.Items[0]) * 10000 + Ends(moved.Items[1]);
+        }
+
+        pure MoveEntriesInterleaved(k: String, m: String): Integer
+          verify "keeps the entry whose last path is written later" {
+            ("a", "b") == 10601
+            ("a", "a") == 10601
+          }
+        {
+          let moved = Holds() with { Named[k].Low: 1, Named[m].Low: 0, Named[k].High: 6 };
+          return EndsAt(moved.Named, "a") * 100 + EndsAt(moved.Named, "b");
+        }
+
+        pure FlagTwice(n: Integer, m: Integer): Integer
+          verify "two spellings of one key are two entries" {
+            (1, 1) == 7
+          }
+        {
+          let s: Small = n;
+          let c: Count = m;
+          let flagged = Flagged { Flags: Map<Boolean, Range> { true: Unit() } };
+          let moved = flagged with { Flags[s == c].High: 6, Flags[s.Value.Value == c.Value].High: 7 };
+          let r = moved.Flags.get(true);
+          if (r == None) {
+            return -1;
+          }
+          return Ends(r);
+        }
+
+        pure FlagTwiceInARow(n: Integer, m: Integer, t: Integer): Integer
+          verify "two spellings of one key under one row keep the row's other field" {
+            (1, 1, 3) == 3007
+          }
+        {
+          let s: Small = n;
+          let c: Count = m;
+          let sheet = Table { Rows: [Row { Tag: 0, Flags: Map<Boolean, Range> { true: Unit() } }] };
+          let moved = sheet with { Rows[0].Flags[s == c].High: 6, Rows[0].Tag: t, Rows[0].Flags[s.Value.Value == c.Value].High: 7 };
+          let r = moved.Rows[0].Flags.get(true);
+          if (r == None) {
+            return -1;
+          }
+          return moved.Rows[0].Tag * 1000 + Ends(r);
+        }
+
         pure MoveBranchItems(f: Boolean): Integer
           verify "two branching indexes are two items" {
             (true) == 1010007
@@ -244,6 +313,34 @@ public class WithSharedPrefixE2ETests
     [InlineData("MoveEntriesAt", "a", "a", 6L)]
     public void TwoIndexesWrittenDifferently_RebuildTwoItems(string function, object first, object second, long expected) =>
         Assert.Equal(expected, AliasLandingE2ETests.CallIn(Loaded.Value, function, first, second));
+
+    /// <summary>
+    /// Of two items equal at run time, the one whose last path is written
+    /// later is kept, even where its first path comes earlier.
+    /// </summary>
+    [Theory]
+    [InlineData("MoveItemsInterleaved", 0L, 1L, 1060001L)]
+    [InlineData("MoveItemsInterleaved", 0L, 0L, 1060001L)]
+    [InlineData("MoveEntriesInterleaved", "a", "b", 10601L)]
+    [InlineData("MoveEntriesInterleaved", "a", "a", 10601L)]
+    public void InterleavedItems_KeepTheItemWrittenLast(string function, object first, object second, long expected) =>
+        Assert.Equal(expected, AliasLandingE2ETests.CallIn(Loaded.Value, function, first, second));
+
+    /// <summary>
+    /// Two keys written differently that the C# lowering reads alike
+    /// (<c>s == c</c> over two aliases, and the same comparison through
+    /// <c>.Value</c>) stay two entries, so the host does not see one member
+    /// set twice, and the later entry is kept.
+    /// </summary>
+    [Fact]
+    public void TwoSpellingsOfOneKey_StayTwoEntries() =>
+        Assert.Equal(7L, AliasLandingE2ETests.CallIn(Loaded.Value, "FlagTwice", 1L, 1L));
+
+    /// <summary>The two entries sit under one row, which stays one item, so
+    /// the row's other field is kept.</summary>
+    [Fact]
+    public void TwoSpellingsOfOneKeyUnderOneItem_KeepTheItemsOtherFields() =>
+        Assert.Equal(3007L, AliasLandingE2ETests.CallIn(Loaded.Value, "FlagTwiceInARow", 1L, 1L, 3L));
 
     /// <summary>Two indexes the rule cannot read node by node (an <c>if</c>
     /// each) are two items, never one.</summary>

@@ -6749,9 +6749,10 @@ reads, the rule that also finds a repeat (TRULIC2036); any other index (a call,
 an `if`) is an item of its own. Indexes written differently (`Items[i]`,
 `Items[j]`) are different items: each is read
 from the collection the `with` starts from, rebuilt and checked on its own, and
-the collection takes them in the order the `with` writes them. So when `i` and
-`j` are equal at run time, the item written later is kept. An arrow's `with`
-merges its paths the same way.
+the collection takes them in the order of each item's last path. So when `i`
+and `j` are equal at run time, the item whose last path is written later is
+kept: `Items[i].Low: 1, Items[j].Low: 0, Items[i].High: 6` keeps the
+`Items[i]` item, `1..6`. An arrow's `with` merges its paths the same way.
 
 **Each field once, and only declared ones (#1353).** A list of field names
 sets or names each field once: a construction, a `with`, an `is { … }`

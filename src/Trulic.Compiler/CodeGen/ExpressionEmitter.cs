@@ -5582,25 +5582,48 @@ public static partial class ExpressionEmitter
 
     /// <summary>
     /// The items of one collection that <paramref name="paths"/> update, in
-    /// written order: the paths under one index
+    /// the order of each item's last path, so that of two items equal at run
+    /// time the one written last is kept: the paths under one index
     /// (<see cref="Analysis.FieldNameAnalyzer.SameIndex"/>) rebuild that item
     /// once. An item set whole beside a deeper path is a repeat analysis
-    /// refuses, so it keeps its own update.
+    /// refuses, so it keeps its own update. A path that would set a field the
+    /// item already sets keeps an item of its own: analysis read its index as
+    /// written differently, and only a C#-only rewrite (an alias comparison
+    /// read through <c>.Value</c>) made the two alike, so merging them would
+    /// initialize one member twice (CS1912).
     /// </summary>
     private static List<List<WithPath>> ByItem(IReadOnlyList<WithPath> paths, int offset)
     {
-        var items = new List<List<WithPath>>();
-        foreach (var path in paths)
+        var items = new List<(List<WithPath> Paths, int Last)>();
+        for (var at = 0; at < paths.Count; at++)
         {
-            var item = path.Segments.Count == offset + 1 ? null : items.FirstOrDefault(other =>
-                other[0].Segments.Count > offset + 1
-                && Analysis.FieldNameAnalyzer.SameIndex(other[0].Segments[offset].Index, path.Segments[offset].Index));
-            if (item is null)
-                items.Add([path]);
+            var path = paths[at];
+            var item = path.Segments.Count == offset + 1 ? -1 : items.FindIndex(other =>
+                other.Paths[0].Segments.Count > offset + 1
+                && Analysis.FieldNameAnalyzer.SameIndex(other.Paths[0].Segments[offset].Index, path.Segments[offset].Index)
+                && !other.Paths.Exists(set => Overlaps(set, path, offset + 1)));
+            if (item < 0)
+                items.Add(([path], at));
             else
-                item.Add(path);
+                items[item] = (items[item].Paths.Append(path).ToList(), at);
         }
-        return items;
+        return [.. items.OrderBy(item => item.Last).Select(item => item.Paths)];
+    }
+
+    /// <summary>Whether two paths set one field from <paramref name="offset"/>
+    /// on: one path is the other or runs on under it. The comparison stops at
+    /// the next index, whose own <see cref="ByItem"/> keeps two clashing items
+    /// of that collection apart, so the item that holds it is still one.</summary>
+    private static bool Overlaps(WithPath a, WithPath b, int offset)
+    {
+        for (var i = offset; i < a.Segments.Count && i < b.Segments.Count; i++)
+        {
+            if (a.Segments[i].FieldName != b.Segments[i].FieldName
+                || a.Segments[i].Index is not null
+                || b.Segments[i].Index is not null)
+                return false;
+        }
+        return true;
     }
 
     private static string EmitIndexedSegments(
