@@ -144,6 +144,45 @@ public class FieldNameAnalyzerTests
         Assert.Equal(help, diagnostic.Help);
     }
 
+    /// <summary>A whole union or enum value has no member: a case's field is
+    /// read off the case, as in a body (TRULIC2123), so an <c>is { … }</c>
+    /// that reads it off the whole value is refused before the host refuses
+    /// it.</summary>
+    [Theory]
+    [InlineData("union Pick {\n  One(Who: String)\n  Two\n}\npure G(): Pick\n  verify \"v\" { () is { Who: \"ab\" } }\n{\n  return Pick.One(\"ab\");\n}",
+        "'Pick' has no member 'Who'.", "`Who` belongs to the case `One`, not to every 'Pick': compare the value whole, `== Pick.One(…)`")]
+    [InlineData("type Choice: Pick\nunion Pick {\n  One(Who: String)\n  Two\n}\npure G(): Choice\n  verify \"v\" { () is { Who: \"ab\" } }\n{\n  return Pick.One(\"ab\");\n}",
+        "'Choice' has no member 'Who'.", "`Who` belongs to the case `One`, not to every 'Choice': compare the value whole, `== Choice.One(…)`")]
+    [InlineData("enum Shade {\n  Light\n  Dark\n}\npure G(): Shade\n  verify \"v\" { () is { Light: true } }\n{\n  return Shade.Light;\n}",
+        "'Shade' has no member 'Light'.", "a 'Shade' value is one of its cases and has no member a path can read; compare it whole, or `match` on its cases")]
+    public void APathOffAWholeUnionOrEnum_IsRefused(string declarations, string message, string help)
+    {
+        var diagnostic = Assert.Single(FieldDiagnostics(declarations));
+
+        Assert.Equal(DiagnosticCodes.InvalidFieldAccess, diagnostic.Code);
+        Assert.Equal(message, diagnostic.Message);
+        Assert.Equal(help, diagnostic.Help);
+    }
+
+    /// <summary><c>Text</c> reads on every value, a whole enum value too, and
+    /// an alias over a union or an enum reads its base through <c>Value</c>
+    /// (§3.3.1), whose own members are judged in turn.</summary>
+    [Theory]
+    [InlineData("enum Shade {\n  Light\n  Dark\n}\npure G(): Shade\n  verify \"v\" { () is { Text: \"Light\" } }\n{\n  return Shade.Light;\n}")]
+    [InlineData("enum Shade {\n  Light\n  Dark\n}\ntype Tone: Shade\npure G(): Tone\n  verify \"v\" { () is { Value.Text: \"Light\" } }\n{\n  return Shade.Light;\n}")]
+    [InlineData("union Pick {\n  One(Who: String)\n  Two\n}\ntype Choice: Pick\npure G(): Choice\n  verify \"v\" { () is { Value: Pick.One(\"ab\") } }\n{\n  return Pick.One(\"ab\");\n}")]
+    public void TextOrValueOffAWholeValue_IsNoRefusal(string declarations) =>
+        Assert.Empty(FieldDiagnostics(declarations));
+
+    /// <summary>Past the <c>Value</c> hop, the base's case field is refused as
+    /// it is off the base itself.</summary>
+    [Fact]
+    public void ACaseFieldPastAnAliasValue_IsRefused() =>
+        Assert.Equal(
+            "'Pick' has no member 'Who'.",
+            Assert.Single(FieldDiagnostics(
+                "union Pick {\n  One(Who: String)\n  Two\n}\ntype Choice: Pick\npure G(): Choice\n  verify \"v\" { () is { Value.Who: \"ab\" } }\n{\n  return Pick.One(\"ab\");\n}")).Message);
+
     /// <summary>A <c>with</c> over a built-in value itself is refused once,
     /// by the type checker.</summary>
     [Fact]

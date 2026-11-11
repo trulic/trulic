@@ -416,14 +416,20 @@ public static partial class ExpressionEmitter
         _temporalMembers = shapesBySite;
 
     internal static void AddTemporalMemberShapes(
-        IReadOnlyDictionary<Analysis.TemporalMembers.Site, Analysis.TemporalMembers.Member> members)
+        IReadOnlyDictionary<Analysis.TemporalMembers.Site, Analysis.TemporalMembers.Member> members) =>
+        _temporalMembers = Merged(_temporalMembers, members.Select(pair => (pair.Key, pair.Value.Shape)));
+
+    /// <summary>A copy of <paramref name="current"/> with <paramref name="added"/>
+    /// written over it, for a root the emitter builds after the module's maps
+    /// are set.</summary>
+    private static Dictionary<TKey, TValue> Merged<TKey, TValue>(
+        IReadOnlyDictionary<TKey, TValue>? current, IEnumerable<(TKey Key, TValue Value)> added)
+        where TKey : notnull
     {
-        var merged = _temporalMembers is null
-            ? new Dictionary<Analysis.TemporalMembers.Site, string>()
-            : _temporalMembers.ToDictionary(pair => pair.Key, pair => pair.Value);
-        foreach (var pair in members)
-            merged[pair.Key] = pair.Value.Shape;
-        _temporalMembers = merged;
+        var merged = current?.ToDictionary(pair => pair.Key, pair => pair.Value) ?? [];
+        foreach (var (key, value) in added)
+            merged[key] = value;
+        return merged;
     }
 
     /// <summary>
@@ -455,6 +461,14 @@ public static partial class ExpressionEmitter
     public static void SetBytesMemberShapes(
         IReadOnlyDictionary<Analysis.BytesMembers.Site, string>? shapesBySite) =>
         _bytesMembers = shapesBySite;
+
+    /// <summary>Adds the byte-string members of one emitter-built root that
+    /// resolved to a shape.</summary>
+    internal static void AddBytesMemberShapes(
+        IReadOnlyDictionary<Analysis.BytesMembers.Site, Analysis.BytesMembers.Found> found) =>
+        _bytesMembers = Merged(_bytesMembers, found
+            .Where(pair => pair.Value.Shape is not null)
+            .Select(pair => (pair.Key, pair.Value.Shape!)));
 
     [System.ThreadStatic]
     private static IReadOnlyDictionary<Analysis.IntrinsicOperations.Site, Analysis.IntrinsicOperations.Found>?
@@ -493,15 +507,8 @@ public static partial class ExpressionEmitter
     }
 
     internal static void AddExpressionTypes(
-        IReadOnlyDictionary<Analysis.Binding.ExpressionTypes.ExpressionSite, Analysis.BoundType> types)
-    {
-        var merged = _expressionTypes is null
-            ? new Dictionary<Analysis.Binding.ExpressionTypes.ExpressionSite, Analysis.BoundType>()
-            : _expressionTypes.ToDictionary(pair => pair.Key, pair => pair.Value);
-        foreach (var pair in types)
-            merged[pair.Key] = pair.Value;
-        _expressionTypes = merged;
-    }
+        IReadOnlyDictionary<Analysis.Binding.ExpressionTypes.ExpressionSite, Analysis.BoundType> types) =>
+        _expressionTypes = Merged(_expressionTypes, types.Select(pair => (pair.Key, pair.Value)));
 
     [System.ThreadStatic]
     private static IReadOnlyDictionary<string, string>? _boundTypeNamespaces;
@@ -644,6 +651,12 @@ public static partial class ExpressionEmitter
     internal static void SetValueHeadedQualifiedNames(
         IReadOnlyCollection<Analysis.Binding.ValueHeadedQualifiedNames.Site>? sites) =>
         _valueHeadedQualifiedNames = sites;
+
+    /// <summary>Adds one emitter-built path whose head is a value, such as an
+    /// <c>is { … }</c> path rooted at its subject's local (#1353).</summary>
+    internal static void AddValueHeadedQualifiedName(Analysis.Binding.ValueHeadedQualifiedNames.Site site) =>
+        _valueHeadedQualifiedNames = new HashSet<Analysis.Binding.ValueHeadedQualifiedNames.Site>(
+            _valueHeadedQualifiedNames ?? []) { site };
 
     [System.ThreadStatic]
     private static IReadOnlyCollection<Analysis.Binding.ValueHeadedQualifiedNames.Site>?
