@@ -684,10 +684,10 @@ public sealed class MutationStageLifetimeTests : IDisposable
 
     /// <summary>
     /// Runs queued tasks on the pool and counts each one that has ended. When
-    /// it counts a stage call, the call's task has completed, so the runner's
-    /// bounded wait can only see it end. A held scheduler starts no task until
-    /// <see cref="Open"/>, so a call queued before then cannot end before the
-    /// runner waits for it.
+    /// it counts a stage call, the call's task has completed, so a bounded
+    /// wait that starts or resolves later sees the call end. A held scheduler
+    /// starts no task until <see cref="Open"/>; it does not order the call
+    /// against the runner's wait.
     /// </summary>
     private sealed class CountingScheduler(bool held = false) : TaskScheduler
     {
@@ -962,27 +962,36 @@ public sealed class MutationStageLifetimeTests : IDisposable
     [InlineData(Route.PerVariant)]
     public async Task AFault_AfterTheCancellationWon_IsDiscarded(Route route)
     {
-        // The call cannot start before the run is cancelled, so the
-        // cancellation ends the runner's wait; the drain waits the call out
-        // and drops what it gives.
+        // The call may run only once the runner's wait has given it up to the
+        // cancellation and the drain is about to start. The hook then holds
+        // the runner until the call has thrown, so the fault reaches the drain,
+        // which drops it.
         var late = new InvalidOperationException("after the cancellation");
         var stage = new FakeStage(route) { Body = (_, _) => throw late };
         var scheduler = new CountingScheduler(held: true);
-        using var runner = new MutationRunner(stage, stageScheduler: scheduler);
+        var drains = 0;
+        using var runner = new MutationRunner(stage, stageScheduler: scheduler, drainStarting: () =>
+        {
+            Interlocked.Increment(ref drains);
+            scheduler.Open();
+            scheduler.Ended.Wait(WaitBudget);
+        });
         using var cancellation = new CancellationTokenSource();
         var baseline = Baseline(Single);
         var run = Task.Run(() => runner.Run(baseline, Options(), cancellation.Token));
+        OperationCanceledException cancelled;
         try
         {
             Assert.True(await scheduler.Queued.WaitAsync(WaitBudget), "the stage call was never queued");
             cancellation.Cancel();
+            cancelled = await Assert.ThrowsAsync<OperationCanceledException>(() => run.WaitAsync(WaitBudget));
         }
         finally
         {
             scheduler.Open();
         }
 
-        var cancelled = await Assert.ThrowsAsync<OperationCanceledException>(() => run.WaitAsync(WaitBudget));
+        Assert.Equal(1, Volatile.Read(ref drains));
         Assert.Null(cancelled.InnerException);
         Assert.Equal(Assert.Single(stage.Tokens), cancelled.CancellationToken);
         Assert.True(await stage.Ended.WaitAsync(WaitBudget), "the drained call never ended");

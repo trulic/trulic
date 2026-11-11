@@ -48,6 +48,9 @@ internal sealed class MutationRunner : IMutationRunner
     private readonly IEquivalenceProver _equivalenceProver;
     // Where stage calls run: the pool, or a test's scheduler with one free worker.
     private readonly TaskScheduler _stageScheduler;
+    // Called when a cancelled run starts to drain a call its wait gave up on:
+    // the one point a test can order a late stage result after. Null in production.
+    private readonly Action? _drainStarting;
     private readonly object _gate = new();
     private readonly object _smtGate = new();
     private readonly CancellationTokenSource _lifetime = new();
@@ -58,12 +61,14 @@ internal sealed class MutationRunner : IMutationRunner
         IVariantExecutionStage? stage = null,
         IMutationVariantSource? variantSource = null,
         IEquivalenceProver? equivalenceProver = null,
-        TaskScheduler? stageScheduler = null)
+        TaskScheduler? stageScheduler = null,
+        Action? drainStarting = null)
     {
         _stage = stage ?? new ExecutionStageAdapter();
         _variantSource = variantSource ?? new GeneratorVariantSource();
         _equivalenceProver = equivalenceProver ?? new EquivalenceChecker();
         _stageScheduler = stageScheduler ?? TaskScheduler.Default;
+        _drainStarting = drainStarting;
     }
 
     public MutationRunReport Run(
@@ -538,7 +543,10 @@ internal sealed class MutationRunner : IMutationRunner
             // Cancelled: wait out the in-flight call, which observes
             // cancellation between entries, still bounded by the clock.
             if (cancellationToken.IsCancellationRequested)
+            {
+                _drainStarting?.Invoke();
                 await Settles(stageCall, options.VariantWallClock, CancellationToken.None).ConfigureAwait(false);
+            }
             // Nobody reads the abandoned call's result or failure.
             _ = stageCall.ContinueWith(
                 static call => _ = call.Exception, CancellationToken.None,
