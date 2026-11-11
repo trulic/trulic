@@ -1,5 +1,5 @@
 {
-  "version": "0.34",
+  "version": "0.35",
   "numericModel": "exact-rational-v1",
   "modules": [
     {
@@ -111,7 +111,48 @@
               "message": "must be positive"
             }
           ],
-          "verifications": []
+          "verifications": [
+            {
+              "name": "positive quantity",
+              "assertions": [
+                {
+                  "inputs": [
+                    "0"
+                  ],
+                  "inputTypes": [
+                    "Integer"
+                  ],
+                  "expected": {
+                    "kind": "rejects",
+                    "value": "InvalidQuantity",
+                    "valueType": "ValidationError"
+                  },
+                  "inferred": [
+                    {
+                      "value": "InvalidQuantity",
+                      "type": "ValidationError"
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    "1"
+                  ],
+                  "inputTypes": [
+                    "Integer"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "1",
+                    "valueType": "Integer"
+                  }
+                }
+              ],
+              "fulfills": [
+                "SPEC-QTY-001"
+              ]
+            }
+          ]
         }
       ],
       "traits": [
@@ -845,6 +886,17 @@
           "kind": "verification",
           "verification": "lifecycle",
           "shape": "Order"
+        }
+      ]
+    },
+    {
+      "id": "SPEC-QTY-001",
+      "fulfilledBy": [
+        {
+          "module": "Test.FullCoverage",
+          "kind": "verification",
+          "verification": "positive quantity",
+          "typeAlias": "Quantity"
         }
       ]
     }

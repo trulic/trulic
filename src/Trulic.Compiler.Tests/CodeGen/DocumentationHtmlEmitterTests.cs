@@ -117,6 +117,61 @@ public class DocumentationHtmlEmitterTests
     }
 
     [Fact]
+    public void ATypeAndAFunctionOfTheSameName_EachCarryOnlyTheirOwnFilterFacts()
+    {
+        // A type alias and a function share a name in one module. The
+        // alias's verify block links REQ-2 and a claim of that name was
+        // refused; the function links REQ-3, tags a parameter, has a
+        // sampled forall claim, a sampled mutation equivalence and no rows.
+        // Each heading carries only its own declaration's facts, and the
+        // trust report links each row to its own declaration's heading.
+        List<ModuleDecl> modules = [TrulicParser.Parse("""
+            module Test.Same
+
+            tag Secret
+
+            error ItemError { NotPositive }
+
+            type Item: Integer
+              check value > 0 rejects ItemError.NotPositive
+              verify "bounds" fulfills("REQ-2") {
+                (0) rejects ItemError.NotPositive
+                (1) == 1
+              }
+
+            pure Item(n: @Secret Integer): Integer
+              fulfills("REQ-3")
+              verify "identity" forall (n) {
+                (n) == n
+              }
+            {
+              return n;
+            }
+            """)];
+        IReadOnlyList<ModuleTrustEntry> trust =
+        [
+            new("Test.Same", new TrustEntry(TrustKind.Refused, "Item", "never negative", "Z3 refused")),
+            new("Test.Same", new TrustEntry(TrustKind.Sampled, "Item", "identity", "held on 200 sampled case(s)")),
+            new("Test.Same", new TrustEntry(TrustKind.SampledEquivalence, "Item", "Relational < → <= #1", "not observable")),
+        ];
+        var pages = modules.Select(m => new HtmlDocPage(
+            "m-" + m.Name, m.Name, DocRender.Markdown(m, config: null, out _, buildTrust: trust), m.Name)).ToList();
+
+        var html = DocRender.Html(modules, pages, trust, "/* mermaid */");
+
+        Assert.Equal(
+            """
+            <div class="decl" id="d-Test.Same.Item" data-name="item" data-reqs="req-2" data-trust="refused">
+            <div class="decl" id="d-Test.Same.ItemError" data-name="itemerror">
+            <div class="decl" id="d-Test.Same.Item-function" data-name="item" data-tags="secret" data-reqs="req-3" data-trust="sampled sampledequivalence" data-missing="obligations">
+            """.ReplaceLineEndings("\n"),
+            string.Join("\n", html.Split('\n').Where(l => l.StartsWith("<div class=\"decl\"", StringComparison.Ordinal))));
+        var report = Between(html, "<section id=\"trust-report\"", "</section>");
+        Assert.Contains("<td>refused</td><td><a href=\"#d-Test.Same.Item\">", report);
+        Assert.Contains("<td>sampled</td><td><a href=\"#d-Test.Same.Item-function\">", report);
+    }
+
+    [Fact]
     public void TheWholeSystemSections_ListTrust_Debt_Externs_AndObligations()
     {
         var html = Emit();

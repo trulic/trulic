@@ -135,20 +135,23 @@ public static class DocumentationHtmlEmitter
     private static string? DeclarationAttributes(
         DocModule module,
         string rawHeading,
-        Dictionary<(string Module, string Declaration), SortedSet<string>> tags,
-        Dictionary<(string Module, string Declaration), SortedSet<string>> requirements,
+        Dictionary<(string Module, DeclarationSide Side, string Declaration), SortedSet<string>> tags,
+        Dictionary<(string Module, DeclarationSide Side, string Declaration), SortedSet<string>> requirements,
         HashSet<string> usedIds)
     {
         var name = DeclarationName(rawHeading);
         if (name is null) return null;
-        var key = (module.Name, name);
-        // Should two headings share a name, the first keeps the plain id the
-        // whole-system tables link to.
-        var id = "d-" + module.Name + "." + name;
+        var key = (Module: module.Name, Side: SideOf(rawHeading), Declaration: name);
+        // The whole-system tables link to this id; should two headings still
+        // share one, the first keeps it.
+        var heading = HeadingId(module, key.Side, name);
+        var id = heading;
         for (var n = 2; !usedIds.Add(id); n++)
-            id = "d-" + module.Name + "." + name + "-" + n.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        var kinds = module.Trust.Where(e => e.Declaration == name).Select(e => DocJson.NameOf(e.Kind).ToLowerInvariant()).Distinct();
-        IEnumerable<string> missing = module.Functions.FirstOrDefault(f => f.Name == name)?.Obligations is { IsMet: false } o
+            id = heading + "-" + n.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var kinds = module.Trust.Where(e => e.Declaration == name && SideOf(module, e) == key.Side)
+            .Select(e => DocJson.NameOf(e.Kind).ToLowerInvariant()).Distinct();
+        IEnumerable<string> missing = key.Side == DeclarationSide.Function
+            && module.Functions.FirstOrDefault(f => f.Name == name)?.Obligations is { IsMet: false } o
             ? [UnmetObligation, .. o.Missing.Select(v => v.ToLowerInvariant())]
             : [];
         var sb = new StringBuilder();
@@ -194,31 +197,67 @@ public static class DocumentationHtmlEmitter
         return end == 0 ? null : text.Substring(0, end);
     }
 
-    private static Dictionary<(string Module, string Declaration), SortedSet<string>> TagsByDeclaration(DocSystem docs)
+    private static Dictionary<(string Module, DeclarationSide Side, string Declaration), SortedSet<string>> TagsByDeclaration(DocSystem docs)
     {
-        var map = new Dictionary<(string, string), SortedSet<string>>();
+        var map = new Dictionary<(string, DeclarationSide, string), SortedSet<string>>();
         foreach (var tag in docs.TagGovernance)
-            foreach (var site in tag.AppliedTo)
-                Set(map, (site.Module, site.Owner)).Add(tag.Name.ToLowerInvariant());
-        return map;
-    }
-
-    private static Dictionary<(string Module, string Declaration), SortedSet<string>> RequirementsByDeclaration(DocSystem docs)
-    {
-        var map = new Dictionary<(string, string), SortedSet<string>>();
-        foreach (var requirement in docs.Requirements)
         {
-            foreach (var anchor in requirement.FulfilledBy)
+            foreach (var site in tag.AppliedTo)
             {
-                var owner = anchor.Function ?? anchor.Shape;
-                if (owner is not null)
-                    Set(map, (anchor.Module, owner)).Add(requirement.Id.ToLowerInvariant());
+                var side = site.Target is DocTagTarget.Param or DocTagTarget.Return or DocTagTarget.Assertion
+                    ? DeclarationSide.Function
+                    : DeclarationSide.Type;
+                Set(map, (site.Module, side, site.Owner)).Add(tag.Name.ToLowerInvariant());
             }
         }
         return map;
     }
 
-    private static SortedSet<string> Set(Dictionary<(string, string), SortedSet<string>> map, (string, string) key)
+    /// <summary>Which declarations a heading's name is unique among: a
+    /// function and a type can share a name in one module.</summary>
+    private enum DeclarationSide { Function, Type }
+
+    private static readonly string[] FunctionKeywords =
+        [.. ((DocFunctionKind[])Enum.GetValues(typeof(DocFunctionKind))).Select(kind => DocJson.NameOf(kind) + " ")];
+
+    /// <summary>The side a module-page heading is on: a function's heading
+    /// starts with its keyword after any visibility, a type's does not.</summary>
+    private static DeclarationSide SideOf(string rawHeading)
+    {
+        var text = rawHeading.Trim().Trim('`');
+        foreach (var visibility in new[] { "private ", "public " })
+            if (text.StartsWith(visibility, StringComparison.Ordinal))
+                text = text.Substring(visibility.Length);
+        return FunctionKeywords.Any(keyword => text.StartsWith(keyword, StringComparison.Ordinal))
+            ? DeclarationSide.Function
+            : DeclarationSide.Type;
+    }
+
+    /// <summary>The side a trust entry's declaration is on. A refused or
+    /// sampled claim belongs to a function when that function declares the
+    /// claim, and otherwise to the transitions block of a type; every other
+    /// kind is about a function.</summary>
+    private static DeclarationSide SideOf(DocModule module, TrustEntry entry) =>
+        entry.Kind is TrustKind.Refused or TrustKind.Sampled
+        && !module.Functions.Any(f => f.Name == entry.Declaration && f.ForallClaims.Any(c => c.Name == entry.Subject))
+            ? DeclarationSide.Type
+            : DeclarationSide.Function;
+
+    private static Dictionary<(string Module, DeclarationSide Side, string Declaration), SortedSet<string>> RequirementsByDeclaration(DocSystem docs)
+    {
+        var map = new Dictionary<(string, DeclarationSide, string), SortedSet<string>>();
+        foreach (var requirement in docs.Requirements)
+        {
+            foreach (var anchor in requirement.FulfilledBy)
+            {
+                var side = anchor.Function is null ? DeclarationSide.Type : DeclarationSide.Function;
+                Set(map, (anchor.Module, side, anchor.Function ?? anchor.Shape ?? anchor.TypeAlias!)).Add(requirement.Id.ToLowerInvariant());
+            }
+        }
+        return map;
+    }
+
+    private static SortedSet<string> Set<TKey>(Dictionary<TKey, SortedSet<string>> map, TKey key) where TKey : notnull
     {
         if (!map.TryGetValue(key, out var set))
         {
@@ -228,8 +267,23 @@ public static class DocumentationHtmlEmitter
         return set;
     }
 
-    private static string DeclarationLink(string module, string declaration) =>
-        $"<a href=\"#{MarkdownHtml.Attribute("d-" + module + "." + declaration)}\"><code>{MarkdownHtml.Text(declaration)}</code></a>";
+    /// <summary>The id of a declaration's heading: <c>d-Module.Name</c>, and
+    /// <c>d-Module.Name-function</c> for a function that shares its name
+    /// with a type of the module.</summary>
+    private static string HeadingId(DocModule module, DeclarationSide side, string name) =>
+        "d-" + module.Name + "." + name + (side == DeclarationSide.Function && HasType(module, name) ? "-function" : "");
+
+    private static bool HasType(DocModule module, string name) =>
+        module.Types.Any(d => d.Name == name)
+        || module.Traits.Any(d => d.Name == name)
+        || module.Unions.Any(d => d.Name == name)
+        || module.Enums.Any(d => d.Name == name)
+        || module.Errors.Any(d => d.Name == name)
+        || module.Shapes.Any(d => d.Name == name)
+        || module.Entities.Any(d => d.Name == name);
+
+    private static string DeclarationLink(DocModule module, DeclarationSide side, string declaration) =>
+        $"<a href=\"#{MarkdownHtml.Attribute(HeadingId(module, side, declaration))}\"><code>{MarkdownHtml.Text(declaration)}</code></a>";
 
     private static void WriteTrustReport(Action<string> line, DocSystem docs)
     {
@@ -245,7 +299,7 @@ public static class DocumentationHtmlEmitter
             line("</tbody></table>");
         }
         void Totals(string name, DocOwnerEvidence measured) => line($"<tr><td>{MarkdownHtml.Text(name)}</td><td>{MarkdownHtml.Text(measured.CoverageSummary)}</td><td>{MarkdownHtml.Text(measured.Mutation?.Summary ?? "not measured")}</td></tr>");
-        var rows = docs.Modules.SelectMany(m => m.Trust.Select(e => (Module: m.Name, Entry: e))).ToList();
+        var rows = docs.Modules.SelectMany(m => m.Trust.Select(e => (Module: m, Entry: e))).ToList();
         if (rows.Count == 0)
         {
             line("<p>No trust entries.</p>");
@@ -258,7 +312,7 @@ public static class DocumentationHtmlEmitter
             line("</thead>");
             line("<tbody>");
             foreach (var (module, entry) in rows)
-                line($"<tr><td>{MarkdownHtml.Text(module)}</td><td>{entry.Kind.Label()}</td><td>{DeclarationLink(module, entry.Declaration)}</td>"
+                line($"<tr><td>{MarkdownHtml.Text(module.Name)}</td><td>{entry.Kind.Label()}</td><td>{DeclarationLink(module, SideOf(module, entry), entry.Declaration)}</td>"
                     + $"<td><code>{MarkdownHtml.Text(entry.Subject)}</code></td><td>{Reason(entry.Reason)}</td></tr>");
             line("</tbody>");
             line("</table>");
@@ -271,7 +325,7 @@ public static class DocumentationHtmlEmitter
         line("<section id=\"sampled-equivalences\" class=\"page\">");
         line("<h1>Sampled mutation equivalences</h1>");
         line("<p>Deterministic comparisons retained in <code>mutation-baseline.json</code>. Sampling is evidence, not proof.</p>");
-        var rows = modules.SelectMany(m => m.Trust.Where(e => e.Kind == TrustKind.SampledEquivalence).Select(e => (Module: m.Name, Entry: e))).ToList();
+        var rows = modules.SelectMany(m => m.Trust.Where(e => e.Kind == TrustKind.SampledEquivalence).Select(e => (Module: m, Entry: e))).ToList();
         if (rows.Count == 0)
         {
             line("<p>No sampled equivalences.</p>");
@@ -284,7 +338,7 @@ public static class DocumentationHtmlEmitter
             line("</thead>");
             line("<tbody>");
             foreach (var (module, entry) in rows)
-                line($"<tr><td>{MarkdownHtml.Text(module)}</td><td>{DeclarationLink(module, entry.Declaration)}</td>"
+                line($"<tr><td>{MarkdownHtml.Text(module.Name)}</td><td>{DeclarationLink(module, DeclarationSide.Function, entry.Declaration)}</td>"
                     + $"<td><code>{MarkdownHtml.Text(entry.Subject)}</code></td><td>{Reason(entry.Reason)}</td></tr>");
             line("</tbody>");
             line("</table>");
@@ -298,7 +352,7 @@ public static class DocumentationHtmlEmitter
         line("<h1>Extern justifications</h1>");
         line("<p>Every <code>extern</code>, where trust enters the system, and the <code>because</code> that states what the domain relies on in its host implementation.</p>");
         var externs = modules.SelectMany(m => m.Functions
-            .Where(f => f.Kind == DocFunctionKind.Extern).Select(f => (Module: m.Name, Function: f))).ToList();
+            .Where(f => f.Kind == DocFunctionKind.Extern).Select(f => (Module: m, Function: f))).ToList();
         if (externs.Count == 0)
         {
             line("<p>No externs.</p>");
@@ -311,7 +365,7 @@ public static class DocumentationHtmlEmitter
             line("</thead>");
             line("<tbody>");
             foreach (var (module, function) in externs)
-                line($"<tr><td>{MarkdownHtml.Text(module)}</td><td>{DeclarationLink(module, function.Name)}</td>"
+                line($"<tr><td>{MarkdownHtml.Text(module.Name)}</td><td>{DeclarationLink(module, DeclarationSide.Function, function.Name)}</td>"
                     + $"<td>{DocJson.NameOf(function.Visibility)}</td><td>{Reason(function.Because)}</td></tr>");
             line("</tbody>");
             line("</table>");
@@ -326,7 +380,7 @@ public static class DocumentationHtmlEmitter
         line("<p>Missing happy-path rows of a function's own, and the rejection kinds it can produce against those a row demonstrates.</p>");
         var rows = modules.SelectMany(m => m.Functions
             .Where(f => f.Obligations is { Summary.Length: > 0 })
-            .Select(f => (Module: m.Name, Function: f.Name, Obligations: f.Obligations!))).ToList();
+            .Select(f => (Module: m, Function: f.Name, Obligations: f.Obligations!))).ToList();
         if (rows.Count == 0)
         {
             line("<p>No missing happy paths or rejection obligations.</p>");
@@ -339,7 +393,7 @@ public static class DocumentationHtmlEmitter
             line("</thead>");
             line("<tbody>");
             foreach (var (module, function, o) in rows)
-                line($"<tr{(o.IsMet ? "" : " class=\"unmet\"")}><td>{MarkdownHtml.Text(module)}</td><td>{DeclarationLink(module, function)}</td>"
+                line($"<tr{(o.IsMet ? "" : " class=\"unmet\"")}><td>{MarkdownHtml.Text(module.Name)}</td><td>{DeclarationLink(module, DeclarationSide.Function, function)}</td>"
                     + $"<td>{MarkdownHtml.Text(o.Summary)}</td></tr>");
             line("</tbody>");
             line("</table>");

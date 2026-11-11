@@ -2684,6 +2684,46 @@ public class DocumentationJsonEmitterTests
     }
 
     [Fact]
+    public void Requirements_NameATypeAliasOwnerAndTheBlockOutcome()
+    {
+        // A type alias's verify block links a requirement as a verification
+        // anchor that names the alias in `typeAlias`, and only there. Its
+        // `status` is the block's own outcome, absent when the build ran
+        // no claims.
+        var module = TrulicParser.Parse("""
+            module Demo.Alias
+
+            error PositiveError { NotPositive }
+
+            type Positive: Integer
+              check value > 0 rejects PositiveError.NotPositive
+              verify "bounds" fulfills("REQ-9") {
+                (1) == 1
+              }
+            """);
+        var result = SemanticAnalyzer.Analyze([module]);
+        var block = module.Declarations.OfType<TypeAliasDecl>().Single().VerifyBlocks.Single();
+        var key = DocVerificationStatus.KeyFor(CheckOwners.CheckTarget("Demo.Alias", "Positive"),
+            DocVerificationStatus.Verify, block.Location.Line, block.Location.Column);
+
+        using (var plain = ParseJson(DocRender.Json([module], result)))
+        {
+            var site = Assert.Single(plain.RootElement.GetProperty("requirements")[0].GetProperty("fulfilledBy").EnumerateArray());
+            Assert.Equal("verification", site.GetProperty("kind").GetString());
+            Assert.Equal("bounds", site.GetProperty("verification").GetString());
+            Assert.Equal("Positive", site.GetProperty("typeAlias").GetString());
+            Assert.False(site.TryGetProperty("function", out _));
+            Assert.False(site.TryGetProperty("shape", out _));
+            Assert.False(site.TryGetProperty("status", out _));
+        }
+
+        using var doc = ParseJson(DocRender.Json([module], result,
+            verificationStatus: new Dictionary<string, string> { [key] = "verified" }));
+        var anchor = doc.RootElement.GetProperty("requirements")[0].GetProperty("fulfilledBy")[0];
+        Assert.Equal("verified", anchor.GetProperty("status").GetString());
+    }
+
+    [Fact]
     public void Requirements_AggregatesFulfilsAcrossModulesAndKinds()
     {
         // REQ-7 is fulfilled by a function and its verify block in module

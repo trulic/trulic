@@ -34,8 +34,10 @@ public class AliasVerifyAnalysisTests
         Assert.Contains(errors, d => d.Message.Contains(message, StringComparison.Ordinal));
     }
 
+    /// <summary>An alias's verify header names the requirements its rows
+    /// prove, as a function's does: the clause is no longer refused.</summary>
     [Fact]
-    public void AliasVerifyHeaderWithFulfills_IsRefusedAtAnalysis()
+    public void AliasVerifyHeaderWithFulfills_IsAccepted()
     {
         var module = TrulicParser.Parse("""
             module Test.AliasVerifyAnalysis
@@ -46,12 +48,8 @@ public class AliasVerifyAnalysisTests
               verify "boundary" fulfills("SPEC-1") { (1) == 1 }
             """);
 
-        var error = Assert.Single(SemanticAnalyzer.Analyze([module]).Diagnostics,
+        Assert.DoesNotContain(SemanticAnalyzer.Analyze([module]).Diagnostics,
             d => d.Severity == DiagnosticSeverity.Error);
-
-        Assert.Equal(DiagnosticCodes.TypeMismatch, error.Code);
-        Assert.Equal("Type-alias verify block 'boundary' cannot declare `fulfills` targets.", error.Message);
-        Assert.Equal((6, 3), (error.Location.Line, error.Location.Column));
     }
 
     [Fact]

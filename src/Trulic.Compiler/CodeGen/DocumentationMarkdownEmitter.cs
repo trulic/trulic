@@ -28,7 +28,7 @@ public static class DocumentationMarkdownEmitter
         sb.Append("Every `fulfills(\"<id>\")` annotation in the repo, grouped by ");
         sb.Append("reference id (e.g. `REQ-*`, `SPEC-*`, `GH-*`, `JIRA-*`). ");
         sb.Append("Anchors point at the fulfilling function, verification ");
-        sb.Append("(on a function or a transitions block), ");
+        sb.Append("(on a function, a type alias or a transitions block), ");
         sb.Append("or transition arrow.\n\n");
 
         foreach (var req in docs.Requirements)
@@ -47,8 +47,12 @@ public static class DocumentationMarkdownEmitter
                             sb.Append(" `").Append(anchor.Function).Append('`');
                         else if (anchor.Shape is not null)
                             sb.Append(" on `").Append(anchor.Shape).Append('`');
+                        else if (anchor.TypeAlias is not null)
+                            sb.Append(" on type `").Append(anchor.TypeAlias).Append('`');
                         if (anchor.Verification is not null)
                             sb.Append(" / verify `").Append(anchor.Verification).Append('`');
+                        if (anchor.Status is { } status)
+                            sb.Append(" — ").Append(DocJson.NameOf(status));
                         break;
                     case DocRequirementKind.Transition:
                         if (anchor.Shape is not null)

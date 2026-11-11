@@ -7201,7 +7201,8 @@ can therefore reject before a derived check runs.
 
 Alias rows accept only `==` and `rejects`. They do not support rejection payload
 assertions, patterns, ordering comparisons, `emits`, tags, or explicit `it`
-applications. Alias blocks do not carry `fulfills` or `forall`.
+applications. An alias block carries `fulfills` as a function's does (§6.8),
+but not `forall`.
 An alias rejection is a function's `rejects` channel only where the function's
 clause names it (§3.3). A function with no rejection channel still cannot carry
 a rejection row merely because a parameter has an alias type. A row or a match
@@ -7698,9 +7699,7 @@ The `fulfills` keyword links a `verify` block, `pure` function, or transition ar
 
 ### Syntax
 
-`fulfills` accepts one or more string literals as reference IDs. It attaches directly to the `verify` block header, a function signature, or a transition arrow:
-
-Alias construction blocks do not accept this clause (§6.1.4).
+`fulfills` accepts one or more string literals as reference IDs. It attaches directly to a function signature, a transition arrow, or the header of a `verify` block on a function, a type alias (§6.1.4) or a transitions block:
 
 ```trulic emit
 module Docs.Traceability
@@ -7716,6 +7715,16 @@ pure ShippingFee(weightKg: Integer): Integer
 {
   return if (weightKg > 50) { 100 } else { 20 };
 }
+
+// Attached to a type alias's verify block
+error WeightError { NotPositive }
+
+type WeightKg: Integer
+  check value > 0 rejects WeightError.NotPositive
+  verify "Positive weight" fulfills("SPEC-105") {
+    (0) rejects WeightError.NotPositive
+    (1) == 1
+  }
 
 // Attached to a function signature
 pure IsFreeShipping(orderTotal: Integer): Boolean
@@ -7747,7 +7756,7 @@ union Status {
 - **Multiple references**: `fulfills` accepts any number of string arguments. Each is treated as an opaque reference ID — an issue key, a URL, or any identifier meaningful to the project.
 - **Scope**: When attached to a `verify` block, only that specific proof is linked. When attached to a function or transition, the entire function/transition is linked.
 - **Documentation output**: `trulic compile` lists the IDs on each module page and groups every fulfilling site by ID on a `REQUIREMENTS.md` page.
-- **Verification coupling**: The module page shows the outcome of each `verify` block beside its IDs, so a failing block names the requirements it leaves unmet.
+- **Verification coupling**: The module page shows the outcome of each `verify` block beside its IDs, and `REQUIREMENTS.md` shows it beside the block under each ID, so a failing block names the requirements it leaves unmet.
 
 ### Linking IDs to a tracker
 
