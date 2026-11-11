@@ -57,22 +57,22 @@ public sealed class ProofCacheIntegrationTests : IDisposable
           verify "halve exact" forall (n) { (n) == n / 2.0 }
         { return n / 2.0; }
 
-        pure Partial(n: Integer): Integer
-          verify "concrete" { (0) == 0 }
-          verify "finite observations" forall (n) {
-            (n) == (if (n == 123456789) { n * n * n } else { 0 })
+        pure Halved(n: Decimal): Rational
+          verify "concrete" { (4.0) == 2.0 }
+          verify "halved over a scope" forall (n, scope: SampleScope) where scope.Values == scope.Values {
+            (n) == n / 2.0
           }
-        {
-          if (n == 123456789) { return n * n * n; }
-          return 0;
-        }
+        { return n / 2.0; }
+
+        shape SampleScope { Values: List<Integer> }
         """;
 
     /// <summary>The claim Z3 proves.</summary>
     private const string Proven = "forall_Double_double_is_plus_self";
 
-    /// <summary>A finite sample misses the partial operation; its provenance must survive caching.</summary>
-    private const string Sampled = "forall_Partial_finite_observations";
+    /// <summary>Z3 cannot state the list equality its domain names, so the
+    /// sampler answers; its provenance must survive caching.</summary>
+    private const string Sampled = "forall_Halved_halved_over_a_scope";
 
     private static VerificationResult Row(VerifyRun run, string entryName) =>
         Assert.Single(run.Results, r => r.EntryName == entryName);

@@ -6431,6 +6431,8 @@ Rational arithmetic uses Z3 Real as an overapproximation. Real UNSAT can establi
 
 Decimal inputs retain finite representation and range constraints; Integer inputs retain their bounds. A Real sort alone never removes those domains. Conversions prove representation and range. Guard operations must be defined under earlier guards, without assuming their own result.
 
+`rounded` encodes exactly. The value divided by the grid step is floored, and the mode selects the floor or the next grid index from the remainder against one half, the sign and, for HalfEven, the parity of the floor. Three shortcuts return the operand unchanged, with no grid numeral: an Integer operand at `to N`, a Decimal input at `to N` with `N >= 28`, and a constant already on the grid. `RoundingTieGridTests` sends each mode's decision point (a tie for a half mode, a grid point for a directed mode) through Z3 for each sign, grid form and operand, and the run confirms each answer. `CrossCheckProbeTests` runs the hand-written rounding claims. An exact conversion of a rounded value keeps its definedness obligation: Z3 proves it on a bounded domain, and on an unbounded domain Z3 gives an input outside the range, which the run confirms (§6.9).
+
 The runtime has no mathematical Rational bit cap. Allocation, cancellation, solver work and time budgets are operational limits. Aborted queries grant no proof, model or cached success. Unsupported witness reconstruction yields Unverified, never a fabricated Decimal. `RationalOperationalEvidenceTests` and `RationalEvidenceConsumerGridTests` retain the refusal controls.
 
 An aborted outcome query reports the module claim `OutcomeReachability`, state `Unverified`, and reason `OperationalResourceFailure`. The outcome query that credits a proven claim reports on that claim instead (§6.9.7). Checked owners retain their `check:Module.Type` identity. The loss does not turn passing concrete rows into failed rows or exclude a changed declaration from mutation analysis. A suggestion query that exhausts its encoding budget supplies no row and leaves the missing-outcome obligation intact. The editor does not cache that loss as a negative suggestion answer.
@@ -7861,12 +7863,16 @@ The proof tier discharges these defect-freedom side-conditions over ℤ for a
 whole-number term and over ℝ for a `Decimal` one, assuming
 the function's `check` preconditions and refined-alias constraints. The bound a
 term is checked against is its own runtime range: an integer width, a timeline
-host domain, or §3.1.4's `Decimal` value bound. Where a
-side-condition cannot be discharged — e.g. an unbounded arithmetic claim that
-could overflow — Z3 refuses the claim with **`TRULIC3016`** and a hint to bound
+host domain, or §3.1.4's `Decimal` value bound. Where Z3 finds an input that
+breaks a side-condition — e.g. an unbounded arithmetic claim that overflows —
+the run replays that input (§6.9.7). If the run meets the same defect there, the
+claim is `failed` with Z3's input, and the message names the defect:
+`arithmetic overflow is reachable — counter-example: n = 9223372036854775807`.
+Where the run does not meet it at Z3's input, or Z3 cannot decide the
+side-condition, Z3 refuses the claim with **`TRULIC3016`** and a hint to bound
 the input (a `where` clause or a precondition), and the sampler answers it: a
-reachable defect is a counter-example, and a claim that holds on every sample is
-`sampled(N)`, never `proven`. A third
+reachable defect is a counter-example that keeps Z3's refusal beside it, and a
+claim that holds on every sample is `sampled(N)`, never `proven`. A third
 bound needs no hint because the code already carries it: a term on the right of
 `&&` is discharged under the left operand, and one on the right of `||` under its
 negation, because both short-circuit (§6.9.2).
@@ -7954,6 +7960,7 @@ Z3 answers a claim from its encoding, and the sampler's interpreter answers it f
 
 - **A failed claim's counterexample is run.** The interpreter runs the claim on Z3's input. When the run fails too, the counterexample is confirmed.
 - **A proven claim is sampled.** The sampler draws cases from the claim's domain, as it does for a claim Z3 refuses (§6.10), and runs the claim on each. When every case holds, the proof is confirmed. The samples are cached with the proof, so an unchanged claim is not sampled again.
+- **A defect Z3 reaches is run at Z3's input.** When the claim holds for Z3 but a defect-freedom side-condition has a model (§6.9.3), the interpreter runs the claim on that input. When the run meets the same defect, the claim is `failed` with Z3's input. Otherwise Z3's refusal stands and the sampler answers (§6.10). A defect model the run does not confirm reports no **TRULIC3024**, because Z3 did not answer the claim itself.
 
 When the run contradicts Z3, the run wins, because it executes the program and Z3 does not:
 
@@ -7975,7 +7982,7 @@ A domain query or crosscheck stopped by operational resources leaves the claim `
 
 A run that cannot answer is reported, never counted as agreement: a binding the sampler cannot draw (a raw `String`, a union), a counterexample with a value the interpreter cannot build, a landing that throws in a sample (the landing gate, §3.3, answers for it), or a domain no sample reaches when Z3 cannot give an input either. Such a passing claim prints on a default `trulic compile` run with `not cross-checked:` and the reason, a vacuous claim prints with `vacuous:`, and the build summary's `Cross-check:` line counts the answers the run confirmed, disputed, could not run and found vacuous. The verification result records the check as `CrossCheck` (`Confirmed`, `Disputed`, `NotRun` or `EmptyDomain`, with the cases and a detail; schema 0.14). The mutation equivalence check gets the same two checks (§6.12).
 
-The probe corpus in `src/Trulic.Verification.Tests/Smt/CrossCheckProbes/` is a starting set of claims, and the run must confirm every one: `Integer` arithmetic, `Decimal` comparison, `Boolean` logic, checks and rejections, an alias domain and calls. A change that teaches the encoder a construct adds a probe for it there.
+The probe corpus in `src/Trulic.Verification.Tests/Smt/CrossCheckProbes/` is a starting set of claims, and the run must confirm every one: `Integer` arithmetic, `Decimal` comparison, `Boolean` logic, checks and rejections, an alias domain, calls, exact division and `rounded`, and each rounding mode's tie. A change that teaches the encoder a construct adds a probe for it there.
 
 ## 6.10 Sampling When Z3 Refuses
 

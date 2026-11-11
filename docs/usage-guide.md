@@ -357,7 +357,7 @@ Start at `verify` and climb only when a claim earns it.
 
 1. **Write `verify` rows first, always.** Use the [contract obligations](language-reference.md#661-contract-verification-obligations) and [owner and entry-domain rule](language-reference.md#outcome-owners-and-entry-domains) when choosing those rows.
 2. **Add a `verify … forall` block when the property is a law over a domain.** It is `proven` when the body stays inside the SMT tier. An identity such as `(order, 0.0) == order.Total`, commutativity, monotonicity, an upper or lower bound. Exact Rational arithmetic, guarded division, grids, comparisons, `if`, shape and entity equality, and timeline differences can discharge. A proof also discharges modeled defects: checked Integer overflow and explicit bounded conversion failures remain obligations.
-3. **When Z3 refuses, bound the claim before you accept a sample.** `TRULIC3016` names the range the term left. A `where` clause or a `check` precondition usually lands the claim back in the tier, and a bound the code already writes counts too: a term on the right of `&&` is discharged under the left operand, and one on the right of `||` under its negation, so `x < 1000 && x * x < 1000000` needs no `where` clause of its own — while `x >= 1000 || x * x < 1000000` is bounded by `x < 1000`, which is what reaches the product. [`examples/PropertyVerification.trulic`](../examples/PropertyVerification.trulic) shows `Double` sampled unbounded and proven with a bound.
+3. **When a defect stops the proof, bound the claim before you accept a sample.** A defect Z3 reaches fails the claim with the input where it happens, once the run meets it there. `TRULIC3016` names the range a term left when Z3 cannot show such an input. A `where` clause or a `check` precondition usually lands the claim back in the tier, and a bound the code already writes counts too: a term on the right of `&&` is discharged under the left operand, and one on the right of `||` under its negation, so `x < 1000 && x * x < 1000000` needs no `where` clause of its own — while `x >= 1000 || x * x < 1000000` is bounded by `x < 1000`, which is what reaches the product. [`examples/PropertyVerification.trulic`](../examples/PropertyVerification.trulic) shows `Double` proven with a bound.
 4. **Accept `sampled(N)` only when the body is outside the tier for good.** An unsupported collection fold or civil calendar component. Exact division and grid selection may prove; refusal describes the actual unsupported obligation. The sampler keeps the claim written down and machine-checked. It is where a claim lands, never where it starts, and it is not a cheaper proof: a pass over a few hundred samples of an infinite domain is evidence, and the badge says `sampled(N)` so nobody reads it as more.
 5. **Know what neither tier can state yet.** A `rejects` row inside `forall` is a parse error; a rejection belongs in a `verify` block without `forall`. A claim on a function that reaches an `extern` is `unverified` (`TRULIC3013`) and is not sampled. The sampler cannot draw an entity, a shape, a raw `String` or `Bytes`. Neither tier can quantify a capability such as `Moment`, so a contextual function's claims stay in `verify`.
 
@@ -1287,8 +1287,9 @@ range, so the difference of two instants cannot leave it.
 
 1. Add a `verify … forall` block to a rule whose body does timeline arithmetic. Start with
    an ordering claim, which needs no window literal.
-2. Read the outcome. A `TRULIC3016` naming overflow asks for a bound, not for
-   a rewrite: until then the claim is sampled, not proven.
+2. Read the outcome. An overflow counterexample, or a `TRULIC3016` naming
+   overflow, asks for a bound, not for a rewrite: until then the claim fails or
+   is sampled, not proven.
 3. Replace a host day count with `daysUntil`, and prove the sign of it.
 4. Replace a host window multiplication with `Duration * Integer`. The host
    version used a `double` and dropped ticks past 2^53.

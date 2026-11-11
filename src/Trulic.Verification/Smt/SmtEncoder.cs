@@ -380,13 +380,23 @@ internal sealed partial class SmtEncoder : IDisposable
     /// structured counter-example on <see cref="DischargeStatus.Failed"/>,
     /// rendered by <see cref="WitnessPrettyPrinter"/> for the LSP / CLI failure
     /// surfaces. Both are null on <see cref="DischargeStatus.Verified"/>.
+    /// <see cref="Defect"/> is Z3's model of a reachable defect on a
+    /// <see cref="DischargeStatus.Refused"/> result, for the run to confirm.
     /// </summary>
     public readonly record struct DischargeResult(
         DischargeStatus Status,
         string? Detail,
         VerificationFailureReason? Reason = null,
         WitnessModel? Witness = null,
-        ProofEvidenceReport? ProofEvidence = null);
+        ProofEvidenceReport? ProofEvidence = null,
+        DefectCounterexample? Defect = null);
+
+    /// <summary>
+    /// A defect-freedom obligation Z3 found violated (ADR-0009): the defect,
+    /// the failure to report when the run meets that defect at Z3's input,
+    /// and the input.
+    /// </summary>
+    public readonly record struct DefectCounterexample(DefectKind Kind, string Detail, WitnessModel? Witness);
 
     public enum DischargeStatus
     {
@@ -693,6 +703,9 @@ internal sealed partial class SmtEncoder : IDisposable
             _ => _ctx.MkImplies(_ctx.MkAnd(assumptions.ToArray()), conjunction),
         };
 
+        DischargeResult Counterexample(RemoteModel model, string? lead) =>
+            BuildFailure(model, goals, proof, recordFields, unionInputs, recordInputs, _exprEncoder.IsMintedSymbol, lead);
+
         // Even after the refusal predicate prunes the constructs the encoder
         // cannot model, a pathological formula can drive Z3 into a long search.
         // The bound converts that into the UNKNOWN the switch below maps to
@@ -711,9 +724,8 @@ internal sealed partial class SmtEncoder : IDisposable
             // before promising it; a reachable defect downgrades to Refused.
             Status.UNSATISFIABLE => BuildVerifiedResult(
                 assumptions, trackedAssumptions, rows, globalObEnd, collectProofEvidence,
-                primaryQuery, captureVerifiedQuery),
-            Status.SATISFIABLE => BuildFailure(
-                solver.Model, goals, proof, recordFields, unionInputs, recordInputs, _exprEncoder.IsMintedSymbol),
+                primaryQuery, captureVerifiedQuery, evaluations, Counterexample),
+            Status.SATISFIABLE => Counterexample(solver.Model, null),
             // #482 — distinguish a transient resource/time abort (retriable)
             // from the solver genuinely being unable to decide the goal, and
             // carry Z3's own reason string so the two are visible downstream.
@@ -731,9 +743,11 @@ internal sealed partial class SmtEncoder : IDisposable
         int globalObEnd,
         bool collectProofEvidence,
         string? primaryQuery,
-        Action<string>? captureVerifiedQuery)
+        Action<string>? captureVerifiedQuery,
+        Expr[] evaluations,
+        Func<RemoteModel, string?, DischargeResult> counterexample)
     {
-        var defect = DischargeDefectFreedom(assumptions, rows, globalObEnd);
+        var defect = DischargeDefectFreedom(assumptions, rows, globalObEnd, evaluations, counterexample);
         if (defect is not null) return defect.Value;
 
         var result = new DischargeResult(
@@ -804,11 +818,14 @@ internal sealed partial class SmtEncoder : IDisposable
     // `+ - *` (or unary `-`) intermediate, prove MIN ≤ term ≤ MAX under the
     // obligation's runtime width and evaluation condition; a reachable violation
     // (SAT) or an undecidable bound (unknown) refuses with a bound-the-input
-    // hint rather than silently passing.
+    // hint rather than silently passing. A SAT refusal carries Z3's model, and
+    // `ProofDischargeEngine` fails the claim once the run meets the defect there.
     private DischargeResult? DischargeDefectFreedom(
         IReadOnlyList<BoolExpr> globalAssumptions,
         IReadOnlyList<RowEncoding> rows,
-        int globalObEnd)
+        int globalObEnd,
+        Expr[] evaluations,
+        Func<RemoteModel, string?, DischargeResult> counterexample)
     {
         if (_exprEncoder.OverflowObligations.Count == 0) return null;
 
@@ -819,7 +836,7 @@ internal sealed partial class SmtEncoder : IDisposable
         baseAssumptions.AddRange(_inputWidthBounds);
 
         var noGated = System.Array.Empty<GatedCheck>();
-        var globalScope = CheckOverflowSlice(0, globalObEnd, baseAssumptions, noGated);
+        var globalScope = CheckOverflowSlice(0, globalObEnd, baseAssumptions, noGated, evaluations, counterexample);
         if (globalScope is not null) return globalScope;
 
         foreach (var row in rows)
@@ -828,7 +845,7 @@ internal sealed partial class SmtEncoder : IDisposable
             {
                 var antecedent = new List<BoolExpr>(baseAssumptions);
                 antecedent.AddRange(region.Extra);
-                var rowScope = CheckOverflowSlice(region.Start, region.End, antecedent, region.Gated);
+                var rowScope = CheckOverflowSlice(region.Start, region.End, antecedent, region.Gated, evaluations, counterexample);
                 if (rowScope is not null) return rowScope;
             }
         }
@@ -880,7 +897,8 @@ internal sealed partial class SmtEncoder : IDisposable
     internal IReadOnlyList<ArithExpr> DecimalInputs => _exprEncoder.DecimalInputs;
 
     private DischargeResult? CheckOverflowSlice(
-        int start, int end, List<BoolExpr> antecedent, IReadOnlyList<GatedCheck> gated)
+        int start, int end, List<BoolExpr> antecedent, IReadOnlyList<GatedCheck> gated,
+        Expr[] evaluations, Func<RemoteModel, string?, DischargeResult> counterexample)
     {
         if (start >= end) return null;
         var obligations = _exprEncoder.OverflowObligations;
@@ -919,7 +937,7 @@ internal sealed partial class SmtEncoder : IDisposable
             // the path guards reachability, the antecedent the row precondition).
             if (ob.PathGuard is not null) solver.Assert(ob.PathGuard);
             solver.Assert(violation);
-            var s = solver.Check();
+            var s = solver.Check(evaluations);
             solver.Pop();
 
             if (s == Status.SATISFIABLE)
@@ -927,8 +945,10 @@ internal sealed partial class SmtEncoder : IDisposable
                 // The defect's NAME comes from the one vocabulary (ADR-0009),
                 // so a rename reaches every tier that reports a defect rather
                 // than leaving this literal printing the old phrase.
+                var found = counterexample(solver.Model, $"{ob.Kind.Label()} is reachable");
                 return DefectRefusal(
-                    $"{ob.Kind.Label()} is reachable — the {rangeName} range obligation fails over the quantified domain");
+                    $"{ob.Kind.Label()} is reachable — the {rangeName} range obligation fails over the quantified domain")
+                    with { Defect = new DefectCounterexample(ob.Kind, found.Detail!, found.Witness) };
             }
             if (s != Status.UNSATISFIABLE)
             {
@@ -993,7 +1013,8 @@ internal sealed partial class SmtEncoder : IDisposable
     private static DischargeResult BuildFailure(
         RemoteModel model, IReadOnlyList<BoolExpr> goals, ForallBlock proof,
         IReadOnlyList<(string Param, IReadOnlyList<string> Path, Expr Value)> recordFields,
-        IReadOnlyList<UnionInput> unionInputs, IReadOnlyList<RecordInput> recordInputs, Func<string, bool> minted)
+        IReadOnlyList<UnionInput> unionInputs, IReadOnlyList<RecordInput> recordInputs, Func<string, bool> minted,
+        string? lead = null)
     {
         var bindings = ExtractBindings(model, minted);
         // A union input reads as the variant whose recogniser the model sets,
@@ -1024,6 +1045,8 @@ internal sealed partial class SmtEncoder : IDisposable
         var rowLabel = rowIndex >= 0
             ? $"assertion row {rowIndex + 1} (line {rowLine})"
             : "assertion";
+        // A defect's model holds every row, so the defect leads instead.
+        lead ??= $"{rowLabel} is falsifiable";
 
         // Cap once and render both the detail string and the structured witness
         // from the same bounded slice, so a wide model (many projections) can't
@@ -1037,7 +1060,7 @@ internal sealed partial class SmtEncoder : IDisposable
         {
             // The claim is false for every input (the model assigns nothing);
             // naming the row is the only locator we can offer.
-            detail = $"{rowLabel} is falsifiable — counter-example (no named witnesses)";
+            detail = $"{lead} — counter-example (no named witnesses)";
         }
         else
         {
@@ -1045,7 +1068,7 @@ internal sealed partial class SmtEncoder : IDisposable
             var tail = omitted == 0
                 ? string.Empty
                 : $" … and {omitted} more binding{(omitted == 1 ? "" : "s")}";
-            detail = $"{rowLabel} is falsifiable — counter-example: {joined}{tail}";
+            detail = $"{lead} — counter-example: {joined}{tail}";
         }
 
         return new DischargeResult(
@@ -2699,7 +2722,7 @@ internal sealed partial class SmtEncoder : IDisposable
         foreach (var binding in model.Bindings)
         {
             var name = binding.Name;
-            if (IsEncoderInternal(name) || minted(name)) continue;
+            if (IsEncoderInternal(name) || minted(name) || IsSolverDivisionByZero(binding)) continue;
             bindings.Add((name, Z3Values.Render(binding.Value)));
         }
         bindings.Sort((a, b) => string.CompareOrdinal(a.Name, b.Name));
@@ -2714,6 +2737,13 @@ internal sealed partial class SmtEncoder : IDisposable
     // EncoderTypeContextTests.ACounterExampleOverManyLiterals_NamesEveryInputAndNothingElse.
     private static bool IsEncoderInternal(string name) =>
         name.StartsWith(SmtExprEncoder.TimeLiteralPrefix, StringComparison.Ordinal);
+
+    // Z3's own value for a division by zero, which a model of a variable
+    // divisor carries as a function. The run never divides by zero (the
+    // divisor obligation holds), so it names no input. The claim is
+    // RoundingTieGridTests.AVariableDivisorCounterexample_NamesOnlyTheInputs.
+    private static bool IsSolverDivisionByZero(SmtModelBinding binding) =>
+        binding.IsFunction && binding.Name is "/0" or "div0" or "mod0" or "rem0";
 
     // Structured counter-example: a Shape whose fields are the (capped) named
     // witnesses, so WitnessPrettyPrinter (the #276 / #204 failure renderer) can

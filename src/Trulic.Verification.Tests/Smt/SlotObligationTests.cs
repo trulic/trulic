@@ -114,14 +114,16 @@ pure Twice(n: {slot}): {slot}
 
     [Theory]
     [InlineData("Integer")]
-    public void RowInputTuple_BothSpellings_Agree(string slot)
+    public void RowInputTuple_NeitherSpelling_IsProven(string slot)
     {
+        // The bare spelling's overflow has a Z3 input the run confirms; the
+        // `/ 1` spelling's slot cannot carry the obligation, so it refuses.
         var bare = Discharge(Contradict("n", slot));
         var divided = Discharge(Contradict("n / 1", slot), NarrowsIntoAnIntegerSlot(TermNamed("dividedInteger"), slot));
 
-        Assert.Equal(ProofDischargeEngine.Outcome.Refused, bare.Outcome);
-        Assert.Equal(bare.Outcome, divided.Outcome);
-        Assert.Equal(bare.Reason, divided.Reason);
+        ReachableDefect.IsFailedByZ3(bare, DefectKind.ArithmeticOverflow);
+        Assert.Equal(ProofDischargeEngine.Outcome.Refused, divided.Outcome);
+        Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, divided.Reason);
     }
 
     private static string CalleeArg(string term, string slot) => $@"
@@ -155,14 +157,14 @@ pure Caller(m: {slot}): {slot}
 
     [Theory]
     [InlineData("Integer")]
-    public void CalleeArgument_BothSpellings_Agree(string slot)
+    public void CalleeArgument_NeitherSpelling_IsProven(string slot)
     {
         var bare = Discharge(CalleeArg("m", slot));
         var divided = Discharge(CalleeArg("m / 1", slot), NarrowsIntoAnIntegerSlot(TermNamed("dividedInteger"), slot));
 
-        Assert.Equal(ProofDischargeEngine.Outcome.Refused, bare.Outcome);
-        Assert.Equal(bare.Outcome, divided.Outcome);
-        Assert.Equal(bare.Reason, divided.Reason);
+        ReachableDefect.IsFailedByZ3(bare, DefectKind.ArithmeticOverflow);
+        Assert.Equal(ProofDischargeEngine.Outcome.Refused, divided.Outcome);
+        Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, divided.Reason);
     }
 
     [Theory]
@@ -281,9 +283,7 @@ pure Bump(n: Integer): Integer
   return n + 1;
 }
 ");
-        Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
-        Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, r.Reason);
-        Assert.Contains("Integer", r.Detail, StringComparison.Ordinal);
+        ReachableDefect.IsFailedByZ3(r, DefectKind.ArithmeticOverflow);
     }
 
 

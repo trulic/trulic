@@ -960,7 +960,7 @@ public class RefusalCensusTests
         Assert.Equal(
             new (string State, int Count)[]
             {
-                ("Verified", 275),
+                ("Verified", 276),
                 ("Refused", 5),
                 ("Failed", 3),
                 ("Unverified", 0),
@@ -991,8 +991,9 @@ public class RefusalCensusTests
     /// (#922), with where it ended. A sampled <c>Verified</c> row keeps Z3's
     /// reason and counts on the refused channel; a sampled <c>Failed</c> row
     /// reports the sampler's <c>ProofDisproven</c>, loses Z3's reason, and is
-    /// on no channel. Probe 716 is that second kind: the sampler finds an
-    /// overflow defect, so its Z3 refusal no longer reaches the ranking.
+    /// on no channel. The corpus holds none of that second kind: probe 716's
+    /// overflow, which the sampler used to find, is Z3's counterexample now,
+    /// confirmed by the run (#1261), so the claim is not sampled.
     /// </summary>
     [Fact]
     public void EverySampledClaim_IsListedWithItsChannel()
@@ -1007,7 +1008,6 @@ public class RefusalCensusTests
         Assert.Equal(
             new[]
             {
-                "src/Trulic.Compiler.Tests.E2E/probes/716-unbounded-high-degree-polynomial/Probe.trulic forall_PowN_no_integer_in_the_band_hits_that_value Failed ProofDisproven none",
                 "src/Trulic.Compiler.Tests.E2E/probes/748-capability-input-overflow-not-silently-proved/Probe.trulic forall_Identity_overflow_must_not_disappear Refused RefusedOperator Refused",
                 "src/Trulic.Compiler.Tests.E2E/probes/796-instant-shift-past-the-host-range/Probe.trulic forall_Shift_shifting_by_a_non_negative_window_never_moves_back Refused DefectFreedomUnproven Refused",
                 "src/Trulic.Compiler.Tests.E2E/probes/827-civil-component-of-a-date/Probe.trulic forall_YearOf_a_year_is_positive Refused RefusedOperator Refused",

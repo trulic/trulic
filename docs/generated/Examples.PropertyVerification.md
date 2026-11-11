@@ -56,8 +56,8 @@ Doubling is the same as adding a number to itself --- a linear
 identity SMT discharges in microseconds. The `where` bound is
 required for `Verified`: `n * 2` is a checked 64-bit multiply that
 overflows (throws) near `Integer`'s extremes, so an unbounded claim
-is Refused for reachable overflow (ADR-0009 defect-freedom). Bounding
-the domain proves both the identity and that no defect is reachable.
+fails: Z3 finds the overflowing input, and the run meets it (ADR-0009).
+Bounding the domain proves both the identity and that no defect is reachable.
 
 **Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
 
