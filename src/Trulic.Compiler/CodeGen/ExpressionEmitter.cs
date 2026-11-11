@@ -5857,18 +5857,30 @@ public static partial class ExpressionEmitter
     internal static AstNode? FallOff(AstNode body, Analysis.ModuleAnalysis? analysis) => body switch
     {
         ReturnStatement or RejectStatement => null,
-        Block block when block.Statements.Any(statement => FallOff(statement, analysis) is null) => null,
-        Block { TrailingExpr: MatchExpr trailing } when BlockReturnSemantics.IsStatementShaped(trailing) =>
-            FallOff(trailing, analysis),
-        Block { TrailingExpr: not null } => null,
-        Block { Statements.Count: 0 } empty => empty,
-        Block block => FallOff(block.Statements[^1], analysis),
+        Block block => BlockFallOff(block, analysis),
         IfStatement { ElseBlock: { } elseBlock } closed =>
             FallOff(closed.ThenBlock, analysis) ?? FallOff(elseBlock, analysis),
         ExprStatement { Expression: MatchExpr match } => MatchFallOff(match, analysis),
         MatchExpr match => MatchFallOff(match, analysis),
         _ => body,
     };
+
+    /// <summary>A block exits when one of its statements exits; otherwise it
+    /// falls off where its last statement does, or at itself when empty. Each
+    /// statement is read once, so nested open branches stay linear.</summary>
+    private static AstNode? BlockFallOff(Block block, Analysis.ModuleAnalysis? analysis)
+    {
+        AstNode? open = block;
+        foreach (var statement in block.Statements)
+            if ((open = FallOff(statement, analysis)) is null)
+                return null;
+        return block.TrailingExpr switch
+        {
+            MatchExpr trailing when BlockReturnSemantics.IsStatementShaped(trailing) => FallOff(trailing, analysis),
+            not null => null,
+            _ => open,
+        };
+    }
 
     private static AstNode? MatchFallOff(MatchExpr match, Analysis.ModuleAnalysis? analysis) =>
         (analysis is null ? Analysis.MatchArmSubsumption.LiveArms(match) : Analysis.MatchArmSubsumption.LiveArms(match, analysis))
