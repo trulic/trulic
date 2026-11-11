@@ -401,6 +401,29 @@ internal sealed class TypedModule
 
     internal void ForgetTransient(AstNode node) => _types.Remove(node);
 
+    private readonly HashSet<AstNode> _unwraps = new(ByReference.Instance);
+    private readonly HashSet<SiteKey> _unwrapsAt = new();
+
+    /// <summary>Whether <paramref name="node"/> reads an <c>Option</c> a
+    /// guard proves holds a value as its payload (#1360): the table types the
+    /// read as the payload, and the emitter spells <c>.Value</c> after it.</summary>
+    internal bool Unwraps(AstNode node) =>
+        _unwraps.Contains(node) || _unwrapsAt.Contains(SiteKey.Of(node));
+
+    internal void RecordUnwrap(AstNode node, bool unwraps)
+    {
+        if (unwraps)
+        {
+            _unwraps.Add(node);
+            _unwrapsAt.Add(SiteKey.Of(node));
+        }
+        else
+        {
+            _unwraps.Remove(node);
+            _unwrapsAt.Remove(SiteKey.Of(node));
+        }
+    }
+
     internal void RecordConversion(AstNode node, Conversion conversion, BoundType? slot = null)
     {
         _conversions[node] = conversion;

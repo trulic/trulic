@@ -145,7 +145,7 @@ public sealed class PathSegmentLoweringTests : IDisposable
                 ("ab", [3, 1]) == true
               }
             {
-              return Subject.Sample.Label.Reverse.Length == s.Reverse.Length && Subject.Sample.Items.Head.Value == xs.Head.Value && Subject.Sample.Items.FirstOrNone.Value == xs.FirstOrNone.Value;
+              return Subject.Sample.Label.Reverse.Length == s.Reverse.Length && Subject.Sample.Items.Head == xs.Head && Subject.Sample.Items.FirstOrNone == xs.FirstOrNone;
             }
             """));
     }
@@ -289,14 +289,15 @@ public sealed class PathSegmentLoweringTests : IDisposable
     }
 
     /// <summary>
-    /// A declared member after a zero-argument intrinsic on a path reads like
-    /// the same member on a value (#1085): <c>Head</c> gives an
-    /// <c>Option</c>, and <c>.Value</c> reads it.
+    /// A member after a zero-argument intrinsic on a path reads like the same
+    /// member on a value (#1085): <c>Head</c> gives an <c>Option</c>, and
+    /// <c>.Value</c> on it needs a guard (#1360), so the unguarded path is
+    /// refused at <c>Value</c>, not at <c>Head</c>.
     /// </summary>
     [Fact]
-    public void ADeclaredMember_AfterAnIntrinsicOnAPath_ReadsLikeAValue()
+    public void AMember_AfterAnIntrinsicOnAPath_ReadsLikeAValue()
     {
-        AssertRuns(1, ("M.trulic", """
+        File.WriteAllText(Path.Combine(_root, "M.trulic"), """
             module Test.PathMember
 
             shape Box {
@@ -314,7 +315,12 @@ public sealed class PathSegmentLoweringTests : IDisposable
             {
               return Box.Full.Items.Head.Value;
             }
-            """));
+            """.ReplaceLineEndings("\n"));
+
+        var diagnostic = Assert.Single(VerifyRunner.Run(_root).Diagnostics);
+        Assert.Equal(
+            ("TRULIC2186", 16, 30),
+            (diagnostic.Code, diagnostic.Location.Line, diagnostic.Location.Column));
     }
 
     /// <summary>A member the intrinsic's result does not declare is still
@@ -355,8 +361,8 @@ public sealed class PathSegmentLoweringTests : IDisposable
     /// value.
     /// </summary>
     [Theory]
-    [InlineData("xs: List<Integer>", "xs.Head.Value.Text.Missing", 30)]
-    [InlineData("xs: List<Integer>", "Box.Full.Items.Head.Value.Text.Missing", 42)]
+    [InlineData("xs: List<Integer>", "xs.Head.Text.Missing", 24)]
+    [InlineData("xs: List<Integer>", "Box.Full.Items.Head.Text.Missing", 36)]
     [InlineData("s: String", "s.Reverse.Text.Missing", 26)]
     [InlineData("s: String", "Box.Full.Label.Reverse.Text.Missing", 39)]
     public void AMemberAfterARetypedPrefix_IsRefused(string parameter, string expression, int column)
@@ -390,7 +396,7 @@ public sealed class PathSegmentLoweringTests : IDisposable
     /// <summary>
     /// <c>Head</c> and <c>FirstOrNone</c> over a <c>List</c> give an
     /// <c>Option</c> of the element (#1081). A rendering, a <c>match</c> and
-    /// <c>.Value</c> after one still lower and run, on a value and on a path.
+    /// a comparison after one still lower and run, on a value and on a path.
     /// The match on a path reads a parameter's member rather than an
     /// example's: over a constant list its <c>None</c> arm is an outcome no
     /// row can take (#302).
@@ -439,10 +445,10 @@ public sealed class PathSegmentLoweringTests : IDisposable
               };
             }
 
-            pure Unwrapped(xs: List<Integer>): Integer
-              verify "the first item" { ([3, 1]) == 4 }
+            pure Compared(xs: List<Integer>): Boolean
+              verify "the first and the last item" { ([3, 1]) == true }
             {
-              return xs.Head.Value + Box.Full.Items.Last.Value;
+              return xs.Head == Some(3) && Box.Full.Items.Last == Some(1);
             }
             """));
     }
@@ -473,16 +479,16 @@ public sealed class PathSegmentLoweringTests : IDisposable
               return false;
             }
 
-            pure TheLast(xs: List<Integer>): Integer
-              verify "the last item" { ([7, 2]) == 2 }
+            pure TheLast(xs: List<Integer>): Boolean
+              verify "the last item" { ([7, 2]) == true }
             {
-              return xs.Last.Value;
+              return xs.Last == Some(2);
             }
 
-            pure TheFirst(xs: List<Integer>): Integer
-              verify "the first item" { ([7, 2]) == 7 }
+            pure TheFirst(xs: List<Integer>): Boolean
+              verify "the first item" { ([7, 2]) == true }
             {
-              return xs.Head.Value + xs.FirstOrNone.Value - 7;
+              return xs.Head == Some(7) && xs.FirstOrNone == Some(7);
             }
             """));
     }
@@ -498,16 +504,16 @@ public sealed class PathSegmentLoweringTests : IDisposable
         AssertRuns(2, ("M.trulic", """
             module Test.Untyped
 
-            pure Head(m: Map<String, Integer>): Integer
-              verify "the first mapped value" { (Map<String, Integer> { "a": 1 }) == 1 }
+            pure Head(m: Map<String, Integer>): Boolean
+              verify "the first mapped value" { (Map<String, Integer> { "a": 1 }) == true }
             {
-              return m.map(kv => 1).Head.Value;
+              return m.map(kv => 1).Head == Some(1);
             }
 
-            pure First(m: Map<String, Integer>): Integer
-              verify "the first mapped value" { (Map<String, Integer> { "a": 1 }) == 1 }
+            pure First(m: Map<String, Integer>): Boolean
+              verify "the first mapped value" { (Map<String, Integer> { "a": 1 }) == true }
             {
-              return m.map(kv => 1).FirstOrNone.Value;
+              return m.map(kv => 1).FirstOrNone == Some(1);
             }
             """));
     }
@@ -516,13 +522,13 @@ public sealed class PathSegmentLoweringTests : IDisposable
     /// The binder gives <c>toLower(l)</c>, <c>toUpper(l)</c> and
     /// <c>Text</c> a <c>String</c> result (#1102), so each member that a
     /// <c>String</c> carries lowers and runs after them. Untyped, <c>slice</c>
-    /// and <c>startsWith</c> stayed verbatim (CS1061), and <c>.Value</c> after
-    /// a <c>map</c> over them was not declared (TRULIC2123).
+    /// and <c>startsWith</c> stayed verbatim (CS1061), and a member of the
+    /// first item of a <c>map</c> over them was not declared (TRULIC2123).
     /// </summary>
     [Fact]
     public void AStringACallProduces_RunsItsStringMembers()
     {
-        AssertRuns(6, ("M.trulic", """
+        AssertRuns(7, ("M.trulic", """
             module Test.StringCall
 
             pure Length(s: String): Integer
@@ -556,9 +562,15 @@ public sealed class PathSegmentLoweringTests : IDisposable
             }
 
             pure FirstLength(xs: List<String>): Integer
-              verify "the first mapped length" { (["AB"]) == 2 }
+              verify "the first mapped length" {
+                (["AB"]) == 2
+                ([]) == 0
+              }
             {
-              return xs.map(x => x.toLower(Locale.Invariant)).Head.Value.Length;
+              return match xs.map(x => x.toLower(Locale.Invariant)).Head {
+                Some(x) => x.Length
+                None => 0
+              };
             }
             """));
     }

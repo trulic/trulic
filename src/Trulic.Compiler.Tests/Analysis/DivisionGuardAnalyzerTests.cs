@@ -37,6 +37,25 @@ public class DivisionGuardAnalyzerTests
         Assert.True(d.Location.Line > 0 && d.Location.Column > 0, "location should be populated");
     }
 
+    /// <summary>The accumulating boundary parser runs every alias check, so an
+    /// earlier alias check guards no divisor in a later one; the same check
+    /// still guards it.</summary>
+    [Fact]
+    public void AnEarlierAliasCheck_GuardsNoLaterDivisor()
+    {
+        var diags = Analyze("""
+            module Test.Div
+            error E { Bad }
+            type Spread: Integer
+              check value != 0 rejects E.Bad
+              check 10 / value > 1 rejects E.Bad
+              check value == 0 || 10 / value < 9 rejects E.Bad
+            """);
+
+        var d = Assert.Single(diags);
+        Assert.Equal((DiagnosticCodes.DivisionByZeroNotGuarded, 5), (d.Code, d.Location.Line));
+    }
+
     [Fact]
     public void EveryUnguardedDivision_IsReported()
     {
@@ -1564,9 +1583,13 @@ public class DivisionGuardAnalyzerTests
             }
             """);
 
-        var diagnostic = Assert.Single(diagnostics);
-        Assert.Equal(DiagnosticCodes.DivisionByZeroNotGuarded, diagnostic.Code);
-        Assert.Contains("`B`", diagnostic.Message);
+        // A function's and a transition's checks short-circuit; a shape's
+        // and an alias's run independently, since the boundary parser runs
+        // every one of them.
+        Assert.Equal(
+            ["6:15 `value`", "18:13 `B`"],
+            diagnostics.Select(d => $"{d.Location.Line}:{d.Location.Column} `{(d.Message.Contains("`value`") ? "value" : "B")}`"));
+        Assert.All(diagnostics, d => Assert.Equal(DiagnosticCodes.DivisionByZeroNotGuarded, d.Code));
     }
 
     [Fact]

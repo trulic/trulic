@@ -1,12 +1,12 @@
 module Probe
 
 rationale {
-  A declared member after a zero-arity intrinsic reads differently on a path
-  and on a value. `xs.Head.Value` compiles and returns the first element. The
-  same member on a path from an example, `Box.Full.Items.Head.Value`, draws
-  TRULIC2123 and names `Head` as the undeclared member, so the member-surface
-  rule reads the intrinsic as a field of the list. The refusal is false: the
-  value spelling of the same program runs.
+  A member after a zero-arity intrinsic reads the same on a path and on a
+  value. `Box.Full.Items.Head.Value` drew TRULIC2123 naming `Head`, so the
+  member-surface rule read the intrinsic as a field of the list (#1085). The
+  path now reaches `Value` on the `Option` that `Head` gives. No guard
+  proves that it holds a value, so it is TRULIC2186, as `xs.Head.Value` is
+  (#1360).
 }
 
 shape Box {

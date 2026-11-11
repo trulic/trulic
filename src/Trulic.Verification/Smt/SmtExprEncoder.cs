@@ -650,6 +650,12 @@ internal sealed class SmtExprEncoder
     /// alias's checks state about it hold for the read too.</summary>
     public Func<AstNode, int, bool>? ReadsAliasValue { get; init; }
 
+    /// <summary>Whether the typed table reads a bare <c>Option</c> as its
+    /// payload, under a guard that proves it holds one (#1360). This tier
+    /// states no <c>Option</c> sort with a payload, so such a read is
+    /// refused rather than encoded as the option itself.</summary>
+    public Func<AstNode, bool>? ReadsOptionPayload { get; init; }
+
     /// <summary>Whether a dotted name the binder reads as a union's case is
     /// one, though its head also names a bound value: a field named like its
     /// union type (<c>Phase: Phase</c>) beside the case <c>Phase.Open</c>
@@ -863,6 +869,8 @@ internal sealed class SmtExprEncoder
         ArgumentNullException.ThrowIfNull(node);
         ArgumentNullException.ThrowIfNull(env);
 
+        if (ReadsOptionPayload?.Invoke(node) == true)
+            throw new EncoderUnknownException("this tier states no payload of an `Option` that a guard proves holds one");
         var term = EncodeTerm(node, env, expectedBaseType);
         if (term is IntExpr whole && TableWidens?.Invoke(node) == true)
             term = _ctx.MkInt2Real(whole);
