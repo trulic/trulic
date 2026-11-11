@@ -122,8 +122,9 @@ public class VariantOwnershipRatchetTests
             ["src/Trulic.Compiler/Analysis/ReservedVariantNameAnalyzer.cs"] =
                 (3, "raw is right: validates the names the author declared (union, error and enum members)"),
             ["src/Trulic.Compiler/Analysis/FieldNameAnalyzer.cs"] =
-                (2, "raw is right: reads the tags the author wrote on union and error payload fields (#1353); "
-                    + "injected extern faults declare no source tags"),
+                (5, "raw is right: reads the tags the author wrote on union and error payload fields (#1353), "
+                    + "and names the declared case that carries a field in an `is { }` refusal's help; "
+                    + "injected extern faults declare no source tags, and the refusal does not depend on the list"),
             ["src/Trulic.Compiler/Analysis/HostMemberNameAnalyzer.cs"] =
                 (2, "raw is right: validates the payload field names the author declared against their case (#1241)"),
             ["src/Trulic.Compiler/Analysis/ForeignSpellingRewriter.cs"] =
