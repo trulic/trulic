@@ -150,8 +150,6 @@ public sealed class MutationStageLifetimeTests : IDisposable
 
         public ConcurrentQueue<(string? Flow, bool Pool)> Calls { get; } = new();
 
-        public Route Route => route;
-
         public int PerVariantRuns => Volatile.Read(ref _perVariant);
 
         public int BatchRuns => Volatile.Read(ref _batched);
