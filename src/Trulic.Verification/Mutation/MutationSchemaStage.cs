@@ -33,7 +33,8 @@ internal static class MutationSchemaStage
         IReadOnlyList<VariantBatchRequest> requests,
         ParallelOptions parallelOptions,
         CancellationToken cancellationToken,
-        bool dispatch = true)
+        bool dispatch = true,
+        Func<VerifyEntry, VerifyEntry>? wrapEntry = null)
     {
         // Host C# can keep state across rows and call any emitted method, and
         // no syntax walk proves it does not, so a scope with host code loads per variant.
@@ -64,9 +65,16 @@ internal static class MutationSchemaStage
         var selected = requests.ToDictionary(r => r.Id, r => r.Selected);
         return new SchemaBatch(
             load.Stage, load.Diagnostics, branchTables,
-            splices.ToDictionary(s => s.Id, s => selected[s.Id]), dispatch);
+            splices.ToDictionary(s => s.Id, s => selected[s.Id]), dispatch, wrapEntry);
     }
 
+    /// <summary>
+    /// A loaded schema. An admitted <see cref="Run"/> keeps the stage, entries
+    /// and switch it took until its <c>finally</c> ends, even after
+    /// <see cref="Dispose"/>: the runner abandons a call at its wall clock and
+    /// disposes the batch without waiting. Dispose refuses new calls, and the
+    /// last admitted call to end unloads the stage.
+    /// </summary>
     private sealed class SchemaBatch : IVariantBatch
     {
         public static readonly SchemaBatch Empty = new(null, [], new Dictionary<string, IReadOnlyList<EmittedBranchSite>>(), new(), dispatch: true);
@@ -78,13 +86,17 @@ internal static class MutationSchemaStage
         private IReadOnlyList<VerifyEntry>? _entries;
         private FieldInfo? _active;
         private readonly bool _dispatch;
+        private readonly object _lifetime = new();
+        private int _admitted;
+        private bool _disposed;
 
         public SchemaBatch(
             ExecutionStage? stage,
             IReadOnlyList<Trulic.Compiler.Diagnostics.Diagnostic> diagnostics,
             IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> branchTables,
             Dictionary<int, IReadOnlySet<(string TargetFunction, string EntryName)>> selected,
-            bool dispatch)
+            bool dispatch,
+            Func<VerifyEntry, VerifyEntry>? wrapEntry = null)
         {
             _dispatch = dispatch;
             _stage = stage;
@@ -93,7 +105,9 @@ internal static class MutationSchemaStage
             _selected = selected;
             if (stage is not null)
             {
-                _entries = stage.DiscoverManifestEntries();
+                _entries = wrapEntry is null
+                    ? stage.DiscoverManifestEntries()
+                    : stage.DiscoverManifestEntries().Select(wrapEntry).ToList();
                 _active = stage.LoadContext.Assemblies
                     .Select(a => a.GetType(MutationSchema.SwitchTypeName))
                     .OfType<Type>()
@@ -107,13 +121,21 @@ internal static class MutationSchemaStage
         [MethodImpl(MethodImplOptions.NoInlining)]
         public ExecutionStage.RunFragment Run(int id, CancellationToken cancellationToken)
         {
-            var stage = _stage ?? throw new ObjectDisposedException(nameof(SchemaBatch));
-            var selected = _selected[id];
-            var chosen = _entries!.Where(e => selected.Contains((e.TargetFunction, e.Name))).ToList();
-            // The switch is thread-static, so variants run in parallel on separate threads.
-            if (_dispatch) _active!.SetValue(null, id);
+            ExecutionStage stage;
+            IReadOnlyList<VerifyEntry> entries;
+            FieldInfo active;
+            lock (_lifetime)
+            {
+                ObjectDisposedException.ThrowIf(_disposed || _stage is null, this);
+                (stage, entries, active) = (_stage!, _entries!, _active!);
+                _admitted++;
+            }
             try
             {
+                var selected = _selected[id];
+                var chosen = entries.Where(e => selected.Contains((e.TargetFunction, e.Name))).ToList();
+                // The switch is thread-static, so variants run in parallel on separate threads.
+                if (_dispatch) active.SetValue(null, id);
                 return new ExecutionStage.RunFragment(
                     // A variant's rows are scored, and their call records
                     // have no reader: they record none (#1281).
@@ -121,16 +143,30 @@ internal static class MutationSchemaStage
             }
             finally
             {
-                _active!.SetValue(null, 0);
+                active.SetValue(null, 0);
+                lock (_lifetime)
+                    _admitted--;
+                ReleaseIfDone();
             }
         }
 
         public void Dispose()
         {
-            _entries = null;
-            _active = null;
-            _stage?.Dispose();
-            _stage = null;
+            lock (_lifetime)
+                _disposed = true;
+            ReleaseIfDone();
+        }
+
+        private void ReleaseIfDone()
+        {
+            ExecutionStage? stage;
+            lock (_lifetime)
+            {
+                if (!_disposed || _admitted > 0) return;
+                stage = _stage;
+                (_stage, _entries, _active) = (null, null, null);
+            }
+            stage?.Dispose();
         }
     }
 }

@@ -436,7 +436,7 @@ public class MutationBlindSpotMapTests
     [Fact]
     public void GlobLibrary_IsPinnedAgainstTheStrykerItMirrors()
     {
-        const string strykerVersion = "5.0.0";
+        const string strykerVersion = "5.1.0";
         const string globVersion = "3.1.3";
 
         using var tools = JsonDocument.Parse(File.ReadAllText(RepoFile(ToolManifestPath)));

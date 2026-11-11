@@ -205,6 +205,7 @@
 | TRULIC2182 | UnknownRowLabel |
 | TRULIC2183 | ExtraPositionalRowInput |
 | TRULIC2184 | ForallParameterNotBound |
+| TRULIC2185 | BodyEndsWithoutValue |
 | TRULIC2186 | UnwrapRefused |
 
 ## 3xxx — Verification & contracts (obligations, `verify … forall`, extern purity)

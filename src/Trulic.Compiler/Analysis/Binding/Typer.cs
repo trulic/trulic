@@ -2361,12 +2361,14 @@ internal sealed partial class Typer
 
         /// <summary>A branch that gives no value: a block with no trailing
         /// value, or whose trailing value is itself a statement-form branch,
-        /// or a statement.</summary>
+        /// a bare statement-form <c>match</c> as an arm (the emitter lowers
+        /// it as a statement, #1355), or a statement.</summary>
         private static bool StatementBranch(AstNode branch) =>
             (branch is ExprStatement { Expression: var inner } ? inner : branch) switch
             {
                 Block { TrailingExpr: null } => true,
                 Block { TrailingExpr: MatchExpr or IfExpr } block => Statements(block.TrailingExpr!),
+                MatchExpr nested => Statements(nested),
                 ReturnStatement or RejectStatement or EmitStatement or LetStatement or IfStatement => true,
                 _ => false,
             };

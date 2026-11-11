@@ -44,10 +44,17 @@ public static class BlockReturnSemantics
     /// for a <c>let</c> / <c>emit</c> / <c>return</c> / <c>reject</c> arm,
     /// none of which produces a value for the enclosing position.
     /// </para>
+    /// <para>
+    /// An arm that is itself a bare statement-shaped <c>match</c> counts as a
+    /// statement arm (#1355): the statement lowering takes it as a statement,
+    /// so a trailing match whose arms are all such matches is a statement too,
+    /// not a value the expression lowering cannot spell.
+    /// </para>
     /// </summary>
     public static bool IsStatementShaped(MatchExpr match) =>
         match.Arms.Any(a => a.Body is Block
-            or ReturnStatement or RejectStatement or IfStatement or LetStatement or EmitStatement);
+            or ReturnStatement or RejectStatement or IfStatement or LetStatement or EmitStatement
+            || a.Body is ExprStatement { Expression: MatchExpr nested } && IsStatementShaped(nested));
 
     /// <summary>One expression a block RETURNS, with the path crossed to reach
     /// it: the match arms whose bodies were descended through, each with its

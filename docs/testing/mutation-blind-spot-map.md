@@ -217,6 +217,13 @@ in the temporary worktree. The sweeps and upstream checks are one-off evidence;
 the regressions belong to the compiler tests, and CI does not run the local
 tool patch. These checks exposed coverage gaps, not a confirmed compiler bug.
 
+Stock Stryker.NET 5.1.0 completed the same two-file sweep at source
+`585ce7d91d9f7c3e67d9164b2d3add70b72f2ce2` on 2026-11-11, with four workers,
+in 63 minutes. It killed 58 mutants, timed out on two, and left one survivor;
+62 mutations failed compilation and two were ignored. Whole-project mutation
+and compilation took three minutes, so the local patch is no longer needed.
+This is one local Windows run, not a repeatability interval.
+
 ### Hosted fallback
 
 The hosted fallback runs only by manual dispatch:

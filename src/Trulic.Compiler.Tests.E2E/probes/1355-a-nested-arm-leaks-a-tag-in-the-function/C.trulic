@@ -1,0 +1,45 @@
+module P.C
+
+// F is declared @Audit only, and the block of a bare nested match arm
+// ends with its @PII email, which the function returns (#1355).
+
+tag PII propagates
+tag Audit propagates
+
+union U {
+  A
+  B
+}
+
+union W {
+  A
+  B
+}
+
+pure F(email: @PII String, u: U, v: W): @Audit String
+  verify "v" {
+    ("e", U.A, W.A) == "e"
+    ("e", U.A, W.B) == ""
+    ("e", U.B, W.A) == ""
+    ("e", U.B, W.B) == ""
+  }
+{
+  match u {
+    A => match v {
+      A => {
+        email;
+      }
+      B => {
+        "";
+      }
+    }
+    B => match v {
+      A => {
+        "";
+      }
+      B => {
+        "";
+      }
+    }
+  };
+}

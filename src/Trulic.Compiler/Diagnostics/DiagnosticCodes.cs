@@ -2309,6 +2309,14 @@ public static class DiagnosticCodes
     public const string ForallParameterNotBound = "TRULIC2184";
 
     /// <summary>
+    /// A function body has a path that ends with no <c>return</c> and no
+    /// <c>reject</c> (#1355): an <c>if</c> without <c>else</c>, an empty block,
+    /// a <c>match</c> arm, or a last statement that gives no value. The message
+    /// names the path; <c>ExpressionEmitter.FallOff</c> states the rule.
+    /// </summary>
+    public const string BodyEndsWithoutValue = "TRULIC2185";
+
+    /// <summary>
     /// <c>.Value</c> on an <c>Option</c> that no guard proves holds a value,
     /// or on a <c>Result</c> (#1360). The host member throws on <c>None</c> or
     /// an error, outside the closed defect set (ADR-0009). A guard such as

@@ -1,0 +1,18 @@
+module P.C
+
+// The `if (n < 0)` has no `else`, so `Sign(0)` reaches the end of the body
+// with no value. Analysis names that path; the host's CS0161 never runs.
+pure Sign(n: Integer): Integer
+  verify "sign" {
+    (1) == 1
+    (-1) == -1
+  }
+{
+  if (n > 0) {
+    return 1;
+  } else {
+    if (n < 0) {
+      return -1;
+    }
+  }
+}

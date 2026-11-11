@@ -562,6 +562,12 @@ internal static class GateProvenanceAudit
                 NoClaim, "",
                 "named fixtures, one per route to a built-in head; each runs its verify rows "
                 + "and asserts the exact row count"),
+            ["BodyEndGridTests"] = new(
+                Closed, "EndingAxis_HoldsEveryStatementKind",
+                "the body endings are hand-written, and this test crosses the statement kinds "
+                + "they hold against every statement kind the AST namespace declares, found by "
+                + "reflection; emit is declined by name because a pure function cannot write it",
+                Owner.Filling("src/Trulic.Compiler/Ast/Statements.cs")),
             ["BuiltInImportLocationGridTests"] = new(
                 Unowned, "EveryCell_HasItsExactGrammarOrReservationOutcome",
                 "the declaration-kind and built-in-name axes come from the invariant sweep, but "
