@@ -1,5 +1,7 @@
 # Module: Trulic.Verification.VerificationPolicy
 
+_Numeric model: `exact-rational-v1` (language reference §4.8)._
+
 ## Rationale
 
 > Single source of truth for how the four-state verification outcome model
@@ -29,6 +31,7 @@ tier that reports a defect names it from this set.
 - **`ArithmeticOverflow`**
 - **`DivisionByZero`**
 - **`OutOfBoundsIndex`**
+- **`NonRepresentableConversion`**
 
 ### `ClaimKind`
 
@@ -141,7 +144,7 @@ a reader of a row learns which partial operation the run reached, and every
 tier that names a defect reads the same phrase: the sampler's failed row
 and the Z3 tier's refusal both render from here.
 
-**Evidence:** 3 outcomes · 3 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 3
+**Evidence:** 4 outcomes · 4 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 4
 
 **Mutation:** no variants
 
@@ -151,6 +154,7 @@ and the Z3 tier's refusal both render from here.
   - `DefectKind.ArithmeticOverflow` == "arithmetic overflow"
   - `DefectKind.DivisionByZero` == "division by zero"
   - `DefectKind.OutOfBoundsIndex` == "out-of-bounds indexing"
+  - `DefectKind.NonRepresentableConversion` == "non-representable conversion"
 
 ### `pure TrxOutcome(state: VerificationState): String`
 
@@ -355,6 +359,26 @@ refusal standing, so the claim stays Refused and still warns.
   - `VerificationState.Refused` == VerificationState.Refused
   - `VerificationState.Unverified` == VerificationState.Refused
 
+### `pure StateAfterResourceLoss(state: VerificationState, resourceLoss: Boolean): VerificationState`
+
+Resource loss leaves no completed verification outcome.
+
+**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
+
+**Mutation:** 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
+**Verified behaviors:**
+
+- **Reported state** _[verified]_
+  - `(VerificationState.Verified, false)` == VerificationState.Verified
+  - `(VerificationState.Failed, false)` == VerificationState.Failed
+  - `(VerificationState.Refused, false)` == VerificationState.Refused
+  - `(VerificationState.Unverified, false)` == VerificationState.Unverified
+  - `(VerificationState.Verified, true)` == VerificationState.Unverified
+  - `(VerificationState.Failed, true)` == VerificationState.Unverified
+  - `(VerificationState.Refused, true)` == VerificationState.Unverified
+  - `(VerificationState.Unverified, true)` == VerificationState.Unverified
+
 ### `pure IsCacheable(state: VerificationState): Boolean`
 
 Whether a claim outcome may enter the proof cache. Unverified is
@@ -502,13 +526,13 @@ by the `verify.failOn` policy occurred.
 
 ## Module evidence
 
-**Evidence:** 81 outcomes · 81 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 78
+**Evidence:** 84 outcomes · 84 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 81
 
-**Mutation:** 62 variants · 60 by rows · 0 by defect · 0 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 63 variants · 61 by rows · 0 by defect · 0 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)
 
 ## Trust
 
-**Totals:** 81 outcomes · 81 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 78; mutation: 62 variants · 60 by rows · 0 by defect · 0 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)
+**Totals:** 84 outcomes · 84 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 81; mutation: 63 variants · 61 by rows · 0 by defect · 0 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 

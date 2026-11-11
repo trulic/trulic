@@ -285,7 +285,7 @@ public class IncrementalDriverTests : IDisposable
               Rate: Rate
             }
 
-            pure TwiceRate(o: Order): Decimal
+            pure TwiceRate(o: Order): Rational
               verify "sample" {
                 (Order { Rate: 1.0 }) == 2.0
               }

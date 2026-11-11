@@ -1,5 +1,7 @@
 # Module: Examples.Collation
 
+_Numeric model: `exact-rational-v1` (language reference §4.8)._
+
 ## Rationale
 
 > A contextual rule names the linguistic order it needs. The host supplies

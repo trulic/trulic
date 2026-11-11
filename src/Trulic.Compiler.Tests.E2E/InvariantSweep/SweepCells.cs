@@ -226,7 +226,7 @@ internal static class SweepCells
         "TrulicMath" or "TrulicRounding" => """
             pure Half(value: Integer): Integer
               verify "rounds down" { (5) == 2 }
-            { return value / 2 rounded Floor to 0; }
+            { return (value / 2 rounded Floor to 0).toIntegerExact(); }
             """,
         "TrulicTagAttribute" => """
             tag RuntimeMarker

@@ -1,6 +1,6 @@
 module Acme.Signal
 
-pure Ready(k: Decimal): Decimal
+pure Ready(k: Rational): Rational
   verify "identity" {
     (1.0) == 1.0
   }

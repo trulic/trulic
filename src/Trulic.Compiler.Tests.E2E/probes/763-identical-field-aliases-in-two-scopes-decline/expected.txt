@@ -1,2 +1,2 @@
-status: rejected TRULIC2076
+status: rejected TRULIC2115
 issue: #763

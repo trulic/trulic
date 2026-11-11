@@ -39,23 +39,23 @@ public static class ConfigSeverityPolicyFunctions
             string @__trulic_match_subject0 = token;
             {
                 if (@__trulic_match_subject0 is "error")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<SeverityParse>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(52, 0) ? SeverityParse.Recognized(ConfigSeverity.Error) : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<SeverityParse>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(58, 0) ? SeverityParse.Recognized(ConfigSeverity.Error) : default!));
             }
             {
                 if (@__trulic_match_subject0 is "warning")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<SeverityParse>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(52, 1) ? SeverityParse.Recognized(ConfigSeverity.Warning) : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<SeverityParse>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(58, 1) ? SeverityParse.Recognized(ConfigSeverity.Warning) : default!));
             }
             {
                 if (@__trulic_match_subject0 is "info")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<SeverityParse>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(52, 2) ? SeverityParse.Recognized(ConfigSeverity.Info) : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<SeverityParse>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(58, 2) ? SeverityParse.Recognized(ConfigSeverity.Info) : default!));
             }
             {
                 if (@__trulic_match_subject0 is "none")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<SeverityParse>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(52, 3) ? SeverityParse.Recognized(ConfigSeverity.Suppressed) : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<SeverityParse>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(58, 3) ? SeverityParse.Recognized(ConfigSeverity.Suppressed) : default!));
             }
             {
                 if (true)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<SeverityParse>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(52, 4) ? SeverityParse.Unrecognized : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<SeverityParse>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(58, 4) ? SeverityParse.Unrecognized : default!));
             }
             throw new global::System.InvalidOperationException("Non-exhaustive match");
             #line default
@@ -88,15 +88,15 @@ public static class ConfigSeverityPolicyFunctions
             global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity @__trulic_match_subject1 = o;
             {
                 if (@__trulic_match_subject1 is ConfigSeverity.Variants.Error)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<RenderedSeverity>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(53, 0) ? RenderedSeverity.Error : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<RenderedSeverity>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(59, 0) ? RenderedSeverity.Error : default!));
             }
             {
                 if (@__trulic_match_subject1 is ConfigSeverity.Variants.Warning)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<RenderedSeverity>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(53, 1) ? RenderedSeverity.Warning : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<RenderedSeverity>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(59, 1) ? RenderedSeverity.Warning : default!));
             }
             {
                 if (true)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<RenderedSeverity>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(53, 2) ? RenderedSeverity.Info : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<RenderedSeverity>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(59, 2) ? RenderedSeverity.Info : default!));
             }
             throw new global::System.InvalidOperationException("Non-exhaustive match");
             #line default
@@ -127,11 +127,11 @@ public static class ConfigSeverityPolicyFunctions
             global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity @__trulic_match_subject2 = o;
             {
                 if (@__trulic_match_subject2 is ConfigSeverity.Variants.Suppressed)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<OverrideEffect>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(54, 0) ? OverrideEffect.Dropped : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<OverrideEffect>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(60, 0) ? OverrideEffect.Dropped : default!));
             }
             {
                 if (true)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<OverrideEffect>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(54, 1) ? OverrideEffect.Adjusted(RenderSeverity(o)) : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<OverrideEffect>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(60, 1) ? OverrideEffect.Adjusted(RenderSeverity(o)) : default!));
             }
             throw new global::System.InvalidOperationException("Non-exhaustive match");
             #line default
@@ -189,64 +189,64 @@ public static class ConfigSeverityPolicyFunctions
             long @__trulic_match_column3 = band;
             string @__trulic_match_column4 = code;
             {
-                if (@__trulic_match_column3 is 1)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(55, 0) ? false : default!));
+                if (@__trulic_match_column3 is long __m0 && (((global::Trulic.Runtime.Rational)(__m0)) == global::Trulic.Runtime.Rational.ParseExact("1")))
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(61, 0) ? false : default!));
             }
             {
-                if (@__trulic_match_column3 is 2 && @__trulic_match_column4 is "TRULIC2030")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(55, 1) ? true : default!));
+                if (@__trulic_match_column3 is long __m1 && @__trulic_match_column4 is "TRULIC2030" && (((global::Trulic.Runtime.Rational)(__m1)) == global::Trulic.Runtime.Rational.ParseExact("2")))
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(61, 1) ? true : default!));
             }
             {
-                if (@__trulic_match_column3 is 2 && @__trulic_match_column4 is "TRULIC2051")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(55, 2) ? true : default!));
+                if (@__trulic_match_column3 is long __m2 && @__trulic_match_column4 is "TRULIC2051" && (((global::Trulic.Runtime.Rational)(__m2)) == global::Trulic.Runtime.Rational.ParseExact("2")))
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(61, 2) ? true : default!));
             }
             {
-                if (@__trulic_match_column3 is 2 && @__trulic_match_column4 is "TRULIC2086")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(55, 3) ? true : default!));
+                if (@__trulic_match_column3 is long __m3 && @__trulic_match_column4 is "TRULIC2086" && (((global::Trulic.Runtime.Rational)(__m3)) == global::Trulic.Runtime.Rational.ParseExact("2")))
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(61, 3) ? true : default!));
             }
             {
-                if (@__trulic_match_column3 is 2 && @__trulic_match_column4 is "TRULIC2102")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(55, 4) ? true : default!));
+                if (@__trulic_match_column3 is long __m4 && @__trulic_match_column4 is "TRULIC2102" && (((global::Trulic.Runtime.Rational)(__m4)) == global::Trulic.Runtime.Rational.ParseExact("2")))
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(61, 4) ? true : default!));
             }
             {
-                if (@__trulic_match_column3 is 2)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(55, 5) ? false : default!));
+                if (@__trulic_match_column3 is long __m5 && (((global::Trulic.Runtime.Rational)(__m5)) == global::Trulic.Runtime.Rational.ParseExact("2")))
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(61, 5) ? false : default!));
             }
             {
                 if (@__trulic_match_column4 is "TRULIC3002")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(55, 6) ? false : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(61, 6) ? false : default!));
             }
             {
                 if (@__trulic_match_column4 is "TRULIC3011")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(55, 7) ? false : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(61, 7) ? false : default!));
             }
             {
                 if (@__trulic_match_column4 is "TRULIC3020")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(55, 8) ? false : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(61, 8) ? false : default!));
             }
             {
                 if (@__trulic_match_column4 is "TRULIC3021")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(55, 9) ? false : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(61, 9) ? false : default!));
             }
             {
                 if (@__trulic_match_column4 is "TRULIC3024")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(55, 10) ? false : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(61, 10) ? false : default!));
             }
             {
                 if (@__trulic_match_column4 is "TRULIC0001")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(55, 11) ? false : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(61, 11) ? false : default!));
             }
             {
                 if (@__trulic_match_column4 is "TRULIC3004")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(55, 12) ? false : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(61, 12) ? false : default!));
             }
             {
                 if (@__trulic_match_column4 is "TRULIC3012")
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(55, 13) ? false : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(61, 13) ? false : default!));
             }
             {
                 if (true)
-                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(55, 14) ? true : default!));
+                    return global::Trulic.Runtime.Verification.VerificationContext.Exited<bool>(__call, __stage, __line, (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(61, 14) ? true : default!));
             }
             throw new global::System.InvalidOperationException("Non-exhaustive match");
             #line default

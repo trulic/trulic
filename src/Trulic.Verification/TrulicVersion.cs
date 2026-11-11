@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO.Hashing;
 using System.Linq;
+using System.Numerics;
 using System.Reflection;
 
 namespace Trulic.Verification;
@@ -40,7 +41,8 @@ public static class TrulicVersion
 
     /// <summary>
     /// The assemblies whose code decides a claim's outcome: this assembly and
-    /// its reference closure restricted to <c>Trulic.*</c> and the Z3 binding.
+    /// its reference closure restricted to <c>Trulic.*</c> and the Z3 binding,
+    /// plus the loaded Decimal and BigInteger implementation assemblies.
     /// Derived from assembly metadata, not a hand-written list, so a new Trulic
     /// dependency of the verifier enters the fingerprint without an edit here.
     /// Ordered by simple name for a stable listing; the fingerprint does not
@@ -51,8 +53,10 @@ public static class TrulicVersion
         var byName = new SortedDictionary<string, Assembly>(StringComparer.Ordinal);
         var pending = new Stack<Assembly>();
         var root = typeof(TrulicVersion).Assembly;
-        byName.TryAdd(root.GetName().Name!, root);
-        pending.Push(root);
+        foreach (var producer in new[] { root, typeof(decimal).Assembly, typeof(BigInteger).Assembly })
+        {
+            if (byName.TryAdd(producer.GetName().Name!, producer)) pending.Push(producer);
+        }
         while (pending.Count > 0)
         {
             foreach (var reference in pending.Pop().GetReferencedAssemblies())

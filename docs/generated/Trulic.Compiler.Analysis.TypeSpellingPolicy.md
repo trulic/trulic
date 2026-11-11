@@ -1,5 +1,7 @@
 # Module: Trulic.Compiler.Analysis.TypeSpellingPolicy
 
+_Numeric model: `exact-rational-v1` (language reference §4.8)._
+
 ## Rationale
 
 > Each built-in has exactly one spelling (ADR-0038). A name another
@@ -40,8 +42,8 @@ built-in. Empty for a name that is no known foreign spelling.
   - `"string"` == "write `String`"
   - `"bool"` == "write `Boolean`"
   - `"decimal"` == "write `Decimal`"
-  - `"double"` == "Trulic has no floating point (ADR-0007); write `Decimal`"
-  - `"float"` == "Trulic has no floating point (ADR-0007); write `Decimal`"
+  - `"double"` == "Trulic has no floating point (ADR-0007); write `Rational` for exact arithmetic, or `Decimal` for bounded storage (ADR-0044)"
+  - `"float"` == "Trulic has no floating point (ADR-0007); write `Rational` for exact arithmetic, or `Decimal` for bounded storage (ADR-0044)"
 - **names that are no foreign spelling** _[verified]_
   - `"Integer"` == ""
   - `"LocalDateTime"` == ""
@@ -69,15 +71,73 @@ compiled, so no source needs them migrated.
   - `"Guid"` == ""
   - `"LocalDateTime"` == ""
 
+### `pure ArticleOf(name: String): String`
+
+**Evidence:** 16 outcomes · 16 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 16
+
+**Mutation:** no variants
+
+**Verified behaviors:**
+
+- **closed vocabulary** _[verified]_
+  - `"Boolean"` == "a"
+  - `"Bytes"` == "a"
+  - `"CalendarDuration"` == "a"
+  - `"Date"` == "a"
+  - `"DayOfWeek"` == "a"
+  - `"Decimal"` == "a"
+  - `"Duration"` == "a"
+  - `"Instant"` == "an"
+  - `"Integer"` == "an"
+  - `"LocalDateTime"` == "a"
+  - `"Rational"` == "a"
+  - `"String"` == "a"
+  - `"Time"` == "a"
+  - `"Uuid"` == "a"
+  - `"Zone"` == "a"
+  - `"Invoice"` == ""
+
+### `pure ExactRepresentationMember(name: String): String`
+
+**Evidence:** 3 outcomes · 3 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 3
+
+**Mutation:** no variants
+
+**Verified behaviors:**
+
+- **closed vocabulary** _[verified]_
+  - `"Integer"` == "toIntegerExact()"
+  - `"Decimal"` == "toDecimalExact()"
+  - `"Invoice"` == ""
+
+### `pure DefaultLiteralType(kind: String): String`
+
+The type of an uncaptured literal. Empty means the literal needs a slot.
+
+**Evidence:** 7 outcomes · 7 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 7
+
+**Mutation:** no variants
+
+**Verified behaviors:**
+
+- **literal kinds** _[verified]_
+  - `"String"` == "String"
+  - `"Integer"` == "Integer"
+  - `"Decimal"` == "Rational"
+  - `"Boolean"` == "Boolean"
+  - `"None"` == ""
+  - `"HexByte"` == "Integer"
+  - `"unknown"` == ""
+
 ## Module evidence
 
-**Evidence:** 18 outcomes · 18 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 18
+**Evidence:** 44 outcomes · 44 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 44
 
 **Mutation:** no variants
 
 ## Trust
 
-**Totals:** 18 outcomes · 18 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 18; mutation: no variants
+**Totals:** 44 outcomes · 44 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 44; mutation: no variants
 
 No trust entries.
 

@@ -1,5 +1,7 @@
 # Module: Trulic.Compiler.Analysis.MatchPatternPolicy
 
+_Numeric model: `exact-rational-v1` (language reference §4.8)._
+
 ## Rationale
 
 > Whether a match arm's literal pattern can ever match its subject. Both
@@ -84,9 +86,9 @@ BuiltInScalarClassTests derives its axis from
 SymbolTable.AllBuiltInTypeNames, so a built-in added later cannot fall
 through unnoticed.
 
-**Evidence:** 14 outcomes · 14 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 14
+**Evidence:** 15 outcomes · 15 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 15
 
-**Mutation:** 14 variants · 14 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 15 variants · 15 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -94,6 +96,7 @@ through unnoticed.
   - `"Boolean"` == ScalarClass.Bool
   - `"Integer"` == ScalarClass.Integral
   - `"Decimal"` == ScalarClass.Fractional
+  - `"Rational"` == ScalarClass.Fractional
   - `"String"` == ScalarClass.Text
   - `"Date"` == ScalarClass.Opaque
   - `"Time"` == ScalarClass.Opaque
@@ -255,13 +258,13 @@ TRULIC2101, for every built-in subject in each covered class.
 
 ## Module evidence
 
-**Evidence:** 40 outcomes · 40 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 40
+**Evidence:** 41 outcomes · 41 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 41
 
-**Mutation:** 35 variants · 35 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 36 variants · 36 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 ## Trust
 
-**Totals:** 40 outcomes · 40 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 40; mutation: 35 variants · 35 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Totals:** 41 outcomes · 41 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 41; mutation: 36 variants · 36 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 

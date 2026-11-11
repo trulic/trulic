@@ -364,12 +364,15 @@ public sealed class ContractValidator
             uses, rejectsTypeName, declaredVariants,
             $"function '{func.Name}'", func.Location);
 
+        var handedOn = _analysis is null ? null
+            : ChannelObligationsOf(func, _analysis, _conversions, includeSingleOwner: true)?.HandedOn;
         if (declaredVariants is not null)
         {
             // Obligation 4: dead contract members
             foreach (var declared in declaredVariants)
             {
-                if (!usedVariants.Contains(declared))
+                if (!usedVariants.Contains(declared)
+                    && !(handedOn?.Any(kind => kind.Variant.Name == declared) ?? false))
                 {
                     _diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.DeadContractMember,
@@ -415,10 +418,8 @@ public sealed class ContractValidator
             .ToList();
         var listsChannels = channels.Groups.Count > 1
             || channels.Entries.Any(entry => entry.Member is not null || entry.Group is { IsAliasRejection: true });
-        // A single whole-error clause keeps the single-error path because its
-        // diagnostics name the bare member, the wording that clause has always
-        // had and its pinned tests and generated docs carry; the channel path
-        // names the owner.
+        // A whole-error clause names bare members; a clause listing channels or
+        // landings names their owners.
         if (!includeSingleOwner && !listsChannels && landed.Count == 0)
             return null;
 

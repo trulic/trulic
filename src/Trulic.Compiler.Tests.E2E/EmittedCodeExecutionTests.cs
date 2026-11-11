@@ -2,6 +2,7 @@ using System.Reflection;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Syntax;
 using Trulic.Runtime;
@@ -16,6 +17,602 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </summary>
 public class EmittedCodeExecutionTests
 {
+    [Theory]
+    [InlineData("shape", "Decimal", "0.1234567890123456789012345678901")]
+    [InlineData("entity", "Decimal", "0.1234567890123456789012345678901")]
+    [InlineData("shape", "List<Decimal>", "[0.1234567890123456789012345678901]")]
+    [InlineData("shape", "Option<Decimal>", "0.1234567890123456789012345678901")]
+    public void DefaultJsonBoundary_RejectsInexactDecimal(string kind, string field, string json)
+    {
+        var assembly = LoadAssembly($"module Test.DefaultExact\n{kind} Input {{ Id: Integer, Amount: {field} }}");
+        var type = assembly.GetType("Test.DefaultExact.Input")!;
+        Assert.Throws<System.Text.Json.JsonException>(() =>
+            System.Text.Json.JsonSerializer.Deserialize("{\"Amount\":" + json + "}", type));
+    }
+
+    [Theory]
+    [InlineData(typeof(decimal))]
+    [InlineData(typeof(double))]
+    [InlineData(typeof(float))]
+    public void DefaultJsonBoundary_OpaqueTypeCannotBypassExactness(Type argument)
+    {
+        var assembly = LoadAssembly("module Test.DefaultGeneric\nshape Box<T> { Amount: T }");
+        var type = assembly.GetType("Test.DefaultGeneric.Box`1")!.MakeGenericType(argument);
+        Assert.Throws<System.Text.Json.JsonException>(() => System.Text.Json.JsonSerializer.Deserialize(
+            "{\"Amount\":0.1234567890123456789012345678901}", type));
+        if (argument != typeof(decimal))
+        {
+            var value = Activator.CreateInstance(type, Convert.ChangeType(0.1, argument))!;
+            Assert.Throws<System.Text.Json.JsonException>(() => System.Text.Json.JsonSerializer.Serialize(value, type));
+        }
+    }
+
+    [Theory]
+    [InlineData("shape", "Decimal", "1.25")]
+    [InlineData("entity", "Decimal", "1.25")]
+    [InlineData("shape", "List<Decimal>", "[1.25]")]
+    [InlineData("shape", "Option<Decimal>", "1.25")]
+    [InlineData("shape", "Map<String, Decimal>", "{\"a\":1.25}")]
+    [InlineData("entity", "List<Option<Decimal>>", "[1.25]")]
+    public void DefaultJsonBoundary_PreservesExactSuppliedDecimal(string kind, string field, string json)
+    {
+        var assembly = LoadAssembly($"module Test.DefaultRoundTrip\n{kind} Input {{ Id: Integer, Amount: {field} }}");
+        var type = assembly.GetType("Test.DefaultRoundTrip.Input")!;
+        var wire = "{\"Id\":1,\"Amount\":" + json + "}";
+        var value = System.Text.Json.JsonSerializer.Deserialize(wire, type)!;
+        Assert.Equal(wire, System.Text.Json.JsonSerializer.Serialize(value, type));
+    }
+
+    public static IEnumerable<object[]> OpaqueNumericKeyCells()
+    {
+        foreach (var root in SymbolTable.BuiltInTypeNames.Where(ConversionLattice.IsNumeric))
+        foreach (var kind in new[] { "shape", "entity" })
+        foreach (var route in new[] { "roundtrip", "json", "write" })
+        foreach (var text in root switch
+        {
+            "Integer" => new[] { "0", "-1", "-9223372036854775808", "9223372036854775807" },
+            "Decimal" => new[] { "0", "-1.25", "0.0000000000000000000000000001", "79228162514264337593543950335" },
+            "Rational" => new[] { "0", "-1/3", "1/1000003", "100000000000000000000000000000000001/3" },
+            _ => throw new InvalidOperationException(root),
+        }) yield return new object[] { root, kind, route, text };
+    }
+
+    public static IEnumerable<object[]> OpaqueInvalidNumericKeys()
+    {
+        foreach (var root in SymbolTable.BuiltInTypeNames.Where(ConversionLattice.IsNumeric))
+        foreach (var kind in new[] { "shape", "entity" })
+        foreach (var text in root switch
+        {
+            "Integer" => new[] { "0.1", "9223372036854775808", "not-a-number" },
+            "Decimal" => new[] { "0.1234567890123456789012345678901", "1/3", "79228162514264337593543950336" },
+            "Rational" => new[] { "1e3", "3//2", "not-a-number" },
+            _ => throw new InvalidOperationException(root),
+        }) yield return new object[] { root, kind, text };
+    }
+
+    [Fact]
+    public void OpaqueNumericKeyPopulation()
+    {
+        Assert.Equal(new[] { "Decimal", "Integer", "Rational" }, SymbolTable.BuiltInTypeNames.Where(ConversionLattice.IsNumeric).Order());
+        Assert.Equal(72, OpaqueNumericKeyCells().Count());
+        Assert.Equal(18, OpaqueInvalidNumericKeys().Count());
+    }
+
+    private static Type NumericHostType(string root) => root switch
+    {
+        "Integer" => typeof(long), "Decimal" => typeof(decimal), "Rational" => typeof(Rational),
+        _ => throw new InvalidOperationException(root),
+    };
+
+    [Theory]
+    [MemberData(nameof(OpaqueNumericKeyCells))]
+    public void OpaqueNumericKeys_PreserveExactValues(string root, string kind, string route, string text)
+    {
+        var scalarType = NumericHostType(root);
+        object scalar = root switch
+        {
+            "Integer" => (object)long.Parse(text, System.Globalization.CultureInfo.InvariantCulture),
+            "Decimal" => (object)decimal.Parse(text, System.Globalization.CultureInfo.InvariantCulture),
+            "Rational" => Rational.ParseExact(text),
+            _ => throw new InvalidOperationException(root),
+        };
+        var (argument, payload) = OpaquePayload(scalarType, "keys", scalar);
+        var assembly = LoadAssembly($"module Test.ExactKeys\n{kind} Input<T> {{ Id: Integer, Amount: T }}");
+        var type = assembly.GetType("Test.ExactKeys.Input`1")!.MakeGenericType(argument);
+        var wire = "{\"Id\":1,\"Amount\":{\"" + text + "\":7}}";
+        object model;
+        if (route == "roundtrip")
+        {
+            var original = Activator.CreateInstance(type, 1L, payload)!;
+            model = System.Text.Json.JsonSerializer.Deserialize(System.Text.Json.JsonSerializer.Serialize(original, type), type)!;
+        }
+        else model = route == "json" ? System.Text.Json.JsonSerializer.Deserialize(wire, type)!
+            : Activator.CreateInstance(type, 1L, payload)!;
+        var actual = Assert.IsAssignableFrom<System.Collections.IDictionary>(OpaqueProperty(model, "Amount"));
+        Assert.Equal(scalar, Assert.Single(actual.Keys.Cast<object>()));
+        Assert.Equal(7L, Assert.Single(actual.Values.Cast<object>()));
+        Assert.Equal(wire, System.Text.Json.JsonSerializer.Serialize(model, type));
+    }
+
+    [Theory]
+    [MemberData(nameof(OpaqueInvalidNumericKeys))]
+    public void OpaqueNumericKeys_RejectInexactOrInvalidText(string root, string kind, string text)
+    {
+        var argument = typeof(Dictionary<,>).MakeGenericType(NumericHostType(root), typeof(long));
+        var assembly = LoadAssembly($"module Test.InvalidKeys\n{kind} Input<T> {{ Id: Integer, Amount: T }}");
+        var type = assembly.GetType("Test.InvalidKeys.Input`1")!.MakeGenericType(argument);
+        Assert.Throws<System.Text.Json.JsonException>(() => System.Text.Json.JsonSerializer.Deserialize(
+            "{\"Id\":1,\"Amount\":{\"" + text + "\":7}}", type));
+    }
+
+    public static IEnumerable<object[]> OpaqueIntegerCells()
+    {
+        foreach (var kind in new[] { "shape", "entity" })
+        foreach (var carrier in new[] { "scalar", "list", "values", "keys" })
+        foreach (var route in new[] { "roundtrip", "json", "write" })
+        foreach (var value in new[] { "0", "-1", "123456789012345678901234567890123456789", "-123456789012345678901234567890123456789" })
+            yield return new object[] { kind, carrier, route, value };
+    }
+
+    public static Type[] ApproximateHostScalars() =>
+        new[] { typeof(double).Assembly, typeof(System.Numerics.Complex).Assembly, typeof(System.Runtime.InteropServices.NFloat).Assembly }
+            .Distinct().SelectMany(assembly => assembly.GetTypes())
+            .Where(type => type.IsPublic && type.IsValueType && !type.ContainsGenericParameters)
+            .Where(type => type.GetInterfaces().Any(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(System.Numerics.IFloatingPointIeee754<>))
+                || type.GetInterfaces().Any(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(System.Numerics.INumberBase<>))
+                && !type.GetInterfaces().Any(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(System.Numerics.INumber<>)))
+            .OrderBy(type => type.FullName, StringComparer.Ordinal).ToArray();
+
+    public static IEnumerable<object[]> OpaqueApproximateCells()
+    {
+        foreach (var type in ApproximateHostScalars())
+        foreach (var kind in new[] { "shape", "entity" })
+        foreach (var carrier in new[] { "scalar", "list", "values", "keys" })
+        foreach (var route in new[] { "roundtrip", "json", "write" })
+            yield return new object[] { type, kind, carrier, route };
+    }
+
+    [Fact]
+    public void OpaqueIntegerPopulation() => Assert.Equal(96, OpaqueIntegerCells().Count());
+
+    [Fact]
+    public void OpaqueApproximatePopulation()
+    {
+        Assert.Equal(new[] { "System.Double", "System.Half", "System.Numerics.Complex", "System.Runtime.InteropServices.NFloat", "System.Single" },
+            ApproximateHostScalars().Select(type => type.FullName));
+        Assert.Equal(120, OpaqueApproximateCells().Count());
+    }
+
+    [Theory]
+    [MemberData(nameof(OpaqueIntegerCells))]
+    public void OpaqueIntegerBoundary_PreservesTheWholeValue(string kind, string carrier, string route, string digits)
+    {
+        var integer = System.Numerics.BigInteger.Parse(digits, System.Globalization.CultureInfo.InvariantCulture);
+        var (argument, payload) = OpaquePayload(typeof(System.Numerics.BigInteger), carrier, integer);
+        var assembly = LoadAssembly($"module Test.OpaqueInteger\n{kind} Input<T> {{ Id: Integer, Amount: T }}");
+        var type = assembly.GetType("Test.OpaqueInteger.Input`1")!.MakeGenericType(argument);
+        var wire = "{\"Id\":1,\"Amount\":" + OpaqueJson(carrier, digits, digits) + "}";
+        object model;
+        if (route == "roundtrip")
+        {
+            var original = Activator.CreateInstance(type, 1L, payload)!;
+            var serialized = System.Text.Json.JsonSerializer.Serialize(original, type);
+            model = System.Text.Json.JsonSerializer.Deserialize(serialized, type)!;
+        }
+        else model = route == "json" ? System.Text.Json.JsonSerializer.Deserialize(wire, type)!
+            : Activator.CreateInstance(type, 1L, payload)!;
+        var actual = OpaqueProperty(model, "Amount")!;
+        var observed = carrier switch
+        {
+            "scalar" => Assert.IsType<System.Numerics.BigInteger>(actual),
+            "list" => Assert.Single(Assert.IsType<List<System.Numerics.BigInteger>>(actual)),
+            "values" => Assert.Single(Assert.IsType<Dictionary<string, System.Numerics.BigInteger>>(actual)).Value,
+            "keys" => Assert.Single(Assert.IsType<Dictionary<System.Numerics.BigInteger, long>>(actual)).Key,
+            _ => throw new InvalidOperationException(carrier),
+        };
+        Assert.Equal(integer, observed);
+        Assert.Equal(wire, System.Text.Json.JsonSerializer.Serialize(model, type));
+    }
+
+    [Theory]
+    [InlineData("shape", "0.1")]
+    [InlineData("entity", "0.1")]
+    [InlineData("shape", "1e3")]
+    [InlineData("entity", "1e3")]
+    [InlineData("shape", "{\"IsZero\":false}")]
+    [InlineData("entity", "{\"IsZero\":false}")]
+    [InlineData("shape", "\"1.5\"")]
+    [InlineData("entity", "\"1.5\"")]
+    [InlineData("shape", "\"1/3\"")]
+    [InlineData("entity", "\"1/3\"")]
+    public void OpaqueIntegerBoundary_RejectsNonIntegerWireForms(string kind, string payload)
+    {
+        var assembly = LoadAssembly($"module Test.IntegerReject\n{kind} Input<T> {{ Id: Integer, Amount: T }}");
+        var type = assembly.GetType("Test.IntegerReject.Input`1")!.MakeGenericType(typeof(System.Numerics.BigInteger));
+        Assert.Throws<System.Text.Json.JsonException>(() => System.Text.Json.JsonSerializer.Deserialize("{\"Id\":1,\"Amount\":" + payload + "}", type));
+    }
+
+    [Fact]
+    public void OpaqueIntegerBoundary_MapsEveryJsonKind()
+    {
+        var assembly = LoadAssembly("module Test.IntegerKinds\nshape Input<T> { Amount: T }");
+        var type = assembly.GetType("Test.IntegerKinds.Input`1")!.MakeGenericType(typeof(System.Numerics.BigInteger));
+        var rows = new[] { ("123456789012345678901234567890", true), ("\"123456789012345678901234567890\"", true),
+            ("{}", false), ("[]", false), ("true", false), ("false", false), ("null", false) };
+        var observed = new List<System.Text.Json.JsonValueKind>();
+        foreach (var (json, accepted) in rows)
+        {
+            using var document = System.Text.Json.JsonDocument.Parse(json);
+            observed.Add(document.RootElement.ValueKind);
+            var wire = "{\"Amount\":" + json + "}";
+            if (accepted)
+            {
+                var value = System.Text.Json.JsonSerializer.Deserialize(wire, type)!;
+                Assert.Equal(System.Numerics.BigInteger.Parse("123456789012345678901234567890"), OpaqueProperty(value, "Amount"));
+            }
+            else Assert.Throws<System.Text.Json.JsonException>(() => System.Text.Json.JsonSerializer.Deserialize(wire, type));
+        }
+        Assert.Equal(Enum.GetValues<System.Text.Json.JsonValueKind>().Where(kind => kind != System.Text.Json.JsonValueKind.Undefined).Order(), observed.Order());
+        Assert.Equal(2, rows.Count(row => row.Item2));
+        Assert.Equal(5, rows.Count(row => !row.Item2));
+    }
+
+    [Theory]
+    [MemberData(nameof(OpaqueApproximateCells))]
+    public void OpaqueApproximateBoundary_RejectsEveryPlatformScalar(Type scalarType, string kind, string carrier, string route)
+    {
+        object scalar = scalarType.FullName switch
+        {
+            "System.Double" => 0.1d,
+            "System.Single" => 0.1f,
+            "System.Half" => (Half)0.1f,
+            "System.Runtime.InteropServices.NFloat" => new System.Runtime.InteropServices.NFloat(0.1d),
+            "System.Numerics.Complex" => new System.Numerics.Complex(1.25, 2.5),
+            _ => throw new InvalidOperationException(scalarType.FullName),
+        };
+        var (argument, payload) = OpaquePayload(scalarType, carrier, scalar);
+        var assembly = LoadAssembly($"module Test.OpaqueApproximate\n{kind} Input<T> {{ Id: Integer, Amount: T }}");
+        var type = assembly.GetType("Test.OpaqueApproximate.Input`1")!.MakeGenericType(argument);
+        if (route == "roundtrip")
+        {
+            var model = Activator.CreateInstance(type, 1L, payload)!;
+            Assert.Throws<System.Text.Json.JsonException>(() =>
+                System.Text.Json.JsonSerializer.Deserialize(System.Text.Json.JsonSerializer.Serialize(model, type), type));
+        }
+        else if (route == "json")
+        {
+            var scalarJson = scalarType == typeof(System.Numerics.Complex) ? "{\"Real\":0.1,\"Imaginary\":0.2}"
+                : scalarType == typeof(System.Runtime.InteropServices.NFloat) ? "{\"Value\":0.1}" : "0.1234567890123456789012345678901";
+            var wire = "{\"Id\":1,\"Amount\":" + OpaqueJson(carrier, scalarJson, "0.1234567890123456789012345678901") + "}";
+            Assert.Throws<System.Text.Json.JsonException>(() => System.Text.Json.JsonSerializer.Deserialize(wire, type));
+        }
+        else
+        {
+            var model = Activator.CreateInstance(type, 1L, payload)!;
+            Assert.Throws<System.Text.Json.JsonException>(() => System.Text.Json.JsonSerializer.Serialize(model, type));
+        }
+    }
+
+    private static object? OpaqueProperty(object value, string name) => value.GetType().GetProperty(name)!.GetValue(value);
+
+    private static (Type Type, object Payload) OpaquePayload(Type scalarType, string carrier, object scalar)
+    {
+        var type = carrier switch
+        {
+            "scalar" => scalarType,
+            "list" => typeof(List<>).MakeGenericType(scalarType),
+            "values" => typeof(Dictionary<,>).MakeGenericType(typeof(string), scalarType),
+            "keys" => typeof(Dictionary<,>).MakeGenericType(scalarType, typeof(long)),
+            _ => throw new InvalidOperationException(carrier),
+        };
+        if (carrier == "scalar") return (type, scalar);
+        var payload = Activator.CreateInstance(type)!;
+        if (payload is System.Collections.IList list) list.Add(scalar);
+        else if (carrier == "values") ((System.Collections.IDictionary)payload).Add("one", scalar);
+        else ((System.Collections.IDictionary)payload).Add(scalar, 7L);
+        return (type, payload);
+    }
+
+    private static string OpaqueJson(string carrier, string value, string key) => carrier switch
+    {
+        "scalar" => value,
+        "list" => "[" + value + "]",
+        "values" => "{\"one\":" + value + "}",
+        "keys" => "{\"" + key + "\":7}",
+        _ => throw new InvalidOperationException(carrier),
+    };
+
+    [Fact]
+    public void ExactJsonOptions_ReuseMetadataWithHostResolver()
+    {
+        var assembly = LoadAssembly("module Test.Options\nshape Box<T> { Amount: T }");
+        var support = assembly.GetType("Test.Options.__TrulicParseSupport")!;
+        var exactOptions = support.GetMethod("ExactOptions", BindingFlags.NonPublic | BindingFlags.Static)!;
+        var resolver = new CountingResolver();
+        var source = new System.Text.Json.JsonSerializerOptions { TypeInfoResolver = resolver };
+        for (var i = 0; i < 3; i++)
+        {
+            var options = (System.Text.Json.JsonSerializerOptions)exactOptions.Invoke(null, [source])!;
+            Assert.Equal("{\"Name\":\"test\"}", System.Text.Json.JsonSerializer.Serialize(new MetadataValue("test"), options));
+        }
+        Assert.Equal(1, resolver.Counts[typeof(MetadataValue)]);
+        source.PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase;
+        var changed = (System.Text.Json.JsonSerializerOptions)exactOptions.Invoke(null, [source])!;
+        Assert.Equal("{\"name\":\"test\"}", System.Text.Json.JsonSerializer.Serialize(new MetadataValue("test"), changed));
+        source.MakeReadOnly();
+        var frozen = (System.Text.Json.JsonSerializerOptions)exactOptions.Invoke(null, [source])!;
+        var nested = (System.Text.Json.JsonSerializerOptions)exactOptions.Invoke(null, [frozen])!;
+        Assert.Same(frozen, nested);
+        Assert.Equal(4, frozen.Converters.Count);
+        var numericFactory = Assert.IsAssignableFrom<System.Text.Json.Serialization.JsonConverterFactory>(frozen.Converters[0]);
+        var exact = new[] { typeof(sbyte), typeof(byte), typeof(short), typeof(ushort), typeof(int), typeof(uint), typeof(long), typeof(ulong),
+            typeof(Int128), typeof(UInt128), typeof(decimal), typeof(System.Numerics.BigInteger), typeof(Rational), typeof(char), typeof(string), typeof(bool) };
+        Assert.Equal(16, exact.Length);
+        Assert.All(exact, type => Assert.False(numericFactory.CanConvert(type)));
+        var unsupported = ApproximateHostScalars().Concat(new[] { typeof(IntPtr), typeof(UIntPtr) }).ToArray();
+        Assert.Equal(7, unsupported.Length);
+        Assert.All(unsupported, type => Assert.True(numericFactory.CanConvert(type)));
+        var partial = new System.Text.Json.JsonSerializerOptions();
+        partial.Converters.Add(frozen.Converters[2]);
+        var repaired = (System.Text.Json.JsonSerializerOptions)exactOptions.Invoke(null, [partial])!;
+        Assert.Throws<System.Text.Json.JsonException>(() => System.Text.Json.JsonSerializer.Serialize(0.1d, repaired));
+        Parallel.For(0, 16, _ => Assert.Equal("{\"name\":\"test\"}",
+            System.Text.Json.JsonSerializer.Serialize(new MetadataValue("test"), nested)));
+    }
+
+    private sealed record MetadataValue(string Name);
+    private sealed class CountingResolver : System.Text.Json.Serialization.Metadata.IJsonTypeInfoResolver
+    {
+        private readonly System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver _inner = new();
+        public Dictionary<Type, int> Counts { get; } = new();
+        public System.Text.Json.Serialization.Metadata.JsonTypeInfo? GetTypeInfo(Type type, System.Text.Json.JsonSerializerOptions options)
+        {
+            Counts[type] = Counts.GetValueOrDefault(type) + 1;
+            return _inner.GetTypeInfo(type, options);
+        }
+    }
+
+    [Fact]
+    public void WeightedSettlement_ExactHostInputSettlesAndSerializesWithoutLoss()
+    {
+        var assembly = LoadAssembly(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "examples", "WeightedSettlement.trulic")));
+        var requestType = assembly.GetType("Examples.WeightedSettlement.AllocationRequest")!;
+        var allocate = assembly.GetType("Examples.WeightedSettlement.WeightedSettlementFunctions")!.GetMethod("AllocateStored")!;
+        static object Get(object value, string name) => value.GetType().GetProperty(name)!.GetValue(value)!;
+        object Parse(object total, object first, object second) => requestType.GetMethod("Parse")!.Invoke(null,
+            [new Dictionary<string, object?> { ["Total"] = total, ["FirstWeight"] = first, ["SecondWeight"] = second }])!;
+        foreach (var weights in new (object First, object Second)[]
+        {
+            (0.1m, 0.2m), ("1/1000003", "2/1000003"),
+            (new Rational(System.Numerics.BigInteger.Pow(10, 100)), new Rational(2 * System.Numerics.BigInteger.Pow(10, 100))),
+        })
+        {
+            var parsed = Parse(10m, weights.First, weights.Second);
+            Assert.Equal(true, Get(parsed, "IsSuccess"));
+            var result = allocate.Invoke(null, [Get(parsed, "Value")])!;
+            Assert.Equal(true, Get(result, "IsOk"));
+            var settled = Get(result, "Value");
+            Assert.Equal(3.33m, Get(settled, "First"));
+            Assert.Equal(6.67m, Get(settled, "Second"));
+            Assert.Equal(new Rational(10, 3), Get(settled, "ExactFirst"));
+            Assert.Equal(10m, (decimal)Get(settled, "First") + (decimal)Get(settled, "Second"));
+            Assert.Equal("{\"First\":3.33,\"Second\":6.67,\"ExactFirst\":\"10/3\"}",
+                System.Text.Json.JsonSerializer.Serialize(settled, settled.GetType()));
+        }
+        foreach (var approximate in new object[] { 0.1d, 0.1f })
+        {
+            var parsed = Parse(10m, approximate, 1m);
+            Assert.Equal(false, Get(parsed, "IsSuccess"));
+            var error = Assert.Single((IEnumerable<ParseError>)Get(parsed, "Errors"));
+            Assert.Equal(("FirstWeight", "InvalidFormat"), (error.Path, error.Code));
+        }
+        Assert.Equal(false, Get(Parse(0.001m, 1m, 1m), "IsSuccess"));
+        foreach (var (first, second, expected) in new[] { (-1m, 2m, "NegativeWeight"), (1m, -2m, "NegativeWeight"), (0m, 0m, "ZeroWeight") })
+        {
+            var parsed = Parse(10m, first, second);
+            Assert.Equal(true, Get(parsed, "IsSuccess"));
+            var result = allocate.Invoke(null, [Get(parsed, "Value")])!;
+            Assert.Equal(true, Get(result, "IsError"));
+            Assert.Equal(expected + " { }", Get(result, "Error").ToString());
+        }
+    }
+
+    [Fact]
+    public void RationalRuntimeType_CannotBeCapturedByAUserNamespaceHead()
+    {
+        var assembly = LoadAssembly("""
+            module Capture
+            shape Trulic { Value: Integer }
+            pure Third(): Rational verify "third" { () == 1 / 3 } { return 1 / 3; }
+            """);
+        Assert.Equal(new Rational(1, 3), assembly.GetType("Capture.CaptureFunctions")!.GetMethod("Third")!.Invoke(null, null));
+    }
+
+    [Theory]
+    [InlineData("Integer", "1.5", false)]
+    [InlineData("Integer", "1.0", true)]
+    [InlineData("Decimal", "1.0000000000000000000000000000001", false)]
+    [InlineData("Decimal", "1.00", true)]
+    [InlineData("Rational", "1.5", false)]
+    [InlineData("Rational", "1.0", true)]
+    public void NumericLiteralComparison_WidensExactlyWithoutNarrowingTheLiteral(string type, string literal, bool expected)
+    {
+        var assembly = LoadAssembly($$"""
+            module Test.ExactComparison
+            pure Equal(x: {{type}}): Boolean
+              verify "one" { (1) == {{expected.ToString().ToLowerInvariant()}} }
+            { return x == {{literal}}; }
+            """);
+        object input = type switch { "Integer" => (object)1L, "Decimal" => (object)1m, _ => new Rational(1) };
+        Assert.Equal(expected, assembly.GetType("Test.ExactComparison.ExactComparisonFunctions")!.GetMethod("Equal")!.Invoke(null, [input]));
+    }
+
+    [Theory]
+    [InlineData("Integer")]
+    [InlineData("Decimal")]
+    [InlineData("Rational")]
+    public void NumericFold_DestinationDoesNotChooseArithmeticOrOverflow(string destination)
+    {
+        var assembly = LoadAssembly($$"""
+            module Test.FoldDestination
+            pure Total(xs: List<Integer>): {{destination}}
+              verify "sum" { ([1, 2]) == 3 }
+            { return xs.fold(0, acc => item => acc + item); }
+            """);
+        var total = assembly.GetType("Test.FoldDestination.FoldDestinationFunctions")!.GetMethod("Total")!;
+        object expected = destination switch { "Integer" => (object)3L, "Decimal" => (object)3m, _ => new Rational(3) };
+        Assert.Equal(expected, total.Invoke(null, [TrulicList.Of(1L, 2L)]));
+        Assert.IsType<OverflowException>(Assert.Throws<TargetInvocationException>(() => total.Invoke(null,
+            [TrulicList.Of(long.MaxValue, 1L)])).InnerException);
+    }
+
+    [Fact]
+    public void RationalLiteral_ContextRetainsAllDigits()
+    {
+        var method = LoadFunction("""
+            module Test.Literal
+            pure Value(): Rational
+              verify "literal" { () == 10000000000000000000000000000000000000001 }
+            { return 10000000000000000000000000000000000000001; }
+            """, "Test.Literal.LiteralFunctions", "Value");
+        Assert.Equal(new Rational(System.Numerics.BigInteger.Pow(10, 40) + 1), method.Invoke(null, null));
+    }
+    [Fact]
+    public void RationalGenericWire_DoesNotBypassNumericBoundaries()
+    {
+        var assembly = LoadAssembly("module Test.GenericWire\nshape Box<T> { Values: Map<String, T> }");
+        var box = assembly.GetType("Test.GenericWire.Box`1")!;
+        var decimalBox = box.MakeGenericType(typeof(decimal));
+        Assert.Throws<System.Text.Json.JsonException>(() => System.Text.Json.JsonSerializer.Deserialize(
+            "{\"Values\":{\"amount\":0.1234567890123456789012345678901}}", decimalBox));
+        var nestedDecimalBox = box.MakeGenericType(typeof(List<decimal>));
+        Assert.Throws<System.Text.Json.JsonException>(() => System.Text.Json.JsonSerializer.Deserialize(
+            "{\"Values\":{\"amount\":[0.1234567890123456789012345678901]}}", nestedDecimalBox));
+        foreach (var approximate in new[] { typeof(double), typeof(float) })
+            Assert.Throws<System.Text.Json.JsonException>(() => System.Text.Json.JsonSerializer.Deserialize(
+                "{\"Values\":{\"amount\":0.1}}", box.MakeGenericType(approximate)));
+        var rationalBox = box.MakeGenericType(typeof(Rational));
+        var value = System.Text.Json.JsonSerializer.Deserialize("{\"Values\":{\"amount\":\"1/3\"}}", rationalBox)!;
+        Assert.Equal("{\"Values\":{\"amount\":\"1/3\"}}", System.Text.Json.JsonSerializer.Serialize(value, rationalBox));
+    }
+    [Fact]
+    public void RationalJsonIngress_DoesNotTurnNumbersIntoStrings()
+    {
+        var assembly = LoadAssembly("module Test.JsonKind\nshape Label { Text: String }");
+        using var json = System.Text.Json.JsonDocument.Parse("0.123");
+        var result = assembly.GetType("Test.JsonKind.Label")!.GetMethod("Parse")!
+            .Invoke(null, [new Dictionary<string, object?> { ["Text"] = json.RootElement }])!;
+        Assert.False((bool)result.GetType().GetProperty("IsSuccess")!.GetValue(result)!);
+        var errors = Assert.IsAssignableFrom<IEnumerable<ParseError>>(result.GetType().GetProperty("Errors")!.GetValue(result));
+        Assert.Equal("InvalidFormat", Assert.Single(errors).Code);
+    }
+    [Fact]
+    public void RationalHostBoundary_PreservesInputsAndRejectsApproximation()
+    {
+        var assembly = LoadAssembly("""
+            module Test.RationalIngress
+            shape Input { Amount: Rational }
+            shape DecimalInput { Amount: Decimal }
+            """);
+        object Parse(string name, object input) => assembly.GetType("Test.RationalIngress." + name)!
+            .GetMethod("Parse")!.Invoke(null, [new Dictionary<string, object?> { ["Amount"] = input }])!;
+        object Value(object result)
+        {
+            Assert.True((bool)result.GetType().GetProperty("IsSuccess")!.GetValue(result)!);
+            return result.GetType().GetProperty("Value")!.GetValue(result)!;
+        }
+        Rational Amount(object input)
+        {
+            var value = Value(Parse("Input", input));
+            return (Rational)value.GetType().GetProperty("Amount")!.GetValue(value)!;
+        }
+        Assert.Equal(new Rational(1, 3), Amount(new Rational(1, 3)));
+        Assert.Equal(new Rational(1, 10), Amount(0.1m));
+        var supplied = 0.1000000000000000055511151231m;
+        var suppliedExpected = new Rational(System.Numerics.BigInteger.Parse("1000000000000000055511151231"), System.Numerics.BigInteger.Pow(10, 28));
+        Assert.Equal(suppliedExpected, Amount(supplied));
+        Assert.NotEqual(new Rational(1, 10), Amount(supplied));
+        Assert.Equal(new Rational(1, 3), Amount("1/3"));
+        var instance = Value(Parse("Input", "1/3"));
+        Assert.Equal("{\"Amount\":\"1/3\"}", System.Text.Json.JsonSerializer.Serialize(instance, instance.GetType()));
+        using var json = System.Text.Json.JsonDocument.Parse("0.1234567890123456789012345678901");
+        Assert.Equal(Rational.ParseExact("0.1234567890123456789012345678901"), Amount(json.RootElement));
+        foreach (var input in new object[] { 0.1d, 0.1f, "1e-3", "1/0" })
+        {
+            var result = Parse("Input", input);
+            Assert.False((bool)result.GetType().GetProperty("IsSuccess")!.GetValue(result)!);
+            var errors = Assert.IsAssignableFrom<IEnumerable<ParseError>>(result.GetType().GetProperty("Errors")!.GetValue(result));
+            var error = Assert.Single(errors);
+            Assert.Equal("Amount", error.Path);
+            Assert.Equal("InvalidFormat", error.Code);
+        }
+        var decimalResult = Parse("DecimalInput", json.RootElement);
+        Assert.False((bool)decimalResult.GetType().GetProperty("IsSuccess")!.GetValue(decimalResult)!);
+    }
+
+    [Fact]
+    public void RationalPipeline_PreservesExactValuesAndExplicitConversions()
+    {
+        var assembly = LoadAssembly("""
+            module Test.RationalPath
+            type Part: Rational
+            pure Alias(x: Part): Rational
+              verify "alias" { (0.5) == 0.25 }
+            { return x * 0.5; }
+            pure TinyGrid(): Rational
+              verify "tiny" { () == 0.3333333333333333333333333333333333333333 }
+            { return 1 / 3 rounded Floor by 0.0000000000000000000000000000000000000001; }
+            pure ThroughList(): List<Rational>
+              verify "mapped" { () == [1 / 3, 2 / 3] }
+            { return [1, 2].map(x => x / 3); }
+            pure Joined(flag: Boolean): Rational
+              verify "branches" {
+                (true) == 1 / 3
+                (false) == 1
+              }
+            { return if (flag) { 1 / 3 } else { 1 }; }
+            pure Third(): Rational
+              verify "third" { () == 1 / 3 }
+            { let share = 1 / 3; return share; }
+            pure Product(a: Decimal, b: Decimal): Rational
+              verify "product" { (0.1, 0.2) == 0.02 }
+            { return a * b; }
+            pure Settle(): Decimal
+              verify "settled" { () == 0.33 }
+            { let share = 1 / 3; return (share rounded HalfEven by 0.01).toDecimalExact(); }
+            pure Whole(): Integer
+              verify "whole" { () == 1 }
+            { return (1 / 3 rounded Ceiling to 0).toIntegerExact(); }
+            pure Fold(xs: List<Integer>): Rational
+              verify "sum" { ([1, 2]) == 3 }
+            { return xs.fold(0, acc => x => acc + x); }
+            pure Overflow(a: Integer): Rational
+              verify "one" { (1) == 2 }
+            { return a + 1; }
+            pure Narrow(x: Rational): Decimal
+              verify "exact" { (0.25) == 0.25 }
+            { return x.toDecimalExact(); }
+            """);
+        var type = assembly.GetType("Test.RationalPath.RationalPathFunctions")!;
+        var part = Activator.CreateInstance(assembly.GetType("Test.RationalPath.Part")!, new Rational(1, 2));
+        Assert.Equal(new Rational(1, 4), type.GetMethod("Alias")!.Invoke(null, [part]));
+        Assert.Equal(Rational.ParseExact("0.3333333333333333333333333333333333333333"), type.GetMethod("TinyGrid")!.Invoke(null, null));
+        Assert.Equal(TrulicList.Of(new Rational(1, 3), new Rational(2, 3)), type.GetMethod("ThroughList")!.Invoke(null, null));
+        Assert.Equal(new Rational(1, 3), type.GetMethod("Joined")!.Invoke(null, [true]));
+        Assert.Equal(new Rational(1), type.GetMethod("Joined")!.Invoke(null, [false]));
+        Assert.Equal(new Rational(1, 3), type.GetMethod("Third")!.Invoke(null, null));
+        Assert.Equal(new Rational(1, System.Numerics.BigInteger.Pow(10, 40)),
+            type.GetMethod("Product")!.Invoke(null, [0.00000000000000000001m, 0.00000000000000000001m]));
+        Assert.Equal(0.33m, type.GetMethod("Settle")!.Invoke(null, null));
+        Assert.Equal(1L, type.GetMethod("Whole")!.Invoke(null, null));
+        Assert.IsType<OverflowException>(Assert.Throws<TargetInvocationException>(() =>
+            type.GetMethod("Fold")!.Invoke(null, [TrulicList.Of(long.MaxValue, 1L)])).InnerException);
+        Assert.IsType<OverflowException>(Assert.Throws<TargetInvocationException>(() =>
+            type.GetMethod("Overflow")!.Invoke(null, [long.MaxValue])).InnerException);
+        Assert.IsType<InvalidOperationException>(Assert.Throws<TargetInvocationException>(() =>
+            type.GetMethod("Narrow")!.Invoke(null, [new Rational(1, 3)])).InnerException);
+    }
+
     [Fact]
     public void EmittedFunction_ExecutesAndReturnsExpectedResult()
     {
@@ -537,43 +1134,43 @@ public class EmittedCodeExecutionTests
         var asm = LoadAssembly("""
             module Test.Round749
             type Count: Integer
-            pure Capped(d: Decimal): Decimal
+            pure Capped(d: Decimal): Rational
               verify "two places, ties to even" { (2.345) == 2.34 }
             { return d rounded HalfEven to 2; }
-            pure Percent(share: Decimal): Decimal
+            pure Percent(share: Decimal): Rational
               verify "rounds the product" { (0.12345) == 12.3 }
             { return share * 100.0 rounded HalfEven to 1; }
-            pure Sum(a: Decimal, b: Decimal): Decimal
+            pure Sum(a: Decimal, b: Decimal): Rational
               verify "rounds the sum" { (1.004, 1.004) == 2.01 }
             { return (a + b) rounded HalfUp to 2; }
-            pure Term(a: Decimal, b: Decimal): Decimal
+            pure Term(a: Decimal, b: Decimal): Rational
               verify "rounds one term" { (1.004, 1.004) == 2.004 }
             { return a + (b rounded HalfUp to 2); }
-            pure Whole(d: Decimal): Integer
+            pure Whole(d: Decimal): Rational
               verify "nearest whole" { (2.5) == 3 }
             { return d rounded HalfUp to 0; }
-            pure Band(n: Integer): Integer
+            pure Band(n: Integer): Rational
               verify "nearest ten" { (125) == 130 }
             { return n rounded HalfUp by 10; }
-            pure BandNegative(n: Integer): Integer
+            pure BandNegative(n: Integer): Rational
               verify "nearest ten below zero" { (-125) == -130 }
             { return n rounded HalfUp by 10; }
-            pure Grid(n: Integer): Decimal
+            pure Grid(n: Integer): Rational
               verify "a step that does not divide 1" { (1) == 0.9 }
             { return n rounded HalfUp by 0.3; }
-            pure Nickel(price: Decimal): Decimal
+            pure Nickel(price: Decimal): Rational
               verify "nearest nickel" { (1.02) == 1.00 }
             { return price rounded HalfUp by 0.05; }
-            pure Share(done: Integer): Decimal
+            pure Share(done: Integer): Rational
               verify "a quotient in the chain is a Decimal" { (1) == 33.3 }
             { return done / 3 * 100 rounded HalfUp to 1; }
-            pure Twice(n: Integer): Integer
+            pure Twice(n: Integer): Rational
               verify "a band of a band" { (123) == 100 }
             { return (n rounded HalfUp by 10) rounded HalfUp by 100; }
-            pure WholeBand(d: Decimal): Integer
+            pure WholeBand(d: Decimal): Rational
               verify "whole, then a band" { (123.4) == 120 }
             { return (d rounded HalfUp to 0) rounded HalfUp by 10; }
-            pure Mixed(n: Integer, k: Integer): Integer
+            pure Mixed(n: Integer, k: Integer): Rational
               verify "a whole product" { (12, 13) == 160 }
             { return n * k rounded HalfUp by 10; }
             pure Echo(n: Integer): Integer
@@ -581,56 +1178,56 @@ public class EmittedCodeExecutionTests
             { return n; }
             pure AtArgument(n: Integer): Boolean
               verify "an Integer argument takes a long" { (123) == true }
-            { return Echo(n rounded HalfUp by 10) == 120; }
+            { return Echo((n rounded HalfUp by 10).toIntegerExact()) == 120; }
             pure InSum(d: Decimal, k: Integer): Boolean
               verify "a whole term in an Integer sum" { (2.5, 1) == true }
-            { return Echo(k + (d rounded HalfUp to 0)) == 4; }
-            pure DecimalTerm(n: Integer, d: Decimal): Decimal
+            { return Echo((k + (d rounded HalfUp to 0)).toIntegerExact()) == 4; }
+            pure DecimalTerm(n: Integer, d: Decimal): Rational
               verify "a Decimal term makes a Decimal sum" { (1, 2.345) == 3.35 }
             { return n + (d rounded HalfUp to 2); }
-            pure LetBand(d: Decimal): Integer
+            pure LetBand(d: Decimal): Rational
               verify "a band over a whole let" { (123.4) == 120 }
             {
               let m = d rounded HalfUp to 0;
               return m rounded HalfUp by 10;
             }
-            pure LetQuotient(n: Integer): Decimal
+            pure LetQuotient(n: Integer): Rational
               verify "a quotient let is a Decimal" { (1) == 0.25 }
             {
               let s = n / 4;
               return s;
             }
-            pure LetSum(n: Integer, d: Decimal): Integer
+            pure LetSum(n: Integer, d: Decimal): Rational
               verify "a whole term in a sum let" { (1, 2.5) == 4 }
             {
               let s = n + (d rounded HalfUp to 0);
               return s;
             }
-            pure LetBranch(n: Integer, d: Decimal): Integer
+            pure LetBranch(n: Integer, d: Decimal): Rational
               verify "branches agree on an Integer" { (0, 123.4) == 120 }
             {
               let m = if (n > 0) { n } else { d rounded HalfUp to 0 };
               return m rounded HalfUp by 10;
             }
-            pure LetArm(o: Option<Integer>, d: Decimal): Integer
+            pure LetArm(o: Option<Integer>, d: Decimal): Rational
               verify "an arm's binder beside a whole rounded result" { (None, 123.4) == 120 }
             {
               let m = match o { Some(j) => j, None => d rounded HalfUp to 0 };
               return m rounded HalfUp by 10;
             }
-            pure LetAnnotated(d: Decimal): Integer
+            pure LetAnnotated(d: Decimal): Rational
               verify "an annotated let takes the whole result" { (2.5) == 3 }
             {
-              let m: Integer = d rounded HalfUp to 0;
+              let m: Integer = (d rounded HalfUp to 0).toIntegerExact();
               return m;
             }
-            pure LetHex(b: Integer): Integer
+            pure LetHex(b: Integer): Rational
               verify "a band over a hex argument" { (0x7B) == 120 }
             {
               let m = b rounded HalfUp by 10;
               return m;
             }
-            pure AliasBranch(c: Count, d: Decimal, p: Boolean): Integer
+            pure AliasBranch(c: Count, d: Decimal, p: Boolean): Rational
               verify "an alias beside a whole rounded result" { (Count(5), 2.5, false) == 3 }
             {
               let x = if (p) { c } else { d rounded HalfUp to 0 };
@@ -641,7 +1238,7 @@ public class EmittedCodeExecutionTests
             {
               return (if (p) { c } else { d rounded HalfUp to 0 }) == 3;
             }
-            pure Size(xs: List<Integer>): Integer
+            pure Size(xs: List<Rational>): Integer
               verify "v" { ([1, 2]) == 2 }
             {
               return xs.Length;
@@ -651,68 +1248,68 @@ public class EmittedCodeExecutionTests
             {
               return x;
             }
-            pure ListInInteger(d: Decimal, xs: List<Decimal>): Integer
+            pure ListInInteger(d: Decimal, xs: List<Decimal>): Rational
               verify "a list of whole results is a List<Integer>" { (2.5, [1.5]) == 2 }
             {
               let ys = [d rounded HalfUp to 0];
               return if (Size(ys) + Size(xs.map(x => x rounded HalfUp to 0)) > 1) { 2 } else { 0 };
             }
-            pure FoldAtArgument(xs: List<Decimal>): Decimal
+            pure FoldAtArgument(xs: List<Decimal>): Rational
               verify "the step accumulates at the argument's type" { ([2.5, 1.2]) == 6.0 }
             {
-              return Thin(xs.fold(0, acc => x => acc + (x rounded HalfUp to 0))) * 1.5;
+              return Thin(xs.fold(0, acc => x => acc + (x rounded HalfUp to 0).toIntegerExact())) * 1.5;
             }
-            pure ReduceAtElement(ks: List<Integer>): Decimal
+            pure ReduceAtElement(ks: List<Integer>): Rational
               verify "the step accumulates at the element's type" { ([12, 3]) == 18.0 }
             {
-              return Thin(ks.reduce(acc => k => acc + (k rounded HalfUp by 10))) * 1.5;
+              return Thin(ks.reduce(acc => k => acc + (k rounded HalfUp by 10).toIntegerExact())) * 1.5;
             }
             """);
         var t = asm.GetType("Test.Round749.Round749Functions")!;
         object Call(string name, params object[] args) => t.GetMethod(name)!.Invoke(null, args)!;
 
-        Assert.Equal(2.34m, (decimal)Call("Capped", 2.345m));
-        Assert.Equal(12.3m, (decimal)Call("Percent", 0.12345m));
-        Assert.Equal(2.01m, (decimal)Call("Sum", 1.004m, 1.004m));
-        Assert.Equal(2.004m, (decimal)Call("Term", 1.004m, 1.004m));
-        Assert.Equal(3L, (long)Call("Whole", 2.5m));
-        Assert.Equal(130L, (long)Call("Band", 125L));
-        Assert.Equal(-130L, (long)Call("BandNegative", -125L));
-        Assert.Equal(typeof(long), t.GetMethod("BandNegative")!.ReturnType);
-        Assert.Equal(0.9m, (decimal)Call("Grid", 1L));
-        Assert.Equal(1.00m, (decimal)Call("Nickel", 1.02m));
-        Assert.Equal(33.3m, (decimal)Call("Share", 1L));
-        Assert.Equal(100L, (long)Call("Twice", 123L));
-        Assert.Equal(120L, (long)Call("WholeBand", 123.4m));
-        Assert.Equal(160L, (long)Call("Mixed", 12L, 13L));
+        Assert.Equal(Rational.ParseExact("2.34"), (Rational)Call("Capped", 2.345m));
+        Assert.Equal(Rational.ParseExact("12.3"), (Rational)Call("Percent", 0.12345m));
+        Assert.Equal(Rational.ParseExact("2.01"), (Rational)Call("Sum", 1.004m, 1.004m));
+        Assert.Equal(Rational.ParseExact("2.004"), (Rational)Call("Term", 1.004m, 1.004m));
+        Assert.Equal(Rational.ParseExact("3"), (Rational)Call("Whole", 2.5m));
+        Assert.Equal(Rational.ParseExact("130"), (Rational)Call("Band", 125L));
+        Assert.Equal(Rational.ParseExact("-130"), (Rational)Call("BandNegative", -125L));
+        Assert.Equal(typeof(Rational), t.GetMethod("BandNegative")!.ReturnType);
+        Assert.Equal(Rational.ParseExact("0.9"), (Rational)Call("Grid", 1L));
+        Assert.Equal(Rational.ParseExact("1.00"), (Rational)Call("Nickel", 1.02m));
+        Assert.Equal(Rational.ParseExact("33.3"), (Rational)Call("Share", 1L));
+        Assert.Equal(Rational.ParseExact("100"), (Rational)Call("Twice", 123L));
+        Assert.Equal(Rational.ParseExact("120"), (Rational)Call("WholeBand", 123.4m));
+        Assert.Equal(Rational.ParseExact("160"), (Rational)Call("Mixed", 12L, 13L));
         Assert.True((bool)Call("AtArgument", 123L));
         Assert.True((bool)Call("InSum", 2.5m, 1L));
-        Assert.Equal(3.35m, (decimal)Call("DecimalTerm", 1L, 2.345m));
-        Assert.Equal(120L, (long)Call("LetBand", 123.4m));
-        Assert.Equal(0.25m, (decimal)Call("LetQuotient", 1L));
-        Assert.Equal(4L, (long)Call("LetSum", 1L, 2.5m));
-        Assert.Equal(120L, (long)Call("LetBranch", 0L, 123.4m));
-        Assert.Equal(130L, (long)Call("LetBranch", 125L, 0m));
-        Assert.Equal(130L, (long)Call("LetArm", Option.Some(125L), 0m));
-        Assert.Equal(120L, (long)Call("LetArm", Option.None<long>(), 123.4m));
-        Assert.Equal(3L, (long)Call("LetAnnotated", 2.5m));
-        Assert.Equal(120L, (long)Call("LetHex", 123L));
+        Assert.Equal(Rational.ParseExact("3.35"), (Rational)Call("DecimalTerm", 1L, 2.345m));
+        Assert.Equal(Rational.ParseExact("120"), (Rational)Call("LetBand", 123.4m));
+        Assert.Equal(Rational.ParseExact("0.25"), (Rational)Call("LetQuotient", 1L));
+        Assert.Equal(Rational.ParseExact("4"), (Rational)Call("LetSum", 1L, 2.5m));
+        Assert.Equal(Rational.ParseExact("120"), (Rational)Call("LetBranch", 0L, 123.4m));
+        Assert.Equal(Rational.ParseExact("130"), (Rational)Call("LetBranch", 125L, 0m));
+        Assert.Equal(Rational.ParseExact("130"), (Rational)Call("LetArm", Option.Some(125L), 0m));
+        Assert.Equal(Rational.ParseExact("120"), (Rational)Call("LetArm", Option.None<long>(), 123.4m));
+        Assert.Equal(Rational.ParseExact("3"), (Rational)Call("LetAnnotated", 2.5m));
+        Assert.Equal(Rational.ParseExact("120"), (Rational)Call("LetHex", 123L));
         // An alias and a whole rounded result join at `Integer`, where the
         // host refused `Count` beside `long` (CS0172).
         var countType = asm.GetType("Test.Round749.Count")!;
         var count = countType.GetMethods(BindingFlags.Public | BindingFlags.Static)
             .Single(m => m.Name == "op_Implicit" && m.ReturnType == countType)
             .Invoke(null, [5L])!;
-        Assert.Equal(5L, (long)Call("AliasBranch", count, 2.5m, true));
-        Assert.Equal(3L, (long)Call("AliasBranch", count, 2.5m, false));
+        Assert.Equal(Rational.ParseExact("5"), (Rational)Call("AliasBranch", count, 2.5m, true));
+        Assert.Equal(Rational.ParseExact("3"), (Rational)Call("AliasBranch", count, 2.5m, false));
         Assert.True((bool)Call("AliasBranchEquals", count, 2.5m, false));
         Assert.False((bool)Call("AliasBranchEquals", count, 2.5m, true));
         // A whole rounded result takes the type of the slot it fills: the list
         // and the callback result are `List<Integer>`, and a step takes its
         // accumulator's type.
-        Assert.Equal(2L, (long)Call("ListInInteger", 2.5m, TrulicList.Of(1.5m)));
-        Assert.Equal(6.0m, (decimal)Call("FoldAtArgument", TrulicList.Of(2.5m, 1.2m)));
-        Assert.Equal(18.0m, (decimal)Call("ReduceAtElement", TrulicList.Of(12L, 3L)));
+        Assert.Equal(Rational.ParseExact("2"), (Rational)Call("ListInInteger", 2.5m, TrulicList.Of(1.5m)));
+        Assert.Equal(Rational.ParseExact("6.0"), (Rational)Call("FoldAtArgument", TrulicList.Of(2.5m, 1.2m)));
+        Assert.Equal(Rational.ParseExact("18.0"), (Rational)Call("ReduceAtElement", TrulicList.Of(12L, 3L)));
     }
 
     /// <summary>
@@ -728,7 +1325,7 @@ public class EmittedCodeExecutionTests
             module Test.Div531
             pure Half(a: Integer): Integer
               verify "halves toward negative infinity" { (6) == 3 }
-            { return a / 2 rounded Floor to 0; }
+            { return (a / 2 rounded Floor to 0).toIntegerExact(); }
             """, "Test.Div531.Div531Functions", "Half");
 
         Assert.Equal(3L, (long)half.Invoke(null, new object[] { 6L })!);
@@ -756,35 +1353,35 @@ public class EmittedCodeExecutionTests
             .ToList();
 
         Assert.Contains(errors, d =>
-            d.Code == Diagnostics.DiagnosticCodes.DivisionResultRequiresExplicitRounding);
+            d.Code == Diagnostics.DiagnosticCodes.DivisionResultRequiresExactConversion);
     }
 
     /// <summary>
-    /// #531 non-regression: division whose result is genuinely <c>Decimal</c> —
+    /// #531 non-regression: division whose result is <c>Rational</c> —
     /// <c>Integer / Integer</c> (2.5), <c>Integer / Decimal</c>, and
-    /// <c>Decimal / Decimal</c> — still emits valid, executing code. The narrowing
-    /// refusal applies only to a Decimal result forced into an integer position.
+    /// <c>Decimal / Decimal</c> — still emits valid, executing code. A bounded result
+    /// requires an explicit exact conversion.
     /// </summary>
     [Fact]
-    public void Division_DecimalResults_CompileAndExecuteUnchanged()
+    public void Division_RationalResults_CompileAndExecute()
     {
         var asm = LoadAssembly("""
             module Test.DivMix
-            pure IntRatio(a: Integer): Decimal
+            pure IntRatio(a: Integer): Rational
               verify "5/2 = 2.5" { (5) == 2.5 }
             { return a / 2; }
-            pure IntByDecimal(a: Integer): Decimal
+            pure IntByDecimal(a: Integer): Rational
               verify "1/4.0 = 0.25" { (1) == 0.25 }
             { return a / 4.0; }
-            pure DecByDecimal(a: Decimal): Decimal
+            pure DecByDecimal(a: Decimal): Rational
               verify "1.0/4.0 = 0.25" { (1.0) == 0.25 }
             { return a / 4.0; }
             """);
         var t = asm.GetType("Test.DivMix.DivMixFunctions")!;
 
-        Assert.Equal(2.5m, (decimal)t.GetMethod("IntRatio")!.Invoke(null, new object[] { 5L })!);
-        Assert.Equal(0.25m, (decimal)t.GetMethod("IntByDecimal")!.Invoke(null, new object[] { 1L })!);
-        Assert.Equal(0.25m, (decimal)t.GetMethod("DecByDecimal")!.Invoke(null, new object[] { 1.0m })!);
+        Assert.Equal(Rational.ParseExact("2.5"), (Rational)t.GetMethod("IntRatio")!.Invoke(null, new object[] { 5L })!);
+        Assert.Equal(Rational.ParseExact("0.25"), (Rational)t.GetMethod("IntByDecimal")!.Invoke(null, new object[] { 1L })!);
+        Assert.Equal(Rational.ParseExact("0.25"), (Rational)t.GetMethod("DecByDecimal")!.Invoke(null, new object[] { 1.0m })!);
     }
 
     /// <summary>
@@ -805,7 +1402,7 @@ public class EmittedCodeExecutionTests
             { return Sink(a / 2); }
             """)]).Diagnostics.Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error).ToList();
         Assert.Contains(implicitErrors, d =>
-            d.Code == Diagnostics.DiagnosticCodes.DivisionResultRequiresExplicitRounding);
+            d.Code == Diagnostics.DiagnosticCodes.DivisionResultRequiresExactConversion);
 
         var caller = LoadFunction("""
             module Test.Arg531
@@ -814,7 +1411,7 @@ public class EmittedCodeExecutionTests
             { return n; }
             pure Caller(a: Integer): Integer
               verify "halves via sink" { (6) == 3 }
-            { return Sink(a / 2 rounded Floor to 0); }
+            { return Sink((a / 2 rounded Floor to 0).toIntegerExact()); }
             """, "Test.Arg531.Arg531Functions", "Caller");
         Assert.Equal(3L, (long)caller.Invoke(null, new object[] { 6L })!);
     }
@@ -1386,3 +1983,8 @@ public class EmittedCodeExecutionTests
         return Assembly.Load(peStream.ToArray());
     }
 }
+
+
+
+
+

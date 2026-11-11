@@ -95,6 +95,14 @@ internal static class ResultOutput
     public static bool IsNotCrossChecked(VerificationResult result) =>
         result.CrossCheck is { Kind: CrossCheckKind.NotRun or CrossCheckKind.EmptyDomain };
 
+    public static bool LostEvidence(VerificationResult result) =>
+        result.State == VerificationState.Verified
+        && result.Reason == VerificationFailureReason.OperationalResourceFailure;
+
+    public static bool PrintsByDefault(VerificationResult result) =>
+        result.State != VerificationState.Verified
+        || CarriesADomainNote(result) || IsNotCrossChecked(result) || LostEvidence(result);
+
     /// <summary>The line a row's cross-check prints, or null when its message
     /// already says it.</summary>
     internal static string? CrossCheckLine(VerificationResult result) => result.CrossCheck switch
@@ -129,7 +137,7 @@ internal static class ResultOutput
         // A passing row that carries a witness names the inputs it found: a
         // guarded chain's fallthrough to `otherwise` (#744).
         if (result.Message is not null
-            && (result.State != VerificationState.Verified || CarriesADomainNote(result) || result.Witness is not null))
+            && (result.State != VerificationState.Verified || CarriesADomainNote(result) || LostEvidence(result) || result.Witness is not null))
         {
             // A landing row carries its remedies on the lines after the
             // first; each keeps the indent.

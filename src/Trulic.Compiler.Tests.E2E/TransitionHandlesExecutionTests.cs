@@ -858,7 +858,7 @@ public class TransitionHandlesExecutionTests
         }
 
         shape Tally {
-          Total: Decimal
+          Total: Rational
 
           transitions {
             init { Total: 0.0 }

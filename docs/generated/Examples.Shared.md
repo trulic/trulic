@@ -1,5 +1,7 @@
 # Module: Examples.Shared
 
+_Numeric model: `exact-rational-v1` (language reference §4.8)._
+
 ## Rationale
 
 > Shared aliases used across examples to demonstrate module imports
@@ -9,7 +11,7 @@
 
 ### `Money`
 
-**Base type:** `Decimal`
+**Base type:** `Rational`
 
 **Constraints:**
 

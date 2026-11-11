@@ -142,7 +142,7 @@ public class VerifyRunnerTests : IDisposable
 
             pure PassThrough(d: Decimal): Decimal
               verify "decimal folded seed" {
-                ([1.5, 2.5].fold(0, acc => x => acc + x)) == 4.0
+                ([1.5, 2.5].fold(0, acc => x => acc + x).toDecimalExact()) == 4.0
               }
             {
               return d;
@@ -233,7 +233,7 @@ public class VerifyRunnerTests : IDisposable
               return 0 - n;
             }
 
-            pure Halve(d: Decimal): Decimal
+            pure Halve(d: Decimal): Rational
               verify "halved" {
                 (-5.0) == -2.5
               }

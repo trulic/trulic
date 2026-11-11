@@ -164,32 +164,34 @@ public class PropertyVerificationIntegrationTests : IDisposable
     }
 
     [Fact]
-    public void ARoundedDivision_Z3Refuses_AndTheSamplerFindsTheCounterexample()
+    public void ARoundedDivisionUnderARefusedDomain_TheSamplerFindsTheCounterexample()
     {
         WriteSource("test.trulic", """
             module Test.PR
 
             error MathError { DivideByZero }
 
-            pure Round2(x: Decimal, n: Decimal): Decimal
+            pure Round2(x: Decimal, n: Decimal): Rational
               rejects MathError
               check n != 0 rejects MathError.DivideByZero
               verify "concrete" {
                 (10.0, 3.0) == 3.33
                 (10.0, 0.0) rejects MathError.DivideByZero
               }
-              verify "rounded identity" forall (x) {
+              verify "rounded identity" forall (x, scope: SampleScope) where scope.Values == scope.Values {
                 (x, 1.0) == x
               }
             {
               return x / n rounded HalfUp to 2;
             }
+            shape SampleScope { Values: List<Integer> }
             """);
 
         var run = VerifyRunner.Run(_tempDir);
 
-        // Z3 refuses the rounding, so the sampler answers. Rounding to two
-        // places is not the identity, and a sample with more places shows it.
+        // Z3 refuses the `List` equality in the `where` clause, so the sampler
+        // answers. Rounding to two places is not the identity, and a sample
+        // with more places shows it.
         var claim = run.Results.Single(r => r.EntryName.Contains("rounded_identity", StringComparison.Ordinal));
         Assert.Equal(VerificationState.Failed, claim.State);
         Assert.NotNull(claim.SampledCases);
@@ -197,7 +199,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
     }
 
     /// <summary>
-    /// A true claim Z3 refuses (non-exact Decimal division) is sampled. It is
+    /// A true numeric claim with opaque collection equality is sampled. It is
     /// Verified, carries its case count, and still warns with TRULIC3006,
     /// because a sample is not a proof. The diagnostic is what trulic.json
     /// severity overrides (#194) and LSP consumers key off.
@@ -208,12 +210,13 @@ public class PropertyVerificationIntegrationTests : IDisposable
         WriteSource("test.trulic", """
             module Test.PR
 
-            pure Halve(n: Decimal): Decimal
+            pure Halve(n: Decimal): Rational
               verify "concrete" { (4.0) == 2.0 }
-              verify "halve identity" forall (n) {
+              verify "halve identity" forall (n, scope: SampleScope) where scope.Values == scope.Values {
                 (n) == n / 2.0
               }
             { return n / 2.0; }
+            shape SampleScope { Values: List<Integer> }
             """);
 
         var run = VerifyRunner.Run(_tempDir);
@@ -235,7 +238,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
         Assert.Equal(200, sampled.SampledCases);
         Assert.Equal(
             "Forall claim 'halve identity' on `Test.PR.Halve` is sampled, not proven: "
-                + "Z3 refused to prove it: `/` over Decimal is refused unless the operands are statically exact; "
+                + "Z3 refused to prove it: equality at `List` is refused: type `List` has no declared equality the SMT encoder can expand (§3.7.5) — collections, envelopes, unions, traits and bare type parameters are opaque to the encoder, so the obligation is not discharged; "
                 + "it held on 200 sampled case(s)",
             diag.Message);
     }
@@ -251,12 +254,12 @@ public class PropertyVerificationIntegrationTests : IDisposable
         WriteSource("test.trulic", """
             module Test.AX
 
-            pure Halve(n: Decimal): Decimal
+            pure Halve(n: Decimal): Rational
               verify "concrete" { (4.0) == 2.0 }
-              verify "halve identity" forall (n) {
+              verify "halve identity" forall (n, scope: SampleScope) where scope.Values == scope.Values {
                 (n) == n / 2.0
               }
-              verify "never more than itself plus one" forall (n) where n >= 0.0 && n <= 100.0 {
+              verify "never more than itself plus one" forall (n, scope: SampleScope) where (n >= 0.0 && n <= 100.0) && scope.Values == scope.Values {
                 (n) <= n + 1.0
               }
             { return n / 2.0; }
@@ -267,6 +270,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
                 (n) == n + n
               }
             { return n * 2; }
+            shape SampleScope { Values: List<Integer> }
             """);
 
         var run = VerifyRunner.Run(_tempDir);
@@ -369,19 +373,20 @@ public class PropertyVerificationIntegrationTests : IDisposable
     }
 
     /// <summary>
-    /// Z3 refuses the non-exact division and the sampler refuses the raw
+    /// Z3 refuses opaque collection equality and the sampler refuses the raw
     /// `String` it would have to draw. Neither tier answers, so the claim
     /// stays Refused with Z3's reason, and TRULIC3008 says both refused.
     /// </summary>
     private const string NeitherTierAnswers = """
         module Test.CD
 
-        pure Halve(n: Decimal, s: String): Decimal
+        pure Halve(n: Decimal, s: String): Rational
           verify "concrete" { (4.0, "hi") == 2.0 }
-          verify "tagged halve" forall (n, s) {
+          verify "tagged halve" forall (n, s, scope: SampleScope) where scope.Values == scope.Values {
             (n, s) == n / 2.0
           }
         { return n / 2.0; }
+        shape SampleScope { Values: List<Integer> }
         """;
 
     [Fact]
@@ -408,7 +413,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
             r.EntryName.Contains("tagged_halve", StringComparison.Ordinal));
         Assert.Equal(VerificationState.Refused, refused.State);
         Assert.Equal(0, refused.SampledCases);
-        Assert.Equal(VerificationFailureReason.RefusedOperator, refused.Reason);
+        Assert.Equal(VerificationFailureReason.EqualityInexpressible, refused.Reason);
         Assert.Contains("the sampler did not answer either", refused.Message);
         Assert.Contains("raw String", refused.Message);
     }
@@ -581,7 +586,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
             d => d.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.ProofRefusedDefectReachable);
         Assert.Equal(
             "Forall claim 'never negative' on `Repro.Defect.Spike` is sampled, not proven: Z3 refused to prove it: "
-            + "arithmetic overflow is reachable — a `+`/`-`/`*` intermediate can exceed the Integer range over the "
+            + "arithmetic overflow is reachable — the Integer range obligation fails over the "
             + "quantified domain; bound the input with a `where` clause on the claim or a `check` precondition so "
             + $"`Verified` can promise defect-freedom (ADR-0009); it held on {sampled.SampledCases} sampled case(s)",
             diag.Message);

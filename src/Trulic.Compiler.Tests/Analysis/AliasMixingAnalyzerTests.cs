@@ -7,7 +7,8 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// <summary>
 /// Tests for <see cref="AliasMixingAnalyzer"/> (#374, TRULIC2093/TRULIC2094):
 /// nominal isolation of constrained aliases. <c>==</c>/<c>!=</c> mixing two
-/// distinct aliases, or an alias with its own base type, and a call argument
+/// distinct aliases, an alias with its base, or a numeric alias with another
+/// raw numeric representation, and a call argument
 /// passing one alias where a distinct alias is declared, are refused.
 /// Alias→base widening stays implicit and legal, chain-related aliases widen
 /// (<c>type A: B</c> is not a sibling of <c>B</c>), and an unresolvable
@@ -15,6 +16,82 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// </summary>
 public class AliasMixingAnalyzerTests
 {
+    public static IEnumerable<object[]> NumericAliasComparisons()
+    {
+        foreach (var alias in SymbolTable.BuiltInTypeNames.Where(Trulic.Compiler.Analysis.Binding.ConversionLattice.IsNumeric))
+        foreach (var raw in SymbolTable.BuiltInTypeNames.Where(Trulic.Compiler.Analysis.Binding.ConversionLattice.IsNumeric))
+        foreach (var reverse in new[] { false, true })
+        foreach (var op in new[] { "==", "!=" })
+        foreach (var carrier in new[] { "scalar", "List", "Option", "Map", "MapKey", "Nested" })
+            yield return new object[] { alias, raw, reverse, op, carrier };
+    }
+
+    [Fact]
+    public void NumericAliasComparisons_Population() => Assert.Equal(216, NumericAliasComparisons().Count());
+
+    [Theory]
+    [MemberData(nameof(NumericAliasComparisons))]
+    public void NumericAliasComparisons_ProtectEveryRepresentation(string alias, string raw, bool reverse, string op, string carrier)
+    {
+        string Wrap(string t) => carrier switch { "scalar" => t, "Map" => $"Map<String, {t}>", "MapKey" => $"Map<{t}, String>", "Nested" => $"List<Option<{t}>>", _ => $"{carrier}<{t}>" };
+        var comparison = reverse ? $"b {op} a" : $"a {op} b";
+        var diagnostics = Analyze($"module Test.NumericAlias\ntype Price: {alias}\npure Equal(a: {Wrap("Price")}, b: {Wrap(raw)}): Boolean {{ return {comparison}; }}");
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal(DiagnosticCodes.AliasBaseComparison, diagnostic.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        var inside = carrier != "scalar";
+        Assert.Equal($"operator `{op}` compares `Price` with {(alias == raw ? "its base type" : "raw numeric type")} `{raw}`{(inside ? " inside its operands" : "")} — the base {(inside ? "value" : "operand")} has not passed `Price`'s validation, so the comparison crosses the alias's nominal boundary", diagnostic.Message);
+        Assert.Equal(alias == raw
+            ? $"unwrap the alias explicitly (`.Value`) to compare raw `{raw}` values, or widen it first through a `{raw}`-annotated `let`"
+            : "unwrap the alias explicitly (`.Value`) to compare the numeric values", diagnostic.Help);
+        Assert.Equal(3, diagnostic.Location.Line);
+        var line = $"pure Equal(a: {Wrap("Price")}, b: {Wrap(raw)}): Boolean {{ return {comparison}; }}";
+        Assert.Equal(line.IndexOf(comparison, StringComparison.Ordinal) + 1, diagnostic.Location.Column);
+    }
+
+    public static IEnumerable<object[]> NumericAliasBuilderComparisons()
+    {
+        foreach (var cell in NumericAliasComparisons().Where(cell => (string)cell[4] is "List" or "Option" or "Nested"))
+        {
+            yield return cell;
+            if ((string)cell[4] == "List")
+                yield return new object[] { cell[0], cell[1], cell[2], cell[3], "ListRepeat" };
+        }
+    }
+
+    [Fact]
+    public void NumericAliasBuilderComparisons_Population() => Assert.Equal(144, NumericAliasBuilderComparisons().Count());
+
+    [Theory]
+    [MemberData(nameof(NumericAliasBuilderComparisons))]
+    public void NumericAliasBuilderComparisons_NameTheActualRelationship(string alias, string raw, bool reverse, string op, string carrier)
+    {
+        string Build(string value) => carrier switch
+        {
+            "List" => $"[{value}]",
+            "ListRepeat" => $"List.Repeat({value}, 1)",
+            "Nested" => $"[Some({value})]",
+            _ => $"Some({value})",
+        };
+        var built = Build("p");
+        var expression = reverse ? $"xs {op} {built}" : $"{built} {op} xs";
+        var slot = carrier switch { "Nested" => $"List<Option<{raw}>>", "ListRepeat" => $"List<{raw}>", _ => $"{carrier}<{raw}>" };
+        var line = $"pure Equal(p: Price, xs: {slot}): Boolean verify \"one\" {{ (1, {Build("1")}) == {(op == "==" ? "true" : "false")} }} {{ return {expression}; }}";
+        var source = $"module BuilderComparison\ntype Price: {alias}\n{line}";
+        var diagnostic = Assert.Single(Analyze(source));
+        Assert.Equal(DiagnosticCodes.AliasBaseComparison, diagnostic.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        var form = carrier switch { "List" => "list literal", "ListRepeat" => "`List.Repeat(…)`", _ => "`Some(…)`" };
+        Assert.Equal($"operator `{op}` converts `Price` to {(alias == raw ? "its base type" : "raw numeric type")} `{raw}` inside its operands, because the {form} takes the type of the other operand — the `{raw}` values have not passed `Price`'s validation, so the comparison crosses the alias's nominal boundary", diagnostic.Message);
+        Assert.Equal(alias == raw
+            ? $"unwrap the alias explicitly (`.Value`) to compare raw `{raw}` values"
+            : "unwrap the alias explicitly (`.Value`) to compare the numeric values", diagnostic.Help);
+        Assert.Equal(3, diagnostic.Location.Line);
+        Assert.Equal(line.IndexOf(expression, StringComparison.Ordinal) + 1, diagnostic.Location.Column);
+        var remedy = source.Replace(built, Build("p.Value"), StringComparison.Ordinal);
+        Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(remedy)]).Diagnostics);
+    }
+
     private static List<Diagnostic> Analyze(string source)
     {
         var module = TrulicParser.Parse(source);
@@ -468,14 +545,9 @@ public class AliasMixingAnalyzerTests
     // --- Ambiguity poison: cross-module alias-name clashes refuse ------------
 
     [Fact]
-    public void AmbiguousAliasChainHop_StaysSilent()
+    public void OwnerScopedAliasChain_ProtectsNumericComparisonDespiteForeignNames()
     {
-        // Two visible modules declare `Amount` with DIFFERING bases, so the
-        // bare name is ambiguity-poisoned. `A`'s chain (A → Amount → Integer in
-        // ModA) must refuse at the poisoned hop rather than resolve through the
-        // closure's first-wins winner (ModB's Decimal) and fire a WRONG
-        // non-overridable TRULIC2094 on code the lattice classifies as a plain
-        // type error (alias vs unrelated type → silent).
+        // A's base binds in ModA, even though the consumer imports ModB.Amount.
         var modB = TrulicParser.Parse("""
             module Test.ModB
 
@@ -499,9 +571,13 @@ public class AliasMixingAnalyzerTests
 
         var result = SemanticAnalyzer.Analyze(new[] { modB, modA, consumer });
 
-        Assert.DoesNotContain(result.Diagnostics,
-            d => d.Code == DiagnosticCodes.DistinctAliasMixing
-              || d.Code == DiagnosticCodes.AliasBaseComparison);
+        var analysis = ModuleAnalysis.Build(consumer, [modB, modA, consumer]);
+        var function = Assert.Single(consumer.Declarations.OfType<Trulic.Compiler.Ast.FunctionDecl>());
+        var parameter = analysis.BindType(function.Params[0].Type)!;
+        Assert.Equal("Integer", analysis.ResolveBaseType(parameter)!.Base.Type.Name);
+        var nominal = Assert.Single(result.Diagnostics, d => d.Code == DiagnosticCodes.AliasBaseComparison);
+        Assert.Equal(DiagnosticSeverity.Error, nominal.Severity);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Code == DiagnosticCodes.DistinctAliasMixing);
     }
 
     [Fact]

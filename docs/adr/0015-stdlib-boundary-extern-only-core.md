@@ -35,7 +35,7 @@ the dead `NegativeAmount` error is deleted), guarded comparisons rejecting
 (largest-remainder distribution at the currency's minor unit, deterministic,
 with a `proof` that the parts sum to the whole). Scalar `Divide` is
 deliberately absent: dividing money is almost always allocation, and scalar
-division invites non-exact results colliding with the exact-division rules.
+division needs an explicit settlement and remainder policy. Exact Rational division itself is defined by [ADR-0044](0044-exact-rational-arithmetic.md).
 Decision points (signedness, remainder rule) are marked as comments in the
 template — each domain edits its own copy.
 

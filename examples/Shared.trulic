@@ -5,7 +5,7 @@ rationale {
   and avoid repeating core primitives in every file.
 }
 
-type Money: Decimal
+type Money: Rational
   check value >= 0.0 rejects InvalidMoney("Money cannot be negative")
   verify "money admits zero and refuses debt" {
     (-0.01) rejects InvalidMoney

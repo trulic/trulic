@@ -129,7 +129,7 @@ public sealed class DocEvidenceIdentityTests : IDisposable
                   Open => Paid when if ({{condition}}) { true } else { false }
                   Open => Open
                 }
-                verify "positive" forall (n) where n >= 2.0 && n < 10.0 {
+                verify "positive" forall (n{{(sampled ? ", scope: SampleScope" : "")}}) where n >= 2.0 && n < 10.0 {{(sampled ? "&& scope.Values == scope.Values" : "")}} {
                   Pay({{arguments}}) == Paid
                 }
                 Event { Set e { _ => Paid when if (e.Value > 0) { true } else { false }
@@ -138,6 +138,7 @@ public sealed class DocEvidenceIdentityTests : IDisposable
                   [Event.Set(0)] == Open }
               }
             }
+            {{(sampled ? "shape SampleScope { Values: List<Integer> }" : "")}}
             """;
         var path = Path.Combine(_directory, "Claim.trulic");
         File.WriteAllText(path, source);
@@ -193,7 +194,7 @@ public sealed class DocEvidenceIdentityTests : IDisposable
     public void UnsupportedTransitionClaims_DoNotInventProofOrSampleReferences(string route)
     {
         var assertion = route == "facts" ? "[Event.Set(n)] == Paid" : route == "named" ? "Pay(state: Open, n: n) == Paid" : "Pay(state, n) == Paid";
-        var bindings = route == "unionSample" ? "state, n" : "n: Decimal";
+        var bindings = route == "unionSample" ? "state, n, scope: SampleScope" : "n: Decimal";
         var path = Path.Combine(_directory, "Refused.trulic");
         File.WriteAllText(path, $$"""
             module Probe.RefusedClaimIdentity
@@ -207,9 +208,10 @@ public sealed class DocEvidenceIdentityTests : IDisposable
                   Open => Open }
                 Event { Set e { _ => Paid when if (e.Value > 0.0) { true } else { false }
                   _ => Open } }
-                verify "positive" forall ({{bindings}}) where n >= 2.0 && n < 10.0 { {{assertion}} }
+                verify "positive" forall ({{bindings}}) where n >= 2.0 && n < 10.0 {{(route == "unionSample" ? "&& scope.Values == scope.Values" : "")}} { {{assertion}} }
               }
             }
+            shape SampleScope { Values: List<Integer> }
             """);
         var run = VerifyRunner.RunFiles([path]);
         if (route is "facts" or "named")
@@ -264,14 +266,14 @@ public sealed class DocEvidenceIdentityTests : IDisposable
             transitions {{(record && kind != "whole" ? "on State" : "")}} {
               Pay(n: Decimal) { {{sourceState}} => {{target}} when if ({{condition}}) { true } else { false }
                 {{fallback}} }
-              verify "positive" forall (n: Decimal) where n >= 2.0 && n < 10.0 { Pay({{input}}) {{expected}} }
+              verify "positive" forall (n: Decimal{{(sampled ? ", scope: SampleScope" : "")}}) where n >= 2.0 && n < 10.0 {{(sampled ? "&& scope.Values == scope.Values" : "")}} { Pay({{input}}) {{expected}} }
             }
             """;
         var declaration = record ? "union Status { Open\n Paid }\n" + (kind == "entity" ? "entity" : "shape")
             + " Item { " + (kind == "entity" ? "Id: Integer\n" : "") + "State: Status\n" + transitions + "}"
             : "union Status { Open\n Paid\n" + transitions + "}";
         var path = Path.Combine(_directory, "Hosts.trulic");
-        File.WriteAllText(path, "module Probe.ClaimHosts\n" + declaration);
+        File.WriteAllText(path, "module Probe.ClaimHosts\n" + declaration + (sampled ? "\nshape SampleScope { Values: List<Integer> }\n" : ""));
         var run = VerifyRunner.RunFiles([path]);
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error && d.Code != "TRULIC3005");
         var claim = Assert.Single(run.Results, VerificationStatePolicy.IsForall);

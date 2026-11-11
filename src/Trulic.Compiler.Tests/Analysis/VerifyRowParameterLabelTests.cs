@@ -18,7 +18,7 @@ public class VerifyRowParameterLabelTests
         var result = Analyze("""
             module Test.Labels
 
-            pure Margin(revenue: Decimal, cost: Decimal, n: Integer): Decimal
+            pure Margin(revenue: Decimal, cost: Decimal, n: Integer): Rational
               verify "labelled" {
                 (cost: 600.0, revenue: 1000.0, n: 3) == 400.0
               }
@@ -95,7 +95,7 @@ public class VerifyRowParameterLabelTests
 
             type Sek: Decimal
 
-            pure Margin(revenue: Sek, n: Integer, cost: Sek): Decimal
+            pure Margin(revenue: Sek, n: Integer, cost: Sek): Rational
               verify "worked" {
                 (1000.0, 3, 600.0) == 400.0
               }

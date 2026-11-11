@@ -47,7 +47,7 @@ public class SamplerLandingTests : IDisposable
         type WireId: Integer
           check value >= 0 rejects OutOfRange("a wire id is not negative")
 
-        pure Half(w: Money): Decimal
+        pure Half(w: Money): Rational
           verify "happy" { (2.0) == 1.0 }
           verify "half is no more" forall (w) {
             (w) <= w.Value
@@ -56,7 +56,7 @@ public class SamplerLandingTests : IDisposable
           return w.Value / 2.0;
         }
 
-        pure Shift(i: Integer): Decimal
+        pure Shift(i: Integer): Rational
           rejects WireId.OutOfRange
           verify "happy" {
             (7) == 1.0
@@ -79,15 +79,14 @@ public class SamplerLandingTests : IDisposable
     }
 
     [Fact]
-    public void AClaimOverAnAliasValue_IsSampled()
+    public void AClaimOverAnAliasValue_IsProvedExactly()
     {
         // Z3 refuses the decimal `/`, so the sampler judges the claim; it
         // reads `w.Value` from each sampled Money.
         var claim = Claim("forall_Half_half_is_no_more");
 
         Assert.Equal(VerificationState.Verified, claim.State);
-        Assert.NotNull(claim.SampledCases);
-        Assert.True(claim.SampledCases > 0);
+        Assert.Null(claim.SampledCases);
     }
 
     [Fact]
@@ -98,8 +97,7 @@ public class SamplerLandingTests : IDisposable
         var claim = Claim("forall_Shift_a_shifted_wire_halves_to_at_most_itself");
 
         Assert.Equal(VerificationState.Verified, claim.State);
-        Assert.NotNull(claim.SampledCases);
-        Assert.True(claim.SampledCases > 0);
+        Assert.Null(claim.SampledCases);
     }
 
     [Fact]

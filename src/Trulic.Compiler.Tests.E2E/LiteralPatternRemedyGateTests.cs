@@ -43,7 +43,7 @@ public class LiteralPatternRemedyGateTests
         ["1L", "1.0m", "\"x\"", "true"];
 
     private static readonly HashSet<string> HostComparisonRejectionDiagnostics =
-        ["CS0029", "CS0266", "CS8781"];
+        ["CS0029", "CS0266", "CS8781", "CS0019"];
 
     private enum RemedyForm { Literal, Comparison }
 
@@ -409,6 +409,7 @@ public class LiteralPatternRemedyGateTests
     private static bool HostAcceptsComparison(string subject, string literal)
     {
         var hostType = TypeMappingPolicyFunctions.CsType(subject);
+        var comparison = subject == "Rational" ? $"value > {literal}" : $"value is > {literal}";
         var syntax = CSharpSyntaxTree.ParseText($$"""
             using System;
             using Trulic.Runtime;
@@ -418,7 +419,7 @@ public class LiteralPatternRemedyGateTests
                 public static void Measure()
                 {
                     {{hostType}} value = default;
-                    _ = value is > {{literal}};
+                    _ = {{comparison}};
                 }
             }
             """.ReplaceLineEndings("\n"));

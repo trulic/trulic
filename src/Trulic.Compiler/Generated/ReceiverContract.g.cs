@@ -21,6 +21,10 @@ public abstract record ReceiverContract : global::System.IComparable<ReceiverCon
     /// </summary>
     public static class Variants
     {
+        public sealed record NumericReceiver() : ReceiverContract, global::Trulic.Runtime.IDeclaredVariant
+        {
+            global::System.Collections.Generic.IReadOnlyList<global::System.Collections.Generic.KeyValuePair<string, object?>> global::Trulic.Runtime.IDeclaredVariant.Payload => global::System.Array.Empty<global::System.Collections.Generic.KeyValuePair<string, object?>>();
+        }
         public sealed record Exact(string TypeName) : ReceiverContract, global::Trulic.Runtime.IDeclaredVariant
         {
             public bool Equals(Exact? other)
@@ -70,61 +74,70 @@ public abstract record ReceiverContract : global::System.IComparable<ReceiverCon
         if (other is null) return 1;
         int leftRank = this switch
         {
-            Variants.Exact _ => 0,
-            Variants.ListReceiver _ => 1,
-            Variants.StringListReceiver _ => 2,
-            Variants.NestedListReceiver _ => 3,
-            Variants.MapReceiver _ => 4,
+            Variants.NumericReceiver _ => 0,
+            Variants.Exact _ => 1,
+            Variants.ListReceiver _ => 2,
+            Variants.StringListReceiver _ => 3,
+            Variants.NestedListReceiver _ => 4,
+            Variants.MapReceiver _ => 5,
             _ => throw new global::System.InvalidOperationException()
         };
         int rightRank = other switch
         {
-            Variants.Exact _ => 0,
-            Variants.ListReceiver _ => 1,
-            Variants.StringListReceiver _ => 2,
-            Variants.NestedListReceiver _ => 3,
-            Variants.MapReceiver _ => 4,
+            Variants.NumericReceiver _ => 0,
+            Variants.Exact _ => 1,
+            Variants.ListReceiver _ => 2,
+            Variants.StringListReceiver _ => 3,
+            Variants.NestedListReceiver _ => 4,
+            Variants.MapReceiver _ => 5,
             _ => throw new global::System.InvalidOperationException()
         };
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
         return (this, other) switch
         {
-            (Variants.Exact left, Variants.Exact right) => CompareVariant0(left, right),
-            (Variants.ListReceiver left, Variants.ListReceiver right) => CompareVariant1(left, right),
-            (Variants.StringListReceiver left, Variants.StringListReceiver right) => CompareVariant2(left, right),
-            (Variants.NestedListReceiver left, Variants.NestedListReceiver right) => CompareVariant3(left, right),
-            (Variants.MapReceiver left, Variants.MapReceiver right) => CompareVariant4(left, right),
+            (Variants.NumericReceiver left, Variants.NumericReceiver right) => CompareVariant0(left, right),
+            (Variants.Exact left, Variants.Exact right) => CompareVariant1(left, right),
+            (Variants.ListReceiver left, Variants.ListReceiver right) => CompareVariant2(left, right),
+            (Variants.StringListReceiver left, Variants.StringListReceiver right) => CompareVariant3(left, right),
+            (Variants.NestedListReceiver left, Variants.NestedListReceiver right) => CompareVariant4(left, right),
+            (Variants.MapReceiver left, Variants.MapReceiver right) => CompareVariant5(left, right),
             _ => 0
         };
 
-        static int CompareVariant0(Variants.Exact left, Variants.Exact right)
+        static int CompareVariant0(Variants.NumericReceiver left, Variants.NumericReceiver right)
+        {
+            return 0;
+        }
+
+        static int CompareVariant1(Variants.Exact left, Variants.Exact right)
         {
             int comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare<string>(left.TypeName, right.TypeName);
             if (comparison0 != 0) return comparison0;
             return 0;
         }
 
-        static int CompareVariant1(Variants.ListReceiver left, Variants.ListReceiver right)
+        static int CompareVariant2(Variants.ListReceiver left, Variants.ListReceiver right)
         {
             return 0;
         }
 
-        static int CompareVariant2(Variants.StringListReceiver left, Variants.StringListReceiver right)
+        static int CompareVariant3(Variants.StringListReceiver left, Variants.StringListReceiver right)
         {
             return 0;
         }
 
-        static int CompareVariant3(Variants.NestedListReceiver left, Variants.NestedListReceiver right)
+        static int CompareVariant4(Variants.NestedListReceiver left, Variants.NestedListReceiver right)
         {
             return 0;
         }
 
-        static int CompareVariant4(Variants.MapReceiver left, Variants.MapReceiver right)
+        static int CompareVariant5(Variants.MapReceiver left, Variants.MapReceiver right)
         {
             return 0;
         }
     }
 
+    public static readonly ReceiverContract NumericReceiver = new Variants.NumericReceiver();
     public static ReceiverContract Exact(string typeName) => new Variants.Exact(typeName);
     public static readonly ReceiverContract ListReceiver = new Variants.ListReceiver();
     public static readonly ReceiverContract StringListReceiver = new Variants.StringListReceiver();
@@ -139,9 +152,13 @@ public abstract record ReceiverContract : global::System.IComparable<ReceiverCon
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<ReceiverContract>(errors); }
         if (!map.TryGetValue("$type", out object? __tagObj) || __tagObj is not string __tag)
-        { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Exact, ListReceiver, StringListReceiver, NestedListReceiver, MapReceiver" })); return global::Trulic.Runtime.ParseResult.Failure<ReceiverContract>(errors); }
+        { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "NumericReceiver, Exact, ListReceiver, StringListReceiver, NestedListReceiver, MapReceiver" })); return global::Trulic.Runtime.ParseResult.Failure<ReceiverContract>(errors); }
         switch (__tag)
         {
+            case "NumericReceiver":
+            {
+                return global::Trulic.Runtime.ParseResult.Success<ReceiverContract>(ReceiverContract.NumericReceiver);
+            }
             case "Exact":
             {
                 string __vp = __TrulicParseSupport.Combine(path, "Exact");
@@ -172,7 +189,7 @@ public abstract record ReceiverContract : global::System.IComparable<ReceiverCon
                 return global::Trulic.Runtime.ParseResult.Success<ReceiverContract>(ReceiverContract.MapReceiver);
             }
             default:
-                errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Exact, ListReceiver, StringListReceiver, NestedListReceiver, MapReceiver" }));
+                errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "NumericReceiver, Exact, ListReceiver, StringListReceiver, NestedListReceiver, MapReceiver" }));
                 return global::Trulic.Runtime.ParseResult.Failure<ReceiverContract>(errors);
         }
     }

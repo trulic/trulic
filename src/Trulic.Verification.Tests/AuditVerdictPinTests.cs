@@ -243,33 +243,11 @@ public class AuditVerdictPinTests : IDisposable
             run.Diagnostics, d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch);
     }
 
-    /// <summary>The body both Decimal tiers answer for. Scaling a sampled
-    /// magnitude of one or more by 10³⁶ leaves the <c>Decimal</c> range, so the
-    /// runtime throws on it. The factors are whole numbers, so the product adds
-    /// no decimal places and the proof answers for the range alone (an
-    /// eleventh power of <c>a</c> was the fixture once; it is now refused for
-    /// the places it can need).</summary>
+    /// <summary>Explicit Decimal conversion checks the exact scaled result.</summary>
     private const string DecimalOverflowBody =
-        "  return a * 1000000000000 * 1000000000000 * 1000000000000;";
+        "  return (a * 1000000000000 * 1000000000000 * 1000000000000).toDecimalExact();";
 
-    /// <summary>
-    /// RETIRED, and kept as the fixed claim. The scaled value leaves the
-    /// <c>Decimal</c> range and the host throws; the sampler's exception list
-    /// did not hold that type, so the claim had no row at all (#979).
-    ///
-    /// <para>The seam classifies every exception a sample raises: a defect
-    /// (ADR-0009's closed set) is a counter-example, so this reports
-    /// <c>Failed</c> with the defect named. <c>ConjectureSamplerTotalityTests</c>
-    /// measures the seam over the whole defect set plus a foreign exception;
-    /// this pin measures the same fixture through the runner. The seed is the
-    /// claim key, which carries the Logic Hash, so Phase 7.6 of
-    /// <c>audit-2026-09-remediation-plan.md</c> reshuffles the sample stream
-    /// under this pin without touching the sampler — the assertion therefore
-    /// names the defect rather than a case index or a witness value.</para>
-    ///
-    /// <para>This is one half of the tier agreement #910 asks for. The Z3
-    /// twin below states the other half, over the same body.</para>
-    /// </summary>
+    /// <summary>The production sampler reports the explicit representation defect.</summary>
     [Fact]
     public void ConjectureOverDecimal_ThatOverflows_ReportsFailed_WithTheDefectNamed()
     {
@@ -277,47 +255,27 @@ public class AuditVerdictPinTests : IDisposable
             module Audit.DecimalOverflow
 
             pure Pow(a: Decimal): Decimal
-              verify "v" { (1.0) == 1.0 }
+              verify "v" { (0.0) == 0.0 }
               verify "nonneg" forall (a) where a >= 0.0 {
                 (a) >= 0.0
               }
             {
             {{DecimalOverflowBody}}
             }
+            pure ExactScale(a: Decimal): Rational
+              verify "the original unit input remains exact" { (1.0) == 1000000000000000000000000000000000000.0 }
+            { return a * 1000000000000 * 1000000000000 * 1000000000000; }
             """);
 
         var run = VerifyRunner.Run(_tempDir);
 
         var conjecture = SamplerTier.Answer(run, "forall_Pow_nonneg");
         Assert.Equal(VerificationState.Failed, conjecture.State);
-        Assert.Contains("arithmetic overflow", conjecture.Message, StringComparison.Ordinal);
+        Assert.Contains("non-representable conversion", conjecture.Message, StringComparison.Ordinal);
         Assert.Contains("Decimal range", conjecture.Message, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// RETIRED, and kept as the fixed claim. The same body, discharged by the
-    /// proof tier, reported <c>Verified</c> while the runtime threw on it:
-    /// <c>TrackArithmetic</c> recorded an overflow obligation for integer
-    /// arithmetic only, so the <c>Real</c> product carried no bound at all
-    /// (#979).
-    ///
-    /// <para>The encoder states the <c>Decimal</c> value bound for a
-    /// <c>Real</c> <c>+</c>, <c>-</c> and <c>*</c> (#910), and the bound is not
-    /// provable here — <c>a</c> ranges over the whole type — so Z3 refuses with
-    /// the bound-the-input hint ADR-0009 prescribes. Z3 reports what it cannot
-    /// establish, and the SAT model behind that is a witness for the DEFECT,
-    /// never for the claim. The refusal hands the claim to the sampler (#922),
-    /// which reaches the overflow itself, so the row is <c>Failed</c> with the
-    /// defect named and Z3's refusal is read off Z3 directly.</para>
-    ///
-    /// <para>The Z3 twin holds its OWN module rather than a second block
-    /// beside the sampler's, so each verdict is read on its own row.</para>
-    ///
-    /// <para>The retirement is a VERDICT, so the verdict is what is asserted
-    /// exactly. Phases 2 and 3 add diagnostics to fixtures shaped like this
-    /// one, and none of them is this pin's answer, so the diagnostic set is
-    /// asserted no wider than the refusal code this change raises.</para>
-    /// </summary>
+    /// <summary>The proof refuses an unbounded representation conversion; the sampler observes its defect.</summary>
     [Fact]
     public void Z3OverDecimal_ThatOverflowsAtRunTime_RefusesForTheUnprovenDecimalBound_AndTheSamplerFails()
     {
@@ -325,13 +283,16 @@ public class AuditVerdictPinTests : IDisposable
             module Audit.DecimalOverflowProof
 
             pure Pow(a: Decimal): Decimal
-              verify "v" { (1.0) == 1.0 }
+              verify "v" { (0.0) == 0.0 }
               verify "nonneg" forall (a) where a >= 0.0 {
                 (a) >= 0.0
               }
             {
             {{DecimalOverflowBody}}
             }
+            pure ExactScale(a: Decimal): Rational
+              verify "the original unit input remains exact" { (1.0) == 1000000000000000000000000000000000000.0 }
+            { return a * 1000000000000 * 1000000000000 * 1000000000000; }
             """);
 
         var run = VerifyRunner.Run(_tempDir);
@@ -340,12 +301,12 @@ public class AuditVerdictPinTests : IDisposable
         var claim = Assert.Single(run.Results, r => r.EntryName == "forall_Pow_nonneg");
         Assert.Equal(VerificationState.Failed, claim.State);
         Assert.NotNull(claim.SampledCases);
-        Assert.Contains("arithmetic overflow", claim.Message, StringComparison.Ordinal);
+        Assert.Contains("non-representable conversion", claim.Message, StringComparison.Ordinal);
 
         // Z3's own half: it refuses, naming the unproven bound and the remedy.
         var module = Trulic.Compiler.Syntax.TrulicParser.Parse(
             File.ReadAllText(Path.Combine(_tempDir, "overflow-proof.trulic")));
-        var fn = module.Declarations.OfType<Trulic.Compiler.Ast.FunctionDecl>().Single();
+        var fn = module.Declarations.OfType<Trulic.Compiler.Ast.FunctionDecl>().Single(function => function.Name == "Pow");
         var z3 = Trulic.Verification.Smt.ProofDischargeEngine.Discharge(fn.ForallBlocks[0], fn, module);
         Assert.Equal(Trulic.Verification.Smt.ProofDischargeEngine.Outcome.Refused, z3.Outcome);
         Assert.Contains("Decimal range", z3.Detail, StringComparison.Ordinal);

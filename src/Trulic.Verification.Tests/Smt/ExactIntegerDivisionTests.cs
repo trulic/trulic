@@ -7,39 +7,11 @@ using Xunit;
 
 namespace Trulic.Verification.Tests.Smt;
 
-/// <summary>
-/// Rounded division at the Z3 tier, crossed by OPERAND TYPE against
-/// ROUNDING MODE (#807).
-/// <para>
-/// The defect was one blanket refusal that named the Decimal→Real encoding over
-/// a program with no Decimal in it. The operand type is the discriminator the
-/// fix reads, so it is a grid dimension in the same round.
-/// </para>
-/// <para>
-/// The mode axis is DERIVED from the runtime's rounding enum. A mode added
-/// there gets an answer here rather than the default. The expected side is
-/// written down in this file, so the two sides come from different places.
-/// </para>
-/// <para>
-/// Every cell RUNS. A refusal asserted as a string says nothing about what the
-/// solver did.
-/// </para>
-/// <para>
-/// A claim Z3 refuses is then sampled (#922). Each claim here is true, so a
-/// refused cell answers Verified with a sample count, and its message still
-/// carries Z3's refusal. A cell Z3 proves carries no sample count.
-/// </para>
-/// </summary>
+/// <summary>Exact grid proofs cross every numeric input type and runtime rounding mode.</summary>
 public class ExactIntegerDivisionTests : IDisposable
 {
-    /// <summary>
-    /// The numeric parameter types a rule can declare. <c>Money</c> is absent.
-    /// It carries no host row of its own. So a bare <c>Money</c> parameter
-    /// emits a C# type nothing declares. Every cell over it would then say
-    /// nothing about division.
-    /// </summary>
     private static readonly string[] NumericTypes =
-        ["Integer", "Decimal"];
+        ["Integer", "Decimal", "Rational"];
 
     private static readonly string[] Modes =
         Enum.GetNames<TrulicRounding>();
@@ -53,46 +25,21 @@ public class ExactIntegerDivisionTests : IDisposable
         return data;
     }
 
-    /// <summary>
-    /// The floor of a whole-number division is the one cell Z3 proves. Z3
-    /// refuses every other cell, and its reason names the operand type the
-    /// author wrote. The sampler then answers the refused cell.
-    /// </summary>
     [Theory]
     [MemberData(nameof(Cells))]
-    public void EveryCell_DischargesTheFloorOfAWholeDivision_OrRefusesForItsOwnReason(
+    public void EveryCell_ProvesExactRoundedDivision(
         string type, string mode)
     {
-        var whole = type is "Integer";
-        var result = Proof(type, mode);
-
-        if (whole && mode == "Floor")
-        {
-            AssertProven(result);
-            return;
-        }
-
-        AssertRefusedByZ3ThenSampled(result);
-        Assert.Contains($"rounded {mode} to 0", result.Message!, StringComparison.Ordinal);
-        Assert.Contains($"`{type}`", result.Message!, StringComparison.Ordinal);
-
-        // The Decimal reason must be reserved for the types it is true of.
-        var namesTheDecimalEncoding =
-            result.Message!.Contains("Decimal→Real", StringComparison.Ordinal);
-        Assert.Equal(!whole, namesTheDecimalEncoding);
+        AssertProven(Proof(type, mode));
     }
 
-    /// <summary>
-    /// The remainder is the operation #807 exists for. It is built from the
-    /// floor division. The lexer has no <c>%</c> token.
-    /// </summary>
     [Fact]
     public void TheRemainder_Discharges()
     {
         var run = Run("""
             module Test.Remainder
 
-            pure Remainder(n: Integer): Integer
+            pure Remainder(n: Integer): Rational
               verify "the remainder modulo three" {
                 (9) == 0
                 (10) == 1
@@ -109,23 +56,16 @@ public class ExactIntegerDivisionTests : IDisposable
         AssertProven(Single(run, "a_remainder_modulo_three_is_under_three"));
     }
 
-    /// <summary>
-    /// The three shapes of an <c>Integer</c> division Z3 still refuses, each
-    /// with a reason true of it. A scale other than zero gives a Decimal. An
-    /// increment snaps to a Decimal grid. A divisor whose sign the encoder
-    /// cannot read is not the floor.
-    /// </summary>
     [Theory]
-    [InlineData("Decimal", "n / 3 rounded Floor to 2", ">=", "0.0", "gives a Decimal at 2 places")]
-    [InlineData("Decimal", "n / 3 rounded HalfUp by 0.5", ">=", "0.0", "snaps to a point on a Decimal grid")]
-    [InlineData("Integer", "n / -3 rounded Floor to 0", "<=", "0", "needs a positive whole divisor")]
-    public void EveryOtherIntegerShape_RefusesForItsOwnReason(
-        string result, string body, string comparison, string zero, string fragment)
+    [InlineData("n / 3 rounded Floor to 2", ">=", "0.0")]
+    [InlineData("n / 3 rounded HalfUp by 0.5", ">=", "0.0")]
+    [InlineData("n / -3 rounded Floor to 0", "<=", "0")]
+    public void EveryOtherIntegerShape_ProvesExactRationalResult(string body, string comparison, string zero)
     {
         var run = Run($$"""
             module Test.Shape
 
-            pure Divide(n: Integer): {{result}}
+            pure Divide(n: Integer): Rational
               verify "the shape of the signature, not its value" {
                 (0) == {{zero}}
               }
@@ -139,30 +79,19 @@ public class ExactIntegerDivisionTests : IDisposable
             """);
 
         var proof = Single(run, "the_quotient_is_bounded_for_a_bounded_input");
-        AssertRefusedByZ3ThenSampled(proof);
-        Assert.Contains(fragment, proof.Message!, StringComparison.Ordinal);
+        AssertProven(proof);
     }
 
-    /// <summary>
-    /// A <c>rounded</c> over a value that is not a division refuses (#749),
-    /// with a reason true of its operand. Over a whole number the one legal
-    /// form is a whole <c>by</c> grid, and this tier does not encode it.
-    /// </summary>
     [Theory]
-    [InlineData("n: Decimal", "Decimal", "n rounded HalfUp to 2", "0.0",
-        "`rounded HalfUp to 2` over `Decimal` is not exact under the Decimal→Real encoding")]
-    [InlineData("n: Decimal", "Integer", "n rounded Floor to 0", "0",
-        "`rounded Floor to 0` over `Decimal` is not exact under the Decimal→Real encoding")]
-    [InlineData("n: Integer", "Integer", "n rounded Floor by 10", "0",
-        "`rounded Floor by <increment>` over `Integer` is not encoded. This tier encodes the whole-number "
-        + "`n / k rounded Floor to 0` alone")]
-    public void AStandaloneRounding_RefusesForItsOwnReason(
-        string parameter, string result, string body, string zero, string reason)
+    [InlineData("n: Decimal", "n rounded HalfUp to 2", "0.0")]
+    [InlineData("n: Decimal", "n rounded Floor to 0", "0")]
+    [InlineData("n: Integer", "n rounded Floor by 10", "0")]
+    public void StandaloneRounding_ProvesExactRationalResult(string parameter, string body, string zero)
     {
         var run = Run($$"""
             module Test.Standalone
 
-            pure Round({{parameter}}): {{result}}
+            pure Round({{parameter}}): Rational
               verify "the shape of the signature, not its value" {
                 (0) == {{zero}}
               }
@@ -176,31 +105,16 @@ public class ExactIntegerDivisionTests : IDisposable
             """);
 
         var proof = Single(run, "the_rounded_value_is_bounded_for_a_bounded_input");
-        AssertRefusedByZ3ThenSampled(proof);
-        Assert.Contains(reason, proof.Message!, StringComparison.Ordinal);
+        AssertProven(proof);
     }
 
-    /// <summary>
-    /// The accepted cell, exercised where the floor and the truncation DISAGREE.
-    /// The whole soundness argument is that Z3's <c>div</c> is the floor for a
-    /// positive divisor, and that the runtime computes the same thing. Floor and
-    /// truncation agree for every non-negative dividend, so a grid whose claims
-    /// are all non-negative would pass unchanged if the runtime regressed to
-    /// truncation.
-    /// <para>
-    /// Both halves bite. The rows RUN, and truncation gives <c>0</c> and
-    /// <c>-2</c> where the floor gives <c>-1</c> and <c>-3</c>. The proof is
-    /// discharged by the ENCODER, and it is false under truncation at
-    /// <c>n = -1</c>, where the quotient would be <c>0</c>.
-    /// </para>
-    /// </summary>
     [Fact]
     public void TheFloorOfANegativeDividend_IsNotItsTruncation()
     {
         var run = Run("""
             module Test.NegativeFloor
 
-            pure Third(n: Integer): Integer
+            pure Third(n: Integer): Rational
               verify "the floor of a negative dividend" {
                 (9) == 3
                 (-1) == -1
@@ -218,18 +132,13 @@ public class ExactIntegerDivisionTests : IDisposable
         AssertProven(Single(run, "a_negative_dividend_floors_below_zero"));
     }
 
-    /// <summary>
-    /// A FALSE claim over the accepted cell. Every other test here asserts a
-    /// claim that holds, so nothing re-checked that the tier can still
-    /// disprove a division claim. The counter-example must be a real dividend.
-    /// </summary>
     [Fact]
     public void AFalseDivisionClaim_Fails()
     {
         var run = Run("""
             module Test.FalseThird
 
-            pure Third(n: Integer): Integer
+            pure Third(n: Integer): Rational
               verify "a third of nine" { (9) == 3 }
               verify "the quotient is never negative" forall (n)
                   where n >= -1000000 && n <= 1000000 {
@@ -246,22 +155,10 @@ public class ExactIntegerDivisionTests : IDisposable
         Assert.Contains("counter-example", result.Message!, StringComparison.Ordinal);
     }
 
-    /// <summary>Z3 proved the claim: Verified, and the sampler never ran.</summary>
     private static void AssertProven(VerificationResult result)
     {
         Assert.Equal(VerificationState.Verified, result.State);
         Assert.Null(result.SampledCases);
-    }
-
-    /// <summary>
-    /// Z3 refused the claim and the sampler held it: Verified with a sample
-    /// count, and the message keeps Z3's refusal for the reader.
-    /// </summary>
-    private static void AssertRefusedByZ3ThenSampled(VerificationResult result)
-    {
-        Assert.Equal(VerificationState.Verified, result.State);
-        Assert.True(result.SampledCases > 0, $"expected sampled cases, got {result.SampledCases}");
-        Assert.Contains("(Z3 refused to prove it: ", result.Message!, StringComparison.Ordinal);
     }
 
     private VerificationResult Proof(string type, string mode)
@@ -272,7 +169,7 @@ public class ExactIntegerDivisionTests : IDisposable
         var run = Run($$"""
             module Test.Cell
 
-            pure Third(n: {{type}}): {{type}}
+            pure Third(n: {{type}}): Rational
               verify "a third of nine" {
                 ({{literal}}) == {{expected}}
               }

@@ -390,18 +390,18 @@ public sealed class BytesReceiverGridTests
     /// it at all.
     /// </summary>
     [Theory]
-    [InlineData("d.take(1 / 2)", "Bytes", DiagnosticCodes.DivisionResultRequiresExplicitRounding)]
-    [InlineData("d.drop(1 / 2)", "Bytes", DiagnosticCodes.DivisionResultRequiresExplicitRounding)]
-    [InlineData("d.get(1 / 2)", "Bytes", DiagnosticCodes.DivisionResultRequiresExplicitRounding)]
+    [InlineData("d.take(1 / 2)", "Bytes", DiagnosticCodes.DivisionResultRequiresExactConversion)]
+    [InlineData("d.drop(1 / 2)", "Bytes", DiagnosticCodes.DivisionResultRequiresExactConversion)]
+    [InlineData("d.get(1 / 2)", "Bytes", DiagnosticCodes.DivisionResultRequiresExactConversion)]
     [InlineData("d.contains(1 / 2)", "Bytes",
-        DiagnosticCodes.DivisionResultRequiresExplicitRounding)]
+        DiagnosticCodes.DivisionResultRequiresExactConversion)]
     [InlineData("d.take(w)", "Bytes", DiagnosticCodes.ScalarSlotTypeMismatch)]
     [InlineData("d.drop(w)", "Bytes", DiagnosticCodes.ScalarSlotTypeMismatch)]
     // The depth axis, crossed with this one: the arm reads its receiver through
     // its OWN call to `ReceiverIsAByteString`, a different site from the ones
     // the depth cells exercise, so a walk narrowed there would go silent past
     // the old cap while every other cell stayed green.
-    [InlineData("d.take(1 / 2)", "A40", DiagnosticCodes.DivisionResultRequiresExplicitRounding)]
+    [InlineData("d.take(1 / 2)", "A40", DiagnosticCodes.DivisionResultRequiresExactConversion)]
     [InlineData("d.take(w)", "A40", DiagnosticCodes.ScalarSlotTypeMismatch)]
     public void ACarriedMemberGivenANonIntegerArgument_IsRefused(
         string apply, string receiver, string expected)
@@ -778,8 +778,7 @@ public sealed class BytesReceiverGridTests
                 // The binder types a rounded term where it stands (#749), so
                 // the receiver rule answers for it.
                 Refusal: (DiagnosticCodes.IntrinsicMemberReceiver,
-                    "'take' is not a member of 'Decimal'. 'Decimal' carries no intrinsic member; every "
-                    + "value carries 'Text'.")),
+                    "'take' is not a member of 'Rational'. 'Rational' carries toDecimalExact, toIntegerExact.")),
             ["MatchExpr"] = new("typed",
                 "a `match` result whose arms all resolve to the same owned `Bytes` type "
                 + "(probes/961-receiver-from-a-match-result); its ARM BINDING is a separate "

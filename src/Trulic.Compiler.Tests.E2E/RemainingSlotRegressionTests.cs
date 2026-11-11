@@ -430,6 +430,13 @@ public sealed class RemainingSlotRegressionTests
               return {{expression}};
             }
             """;
+        if (expression is "[1] == [1.5]" or "Some(2) == Some(2.0)")
+        {
+            var expected = expression.StartsWith("Some", StringComparison.Ordinal) ? "true" : "false";
+            BuiltInHeadE2ETests.AssertEveryRowPasses(1,
+                module.Replace("pure F(): Boolean", $"pure F(): Boolean\n  verify \"exact equality\" {{ () == {expected} }}", StringComparison.Ordinal));
+            return;
+        }
         var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(module)]);
         var diagnostic = Assert.Single(analysis.Diagnostics, d => d.Code == DiagnosticCodes.MismatchedScalarEquality);
         Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
@@ -458,14 +465,14 @@ public sealed class RemainingSlotRegressionTests
 
     [Theory]
     [MemberData(nameof(IncompatibleOptionPayloadCells))]
-    public void IncompatibleDeclaredOptionPayloads_AreRefused(string form, string order)
+    public void NumericOptionPayloads_CompareAtTheirExactJoin(string form, string order)
     {
         var integer = form == "declared" ? "left" : "Some(i)";
         var fractional = form == "declared" ? "right" : "Some(d)";
         var comparison = order == "integer-first"
             ? $"{integer} == {fractional}"
             : $"{fractional} == {integer}";
-        var module = TrulicParser.Parse($$"""
+        var source = $$"""
             module Probe.OptionEquality
 
             pure F(left: Option<Integer>, right: Option<Decimal>, i: Integer, d: Decimal): Boolean
@@ -473,15 +480,12 @@ public sealed class RemainingSlotRegressionTests
             {
               return {{comparison}};
             }
-            """);
+            """;
+        var module = TrulicParser.Parse(source);
 
-        var diagnostic = Assert.Single(SemanticAnalyzer.Analyze([module]).Diagnostics,
-            d => d.Code == DiagnosticCodes.MismatchedScalarEquality);
-        var leftType = order == "integer-first" ? "Integer" : "Decimal";
-        var rightType = order == "integer-first" ? "Decimal" : "Integer";
-        Assert.Equal(
-            $"`Option<{leftType}> == Option<{rightType}>` is not an equality this language defines. Its payload equality `{leftType} == {rightType}` is not defined. Bring both payload values to one type first, then compare.",
-            diagnostic.Message);
+        Assert.DoesNotContain(SemanticAnalyzer.Analyze([module]).Diagnostics,
+            diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+        BuiltInHeadE2ETests.AssertEveryRowPasses(1, source);
     }
 
     [Theory]

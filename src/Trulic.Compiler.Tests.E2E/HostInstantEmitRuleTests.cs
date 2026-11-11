@@ -432,7 +432,7 @@ public class HostInstantEmitRuleTests
     /// </summary>
     [Theory]
     [InlineData("Integer + Integer", "n: Integer", "Integer", "n + 1", "1", "2")]
-    [InlineData("Decimal + Decimal", "n: Decimal", "Decimal", "n + 1.5", "1.0", "2.5")]
+    [InlineData("Decimal + Decimal", "n: Decimal", "Rational", "n + 1.5", "1.0", "2.5")]
     public void Arithmetic_StaysLegal(
         string label, string parameter, string returnType, string expression,
         string input, string expectedLiteral)
@@ -456,6 +456,7 @@ public class HostInstantEmitRuleTests
             : (object)decimal.Parse(input, CultureInfo.InvariantCulture);
         var expected = returnType == "Integer"
             ? (object)long.Parse(expectedLiteral, CultureInfo.InvariantCulture)
+            : returnType == "Rational" ? (object)Trulic.Runtime.Rational.ParseExact(expectedLiteral)
             : decimal.Parse(expectedLiteral, CultureInfo.InvariantCulture);
         Assert.Equal(expected, Invoke(assembly, "Test.Arith.ArithFunctions", "Compute", argument));
     }

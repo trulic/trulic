@@ -59,7 +59,7 @@ public class TypeCaseBindingTests
             var owed = string.Join("\n      ", Owed.Where(o => o.Key != @case).Select(o => o.Value));
             return $$"""
                 shape Ledger {
-                  Total: Decimal
+                  Total: Rational
 
                   transitions {
                     init { Total: 0.0 }
@@ -75,7 +75,7 @@ public class TypeCaseBindingTests
         return $$"""
             shape Account {
               Status: St
-              Total: Decimal
+              Total: Rational
 
               transitions on Status {
                 Release: {{pattern}} => Free with { Total: {{value}} }

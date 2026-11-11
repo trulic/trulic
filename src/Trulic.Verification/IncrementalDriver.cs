@@ -443,6 +443,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
             DischargeRequestedModuleVcs();
         }
 
+        results.AddRange(deadReports.SelectMany(report => report.OperationalLosses));
         return new DriverRun(diagnostics, results)
         {
             DeadOutcomes = deadReports,
@@ -484,6 +485,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
         var transitionHosts = TransitionDecoration.Expand(moduleList).SelectMany(TransitionOwners.Of)
             .GroupBy(owner => owner.Target, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.First().Host, StringComparer.Ordinal);
+        var losses = DeadOutcomeRule.ResourceResults(output, moduleList, pathList);
         foreach (var descriptor in requested)
         {
             var findings = output.Findings
@@ -503,6 +505,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
             {
                 Rows = [.. rowOutcomes.Where(r => string.Equals(r.Row.TargetFunction, descriptor.TargetFunction, StringComparison.Ordinal))],
                 Sites = _branchTables,
+                OperationalLosses = losses.Where(loss => transitionHosts.GetValueOrDefault(loss.TargetFunction, loss.TargetFunction) == descriptor.TargetFunction).ToArray(),
                 Dead = output.Dead.GetValueOrDefault(descriptor.TargetFunction) ?? new HashSet<Coverage.OutcomeKey>(),
                 OwnerDead = output.Dead.Where(pair => transitionHosts.GetValueOrDefault(pair.Key) == descriptor.TargetFunction)
                     .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal),
@@ -1066,6 +1069,8 @@ public sealed record DeadOutcomeReport(
     ulong FunctionFingerprint,
     IReadOnlyList<DeadOutcomeRule.Finding> Findings)
 {
+    public IReadOnlyList<VerificationResult> OperationalLosses { get; init; } = [];
+
     /// <summary>
     /// The function's own verify rows, run against the build that asked, with
     /// the outcomes each took in every function it ran (#302, #1278). The

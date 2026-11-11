@@ -1,5 +1,7 @@
 # Module: Trulic.Compiler.CodeGen.TypeMappingPolicy
 
+_Numeric model: `exact-rational-v1` (language reference §4.8)._
+
 ## Rationale
 
 > The ABI contract for scalar types: which C# type each Trulic scalar
@@ -23,7 +25,7 @@
 
 The C# type a Trulic scalar type name emits as.
 
-**Evidence:** 17 outcomes · 17 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 17
+**Evidence:** 18 outcomes · 18 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 18
 
 **Mutation:** no variants
 
@@ -32,6 +34,7 @@ The C# type a Trulic scalar type name emits as.
 - **Scalar ABI mapping** _[verified]_
   - `"Integer"` == "long"
   - `"Decimal"` == "decimal"
+  - `"Rational"` == "Trulic.Runtime.Rational"
   - `"String"` == "string"
   - `"Boolean"` == "bool"
   - `"Uuid"` == "Guid"
@@ -53,7 +56,7 @@ The C# type a Trulic scalar type name emits as.
 Whether the runtime type for a built-in scalar implements IComparable.
 Bytes stays orderless although its host wrapper could gain unrelated members.
 
-**Evidence:** 11 outcomes · 11 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 11
+**Evidence:** 12 outcomes · 12 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 12
 
 **Mutation:** no variants
 
@@ -62,6 +65,7 @@ Bytes stays orderless although its host wrapper could gain unrelated members.
 - **orderable runtime scalars** _[verified]_
   - `"Integer"` == true
   - `"Decimal"` == true
+  - `"Rational"` == true
   - `"String"` == true
   - `"Boolean"` == true
   - `"Uuid"` == true
@@ -78,15 +82,39 @@ Bytes stays orderless although its host wrapper could gain unrelated members.
   - `"Collation"` == false
   - `"ExternFault"` == false
 
+### `pure NeedsFieldConverter(name: String, opaque: Boolean): Boolean`
+
+Field types that need Trulic wire handling or exact numeric validation.
+
+**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+
+**Mutation:** 6 variants · 6 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+
+**Verified behaviors:**
+
+- **wire forms** _[verified]_
+  - `("Map", false)` == true
+  - `("Rational", false)` == true
+  - `("Decimal", false)` == true
+  - `("List", false)` == false
+  - `("String", false)` == false
+  - `("T", false)` == false
+  - `("Map", true)` == true
+  - `("Rational", true)` == true
+  - `("Decimal", true)` == true
+  - `("List", true)` == true
+  - `("String", true)` == true
+  - `("T", true)` == true
+
 ## Module evidence
 
-**Evidence:** 28 outcomes · 28 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 28
+**Evidence:** 30 outcomes · 30 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 31
 
-**Mutation:** no variants
+**Mutation:** 6 variants · 6 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 ## Trust
 
-**Totals:** 28 outcomes · 28 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 28; mutation: no variants
+**Totals:** 30 outcomes · 30 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 31; mutation: 6 variants · 6 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 

@@ -355,14 +355,14 @@ public class TemporalArithmeticGridTests
             ["literal-text-" + DiagnosticCodes.DurationLiteralNotADuration] = 24,
             ["literal-text-" + DiagnosticCodes.ZonedDateTimeLiteral] = 24,
             ["literal-text-" + DiagnosticCodes.ScalarLiteralNamesNoValue] = 48,
-            ["mismatched-scalar-equality"] = 968,
+            ["mismatched-scalar-equality"] = 1064,
             ["rendering-not-time"] = 48,
             // `/` over a governed non-numeric parameter keeps TRULIC2107 alone
             // (DivisionGuard declines); those cells moved here from
             // unguarded-division (+264).
-            ["undefined-temporal"] = 3700,
-            ["undefined-temporal-divisor-written-in-place"] = 24,
-            ["undefined-temporal-unguarded-division"] = 264,
+            ["undefined-temporal"] = 4048,
+            ["undefined-temporal-divisor-written-in-place"] = 36,
+            ["undefined-temporal-unguarded-division"] = 288,
         };
 
         var actual = new SortedDictionary<string, int>(StringComparer.Ordinal);
@@ -397,7 +397,7 @@ public class TemporalArithmeticGridTests
             + "move this figure with the reason.\n" + OperandTypeGridTests.NewTotalsWithheld);
     }
 
-    private const int ExpectedTotalCells = 5280;
+    private const int ExpectedTotalCells = 5760;
 
     /// <summary>
     /// Why the cells a drift names are not the cells that moved. The baseline
@@ -482,7 +482,7 @@ public class TemporalArithmeticGridTests
     {
         "Boolean" => "true",
         "Integer" => "42",
-        "Decimal" => "1.50",
+        "Decimal" or "Rational" => "1.50",
         "String" => "\"abc\"",
         "Uuid" => "\"11111111-1111-1111-1111-111111111111\"",
         "Date" => "\"2026-01-20\"",

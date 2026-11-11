@@ -39,8 +39,8 @@ public class ForeignTypeSpellingTests
             ["string"] = "write `String`",
             ["bool"] = "write `Boolean`",
             ["decimal"] = "write `Decimal`",
-            ["double"] = "Trulic has no floating point (ADR-0007); write `Decimal`",
-            ["float"] = "Trulic has no floating point (ADR-0007); write `Decimal`",
+            ["double"] = "Trulic has no floating point (ADR-0007); write `Rational` for exact arithmetic, or `Decimal` for bounded storage (ADR-0044)",
+            ["float"] = "Trulic has no floating point (ADR-0007); write `Rational` for exact arithmetic, or `Decimal` for bounded storage (ADR-0044)",
         };
 
     public static TheoryData<string> Spellings() => [.. Expected.Keys];

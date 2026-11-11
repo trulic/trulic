@@ -1,5 +1,7 @@
 # Extern module: Standard.Encoding
 
+_Numeric model: `exact-rational-v1` (language reference §4.8)._
+
 _Implemented by: `Encoding.impl.cs`_
 
 ## Rationale

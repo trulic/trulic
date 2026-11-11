@@ -20,7 +20,7 @@ public sealed class SymbolTable
     /// </summary>
     internal static readonly HashSet<string> BuiltInTypeNames = new()
     {
-        "Integer", "Decimal", "String", "Boolean",
+        "Integer", "Decimal", "Rational", "String", "Boolean",
         "Date", "Time", "Instant", "LocalDateTime", "Uuid", "Duration",
         "Bytes", "ExternFault",
         // The locale a case mapping is taken under (#729, ADR-0026). A built-in

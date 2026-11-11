@@ -107,10 +107,12 @@ public class OrderingSeamConvergenceTests
     /// </summary>
     private static readonly (string Method, string Callee, string Reason)[] RuntimeExceptions =
     [
-        ("TrulicMath.RoundNearestIncrement", "Decimal.CompareTo",
-            "orders two decimal distances by magnitude — no text, so no culture"),
-        ("TrulicMath.RoundNearestIncrementHalfEven", "Decimal.CompareTo",
-            "orders two decimal distances by magnitude — no text, so no culture"),
+        ("Rational.Round", "BigInteger.CompareTo", "compares exact grid distances; no text or culture"),
+        ("Rational.CompareTo", "BigInteger.CompareTo", "the primitive exact numeric comparison used by the ordering seam"),
+        ("Rational.op_LessThan", "Rational.CompareTo", "primitive relational operator delegates to exact numeric comparison"),
+        ("Rational.op_GreaterThan", "Rational.CompareTo", "primitive relational operator delegates to exact numeric comparison"),
+        ("Rational.op_LessThanOrEqual", "Rational.CompareTo", "primitive relational operator delegates to exact numeric comparison"),
+        ("Rational.op_GreaterThanOrEqual", "Rational.CompareTo", "primitive relational operator delegates to exact numeric comparison"),
         ("ParseResult`1.ToErrorMap", "StringComparer.get_Ordinal",
             "StringComparer.Ordinal as an EQUALITY comparer, for a dictionary's keys"),
         ("Zone.GetHashCode", "StringComparer.get_Ordinal",

@@ -50,12 +50,20 @@ public static class RowSuggestion
     /// <see cref="Rows"/> was given.</param>
     public sealed record Suggested(string Target, OutcomeKey Key, string Inputs, string Row, int ModuleIndex);
 
+    /// <summary>Measured suggestions and operational losses, which supply no negative reachability evidence.</summary>
+    public sealed class RowBatch : System.Collections.ObjectModel.ReadOnlyDictionary<(string Target, OutcomeKey Key), Suggested>
+    {
+        public RowBatch(Dictionary<(string Target, OutcomeKey Key), Suggested> rows, IReadOnlyDictionary<string, string>? operationalLosses = null) : base(rows)
+        { OperationalLosses = operationalLosses ?? new Dictionary<string, string>(); }
+        public IReadOnlyDictionary<string, string> OperationalLosses { get; }
+    }
+
     /// <summary>
     /// The rows for the outcomes <paramref name="untaken"/> names, by target
     /// (<c>Module.Function</c>) over <paramref name="modules"/>. An outcome
     /// with no row is left out.
     /// </summary>
-    public static IReadOnlyDictionary<(string Target, OutcomeKey Key), Suggested> Rows(
+    public static RowBatch Rows(
         IReadOnlyList<ModuleDecl> modules,
         IReadOnlyDictionary<string, IReadOnlyList<OutcomeKey>> untaken,
         CancellationToken cancellationToken = default)
@@ -63,7 +71,8 @@ public static class RowSuggestion
         ArgumentNullException.ThrowIfNull(modules);
         ArgumentNullException.ThrowIfNull(untaken);
         var rows = new Dictionary<(string, OutcomeKey), Suggested>();
-        if (untaken.Count == 0) return rows;
+        var losses = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (untaken.Count == 0) return new RowBatch(rows);
         var externTaint = ExternTaintAnalyzer.Analyze(modules);
         var calleeEmits = UfcsRewriter.BuildCalleeEmits(modules);
         for (var i = 0; i < modules.Count; i++)
@@ -87,13 +96,20 @@ public static class RowSuggestion
                 var target = CheckOwners.Target(normalized, fn);
                 if (fn.Capabilities.Count > 0) continue;
                 var keys = untaken[target];
-                var found = OutcomeReachability.InputsReaching(fn, normalized, analysis, externTaint, keys);
+                IReadOnlyDictionary<OutcomeKey, IReadOnlyDictionary<string, OutcomeReachability.ModelInput>> found;
+                try { found = OutcomeReachability.InputsReaching(fn, normalized, analysis, externTaint, keys); }
+                catch (EncoderResourceException exception)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    losses[target] = exception.Message;
+                    continue;
+                }
                 foreach (var (key, values) in found)
                     if (Spell(fn, analysis, values) is var (inputs, row))
                         rows[(target, key)] = new Suggested(target, key, inputs, row, i);
             }
         }
-        return rows;
+        return new RowBatch(rows, losses);
     }
 
     /// <summary>The inputs and the row, or null when an input has no literal.</summary>
@@ -289,7 +305,7 @@ public static class RowSuggestion
     /// The <c>compile fix</c> rewrite over a whole system: the rows run, and
     /// each TRULIC3005 with a suggested row gets it, one row per outcome on
     /// the owner. A system with an error other than
-    /// TRULIC3005, or a row that failed or did not run, is left as written:
+    /// TRULIC3005, or an incomplete verification result, is left as written:
     /// its untaken outcomes are not yet the ones a passing set of rows
     /// leaves, so a row for them could be one the author never needs.
     /// <paramref name="cacheRoot"/> is the proof cache's root, as

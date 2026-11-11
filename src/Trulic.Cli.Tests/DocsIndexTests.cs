@@ -80,23 +80,22 @@ public sealed class DocsIndexTests : IDisposable
         }
         """;
 
-    // `rounded` over Decimal is outside Z3's exact fragment and the raw
-    // `String` binding has no generator, so both tiers refuse the claim
-    // (TRULIC3006, TRULIC3008) while the verify row passes — the module's
-    // worst outcome is therefore `refused`, not `verified`.
+    // The collection-bearing scope prevents proof; the raw String binding
+    // also prevents sampling, while the concrete row passes.
     private const string RefusedModule = """
         module Test.Index.Refused
 
-        pure Half(n: Decimal, note: String): Decimal
+        pure Half(n: Decimal, note: String): Rational
           verify "concrete case" {
             (10.0, "a") == 5.00
           }
-          verify "halving rounds" forall (n, note) {
+          verify "halving rounds" forall (n, note, scope: SampleScope) where scope.Values == scope.Values {
             (n, note) == n / 2.0 rounded HalfUp to 2
           }
         {
           return n / 2.0 rounded HalfUp to 2;
         }
+        shape SampleScope { Values: List<Integer> }
         """;
 
     // The only claim this module makes hangs off the shape, not off a

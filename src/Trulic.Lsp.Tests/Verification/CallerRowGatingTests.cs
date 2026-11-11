@@ -29,6 +29,84 @@ namespace Trulic.Lsp.Tests.Verification;
 public class CallerRowGatingTests
 {
     [Fact]
+    public async Task OutcomeLoss_FollowsItsEntryAcrossEdits()
+    {
+        const string source = """
+            module LossProbe
+            error NotFine { Coarse }
+            type Fine: Rational
+              check value rounded Floor to 2000 == value rejects NotFine.Coarse
+              verify "fine" {
+                (1) == 1
+                (1 / 3) rejects NotFine.Coarse
+              }
+            pure G(x: Integer): Integer
+              verify "g" { (1) == 1 }
+            { return x; }
+            """;
+        var module = Parse(source);
+        Assert.DoesNotContain(Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+        var publisher = new RecordingPublisher();
+        using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
+        coordinator.Initialize([("loss.trulic", module)]);
+        await coordinator.OnDocumentChangedAsync("loss.trulic", module);
+        await WaitUntilAsync(() => coordinator.States.SnapshotForFile("loss.trulic")
+            .Any(row => row.Claim == Trulic.Verification.ModuleVcClaim.OutcomeReachability));
+        var before = Assert.Single(coordinator.States.SnapshotForFile("loss.trulic"),
+            row => row.Claim == Trulic.Verification.ModuleVcClaim.OutcomeReachability);
+        Assert.Equal("check:LossProbe.Fine", before.TargetFunction);
+        Assert.Equal(Trulic.Verification.VerificationState.Unverified, before.State);
+        var decoration = Assert.Single(publisher.Notifications.Last().Decorations,
+            row => row.EntryName == before.EntryName);
+        Assert.Equal(LiveDecorationState.Unverified, decoration.State);
+
+        var edited = source.Replace("verify \"g\" { (1) == 1 }", "verify \"g\" { (2) == 2 }", System.StringComparison.Ordinal);
+        await coordinator.OnDocumentChangedAsync("loss.trulic", Parse(edited));
+        Assert.Equal(before, Assert.Single(coordinator.States.SnapshotForFile("loss.trulic"),
+            row => row.Claim == Trulic.Verification.ModuleVcClaim.OutcomeReachability));
+        Assert.Equal(decoration, Assert.Single(publisher.Notifications.Last().Decorations,
+            row => row.EntryName == before.EntryName));
+
+        await coordinator.OnDocumentChangedAsync("loss.trulic", Parse(edited.Replace("to 2000", "to 2", System.StringComparison.Ordinal)));
+        Assert.DoesNotContain(coordinator.States.SnapshotForFile("loss.trulic"),
+            row => row.Claim == Trulic.Verification.ModuleVcClaim.OutcomeReachability);
+        Assert.DoesNotContain(publisher.Notifications.Last().Decorations,
+            row => row.EntryName == before.EntryName);
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(2000)]
+    public void SuggestionResourceLoss_IsExplicitAndNeverMemoizedAsANegativeAnswer(int precision)
+    {
+        var module = Parse($$"""
+            module SuggestionLoss
+            pure F(x: Rational, flag: Boolean): Rational
+              verify "zero" { (1, false) == 0 }
+            { if (flag) { return x rounded Floor to {{precision}}; } return 0; }
+            """);
+        Assert.DoesNotContain(Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+        var function = Assert.Single(module.Declarations.OfType<FunctionDecl>());
+        var branch = Assert.Single(function.Body!.Statements.OfType<IfStatement>());
+        var location = branch.Location;
+        var key = new Trulic.Verification.Coverage.OutcomeKey(location.Line, location.Column,
+            Trulic.Compiler.CodeGen.BranchSiteKind.If, 1);
+        var asked = new System.Collections.Generic.Dictionary<string, System.Collections.Generic.IReadOnlyList<Trulic.Verification.Coverage.OutcomeKey>> { ["SuggestionLoss.F"] = new[] { key } };
+        var hashes = new System.Collections.Generic.Dictionary<string, ulong> { ["SuggestionLoss.F"] = 1 };
+        using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null);
+        var method = typeof(LiveVerificationCoordinator).GetMethod("SuggestedRows", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            var result = Assert.IsType<Trulic.Verification.RowSuggestion.RowBatch>(method.Invoke(coordinator, [new System.Collections.Generic.List<ModuleDecl> { module }, asked, hashes]));
+            Assert.Equal(precision == 2000 ? 1 : 0, result.OperationalLosses.Count);
+            Assert.Equal(precision == 2000 ? 0 : 1, result.Count);
+        }
+        Assert.Equal(precision == 2000 ? 2 : 1, coordinator.SuggestionSolves);
+    }
+
+    [Fact]
     public async Task ADelegatedUnionEdit_RefreshesTheDecoratorsDeadEntryDomain()
     {
         const string state = """
@@ -440,6 +518,7 @@ public class CallerRowGatingTests
 
         await WaitUntilAsync(() => (observed = Owed(coordinator, Workspace)).Length == 2);
         Assert.True(expected.SequenceEqual(observed), string.Join("\n", observed));
+        await coordinator.WorkIdle.WaitAsync(System.TimeSpan.FromSeconds(30));
         var accepted = false;
         var readsAfterAcceptance = 0;
         var admissions = 0;
@@ -762,6 +841,36 @@ public class CallerRowGatingTests
             satisfied = condition();
         }
         Assert.True(satisfied, "Timed out waiting for the condition.");
+    }
+
+    [Fact]
+    public void AClaimTheLatestRunCreditsNothing_DropsItsEarlierCredit()
+    {
+        using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null);
+        var onCoverage = typeof(LiveVerificationCoordinator).GetMethod("OnCoverage",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        var credits = (System.Collections.Generic.Dictionary<string, System.Collections.Generic.IReadOnlyList<Trulic.Verification.Coverage.OutcomeKey>>)
+            typeof(LiveVerificationCoordinator).GetField("_claimOutcomes",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(coordinator)!;
+        var outcome = Trulic.Verification.Coverage.OutcomeKey.At(new SourceLocation(5, 3), Trulic.Compiler.CodeGen.BranchSiteKind.If, 1);
+        Trulic.Verification.VerificationResult Claim(string name) =>
+            new($"forall_F_{name}", "credit.trulic", 4, 3, Trulic.Verification.VerificationState.Verified, null, TargetFunction: "Test.F");
+        var claims = new[] { "lost", "failed", "unanswered" };
+        onCoverage.Invoke(coordinator, [new Trulic.Verification.DriverRun([], [.. claims.Select(Claim)])
+        {
+            ClaimOutcomes = claims.ToDictionary(name => $"Test.F::forall_F_{name}",
+                _ => (System.Collections.Generic.IReadOnlyList<Trulic.Verification.Coverage.OutcomeKey>)[outcome], System.StringComparer.Ordinal),
+        }]);
+        Assert.Equal(3, credits.Count);
+
+        onCoverage.Invoke(coordinator, [new Trulic.Verification.DriverRun([],
+        [
+            Claim("lost") with { Reason = Trulic.Verification.VerificationFailureReason.OperationalResourceFailure },
+            Claim("failed") with { State = Trulic.Verification.VerificationState.Failed },
+        ])]);
+
+        Assert.Equal(new[] { "Test.F::forall_F_unanswered" }, credits.Keys.ToArray());
+        Assert.Equal(new[] { outcome }, credits["Test.F::forall_F_unanswered"]);
     }
 
     private static ModuleDecl Parse(string source)

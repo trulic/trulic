@@ -52,21 +52,27 @@ public sealed class ProofCacheIntegrationTests : IDisposable
           return n * 2;
         }
 
-        pure Halve(n: Decimal): Decimal
+        pure Halve(n: Decimal): Rational
           verify "concrete" { (4.0) == 2.0 }
-          verify "halve sampled" forall (n) {
-            (n) == n / 2.0
+          verify "halve exact" forall (n) { (n) == n / 2.0 }
+        { return n / 2.0; }
+
+        pure Partial(n: Integer): Integer
+          verify "concrete" { (0) == 0 }
+          verify "finite observations" forall (n) {
+            (n) == (if (n == 123456789) { n * n * n } else { 0 })
           }
         {
-          return n / 2.0;
+          if (n == 123456789) { return n * n * n; }
+          return 0;
         }
         """;
 
     /// <summary>The claim Z3 proves.</summary>
     private const string Proven = "forall_Double_double_is_plus_self";
 
-    /// <summary>The claim Z3 refuses (non-exact Decimal division), so the sampler holds it.</summary>
-    private const string Sampled = "forall_Halve_halve_sampled";
+    /// <summary>A finite sample misses the partial operation; its provenance must survive caching.</summary>
+    private const string Sampled = "forall_Partial_finite_observations";
 
     private static VerificationResult Row(VerifyRun run, string entryName) =>
         Assert.Single(run.Results, r => r.EntryName == entryName);
@@ -96,7 +102,7 @@ public sealed class ProofCacheIntegrationTests : IDisposable
         // A sampled claim keeps its case count through the cache, so a cache
         // hit never turns a sampled claim into a proven one (#922).
         Assert.Equal(VerificationState.Verified, firstSample.State);
-        Assert.True(firstSample.SampledCases > 0, $"expected sampled cases, got {firstSample.SampledCases}");
+        Assert.Equal(Trulic.Verification.Smt.ConjectureSampler.DefaultCaseCount, firstSample.SampledCases);
         Assert.Equal(firstSample.State, secondSample.State);
         Assert.Equal(firstSample.SampledCases, secondSample.SampledCases);
     }

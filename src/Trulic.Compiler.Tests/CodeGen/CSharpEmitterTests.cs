@@ -735,8 +735,9 @@ public class CSharpEmitterTests
               };
             }
             """);
-        Assert.Contains("= amount.Value;", output);
-        Assert.Contains("@__trulic_match_subject0 >= 100.00m", output);
+        Assert.Contains("decimal @__trulic_match_subject0 = amount.Value;", output);
+        Assert.Contains("@__trulic_match_subject0 is decimal __m0 && (((global::Trulic.Runtime.Rational)(__m0)) >= global::Trulic.Runtime.Rational.ParseExact(\"100.00\"))", output);
+        Assert.Contains("@__trulic_match_subject0 is decimal __m1 && (((global::Trulic.Runtime.Rational)(__m1)) == global::Trulic.Runtime.Rational.ParseExact(\"-10.00\"))", output);
     }
 
     [Fact]
@@ -760,22 +761,27 @@ public class CSharpEmitterTests
             }
             """);
 
-        string MethodFor(string methodName)
+        // Each arm is one ordered test: the subject bound at its host type,
+        // compared exactly with the literal's value.
+        string[] TestsFor(string methodName, string host)
         {
             var method = emitted
                 .SelectMany(file => CSharpSyntaxTree.ParseText(file.SourceText).GetRoot()
                     .DescendantNodes().OfType<MethodDeclarationSyntax>())
                 .Single(method => method.Identifier.Text == methodName);
-            return method.ToFullString();
+            return method.DescendantNodes().OfType<IfStatementSyntax>()
+                .Select(test =>
+                {
+                    var condition = test.Condition.ToString();
+                    var exact = System.Text.RegularExpressions.Regex.Match(condition,
+                        $@"^@__trulic_match_subject\d+ is {host} (__m\d+) && \(\(\(global::Trulic\.Runtime\.Rational\)\(\1\)\) == global::Trulic\.Runtime\.Rational\.ParseExact\(""([^""]+)""\)\)$");
+                    return exact.Success ? exact.Groups[2].Value : condition;
+                })
+                .ToArray();
         }
 
-        var whole = MethodFor("Whole");
-        Assert.True(whole.IndexOf("is -1", StringComparison.Ordinal)
-            < whole.IndexOf("is long.MinValue", StringComparison.Ordinal));
-        Assert.True(whole.IndexOf("is long.MinValue", StringComparison.Ordinal)
-            < whole.IndexOf("is -0xFF", StringComparison.Ordinal));
-        Assert.Contains("if (true)", whole);
-        Assert.Contains("is -1.5m", MethodFor("Fraction"));
+        Assert.Equal(["-1", "-9223372036854775808", "-255", "true"], TestsFor("Whole", "long"));
+        Assert.Equal(["-1.5", "true"], TestsFor("Fraction", "decimal"));
     }
 
     [Fact]
@@ -864,7 +870,7 @@ public class CSharpEmitterTests
     public void MatchWithComparisonPredicates_EmitsRelationalArmTests()
     {
         // #289: match admits the same comparison-predicate patterns as table;
-        // they lower to ordered C# comparisons over the staged subject.
+        // they lower to ordered exact comparisons over the staged subject.
         var output = EmitCombined("""
             module Test.Match
             pure Classify(amount: Decimal): String {
@@ -875,10 +881,50 @@ public class CSharpEmitterTests
             }
             """);
         Assert.DoesNotContain("switch", output);
-        Assert.Contains("@__trulic_match_subject0 > 100.00m", output);
+        Assert.Contains("@__trulic_match_subject0 is decimal __m0 && (((global::Trulic.Runtime.Rational)(__m0)) > global::Trulic.Runtime.Rational.ParseExact(\"100.00\"))", output);
         // The synthetic `_` placeholder of the comparison pattern must not leak
         // into the emitted relational pattern.
         Assert.DoesNotContain("_ > 100", output);
+    }
+
+    [Theory]
+    [InlineData("Integer", "long", "100")]
+    [InlineData("Decimal", "decimal", "100.00")]
+    [InlineData("Rational", "global::Trulic.Runtime.Rational", "0.123456789012345678901234567891")]
+    public void ComparisonPatterns_EmitParseableExactArmTests(string numeric, string host, string literal)
+    {
+        var files = EmitAll($$"""
+            module Test.Compare
+            union Box {
+              Wide(W: {{numeric}})
+              Nothing
+            }
+            pure Top(n: {{numeric}}): Integer {
+              return match n {
+                > {{literal}} => 1
+                _ => 0
+              };
+            }
+            pure Nested(b: Box): Integer {
+              return match b {
+                Wide { W: _ > {{literal}} } => 1
+                _ => 0
+              };
+            }
+            """);
+        var trees = files.Select(file => CSharpSyntaxTree.ParseText(file.SourceText)).ToArray();
+        Assert.Empty(trees.SelectMany(tree => tree.GetDiagnostics()));
+        var exact = $"(((global::Trulic.Runtime.Rational)(__m)) > global::Trulic.Runtime.Rational.ParseExact(\"{literal}\"))";
+        var tests = trees.SelectMany(tree => tree.GetRoot().DescendantNodes().OfType<IfStatementSyntax>())
+            .Select(test => System.Text.RegularExpressions.Regex.Replace(test.Condition.ToString(), @"__m\d+", "__m"))
+            .Where(test => test.Contains("Trulic.Runtime.Rational.ParseExact", StringComparison.Ordinal))
+            .ToArray();
+        Assert.Equal(
+            [
+                $"@__trulic_match_subject0 is {host} __m && {exact}",
+                $"@__trulic_match_subject1 is Box.Variants.Wide {{ W: {host} __m }} && {exact}",
+            ],
+            tests);
     }
 
     // =========================================================================

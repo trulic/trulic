@@ -1,5 +1,7 @@
 # Module: Trulic.Compiler.Analysis.CapabilityPolicy
 
+_Numeric model: `exact-rational-v1` (language reference §4.8)._
+
 ## Rationale
 
 > The contextual-capability vocabulary: which names a `using [...]` clause

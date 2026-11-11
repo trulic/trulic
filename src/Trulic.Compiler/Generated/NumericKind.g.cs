@@ -6,7 +6,8 @@ using Trulic.Runtime;
 namespace Trulic.Compiler.Analysis.ScalarArithmeticPolicy;
 
 /// <summary>
-/// The closed operand domain of numeric arithmetic.
+/// Arithmetic distinguishes whole operands from fractional operands.
+/// Decimal names the fractional class, which includes Rational.
 /// </summary>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public abstract record NumericKind : global::System.IComparable<NumericKind>

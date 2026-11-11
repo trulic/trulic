@@ -346,7 +346,7 @@ public class CodeGenCompilationTests
                 (105, 10) == 11
                 (105, 0) rejects MathError.DivideByZero
               }
-            { return items / perPage rounded Ceiling to 0; }
+            { return (items / perPage rounded Ceiling to 0).toIntegerExact(); }
             """);
     }
 
@@ -365,49 +365,49 @@ public class CodeGenCompilationTests
         AssertEmittedCodeCompiles("""
             module Test.Rounding
             error MathError { DivideByZero }
-            pure RHalfUp(x: Integer, y: Integer): Decimal
+            pure RHalfUp(x: Integer, y: Integer): Rational
               rejects MathError check y != 0 rejects MathError.DivideByZero
               verify "rounds" {
                 (10, 3) == 3.33
                 (10, 0) rejects MathError.DivideByZero
               }
             { return x / y rounded HalfUp to 2; }
-            pure RHalfEven(x: Integer, y: Integer): Decimal
+            pure RHalfEven(x: Integer, y: Integer): Rational
               rejects MathError check y != 0 rejects MathError.DivideByZero
               verify "rounds" {
                 (10, 3) == 3.33
                 (10, 0) rejects MathError.DivideByZero
               }
             { return x / y rounded HalfEven to 2; }
-            pure RHalfDown(x: Integer, y: Integer): Decimal
+            pure RHalfDown(x: Integer, y: Integer): Rational
               rejects MathError check y != 0 rejects MathError.DivideByZero
               verify "rounds" {
                 (10, 3) == 3.33
                 (10, 0) rejects MathError.DivideByZero
               }
             { return x / y rounded HalfDown to 2; }
-            pure RTruncate(x: Integer, y: Integer): Decimal
+            pure RTruncate(x: Integer, y: Integer): Rational
               rejects MathError check y != 0 rejects MathError.DivideByZero
               verify "truncates" {
                 (10, 3) == 3.33
                 (10, 0) rejects MathError.DivideByZero
               }
             { return x / y rounded Truncate to 2; }
-            pure RFloor(x: Integer, y: Integer): Decimal
+            pure RFloor(x: Integer, y: Integer): Rational
               rejects MathError check y != 0 rejects MathError.DivideByZero
               verify "floors" {
                 (10, 3) == 3.33
                 (10, 0) rejects MathError.DivideByZero
               }
             { return x / y rounded Floor to 2; }
-            pure RCeiling(x: Integer, y: Integer): Decimal
+            pure RCeiling(x: Integer, y: Integer): Rational
               rejects MathError check y != 0 rejects MathError.DivideByZero
               verify "ceils up" {
                 (10, 3) == 3.34
                 (10, 0) rejects MathError.DivideByZero
               }
             { return x / y rounded Ceiling to 2; }
-            pure RAway(x: Integer, y: Integer): Decimal
+            pure RAway(x: Integer, y: Integer): Rational
               rejects MathError check y != 0 rejects MathError.DivideByZero
               verify "away from zero" {
                 (10, 3) == 3.34
@@ -420,8 +420,8 @@ public class CodeGenCompilationTests
                 (105, 10) == 11
                 (105, 0) rejects MathError.DivideByZero
               }
-            { return x / y rounded Ceiling to 0; }
-            pure NearestNickel(price: Decimal): Decimal
+            { return (x / y rounded Ceiling to 0).toIntegerExact(); }
+            pure NearestNickel(price: Decimal): Rational
               verify "snaps to 0.05 grid" {
                 (2.07) == 2.05
                 (2.08) == 2.10
@@ -1054,7 +1054,7 @@ public class CodeGenCompilationTests
               Paid(PaidAt: Instant)
             }
 
-            pure CalculateTotal(qty: Integer, price: Decimal): Decimal
+            pure CalculateTotal(qty: Integer, price: Decimal): Rational
               verify "multiplies quantity by price" {
                 (3, 4.00) == 12.00
               }
@@ -2364,7 +2364,7 @@ public class CodeGenCompilationTests
                 (5) == 3
               }
             {
-              return x / 2 rounded Ceiling to 0;
+              return (x / 2 rounded Ceiling to 0).toIntegerExact();
             }
 
             pure Blocks(x: Integer): Integer
@@ -2372,7 +2372,7 @@ public class CodeGenCompilationTests
                 (5) == 2
               }
             {
-              let pages: Integer = x / 4 rounded Ceiling to 0;
+              let pages: Integer = (x / 4 rounded Ceiling to 0).toIntegerExact();
               return pages + 0;
             }
             """);
@@ -2455,7 +2455,7 @@ public class CodeGenCompilationTests
             pure Half(n: Integer): Integer
               verify "half" { (4) == 2 }
             {
-              return Double(n) / 4 rounded Floor to 0;
+              return (Double(n) / 4 rounded Floor to 0).toIntegerExact();
             }
             """);
     }

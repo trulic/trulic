@@ -22,6 +22,7 @@ pure CsType(name: String): String
   verify "Scalar ABI mapping" {
     ("Integer") == "long"
     ("Decimal") == "decimal"
+    ("Rational") == "Trulic.Runtime.Rational"
     ("String") == "string"
     ("Boolean") == "bool"
     ("Uuid") == "Guid"
@@ -42,6 +43,7 @@ pure CsType(name: String): String
   return match name {
     "Integer" => "long"
     "Decimal" => "decimal"
+    "Rational" => "Trulic.Runtime.Rational"
     "String" => "string"
     "Boolean" => "bool"
     "Uuid" => "Guid"
@@ -66,6 +68,7 @@ pure IsOrderable(name: String): Boolean
   verify "orderable runtime scalars" {
     ("Integer") == true
     ("Decimal") == true
+    ("Rational") == true
     ("String") == true
     ("Boolean") == true
     ("Uuid") == true
@@ -86,6 +89,7 @@ pure IsOrderable(name: String): Boolean
   return match name {
     "Integer" => true
     "Decimal" => true
+    "Rational" => true
     "String" => true
     "Boolean" => true
     "Uuid" => true
@@ -96,4 +100,24 @@ pure IsOrderable(name: String): Boolean
     "Duration" => true
     _ => false
   };
+}
+
+/// Field types that need Trulic wire handling or exact numeric validation.
+pure NeedsFieldConverter(name: String, opaque: Boolean): Boolean
+  verify "wire forms" {
+    ("Map", false) == true
+    ("Rational", false) == true
+    ("Decimal", false) == true
+    ("List", false) == false
+    ("String", false) == false
+    ("T", false) == false
+    ("Map", true) == true
+    ("Rational", true) == true
+    ("Decimal", true) == true
+    ("List", true) == true
+    ("String", true) == true
+    ("T", true) == true
+  }
+{
+  return opaque || name == "Map" || name == "Rational" || name == "Decimal";
 }

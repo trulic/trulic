@@ -20,7 +20,7 @@ public static class ScalarMemberPatterns
     public static IReadOnlyList<string> Scalars { get; } =
     [
         "Boolean", "Bytes", "CalendarDuration", "Date", "Decimal", "Duration", "Instant",
-        "Integer", "LocalDateTime", "String", "Time", "Uuid", "Zone",
+        "Integer", "LocalDateTime", "Rational", "String", "Time", "Uuid", "Zone",
     ];
 
     private static readonly HashSet<string> ScalarSet = new(Scalars, StringComparer.Ordinal);

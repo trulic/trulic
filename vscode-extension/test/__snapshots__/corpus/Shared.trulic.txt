@@ -8,8 +8,8 @@
    | "  and avoid repeating core primitives in every file."→string.unquoted.rationale.trulic
  6 | }
    | "}"→punctuation.section.block.end.trulic
- 8 | type Money: Decimal
-   | "type"→storage.type.definition.trulic  "Money"→entity.name.type.trulic  ":"→punctuation.separator.keyvalue.trulic  "Decimal"→support.type.primitive.trulic
+ 8 | type Money: Rational
+   | "type"→storage.type.definition.trulic  "Money"→entity.name.type.trulic  ":"→punctuation.separator.keyvalue.trulic  "Rational"→support.type.primitive.trulic
  9 |   check value >= 0.0 rejects InvalidMoney("Money cannot be negative")
    | "check"→keyword.control.trulic  " value "→meta.type.trulic  ">="→keyword.operator.comparison.trulic  "0.0"→constant.numeric.decimal.trulic  "rejects"→keyword.control.trulic  "InvalidMoney"→entity.name.type.custom.trulic  "("→meta.type.trulic  "\""→punctuation.definition.string.begin.trulic  "Money cannot be negative"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ")"→meta.type.trulic
 10 |   verify "money admits zero and refuses debt" {

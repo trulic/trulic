@@ -1,8 +1,8 @@
 module Probe.SampledConversion
-pure Wide(n: Decimal): Decimal
+pure Wide(n: Decimal): Rational
   verify "zero" { (0.0) == 0.0 }
 { return (n * 2) / 2; }
-pure Compute(n: Integer): Decimal
+pure Compute(n: Integer): Rational
   verify "zero" { (0) == 0.0 }
 {
   if (n == 9223372036854775807) { return Wide(n) + 1.0; }

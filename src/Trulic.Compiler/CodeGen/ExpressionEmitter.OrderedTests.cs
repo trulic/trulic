@@ -122,7 +122,9 @@ public static partial class ExpressionEmitter
     /// <c>is</c> test.</summary>
     private static string IndependentTest(bool handled, AstNode sourcePattern, string subject, string pattern) =>
         pattern == "_" ? "true"
-            : !handled && ComparisonPatterns.AsLeadingOperatorPattern(sourcePattern) is { Operator: var op }
+            : !handled
+              && ComparisonPatterns.AsLeadingOperatorPattern(sourcePattern) is { Operator: var op }
+              && pattern.StartsWith(op + " ", StringComparison.Ordinal)
                 ? $"{subject} {op} {pattern[(op.Length + 1)..]}"
                 : $"{subject} is {pattern}";
 

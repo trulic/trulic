@@ -1,5 +1,7 @@
 # Module: Patterns.Money
 
+_Numeric model: `exact-rational-v1` (language reference §4.8)._
+
 ## Rationale
 
 > Currency-safe monetary arithmetic: every operation either matches
@@ -17,6 +19,7 @@
 
 ### `AllocationError`
 
+- **`OffGridTotal`**
 - **`InvalidWeights`(Reason: String)**
 
 ## Shapes
@@ -25,7 +28,7 @@
 
 | Field | Type | Tags | Description |
 |-------|------|------|-------------|
-| `Amount` | `Decimal` | — | — |
+| `Amount` | `Rational` | — | — |
 | `Currency` | `String` | — | — |
 
 **Example `TenUsd`**
@@ -55,7 +58,7 @@ Currency: "USD"
 |-------|------|------|-------------|
 | `Index` | `Integer` | — | — |
 | `Weight` | `Decimal` | — | — |
-| `BaseMinor` | `Decimal` | — | — |
+| `BaseMinor` | `Rational` | — | — |
 
 ## Functions
 
@@ -152,8 +155,7 @@ Currency: "USD"
 
 Splits `total` across `weights` proportionally without losing or
 inventing a minor unit. There is deliberately no scalar `Divide`:
-dividing money is almost always allocation, and scalar division
-invites non-exact results that collide with the exact-division rules.
+allocation makes the settlement grid and remainder policy explicit.
 
 DECISION (remainder rule): largest remainder — every part first gets
 its share rounded down to the minor unit, then the leftover minor
@@ -162,14 +164,15 @@ break toward the earliest part, so the result is deterministic.
 DECISION (minor unit): cents — `unitsPerMajor` 100.0 and `minorUnit`
 0.01 must agree; adjust both for currencies like JPY (1) or BHD (1000).
 
-**Evidence:** 14 outcomes · 14 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 7
+**Evidence:** 16 outcomes · 16 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 8
 
-**Mutation:** 32 variants · 23 by rows · 0 by defect · 9 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 36 variants · 26 by rows · 0 by defect · 9 by analysis · 0 by proof · 1 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Rejects:** `AllocationError`
 
 **Preconditions:**
 
+- `total.Amount == total.Amount rounded Floor by 0.01` rejects `AllocationError.OffGridTotal`
 - `weights.forall(x => x >= 0.0)` rejects `AllocationError.InvalidWeights("negative weight")`
 
 **Verified behaviors:**
@@ -185,6 +188,10 @@ DECISION (minor unit): cents — `unitsPerMajor` 100.0 and `minorUnit`
 - **unusable weights reject** _[verified]_
   - `(MoneyValue.TenUsd, [-1.0, 2.0])` rejects AllocationError.InvalidWeights("negative weight")
   - `(MoneyValue.TenUsd, [0.0, 0.0])` rejects AllocationError.InvalidWeights("weights sum to zero")
+- **off-grid total rejects** _[verified]_
+  - `(MoneyValue { Amount: 1.0 / 3.0, Currency: "USD" }, [1.0])` rejects AllocationError.OffGridTotal
+  - `(MoneyValue { Amount: 0.015, Currency: "USD" }, [1.0])` rejects AllocationError.OffGridTotal
+  - `(MoneyValue { Amount: 0.01, Currency: "USD" }, [1.0])` == [MoneyValue { Amount: 0.01, Currency: "USD" }]
 
 ### `pure AllocateEvenly(total: MoneyValue, parts: Integer): List<MoneyValue>`
 
@@ -206,8 +213,10 @@ Even N-way split: allocation with equal weights.
   - `(MoneyValue.TenUsd, 3)` == [MoneyValue { Amount: 3.34, Currency: "USD" }, MoneyValue { Amount: 3.33, Currency: "USD" }, MoneyValue { Amount: 3.33, Currency: "USD" }]
 - **zero parts reject** _[verified]_
   - `(MoneyValue.TenUsd, 0)` rejects AllocationError.InvalidWeights("no parts")
+- **off-grid total rejects** _[verified]_
+  - `(MoneyValue { Amount: 1.0 / 3.0, Currency: "USD" }, 1)` rejects AllocationError.OffGridTotal
 
-### `pure AllocationDrift(total: MoneyValue, weights: List<Decimal>): Decimal`
+### `pure AllocationDrift(total: MoneyValue, weights: List<Decimal>): Rational`
 
 Conservation witness: whatever the weights, the allocated parts sum
 back to the whole — allocation neither creates nor destroys money.
@@ -234,16 +243,18 @@ Kept in the template so the property survives every local edit.
   - `(MoneyValue.TenUsd, [0.0, 1.0])` == 0.00
 - **unusable weights reject** _[verified]_
   - `(MoneyValue.TenUsd, [-1.0])` rejects AllocationError.InvalidWeights("negative weight")
+- **off-grid total rejects** _[verified]_
+  - `(MoneyValue { Amount: 1.0 / 3.0, Currency: "USD" }, [1.0])` rejects AllocationError.OffGridTotal
 
 ## Module evidence
 
-**Evidence:** 26 outcomes · 26 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 20
+**Evidence:** 28 outcomes · 28 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 21
 
-**Mutation:** 49 variants · 38 by rows · 0 by defect · 10 by analysis · 0 by proof · 1 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 53 variants · 41 by rows · 0 by defect · 10 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)
 
 ## Trust
 
-**Totals:** 26 outcomes · 26 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 20; mutation: 49 variants · 38 by rows · 0 by defect · 10 by analysis · 0 by proof · 1 equivalent (Z3) · 0 equivalent (Sampled)
+**Totals:** 28 outcomes · 28 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 21; mutation: 53 variants · 41 by rows · 0 by defect · 10 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 

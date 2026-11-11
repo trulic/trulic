@@ -45,6 +45,7 @@ public class BuiltInScalarClassTests
             ["Boolean"] = (ScalarClass.Bool, "bool"),
             ["Integer"] = (ScalarClass.Integral, "long"),
             ["Decimal"] = (ScalarClass.Fractional, "decimal"),
+            ["Rational"] = (ScalarClass.Fractional, "rational"),
             ["String"] = (ScalarClass.Text, "string"),
             ["Date"] = (ScalarClass.Opaque, "DateOnly — no CONSTANT-pattern spelling"),
             ["Time"] = (ScalarClass.Opaque, "TimeOnly — no CONSTANT-pattern spelling"),
@@ -151,15 +152,14 @@ public class BuiltInScalarClassTests
 
         foreach (var name in names)
         {
-            // Beyond every integral width AND beyond decimal, so one literal
-            // exercises every numeric host the ABI maps.
+            // Bounded representations refuse this magnitude; Rational retains it.
             var refused = TransitionAnalyzer.CheckMatchExhaustiveness(
                     Parse(name, "792281625142643375935439503350000"), Symbols(name))
                 .Any(d => d.Code == DiagnosticCodes.LiteralPatternTypeMismatch
                           && d.Message.Contains("and holds", StringComparison.Ordinal));
 
             Assert.True(
-                refused == numeric,
+                refused == (numeric && name != "Rational"),
                 $"{name}: ClassOfType says {(numeric ? "numeric" : "not numeric")}, "
                 + $"but the range check {(refused ? "fired" : "declined")}.");
         }

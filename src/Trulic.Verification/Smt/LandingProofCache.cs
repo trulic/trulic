@@ -81,7 +81,7 @@ public sealed class LandingProofCache
     /// (<c>Unverified</c>) is not stored: a retry may close it.</summary>
     internal void Put(string module, ulong key, VerificationResult result)
     {
-        if (result.State is VerificationState.Unverified)
+        if (result.State is VerificationState.Unverified || result.Reason == VerificationFailureReason.OperationalResourceFailure)
             return;
         _pending.Enqueue((module, key, result));
     }

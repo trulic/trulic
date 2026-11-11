@@ -1,10 +1,12 @@
 # Module: Commerce.Orders
 
+_Numeric model: `exact-rational-v1` (language reference §4.8)._
+
 ## Types
 
 ### `Money`
 
-**Base type:** `Decimal`
+**Base type:** `Rational`
 
 **Constraints:**
 

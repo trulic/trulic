@@ -178,6 +178,8 @@ public static class ManifestEmitter
                 module, rewriteScope, importLookup, config);
         var sourceIntrinsicOperations = IntrinsicOperations.ForEmission(
             module, rewriteScope ?? [module]);
+        var sourceAnalysis = ModuleAnalysis.Build(module, rewriteScope ?? [module]);
+        var sourceExpressionTypes = Analysis.Binding.ExpressionTypes.ForEmission(module, sourceAnalysis);
         var functionsClass = EmittedTypeNames.FunctionsClass(module.Name);
         // The verify subject keyword `it` (ADR-0012) lowers to a call on the
         // function under test, qualified to its emitted functions class:
@@ -224,8 +226,12 @@ public static class ManifestEmitter
         // another module declares, and a chain read from the emitter's own
         // registry stops at the module boundary.
         _aliases = ModuleAnalysis.Build(module, [module, .. emissionImports]);
-        ExpressionEmitter.SetExpressionTypes(
-            _aliases, Analysis.Binding.ExpressionTypes.ForEmission(module, _aliases));
+        var emittedExpressionTypes = Analysis.Binding.ExpressionTypes.ForEmission(module, _aliases)
+            .ToDictionary(pair => pair.Key, pair => pair.Value);
+        foreach (var pair in sourceExpressionTypes)
+            if (Analysis.Binding.ConversionLattice.HasNumericComparisonValue(pair.Value, _aliases))
+                emittedExpressionTypes[pair.Key] = pair.Value;
+        ExpressionEmitter.SetExpressionTypes(_aliases, emittedExpressionTypes);
         ExpressionEmitter.SetAliasCalls(
             Analysis.Binding.ExpressionTypes.AliasCallsForEmission(module, _aliases));
         ExpressionEmitter.SetValueHeadedQualifiedNames(
@@ -836,7 +842,7 @@ public static class ManifestEmitter
         sb.AppendLine("                {");
         emitRunBody();
         sb.AppendLine("                }");
-            sb.AppendLine($"                catch ({EmittedFrameworkTypeNames.Exception} __ex)");
+            sb.AppendLine($"                catch ({EmittedFrameworkTypeNames.Exception} __ex) when (!{EmittedTypeNames.VerificationContext}.IsOperationalFailure(__ex))");
         sb.AppendLine("                {");
         sb.AppendLine("                    ctx.Unverified(__ex.Message);");
         sb.AppendLine("                }");
@@ -1046,17 +1052,19 @@ public static class ManifestEmitter
 
         if (expected.EqualityValue is not null)
         {
-            var castType = LiteralCastType(expected.EqualityValue, func.ReturnType);
+            var expectation = ExpectationOf(expected.EqualityValue, successType, "__expectedInput");
+            var refusedFlag = EmitExpectationLocal(sb, "__expected", expectation);
+            var actual = EmitComparisonActual(sb, "__actual", successType, expectation);
+            var declaredType = expectation.ComparisonType?.Type ?? successType;
+            var castType = expectation.ComparisonType is { } common
+                ? CommonEmitter.ResolveType(common) : LiteralCastType(expected.EqualityValue, successType);
             var actualCast = castType is not null
-                ? $"({castType})({ExpressionEmitter.EmitAliasHopsDown("__actual", func.ReturnType)})"
-                : "(object?)__actual";
+                ? $"({castType})({ExpressionEmitter.EmitAliasHopsDown(actual, declaredType)})"
+                : $"(object?){actual}";
             var expectedCast = castType is not null
-                ? $"({castType})({ExpressionEmitter.EmitAliasHopsDown("__expected", func.ReturnType)})"
+                ? $"({castType})({ExpressionEmitter.EmitAliasHopsDown("__expected", declaredType)})"
                 : "(object?)__expected";
 
-            var refusedFlag = EmitExpectationLocal(
-                sb, "__expected", ExpectationOf(
-                    expected.EqualityValue, func.ReturnType, "__expectedInput"));
             expectedCast = OrRaw(
                 refusedFlag,
                 expectedCast,
@@ -1246,7 +1254,7 @@ public static class ManifestEmitter
         sb.AppendLine($"                        {expectationLocal} = {coerced};");
         sb.AppendLine("                    }");
         sb.AppendLine($"                    catch ({EmittedFrameworkTypeNames.Exception} __refusal) "
-            + $"when (__refusal is not {EmittedFrameworkTypeNames.OperationCanceledException})");
+            + $"when (!{EmittedTypeNames.VerificationContext}.IsOperationalFailure(__refusal))");
         sb.AppendLine("                    {");
         sb.AppendLine(
             $"                        ctx.Unverified(\"{Escape(label)} states a value the slot "
@@ -1590,16 +1598,28 @@ public static class ManifestEmitter
     {
         EmitUnwrapSuccessValue(sb, callExpr, successType, returnsResult, emits, "__actual");
 
-        var refusedFlag = EmitExpectationLocal(
-            sb, "__expected", ExpectationOf(
-                expectedValue, successType, "__expectedInput"));
+        var expectation = ExpectationOf(expectedValue, successType, "__expectedInput");
+        var refusedFlag = EmitExpectationLocal(sb, "__expected", expectation);
+        var actual = EmitComparisonActual(sb, "__actual", successType, expectation);
 
         // Match XUnitTestEmitter's cast-to-common-primitive — handles
         // constrained-alias equality (e.g. Money over Decimal) where boxed
         // equality on object fails even when underlying values match.
-        var castType = LiteralCastType(expectedValue, successType);
+        var castType = expectation.ComparisonType is { } joined
+            ? CommonEmitter.ResolveType(joined) : LiteralCastType(expectedValue, successType);
         EmitComparisonOrEqualityCheck(
-            sb, comparisonOp, castType, "__actual", "__expected", successType, refusedFlag);
+            sb, comparisonOp, castType, actual, "__expected", expectation.ComparisonType?.Type ?? successType, refusedFlag);
+    }
+
+    private static string EmitComparisonActual(
+        StringBuilder sb, string actual, TypeRef declaredType, Expectation expectation)
+    {
+        if (expectation.ComparisonType is not { } comparison || _aliases?.BindType(declaredType) is not { } actualType)
+            return actual;
+        var converted = ExpressionEmitter.ConvertComparisonValue(actual, actualType, comparison)
+            ?? throw new InvalidOperationException("The numeric comparison join has no exact operand conversion.");
+        sb.AppendLine($"                    {CommonEmitter.ResolveType(comparison)} __comparisonActual = {converted};");
+        return "__comparisonActual";
     }
 
     /// <summary>
@@ -1678,11 +1698,11 @@ public static class ManifestEmitter
         if (HoldsTypeCases(targetType)) return null;
         return lit.Kind switch
         {
-            LiteralKind.Decimal => "decimal",
-            LiteralKind.Integer => "decimal",
+            LiteralKind.Decimal => CommonEmitter.MapType("Rational"),
+            LiteralKind.Integer => CommonEmitter.MapType("Rational"),
             // A hex literal is a whole number too: boxed, `0xFF` is an `int`
             // and never equals the `long` an Integer result boxes as.
-            LiteralKind.HexByte => "decimal",
+            LiteralKind.HexByte => CommonEmitter.MapType("Rational"),
             LiteralKind.Boolean => "bool",
             // A string literal spells a handful of scalars beside String. The
             // set and each host type come from CommonEmitter, the same table
@@ -2395,7 +2415,8 @@ public static class ManifestEmitter
         string RawType,
         string? AliasType,
         string? Lift = null,
-        IReadOnlyList<(string Type, string Expression)>? Inputs = null)
+        IReadOnlyList<(string Type, string Expression)>? Inputs = null,
+        BoundType? ComparisonType = null)
     {
         public bool Lifts => AliasType is not null;
     }
@@ -2440,6 +2461,17 @@ public static class ManifestEmitter
         {
             return new Expectation(alias.Raw, alias.RawType, alias.AliasType);
         }
+        if (targetType is not null && _aliases is { } analysis
+            && analysis.BindType(targetType) is { } target
+            && (ExpressionEmitter.SourceTypeOf(value) ?? analysis.Typed.TypeOf(value)) is { } source
+            && Analysis.Binding.ConversionLattice.HasNumericComparisonValue(source, analysis)
+            && Analysis.Binding.ConversionLattice.HasNumericComparisonValue(target, analysis)
+            && Analysis.Binding.ConversionLattice.ComparisonJoin(source, target, analysis) is { } common)
+        {
+            var converted = ExpressionEmitter.EmitComparisonValue(value, source, common, target)
+                ?? throw new InvalidOperationException("The numeric comparison join has no exact expectation conversion.");
+            return new Expectation(converted, CommonEmitter.ResolveType(common), null, ComparisonType: common);
+        }
         var raw = ExpressionEmitter.EmitCoerced(value, targetType, typeUntypedNone: true);
         var lifted = ExpressionEmitter.EmitAliasLift(raw, targetType);
         return string.Equals(lifted, raw, StringComparison.Ordinal)
@@ -2458,21 +2490,9 @@ public static class ManifestEmitter
     /// meaning — `==` reports the mismatch, `!=` passes, and an ordering
     /// answers over the values.
     /// <para>
-    /// The scope is this one STATEMENT, not a set of exception types. Anything
-    /// the lift raises says the same thing: the row wrote a value the alias
-    /// does not admit. A row that throws ANYWHERE ELSE, its own call included,
-    /// reaches the entry's catch and reports Unverified, which is the line
-    /// between a claim the values decide and a row that could not run.
-    /// <c>AliasExpectationRefusalE2ETests</c> carries both sides of that line,
-    /// and every operator over a refused expectation.
-    /// <para>
-    /// <c>OperationCanceledException</c> is the one exclusion, and it changes
-    /// which verdict a cancelled row reports rather than whether it reports
-    /// one: the entry's own catch takes it and reports Unverified, as it did
-    /// before this guard existed. Only <c>VerificationExecutor</c> propagates a
-    /// cancellation, and only for the token it was given. No cell covers this
-    /// arm, because no <c>check</c> observes a token.
-    /// </para>
+    /// Operational failures escape the expectation guard and retain their loss
+    /// classification through the executor. Domain refusals still compare the
+    /// raw authored value. See <see cref="Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure"/>.
     /// </para>
     /// </summary>
     /// <returns>The flag each comparison over this expectation reads, or null
@@ -2500,7 +2520,7 @@ public static class ManifestEmitter
         sb.AppendLine($"                        {local} = {lifted};");
         sb.AppendLine("                    }");
         sb.AppendLine($"                    catch ({EmittedFrameworkTypeNames.Exception} __refusal) "
-            + $"when (__refusal is not {EmittedFrameworkTypeNames.OperationCanceledException})");
+            + $"when (!{EmittedTypeNames.VerificationContext}.IsOperationalFailure(__refusal))");
         sb.AppendLine("                    {");
         sb.AppendLine($"                        {local}Refused = true;");
         sb.AppendLine("                    }");

@@ -6,6 +6,41 @@ namespace Trulic.Compiler.Tests.Syntax;
 
 public class NegativeParserTests
 {
+    public static IEnumerable<object[]> NonAsciiNumericSpellings()
+    {
+        foreach (var digit in new[] { "٣", "３", "३" })
+        foreach (var expression in new[] { digit, digit + ".5", "1." + digit,
+            "x rounded HalfUp by " + digit, "x rounded Floor to " + digit,
+            "x / " + digit, "0x" + digit })
+            yield return new object[] { expression };
+    }
+
+    [Theory]
+    [MemberData(nameof(NonAsciiNumericSpellings))]
+    public void NonAsciiNumericSpellings_ReportLocatedErrors(string expression)
+    {
+        var source = "module Test.Numeric\npure F(x: Rational): Rational { return " + expression + "; }";
+        var (_, diagnostics) = TrulicParser.TryParse(source);
+        Assert.Contains(diagnostics, d => d.Severity == DiagnosticSeverity.Error
+            && d.Location is { Line: 2, Column: > 0 });
+    }
+
+    [Theory]
+    [InlineData("123")]
+    [InlineData("1_000")]
+    [InlineData("1.25")]
+    [InlineData(".5")]
+    [InlineData("0x2A")]
+    [InlineData("a٣ rounded HalfEven to 2")]
+    [InlineData("a٣ rounded HalfEven by 0.01")]
+    public void NumericSpelling_AsciiNumbersAndUnicodeIdentifiersRemainValid(string expression)
+    {
+        var (module, diagnostics) = TrulicParser.TryParse(
+            "module Test.ValidNumeric\npure F(a٣: Rational): Rational { return " + expression + "; }");
+        Assert.NotNull(module);
+        Assert.Empty(diagnostics);
+    }
+
     private static void AssertParseFailure(string source)
     {
         var (module, diagnostics) = TrulicParser.TryParse(source);

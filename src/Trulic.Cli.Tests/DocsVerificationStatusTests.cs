@@ -18,39 +18,39 @@ namespace Trulic.Cli.Tests;
 [Collection("CliConsole")]
 public sealed class DocsVerificationStatusTests
 {
-    // `rounded` over Decimal is outside Z3's exact fragment, so Z3 refuses
-    // the claim (TRULIC3006); the raw `String` binding has no generator, so
-    // the sampler refuses it too (TRULIC3008), while the verify row passes.
+    // The collection-bearing scope prevents proof; the raw String binding
+    // also prevents sampling, while the concrete row passes.
     private const string RefusedForallModule = """
         module Test.Docs.Refused
 
-        pure Half(n: Decimal, note: String): Decimal
+        pure Half(n: Decimal, note: String): Rational
           verify "concrete case" {
             (10.0, "a") == 5.00
           }
-          verify "halving rounds" forall (n, note) {
+          verify "halving rounds" forall (n, note, scope: SampleScope) where scope.Values == scope.Values {
             (n, note) == n / 2.0 rounded HalfUp to 2
           }
         {
           return n / 2.0 rounded HalfUp to 2;
         }
+        shape SampleScope { Values: List<Integer> }
         """;
 
-    // `/ 2.0` over Decimal is outside Z3's exact fragment, so Z3 refuses the
-    // claim and the sampler answers it: the badge is `sampled(N)`.
+    // The collection-bearing scope keeps this claim on the sampled tier.
     private const string SampledForallModule = """
         module Test.Docs.Sampled
 
-        pure Half(n: Decimal): Decimal
+        pure Half(n: Decimal): Rational
           verify "concrete case" {
             (10.0) == 5.0
           }
-          verify "halves" forall (n) {
+          verify "halves" forall (n, scope: SampleScope) where scope.Values == scope.Values {
             (n) == n / 2.0
           }
         {
           return n / 2.0;
         }
+        shape SampleScope { Values: List<Integer> }
         """;
 
     private const string VacuousForallModule = """

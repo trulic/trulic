@@ -21,7 +21,7 @@ public static class FunctionsFunctions
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "a", a);
             global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "b", b);
             __line = 11;
-            return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, checked(a + b));
+            return global::Trulic.Runtime.Verification.VerificationContext.Exited<long>(__call, __stage, __line, global::Trulic.Runtime.TrulicMath.AddInteger(a, b));
         }
         catch (global::System.Exception __thrown) when (global::Trulic.Runtime.Verification.VerificationContext.Threw(__call, __stage, __line, __thrown))
         {

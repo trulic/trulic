@@ -267,6 +267,14 @@ public class ScalarSlotFitTests
     /// </summary>
     private static string RuleUsing(string valueBase, string member)
     {
+        if (member is "toDecimalExact" or "toIntegerExact")
+        {
+            Assert.True(IntrinsicReceivers.Carries(valueBase, member));
+            var result = member == "toDecimalExact" ? "Decimal" : "Integer";
+            return $"pure Op(subject: {valueBase}): {result}\n"
+                + "  verify \"exact representation\" { (2) == 2 }\n"
+                + $"{{ return subject.{member}(); }}";
+        }
         var row = TemporalMembers.Of(valueBase, member);
         Assert.True(row is not null,
             $"a remedy names `.{member}(…)` on a `{valueBase}`, and the member table has no such "
@@ -334,10 +342,10 @@ public class ScalarSlotFitTests
         var spellings = RemedySpellings().ToList();
 
         Assert.Equal(
-            ["at", "atEarlier", "atLater", "in"],
+            ["at", "atEarlier", "atLater", "in", "toDecimalExact", "toIntegerExact"],
             spellings.Select(s => s.Member).Distinct().OrderBy(n => n, StringComparer.Ordinal));
-        Assert.Equal(4, spellings.Count);
-        Assert.All(spellings, s => Assert.NotNull(TemporalMembers.Of(s.Value, s.Member)));
+        Assert.Equal(7, spellings.Count);
+        Assert.All(spellings, s => Assert.True(IntrinsicReceivers.Carries(s.Value, s.Member)));
     }
 
     // -------------------------------------------------------------------------
@@ -812,7 +820,7 @@ public class ScalarSlotFitTests
             .OrderBy(p => p, StringComparer.Ordinal)
             .ToList();
 
-        Assert.Equal(15, written.Count);
+        Assert.Equal(18, written.Count);
         Assert.Equal(written, owner);
         Assert.DoesNotContain("LocalDateTime|Instant", written);
         Assert.DoesNotContain("Instant|LocalDateTime", written);
@@ -844,11 +852,11 @@ public class ScalarSlotFitTests
             .OrderBy(p => p, StringComparer.Ordinal)
             .ToList();
 
-        Assert.Equal(14, written.Count);
+        Assert.Equal(21, written.Count);
         Assert.Equal(written, owner);
-        Assert.DoesNotContain("Integer|Decimal", written);
+        Assert.Contains("Integer|Decimal", written);
         Assert.Equal(
-            1,
+            -3,
             OperandTypeGrid.SlotAcceptsByTheLanguage.Count
                 - OperandTypeGrid.EqualityAcceptsByTheLanguage.Count);
     }
@@ -873,7 +881,7 @@ public class ScalarSlotFitTests
         [
             "Boolean", "Bytes", "CalendarDuration", "Date", "DayOfWeek",
             "Decimal", "Duration", "Instant", "Integer", "LocalDateTime",
-            "String", "Time", "Uuid", "Zone",
+            "Rational", "String", "Time", "Uuid", "Zone",
         ];
 
         Assert.Equal(
@@ -904,6 +912,7 @@ public class ScalarSlotFitTests
             ["Duration"] = "a",
             ["Instant"] = "an",
             ["Integer"] = "an",
+            ["Rational"] = "a",
             ["String"] = "a",
             ["Time"] = "a",
             ["Uuid"] = "a",
@@ -1099,7 +1108,8 @@ public class ScalarSlotFitTests
                 // NAME rather than by containing type: a second copy added
                 // beside it, on the very type that claims to own the answer,
                 // is the copy this is most likely to be walked past by.
-                if (type == typeof(TypeProse) && method.Name == nameof(TypeProse.ArticleFor))
+                if (type == typeof(Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions)
+                    && method.Name == nameof(Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.ArticleOf))
                     continue;
 
                 var literals = new HashSet<string>(
@@ -1110,7 +1120,7 @@ public class ScalarSlotFitTests
         }
 
         Assert.True(copies.Count == 0,
-            "The article a governed name takes has one owner, `TypeProse.ArticleFor`. "
+            "The article a governed name takes has one policy owner, `TypeSpellingPolicy.ArticleOf`. "
             + "These choose between `a` and `an` themselves: " + string.Join(", ", copies)
             + ".");
     }
@@ -1238,7 +1248,7 @@ public class ScalarSlotFitTests
             .OrderBy(n => n, StringComparer.Ordinal)
             .ToList();
 
-        Assert.Equal(["Decimal", "Integer"], numeric);
+        Assert.Equal(["Decimal", "Integer", "Rational"], numeric);
         Assert.Equal(
             numeric,
             OperandTypeGrid.Names.Where(n => OperandTypeGrid.ConstantTargetTypes("Integer", n))

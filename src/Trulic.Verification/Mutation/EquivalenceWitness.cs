@@ -244,6 +244,7 @@ internal static class EquivalenceWitness
         {
             var whole when WholeNumbers.Contains(whole) => BigInteger.Zero,
             "Decimal" => 0m,
+            "Rational" => default(Trulic.Runtime.Rational),
             "Boolean" => false,
             "String" => "",
             _ => null,
@@ -260,6 +261,7 @@ internal static class EquivalenceWitness
         if (!TryReadRational(text, out var numerator, out var denominator)) return null;
         if (WholeNumbers.Contains(baseType))
             return denominator.IsOne ? numerator : null;
+        if (baseType == "Rational") return new Trulic.Runtime.Rational(numerator, denominator);
         if (baseType != "Decimal") return null;
         return ToDecimal(numerator, denominator);
     }
@@ -309,6 +311,10 @@ internal static class EquivalenceWitness
     {
         BigInteger whole when baseType == "Decimal" => whole.ToString(CultureInfo.InvariantCulture) + ".0",
         BigInteger whole => whole.ToString(CultureInfo.InvariantCulture),
+        Trulic.Runtime.Rational rational => rational.Denominator.IsOne
+            ? rational.Numerator.ToString(CultureInfo.InvariantCulture) + ".0"
+            : "(" + rational.Numerator.ToString(CultureInfo.InvariantCulture) + ".0 / "
+                + rational.Denominator.ToString(CultureInfo.InvariantCulture) + ".0)",
         decimal fraction => DecimalLiteral(fraction),
         bool flag => flag ? "true" : "false",
         string text when text.All(c => c >= ' ' && c <= '~') =>
@@ -374,20 +380,9 @@ internal static class EquivalenceWitness
 
     private static decimal? ToDecimal(BigInteger numerator, BigInteger denominator)
     {
-        // Only a denominator of twos and fives has a finite decimal expansion.
-        var rest = denominator;
-        while (rest % 2 == 0) rest /= 2;
-        while (rest % 5 == 0) rest /= 5;
-        if (!rest.IsOne) return null;
-        try
-        {
-            var value = (decimal)numerator / (decimal)denominator;
-            return (BigInteger)(value * (decimal)denominator) == numerator ? value : null;
-        }
-        catch (OverflowException)
-        {
-            return null;
-        }
+        try { return new Trulic.Runtime.Rational(numerator, denominator).ToDecimalExact(); }
+        catch (Exception exception) when (exception is InvalidOperationException or OverflowException)
+        { return null; }
     }
 
     /// <summary>

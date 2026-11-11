@@ -1,5 +1,7 @@
 # Module: Examples.MutationStrengthened
 
+_Numeric model: `exact-rational-v1` (language reference §4.8)._
+
 ## Rationale
 
 > The strengthened half of the mutation-analysis worked pair

@@ -7,7 +7,7 @@ error DivisionError {
   DivideByZero(Attempted: Integer)
 }
 
-pure Divide(numerator: Integer, denominator: Integer): Decimal
+pure Divide(numerator: Integer, denominator: Integer): Rational
   rejects DivisionError
   check denominator != 0 rejects DivisionError.DivideByZero(numerator)
   verify "divides evenly" {

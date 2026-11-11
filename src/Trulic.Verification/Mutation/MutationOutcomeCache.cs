@@ -161,6 +161,7 @@ internal sealed class MutationOutcomeCache
         ExecutionStage.RunFragment fragment)
     {
         if (!fragment.Executed
+            || fragment.Results.Any(result => result.Reason == VerificationFailureReason.OperationalResourceFailure)
             || fragment.Diagnostics.Any(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
             || !CoversExactly(fragment.Results.Select(r => (r.TargetFunction ?? "", r.EntryName)).ToList(), selected))
             return;

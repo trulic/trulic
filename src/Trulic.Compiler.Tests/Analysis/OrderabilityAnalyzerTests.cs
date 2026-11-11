@@ -263,10 +263,10 @@ public sealed class OrderabilityAnalyzerTests
         Assert.Equal(new[]
         {
             "Boolean", "Date", "Decimal", "Duration", "Instant",
-            "Integer", "LocalDateTime", "String", "Time", "Uuid",
+            "Integer", "LocalDateTime", "Rational", "String", "Time", "Uuid",
         }, accepted);
-        Assert.Equal(10, verdicts.Count(pair => pair.Value));
-        Assert.Equal(verdicts.Count - 10, verdicts.Count(pair => !pair.Value));
+        Assert.Equal(11, verdicts.Count(pair => pair.Value));
+        Assert.Equal(verdicts.Count - 11, verdicts.Count(pair => !pair.Value));
         Assert.False(verdicts["Bytes"]);
         Assert.False(verdicts["Locale"]);
         Assert.False(verdicts["ExternFault"]);

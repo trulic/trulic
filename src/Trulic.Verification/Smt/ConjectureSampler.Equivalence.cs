@@ -126,19 +126,28 @@ public sealed partial class ConjectureSampler
         IReadOnlyList<LiteralExpr>? literals)
     {
         var values = BoundariesFor(type, checks).ToList();
-        if (literals is null || !Generators.TryGetValue(type, out var generator) || generator.Domain is not { } domain)
-            return values;
+        if (literals is null || !Generators.TryGetValue(type, out var generator)) return values;
         foreach (var literal in literals.Where(literal => literal.Kind is LiteralKind.Integer or LiteralKind.Decimal))
         {
-            if (!decimal.TryParse(literal.RawValue, NumberStyles.Float, CultureInfo.InvariantCulture, out var number)) continue;
+            var number = Trulic.Runtime.Rational.ParseExact(literal.RawValue);
             foreach (var signed in new[] { number, -number })
-            foreach (var offset in new[] { -1m, 0m, 1m })
+            foreach (var offset in new[] { -1, 0, 1 })
             {
-                decimal value;
-                try { value = signed + offset; }
+                var value = signed + offset;
+                if (generator.Domain is { } domain && (value < domain.Min || value > domain.Max)) continue;
+                object drawn;
+                try
+                {
+                    drawn = type switch
+                    {
+                        "Integer" => new BigInteger(value.ToIntegerExact()),
+                        "Decimal" => value.ToDecimalExact(),
+                        "Rational" => value,
+                        _ => throw new InterpreterUnknownException("unsupported numeric sampling boundary"),
+                    };
+                }
+                catch (InvalidOperationException) { continue; }
                 catch (OverflowException) { continue; }
-                if (value < domain.Min || value > domain.Max || type == "Integer" && decimal.Truncate(value) != value) continue;
-                object drawn = type == "Integer" ? new BigInteger(value) : value;
                 if (!values.Contains(drawn)) values.Add(drawn);
             }
         }
@@ -261,6 +270,12 @@ public sealed partial class ConjectureSampler
                 DiagnosticCode: "TRULIC3006", Cause: $"equivalent on {compared} sampled inputs; seed {seed}", Sampling: Evidence());
         }
         catch (OperationCanceledException) { throw; }
+        catch (Exception exception) when (OperationalReason(exception) is not null)
+        {
+            lost++;
+            return Refused($"equivalence execution stopped: {exception.Message}")
+                with { Reason = VerificationFailureReason.OperationalResourceFailure };
+        }
         catch (Exception exception)
         {
             lost++;
@@ -273,6 +288,7 @@ public sealed partial class ConjectureSampler
     /// apart (#1049), observed as <see cref="SampleEquivalence"/> observes a
     /// drawn input. <see cref="ReplayKind.Falsified"/> means the two differ
     /// there, as Z3 says; <see cref="ReplayKind.Held"/> means they agree.
+    /// An input outside a parameter's type is <see cref="ReplayKind.OutsideDomain"/>.
     /// For a variant that edits check <paramref name="editedCheck"/>, Z3
     /// compared that check's condition wherever the checks before it pass, so
     /// the two conditions are run instead, and an input the earlier checks
@@ -287,6 +303,18 @@ public sealed partial class ConjectureSampler
         {
             var originalCalls = new EquivalenceCalls(originalAnalysis);
             var candidateCalls = new EquivalenceCalls(candidateAnalysis);
+            var interpreter = originalCalls.InterpreterFor(original);
+            foreach (var parameter in original.Params)
+            {
+                if (!arguments.TryGetValue(parameter.Name, out var value)
+                    || originalAnalysis.BindType(parameter.Type) is not { } type)
+                    return new(ReplayKind.Unknown, $"no input for {parameter.Name}");
+                var generator = GenFor(type, originalAnalysis, 0, []);
+                if (generator.Gen is null)
+                    return new(ReplayKind.Unknown, $"cannot validate the input type of {parameter.Name}");
+                if (!Admits(generator.Gen, value, interpreter))
+                    return new(ReplayKind.OutsideDomain, $"{parameter.Name} fails its type's checks; {shown}");
+            }
             Observation left, right;
             if (editedCheck is { } index)
             {
@@ -314,6 +342,8 @@ public sealed partial class ConjectureSampler
                 : new(ReplayKind.Falsified, outcome);
         }
         catch (OperationCanceledException) { throw; }
+        catch (Exception exception) when (OperationalReason(exception) is not null)
+        { throw new EncoderResourceException(exception.Message); }
         catch (Exception exception)
         {
             return new(ReplayKind.Unknown, $"{exception.GetType().Name}: {exception.Message}; {shown}");
@@ -387,7 +417,12 @@ public sealed partial class ConjectureSampler
         }
     }
 
-    private static Observation FailedObservation(Exception exception) => DefectOf(exception) is { } defect
-        ? new(ObservationKind.Faulted, defect.ToString())
-        : new(ObservationKind.Unknown, exception.Message);
+    private static Observation FailedObservation(Exception exception)
+    {
+        if (exception is OperationCanceledException) throw exception;
+        if (OperationalReason(exception) is not null) throw new EncoderResourceException(exception.Message);
+        return DefectOf(exception) is { } defect
+            ? new(ObservationKind.Faulted, defect.ToString())
+            : new(ObservationKind.Unknown, exception.Message);
+    }
 }

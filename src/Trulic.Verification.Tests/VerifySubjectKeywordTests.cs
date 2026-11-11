@@ -43,14 +43,10 @@ public class VerifySubjectKeywordTests : IDisposable
     [Fact]
     public void CommutativityProof_WithIt_IsVerified()
     {
-        // The `where` bound is the ADR-0009 defect-freedom side-condition, not
-        // the claim's: a decimal `+` throws near the top of the `Decimal` range
-        // exactly as an integer one throws near the top of its width (#910).
-        // The subject of this test is `it`, which reads the same under it.
         var run = Run("""
             module Test.Commute
 
-            pure Sum(a: Decimal, b: Decimal): Decimal
+            pure Sum(a: Decimal, b: Decimal): Rational
               verify "concrete" {
                 it(2.0, 3.0) == 5.0
               }

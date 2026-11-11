@@ -234,7 +234,7 @@ pure F({parameters}): Integer
     // and a path the binder cannot type all stay silent.
     [Theory]
     [InlineData("Inner.Count < 9223372036854775807")]
-    [InlineData("Inner.Amount < 99999999999999999999999999")]
+    [InlineData("Inner.Amount < 99999999999999999999999999.0")]
     [InlineData("Missing.Count > 9223372036854775807")]
     [InlineData("Inner.Nope > 9223372036854775807")]
     public void DoesNotFlag_FieldPath_ThatCanHold_OrDoesNotType(string condition)
@@ -342,12 +342,11 @@ pure F(q: Quantity): Integer
     [Fact]
     public void DoesNotFlag_DecimalAliasLiteral()
     {
-        // A large integer literal flowing into a Decimal-backed alias is valid
-        // (decimal holds it); only bounded-integer operands are in scope.
+        // An explicit fractional literal compares exactly with a Decimal alias.
         var d = Analyze(@"
 module T
 type Price: Decimal
-  check value < 99999999999999999999999999 rejects E(""x"")
+  check value < 99999999999999999999999999.0 rejects E(""x"")
 ");
         Assert.Empty(d);
     }
@@ -473,7 +472,7 @@ type Price: Decimal
     }
 
     [Fact]
-    public void Refuses_AnUnrepresentableLiteralInEveryEmittedRootButNotAClaimRoot()
+    public void Refuses_AnUnrepresentableLiteralInEveryEmittedAndClaimRoot()
     {
         var source = """
             module T
@@ -507,13 +506,13 @@ type Price: Decimal
             """;
 
         var diagnostics = Analyze(source);
-        Assert.Equal(4, diagnostics.Count);
+        Assert.Equal(8, diagnostics.Count);
         Assert.All(diagnostics, diagnostic =>
         {
             Assert.Equal(DiagnosticCodes.IntegerCheckOutOfRange, diagnostic.Code);
             Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
         });
-        Assert.Equal([9, 14, 19, 27], diagnostics.Select(d => d.Location.Line).OrderBy(x => x));
+        Assert.Equal([9, 14, 19, 20, 21, 23, 24, 27], diagnostics.Select(d => d.Location.Line).OrderBy(x => x));
     }
 
     [Fact]
@@ -537,12 +536,12 @@ type Price: Decimal
     }
 
     [Fact]
-    public void DecimalComparisons_WithLargeIntegerLiteralsStaySilent()
+    public void DecimalComparisons_WithLargeFractionalLiteralsStaySilent()
     {
         Assert.Empty(Analyze("""
             module T
             pure F(v: Decimal): Boolean {
-              return (if (v > 0.0) { v } else { 0.0 }) < 79228162514264337593543950335;
+              return (if (v > 0.0) { v } else { 0.0 }) < 79228162514264337593543950335.0;
             }
             """));
     }

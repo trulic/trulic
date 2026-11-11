@@ -183,8 +183,7 @@ public static class ScalarArithmeticAnalyzer
 
     /// <summary>
     /// A <c>rounded</c> term over a governed non-numeric operand has no value
-    /// to round (TRULIC2117). Over a whole number, a rounding that changes
-    /// nothing is refused too (TRULIC2155, #749): it reads as if it did work.
+    /// to round (TRULIC2117).
     /// </summary>
     private static void CheckRounded(
         RoundedExpr node, BoundSite site, ModuleAnalysis analysis, List<Diagnostic> diagnostics)
@@ -207,24 +206,6 @@ public static class ScalarArithmeticAnalyzer
             return;
         }
 
-        // Whole is read as the emitter reads it, by shape and bound type: the
-        // name-keyed reading guesses `Integer` for `done / total * 100`.
-        if (Rounding.IsWholeNumber(node.Operand, ExpressionTypes.BuiltInBaseOfParts(
-                node.Operand, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders)) != true
-            || Rounding.WholeNumberNoOp(node) is not { } reason)
-        {
-            return;
-        }
-
-        var described = Rounding.IsWholeNumberBase(operand) ? TypeProse.Describe(operand!) : "a whole number";
-        diagnostics.Add(new Diagnostic(
-            DiagnosticCodes.RoundedWholeNumberNoOp,
-            $"`{Rounding.Suffix(node)}` over {described} changes nothing: {reason}",
-            DiagnosticSeverity.Error,
-            node.Location)
-        {
-            Help = "remove the rounding, or round to a whole grid such as `rounded HalfUp by 10`",
-        });
     }
 
     private static Diagnostic Refuse(string operation, string remedy, SourceLocation location) =>

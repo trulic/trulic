@@ -127,11 +127,13 @@ public class TrulicMathTests
         Assert.Equal(0m, TrulicMath.Round(-0.001m, 2, TrulicRounding.Truncate));
     }
 
-    // ---- Scale limits mirror the parser's 0..28 contract ----
+    // ---- The grid exponent is independent of Decimal storage ----
 
     [Theory]
     [InlineData(0)]
     [InlineData(28)]
+    [InlineData(29)]
+    [InlineData(int.MaxValue)]
     public void DecimalPlaces_WithinRange_Succeeds(int places)
     {
         // Does not throw; result is value-equal to the input at that scale.
@@ -141,8 +143,6 @@ public class TrulicMathTests
 
     [Theory]
     [InlineData(-1)]
-    [InlineData(29)]
-    [InlineData(int.MaxValue)]
     public void DecimalPlaces_OutOfRange_Throws(int places)
     {
         var ex = Assert.Throws<ArgumentOutOfRangeException>(

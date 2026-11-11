@@ -21,9 +21,8 @@ row tried. The proof tier also could not see the throw: it assumed the checks
 of every alias-typed binding, so a claim over `Sum(a, b): Amount` was
 `Verified` while the run rejected the result.
 
-The proof tier also refused every `Decimal` `+`, `-` or `*` whose exact result
-a `Decimal` may not hold. Laws that hold whatever the run rounds, such as
-"addition commutes", were refused with the others and fell to the sampler.
+Exact fractional arithmetic and Rational evidence now follow
+[ADR-0044](0044-exact-rational-arithmetic.md). Strict landing proof remains required.
 
 ## Decision
 
@@ -31,8 +30,7 @@ a `Decimal` may not hold. Laws that hold whatever the run rounds, such as
    alias at a landing is TRULIC2173, an error, even when the function's
    clause carries the rejection. The value fails on every path, so the author
    writes `reject`. The source generator judges it without a solver: a number
-   (a literal, a negated one, or `+ - *` over them) with the host's `long`
-   and `decimal`, and a string literal with `length`, `contains`,
+   (a literal, a negated one, or `+ - *` over them) with checked Integer and exact Rational arithmetic, and a string literal with `length`, `contains`,
    `startsWith`, `endsWith` and `==` read as the runtime reads them. A check
    it cannot evaluate leaves the landing to the gate, like any other value; a
    call over constants (`Minus(5)`) is no constant. No row needs to reach the
@@ -83,22 +81,11 @@ a `Decimal` may not hold. Laws that hold whatever the run rounds, such as
    with the row from Z3's counterexample, and wrap the value in
    `match Alias(value)`. `trulic compile fix` does not migrate a landing,
    because each remedy changes what the function means.
-8. **The proof tier reads host rounding.** An inexact `Decimal` `+`, `-` or
-   `*` is `rnd(t)` of its exact result `t`, a function Z3 does not interpret.
-   Z3 knows that `rnd` keeps a value the host holds exactly, does not cross
-   zero or an operand that the host holds exactly, and moves the result by at
-   most 1, and by at most `max(|t|·10^-28, 10^-28)`. The second bound holds
-   because a result rounded at scale 28 moves by at most half of `10^-28`,
-   and a result rounded to fit the 96-bit mantissa keeps a mantissa of at
-   least about `7.9·10^27`, so it moves by at most about `6.3·10^-29·|t|`.
-   A test samples the host's `+ - * /` on operands that round and checks
-   each result against the exact rational one. A law that holds for every
-   such `rnd` proves. When the
-   counterexample depends on a value the host rounds, the tier refines the
-   model, and refuses the claim if the model still depends on it. The landing
-   gate reads `/` and `rounded … to N` the same way. The proof tier keeps its
-   refusal of `/`, because a claim must answer for the inputs on which the
-   division throws.
+8. **The proof tier reads exact arithmetic.** Fractional arithmetic and quantization
+   retain Rational. Explicit representation conversion owes representability and range.
+   Decimal inputs keep their representation constraints. SAT landing evidence must
+   replay exact Rational inputs and the full failing path; an algebraic-only Real
+   model supplies no counterexample. Refusal still fails the strict landing gate.
 
 ## Amendments
 
@@ -106,9 +93,8 @@ a `Decimal` may not hold. Laws that hold whatever the run rounds, such as
   proof of a landing, and mutation per landing are decided here. A landing
   outside the clause no longer throws as before. It builds only when it is
   proved.
-- **ADR-0009.** The closed defect list does not change. The proof tier no
-  longer refuses an inexact `Decimal` `+`, `-` or `*` before the solver runs.
-  It refuses a claim whose counterexample depends on the rounded value.
+- **ADR-0009.** A landing failure remains distinct from an arithmetic defect.
+  ADR-0044 replaces the former host-rounding/refinement model with exact arithmetic.
 
 ## Consequences
 

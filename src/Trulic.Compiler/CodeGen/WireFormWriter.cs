@@ -69,7 +69,7 @@ internal static class WireFormWriter
             return (attributes, "");
         foreach (var field in fields)
         {
-            if (!HoldsMap(field.Type) || registry.Bind(field.Type) is not { } type)
+            if (registry.Bind(field.Type) is not { } type || !NeedsFieldConverter(type, registry.Analysis))
                 continue;
             // The converter is generic over the parameters its field's type
             // uses, in declaration order, and over none when it uses none:
@@ -132,10 +132,11 @@ internal static class WireFormWriter
         sb.AppendLine("    {");
         sb.AppendLine("        try");
         sb.AppendLine("        {");
+        sb.AppendLine($"            {EmittedFrameworkTypeNames.JsonSerializerOptions} exact = {EmittedTypeNames.ParseSupportClass}.ExactOptions(options);");
         sb.AppendLine($"            byte[] json = raw is {EmittedFrameworkTypeNames.JsonElement} element");
         sb.AppendLine($"                ? {EmittedFrameworkTypeNames.Encoding}.UTF8.GetBytes(element.GetRawText())");
-        sb.AppendLine($"                : {EmittedFrameworkTypeNames.JsonSerializer}.SerializeToUtf8Bytes(raw, options);");
-        sb.AppendLine($"            __TArgument? value = {EmittedFrameworkTypeNames.JsonSerializer}.Deserialize<__TArgument>(json, options);");
+        sb.AppendLine($"                : {EmittedFrameworkTypeNames.JsonSerializer}.SerializeToUtf8Bytes<object?>(raw, exact);");
+        sb.AppendLine($"            __TArgument? value = {EmittedFrameworkTypeNames.JsonSerializer}.Deserialize<__TArgument>(new {EmittedFrameworkTypeNames.ReadOnlySpan}<byte>(json), exact);");
         sb.AppendLine($"            if (value is not null) return {EmittedTypeNames.ParseResult}.Success<__TArgument>(value);");
         sb.AppendLine("        }");
         sb.AppendLine($"        catch ({EmittedFrameworkTypeNames.JsonException})");
@@ -146,6 +147,7 @@ internal static class WireFormWriter
         sb.AppendLine("        }");
         sb.AppendLine($"        return {EmittedTypeNames.ParseResult}.Failure<__TArgument>(new {EmittedTypeNames.ParseError}(path, \"InvalidFormat\"));");
         sb.AppendLine("    }");
+
     }
 
     /// <summary>
@@ -204,10 +206,15 @@ internal static class WireFormWriter
     private static bool Uses(TypeRef type, string parameter) =>
         string.Equals(type.Name, parameter, StringComparison.Ordinal) || type.TypeArgs.Any(t => Uses(t, parameter));
 
-    /// <summary>Whether <paramref name="type"/> is a map or holds one in a
-    /// type argument.</summary>
-    private static bool HoldsMap(TypeRef type) =>
-        type.Name == "Map" || type.TypeArgs.Any(HoldsMap);
+    private static bool NeedsFieldConverter(BoundType type, ModuleAnalysis analysis)
+    {
+        if (type.Identity is BoundTypeIdentity.TypeParameter)
+            return TypeMappingPolicy.TypeMappingPolicyFunctions.NeedsFieldConverter(type.Type.Name, true);
+        return analysis.ResolveBaseType(type)?.Base is { } resolved
+            && (TypeMappingPolicy.TypeMappingPolicyFunctions.NeedsFieldConverter(resolved.Type.Name,
+                    resolved.Identity is BoundTypeIdentity.TypeParameter)
+                || resolved.TypeArguments.Any(argument => NeedsFieldConverter(argument, analysis)));
+    }
 
     private sealed class Writers(ParserEmitter.Registry registry, Func<string, string?>? substitute = null)
     {
@@ -309,7 +316,7 @@ internal static class WireFormWriter
                         return;
                     }
                 }
-                HostForm(sb, ind);
+                HostForm(sb, ind, type);
                 return;
             }
 
@@ -333,7 +340,7 @@ internal static class WireFormWriter
                     InlineBody(sb, ind, type, (UnionDecl)node!, declaration!.Module.Name);
                     return;
             }
-            HostForm(sb, ind);
+            HostForm(sb, ind, type);
         }
 
         /// <summary>What a declaration is written as. Read apart from the
@@ -386,7 +393,7 @@ internal static class WireFormWriter
                 }
                 else
                 {
-                    sb.AppendLine($"{ind}        {EmittedFrameworkTypeNames.JsonSerializer}.Serialize(writer, value.Value, options);");
+                    sb.AppendLine($"{ind}        {EmittedFrameworkTypeNames.JsonSerializer}.Serialize<object?>(writer, value.Value, {EmittedTypeNames.ParseSupportClass}.ExactOptions(options));");
                 }
                 sb.AppendLine($"{ind}        break;");
             }
@@ -434,7 +441,7 @@ internal static class WireFormWriter
                 sb.AppendLine($"{ind}writer.WritePropertyName({Quote(field.Name)});");
                 sb.AppendLine(_analysis.BindTypeIn(field.Type, module) is { } bound
                     ? $"{ind}{Write(_analysis.Instantiated(bound, union), $"{held}.{CommonEmitter.EscapeCSharpIdentifier(field.Name)}")}"
-                    : $"{ind}{EmittedFrameworkTypeNames.JsonSerializer}.Serialize(writer, {held}.{CommonEmitter.EscapeCSharpIdentifier(field.Name)}, options);");
+                    : $"{ind}{EmittedFrameworkTypeNames.JsonSerializer}.Serialize(writer, {held}.{CommonEmitter.EscapeCSharpIdentifier(field.Name)}, {EmittedTypeNames.ParseSupportClass}.ExactOptions(options));");
             }
         }
 
@@ -447,7 +454,7 @@ internal static class WireFormWriter
                 sb.AppendLine($"{ind}writer.WritePropertyName({Quote(field.Name)});");
                 sb.AppendLine(_analysis.MemberTypeOf(type, field.Name) is { } fieldType
                     ? $"{ind}{Write(fieldType, member)}"
-                    : $"{ind}{EmittedFrameworkTypeNames.JsonSerializer}.Serialize(writer, {member}, options);");
+                    : $"{ind}{EmittedFrameworkTypeNames.JsonSerializer}.Serialize(writer, {member}, {EmittedTypeNames.ParseSupportClass}.ExactOptions(options));");
             }
             sb.AppendLine($"{ind}writer.WriteEndObject();");
         }
@@ -492,6 +499,7 @@ internal static class WireFormWriter
         private static readonly Dictionary<string, Func<string, string>> ScalarTexts = new(StringComparer.Ordinal)
         {
             ["String"] = expr => expr,
+            ["Rational"] = expr => $"{expr}.ToString()",
             ["Uuid"] = expr => $"{expr}.ToString()",
             ["Instant"] = expr => $"{expr}.ToUniversalTime().ToString(\"yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'\", {EmittedFrameworkTypeNames.InvariantCulture})",
             ["LocalDateTime"] = expr => $"{expr}.ToString(\"yyyy-MM-dd'T'HH:mm:ss.FFFFFFF\", {EmittedFrameworkTypeNames.InvariantCulture})",
@@ -501,8 +509,8 @@ internal static class WireFormWriter
             ["Bytes"] = expr => $"{EmittedFrameworkTypeNames.Convert}.ToBase64String({expr}.ToArray())",
         };
 
-        private static void HostForm(StringBuilder sb, string ind) =>
-            sb.AppendLine($"{ind}{EmittedFrameworkTypeNames.JsonSerializer}.Serialize(writer, value, options);");
+        private void HostForm(StringBuilder sb, string ind, BoundType type) =>
+            sb.AppendLine($"{ind}{EmittedFrameworkTypeNames.JsonSerializer}.Serialize<{Render(type)}>(writer, value, {EmittedTypeNames.ParseSupportClass}.ExactOptions(options));");
 
         private string Local() => "__w" + (_locals++).ToString(System.Globalization.CultureInfo.InvariantCulture);
 

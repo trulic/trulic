@@ -125,7 +125,7 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
     private static string RoundingTierSource(string mode, string claim) => $$"""
         module Probe.MutationForallTier
 
-        pure Third(n: Integer): Integer
+        pure Third(n: Integer): Rational
           verify "thirds that both modes agree on" {
             (9) == 3
             (0) == 0
@@ -142,7 +142,7 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         Assert.Single(report.Variants, v => v.Variant.Op == MutationOp.RoundingModeFlip);
 
     [Fact]
-    public void ForallTier_ASampledClaim_JudgesTheVariant()
+    public void ForallTier_ExactCeilingClaim_JudgesTheVariant()
     {
         // `Ceiling` is sampled at baseline, and every third rounds up to at
         // least one. Flipped to `Floor`, a third of one is zero: the sampler
@@ -150,7 +150,7 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         var baseline = Baseline(RoundingTierSource("Ceiling", "(n) >= 1"));
         var claim = Assert.Single(baseline.Results, r => r.EntryName == "forall_Third_the_claim");
         Assert.Equal(VerificationState.Verified, claim.State);
-        Assert.NotNull(claim.SampledCases);
+        Assert.Null(claim.SampledCases);
 
         using var runner = new MutationRunner();
         var withTier = RoundingFlip(runner.Run(baseline, new MutationRunOptions { IncludeProofTier = true }));
@@ -169,12 +169,12 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
     /// derived from anything else would draw other cases.
     /// </summary>
     [Fact]
-    public void ForallTier_ReSamplesUnderTheBaselineSeed()
+    public void ForallTier_RerunsTheExactBaselineClaim()
     {
         var baseline = Baseline(RoundingTierSource("Ceiling", "(n) >= 1"));
         var claim = Assert.Single(baseline.Results, r => r.EntryName == "forall_Third_the_claim");
-        Assert.NotNull(claim.SampledCases);
-        Assert.Contains("seed 0x", claim.Message, StringComparison.Ordinal);
+        Assert.Null(claim.SampledCases);
+        Assert.Null(claim.Message);
 
         var rerun = MutationRunner.RerunForallClaims(
             baseline, baseline.Modules, moduleIndex: 0, "Third", System.Threading.CancellationToken.None);
@@ -186,7 +186,7 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
     }
 
     [Fact]
-    public void ForallTier_AProvenClaimThatZ3NoLongerProves_JudgesTheVariant()
+    public void ForallTier_ExactRoundingPreservesTheValidClaim()
     {
         // `Floor` is proven at baseline. Flipped to `Ceiling`, Z3 refuses, and
         // the sampler would hold the claim. A proven claim is judged by Z3, so
@@ -198,7 +198,7 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
 
         using var runner = new MutationRunner();
         var variant = RoundingFlip(runner.Run(baseline, new MutationRunOptions { IncludeProofTier = true }));
-        Assert.Equal(MutationVariantOutcome.DistinguishedByProof, variant.Outcome);
+        Assert.Equal(MutationVariantOutcome.Indistinguishable, variant.Outcome);
     }
 
     // ---- Equivalence slot -----------------------------------------------------
@@ -505,12 +505,12 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
             [
                 // The check edit: `n > 0` rejects 0, which the original admits.
                 ">= -> >: Indistinguishable EquivalenceAssessment { Verdict = Disproved, DiagnosticCode = , Cause = , "
-                    + "Witness = n = 0, Row = (0) == 1, RowNote = , Sampling = , Arguments = , ArgumentsComplete = False }",
+                    + "Witness = n = 0, Row = (0) == 1, RowNote = , Sampling = , Reason = , Arguments = , ArgumentsComplete = False }",
                 // Without the guard every n returns 0, which the rows see.
                 "if (n > -1) { … } -> (removed): DistinguishedByRowFailure ",
                 // The body edit differs only at n == -1, which the check excludes.
                 "> -> >=: EquivalentProved EquivalenceAssessment { Verdict = Proved, DiagnosticCode = , Cause = , "
-                    + "Witness = , Row = , RowNote = , Sampling = , Arguments = , ArgumentsComplete = False }",
+                    + "Witness = , Row = , RowNote = , Sampling = , Reason = , Arguments = , ArgumentsComplete = False }",
             ],
             verdicts);
         // The proof carries its cross-check (#1049): samples that agree.
@@ -1040,13 +1040,134 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         Assert.Equal(0, variant.DisqualifiedRowCount);
         Assert.Equal(0, variant.ExecutedRowCount);
         Assert.False(variant.SiteReached);
-        Assert.Equal(EquivalenceVerdict.Refused, variant.EquivalenceAssessment?.Verdict);
-        Assert.Equal("TRULIC3006", variant.EquivalenceAssessment?.DiagnosticCode);
-        Assert.Equal(
-            "the target `Probe.MutationKindCollision.Pick` is a type alias, and the equivalence check decides functions only",
-            variant.EquivalenceAssessment?.Cause);
+        Assert.Equal(EquivalenceVerdict.Disproved, variant.EquivalenceAssessment?.Verdict);
+        Assert.Equal("value = 0", variant.EquivalenceAssessment?.Witness);
+        Assert.Null(variant.EquivalenceAssessment?.Row);
         Assert.Equal(1, report.DenominatorSize);
         Assert.Equal(1, report.IndistinguishableCount);
+    }
+
+    [Theory]
+    [InlineData("value == value rounded Floor by 0.01", "value == value rounded Ceiling by 0.01", "Proved")]
+    [InlineData("value >= 0.0", "value > 0.0", "Disproved")]
+    [InlineData("3.0 * value == 1.0", "3.0 * value == 2.0", "Disproved")]
+    [InlineData("value * value == 2.0", "value * value == 3.0", "Refused")]
+    [InlineData("value >= -10.0", "value >= -11.0", "Proved")]
+    public void AliasCheckEquivalence_UsesBaseDomainAndExactEvidence(
+        string condition, string replacement, string expected)
+    {
+        var source = $$"""
+            module Probe.AliasEquivalence
+            type Amount: Rational
+              check value >= -10.0 && value <= 10.0 rejects Range
+              check {{condition}} rejects Invalid
+            """;
+        var baseline = Baseline(source);
+        var changed = Baseline(source.Replace("check " + condition + " rejects Invalid",
+            "check " + replacement + " rejects Invalid", StringComparison.Ordinal));
+        var variant = new MutationVariant(changed.Modules[0], "Probe.AliasEquivalence.Amount",
+            MutationOp.RelationalSwap, new Trulic.Compiler.Ast.SourceLocation(4, 9), null,
+            condition, replacement, MutationSubjectKind.TypeAlias);
+        var assessment = new SmtEquivalenceProver().Check(baseline.Modules[0], baseline.Modules, variant, default);
+        Assert.Equal(expected, assessment.Verdict.ToString());
+        Assert.Null(assessment.Row);
+        if (expected == "Disproved") Assert.NotNull(assessment.Witness);
+    }
+
+    [Theory]
+    [InlineData("Ceiling", "Proved")]
+    [InlineData("positive boundary", "Disproved")]
+    public void CheckEquivalence_DoesNotRequireAnUnchangedBodyToBeTotal(string replacement, string expected)
+    {
+        const string source = """
+            module Probe.PartialCheckEquivalence
+            error Problem {
+              OffGrid
+              Empty
+            }
+            pure Allocate(n: Rational): Rational
+              rejects Problem
+              check n == n rounded Floor by 0.01 rejects Problem.OffGrid
+              verify "whole" {
+                (1.0) == 1.0
+                (0.0) rejects Problem.Empty
+                (0.0001) rejects Problem.OffGrid
+              }
+            {
+              if (n == 0.0) { reject Problem.Empty; }
+              return n;
+            }
+            """;
+        var actualSource = replacement == "positive boundary"
+            ? source.Replace("n == n rounded Floor by 0.01", "n >= 0.0", StringComparison.Ordinal)
+                .Replace("(0.0001)", "(-1.0)", StringComparison.Ordinal)
+            : source;
+        var baseline = Baseline(actualSource);
+        var changedSource = replacement == "positive boundary"
+            ? actualSource.Replace("n >= 0.0", "n > 0.0", StringComparison.Ordinal)
+            : actualSource.Replace("Floor by 0.01", "Ceiling by 0.01", StringComparison.Ordinal);
+        var changed = Trulic.Compiler.Syntax.TrulicParser.Parse(changedSource);
+        var variant = new MutationVariant(changed, "Probe.PartialCheckEquivalence.Allocate",
+            MutationOp.RelationalSwap, new Trulic.Compiler.Ast.SourceLocation(5, 9), null,
+            "Floor", replacement, MutationSubjectKind.Function);
+        var result = new SmtEquivalenceProver().Check(baseline.Modules[0], baseline.Modules, variant, default);
+        Assert.True(expected == result.Verdict.ToString(), $"Expected {expected}, got {result.Verdict}: {result.Cause}");
+    }
+
+    public static IEnumerable<object[]> AliasNumericDomains() =>
+        from type in Trulic.Compiler.Analysis.SymbolTable.BuiltInTypeNames.Order(StringComparer.Ordinal)
+        where Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.RankOf(type) > 0
+        from depth in Enumerable.Range(0, 3)
+        select new object[] { type, depth };
+
+    [Theory]
+    [MemberData(nameof(AliasNumericDomains))]
+    public void AliasCheckEquivalence_PreservesParentDomains(string type, int depth)
+    {
+        var parents = string.Join("\n", Enumerable.Range(0, depth).Select(index =>
+            $"type Parent{index}: {(index == 0 ? type : "Parent" + (index - 1))}\n  check value >= {index - 2} rejects BadParent"));
+        var source = $"module Probe.ParentEquivalence\n{parents}\n"
+            + $"type Amount: {(depth == 0 ? type : "Parent" + (depth - 1))}\n"
+            + "  check value >= 1 rejects BadAmount\n";
+        var baseline = Baseline(source);
+        var changed = Trulic.Compiler.Syntax.TrulicParser.Parse(
+            source.Replace("value >= 1", "value > 1", StringComparison.Ordinal));
+        var variant = new MutationVariant(changed, "Probe.ParentEquivalence.Amount", MutationOp.RelationalSwap,
+            new Trulic.Compiler.Ast.SourceLocation(2, 1), null, ">=", ">", MutationSubjectKind.TypeAlias);
+        var assessment = new SmtEquivalenceProver().Check(baseline.Modules[0], baseline.Modules, variant, default);
+        Assert.Equal(EquivalenceVerdict.Disproved, assessment.Verdict);
+        Assert.Equal(type == "Integer" ? "value = 1" : "value = 1.0", assessment.Witness);
+        Assert.Null(assessment.Row);
+        Assert.Equal(9, AliasNumericDomains().Count());
+    }
+
+    [Theory]
+    [InlineData(false, false, "Proved")]
+    [InlineData(true, false, "Proved")]
+    [InlineData(false, true, "Refused")]
+    public void CheckEquivalence_UnusedInputsPermitProofButNeverPartialWitnesses(
+        bool readsList, bool boundaryChange, string expected)
+    {
+        var condition = boundaryChange ? "n >= 0.0" : "n == n rounded Floor by 0.01";
+        var source = $$"""
+            module Probe.CheckProjection
+            error Bad { Invalid }
+            pure Allocate(n: Rational, weights: List<Rational>): Rational
+              rejects Bad
+              {{(readsList ? "check weights.Length > 0 rejects Bad.Invalid" : "")}}
+              check {{condition}} rejects Bad.Invalid
+            { return n; }
+            """;
+        var original = Trulic.Compiler.Syntax.TrulicParser.Parse(source);
+        var changed = Trulic.Compiler.Syntax.TrulicParser.Parse(boundaryChange
+            ? source.Replace("n >= 0.0", "n > 0.0", StringComparison.Ordinal)
+            : source.Replace("Floor", "Ceiling", StringComparison.Ordinal));
+        var variant = new MutationVariant(changed, "Probe.CheckProjection.Allocate", MutationOp.RelationalSwap,
+            new Trulic.Compiler.Ast.SourceLocation(6, 9), null, condition, "changed", MutationSubjectKind.Function);
+        var assessment = new SmtEquivalenceProver().Check(original, [original], variant, default);
+        Assert.True(expected == assessment.Verdict.ToString(), assessment.Cause);
+        Assert.Null(assessment.Witness);
+        Assert.Null(assessment.Row);
     }
 
     [Fact]
@@ -1478,10 +1599,10 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
               check value >= 0.0 rejects MrrError.Negative
 
             shape MrrMovement {
-              NewMrr: Decimal
-              ExpansionMrr: Decimal
-              ContractionMrr: Decimal
-              ChurnedMrr: Decimal
+              NewMrr: Rational
+              ExpansionMrr: Rational
+              ContractionMrr: Rational
+              ChurnedMrr: Rational
 
               example NoMovement {
                 NewMrr: 0.0

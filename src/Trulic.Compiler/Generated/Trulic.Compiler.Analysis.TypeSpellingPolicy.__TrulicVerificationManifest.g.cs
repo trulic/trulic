@@ -21,7 +21,7 @@ internal static class __TrulicVerificationManifest
             Line: 19,
             Column: 5,
             Block: "whole-number spellings",
-            LogicHash: 8742738673405793924UL,
+            LogicHash: 13288535268168050955UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -35,7 +35,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -51,7 +51,7 @@ internal static class __TrulicVerificationManifest
             Line: 20,
             Column: 5,
             Block: "whole-number spellings",
-            LogicHash: 8742738673405793924UL,
+            LogicHash: 13288535268168050955UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -65,7 +65,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -81,7 +81,7 @@ internal static class __TrulicVerificationManifest
             Line: 21,
             Column: 5,
             Block: "whole-number spellings",
-            LogicHash: 8742738673405793924UL,
+            LogicHash: 13288535268168050955UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -95,7 +95,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -111,7 +111,7 @@ internal static class __TrulicVerificationManifest
             Line: 22,
             Column: 5,
             Block: "whole-number spellings",
-            LogicHash: 8742738673405793924UL,
+            LogicHash: 13288535268168050955UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -125,7 +125,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -141,7 +141,7 @@ internal static class __TrulicVerificationManifest
             Line: 23,
             Column: 5,
             Block: "whole-number spellings",
-            LogicHash: 8742738673405793924UL,
+            LogicHash: 13288535268168050955UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -155,7 +155,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -171,7 +171,7 @@ internal static class __TrulicVerificationManifest
             Line: 24,
             Column: 5,
             Block: "whole-number spellings",
-            LogicHash: 8742738673405793924UL,
+            LogicHash: 13288535268168050955UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -185,7 +185,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -201,7 +201,7 @@ internal static class __TrulicVerificationManifest
             Line: 25,
             Column: 5,
             Block: "whole-number spellings",
-            LogicHash: 8742738673405793924UL,
+            LogicHash: 13288535268168050955UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -215,7 +215,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -231,7 +231,7 @@ internal static class __TrulicVerificationManifest
             Line: 26,
             Column: 5,
             Block: "whole-number spellings",
-            LogicHash: 8742738673405793924UL,
+            LogicHash: 13288535268168050955UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -245,7 +245,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -261,7 +261,7 @@ internal static class __TrulicVerificationManifest
             Line: 29,
             Column: 5,
             Block: "the other spellings",
-            LogicHash: 8742738673405793924UL,
+            LogicHash: 13288535268168050955UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -275,7 +275,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -291,7 +291,7 @@ internal static class __TrulicVerificationManifest
             Line: 30,
             Column: 5,
             Block: "the other spellings",
-            LogicHash: 8742738673405793924UL,
+            LogicHash: 13288535268168050955UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -305,7 +305,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -321,7 +321,7 @@ internal static class __TrulicVerificationManifest
             Line: 31,
             Column: 5,
             Block: "the other spellings",
-            LogicHash: 8742738673405793924UL,
+            LogicHash: 13288535268168050955UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -335,7 +335,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -351,7 +351,7 @@ internal static class __TrulicVerificationManifest
             Line: 32,
             Column: 5,
             Block: "the other spellings",
-            LogicHash: 8742738673405793924UL,
+            LogicHash: 13288535268168050955UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -365,7 +365,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -381,7 +381,7 @@ internal static class __TrulicVerificationManifest
             Line: 33,
             Column: 5,
             Block: "the other spellings",
-            LogicHash: 8742738673405793924UL,
+            LogicHash: 13288535268168050955UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -395,7 +395,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -411,7 +411,7 @@ internal static class __TrulicVerificationManifest
             Line: 34,
             Column: 5,
             Block: "the other spellings",
-            LogicHash: 8742738673405793924UL,
+            LogicHash: 13288535268168050955UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -419,13 +419,13 @@ internal static class __TrulicVerificationManifest
                 {
                     string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<string>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.TypeSpellingPolicy.ForeignSpellingAdvice"), global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.ForeignSpellingAdvice("double"));
                     string __actual = __result;
-                    string __expected = "Trulic has no floating point (ADR-0007); write `Decimal`";
+                    string __expected = "Trulic has no floating point (ADR-0007); write `Rational` for exact arithmetic, or `Decimal` for bounded storage (ADR-0044)";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -441,7 +441,7 @@ internal static class __TrulicVerificationManifest
             Line: 35,
             Column: 5,
             Block: "the other spellings",
-            LogicHash: 8742738673405793924UL,
+            LogicHash: 13288535268168050955UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -449,13 +449,13 @@ internal static class __TrulicVerificationManifest
                 {
                     string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<string>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.TypeSpellingPolicy.ForeignSpellingAdvice"), global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.ForeignSpellingAdvice("float"));
                     string __actual = __result;
-                    string __expected = "Trulic has no floating point (ADR-0007); write `Decimal`";
+                    string __expected = "Trulic has no floating point (ADR-0007); write `Rational` for exact arithmetic, or `Decimal` for bounded storage (ADR-0044)";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -471,7 +471,7 @@ internal static class __TrulicVerificationManifest
             Line: 38,
             Column: 5,
             Block: "names that are no foreign spelling",
-            LogicHash: 8742738673405793924UL,
+            LogicHash: 13288535268168050955UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -485,7 +485,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -501,7 +501,7 @@ internal static class __TrulicVerificationManifest
             Line: 39,
             Column: 5,
             Block: "names that are no foreign spelling",
-            LogicHash: 8742738673405793924UL,
+            LogicHash: 13288535268168050955UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -515,7 +515,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -531,7 +531,7 @@ internal static class __TrulicVerificationManifest
             Line: 40,
             Column: 5,
             Block: "names that are no foreign spelling",
-            LogicHash: 8742738673405793924UL,
+            LogicHash: 13288535268168050955UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -545,7 +545,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -561,7 +561,7 @@ internal static class __TrulicVerificationManifest
             Line: 41,
             Column: 5,
             Block: "names that are no foreign spelling",
-            LogicHash: 8742738673405793924UL,
+            LogicHash: 13288535268168050955UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -575,7 +575,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -591,7 +591,7 @@ internal static class __TrulicVerificationManifest
             Line: 42,
             Column: 5,
             Block: "names that are no foreign spelling",
-            LogicHash: 8742738673405793924UL,
+            LogicHash: 13288535268168050955UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -605,7 +605,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -635,7 +635,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -665,7 +665,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -695,7 +695,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -725,7 +725,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -735,6 +735,786 @@ internal static class __TrulicVerificationManifest
                 }
             },
             TargetFunction: "Trulic.Compiler.Analysis.TypeSpellingPolicy.FixedSpelling"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "ArticleOf_closed_vocabulary_Case1",
+            SourceFile: "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic",
+            Line: 86,
+            Column: 5,
+            Block: "closed vocabulary",
+            LogicHash: 4000029744203305687UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<string>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf"), global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.ArticleOf("Boolean"));
+                    string __actual = __result;
+                    string __expected = "a";
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "ArticleOf_closed_vocabulary_Case2",
+            SourceFile: "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic",
+            Line: 87,
+            Column: 5,
+            Block: "closed vocabulary",
+            LogicHash: 4000029744203305687UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<string>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf"), global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.ArticleOf("Bytes"));
+                    string __actual = __result;
+                    string __expected = "a";
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "ArticleOf_closed_vocabulary_Case3",
+            SourceFile: "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic",
+            Line: 88,
+            Column: 5,
+            Block: "closed vocabulary",
+            LogicHash: 4000029744203305687UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<string>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf"), global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.ArticleOf("CalendarDuration"));
+                    string __actual = __result;
+                    string __expected = "a";
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "ArticleOf_closed_vocabulary_Case4",
+            SourceFile: "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic",
+            Line: 89,
+            Column: 5,
+            Block: "closed vocabulary",
+            LogicHash: 4000029744203305687UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<string>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf"), global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.ArticleOf("Date"));
+                    string __actual = __result;
+                    string __expected = "a";
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "ArticleOf_closed_vocabulary_Case5",
+            SourceFile: "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic",
+            Line: 90,
+            Column: 5,
+            Block: "closed vocabulary",
+            LogicHash: 4000029744203305687UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<string>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf"), global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.ArticleOf("DayOfWeek"));
+                    string __actual = __result;
+                    string __expected = "a";
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "ArticleOf_closed_vocabulary_Case6",
+            SourceFile: "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic",
+            Line: 91,
+            Column: 5,
+            Block: "closed vocabulary",
+            LogicHash: 4000029744203305687UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<string>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf"), global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.ArticleOf("Decimal"));
+                    string __actual = __result;
+                    string __expected = "a";
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "ArticleOf_closed_vocabulary_Case7",
+            SourceFile: "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic",
+            Line: 92,
+            Column: 5,
+            Block: "closed vocabulary",
+            LogicHash: 4000029744203305687UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<string>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf"), global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.ArticleOf("Duration"));
+                    string __actual = __result;
+                    string __expected = "a";
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "ArticleOf_closed_vocabulary_Case8",
+            SourceFile: "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic",
+            Line: 93,
+            Column: 5,
+            Block: "closed vocabulary",
+            LogicHash: 4000029744203305687UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<string>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf"), global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.ArticleOf("Instant"));
+                    string __actual = __result;
+                    string __expected = "an";
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "ArticleOf_closed_vocabulary_Case9",
+            SourceFile: "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic",
+            Line: 94,
+            Column: 5,
+            Block: "closed vocabulary",
+            LogicHash: 4000029744203305687UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<string>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf"), global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.ArticleOf("Integer"));
+                    string __actual = __result;
+                    string __expected = "an";
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "ArticleOf_closed_vocabulary_Case10",
+            SourceFile: "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic",
+            Line: 95,
+            Column: 5,
+            Block: "closed vocabulary",
+            LogicHash: 4000029744203305687UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<string>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf"), global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.ArticleOf("LocalDateTime"));
+                    string __actual = __result;
+                    string __expected = "a";
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "ArticleOf_closed_vocabulary_Case11",
+            SourceFile: "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic",
+            Line: 96,
+            Column: 5,
+            Block: "closed vocabulary",
+            LogicHash: 4000029744203305687UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<string>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf"), global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.ArticleOf("Rational"));
+                    string __actual = __result;
+                    string __expected = "a";
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "ArticleOf_closed_vocabulary_Case12",
+            SourceFile: "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic",
+            Line: 97,
+            Column: 5,
+            Block: "closed vocabulary",
+            LogicHash: 4000029744203305687UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<string>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf"), global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.ArticleOf("String"));
+                    string __actual = __result;
+                    string __expected = "a";
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "ArticleOf_closed_vocabulary_Case13",
+            SourceFile: "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic",
+            Line: 98,
+            Column: 5,
+            Block: "closed vocabulary",
+            LogicHash: 4000029744203305687UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<string>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf"), global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.ArticleOf("Time"));
+                    string __actual = __result;
+                    string __expected = "a";
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "ArticleOf_closed_vocabulary_Case14",
+            SourceFile: "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic",
+            Line: 99,
+            Column: 5,
+            Block: "closed vocabulary",
+            LogicHash: 4000029744203305687UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<string>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf"), global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.ArticleOf("Uuid"));
+                    string __actual = __result;
+                    string __expected = "a";
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "ArticleOf_closed_vocabulary_Case15",
+            SourceFile: "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic",
+            Line: 100,
+            Column: 5,
+            Block: "closed vocabulary",
+            LogicHash: 4000029744203305687UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<string>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf"), global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.ArticleOf("Zone"));
+                    string __actual = __result;
+                    string __expected = "a";
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "ArticleOf_closed_vocabulary_Case16",
+            SourceFile: "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic",
+            Line: 101,
+            Column: 5,
+            Block: "closed vocabulary",
+            LogicHash: 4000029744203305687UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<string>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf"), global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.ArticleOf("Invoice"));
+                    string __actual = __result;
+                    string __expected = "";
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "ExactRepresentationMember_closed_vocabulary_Case1",
+            SourceFile: "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic",
+            Line: 126,
+            Column: 5,
+            Block: "closed vocabulary",
+            LogicHash: 754004014128846337UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<string>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.TypeSpellingPolicy.ExactRepresentationMember"), global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.ExactRepresentationMember("Integer"));
+                    string __actual = __result;
+                    string __expected = "toIntegerExact()";
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.TypeSpellingPolicy.ExactRepresentationMember"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "ExactRepresentationMember_closed_vocabulary_Case2",
+            SourceFile: "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic",
+            Line: 127,
+            Column: 5,
+            Block: "closed vocabulary",
+            LogicHash: 754004014128846337UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<string>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.TypeSpellingPolicy.ExactRepresentationMember"), global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.ExactRepresentationMember("Decimal"));
+                    string __actual = __result;
+                    string __expected = "toDecimalExact()";
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.TypeSpellingPolicy.ExactRepresentationMember"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "ExactRepresentationMember_closed_vocabulary_Case3",
+            SourceFile: "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic",
+            Line: 128,
+            Column: 5,
+            Block: "closed vocabulary",
+            LogicHash: 754004014128846337UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<string>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.TypeSpellingPolicy.ExactRepresentationMember"), global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.ExactRepresentationMember("Invoice"));
+                    string __actual = __result;
+                    string __expected = "";
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.TypeSpellingPolicy.ExactRepresentationMember"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "DefaultLiteralType_literal_kinds_Case1",
+            SourceFile: "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic",
+            Line: 141,
+            Column: 5,
+            Block: "literal kinds",
+            LogicHash: 4667128093725128947UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<string>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.TypeSpellingPolicy.DefaultLiteralType"), global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.DefaultLiteralType("String"));
+                    string __actual = __result;
+                    string __expected = "String";
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.TypeSpellingPolicy.DefaultLiteralType"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "DefaultLiteralType_literal_kinds_Case2",
+            SourceFile: "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic",
+            Line: 142,
+            Column: 5,
+            Block: "literal kinds",
+            LogicHash: 4667128093725128947UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<string>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.TypeSpellingPolicy.DefaultLiteralType"), global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.DefaultLiteralType("Integer"));
+                    string __actual = __result;
+                    string __expected = "Integer";
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.TypeSpellingPolicy.DefaultLiteralType"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "DefaultLiteralType_literal_kinds_Case3",
+            SourceFile: "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic",
+            Line: 143,
+            Column: 5,
+            Block: "literal kinds",
+            LogicHash: 4667128093725128947UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<string>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.TypeSpellingPolicy.DefaultLiteralType"), global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.DefaultLiteralType("Decimal"));
+                    string __actual = __result;
+                    string __expected = "Rational";
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.TypeSpellingPolicy.DefaultLiteralType"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "DefaultLiteralType_literal_kinds_Case4",
+            SourceFile: "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic",
+            Line: 144,
+            Column: 5,
+            Block: "literal kinds",
+            LogicHash: 4667128093725128947UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<string>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.TypeSpellingPolicy.DefaultLiteralType"), global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.DefaultLiteralType("Boolean"));
+                    string __actual = __result;
+                    string __expected = "Boolean";
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.TypeSpellingPolicy.DefaultLiteralType"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "DefaultLiteralType_literal_kinds_Case5",
+            SourceFile: "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic",
+            Line: 145,
+            Column: 5,
+            Block: "literal kinds",
+            LogicHash: 4667128093725128947UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<string>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.TypeSpellingPolicy.DefaultLiteralType"), global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.DefaultLiteralType("None"));
+                    string __actual = __result;
+                    string __expected = "";
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.TypeSpellingPolicy.DefaultLiteralType"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "DefaultLiteralType_literal_kinds_Case6",
+            SourceFile: "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic",
+            Line: 146,
+            Column: 5,
+            Block: "literal kinds",
+            LogicHash: 4667128093725128947UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<string>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.TypeSpellingPolicy.DefaultLiteralType"), global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.DefaultLiteralType("HexByte"));
+                    string __actual = __result;
+                    string __expected = "Integer";
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.TypeSpellingPolicy.DefaultLiteralType"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "DefaultLiteralType_literal_kinds_Case7",
+            SourceFile: "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic",
+            Line: 147,
+            Column: 5,
+            Block: "literal kinds",
+            LogicHash: 4667128093725128947UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    string __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<string>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.TypeSpellingPolicy.DefaultLiteralType"), global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.DefaultLiteralType("unknown"));
+                    string __actual = __result;
+                    string __expected = "";
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.TypeSpellingPolicy.DefaultLiteralType"),
     };
 
     public static readonly global::System.Collections.Generic.IReadOnlyList<global::Trulic.Runtime.Verification.ClaimDescriptor> ClaimDescriptors = new global::Trulic.Runtime.Verification.ClaimDescriptor[]

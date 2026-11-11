@@ -109,6 +109,17 @@ public class CompletionContractTests
     }
 
     [Fact]
+    public void TypePosition_OffersEveryNumericBuiltin()
+    {
+        var workspace = WorkspaceWith("file:///c.trulic", TypePositionSource);
+        var completions = CompletionProvider.GetCompletions(workspace, "file:///c.trulic", 4, 10);
+        Assert.Equal(new[] { "Decimal", "Integer", "Rational" }, completions
+            .Where(item => item.Kind == CompKind.Type && item.Detail == "built-in"
+                && Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.RankOf(item.Label) > 0)
+            .Select(item => item.Label).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
     public void EverySuggestedKeyword_IsARealLexerKeyword()
     {
         var workspace = WorkspaceWith("file:///c.trulic", BodySource);

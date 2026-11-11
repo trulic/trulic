@@ -45,6 +45,23 @@ public sealed class CompileFixCommandTests : IDisposable
     private (int ExitCode, string Output) RunFix(params string[] args) =>
         CliCommandHarness.RunIn<CompileFixCommand>(_dir, "fix", args);
 
+    [Fact]
+    public void EncodingBudget_AddsNoRowAndRemovesNoOutcome()
+    {
+        const string source = """
+            module FixBudget
+            pure F(x: Rational, flag: Boolean): Rational
+              verify "zero" { (1, false) == 0 }
+            { if (flag) { return x rounded Floor to 2000; } return 0; }
+            """;
+        var path = Write("Budget.trulic", source);
+        var expected = Trulic.Compiler.Formatting.Formatter.Format(source).Output;
+        var (exit, output) = RunFix();
+        Assert.True(exit == 0, output);
+        var actual = File.ReadAllText(path);
+        Assert.Equal(expected, actual);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

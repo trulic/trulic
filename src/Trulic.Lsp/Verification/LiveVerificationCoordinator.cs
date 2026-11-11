@@ -87,6 +87,21 @@ public sealed class LiveVerificationCoordinator : IDisposable
     internal Action? BeforeCallerContextCommit { get; set; }
     private int _disposed;
 
+    internal Task WorkIdle
+    {
+        get
+        {
+            DriverPool? pool;
+            Task closed;
+            lock (_gate)
+            {
+                pool = _pool;
+                closed = Task.WhenAll(_pendingClosedRuns.Select(run => run.Completion.Task));
+            }
+            return Task.WhenAll(closed, pool?.WorkIdle ?? Task.CompletedTask);
+        }
+    }
+
     internal Task ClosedRunsIdle
     {
         get { lock (_gate) return Task.WhenAll(_pendingClosedRuns.Select(r => r.Completion.Task)); }
@@ -433,6 +448,8 @@ public sealed class LiveVerificationCoordinator : IDisposable
         lock (_gate)
         {
             _historyGeneration++;
+            liveNames.UnionWith(CurrentDeadOutcomes(filePath)
+                .SelectMany(report => report.OperationalLosses).Select(result => result.EntryName));
             resultsPruned = _store.RetainForFile(filePath, liveNames);
             decorationsPruned = PruneDecorationsLocked(filePath, liveNames);
             // A location-only edit (e.g. a comment inserted above a verify)
@@ -589,6 +606,8 @@ public sealed class LiveVerificationCoordinator : IDisposable
         lock (_gate)
         {
             _historyGeneration++;
+            foreach (var result in run.Results.Where(VerificationStatePolicy.IsForall))
+                _claimOutcomes.Remove(VerifyRun.ClaimKey(result.TargetFunction, result.EntryName));
             foreach (var (key, reached) in run.ClaimOutcomes)
                 _claimOutcomes[key] = reached;
         }
@@ -927,7 +946,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
 
     /// <summary>The rows for <paramref name="asked"/>: those named before for
     /// the same hash, and Z3's answer for the rest.</summary>
-    private Dictionary<(string Target, OutcomeKey Key), RowSuggestion.Suggested> SuggestedRows(
+    private RowSuggestion.RowBatch SuggestedRows(
         IReadOnlyList<ModuleDecl> closure,
         IReadOnlyDictionary<string, IReadOnlyList<OutcomeKey>> asked,
         Dictionary<string, ulong> hashes)
@@ -948,13 +967,14 @@ public sealed class LiveVerificationCoordinator : IDisposable
                 if (unknown.Count > 0) missing[target] = unknown;
             }
         }
-        if (missing.Count == 0) return found;
+        if (missing.Count == 0) return new RowSuggestion.RowBatch(found);
         Interlocked.Increment(ref _suggestionSolves);
         var solved = RowSuggestion.Rows(closure, missing);
         lock (_gate)
         {
             foreach (var (target, keys) in missing)
             {
+                if (solved.OperationalLosses.ContainsKey(target)) continue;
                 if (!_suggestions.TryGetValue(target, out var memo) || memo.Hash != hashes[target])
                     _suggestions[target] = memo = (hashes[target], new Dictionary<OutcomeKey, RowSuggestion.Suggested?>());
                 foreach (var key in keys)
@@ -965,7 +985,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
                 }
             }
         }
-        return found;
+        return new RowSuggestion.RowBatch(found, solved.OperationalLosses);
     }
 
     private static bool SameDecisions(IReadOnlyList<EmittedBranchSite>? a, IReadOnlyList<EmittedBranchSite>? b)

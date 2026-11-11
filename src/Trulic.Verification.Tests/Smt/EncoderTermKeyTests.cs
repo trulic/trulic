@@ -18,8 +18,6 @@ namespace Trulic.Verification.Tests.Smt;
 /// what it knows about a term on the term itself. These tests free a term
 /// the encoder made, collect, and make another term, which then takes the
 /// freed id; what the encoder knew about the first must not pass to it.
-/// A lost monotone fact makes the landing proof gate refuse a provable
-/// landing ("Z3 does not read how the host rounds").
 /// </summary>
 public class EncoderTermKeyTests
 {
@@ -37,43 +35,9 @@ public class EncoderTermKeyTests
         return ctx.MkInt(int.MaxValue);
     }
 
-    // Encoding `x / y` states the monotone facts of rnd(x / y) against 0,
-    // x and y, each keyed by a term no axiom holds.
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void EncodeQuotient(SmtExprEncoder encoder, Dictionary<string, Expr> env) =>
-        encoder.Encode(new BinaryExpr(new IdentifierExpr("x", Loc), "/", new IdentifierExpr("y", Loc), Loc), env);
-
-    [Fact]
-    public void MonotoneFact_IsStated_AfterACollectionFreesTheTermsOfEarlierFacts()
-    {
-        using var ctx = new Context();
-        var c = ctx.MkRealConst("c");
-        var encoder = new SmtExprEncoder(ctx) { ReadsRoundedDivision = true };
-        EncodeQuotient(encoder, new Dictionary<string, Expr>
-        {
-            ["x"] = ctx.MkRealConst("x"),
-            ["y"] = ctx.MkRealConst("y"),
-        });
-        var rounding = Assert.Single(encoder.Roundings);
-        Collect(ctx);
-
-        var before = encoder.DomainAxioms.Count;
-        encoder.RecordMonotoneFacts(rounding.Rounded, c);
-        Assert.Equal(before + 2, encoder.DomainAxioms.Count);
-        // The same facts again add nothing.
-        encoder.RecordMonotoneFacts(rounding.Rounded, c);
-        Assert.Equal(before + 2, encoder.DomainAxioms.Count);
-
-        // x / y ≥ c with rnd(x / y) < c contradicts the monotone fact.
-        using var solver = ctx.MkSolver();
-        solver.Assert(encoder.DomainAxioms.ToArray());
-        solver.Assert(ctx.MkGe(rounding.Exact, c), ctx.MkLt(rounding.Rounded, c));
-        Assert.Equal(Status.UNSATISFIABLE, solver.Check());
-    }
-
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void SeedSum(SmtExprEncoder encoder, Context ctx, IntExpr x, IntExpr y) =>
-        encoder.SeedBaseType(ctx.MkAdd(x, y), "Instant");
+        encoder.SeedBaseType(ctx.MkAdd(x, y), "Rational");
 
     [Fact]
     public void BaseType_DoesNotPass_ToATermMadeAfterTheSeededTermIsFreed()
@@ -87,7 +51,7 @@ public class EncoderTermKeyTests
 
         var product = ctx.MkMul(x, y);
         Assert.Null(encoder.BaseTypeOf(product));
-        Assert.Equal("Instant", encoder.BaseTypeOf(ctx.MkAdd(x, y)));
+        Assert.Equal("Rational", encoder.BaseTypeOf(ctx.MkAdd(x, y)));
     }
 
     private const string PayloadSource = """

@@ -27,13 +27,18 @@ public partial class ValueSlotTypingE2ETests
     /// <summary>Every verify row the module writes runs and passes: the row
     /// count is read off the source, so a row that disappears from the output
     /// fails as a row that fails does.</summary>
-    private static void AssertRowsPass(string source)
+    private static void AssertRowsPass(string source, params string[] overflowSuffixes)
     {
-        var rows = ListSlotElementGridTests.RunRows([source], withActual: true);
+        var rows = ListSlotElementGridTests.RunRows([source], withActual: true, fullNames: true);
         var written = System.Text.RegularExpressions.Regex.Count(source, "^\\s*verify \"", System.Text.RegularExpressions.RegexOptions.Multiline);
         Assert.True(written > 0, "the cell writes no verify row");
         Assert.Equal(written, rows.Count);
-        Assert.All(rows, row => Assert.EndsWith(": Pass", row, StringComparison.Ordinal));
+        Assert.Equal(overflowSuffixes.Length, rows.Count(row => !row.EndsWith(": Pass", StringComparison.Ordinal)));
+        Assert.All(rows, row =>
+        {
+            var overflow = overflowSuffixes.Any(suffix => row.StartsWith(suffix + "_", StringComparison.Ordinal));
+            Assert.EndsWith(overflow ? ": Unverified Arithmetic operation resulted in an overflow." : ": Pass", row, StringComparison.Ordinal);
+        });
     }
 
     /// <summary>The refusal is the only error, its message is
@@ -359,8 +364,7 @@ public partial class ValueSlotTypingE2ETests
         + "a `Boolean` is not an `Integer`, and this language defines no conversion between them.")]
     [InlineData("List<Integer>", "List<Integer>, w: Decimal", "xs.fold([w], acc => x => acc.add(x))",
         "a `Decimal` cannot fill the `Integer` slot required here by payload 1 of variant 'Held.Full': "
-        + "a `Decimal` holds values an `Integer` cannot. Narrowing is never implicit here \u2014 declare the value "
-        + "as an `Integer` (a `let` takes an annotation), or widen the slot.")]
+        + "a `Decimal` holds values an `Integer` cannot. Narrowing is never implicit here. Write `.toIntegerExact()` to check exact representability, or widen the slot.")]
     public void AListValueAtAVariantPayload_TakesThePayloadsElement(
         string payload, string parameters, string value, string message) =>
         AssertRefused($$"""
@@ -480,13 +484,10 @@ public partial class ValueSlotTypingE2ETests
               return n > 0;
             }
             """,
-            DiagnosticCodes.WholeNumberConstantOutsideSlotRange,
-            "`20000000000000000000` cannot fill the `Integer` slot required here by a `let` that states no type, "
-            + "which binds a whole number as an `Integer`: an `Integer` holds -9223372036854775808 to "
-            + "9223372036854775807. Write a value in that range, or annotate the `let` as a `Decimal`, which holds it.",
+            DiagnosticCodes.IntegerCheckOutOfRange,
+            "integer literal `20000000000000000000` is outside the runtime range [-9223372036854775808, 9223372036854775807] "
+            + "of the `Integer` slot required here",
             at: (5, 11));
-
-    // ------------------------------------------------- the range rule (#1035)
 
     /// <summary>A whole-number constant is judged by its value against the
     /// width of the slot it fills, at every position the slot owner walks: an
@@ -498,16 +499,16 @@ public partial class ValueSlotTypingE2ETests
     /// that holds it.</summary>
     [Theory]
     [InlineData("Integer", "let b: Integer = 9223372036854775807 + 1;\n  return b;", 20, "Integer", "`9223372036854775807 + 1` (its value is 9223372036854775808)",
-        IntegerHolds, "Write a value in that range, or widen the slot to a `Decimal`, which holds it")]
+        IntegerHolds, "Use a `Rational` operand before arithmetic, then choose a destination that represents the result exactly")]
     [InlineData("Integer", "return 9223372036854775807 + 1;", 10, "Integer",
         "`9223372036854775807 + 1` (its value is 9223372036854775808)", IntegerHolds,
-        "Write a value in that range, or widen the slot to a `Decimal`, which holds it")]
+        "Use a `Rational` operand before arithmetic, then choose a destination that represents the result exactly")]
     [InlineData("Decimal", "return 100000000000000000000000000000;", 10, "Decimal", "`100000000000000000000000000000`",
         "a `Decimal` holds -79228162514264337593543950335 to 79228162514264337593543950335",
-        "Write a value in that range; no built-in number holds this one")]
+        "Write a value in that range, or use a `Rational` destination")]
     [InlineData("Option<Integer>", "return Some(9223372036854775807 + 1);", 10, "Option<Integer>",
         "`Some(9223372036854775807 + 1)` (its value is 9223372036854775808)", IntegerHolds,
-        "Write a value in that range, or widen the slot to a `Decimal`, which holds it")]
+        "Use a `Rational` operand before arithmetic, then choose a destination that represents the result exactly")]
     public void AWholeNumberConstantPastItsSlotsRange_IsRefused(
         string result, string body, int column, string slot, string spelled, string holds, string remedy) =>
         AssertRefused($$"""
@@ -537,7 +538,7 @@ public partial class ValueSlotTypingE2ETests
             """,
             DiagnosticCodes.WholeNumberConstantOutsideSlotRange,
             "`9223372036854775807 + 1` (its value is 9223372036854775808) cannot fill the `Integer` slot required here by parameter 'b' of function 'Same': "
-            + IntegerHolds + ". Write a value in that range, or widen the slot to a `Decimal`, which holds it.",
+            + IntegerHolds + ". Use a `Rational` operand before arithmetic, then choose a destination that represents the result exactly.",
             at: (3, 19));
 
     private const string IntegerHolds = "an `Integer` holds -9223372036854775808 to 9223372036854775807";
@@ -575,14 +576,14 @@ public partial class ValueSlotTypingE2ETests
             pure PastUlong(): Decimal
               verify "past ulong at a Decimal" { () == 20000000000000000001 }
             {
-              return 20000000000000000000 + 1;
+              return (20000000000000000000.0 + 1).toDecimalExact();
             }
             pure Negated(): Integer
               verify "a negated sum at an Integer" { () == -5 }
             {
               return -(2 + 3);
             }
-            """);
+            """, "ExactWide", "ExactMinimum");
 
     /// <summary>Constant arithmetic nothing types folds at the binder's
     /// <c>Integer</c> once its value is past <c>int</c>, as a single literal
@@ -617,14 +618,11 @@ public partial class ValueSlotTypingE2ETests
               let n = (9223372036854775807 + 1) - 1;
               return n;
             }
-            """);
+            """, "ExactWide");
 
-    /// <summary>The untargeted range checks read the host's width, so a
-    /// <c>verify … forall</c> row, which is not lowered and whose whole numbers are
-    /// unbounded, is not refused: a <c>map</c> callback past <c>Integer</c>
-    /// there is quiet, while the same callback in the body is refused.</summary>
+    /// <summary>Claim callbacks retain the bounded Integer literal type.</summary>
     [Fact]
-    public void AnUntargetedCallbackPastIntegerInAProof_IsNotRefused()
+    public void AnUntargetedCallbackPastIntegerInAProof_IsRefused()
     {
         var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse("""
             module Test.ProofRange
@@ -637,7 +635,7 @@ public partial class ValueSlotTypingE2ETests
               return xs.Length;
             }
             """)]).Diagnostics;
-        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.WholeNumberConstantOutsideSlotRange);
+        Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.IntegerCheckOutOfRange);
     }
 
     /// <summary>A <c>Some</c> inside a <c>Some</c> is judged at the inner
@@ -655,7 +653,7 @@ public partial class ValueSlotTypingE2ETests
             """,
             DiagnosticCodes.WholeNumberConstantOutsideSlotRange,
             "`Some(9223372036854775807 + 1)` (its value is 9223372036854775808) cannot fill the `Option<Integer>` slot required here: " + IntegerHolds + ". "
-            + "Write a value in that range, or widen the slot to a `Decimal`, which holds it.",
+            + "Use a `Rational` operand before arithmetic, then choose a destination that represents the result exactly.",
             at: (5, 15));
         AssertRowsPass("""
             module Test.NestedSome
@@ -684,7 +682,7 @@ public partial class ValueSlotTypingE2ETests
             """,
             DiagnosticCodes.WholeNumberConstantOutsideSlotRange,
             "`Some(9223372036854775807 + 1)` (its value is 9223372036854775808) cannot fill the `Inner` slot required here: `Inner` is an `Option<Integer>`, "
-            + "and " + IntegerHolds + ". " + "Write a value in that range, or widen the slot to a `Decimal`, which holds it.",
+            + "and " + IntegerHolds + ". " + "Use a `Rational` operand before arithmetic, then choose a destination that represents the result exactly.",
             at: (6, 15));
     }
 
@@ -768,7 +766,7 @@ public partial class ValueSlotTypingE2ETests
             """,
             DiagnosticCodes.WholeNumberConstantOutsideSlotRange,
             "`9223372036854775807 + 1` (its value is 9223372036854775808) cannot fill the `Integer` slot required here: " + IntegerHolds + ". "
-            + "Write a value in that range, or widen the slot to a `Decimal`, which holds it.",
+            + "Use a `Rational` operand before arithmetic, then choose a destination that represents the result exactly.",
             at: (5, 30));
     }
 
@@ -788,8 +786,8 @@ public partial class ValueSlotTypingE2ETests
             }
             """,
             DiagnosticCodes.WholeNumberConstantOutsideSlotRange,
-            "`9223372036854775807 + 1` (its value is 9223372036854775808) cannot fill the `Option<Integer>` slot required here: " + IntegerHolds + ". "
-            + "Write a value in that range, or widen the slot to a `Decimal`, which holds it.",
+            "`9223372036854775807 + 1` (its value is 9223372036854775808) cannot fill the `Integer` slot required here: " + IntegerHolds + ". "
+            + "Use a `Rational` operand before arithmetic, then choose a destination that represents the result exactly.",
             at: (5, 24));
         AssertRowsPass("""
             module Test.Branch
@@ -890,7 +888,7 @@ public partial class ValueSlotTypingE2ETests
             {
               return 5;
             }
-            """);
+            """, "Exact");
     }
 
     /// <summary>A scalar fills no list and a list fills no scalar, at the
@@ -966,7 +964,7 @@ public partial class ValueSlotTypingE2ETests
             """,
             DiagnosticCodes.WholeNumberConstantOutsideSlotRange,
             "`Some(9223372036854775807 + 1)` (its value is 9223372036854775808) cannot fill the `Small` slot required here: `Small` is an `Option<Integer>`, and "
-            + IntegerHolds + ". " + "Write a value in that range, or widen the slot to a `Decimal`, which holds it.",
+            + IntegerHolds + ". " + "Use a `Rational` operand before arithmetic, then choose a destination that represents the result exactly.",
             at: (6, 10));
 
     /// <summary>An alias over a <c>List</c> takes the list's element rule:
@@ -1026,7 +1024,7 @@ public partial class ValueSlotTypingE2ETests
             """,
             DiagnosticCodes.WholeNumberConstantOutsideSlotRange,
             "`Some(9223372036854775807 + 1)` (its value is 9223372036854775808) cannot fill the `Option<Integer>` slot required here: " + IntegerHolds + ". "
-            + "Write a value in that range, or widen the slot to a `Decimal`, which holds it.",
+            + "Use a `Rational` operand before arithmetic, then choose a destination that represents the result exactly.",
             at: (5, 22));
     }
 
@@ -1094,11 +1092,9 @@ public partial class ValueSlotTypingE2ETests
               return xs.map(x => 9223372036854775808).Reverse;
             }
             """,
-            DiagnosticCodes.WholeNumberConstantOutsideSlotRange,
-            "`9223372036854775808` cannot fill the `Integer` slot required here by a `map` callback that no "
-            + "declared list reaches, which gives a whole number as an `Integer`: an `Integer` holds "
-            + "-9223372036854775808 to 9223372036854775807. Write a value in that range, or fill a declared `List` "
-            + "whose element is a `Decimal`, which holds it.",
+            DiagnosticCodes.IntegerCheckOutOfRange,
+            "integer literal `9223372036854775808` is outside the runtime range [-9223372036854775808, 9223372036854775807] "
+            + "of the `Integer` slot required here",
             at: (5, 22));
 
     /// <summary>The value of a <c>let</c> that states no type is each of its
@@ -1117,10 +1113,9 @@ public partial class ValueSlotTypingE2ETests
               return n;
             }
             """,
-            DiagnosticCodes.WholeNumberConstantOutsideSlotRange,
-            "`20000000000000000000` cannot fill the `Integer` slot required here by a `let` that states no type, "
-            + "which binds a whole number as an `Integer`: an `Integer` holds -9223372036854775808 to "
-            + "9223372036854775807. Write a value in that range, or annotate the `let` as a `Decimal`, which holds it.",
+            DiagnosticCodes.IntegerCheckOutOfRange,
+            "integer literal `20000000000000000000` is outside the runtime range [-9223372036854775808, 9223372036854775807] "
+            + "of the `Integer` slot required here",
             at: (5, 20));
         AssertRowsPass("""
             module Test.Range
@@ -1273,7 +1268,7 @@ public partial class ValueSlotTypingE2ETests
     [Theory]
     [InlineData("List<Integer>, w: Decimal", "([1], w: 1.0)", "List<Integer>", "return xs.fold(List.Repeat(w, 1), acc => x => acc.add(x));", 30,
         "a `Decimal` cannot fill the `Integer` slot required here: a `Decimal` holds values an `Integer` cannot. "
-        + "Narrowing is never implicit here \u2014 declare the value as an `Integer` (a `let` takes an annotation), or widen the slot.")]
+        + "Narrowing is never implicit here. Write `.toIntegerExact()` to check exact representability, or widen the slot.")]
     [InlineData("List<Integer>", "([1])", "List<Integer>", "return List.Repeat(true, 1);", 22,
         "a `Boolean` cannot fill the `Integer` slot required here: a `Boolean` is not an `Integer`, "
         + "and this language defines no conversion between them.")]
@@ -1621,13 +1616,13 @@ public partial class ValueSlotTypingE2ETests
     [Theory]
     [InlineData("c: Boolean", "true", "Option<Option<Integer>>", "Some(if (c) { Some(9223372036854775807 + 1) } else { Some(0) })", 24,
         "`Some(9223372036854775807 + 1)` (its value is 9223372036854775808) cannot fill the `Option<Integer>` slot required here: " + IntegerHolds + ". "
-        + "Write a value in that range, or widen the slot to a `Decimal`, which holds it.")]
+        + "Use a `Rational` operand before arithmetic, then choose a destination that represents the result exactly.")]
     [InlineData("xs: List<Integer>", "[1]", "Option<List<Integer>>", "Some([9223372036854775807 + 1])", 16,
         "`9223372036854775807 + 1` (its value is 9223372036854775808) cannot fill the `Integer` slot required here: " + IntegerHolds + ". "
-        + "Write a value in that range, or widen the slot to a `Decimal`, which holds it.")]
+        + "Use a `Rational` operand before arithmetic, then choose a destination that represents the result exactly.")]
     [InlineData("xs: List<Integer>", "[1]", "Option<List<Integer>>", "Some(xs.map(x => 9223372036854775807 + 1))", 27,
         "`9223372036854775807 + 1` (its value is 9223372036854775808) cannot fill the `Integer` slot required here: " + IntegerHolds + ". "
-        + "Write a value in that range, or widen the slot to a `Decimal`, which holds it.")]
+        + "Use a `Rational` operand before arithmetic, then choose a destination that represents the result exactly.")]
     [InlineData("xs: List<Integer>", "[1]", "Option<List<Decimal>>", "Some(xs)", 15,
         "A value of type `List<Integer>` cannot fill the `List<Decimal>` slot required here: a list converts none "
         + "of its elements, and an `Integer` element is not a `Decimal` one. Declare the value as a `List<Decimal>` "
@@ -1670,19 +1665,17 @@ public partial class ValueSlotTypingE2ETests
 
     [Theory]
     [InlineData("List<Integer>", "xs.fold([], acc => x => acc.add(1.5))", 42,
-        "a `Decimal` cannot fill the `Integer` slot required here: a `Decimal` holds values an `Integer` cannot. "
-        + "Narrowing is never implicit here — declare the value as an `Integer` (a `let` takes an annotation), "
-        + "or widen the slot.")]
+        "a `Rational` cannot fill the `Integer` slot required here: a `Rational` holds values an `Integer` cannot. "
+        + "Narrowing is never implicit here. Write `.toIntegerExact()` to check exact representability, or widen the slot.")]
     [InlineData("Option<List<Integer>>", "Some(xs.fold([], acc => x => acc.add(1.5)))", 47,
-        "a `Decimal` cannot fill the `Integer` slot required here: a `Decimal` holds values an `Integer` cannot. "
-        + "Narrowing is never implicit here — declare the value as an `Integer` (a `let` takes an annotation), "
-        + "or widen the slot.")]
+        "a `Rational` cannot fill the `Integer` slot required here: a `Rational` holds values an `Integer` cannot. "
+        + "Narrowing is never implicit here. Write `.toIntegerExact()` to check exact representability, or widen the slot.")]
     [InlineData("List<Integer>", "xs.fold([], acc => x => acc.add(1).add(9223372036854775807 + 1))", 49,
         "`9223372036854775807 + 1` (its value is 9223372036854775808) cannot fill the `Integer` slot required here: " + IntegerHolds + ". "
-        + "Write a value in that range, or widen the slot to a `Decimal`, which holds it.")]
+        + "Use a `Rational` operand before arithmetic, then choose a destination that represents the result exactly.")]
     [InlineData("Option<List<Integer>>", "Some(xs.fold([], acc => x => if (x > 0) { acc.add(9223372036854775807 + 1) } else { acc }))", 60,
         "`9223372036854775807 + 1` (its value is 9223372036854775808) cannot fill the `Integer` slot required here: " + IntegerHolds + ". "
-        + "Write a value in that range, or widen the slot to a `Decimal`, which holds it.")]
+        + "Use a `Rational` operand before arithmetic, then choose a destination that represents the result exactly.")]
     public void AnItemAFoldStepAddsTheElementRefuses_IsRefused(string result, string body, int column, string message) =>
         AssertRefused($$"""
             module Test.FoldStepItem
@@ -1735,7 +1728,7 @@ public partial class ValueSlotTypingE2ETests
             pure PastUlong(): Option<Decimal>
               verify "a sum past ulong" { () == Some(20000000000000000001) }
             {
-              return Some(20000000000000000000 + 1);
+              return Some(((20000000000000000000.0).toDecimalExact() + 1).toDecimalExact());
             }
             pure PastLong(): Option<Decimal>
               verify "a sum past long" { () == Some(9223372036854775808) }
@@ -1747,7 +1740,7 @@ public partial class ValueSlotTypingE2ETests
             {
               return Some((9223372036854775807 + 1) - 1);
             }
-            """);
+            """, "PastLong", "ExactLong");
 
     /// <summary>Constant arithmetic past <c>long</c> beside a <c>Decimal</c>
     /// operand runs as a decimal, in arithmetic and in a comparison, an
@@ -1757,7 +1750,7 @@ public partial class ValueSlotTypingE2ETests
         AssertRowsPass("""
             module Test.DecimalSibling
             type Money: Decimal
-            pure Sum(d: Decimal): Decimal
+            pure Sum(d: Decimal): Rational
               verify "a sum beside a decimal" { (0) == 9223372036854775808 }
             {
               return d + (9223372036854775807 + 1);
@@ -1772,7 +1765,7 @@ public partial class ValueSlotTypingE2ETests
             {
               return m > 9223372036854775807 + 1;
             }
-            """);
+            """, "Sum", "Above", "AboveMoney");
 
     /// <summary>A negation of constant arithmetic nothing types folds whole,
     /// so no intermediate is the host's: the value is spelled as a single
@@ -1813,7 +1806,7 @@ public partial class ValueSlotTypingE2ETests
             {
               return k * -(2147483647 + 1);
             }
-            """);
+            """, "LongMinimum");
 
     /// <summary>An unannotated <c>let</c> over a branch of plain numbers is
     /// the type the host joins its results at, the wider: whole numbers beside
@@ -1831,7 +1824,7 @@ public partial class ValueSlotTypingE2ETests
               let v = if (p) { 0 - 2147483648 } else { i };
               return v;
             }
-            pure Wide(p: Boolean, i: Integer): Decimal
+            pure Wide(p: Boolean, i: Integer): Rational
               verify "then" { (true, 5) == 1.5 }
               verify "else" { (false, 5) == 5 }
             {
@@ -1849,9 +1842,8 @@ public partial class ValueSlotTypingE2ETests
             }
             """,
             DiagnosticCodes.ScalarSlotTypeMismatch,
-            "a `Decimal` cannot fill the `Integer` slot required here: a `Decimal` holds values an `Integer` cannot. "
-            + "Narrowing is never implicit here — declare the value as an `Integer` (a `let` takes an annotation), "
-            + "or widen the slot.",
+            "a `Rational` cannot fill the `Integer` slot required here: a `Rational` holds values an `Integer` cannot. "
+            + "Narrowing is never implicit here. Write `.toIntegerExact()` to check exact representability, or widen the slot.",
             at: (6, 10));
     }
 
@@ -1879,7 +1871,7 @@ public partial class ValueSlotTypingE2ETests
             """,
             DiagnosticCodes.WholeNumberConstantOutsideSlotRange,
             "`9223372036854775807 + 1` (its value is 9223372036854775808) cannot fill the `Integer` slot required here: " + IntegerHolds + ". "
-            + "Write a value in that range, or widen the slot to a `Decimal`, which holds it.",
+            + "Use a `Rational` operand before arithmetic, then choose a destination that represents the result exactly.",
             at: (5, 39));
     }
 
@@ -2041,11 +2033,13 @@ public partial class ValueSlotTypingE2ETests
             """;
         var constant = spelled.Substring(1, spelled.IndexOf('`', 1) - 1);
         var column = body.IndexOf(constant, StringComparison.Ordinal);
+        var computed = spelled.Contains("(its value is", StringComparison.Ordinal);
         AssertRefused(source,
-            DiagnosticCodes.WholeNumberConstantOutsideSlotRange,
-            $"{spelled} cannot fill the `Integer` slot required by `{op}` beside {beside}: an `Integer` holds "
-            + "-9223372036854775808 to 9223372036854775807. Write a value in that range, or make the other operand a "
-            + "`Decimal`, which holds it.",
+            computed ? DiagnosticCodes.WholeNumberConstantOutsideSlotRange : DiagnosticCodes.IntegerCheckOutOfRange,
+            computed
+                ? $"{spelled} cannot fill the `Integer` slot required by `{op}` beside {beside}: an `Integer` holds "
+                  + "-9223372036854775808 to 9223372036854775807. Use a `Rational` operand before arithmetic, then choose a destination that represents the result exactly."
+                : $"integer literal `{constant}` is outside the runtime range [-9223372036854775808, 9223372036854775807] of the `Integer` slot required here",
             (5, "  return ".Length + column + 1));
     }
 
@@ -2061,12 +2055,12 @@ public partial class ValueSlotTypingE2ETests
             {
               return n + (2147483647 + 1);
             }
-            pure Real(d: Decimal): Decimal
+            pure Real(d: Decimal): Rational
               verify "v" { (1.0) == 9223372036854775809.0 }
             {
               return d + (9223372036854775807 + 1);
             }
-            """);
+            """, "Real");
 
     // --------------------------------------------------------------- #1213
 
@@ -2253,7 +2247,7 @@ public partial class ValueSlotTypingE2ETests
             """,
             DiagnosticCodes.WholeNumberConstantOutsideSlotRange,
             "`Some(9223372036854775807 + 1)` (its value is 9223372036854775808) cannot fill the `Option<Integer>` slot required here: " + IntegerHolds + ". "
-            + "Write a value in that range, or widen the slot to a `Decimal`, which holds it.",
+            + "Use a `Rational` operand before arithmetic, then choose a destination that represents the result exactly.",
             (5, 36));
 
     // --------------------------------------------------------------- #1211

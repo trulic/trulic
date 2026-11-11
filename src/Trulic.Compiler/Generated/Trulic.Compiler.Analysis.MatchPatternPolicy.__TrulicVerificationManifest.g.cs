@@ -21,7 +21,7 @@ internal static class __TrulicVerificationManifest
             Line: 79,
             Column: 5,
             Block: "Scalar classes of type names",
-            LogicHash: 2964956605698230979UL,
+            LogicHash: 3411613623356590237UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -35,7 +35,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -51,7 +51,7 @@ internal static class __TrulicVerificationManifest
             Line: 80,
             Column: 5,
             Block: "Scalar classes of type names",
-            LogicHash: 2964956605698230979UL,
+            LogicHash: 3411613623356590237UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -65,7 +65,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -81,7 +81,7 @@ internal static class __TrulicVerificationManifest
             Line: 81,
             Column: 5,
             Block: "Scalar classes of type names",
-            LogicHash: 2964956605698230979UL,
+            LogicHash: 3411613623356590237UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -95,7 +95,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -111,21 +111,21 @@ internal static class __TrulicVerificationManifest
             Line: 82,
             Column: 5,
             Block: "Scalar classes of type names",
-            LogicHash: 2964956605698230979UL,
+            LogicHash: 3411613623356590237UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType"), global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType("String"));
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType"), global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType("Rational"));
                     global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __actual = __result;
-                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Text;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Fractional;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -141,21 +141,21 @@ internal static class __TrulicVerificationManifest
             Line: 83,
             Column: 5,
             Block: "Scalar classes of type names",
-            LogicHash: 2964956605698230979UL,
+            LogicHash: 3411613623356590237UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType"), global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType("Date"));
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType"), global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType("String"));
                     global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __actual = __result;
-                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Opaque;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Text;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -171,13 +171,13 @@ internal static class __TrulicVerificationManifest
             Line: 84,
             Column: 5,
             Block: "Scalar classes of type names",
-            LogicHash: 2964956605698230979UL,
+            LogicHash: 3411613623356590237UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType"), global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType("Time"));
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType"), global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType("Date"));
                     global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __actual = __result;
                     global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Opaque;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -185,7 +185,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -201,13 +201,13 @@ internal static class __TrulicVerificationManifest
             Line: 85,
             Column: 5,
             Block: "Scalar classes of type names",
-            LogicHash: 2964956605698230979UL,
+            LogicHash: 3411613623356590237UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType"), global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType("Instant"));
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType"), global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType("Time"));
                     global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __actual = __result;
                     global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Opaque;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -215,7 +215,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -231,13 +231,13 @@ internal static class __TrulicVerificationManifest
             Line: 86,
             Column: 5,
             Block: "Scalar classes of type names",
-            LogicHash: 2964956605698230979UL,
+            LogicHash: 3411613623356590237UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType"), global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType("LocalDateTime"));
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType"), global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType("Instant"));
                     global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __actual = __result;
                     global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Opaque;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -245,7 +245,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -261,13 +261,13 @@ internal static class __TrulicVerificationManifest
             Line: 87,
             Column: 5,
             Block: "Scalar classes of type names",
-            LogicHash: 2964956605698230979UL,
+            LogicHash: 3411613623356590237UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType"), global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType("Uuid"));
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType"), global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType("LocalDateTime"));
                     global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __actual = __result;
                     global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Opaque;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -275,7 +275,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -291,13 +291,13 @@ internal static class __TrulicVerificationManifest
             Line: 88,
             Column: 5,
             Block: "Scalar classes of type names",
-            LogicHash: 2964956605698230979UL,
+            LogicHash: 3411613623356590237UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType"), global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType("Bytes"));
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType"), global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType("Uuid"));
                     global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __actual = __result;
                     global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Opaque;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -305,7 +305,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -321,13 +321,13 @@ internal static class __TrulicVerificationManifest
             Line: 89,
             Column: 5,
             Block: "Scalar classes of type names",
-            LogicHash: 2964956605698230979UL,
+            LogicHash: 3411613623356590237UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType"), global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType("Duration"));
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType"), global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType("Bytes"));
                     global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __actual = __result;
                     global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Opaque;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -335,7 +335,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -351,13 +351,13 @@ internal static class __TrulicVerificationManifest
             Line: 90,
             Column: 5,
             Block: "Scalar classes of type names",
-            LogicHash: 2964956605698230979UL,
+            LogicHash: 3411613623356590237UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType"), global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType("CalendarDuration"));
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType"), global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType("Duration"));
                     global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __actual = __result;
                     global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Opaque;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -365,7 +365,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -381,13 +381,13 @@ internal static class __TrulicVerificationManifest
             Line: 91,
             Column: 5,
             Block: "Scalar classes of type names",
-            LogicHash: 2964956605698230979UL,
+            LogicHash: 3411613623356590237UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType"), global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType("Zone"));
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType"), global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType("CalendarDuration"));
                     global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __actual = __result;
                     global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Opaque;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -395,7 +395,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -411,21 +411,21 @@ internal static class __TrulicVerificationManifest
             Line: 92,
             Column: 5,
             Block: "Scalar classes of type names",
-            LogicHash: 2964956605698230979UL,
+            LogicHash: 3411613623356590237UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType"), global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType("Void"));
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType"), global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType("Zone"));
                     global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __actual = __result;
-                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Unclassified;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Opaque;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -441,13 +441,13 @@ internal static class __TrulicVerificationManifest
             Line: 93,
             Column: 5,
             Block: "Scalar classes of type names",
-            LogicHash: 2964956605698230979UL,
+            LogicHash: 3411613623356590237UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType"), global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType("Option"));
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType"), global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType("Void"));
                     global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __actual = __result;
                     global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Unclassified;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -455,7 +455,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -471,13 +471,13 @@ internal static class __TrulicVerificationManifest
             Line: 94,
             Column: 5,
             Block: "Scalar classes of type names",
-            LogicHash: 2964956605698230979UL,
+            LogicHash: 3411613623356590237UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType"), global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType("List"));
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType"), global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType("Option"));
                     global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __actual = __result;
                     global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Unclassified;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -485,7 +485,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -501,7 +501,37 @@ internal static class __TrulicVerificationManifest
             Line: 95,
             Column: 5,
             Block: "Scalar classes of type names",
-            LogicHash: 2964956605698230979UL,
+            LogicHash: 3411613623356590237UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __result = global::Trulic.Runtime.Verification.VerificationContext.EndSubject<global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass>(global::Trulic.Runtime.Verification.VerificationContext.BeginSubject("Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType"), global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType("List"));
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __actual = __result;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Unclassified;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "ClassOfType_Scalar_classes_of_type_names_Case18",
+            SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
+            Line: 96,
+            Column: 5,
+            Block: "Scalar classes of type names",
+            LogicHash: 3411613623356590237UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -515,7 +545,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -528,10 +558,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ClassOfType_The_declined_builtins_so_a_decline_is_a_decision_Case1",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 98,
+            Line: 99,
             Column: 5,
             Block: "The declined built-ins, so a decline is a decision",
-            LogicHash: 2964956605698230979UL,
+            LogicHash: 3411613623356590237UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -545,7 +575,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -558,10 +588,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ClassOfType_The_declined_builtins_so_a_decline_is_a_decision_Case2",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 99,
+            Line: 100,
             Column: 5,
             Block: "The declined built-ins, so a decline is a decision",
-            LogicHash: 2964956605698230979UL,
+            LogicHash: 3411613623356590237UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -575,7 +605,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -588,10 +618,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ClassOfType_The_declined_builtins_so_a_decline_is_a_decision_Case3",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 100,
+            Line: 101,
             Column: 5,
             Block: "The declined built-ins, so a decline is a decision",
-            LogicHash: 2964956605698230979UL,
+            LogicHash: 3411613623356590237UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -605,7 +635,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -618,10 +648,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ClassOfType_The_declined_builtins_so_a_decline_is_a_decision_Case4",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 101,
+            Line: 102,
             Column: 5,
             Block: "The declined built-ins, so a decline is a decision",
-            LogicHash: 2964956605698230979UL,
+            LogicHash: 3411613623356590237UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -635,7 +665,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -648,7 +678,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ClassOfLiteral_Scalar_classes_of_literal_kinds_Case1",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 128,
+            Line: 130,
             Column: 5,
             Block: "Scalar classes of literal kinds",
             LogicHash: 8778570795727773794UL,
@@ -665,7 +695,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -678,7 +708,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ClassOfLiteral_Scalar_classes_of_literal_kinds_Case2",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 129,
+            Line: 131,
             Column: 5,
             Block: "Scalar classes of literal kinds",
             LogicHash: 8778570795727773794UL,
@@ -695,7 +725,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -708,7 +738,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ClassOfLiteral_Scalar_classes_of_literal_kinds_Case3",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 130,
+            Line: 132,
             Column: 5,
             Block: "Scalar classes of literal kinds",
             LogicHash: 8778570795727773794UL,
@@ -725,7 +755,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -738,7 +768,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ClassOfLiteral_Scalar_classes_of_literal_kinds_Case4",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 131,
+            Line: 133,
             Column: 5,
             Block: "Scalar classes of literal kinds",
             LogicHash: 8778570795727773794UL,
@@ -755,7 +785,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -768,7 +798,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ClassOfLiteral_Scalar_classes_of_literal_kinds_Case5",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 132,
+            Line: 134,
             Column: 5,
             Block: "Scalar classes of literal kinds",
             LogicHash: 8778570795727773794UL,
@@ -785,7 +815,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -798,7 +828,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ClassOfLiteral_Scalar_classes_of_literal_kinds_Case6",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 133,
+            Line: 135,
             Column: 5,
             Block: "Scalar classes of literal kinds",
             LogicHash: 8778570795727773794UL,
@@ -815,7 +845,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -828,7 +858,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case1",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 166,
+            Line: 168,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5942139879530196004UL,
@@ -845,7 +875,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -858,7 +888,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case2",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 167,
+            Line: 169,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5942139879530196004UL,
@@ -875,7 +905,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -888,7 +918,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case3",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 168,
+            Line: 170,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5942139879530196004UL,
@@ -905,7 +935,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -918,7 +948,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case4",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 169,
+            Line: 171,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5942139879530196004UL,
@@ -935,7 +965,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -948,7 +978,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case5",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 170,
+            Line: 172,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5942139879530196004UL,
@@ -965,7 +995,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -978,7 +1008,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case6",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 171,
+            Line: 173,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5942139879530196004UL,
@@ -995,7 +1025,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -1008,7 +1038,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case7",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 172,
+            Line: 174,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5942139879530196004UL,
@@ -1025,7 +1055,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -1038,7 +1068,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case8",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 173,
+            Line: 175,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5942139879530196004UL,
@@ -1055,7 +1085,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -1068,7 +1098,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case9",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 174,
+            Line: 176,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5942139879530196004UL,
@@ -1085,7 +1115,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -1098,7 +1128,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case10",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 175,
+            Line: 177,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5942139879530196004UL,
@@ -1115,7 +1145,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -1128,7 +1158,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case11",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 176,
+            Line: 178,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5942139879530196004UL,
@@ -1145,7 +1175,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -1158,7 +1188,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case12",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 177,
+            Line: 179,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5942139879530196004UL,
@@ -1175,7 +1205,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -1188,7 +1218,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case13",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 178,
+            Line: 180,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5942139879530196004UL,
@@ -1205,7 +1235,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -1218,7 +1248,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case14",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 179,
+            Line: 181,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5942139879530196004UL,
@@ -1235,7 +1265,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -1248,7 +1278,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case15",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 180,
+            Line: 182,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5942139879530196004UL,
@@ -1265,7 +1295,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -1278,7 +1308,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case16",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 181,
+            Line: 183,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5942139879530196004UL,
@@ -1295,7 +1325,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -1308,7 +1338,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case17",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 182,
+            Line: 184,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5942139879530196004UL,
@@ -1325,7 +1355,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -1338,7 +1368,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case18",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 183,
+            Line: 185,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5942139879530196004UL,
@@ -1355,7 +1385,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -1368,7 +1398,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case19",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 184,
+            Line: 186,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5942139879530196004UL,
@@ -1385,7 +1415,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -1398,7 +1428,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case20",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 185,
+            Line: 187,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5942139879530196004UL,
@@ -1415,7 +1445,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -1428,7 +1458,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case21",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 186,
+            Line: 188,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5942139879530196004UL,
@@ -1445,7 +1475,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -1458,7 +1488,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case22",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 187,
+            Line: 189,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5942139879530196004UL,
@@ -1475,7 +1505,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -1488,7 +1518,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case23",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 188,
+            Line: 190,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5942139879530196004UL,
@@ -1505,7 +1535,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -1518,7 +1548,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case24",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 189,
+            Line: 191,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5942139879530196004UL,
@@ -1535,7 +1565,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -1548,7 +1578,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case25",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 190,
+            Line: 192,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5942139879530196004UL,
@@ -1565,7 +1595,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -1578,7 +1608,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case26",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 191,
+            Line: 193,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5942139879530196004UL,
@@ -1595,7 +1625,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -1608,7 +1638,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case27",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 192,
+            Line: 194,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5942139879530196004UL,
@@ -1625,7 +1655,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -1638,7 +1668,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case28",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 193,
+            Line: 195,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5942139879530196004UL,
@@ -1655,7 +1685,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -1668,7 +1698,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case29",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 194,
+            Line: 196,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5942139879530196004UL,
@@ -1685,7 +1715,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -1698,7 +1728,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case30",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 195,
+            Line: 197,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5942139879530196004UL,
@@ -1715,7 +1745,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -1728,7 +1758,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case31",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 196,
+            Line: 198,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5942139879530196004UL,
@@ -1745,7 +1775,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -1758,7 +1788,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case32",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 197,
+            Line: 199,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5942139879530196004UL,
@@ -1775,7 +1805,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -1788,7 +1818,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case33",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 198,
+            Line: 200,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5942139879530196004UL,
@@ -1805,7 +1835,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -1818,7 +1848,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case34",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 199,
+            Line: 201,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5942139879530196004UL,
@@ -1835,7 +1865,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -1848,7 +1878,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case35",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 200,
+            Line: 202,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5942139879530196004UL,
@@ -1865,7 +1895,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -1878,7 +1908,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case36",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 201,
+            Line: 203,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5942139879530196004UL,
@@ -1895,7 +1925,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -1908,7 +1938,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ClosableByWildcard_Which_domains_the_valuematch_rule_owns_Case1",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 232,
+            Line: 234,
             Column: 5,
             Block: "Which domains the value-match rule owns",
             LogicHash: 781169594906848886UL,
@@ -1925,7 +1955,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -1938,7 +1968,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ClosableByWildcard_Which_domains_the_valuematch_rule_owns_Case2",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 233,
+            Line: 235,
             Column: 5,
             Block: "Which domains the value-match rule owns",
             LogicHash: 781169594906848886UL,
@@ -1955,7 +1985,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -1968,7 +1998,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ClosableByWildcard_Which_domains_the_valuematch_rule_owns_Case3",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 234,
+            Line: 236,
             Column: 5,
             Block: "Which domains the value-match rule owns",
             LogicHash: 781169594906848886UL,
@@ -1985,7 +2015,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -1998,7 +2028,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ClosableByWildcard_Which_domains_the_valuematch_rule_owns_Case4",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 235,
+            Line: 237,
             Column: 5,
             Block: "Which domains the value-match rule owns",
             LogicHash: 781169594906848886UL,
@@ -2015,7 +2045,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -2028,7 +2058,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ClosableByWildcard_Which_domains_the_valuematch_rule_owns_Case5",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 236,
+            Line: 238,
             Column: 5,
             Block: "Which domains the value-match rule owns",
             LogicHash: 781169594906848886UL,
@@ -2045,7 +2075,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -2058,7 +2088,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ClosableByWildcard_Which_domains_the_valuematch_rule_owns_Case6",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 237,
+            Line: 239,
             Column: 5,
             Block: "Which domains the value-match rule owns",
             LogicHash: 781169594906848886UL,
@@ -2075,7 +2105,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -2088,7 +2118,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "RemediesFor_Which_remedies_compile_per_subject_class_Case1",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 257,
+            Line: 259,
             Column: 5,
             Block: "Which remedies compile, per subject class",
             LogicHash: 9836476703812362287UL,
@@ -2105,7 +2135,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -2118,7 +2148,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "RemediesFor_Which_remedies_compile_per_subject_class_Case2",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 258,
+            Line: 260,
             Column: 5,
             Block: "Which remedies compile, per subject class",
             LogicHash: 9836476703812362287UL,
@@ -2135,7 +2165,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -2148,7 +2178,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "RemediesFor_Which_remedies_compile_per_subject_class_Case3",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 259,
+            Line: 261,
             Column: 5,
             Block: "Which remedies compile, per subject class",
             LogicHash: 9836476703812362287UL,
@@ -2165,7 +2195,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -2178,7 +2208,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "RemediesFor_Which_remedies_compile_per_subject_class_Case4",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 260,
+            Line: 262,
             Column: 5,
             Block: "Which remedies compile, per subject class",
             LogicHash: 9836476703812362287UL,
@@ -2195,7 +2225,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -2208,7 +2238,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "RemediesFor_Which_remedies_compile_per_subject_class_Case5",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 261,
+            Line: 263,
             Column: 5,
             Block: "Which remedies compile, per subject class",
             LogicHash: 9836476703812362287UL,
@@ -2225,7 +2255,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }
@@ -2238,7 +2268,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "RemediesFor_Which_remedies_compile_per_subject_class_Case6",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 262,
+            Line: 264,
             Column: 5,
             Block: "Which remedies compile, per subject class",
             LogicHash: 9836476703812362287UL,
@@ -2255,7 +2285,7 @@ internal static class __TrulicVerificationManifest
                     else
                         ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
                 }
-                catch (global::System.Exception __ex)
+                catch (global::System.Exception __ex) when (!global::Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(__ex))
                 {
                     ctx.Unverified(__ex.Message);
                 }

@@ -947,6 +947,7 @@ public class ValueMatchExhaustivenessTests
     [InlineData("Decimal", "79228162514264337593543950335.9")]
     [InlineData("Decimal", "792281625142643375935439503350000.0")]
     [InlineData("Decimal", "79228162514264337593543950336")]
+    [InlineData("Decimal", "0.00000000000000000000000000001")]
     public void NumericLiteralOutsideTheSubjectsHostRange_Fires(string subjectType, string literal)
     {
         var diag = Assert.Single(TypeMismatches($$"""
@@ -983,7 +984,6 @@ public class ValueMatchExhaustivenessTests
     // overflows — both compile.
     [InlineData("Decimal", "79228162514264337593543950335.0")]
     [InlineData("Decimal", "-79228162514264337593543950335.0")]
-    [InlineData("Decimal", "0.00000000000000000000000000001")]
     [InlineData("Decimal", "1.5")]
     [InlineData("Decimal", "0xFF")]
     [InlineData("Decimal", "-0xFF")]

@@ -204,10 +204,9 @@ pure F(q: Pos): Integer
     // ----------------------------------------------------------------------
 
     [Fact]
-    public void UnencodableGuard_IsRefused()
+    public void ExactDivisionGuard_IsProducible()
     {
-        // `v / 2 == 0` uses Decimal division the expression encoder declines, so
-        // producibility is undecided → Refused with the recorded reason.
+        // A nonzero Integer violates the exact quotient check.
         var vc = SingleRejectVc(@"
 module Test.Rej
 
@@ -220,8 +219,7 @@ pure F(v: Integer): Integer
   return v;
 }
 ");
-        Assert.Equal(VerificationState.Refused, vc.State);
-        Assert.Equal(VerificationFailureReason.RejectionProducibilityUnknown, vc.Reason);
+        Assert.Equal(VerificationState.Verified, vc.State);
     }
 
     // ----------------------------------------------------------------------

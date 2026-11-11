@@ -1,6 +1,6 @@
 module Test.LibF
 
-type Count: Decimal
+type Count: Rational
 
 shape Box {
   Value: Count

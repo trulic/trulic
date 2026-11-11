@@ -31,8 +31,8 @@ pure ForeignSpellingAdvice(name: String): String
     ("string") == "write `String`"
     ("bool") == "write `Boolean`"
     ("decimal") == "write `Decimal`"
-    ("double") == "Trulic has no floating point (ADR-0007); write `Decimal`"
-    ("float") == "Trulic has no floating point (ADR-0007); write `Decimal`"
+    ("double") == "Trulic has no floating point (ADR-0007); write `Rational` for exact arithmetic, or `Decimal` for bounded storage (ADR-0044)"
+    ("float") == "Trulic has no floating point (ADR-0007); write `Rational` for exact arithmetic, or `Decimal` for bounded storage (ADR-0044)"
   }
   verify "names that are no foreign spelling" {
     ("Integer") == ""
@@ -56,8 +56,8 @@ pure ForeignSpellingAdvice(name: String): String
     "string" => "write `String`"
     "bool" => "write `Boolean`"
     "decimal" => "write `Decimal`"
-    "double" => "Trulic has no floating point (ADR-0007); write `Decimal`"
-    "float" => "Trulic has no floating point (ADR-0007); write `Decimal`"
+    "double" => "Trulic has no floating point (ADR-0007); write `Rational` for exact arithmetic, or `Decimal` for bounded storage (ADR-0044)"
+    "float" => "Trulic has no floating point (ADR-0007); write `Rational` for exact arithmetic, or `Decimal` for bounded storage (ADR-0044)"
     _ => ""
   };
 }
@@ -77,6 +77,83 @@ pure FixedSpelling(name: String): String
 {
   return match name {
     "DateTime" => "LocalDateTime"
+    _ => ""
+  };
+}
+
+pure ArticleOf(name: String): String
+  verify "closed vocabulary" {
+    ("Boolean") == "a"
+    ("Bytes") == "a"
+    ("CalendarDuration") == "a"
+    ("Date") == "a"
+    ("DayOfWeek") == "a"
+    ("Decimal") == "a"
+    ("Duration") == "a"
+    ("Instant") == "an"
+    ("Integer") == "an"
+    ("LocalDateTime") == "a"
+    ("Rational") == "a"
+    ("String") == "a"
+    ("Time") == "a"
+    ("Uuid") == "a"
+    ("Zone") == "a"
+    ("Invoice") == ""
+  }
+{
+  return match name {
+    "Boolean" => "a"
+    "Bytes" => "a"
+    "CalendarDuration" => "a"
+    "Date" => "a"
+    "DayOfWeek" => "a"
+    "Decimal" => "a"
+    "Duration" => "a"
+    "Instant" => "an"
+    "Integer" => "an"
+    "LocalDateTime" => "a"
+    "Rational" => "a"
+    "String" => "a"
+    "Time" => "a"
+    "Uuid" => "a"
+    "Zone" => "a"
+    _ => ""
+  };
+}
+
+pure ExactRepresentationMember(name: String): String
+  verify "closed vocabulary" {
+    ("Integer") == "toIntegerExact()"
+    ("Decimal") == "toDecimalExact()"
+    ("Invoice") == ""
+  }
+{
+  return match name {
+    "Integer" => "toIntegerExact()"
+    "Decimal" => "toDecimalExact()"
+    _ => ""
+  };
+}
+
+/// The type of an uncaptured literal. Empty means the literal needs a slot.
+pure DefaultLiteralType(kind: String): String
+  verify "literal kinds" {
+    ("String") == "String"
+    ("Integer") == "Integer"
+    ("Decimal") == "Rational"
+    ("Boolean") == "Boolean"
+    ("None") == ""
+    ("HexByte") == "Integer"
+    ("unknown") == ""
+  }
+{
+  return match kind {
+    "String" => "String"
+    "Integer" => "Integer"
+    "Decimal" => "Rational"
+    "Boolean" => "Boolean"
+    "None" => ""
+    "HexByte" => "Integer"
     _ => ""
   };
 }

@@ -1,5 +1,7 @@
 # Module: Examples.Governance
 
+_Numeric model: `exact-rational-v1` (language reference §4.8)._
+
 ## Rationale
 
 > This file groups typed tags, governance metadata, and safe boundary

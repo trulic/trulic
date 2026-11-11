@@ -48,6 +48,7 @@ public static class EmittedTypeNames
     public const string TrulicEquality = RuntimeNamespace + "TrulicEquality";
     public const string TrulicList = RuntimeNamespace + "TrulicList";
     public const string TrulicMap = RuntimeNamespace + "TrulicMap";
+    public const string Rational = RuntimeNamespace + "Rational";
     public const string TrulicMath = RuntimeNamespace + "TrulicMath";
     public const string TrulicOrdering = RuntimeNamespace + "TrulicOrdering";
     public const string TrulicRender = RuntimeNamespace + "TrulicRender";

@@ -18,7 +18,7 @@ union Signal {
   Ready(Amount: Integer)
 }
 
-pure Emit(a: Integer): Decimal
+pure Emit(a: Integer): Rational
   verify "emits" {
     (4) == 2.0
   }

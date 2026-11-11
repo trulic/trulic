@@ -2,8 +2,8 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://trulic.dev/spec/verification-result.schema.json",
   "title": "Trulic Verification Result",
-  "description": "Schema for the `VerificationResult` record produced by the unified verification runtime (`Trulic.Verification`, ADR-0002). One record per executed verify assertion, per `verify … forall` claim, and per whole-module verification condition (ADR-0003). Property names and enum values mirror the C# record verbatim, matching the runtime's `System.Text.Json` serialization (PascalCase property names, string-valued enums). Frozen at schemaVersion 0.13; external consumers can rely on the shape described here. Any change MUST bump `schemaVersion` and add an entry to the accompanying CHANGELOG (`verification-result.CHANGELOG.md`).",
-  "schemaVersion": "0.13",
+  "description": "Schema for the `VerificationResult` record produced by the unified verification runtime (`Trulic.Verification`, ADR-0002). One record per executed verify assertion, per `verify … forall` claim, and per whole-module verification condition (ADR-0003). Property names and enum values mirror the C# record verbatim, matching the runtime's `System.Text.Json` serialization (PascalCase property names, string-valued enums). Frozen at schemaVersion 0.14; external consumers can rely on the shape described here. Any change MUST bump `schemaVersion` and add an entry to the accompanying CHANGELOG (`verification-result.CHANGELOG.md`).",
+  "schemaVersion": "0.14",
   "type": "object",
   "required": ["EntryName", "SourceFile", "Line", "Column", "State", "TargetFunction", "Claim"],
   "additionalProperties": false,
@@ -58,7 +58,7 @@
         { "type": "null" },
         { "$ref": "#/$defs/verificationFailureReason" }
       ],
-      "description": "Why a non-`Verified` outcome occurred. Null on `Verified`, except on a sampled `verify … forall` claim (`SampledCases` set), where it keeps the reason Z3 refused, so a reader sees why the claim is sampled and not proven. Populated by both the unified runtime (refused / unverified paths) and the module-VC generator (every failure / refusal / encoder error)."
+      "description": "Why a non-`Verified` outcome occurred. Null on `Verified`, except on a sampled `verify … forall` claim (`SampledCases` set), where it keeps the reason Z3 refused, so a reader sees why the claim is sampled and not proven, and except on a proven `verify … forall` claim whose outcome query stopped on a resource limit, where it is `OperationalResourceFailure`: the proof stands, and the claim credits no outcome. Populated by both the unified runtime (refused / unverified paths) and the module-VC generator (every failure / refusal / encoder error)."
     },
     "Witness": {
       "oneOf": [
@@ -136,8 +136,8 @@
     },
     "moduleVcClaim": {
       "type": "string",
-      "enum": ["None", "RejectionCompleteness", "InvariantPreservation", "CheckSatisfiability", "MatchExhaustivenessUnderGuards", "DecisionTableCoverage", "DecisionTableReachability", "TransitionArrowReachability", "TransitionFallthrough", "AliasLanding"],
-      "description": "Whole-module VC claim families (ADR-0003). `None` on verify and `verify … forall` rows; the rest are set by the module-VC generator. `AliasLanding` (#751) proves that a value landing at a constrained alias passes the checks its function does not declare as rejections; a landing Z3 cannot prove is `Failed` (a counterexample) or `Refused` / `Unverified` (a fact Z3 does not read), and the build reports TRULIC3020 at it. A landing whose rejections the clause carries owes no proof; its row is `Failed` with reason `TypeUninhabited` only when the code reaches it and no value it takes passes the checks, which the build reports as TRULIC2173. `TransitionArrowReachability` and `TransitionFallthrough` (#744) prove each arrow of a transition's `when` chain is taken for some input (a fully shadowed arrow is Failed) and report the inputs a chain closed by `otherwise rejects` leaves to it, as a witness on a Verified row (an `otherwise` no input reaches is Failed). `DecisionTableCoverage` and `DecisionTableReachability` (#394) prove a `table`'s row predicates cover the input domain and that no row is fully shadowed under first-match, over Integer / Decimal / aliases resolved to either base / String-literal / Boolean columns (Boolean reachability always; Boolean-only coverage on alias-check / transition roots where the syntactic exhaustiveness tier doesn't run). A column of an unencodable sort makes the table Refuse — unless a row's patterns are all wildcards, which makes coverage trivially total, so no coverage row is emitted at all (a row after such a catch-all is instead reported unreachable)."
+      "enum": ["None", "RejectionCompleteness", "InvariantPreservation", "CheckSatisfiability", "MatchExhaustivenessUnderGuards", "DecisionTableCoverage", "DecisionTableReachability", "TransitionArrowReachability", "TransitionFallthrough", "AliasLanding", "OutcomeReachability"],
+      "description": "Whole-module VC claim families (ADR-0003). `None` on verify and `verify … forall` rows; the rest identify symbolic module analysis. `OutcomeReachability` reports aborted outcome queries as `Unverified` with reason `OperationalResourceFailure`, without a witness. `AliasLanding` (#751) proves that a value landing at a constrained alias passes the checks its function does not declare as rejections; a landing Z3 cannot prove is `Failed` (a counterexample) or `Refused` / `Unverified` (a fact Z3 does not read), and the build reports TRULIC3020 at it. A landing whose rejections the clause carries owes no proof; its row is `Failed` with reason `TypeUninhabited` only when the code reaches it and no value it takes passes the checks, which the build reports as TRULIC2173. `TransitionArrowReachability` and `TransitionFallthrough` (#744) prove each arrow of a transition's `when` chain is taken for some input (a fully shadowed arrow is Failed) and report the inputs a chain closed by `otherwise rejects` leaves to it, as a witness on a Verified row (an `otherwise` no input reaches is Failed). `DecisionTableCoverage` and `DecisionTableReachability` (#394) prove a `table`'s row predicates cover the input domain and that no row is fully shadowed under first-match, over Integer / Decimal / aliases resolved to either base / String-literal / Boolean columns (Boolean reachability always; Boolean-only coverage on alias-check / transition roots where the syntactic exhaustiveness tier doesn't run). A column of an unencodable sort makes the table Refuse — unless a row's patterns are all wildcards, which makes coverage trivially total, so no coverage row is emitted at all (a row after such a catch-all is instead reported unreachable)."
     },
     "vcTier": {
       "type": "string",
@@ -158,6 +158,7 @@
         "RefusedOperator",
         "CallDepthExceeded",
         "EncoderError",
+        "OperationalResourceFailure",
         "DefectFreedomUnproven",
         "DischargeDeferred",
         "ExternTaint",

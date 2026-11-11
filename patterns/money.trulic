@@ -13,7 +13,7 @@ rationale {
 // ledger deltas are negative money; forbid negatives at your domain
 // boundary (e.g. a `Price` wrapper) rather than inside the arithmetic.
 shape MoneyValue {
-  Amount: Decimal
+  Amount: Rational
   Currency: String
 
   example TenUsd {
@@ -41,16 +41,16 @@ error MoneyError {
 // includes the empty list). Split into finer variants if your domain
 // distinguishes them.
 error AllocationError {
+  OffGridTotal
   InvalidWeights(Reason: String)
 }
 
 // Internal carrier for largest-remainder allocation: one row per part,
-// in input order. The remainder used for ranking is recomputed from
-// Weight and BaseMinor, so no field ever holds a non-exact division.
+// in input order. Exact Rational arithmetic retains each fractional share.
 shape AllocationShare {
   Index: Integer
   Weight: Decimal
-  BaseMinor: Decimal
+  BaseMinor: Rational
 }
 
 pure Add(a: MoneyValue, b: MoneyValue): MoneyValue
@@ -150,8 +150,7 @@ pure GreaterThan(a: MoneyValue, b: MoneyValue): Boolean
 
 /// Splits `total` across `weights` proportionally without losing or
 /// inventing a minor unit. There is deliberately no scalar `Divide`:
-/// dividing money is almost always allocation, and scalar division
-/// invites non-exact results that collide with the exact-division rules.
+/// allocation makes the settlement grid and remainder policy explicit.
 ///
 /// DECISION (remainder rule): largest remainder — every part first gets
 /// its share rounded down to the minor unit, then the leftover minor
@@ -161,6 +160,7 @@ pure GreaterThan(a: MoneyValue, b: MoneyValue): Boolean
 /// 0.01 must agree; adjust both for currencies like JPY (1) or BHD (1000).
 pure Allocate(total: MoneyValue, weights: List<Decimal>): List<MoneyValue>
   rejects AllocationError
+  check total.Amount == total.Amount rounded Floor by 0.01 rejects AllocationError.OffGridTotal
   check weights.forall(x => x >= 0.0) rejects AllocationError.InvalidWeights("negative weight")
   verify "even three-way split gives the extra cent to the first part" {
     (MoneyValue.TenUsd, [1.0, 1.0, 1.0]) == [MoneyValue {
@@ -189,6 +189,14 @@ pure Allocate(total: MoneyValue, weights: List<Decimal>): List<MoneyValue>
   verify "unusable weights reject" {
     (MoneyValue.TenUsd, [-1.0, 2.0]) rejects AllocationError.InvalidWeights("negative weight")
     (MoneyValue.TenUsd, [0.0, 0.0]) rejects AllocationError.InvalidWeights("weights sum to zero")
+  }
+  verify "off-grid total rejects" {
+    (MoneyValue { Amount: 1.0 / 3.0, Currency: "USD" }, [1.0]) rejects AllocationError.OffGridTotal
+    (MoneyValue { Amount: 0.015, Currency: "USD" }, [1.0]) rejects AllocationError.OffGridTotal
+    (MoneyValue { Amount: 0.01, Currency: "USD" }, [1.0]) == [MoneyValue {
+      Amount: 0.01,
+      Currency: "USD",
+    }]
   }
 {
   let weightSum = weights.fold(0.0, acc => x => acc + x);
@@ -239,6 +247,9 @@ pure AllocateEvenly(total: MoneyValue, parts: Integer): List<MoneyValue>
   verify "zero parts reject" {
     (MoneyValue.TenUsd, 0) rejects AllocationError.InvalidWeights("no parts")
   }
+  verify "off-grid total rejects" {
+    (MoneyValue { Amount: 1.0 / 3.0, Currency: "USD" }, 1) rejects AllocationError.OffGridTotal
+  }
 {
   return Allocate(total, List.Repeat(1.0, parts));
 }
@@ -246,7 +257,7 @@ pure AllocateEvenly(total: MoneyValue, parts: Integer): List<MoneyValue>
 /// Conservation witness: whatever the weights, the allocated parts sum
 /// back to the whole — allocation neither creates nor destroys money.
 /// Kept in the template so the property survives every local edit.
-pure AllocationDrift(total: MoneyValue, weights: List<Decimal>): Decimal
+pure AllocationDrift(total: MoneyValue, weights: List<Decimal>): Rational
   rejects AllocationError
   check weights.forall(x => x >= 0.0) rejects AllocationError.InvalidWeights("negative weight")
   verify "parts always sum to the whole" {
@@ -259,6 +270,9 @@ pure AllocationDrift(total: MoneyValue, weights: List<Decimal>): Decimal
   }
   verify "unusable weights reject" {
     (MoneyValue.TenUsd, [-1.0]) rejects AllocationError.InvalidWeights("negative weight")
+  }
+  verify "off-grid total rejects" {
+    (MoneyValue { Amount: 1.0 / 3.0, Currency: "USD" }, [1.0]) rejects AllocationError.OffGridTotal
   }
 {
   let parts: List<MoneyValue> = Allocate(total, weights);

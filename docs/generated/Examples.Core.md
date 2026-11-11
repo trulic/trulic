@@ -1,5 +1,7 @@
 # Module: Examples.Core
 
+_Numeric model: `exact-rational-v1` (language reference §4.8)._
+
 ## Rationale
 
 > This file groups core Trulic modeling patterns in one place:
@@ -327,7 +329,7 @@ A label per channel. `.Text` renders the alias where one is declared.
 
 **Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
 
-**Mutation:** 3 variants · 2 by rows · 0 by defect · 1 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 4 variants · 2 by rows · 0 by defect · 2 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Rejects:** `ItemLimitError`
 
@@ -372,7 +374,7 @@ and a positive count is never negative, and Z3 proves that it lands as
 
 **Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
 
-**Mutation:** no variants
+**Mutation:** 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -380,10 +382,10 @@ and a positive count is never negative, and Z3 proves that it lands as
   - `(20.00, 2)` == 10.00
   - `(20.00, 4)` == 5.00
 
-### `pure CompletionRatio(done: Quantity, planned: Integer): Decimal`
+### `pure CompletionRatio(done: Quantity, planned: Integer): Rational`
 
-Calculates completion percentage as a decimal ratio.
-Note: Integer/Integer division returns Decimal (0.25 = 1/4).
+Calculates the completed share as an exact ratio.
+Integer/Integer division returns exact Rational values (0.25 = 1/4).
 A divisor must be guarded against zero (`check planned != 0`); the rejection
 carries the author's chosen error.
 
@@ -399,7 +401,7 @@ carries the author's chosen error.
 
 **Verified behaviors:**
 
-- **Integer division returns Decimal** _[verified]_
+- **Integer division returns Rational** _[verified]_
   - `(1, 4)` == 0.25
   - `(1, 0)` rejects MathError.DivideByZero
 
@@ -407,7 +409,7 @@ carries the author's chosen error.
 
 **Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
 
-**Mutation:** 3 variants · 1 by rows · 0 by defect · 2 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 4 variants · 1 by rows · 1 by defect · 2 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Rejects:** `MathError`
 
@@ -426,7 +428,7 @@ carries the author's chosen error.
 
 **Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
 
-**Mutation:** 3 variants · 3 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 4 variants · 4 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -503,11 +505,11 @@ carries the author's chosen error.
 
 **Evidence:** 31 outcomes · 31 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 30
 
-**Mutation:** 29 variants · 24 by rows · 0 by defect · 5 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 33 variants · 26 by rows · 1 by defect · 6 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 ## Trust
 
-**Totals:** 31 outcomes · 31 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 30; mutation: 29 variants · 24 by rows · 0 by defect · 5 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Totals:** 31 outcomes · 31 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 30; mutation: 33 variants · 26 by rows · 1 by defect · 6 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 

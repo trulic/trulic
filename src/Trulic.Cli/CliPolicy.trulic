@@ -8,6 +8,22 @@ rationale {
   rules — the toolchain is its own first adopter.
 }
 
+/// Select the build before parsing its options; help remains on the branch.
+pure NeedsCompileDefault(command: String, buildInvocation: Boolean, requestsHelp: Boolean): Boolean
+  verify "default build routing" {
+    (command: "compile", buildInvocation: true, requestsHelp: false) == true
+    (command: "compile", buildInvocation: true, requestsHelp: true) == false
+    (command: "compile", buildInvocation: false, requestsHelp: false) == false
+    (command: "compile", buildInvocation: false, requestsHelp: true) == false
+    (command: "init", buildInvocation: true, requestsHelp: false) == false
+    (command: "init", buildInvocation: true, requestsHelp: true) == false
+    (command: "init", buildInvocation: false, requestsHelp: false) == false
+    (command: "init", buildInvocation: false, requestsHelp: true) == false
+  }
+{
+  return command == "compile" && buildInvocation && !requestsHelp;
+}
+
 /// A `--report <kind>=<path>` kind after vocabulary translation.
 union ReportKind {
   /// JUnit XML of every verification result.

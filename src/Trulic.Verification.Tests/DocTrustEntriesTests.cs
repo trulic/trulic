@@ -56,7 +56,7 @@ public class DocTrustEntriesTests
         VerificationResult[] results =
         [
             new("forall_Half_0", "c.trulic", half.Line, half.Column, VerificationState.Verified,
-                Message: "200 case(s) held" + " (Z3 refused to prove it: Decimal division (ADR-0009))",
+                Message: "200 case(s) held (Z3 refused to prove it: unsupported input domain)",
                 TargetFunction: "Test.Claims.Half", SampledCases: 200),
             new("forall_Greeting_0", "c.trulic", greeting[0].Location.Line, greeting[0].Location.Column, VerificationState.Refused,
                 Message: "no sampler for String", TargetFunction: "Test.Claims.Greeting"),
@@ -72,7 +72,7 @@ public class DocTrustEntriesTests
             [
                 new ModuleTrustEntry("Test.Claims", new TrustEntry(
                     TrustKind.Sampled, "Half", "never grows",
-                    "held on 200 sampled case(s); Z3 refused to prove it: Decimal division (ADR-0009)")),
+                    "held on 200 sampled case(s); Z3 refused to prove it: unsupported input domain")),
                 new ModuleTrustEntry("Test.Claims", new TrustEntry(
                     TrustKind.Refused, "Greeting", "is never empty", "no sampler for String")),
             ],

@@ -1,5 +1,7 @@
 # Module: Trulic.Compiler.Analysis.IntrinsicCallPolicy
 
+_Numeric model: `exact-rational-v1` (language reference §4.8)._
+
 ## Rationale
 
 > One policy owns each intrinsic member's receiver shape, argument roles,
@@ -14,6 +16,7 @@
 `StringListReceiver` is a `List` whose element is a `String`, or an alias
 over one.
 
+- **`NumericReceiver`**
 - **`Exact`(TypeName: String)**
 - **`ListReceiver`**
 - **`StringListReceiver`**
@@ -139,13 +142,15 @@ does, so no member is suggested for it, not even by edit distance.
 
 ### `pure Lookup(name: String): SignatureLookup`
 
-**Evidence:** 14 outcomes · 14 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 14
+**Evidence:** 16 outcomes · 16 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 16
 
-**Mutation:** 23 variants · 23 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 27 variants · 27 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
 - **all intrinsic contracts** _[verified]_
+  - `"toIntegerExact"` == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.NumericReceiver, Arguments: [], Returns: ResultContract.Exact("Integer"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver })
+  - `"toDecimalExact"` == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.NumericReceiver, Arguments: [], Returns: ResultContract.Exact("Decimal"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver })
   - `"startsWith"` == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.Exact("String"), Arguments: [ArgumentContract.Exact("String")], Returns: ResultContract.Exact("Boolean"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("endsWith") })
   - `"endsWith"` == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.Exact("String"), Arguments: [ArgumentContract.Exact("String")], Returns: ResultContract.Exact("Boolean"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("startsWith") })
   - `"equalsIgnoringCase"` == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.Exact("String"), Arguments: [ArgumentContract.Exact("String")], Returns: ResultContract.Exact("Boolean"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithEquality })
@@ -217,13 +222,19 @@ The argument types an intrinsic takes, keyed by the receiver kind and the
 member: every member that takes an argument and no callback. A member a
 kind does not carry, or one whose argument is a callback, is Unknown.
 
-**Evidence:** 29 outcomes · 29 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 29
+**Evidence:** 35 outcomes · 35 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 35
 
 **Mutation:** 9 variants · 9 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
 - **every argument-taking member of every kind** _[verified]_
+  - `(kind: "Integer", member: "toIntegerExact")` == ArgumentLookup.Found([])
+  - `(kind: "Decimal", member: "toIntegerExact")` == ArgumentLookup.Found([])
+  - `(kind: "Rational", member: "toIntegerExact")` == ArgumentLookup.Found([])
+  - `(kind: "Integer", member: "toDecimalExact")` == ArgumentLookup.Found([])
+  - `(kind: "Decimal", member: "toDecimalExact")` == ArgumentLookup.Found([])
+  - `(kind: "Rational", member: "toDecimalExact")` == ArgumentLookup.Found([])
   - `(kind: "String", member: "contains")` == ArgumentLookup.Found([ArgumentContract.Exact("String")])
   - `(kind: "String", member: "startsWith")` == ArgumentLookup.Found([ArgumentContract.Exact("String")])
   - `(kind: "String", member: "endsWith")` == ArgumentLookup.Found([ArgumentContract.Exact("String")])
@@ -262,13 +273,19 @@ The result of an intrinsic that takes an argument and no callback, keyed
 by the receiver kind and the member, where no named signature and no
 collection operation states one. A member a kind does not carry is Unknown.
 
-**Evidence:** 12 outcomes · 12 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 12
+**Evidence:** 18 outcomes · 18 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 18
 
 **Mutation:** 3 variants · 3 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
 - **every result the keyed rows state** _[verified]_
+  - `(kind: "Integer", member: "toIntegerExact")` == ResultLookup.Found(ResultContract.Exact("Integer"))
+  - `(kind: "Decimal", member: "toIntegerExact")` == ResultLookup.Found(ResultContract.Exact("Integer"))
+  - `(kind: "Rational", member: "toIntegerExact")` == ResultLookup.Found(ResultContract.Exact("Integer"))
+  - `(kind: "Integer", member: "toDecimalExact")` == ResultLookup.Found(ResultContract.Exact("Decimal"))
+  - `(kind: "Decimal", member: "toDecimalExact")` == ResultLookup.Found(ResultContract.Exact("Decimal"))
+  - `(kind: "Rational", member: "toDecimalExact")` == ResultLookup.Found(ResultContract.Exact("Decimal"))
   - `(kind: "String", member: "contains")` == ResultLookup.Found(ResultContract.Exact("Boolean"))
   - `(kind: "String", member: "toLower")` == ResultLookup.Found(ResultContract.Exact("String"))
   - `(kind: "String", member: "toUpper")` == ResultLookup.Found(ResultContract.Exact("String"))
@@ -330,13 +347,13 @@ the Trulic member's job: `Replace` is ordinal and case-sensitive, and
 
 ## Module evidence
 
-**Evidence:** 102 outcomes · 102 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 103
+**Evidence:** 116 outcomes · 116 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 117
 
-**Mutation:** 104 variants · 104 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 108 variants · 108 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 ## Trust
 
-**Totals:** 102 outcomes · 102 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 103; mutation: 104 variants · 104 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Totals:** 116 outcomes · 116 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 117; mutation: 108 variants · 108 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 

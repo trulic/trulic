@@ -97,18 +97,14 @@ public class SmtExprEncoderTests
     }
 
     [Fact]
-    public void Binary_DivisionByNonOne_ThrowsEncoderUnknown()
+    public void Binary_DivisionByNonOne_IsExactRational()
     {
         using var ctx = NewContext();
         var enc = new SmtExprEncoder(ctx);
         var expr = new BinaryExpr(Int(10), "/", Int(2), Loc);
-        var error = Assert.Throws<EncoderUnknownException>(
-            () => enc.Encode(expr, new Dictionary<string, Expr>()));
-        Assert.Equal(
-            "`/` is refused unless the operands are statically exact: under the "
-            + "Decimal-as-Real encoding the solver would accept a model the runtime "
-            + "rounds or rejects (#268)",
-            error.Message);
+        var result = enc.Encode(expr, new Dictionary<string, Expr>());
+        Assert.Equal("5", result.Simplify().ToString());
+        Assert.Equal("Rational", enc.BaseTypeOf(result));
     }
 
     [Fact]
@@ -652,7 +648,8 @@ public class SmtExprEncoderTests
         using var ctx = NewContext();
         var enc = new SmtExprEncoder(ctx);
         var expr = new BinaryExpr(Int(5), "/", Dec("1.5"), Loc);
-        Assert.Throws<EncoderUnknownException>(
-            () => enc.Encode(expr, new Dictionary<string, Expr>()));
+        var result = enc.Encode(expr, new Dictionary<string, Expr>());
+        Assert.Equal("10/3", result.Simplify().ToString());
+        Assert.Equal("Rational", enc.BaseTypeOf(result));
     }
 }

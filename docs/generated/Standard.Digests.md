@@ -1,5 +1,7 @@
 # Module: Standard.Digests
 
+_Numeric model: `exact-rational-v1` (language reference §4.8)._
+
 ## Rationale
 
 > A digest and an authentication tag are byte strings of a FIXED length,

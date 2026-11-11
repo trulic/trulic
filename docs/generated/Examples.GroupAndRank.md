@@ -1,5 +1,7 @@
 # Module: Examples.GroupAndRank
 
+_Numeric model: `exact-rational-v1` (language reference §4.8)._
+
 ## Rationale
 
 > A group-and-rank rule: sum a measure per key, drop the rows that do not

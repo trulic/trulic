@@ -30,7 +30,7 @@ public class ImportedArrowScopeTests
 
     private const string FactHeadApp = """
         shape Ledger {
-          Total: Decimal
+          Total: Rational
 
           transitions {
             init { Total: 0.0 }
@@ -57,7 +57,7 @@ public class ImportedArrowScopeTests
     private const string SourceApp = """
         shape Account {
           Status: Phase
-          Total: Decimal
+          Total: Rational
 
           transitions on Status {
             Settle: Owing(amount) => Settled with { Total: 100 / amount }
@@ -77,7 +77,7 @@ public class ImportedArrowScopeTests
 
     private const string ChainApp = """
         shape Ledger {
-          Total: Decimal
+          Total: Rational
 
           transitions {
             init { Total: 0.0 }

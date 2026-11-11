@@ -16,10 +16,13 @@ public sealed class EvidencePersistenceTests : IDisposable
         File.WriteAllText(Path.Combine(_root, "trulic.json"), """{ "docs": { "formats": ["markdown", "json", "html"] } }""");
         File.WriteAllText(Path.Combine(_root, "Rule.trulic"), """
             module Probe.EvidencePersistence
-            pure Adjust(n: Decimal): Decimal
-              verify "quotient" { (0.0) == 0.0 (3.0) == 1.0 }
-            { return (n + 0.0) / 3.0; }
-            """.Replace("== 0.0 (3.0)", "== 0.0\n    (3.0)", StringComparison.Ordinal));
+            pure Adjust(n: Decimal): Rational
+              verify "quotient" {
+                (0.0) == 0.0
+                (3.0) == 1.0
+              }
+            { return table (n) { (_) => (n + 0.0) / 3.0 }; }
+            """);
     }
 
     public void Dispose() => Directory.Delete(_root, recursive: true);
@@ -114,7 +117,7 @@ public sealed class EvidencePersistenceTests : IDisposable
             if (clearCache) Directory.Delete(Path.Combine(_root, ".trulic"), recursive: true);
             var warm = update ? Compile("--update-baseline") : Compile();
             Assert.True(warm.ExitCode == 0, warm.Output);
-            Assert.Contains("Mutation: 0 variant(s) from 0 changed declaration(s)", warm.Output, StringComparison.Ordinal);
+            Assert.Contains($"Mutation: {(clearCache ? 4 : 0)} variant(s) from {(clearCache ? 4 : 0)} changed declaration(s)", warm.Output, StringComparison.Ordinal);
             Assert.Equal(baselineText, File.ReadAllText(baselinePath));
             Assert.Equal(docsText, File.ReadAllText(docsPath));
             foreach (var (name, contents) in outputFiles)
@@ -160,7 +163,7 @@ public sealed class EvidencePersistenceTests : IDisposable
 
         var warm = Compile("--update-baseline");
         Assert.True(warm.ExitCode == 0, warm.Output);
-        Assert.Contains("Mutation: 0 variant(s) from 0 changed declaration(s)", warm.Output, StringComparison.Ordinal);
+        Assert.Contains("Mutation: 2 variant(s) from 2 changed declaration(s)", warm.Output, StringComparison.Ordinal);
         using var json = JsonDocument.Parse(File.ReadAllText(Path.Combine(_root, "docs/generated/docs.json")));
         var module = json.RootElement.GetProperty("modules")[0];
         var owners = module.GetProperty("outcomeOwners").EnumerateArray().ToDictionary(o => o.GetProperty("target").GetString()!);
@@ -251,7 +254,7 @@ public sealed class EvidencePersistenceTests : IDisposable
         Directory.Delete(Path.Combine(_root, ".trulic"), recursive: true);
         var warm = Compile();
         Assert.True(warm.ExitCode == 0, warm.Output);
-        Assert.Contains("Mutation: 0 variant(s) from 0 changed declaration(s)", warm.Output, StringComparison.Ordinal);
+        Assert.Contains("Mutation: 2 variant(s) from 1 changed declaration(s)", warm.Output, StringComparison.Ordinal);
         Assert.Equal(baseline, File.ReadAllText(Path.Combine(_root, "mutation-baseline.json")));
         Assert.Equal(docs, File.ReadAllText(Path.Combine(_root, "docs/generated/docs.json")));
         File.Delete(Path.Combine(_root, "mutation-baseline.json"));

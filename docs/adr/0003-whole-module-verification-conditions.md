@@ -92,8 +92,8 @@ overridable per #194.
 ### Encoder substrate — reuse, do not fork
 
 The encoder built for #200 (`SmtEncoder`, `SmtTypeMapping`,
-`ProofRefusalPredicate`, the Decimal-as-Real encoding from #268) is reused
-unchanged. Whole-module VCs are an additional *caller* of the encoder, not
+`ProofRefusalPredicate`, and the typed numeric encoding and evidence rules
+from [ADR-0044](0044-exact-rational-arithmetic.md)) is reused. Whole-module VCs are an additional *caller* of the encoder, not
 a parallel encoder. The reuse contract:
 
 - The encoder's surface is widened only when a claim family proves it
@@ -128,7 +128,7 @@ Structural list / map operations are encoded: `length`, `isEmpty`,
 analogues. Semantic operations whose body is a user-supplied lambda over a
 sequence of unknown length (`fold`, `reduce`, `map`, `filter`) are
 **refused**, not silently dropped. The refusal flows through the same
-predicate as Decimal rounding (#268). Inline literal collections (a
+predicate as other unsupported operations; numeric arithmetic follows [ADR-0044](0044-exact-rational-arithmetic.md). Inline literal collections (a
 sequence whose length is statically known at the call site) may still
 discharge through structural unrolling; the bounded-unrolling path itself
 is out of scope here and deferred.
@@ -182,7 +182,7 @@ identically by every claim family (and by `verify` / `proof` /
 | Field | Type | Population rule |
 |---|---|---|
 | `Witness` | `WitnessModel?` (discriminated-union value tree over primitives, shapes, variants, bounded lists) | Set on SAT-failure (invariant violated, match input uncovered). Null on UNSAT-failure (dead variant, uninhabited type). |
-| `Reason` | `VerificationFailureReason?` enum | Set on every non-`Verified` outcome, except an executed `verify` row, which reports through `Actual` / `Expected`. Values: `RejectionVariantDead`, `RejectionProducibilityUnknown`, `InvariantViolated`, `TypeUninhabited`, `MatchInputUncovered`, `ProofDisproven`, `TimeoutInDischarge`, `SolverIncomplete`, `RefusedOperator`, `CallDepthExceeded`, `EncoderError`, `DefectFreedomUnproven`, `DischargeDeferred`, `ExternTaint`, `OutOfModuleCall`, `RecursiveEnvelope`, `EqualityInexpressible`, `TableCoverageGap`, `TableRowUnreachable`, `TableDomainOpen`, `TransitionArrowUnreachable` (#744: a guarded arrow no input takes, or an otherwise clause no input reaches), `ToolchainDisagreement` (#1049: the run contradicts Z3's answer to a forall claim). |
+| `Reason` | `VerificationFailureReason?` enum | Set on every non-`Verified` outcome, except an executed `verify` row, which reports through `Actual` / `Expected`. Values: `RejectionVariantDead`, `RejectionProducibilityUnknown`, `InvariantViolated`, `TypeUninhabited`, `MatchInputUncovered`, `ProofDisproven`, `TimeoutInDischarge`, `SolverIncomplete`, `RefusedOperator`, `CallDepthExceeded`, `EncoderError`, `OperationalResourceFailure`, `DefectFreedomUnproven`, `DischargeDeferred`, `ExternTaint`, `OutOfModuleCall`, `RecursiveEnvelope`, `EqualityInexpressible`, `TableCoverageGap`, `TableRowUnreachable`, `TableDomainOpen`, `TransitionArrowUnreachable` (#744: a guarded arrow no input takes, or an otherwise clause no input reaches), `ToolchainDisagreement` (#1049: the run contradicts Z3's answer to a forall claim). |
 | `ConsumedSymbols`, `ConsumedProofs` | `IReadOnlyList<ConsumedRef>` | Populated on every discharged VC, regardless of outcome. Inputs to #207's cache key. |
 
 `RefusedOperator` includes an ordering the proof tier cannot state. The
@@ -378,7 +378,7 @@ admission rule that preserves the four-state model's honesty.
   `ConsumedProofs` for cache-key invalidation.
 - **#264** — unified verification runtime (ADR-0002); the execution
   substrate for every family in this catalog.
-- **#268** — Decimal SMT encoding with refusal predicate; reused
+- **#268** — typed Decimal/Rational SMT encoding and evidence admission (ADR-0044); reused
   unchanged.
 - **#276** — live LSP verification; consumes per-VC tier metadata.
 - **#293** — pre-1.0 freeze of `VerificationResult`; consumes the final

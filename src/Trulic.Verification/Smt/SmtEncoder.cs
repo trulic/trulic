@@ -13,21 +13,9 @@ using BindingSymbol = Trulic.Compiler.Analysis.Binding.Symbol;
 namespace Trulic.Verification.Smt;
 
 /// <summary>
-/// Encodes a Trulic <c>verify … forall</c> claim body into a Z3 formula whose unsatisfiability
-/// means the proof is discharged. The encoder is intentionally narrow on
-/// day one: it covers linear arithmetic over <c>Integer</c> / <c>Decimal</c>,
-/// boolean connectives, equality / ordering comparisons, member access (as
-/// uninterpreted projections), conditional expressions, and call inlining
-/// for in-module functions whose bodies survive the refusal predicate.
-///
-/// <para>The encoder assumes the refusal predicate has already cleared the
-/// proof — division and rounded operators are not handled here and trigger
-/// an <see cref="EncoderUnknownException"/> if encountered.</para>
-///
-/// <para>The unit of work is a single <c>verify … forall</c> claim over a single enclosing
-/// <see cref="FunctionDecl"/>. Each call constructs a fresh Z3
-/// <see cref="Context"/>; callers dispose the result so native resources
-/// are released even when the discharge throws.</para>
+/// Encodes universal claims as typed Z3 obligations. <see cref="SmtExprEncoder"/>
+/// owns numeric operations and their definedness; ADR-0044 governs evidence
+/// admission over the Real overapproximation of Rational.
 /// </summary>
 internal sealed partial class SmtEncoder : IDisposable
 {
@@ -208,10 +196,6 @@ internal sealed partial class SmtEncoder : IDisposable
             TableWidens = TableWidensOf(analysis),
             ReadsAliasValue = AliasValueReadsOf(analysis),
             ReadsVariant = VariantReadsOf(analysis),
-            NeedsPrecisionProof = ProofRefusalPredicate.ArithmeticPastPrecision(module, analysis),
-            // R2.11: an inexact Decimal `+ - *` is the host's rounding of its
-            // exact result, and a model leaning on a rounding is refused.
-            RoundsInexactArithmetic = true,
             TableCase = TableCaseOf(analysis),
             BareUnion = PayloadCaseConstruction.TableUnionOf(analysis),
             CallsFunction = PayloadCaseConstruction.CallsOf(analysis),
@@ -240,14 +224,6 @@ internal sealed partial class SmtEncoder : IDisposable
     /// that only a proof has. The module-VC tier has no antecedent, so they are
     /// recorded as DOMAIN AXIOMS — the seam every module-VC discharge already
     /// drains (#500).</para>
-    /// <para><b>The fallback carries three node forms, not one.</b> Wiring it in
-    /// gives the module-VC tier the whole of <see cref="EncodeProofOnlyNode"/>:
-    /// call inlining, the <c>ReturnStatement</c> unwrapping an inlined body
-    /// needs, and the exact whole-number division of #807. The third is a
-    /// capability a <c>check</c> clause gains — it refused before — and it is
-    /// sound on this path for the reason it is sound on the other:
-    /// <see cref="EncodeExactIntegerDivision"/> re-checks the exact shape and
-    /// the integer sort itself rather than trusting a gate.</para>
     /// <para><b>Why assuming them is sound there.</b> A <c>check</c> says the
     /// callee returns only for arguments that satisfy it, so the inlined value
     /// EXISTS only where they hold. On the existential VC a <c>check</c>
@@ -318,9 +294,6 @@ internal sealed partial class SmtEncoder : IDisposable
             // The landing proof gate (#751) reads the host's rounding: an
             // inexact `+ - *`, a `/` and a `rounded … to N` are rounded values
             // (R2.11). Every other module-VC family keeps exact arithmetic.
-            NeedsPrecisionProof = roundingIn is null ? null : ProofRefusalPredicate.ArithmeticPastPrecision(roundingIn, analysis),
-            RoundsInexactArithmetic = roundingIn is not null,
-            ReadsRoundedDivision = roundingIn is not null,
             TableCase = TableCaseOf(analysis),
             BareUnion = PayloadCaseConstruction.TableUnionOf(analysis),
             CallsFunction = PayloadCaseConstruction.CallsOf(analysis),
@@ -460,6 +433,8 @@ internal sealed partial class SmtEncoder : IDisposable
         }
         catch (EncoderRefusalException ex)
         {
+            if (ex.Reason == VerificationFailureReason.OperationalResourceFailure)
+                return new DischargeResult(DischargeStatus.Unverified, ex.Message, ex.Reason);
             // A deliberate decline, not a gap in the translator, so it Refuses
             // rather than discharging against a sort whose `=` is not the
             // declared equality (#367). The reason comes from the SITE, which
@@ -470,7 +445,7 @@ internal sealed partial class SmtEncoder : IDisposable
             // every one of them an equality.
             return new DischargeResult(DischargeStatus.Refused, ex.Message, ex.Reason);
         }
-        catch (EncoderUnknownException ex)
+        catch (EncoderUnknownException ex) when (ex is not EncoderResourceException)
         {
             return new DischargeResult(DischargeStatus.Unverified,
                 $"encoder could not translate construct: {ex.Message}",
@@ -531,25 +506,8 @@ internal sealed partial class SmtEncoder : IDisposable
         foreach (var bound in _inputWidthBounds) solver.Assert(bound);
         if (rows.Count > 0)
             solver.Assert(_ctx.MkOr(rows.Select(RowDomain).ToArray()));
-        // R2.11: an input that satisfies the domain only under a rounding the
-        // host would not compute is no input the run can reach.
-        // The model's `Decimal` inputs are read below, so the check asks for them.
-        var asked = evaluations.Concat(_exprEncoder.DecimalInputs).ToArray();
-        var answer = RoundingRefinement.Check(_ctx, solver, _exprEncoder, asked);
-        // The input is run, so a `Decimal` input is one the host holds: its
-        // magnitude bound alone admits a Real finer than 28 places. The fact
-        // is stated only for a model that needs it, as the rounding check
-        // states its own, to keep integer reasoning out of other queries.
-        if (answer is { Status: Status.SATISFIABLE, Leans: false }
-            && _exprEncoder.DecimalInputs.Any(input =>
-                Z3Values.Rational(solver.Model.Eval(input)) is not { } value || !RoundingRefinement.HeldExactly(value)))
-        {
-            foreach (var input in _exprEncoder.DecimalInputs) solver.Assert(_exprEncoder.HeldExactly(input));
-            answer = RoundingRefinement.Check(_ctx, solver, _exprEncoder, asked);
-        }
-        if (answer.Status == Status.SATISFIABLE && answer.Leans)
-            return new DischargeResult(DischargeStatus.Unverified, SmtExprEncoder.InexactArithmeticRefusal);
-        return answer.Status switch
+        var answer = solver.Check(evaluations);
+        return answer switch
         {
             Status.SATISFIABLE => BuildFailure(
                 solver.Model, goals, proof, recordFields, unionInputs, recordInputs, _exprEncoder.IsMintedSymbol),
@@ -735,23 +693,13 @@ internal sealed partial class SmtEncoder : IDisposable
             _ => _ctx.MkImplies(_ctx.MkAnd(assumptions.ToArray()), conjunction),
         };
 
-        // Even after the refusal predicate prunes non-linear / rounded
-        // constructs, a pathological formula can drive Z3 into a long search.
+        // Even after the refusal predicate prunes the constructs the encoder
+        // cannot model, a pathological formula can drive Z3 into a long search.
         // The bound converts that into the UNKNOWN the switch below maps to
         // Unverified, instead of hanging compilation / CI.
         using var solver = SolverBounds.NewSolver(_ctx, coreFallback: CompareCalleeRejections);
         solver.Assert(_ctx.MkNot(fullGoal));
-        // R2.11: a model is read against the host's rounding, and one that
-        // leans on a value the host rounds is no counterexample.
-        var answer = RoundingRefinement.Check(_ctx, solver, _exprEncoder, evaluations);
-        var status = answer.Status;
-        if (status == Status.SATISFIABLE && answer.Leans)
-        {
-            return new DischargeResult(
-                DischargeStatus.Refused,
-                SmtExprEncoder.InexactArithmeticRefusal,
-                VerificationFailureReason.RefusedOperator);
-        }
+        var status = solver.Check(evaluations);
         var primaryQuery = status == Status.UNSATISFIABLE && captureVerifiedQuery is not null
             ? solver.ToString()
             : null;
@@ -950,24 +898,14 @@ internal sealed partial class SmtEncoder : IDisposable
         // The path guard is part of the key: the same term reached under two
         // different `if`-branch paths is a distinct obligation (one branch may
         // overflow where the other cannot), so it must not be deduped away.
-        var seen = new HashSet<(SmtExprEncoder.RuntimeRange Range, uint TermId, uint GuardId, bool Scale)>();
-        // Every range obligation is judged before any precision obligation: a
-        // defect the run really reaches is the answer, and a result the host
-        // may round is a refusal only where nothing throws first.
-        var precision = new List<int>();
+        var seen = new HashSet<(SmtExprEncoder.RuntimeRange Range, uint TermId, uint GuardId, uint Condition, DefectKind Kind, bool CheckRange)>();
         for (int i = start; i < end; i++)
         {
             var ob = obligations[i];
             var guardId = ob.PathGuard is null ? 0u : ob.PathGuard.Id;
-            if (!seen.Add((ob.Range, ob.Term.Id, guardId, ob.Scale))) continue;
-            if (ob.Scale)
-            {
-                precision.Add(i);
-                continue;
-            }
-
+            if (!seen.Add((ob.Range, ob.Term.Id, guardId, ob.Condition?.Id ?? 0, ob.Kind, ob.CheckRange))) continue;
             var (min, max, rangeName) = BoundsFor(ob.Range, ob.Term.IsReal);
-            var violation = _ctx.MkOr(_ctx.MkLt(ob.Term, min), _ctx.MkGt(ob.Term, max));
+            var violation = _ctx.MkNot(_exprEncoder.InRange(ob with { PathGuard = null }));
 
             solver.Push();
             // A callee check guards this obligation only once its own condition
@@ -990,7 +928,7 @@ internal sealed partial class SmtEncoder : IDisposable
                 // so a rename reaches every tier that reports a defect rather
                 // than leaving this literal printing the old phrase.
                 return DefectRefusal(
-                    $"{DefectKind.ArithmeticOverflow.Label()} is reachable — a `+`/`-`/`*` intermediate can exceed the {rangeName} range over the quantified domain");
+                    $"{ob.Kind.Label()} is reachable — the {rangeName} range obligation fails over the quantified domain");
             }
             if (s != Status.UNSATISFIABLE)
             {
@@ -998,33 +936,7 @@ internal sealed partial class SmtEncoder : IDisposable
                     $"defect-freedom could not be established — the solver could not bound an intermediate to the {rangeName} range");
             }
         }
-        foreach (var i in precision)
-            if (CheckExactProduct(solver, obligations[i], i, gated) is { } inexact)
-                return inexact;
         return null;
-    }
-
-    // A `Decimal` product the operands do not bound is proved exact under the
-    // same antecedent, gated checks and path a range obligation sees, with the
-    // fact that every Decimal it is computed from is one the host holds. A model
-    // that rounds, or a solver that cannot decide, refuses for the operator:
-    // the solver would otherwise answer over a value the host never computes.
-    private DischargeResult? CheckExactProduct(
-        BoundedSolver solver, SmtExprEncoder.OverflowObligation ob, int index, IReadOnlyList<GatedCheck> gated)
-    {
-        solver.Push();
-        foreach (var g in gated)
-            if (index >= g.Floor) solver.Assert(g.Condition);
-        if (ob.PathGuard is not null) solver.Assert(ob.PathGuard);
-        foreach (var fact in _exprEncoder.LeafScaleFacts(ob.Term)) solver.Assert(fact);
-        solver.Assert(_ctx.MkNot(_exprEncoder.HeldExactly(ob.Term)));
-        var status = solver.Check();
-        solver.Pop();
-        return status == Status.UNSATISFIABLE
-            ? null
-            : new DischargeResult(DischargeStatus.Refused,
-                SmtExprEncoder.InexactArithmeticRefusal,
-                VerificationFailureReason.RefusedOperator);
     }
 
     /// <summary>
@@ -1217,8 +1129,9 @@ internal sealed partial class SmtEncoder : IDisposable
     }
 
     /// <summary>A model value as a counter-example shows it, or null when it
-    /// names no value. Z3 writes a negative number as <c>(- 3)</c>, and an
-    /// element of an uninterpreted sort as <c>Sort!val!0</c>.</summary>
+    /// names no value. A numeral reads as <see cref="Z3Values.Render"/> writes
+    /// it; Z3 writes another negative term as <c>(- x)</c>, and an element of
+    /// an uninterpreted sort as <c>Sort!val!0</c>.</summary>
     internal static string? Readable(string? value)
     {
         if (string.IsNullOrEmpty(value) || value.Contains('!', StringComparison.Ordinal)
@@ -1226,6 +1139,8 @@ internal sealed partial class SmtEncoder : IDisposable
         {
             return null;
         }
+        var rendered = Z3Values.Render(value);
+        if (!string.Equals(rendered, value, StringComparison.Ordinal)) return rendered;
         return value.StartsWith("(- ", StringComparison.Ordinal) && value.EndsWith(')')
             ? "-" + value[3..^1]
             : value;
@@ -1352,7 +1267,7 @@ internal sealed partial class SmtEncoder : IDisposable
             {
                 fields.Add((param, fieldPath, Encode(access, env)));
             }
-            catch (EncoderUnknownException)
+            catch (EncoderUnknownException resourceCandidate) when (resourceCandidate is not EncoderResourceException)
             {
                 // Left out: the witness of this parameter names no row.
             }
@@ -1383,7 +1298,7 @@ internal sealed partial class SmtEncoder : IDisposable
                     }
                     level = (Dictionary<string, object>)next;
                 }
-                level[path[^1]] = model.Eval(value);
+                level[path[^1]] = Z3Values.Render(model.Eval(value));
             }
             fields[group.Key] = ToShape(root);
         }
@@ -1524,7 +1439,7 @@ internal sealed partial class SmtEncoder : IDisposable
             {
                 AssumeChecks([check], aliasEnv, stated);
             }
-            catch (Exception ex) when (tolerateUnknownChecks && (ex is EncoderUnknownException or Z3Exception))
+            catch (Exception ex) when (tolerateUnknownChecks && ex is not EncoderResourceException && (ex is EncoderUnknownException or Z3Exception))
             {
                 _exprEncoder.DropObligationsSince(mark);
                 continue;
@@ -1554,7 +1469,7 @@ internal sealed partial class SmtEncoder : IDisposable
                 tolerateUnknownChecks: tolerateUnknownChecks,
                 preserveCheckObligations: true);
         }
-        catch (Exception ex) when (tolerateUnknownChecks && (ex is EncoderUnknownException or Z3Exception))
+        catch (Exception ex) when (tolerateUnknownChecks && ex is not EncoderResourceException && (ex is EncoderUnknownException or Z3Exception))
         {
             _exprEncoder.DropObligationsSince(recordMark);
             recordChecks.Clear();
@@ -1664,7 +1579,7 @@ internal sealed partial class SmtEncoder : IDisposable
             // repeats the rule for direct and below-analysis consumers so the
             // body never computes with the binding's incompatible host range
             // (ADR-0029).
-            RefuseSlotMismatch(inputExpr, parameter, $"row input `{parameter.Name}`");
+            RefuseSlotMismatch(inputExpr, parameter, $"row input `{parameter.Name}`", parameterInput.Input);
             BindIntoSlot(inputExpr, parameter.Type, parameter.Name);
             callEnv.Bind(parameter.Name, inputExpr);
             regions.Add(new DefectRegion(
@@ -2061,7 +1976,6 @@ internal sealed partial class SmtEncoder : IDisposable
         for (var i = region.Start; i < region.End; i++)
         {
             var obligation = _exprEncoder.OverflowObligations[i];
-            if (obligation.Scale) continue;
             var reached = region.Extra.Concat(region.Gated
                 .Where(check => i >= check.Floor).Select(check => check.Condition)).ToList();
             faults.Add(_ctx.MkAnd(Conjoin(reached), _ctx.MkNot(_exprEncoder.InRange(obligation))));
@@ -2131,15 +2045,23 @@ internal sealed partial class SmtEncoder : IDisposable
     // tag where the hash-consed numeral could not. A term with no name at all is
     // one this encoder cannot place on a timeline, and it refuses.
     // `AWrittenTypeThatIsNotTheSlots_StillRefuses` holds that line.
-    private void RefuseSlotMismatch(Expr written, ParamDecl slot, string what) =>
-        RefuseSlotMismatch(written, slot.Type, $"parameter `{slot.Name}`", what);
+    private void RefuseSlotMismatch(Expr written, ParamDecl slot, string what, AstNode? source = null) =>
+        RefuseSlotMismatch(written, slot.Type, $"parameter `{slot.Name}`", what, source);
 
     private void RefuseSlotMismatch(
-        Expr written, TypeRef slotType, string slotDescription, string what)
+        Expr written, TypeRef slotType, string slotDescription, string what, AstNode? source = null)
     {
         var slotBase = _analysis.BaseTypeName(slotType);
         var slotIsTimeline = SmtTypeMapping.IsTimelineName(slotBase);
-        var writtenBase = _exprEncoder.BaseTypeOf(written);
+        var writtenBase = source is null ? _exprEncoder.BaseTypeOf(written)
+            : TableBaseOf(_analysis)(source) ?? _exprEncoder.BaseTypeOf(written);
+
+        if (writtenBase is not null
+            && Trulic.Compiler.Analysis.Binding.ConversionLattice.Governs(writtenBase, slotBase)
+            && !Trulic.Compiler.Analysis.Binding.ConversionLattice.Accepts(writtenBase, slotBase))
+            throw new EncoderRefusalException(
+                $"{what} is `{writtenBase}` and {slotDescription} requires `{slotBase}`; use an explicit exact representation conversion",
+                VerificationFailureReason.DefectFreedomUnproven);
 
         if (writtenBase is not null
             && !string.Equals(slotBase, writtenBase, StringComparison.Ordinal)
@@ -2185,7 +2107,6 @@ internal sealed partial class SmtEncoder : IDisposable
         var (la, ra) = _exprEncoder.OrderableOperands(op, lhs, rhs);
         // A claim's comparison gives the same monotone facts an in-body one
         // does (R2.11): `t ≤ s ⇒ rnd(t) ≤ s` for a value `s` the host keeps.
-        _exprEncoder.RecordMonotoneFacts(la, ra);
 
         return op switch
         {
@@ -2448,38 +2369,9 @@ internal sealed partial class SmtEncoder : IDisposable
             ReturnStatement ret => Encode(ret.Value, env),
             Block block => EncodeBlock(block, env)
                 ?? throw new EncoderUnknownException("the expression block rejects on every path"),
-            RoundedExpr rounded => EncodeExactIntegerDivision(rounded, env),
             _ => throw new EncoderUnknownException(
                 $"expression form `{node.GetType().Name}` is not encoded"),
         };
-    }
-
-    /// <summary>
-    /// Exact whole-number division (#807). Z3's <c>Int</c> theory carries a
-    /// <c>div</c> that rounds toward negative infinity for a POSITIVE divisor.
-    /// That is what <c>rounded Floor to 0</c> computes at run time.
-    /// <para>
-    /// The shape comes from <see cref="ExactIntegerDivision"/>, the same owner
-    /// the refusal predicate reads. Both halves of the soundness argument are
-    /// re-checked here rather than trusted: the shape, and an integer-SORTED
-    /// left operand. A Decimal operand encodes to a Real. So the sort test
-    /// alone keeps a Real division out, whatever the gate lets through.
-    /// </para>
-    /// </summary>
-    private ArithExpr EncodeExactIntegerDivision(RoundedExpr rounded, Environment env)
-    {
-        if (!ExactIntegerDivision.HasExactShape(rounded))
-        {
-            throw new EncoderUnknownException(
-                $"`{Rounding.Suffix(rounded)}` is not encoded");
-        }
-        var division = ExactIntegerDivision.DivisionOf(rounded)!;
-        if (Encode(division.Left, env) is not IntExpr dividend)
-        {
-            throw new EncoderUnknownException(
-                "`rounded Floor to 0` is encoded over whole numbers only");
-        }
-        return _ctx.MkDiv(dividend, (IntExpr)_ctx.MkInt(ExactIntegerDivision.PositiveDivisor(division.Right)!.Value));
     }
 
     /// <summary>
@@ -2640,7 +2532,7 @@ internal sealed partial class SmtEncoder : IDisposable
         {
             var argSlot = _analysis.BaseTypeName(callee.Params[i].Type);
             var argExpr = Encode(call.Arguments[i], env, argSlot);
-            RefuseSlotMismatch(argExpr, callee.Params[i], $"argument {i + 1} to `{callee.Name}`");
+            RefuseSlotMismatch(argExpr, callee.Params[i], $"argument {i + 1} to `{callee.Name}`", call.Arguments[i]);
             // The callee body computes with its parameter as the DECLARED type;
             // seed that width so inlined arithmetic is checked at the callee's
             // width, not the caller argument's (ADR-0009).
@@ -2780,8 +2672,6 @@ internal sealed partial class SmtEncoder : IDisposable
         {
             // States what the encoder knows — that it cannot record the
             // obligation — never a claim about the value, which it cannot type.
-            // `rounded ... to 0` is not offered: ProofRefusalPredicate refuses
-            // every rounded division before this encoder runs.
             throw new SlotObligationRefusalException(
                 "defect-freedom could not be established — no whole-number width obligation can be " +
                 $"recorded for the value written into the `{baseName}` slot `{slotName}`, so every " +
@@ -2810,7 +2700,7 @@ internal sealed partial class SmtEncoder : IDisposable
         {
             var name = binding.Name;
             if (IsEncoderInternal(name) || minted(name)) continue;
-            bindings.Add((name, binding.Value));
+            bindings.Add((name, Z3Values.Render(binding.Value)));
         }
         bindings.Sort((a, b) => string.CompareOrdinal(a.Name, b.Name));
         return bindings;
@@ -2823,8 +2713,7 @@ internal sealed partial class SmtEncoder : IDisposable
     // breaks the rule, and only the inputs can keep that promise. The claim is
     // EncoderTypeContextTests.ACounterExampleOverManyLiterals_NamesEveryInputAndNothingElse.
     private static bool IsEncoderInternal(string name) =>
-        name.StartsWith(SmtExprEncoder.TimeLiteralPrefix, StringComparison.Ordinal)
-        || name.StartsWith(SmtExprEncoder.RoundingPrefix, StringComparison.Ordinal);
+        name.StartsWith(SmtExprEncoder.TimeLiteralPrefix, StringComparison.Ordinal);
 
     // Structured counter-example: a Shape whose fields are the (capped) named
     // witnesses, so WitnessPrettyPrinter (the #276 / #204 failure renderer) can
@@ -2950,3 +2839,6 @@ internal sealed class SlotObligationRefusalException : EncoderUnknownException
 {
     public SlotObligationRefusalException(string message) : base(message) { }
 }
+
+internal sealed class EncoderResourceException(string message)
+    : EncoderRefusalException(message, VerificationFailureReason.OperationalResourceFailure);
