@@ -33,6 +33,13 @@ public class PatternOverBuiltInResultE2ETests
 
         type Boss: Tagged
 
+        enum Shade {
+          Light
+          Dark
+        }
+
+        type Tone: Shade
+
         pure Short(): Name
           verify "a name of two" { () is { Length: @Short } }
         {
@@ -87,6 +94,12 @@ public class PatternOverBuiltInResultE2ETests
           return Tagged { Text: "x", Length: 7 };
         }
 
+        pure Toned(): Tone
+          verify "a light tone" { () is { Value.Text: @Toned } }
+        {
+          return Shade.Light;
+        }
+
         pure Chief(): Boss
           verify "its own fields behind an alias" { () is { Text: "x", Length: @Chief } }
         {
@@ -108,6 +121,7 @@ public class PatternOverBuiltInResultE2ETests
         ["Held"] = ("2", "3"),
         ["Labelled"] = ("7", "8"),
         ["Chief"] = ("7", "8"),
+        ["Toned"] = ("\"Light\"", "\"Dark\""),
     };
 
     private static string Fixture(string? wrong = null) =>
@@ -133,6 +147,8 @@ public class PatternOverBuiltInResultE2ETests
     {
         var rows = VerifyPredicateEmitGridTests.RunVerifyRows(Fixture(wrong: function));
 
+        Assert.Equal(Expected.Count, rows.Count);
+        Assert.Single(rows, row => row.Name.StartsWith(function + "_", StringComparison.Ordinal));
         Assert.All(rows, row => Assert.True(
             row.Outcome == (row.Name.StartsWith(function + "_", StringComparison.Ordinal)
                 ? VerifyOutcome.Fail

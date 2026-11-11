@@ -368,7 +368,13 @@ internal static class FieldNameAnalyzer
                 // An `is { … }` reads `Text` on every value (#1249).
                 if (reads && IntrinsicMemberCalls.UniversalProjection(segment.Name)) return null;
                 if (reads && type is not null && WholeCases(type, analysis) is { } cases)
-                    return NoCaseMember(name, i, type, cases);
+                {
+                    // An alias over one reads its base through `Value` (§3.3.1).
+                    if (Binding.ExpressionTypes.AliasValue(type, segment.Name, analysis) is not { } held)
+                        return NoCaseMember(name, i, type, cases);
+                    type = segment.Index is null ? held : ItemOf(held, analysis);
+                    continue;
+                }
                 // A `with` over a built-in value itself is the type checker's
                 // TRULIC2010 ("has no fields to set").
                 if (BuiltInOf(type, analysis) is not { } builtIn || i == 0 && !reads) return null;

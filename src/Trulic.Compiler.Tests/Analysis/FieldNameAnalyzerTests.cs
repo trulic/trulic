@@ -164,11 +164,24 @@ public class FieldNameAnalyzerTests
         Assert.Equal(help, diagnostic.Help);
     }
 
-    /// <summary><c>Text</c> reads on every value, a whole enum value too.</summary>
+    /// <summary><c>Text</c> reads on every value, a whole enum value too, and
+    /// an alias over a union or an enum reads its base through <c>Value</c>
+    /// (§3.3.1), whose own members are judged in turn.</summary>
+    [Theory]
+    [InlineData("enum Shade {\n  Light\n  Dark\n}\npure G(): Shade\n  verify \"v\" { () is { Text: \"Light\" } }\n{\n  return Shade.Light;\n}")]
+    [InlineData("enum Shade {\n  Light\n  Dark\n}\ntype Tone: Shade\npure G(): Tone\n  verify \"v\" { () is { Value.Text: \"Light\" } }\n{\n  return Shade.Light;\n}")]
+    [InlineData("union Pick {\n  One(Who: String)\n  Two\n}\ntype Choice: Pick\npure G(): Choice\n  verify \"v\" { () is { Value: Pick.One(\"ab\") } }\n{\n  return Pick.One(\"ab\");\n}")]
+    public void TextOrValueOffAWholeValue_IsNoRefusal(string declarations) =>
+        Assert.Empty(FieldDiagnostics(declarations));
+
+    /// <summary>Past the <c>Value</c> hop, the base's case field is refused as
+    /// it is off the base itself.</summary>
     [Fact]
-    public void TextOffAWholeValue_IsNoRefusal() =>
-        Assert.Empty(FieldDiagnostics(
-            "enum Shade {\n  Light\n  Dark\n}\npure G(): Shade\n  verify \"v\" { () is { Text: \"Light\" } }\n{\n  return Shade.Light;\n}"));
+    public void ACaseFieldPastAnAliasValue_IsRefused() =>
+        Assert.Equal(
+            "'Pick' has no member 'Who'.",
+            Assert.Single(FieldDiagnostics(
+                "union Pick {\n  One(Who: String)\n  Two\n}\ntype Choice: Pick\npure G(): Choice\n  verify \"v\" { () is { Value.Who: \"ab\" } }\n{\n  return Pick.One(\"ab\");\n}")).Message);
 
     /// <summary>A <c>with</c> over a built-in value itself is refused once,
     /// by the type checker.</summary>
