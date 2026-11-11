@@ -203,6 +203,29 @@ public sealed class OptionPresenceTests
             """));
     }
 
+    /// <summary>An unguarded read of a payload's field through
+    /// <c>.Value</c>, on a name and on a field path, is one TRULIC2185 at
+    /// the member and nothing else.</summary>
+    [Fact]
+    public void AnUnguardedFieldThroughValue_IsOneRefusal()
+    {
+        var errors = Errors("""
+            module Test.FieldThroughValue
+            shape Inner {
+              L: Integer
+            }
+            shape Outer {
+              I: Option<Inner>
+            }
+            pure Read(i: Option<Inner>, b: Outer): Integer {
+              return i.Value.L + b.I.Value.L;
+            }
+            """);
+        Assert.Equal(
+            ["TRULIC2185 9:12", "TRULIC2185 9:26"],
+            errors.Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column}"));
+    }
+
     /// <summary>A variant of a union whose name a guarded field also
     /// spells still reads the variant: <c>Status.Draft</c> is never
     /// <c>Status.Value.Draft</c>.</summary>
