@@ -18,6 +18,16 @@ When the shape changes:
 5. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
+## 0.35 — Type alias requirement links and outcomes
+
+- A type alias's `verify` block may now declare `fulfills`. Its link shows
+  in `requirements[].fulfilledBy[]` as a `verification` anchor with the new
+  `typeAlias` field naming the alias. Exactly one of `function`, `shape` and
+  `typeAlias` names the block's owner.
+- A `verification` anchor gains `status`: the outcome of the verify block,
+  as the block's own `status` reads. Absent when the build ran no claims.
+  `REQUIREMENTS.md` writes the same outcome after the block's name.
+
 ## 0.34 — Typed doc model (#1381)
 
 `docs.json` is now the `DocSystem` model serialized. The Markdown, HTML and

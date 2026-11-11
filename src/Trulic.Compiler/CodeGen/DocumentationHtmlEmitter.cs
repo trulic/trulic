@@ -136,7 +136,7 @@ public static class DocumentationHtmlEmitter
         DocModule module,
         string rawHeading,
         Dictionary<(string Module, string Declaration), SortedSet<string>> tags,
-        Dictionary<(string Module, string Declaration), SortedSet<string>> requirements,
+        Dictionary<(string Module, DeclarationSide Side, string Declaration), SortedSet<string>> requirements,
         HashSet<string> usedIds)
     {
         var name = DeclarationName(rawHeading);
@@ -155,7 +155,7 @@ public static class DocumentationHtmlEmitter
         sb.Append(" id=\"").Append(MarkdownHtml.Attribute(id)).Append('"');
         sb.Append(" data-name=\"").Append(MarkdownHtml.Attribute(name.ToLowerInvariant())).Append('"');
         Add("data-tags", tags.TryGetValue(key, out var t) ? t : []);
-        Add("data-reqs", requirements.TryGetValue(key, out var r) ? r : []);
+        Add("data-reqs", requirements.TryGetValue((module.Name, SideOf(rawHeading), name), out var r) ? r : []);
         Add("data-trust", kinds);
         Add("data-missing", missing);
         return sb.ToString();
@@ -203,22 +203,44 @@ public static class DocumentationHtmlEmitter
         return map;
     }
 
-    private static Dictionary<(string Module, string Declaration), SortedSet<string>> RequirementsByDeclaration(DocSystem docs)
+    /// <summary>Which declarations a heading's name is unique among: a
+    /// function and a type can share a name in one module.</summary>
+    private enum DeclarationSide { Function, Type }
+
+    private static readonly string[] FunctionKeywords = ["extern ", "pure ", "contextual "];
+
+    /// <summary>The side a module-page heading is on: a function's heading
+    /// starts with its keyword after any visibility, a type's does not.</summary>
+    private static DeclarationSide SideOf(string rawHeading)
     {
-        var map = new Dictionary<(string, string), SortedSet<string>>();
+        var text = rawHeading.Trim().Trim('`');
+        foreach (var visibility in new[] { "private ", "public " })
+            if (text.StartsWith(visibility, StringComparison.Ordinal))
+                text = text.Substring(visibility.Length);
+        return FunctionKeywords.Any(keyword => text.StartsWith(keyword, StringComparison.Ordinal))
+            ? DeclarationSide.Function
+            : DeclarationSide.Type;
+    }
+
+    private static Dictionary<(string Module, DeclarationSide Side, string Declaration), SortedSet<string>> RequirementsByDeclaration(DocSystem docs)
+    {
+        var map = new Dictionary<(string, DeclarationSide, string), SortedSet<string>>();
         foreach (var requirement in docs.Requirements)
         {
             foreach (var anchor in requirement.FulfilledBy)
             {
-                var owner = anchor.Function ?? anchor.Shape;
-                if (owner is not null)
-                    Set(map, (anchor.Module, owner)).Add(requirement.Id.ToLowerInvariant());
+                (DeclarationSide Side, string Name)? owner =
+                    anchor.Function is { } function ? (DeclarationSide.Function, function)
+                    : (anchor.Shape ?? anchor.TypeAlias) is { } type ? (DeclarationSide.Type, type)
+                    : null;
+                if (owner is { } found)
+                    Set(map, (anchor.Module, found.Side, found.Name)).Add(requirement.Id.ToLowerInvariant());
             }
         }
         return map;
     }
 
-    private static SortedSet<string> Set(Dictionary<(string, string), SortedSet<string>> map, (string, string) key)
+    private static SortedSet<string> Set<TKey>(Dictionary<TKey, SortedSet<string>> map, TKey key) where TKey : notnull
     {
         if (!map.TryGetValue(key, out var set))
         {

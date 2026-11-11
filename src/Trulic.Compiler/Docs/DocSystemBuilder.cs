@@ -82,7 +82,7 @@ public static partial class DocSystemBuilder
             context.Run.Evidence?.Total(),
             built,
             [.. CrossModuleGraph.Build(modules).Select(edge => new DocReferenceEdge(edge.Module, edge.Name, edge.ReferencedBy))],
-            [.. GovernanceViews.BuildRequirements(modules).Select(Requirement)],
+            [.. GovernanceViews.BuildRequirements(modules).Select(entry => Requirement(entry, built))],
             [.. GovernanceViews.BuildTagGovernance(modules).Select(TagGovernance)],
             context.Config.Trackers);
         return new DocBuild(system, diagnostics);
@@ -278,6 +278,9 @@ public static partial class DocSystemBuilder
     private static DocTypeAlias TypeAlias(ModuleScope scope, TypeAliasDecl alias)
     {
         var target = CheckOwners.CheckTarget(scope.Name, alias.Name);
+        var diagnostics = scope.DiagnosticsOf(alias);
+        foreach (var block in alias.VerifyBlocks)
+            CheckTrackers(scope.Context, block.Fulfills, block.Location, diagnostics);
         return new DocTypeAlias(
             alias.Name,
             VisibilityOf(alias.Visibility),
@@ -476,7 +479,7 @@ public static partial class DocSystemBuilder
             credit is null ? null : new DocCallerRows(credit.Summary, credit.Quotes.ToList()));
     }
 
-    private static DocRequirement Requirement(GovernanceViews.RequirementEntry entry) =>
+    private static DocRequirement Requirement(GovernanceViews.RequirementEntry entry, IReadOnlyList<DocModule> built) =>
         new(entry.Id, [.. entry.FulfilledBy.Select(anchor => new DocRequirementAnchor(
             anchor.Module,
             anchor.Kind switch
@@ -489,7 +492,34 @@ public static partial class DocSystemBuilder
             anchor.Function.Length > 0 ? anchor.Function : null,
             anchor.Verification,
             anchor.Shape,
-            anchor.Transition))]);
+            anchor.TypeAlias,
+            anchor.Transition,
+            AnchorStatus(anchor, built)))]);
+
+    /// <summary>The outcome of the verify block a verification anchor names,
+    /// read from the block the module already built; null for any other
+    /// anchor, or when the build ran no claims.</summary>
+    private static DocClaimStatus? AnchorStatus(GovernanceViews.Anchor anchor, IReadOnlyList<DocModule> built)
+    {
+        if (anchor.Verification is not { } block || built.FirstOrDefault(m => m.Name == anchor.Module) is not { } module)
+            return null;
+        IEnumerable<(string Name, DocClaimStatus? Status)> blocks =
+            anchor.Function.Length > 0
+                ? module.Functions.Where(f => f.Name == anchor.Function).SelectMany(f =>
+                    f.Verifications.Select(v => (v.Name, v.Status)).Concat(f.ForallClaims.Select(c => (c.Name, c.Status))))
+            : anchor.TypeAlias is { } alias
+                ? module.Types.Where(t => t.Name == alias).SelectMany(t => t.Verifications.Select(v => (v.Name, v.Status)))
+            : anchor.Shape is { } owner
+                ? GraphsOf(module, owner).SelectMany(g => g.Verifications.Select(v => (v.Name, v.Status)))
+            : [];
+        return blocks.FirstOrDefault(b => b.Name == block).Status;
+    }
+
+    private static IEnumerable<DocTransitionGraph> GraphsOf(DocModule module, string owner) =>
+        module.Shapes.Where(s => s.Name == owner).Select(s => s.TransitionGraph)
+            .Concat(module.Entities.Where(e => e.Name == owner).Select(e => e.TransitionGraph))
+            .Concat(module.Unions.Where(u => u.Name == owner).Select(u => u.TransitionGraph))
+            .OfType<DocTransitionGraph>();
 
     private static DocTagGovernance TagGovernance(GovernanceViews.TagEntry entry) =>
         new(entry.Name,

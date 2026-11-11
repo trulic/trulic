@@ -83,8 +83,12 @@ internal static class DocRender
             hasRequirements, hasGovernance);
 
     /// <summary>The Requirements Coverage page of <paramref name="modules"/>.</summary>
-    public static string? Requirements(IReadOnlyList<ModuleDecl> modules, TrulicProjectConfig? config = null) =>
-        DocumentationMarkdownEmitter.EmitRequirements(DocSystemBuilder.Build(modules, analysis: null, config).System);
+    public static string? Requirements(
+        IReadOnlyList<ModuleDecl> modules,
+        TrulicProjectConfig? config = null,
+        IReadOnlyDictionary<string, string>? verificationStatus = null) =>
+        DocumentationMarkdownEmitter.EmitRequirements(DocSystemBuilder.Build(
+            modules, analysis: null, config, new DocRunFacts { VerificationStatus = verificationStatus }).System);
 
     /// <summary>The Tag Governance page of <paramref name="modules"/>.</summary>
     public static string? TagGovernance(IReadOnlyList<ModuleDecl> modules) =>

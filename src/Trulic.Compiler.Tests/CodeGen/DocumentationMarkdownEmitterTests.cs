@@ -1,3 +1,4 @@
+using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Config;
@@ -1004,9 +1005,17 @@ public class DocumentationMarkdownEmitterTests
                 }
               }
             }
+
+            error PositiveError { NotPositive }
+
+            type Positive: Integer
+              check value > 0 rejects PositiveError.NotPositive
+              verify "bounds" fulfills("REQ-7") {
+                (1) == 1
+              }
             """);
 
-        // Anchors sort by (module, kind, function, verify name): the two
+        // Anchors sort by (module, kind, function, verify name): the three
         // function-less verifications come first, by their block name.
         var md = DocRender.Requirements(modules);
         Assert.NotNull(md);
@@ -1016,8 +1025,62 @@ public class DocumentationMarkdownEmitterTests
             ## REQ-7
 
             - **Demo.V** — verification on `Order` / verify `activates`
+            - **Demo.V** — verification on type `Positive` / verify `bounds`
             - **Demo.V** — verification on `Count` / verify `counts`
             - **Demo.V** — verification `Double` / verify `Basic`
+
+
+            """.Replace("\r\n", "\n", StringComparison.Ordinal),
+            section);
+    }
+
+    [Fact]
+    public void EmitRequirements_WritesTheOutcomeOfEachVerifyBlock()
+    {
+        // A verification anchor reads its block's own outcome: the
+        // function's verify passed, the alias's failed, and a function
+        // anchor has no outcome of its own.
+        var module = TrulicParser.Parse("""
+            module Demo.S
+
+            pure Double(n: Integer): Integer
+              fulfills("REQ-7")
+              verify "Basic" fulfills("REQ-7") {
+                (2) == 4
+              }
+            {
+              return n + n;
+            }
+
+            error PositiveError { NotPositive }
+
+            type Positive: Integer
+              check value > 0 rejects PositiveError.NotPositive
+              verify "bounds" fulfills("REQ-7") {
+                (1) == 2
+              }
+            """);
+        var function = module.Declarations.OfType<FunctionDecl>().Single();
+        var alias = module.Declarations.OfType<TypeAliasDecl>().Single();
+        var statuses = new Dictionary<string, string>
+        {
+            [DocVerificationStatus.KeyFor("Demo.S.Double", DocVerificationStatus.Verify,
+                function.VerifyBlocks[0].Location.Line, function.VerifyBlocks[0].Location.Column)] = "verified",
+            [DocVerificationStatus.KeyFor(CheckOwners.CheckTarget("Demo.S", "Positive"), DocVerificationStatus.Verify,
+                alias.VerifyBlocks[0].Location.Line, alias.VerifyBlocks[0].Location.Column)] = "failed",
+        };
+
+        var md = DocRender.Requirements([module], verificationStatus: statuses);
+
+        Assert.NotNull(md);
+        var section = md[md.IndexOf("## REQ-7", StringComparison.Ordinal)..];
+        Assert.Equal(
+            """
+            ## REQ-7
+
+            - **Demo.S** — function `Double`
+            - **Demo.S** — verification on type `Positive` / verify `bounds` — failed
+            - **Demo.S** — verification `Double` / verify `Basic` — verified
 
 
             """.Replace("\r\n", "\n", StringComparison.Ordinal),
@@ -1083,7 +1146,7 @@ public class DocumentationMarkdownEmitterTests
         Assert.Contains("- **counts** — fulfills `REQ-9`\n", md);
     }
 
-    private const string VerifyFulfillsOnThreeSites = """
+    private const string VerifyFulfillsOnEverySite = """
         module Test.VerifyTrackers
 
         union Status {
@@ -1133,6 +1196,15 @@ public class DocumentationMarkdownEmitterTests
             }
           }
         }
+
+        error WeightError { NotPositive }
+
+        type WeightKg: Integer
+          check value > 0 rejects WeightError.NotPositive
+          verify "positive" fulfills("REQ-4") {
+            (0) rejects WeightError.NotPositive
+            (1) == 1
+          }
         """;
 
     [Fact]
@@ -1142,11 +1214,12 @@ public class DocumentationMarkdownEmitterTests
             new Dictionary<string, string> { ["REQ"] = "https://example.com/req/{id}" },
             new Dictionary<string, ConfigSeverityOverride>());
 
-        var md = DocRender.Markdown(TrulicParser.Parse(VerifyFulfillsOnThreeSites), config, out var diagnostics);
+        var md = DocRender.Markdown(TrulicParser.Parse(VerifyFulfillsOnEverySite), config, out var diagnostics);
 
         Assert.Contains("- **activates** — fulfills [REQ-1](https://example.com/req/1)\n", md);
         Assert.Contains("- **Basic** — fulfills [REQ-2](https://example.com/req/2)\n", md);
         Assert.Contains("- **counts** — fulfills [REQ-3](https://example.com/req/3)\n", md);
+        Assert.Contains("- **positive** — fulfills [REQ-4](https://example.com/req/4)\n", md);
         Assert.Empty(diagnostics);
     }
 
@@ -1157,17 +1230,18 @@ public class DocumentationMarkdownEmitterTests
             new Dictionary<string, string> { ["JIRA"] = "https://example.com/jira/{id}" },
             new Dictionary<string, ConfigSeverityOverride>());
 
-        var md = DocRender.Markdown(TrulicParser.Parse(VerifyFulfillsOnThreeSites), config, out var diagnostics);
+        var md = DocRender.Markdown(TrulicParser.Parse(VerifyFulfillsOnEverySite), config, out var diagnostics);
 
         Assert.Contains("- **activates** — fulfills `REQ-1`\n", md);
         Assert.Contains("- **Basic** — fulfills `REQ-2`\n", md);
         Assert.Contains("- **counts** — fulfills `REQ-3`\n", md);
-        // One warning per rendered reference: the three verify lines, plus
+        Assert.Contains("- **positive** — fulfills `REQ-4`\n", md);
+        // One warning per rendered reference: the four verify lines, plus
         // the function's aggregate `**Fulfills:**` line, which lists its
         // verify references again (as it does for a proof's).
-        Assert.Equal(4, diagnostics.Count);
+        Assert.Equal(5, diagnostics.Count);
         Assert.All(diagnostics, d => Assert.Equal(DiagnosticCodes.FulfillsUnknownTracker, d.Code));
-        Assert.Equal(["REQ-1", "REQ-2", "REQ-2", "REQ-3"], diagnostics.Select(d => d.Message[(d.Message.IndexOf('\'') + 1)..d.Message.IndexOf('\'', d.Message.IndexOf('\'') + 1)]).Order());
+        Assert.Equal(["REQ-1", "REQ-2", "REQ-2", "REQ-3", "REQ-4"], diagnostics.Select(d => d.Message[(d.Message.IndexOf('\'') + 1)..d.Message.IndexOf('\'', d.Message.IndexOf('\'') + 1)]).Order());
     }
 
     [Fact]

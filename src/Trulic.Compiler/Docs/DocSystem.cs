@@ -31,7 +31,7 @@ public sealed record DocSystem(
     IReadOnlyDictionary<string, string> Trackers)
 {
     /// <summary>The version of the artifact shape.</summary>
-    public const string ArtifactVersion = "0.34";
+    public const string ArtifactVersion = "0.35";
 
     /// <summary>The numeric model every module of the system uses.</summary>
     public const string ExactNumericModel = "exact-rational-v1";
@@ -666,14 +666,20 @@ public sealed record DocRequirementAnchor(
     [property: Description("Function name. Present for the `function` kind and for a `verification` on a function; absent for `transition` and for a `verification` in a transitions block.")]
     string? Function,
     [property: DocOptional]
-    [property: Description("Verify-block name, with or without `forall`. Present only when `kind` is `verification`. Exactly one of `function` or `shape` names the block's owner.")]
+    [property: Description("Verify-block name, with or without `forall`. Present only when `kind` is `verification`. Exactly one of `function`, `shape` or `typeAlias` names the block's owner.")]
     string? Verification,
     [property: DocOptional]
     [property: Description("Shape, entity or union name. Present when `kind` is `transition`, or when `kind` is `verification` and the block sits in that declaration's transitions block.")]
     string? Shape,
     [property: DocOptional]
+    [property: Description("Type alias name. Present only when `kind` is `verification` and the block is the type alias's verify block.")]
+    string? TypeAlias,
+    [property: DocOptional]
     [property: Description("Transition label in the form `<transition-name>: <source> -> <target>`. Present only when `kind` is `transition`.")]
-    string? Transition);
+    string? Transition,
+    [property: DocOptional]
+    [property: Description("The outcome of the verify block, as its own `status` reads. Present only when `kind` is `verification` and the build ran its claims.")]
+    DocClaimStatus? Status);
 
 /// <summary>What fulfils a requirement.</summary>
 [JsonConverter(typeof(DocEnumConverter<DocRequirementKind>))]

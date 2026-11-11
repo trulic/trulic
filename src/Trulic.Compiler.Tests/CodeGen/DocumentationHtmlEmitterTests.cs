@@ -117,6 +117,51 @@ public class DocumentationHtmlEmitterTests
     }
 
     [Fact]
+    public void ARequirementOnATypeAlias_MarksTheTypeNotAFunctionOfTheSameName()
+    {
+        // A type and a function share a name in one module. The alias's
+        // verify block links REQ-2, the function links REQ-3: each heading
+        // carries only its own declaration's link.
+        List<ModuleDecl> modules = [TrulicParser.Parse("""
+            module Test.Same
+
+            error ItemError { NotPositive }
+
+            type Item: Integer
+              check value > 0 rejects ItemError.NotPositive
+              verify "bounds" fulfills("REQ-2") {
+                (0) rejects ItemError.NotPositive
+                (1) == 1
+              }
+
+            pure Item(n: Integer): Integer
+              fulfills("REQ-3")
+            {
+              return n;
+            }
+            """)];
+        var pages = modules.Select(m => new HtmlDocPage("m-" + m.Name, m.Name, DocRender.Markdown(m), m.Name)).ToList();
+
+        var html = DocRender.Html(modules, pages, buildTrust: null, "/* mermaid */");
+
+        // The filter reads `data-reqs`; the other attributes are not under test.
+        Assert.Equal(
+            ["d-Test.Same.Item req-2", "d-Test.Same.ItemError ", "d-Test.Same.Item-2 req-3"],
+            html.Split('\n')
+                .Where(l => l.StartsWith("<div class=\"decl\"", StringComparison.Ordinal))
+                .Select(l => Attribute(l, "id") + " " + Attribute(l, "data-reqs")));
+
+        static string Attribute(string line, string name)
+        {
+            var at = line.IndexOf(" " + name + "=\"", StringComparison.Ordinal);
+            if (at < 0)
+                return "";
+            var from = at + name.Length + 3;
+            return line[from..line.IndexOf('"', from)];
+        }
+    }
+
+    [Fact]
     public void TheWholeSystemSections_ListTrust_Debt_Externs_AndObligations()
     {
         var html = Emit();
