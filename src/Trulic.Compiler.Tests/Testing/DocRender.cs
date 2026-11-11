@@ -21,20 +21,8 @@ internal sealed record MermaidRender(string Diagram, IReadOnlyList<Diagnostic> D
 /// </summary>
 internal static class DocRender
 {
-    /// <summary>The model of <paramref name="modules"/> and the diagnostics building it found.</summary>
-    public static DocBuild Build(
-        IReadOnlyList<ModuleDecl> modules,
-        AnalysisResult? analysis = null,
-        TrulicProjectConfig? config = null,
-        DocRunFacts? run = null) =>
-        DocSystemBuilder.Build(modules, analysis, config, run);
-
     /// <summary>The page of <paramref name="module"/>, built as a system of its own.</summary>
     public static string Markdown(ModuleDecl module) => Markdown(module, config: null, out _);
-
-    /// <summary>The page of <paramref name="module"/> and the diagnostics its declarations carry.</summary>
-    public static string Markdown(ModuleDecl module, out IReadOnlyList<Diagnostic> diagnostics) =>
-        Markdown(module, config: null, out diagnostics);
 
     /// <summary>
     /// The page of <paramref name="module"/> in the system of
@@ -51,7 +39,6 @@ internal static class DocRender
         IReadOnlyList<ModuleDecl>? allModules = null,
         IReadOnlyList<ModuleTrustEntry>? buildTrust = null,
         DocInferredTypes? inferred = null,
-        IReadOnlyDictionary<string, DocCallerCredit>? callerCredit = null,
         DocEvidenceReport? evidence = null)
     {
         var modules = allModules ?? [module];
@@ -59,18 +46,10 @@ internal static class DocRender
         {
             VerificationStatus = verificationStatus,
             BuildTrust = buildTrust,
-            CallerCredit = callerCredit,
             Evidence = evidence,
         });
         diagnostics = [.. build.Diagnostics.Where(d => d.Module == module.Name).Select(d => d.Diagnostic)];
         return DocumentationMarkdownEmitter.Emit(build.System, ModuleOf(build.System, module.Name));
-    }
-
-    /// <summary>The page of <paramref name="module"/> with the types <paramref name="analysis"/> gives.</summary>
-    public static string MarkdownOf(IReadOnlyList<ModuleDecl> modules, string module, AnalysisResult? analysis = null, TrulicProjectConfig? config = null, DocRunFacts? run = null)
-    {
-        var docs = DocSystemBuilder.Build(modules, analysis, config, run).System;
-        return DocumentationMarkdownEmitter.Emit(docs, ModuleOf(docs, module));
     }
 
     /// <summary>The <c>docs.json</c> of <paramref name="modules"/>.</summary>
@@ -82,12 +61,10 @@ internal static class DocRender
         IReadOnlyList<ModuleTrustEntry>? buildTrust = null,
         IReadOnlyDictionary<string, DocCallerCredit>? callerCredit = null,
         IReadOnlyDictionary<string, DocOwnerFigures>? ownerFigures = null,
-        DocEvidenceReport? evidence = null,
-        IReadOnlyDictionary<string, string?>? moduleStatus = null) =>
+        DocEvidenceReport? evidence = null) =>
         DocumentationJsonEmitter.Emit(DocSystemBuilder.Build(modules, analysis, config, new DocRunFacts
         {
             VerificationStatus = verificationStatus,
-            ModuleStatus = moduleStatus,
             BuildTrust = buildTrust,
             CallerCredit = callerCredit,
             OwnerFigures = ownerFigures,
@@ -118,16 +95,9 @@ internal static class DocRender
         IReadOnlyList<ModuleDecl> modules,
         IReadOnlyList<HtmlDocPage> pages,
         IReadOnlyList<ModuleTrustEntry>? buildTrust,
-        string mermaidScript,
-        IReadOnlyDictionary<string, DocCallerCredit>? callerCredit = null,
-        DocEvidenceReport? evidence = null) =>
+        string mermaidScript) =>
         DocumentationHtmlEmitter.Emit(
-            DocSystemBuilder.Build(modules, analysis: null, run: new DocRunFacts
-            {
-                BuildTrust = buildTrust,
-                CallerCredit = callerCredit,
-                Evidence = evidence,
-            }).System,
+            DocSystemBuilder.Build(modules, analysis: null, run: new DocRunFacts { BuildTrust = buildTrust }).System,
             pages,
             mermaidScript);
 

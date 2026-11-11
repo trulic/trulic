@@ -229,7 +229,7 @@ public class TransitionDecorationCopiesTests
         var analysis = Analyze(source);
         Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
 
-        var md = DocRender.Markdown(analysis.Modules[0], out var diagnostics);
+        var md = DocRender.Markdown(analysis.Modules[0], config: null, out var diagnostics);
         // Each arrow the clause stands on lists it, on the shape's page.
         Assert.Contains("- **Go: Open -> Shut** — fulfills `SPEC-1`\n- **Go: Shut -> Open** — fulfills `SPEC-1`\n", md, StringComparison.Ordinal);
         Assert.Equal(

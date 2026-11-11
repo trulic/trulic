@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace Trulic.Compiler.Docs;
@@ -37,10 +36,6 @@ public static class TrustKinds
         TrustKind.SampledEquivalence => "sampled equivalence",
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "not a trust kind"),
     };
-
-    /// <summary>The name <c>docs.json</c> and the page's filter use for <paramref name="kind"/>: <c>externReached</c>.</summary>
-    public static string Name(this TrustKind kind) =>
-        JsonNamingPolicy.CamelCase.ConvertName(kind.ToString());
 }
 
 /// <summary>

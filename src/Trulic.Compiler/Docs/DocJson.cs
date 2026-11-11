@@ -76,9 +76,6 @@ public static class DocJson
     public static string NameOf<TEnum>(TEnum value) where TEnum : struct, Enum =>
         JsonNamingPolicy.CamelCase.ConvertName(value.ToString());
 
-    /// <summary>The model as <c>docs.json</c> holds it.</summary>
-    public static string Serialize(DocSystem docs) => JsonSerializer.Serialize(docs, Options);
-
     private static JsonSerializerOptions CreateOptions()
     {
         var options = new JsonSerializerOptions

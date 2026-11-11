@@ -147,7 +147,7 @@ public static class DocumentationHtmlEmitter
         var id = "d-" + module.Name + "." + name;
         for (var n = 2; !usedIds.Add(id); n++)
             id = "d-" + module.Name + "." + name + "-" + n.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        var kinds = module.Trust.Where(e => e.Declaration == name).Select(e => e.Kind.Name().ToLowerInvariant()).Distinct();
+        var kinds = module.Trust.Where(e => e.Declaration == name).Select(e => DocJson.NameOf(e.Kind).ToLowerInvariant()).Distinct();
         IEnumerable<string> missing = module.Functions.FirstOrDefault(f => f.Name == name)?.Obligations is { IsMet: false } o
             ? [UnmetObligation, .. o.Missing.Select(v => v.ToLowerInvariant())]
             : [];
