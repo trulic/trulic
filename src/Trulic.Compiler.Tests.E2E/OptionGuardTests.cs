@@ -148,8 +148,9 @@ public sealed class OptionGuardTests : IDisposable
 
     /// <summary>A member of a guarded <c>Option</c> reads the payload's
     /// member, on a name and on a field path: <c>s.Length</c>,
-    /// <c>b.O.Length</c>, <c>s.Trim</c> and <c>s.contains("a")</c>. A function
-    /// that takes the <c>Option</c> as its receiver still takes it whole.</summary>
+    /// <c>b.O.Length</c>, <c>s.Trim</c>, <c>s.contains("a")</c>, a declared
+    /// field <c>i.L</c>, and <c>I.L</c> in a shape's check. A function that
+    /// takes the <c>Option</c> as its receiver still takes it whole.</summary>
     [Fact]
     public void AMemberOfAGuardedRead_ReadsThePayloadsMember()
     {
@@ -232,13 +233,58 @@ public sealed class OptionGuardTests : IDisposable
               }
               return o.Trim + "!";
             }
+
+            error E { Bad }
+
+            shape Inner {
+              L: Integer
+            }
+
+            pure Deep(i: Option<Inner>): Integer
+              verify "rows" {
+                (Some(Inner { L: 4 })) == 8
+                (None) == 0
+              }
+            {
+              if (i == None) {
+                return 0;
+              }
+              return i.L + i.Value.L;
+            }
+
+            shape Held {
+              I: Option<Inner>
+              check I == None || I.L > 0 rejects E.Bad
+            }
+
+            pure Hold(i: Option<Inner>): Integer
+              rejects E
+              verify "rows" {
+                (Some(Inner { L: 1 })) == 1
+                (Some(Inner { L: 0 })) rejects Bad
+                (None) == 0
+              }
+            {
+              let h = Held { I: i };
+              return match h.I {
+                Some(x) => x.L
+                None => 0
+              };
+            }
             """);
 
         var run = VerifyRunner.Run(_root);
 
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
-        Assert.Equal(13, run.Results.Count);
-        Assert.All(run.Results, row => Assert.Equal(VerificationState.Verified, row.State));
+        // 18 rows run and pass. Held's check adds three proof obligations;
+        // the one that asks whether the check can pass reads `None`, which
+        // Z3 does not encode, so it is refused in the background tier.
+        var rows = run.Results.Where(row => row.Claim == ModuleVcClaim.None).ToList();
+        Assert.Equal(18, rows.Count);
+        Assert.All(rows, row => Assert.Equal(VerificationState.Verified, row.State));
+        Assert.Equal(
+            VerificationState.Refused,
+            Assert.Single(run.Results, row => row.Claim == ModuleVcClaim.CheckSatisfiability).State);
     }
 
     /// <summary>A guarded read that no slot types stays the <c>Option</c>: a

@@ -158,6 +158,75 @@ public sealed class OptionPresenceTests
             errors.OrderBy(d => d.Location.Line).Select(d => $"{d.Location.Line}:{d.Location.Column}"));
     }
 
+    /// <summary>A shape's, an entity's and a function's <c>check</c> guard
+    /// a read as a body does: <c>.Value</c>, a declared field of the payload
+    /// read through <c>.Value</c> (<c>I.Value.L</c>) and the same field read
+    /// on the guarded <c>Option</c> itself (<c>I.L</c>) all type, with no
+    /// error.</summary>
+    [Fact]
+    public void ADeclarationCheck_GuardsAReadAsAFunctionDoes()
+    {
+        Assert.Empty(Errors("""
+            module Test.DeclarationChecks
+            error E { Bad }
+            shape Inner {
+              L: Integer
+            }
+            shape Named {
+              I: Option<Inner>
+              N: Option<String>
+              check I == None || I.Value.L > 2 rejects E.Bad
+              check I == None || I.L > 2 rejects E.Bad
+              check if (I != None) { I.Value.L > 2 } else { true } rejects E.Bad
+              check N == None || N.Value.contains("a") rejects E.Bad
+              check N == None || N.Length > 0 rejects E.Bad
+              check N == None || N.contains("a") rejects E.Bad
+            }
+            entity Held {
+              Id: Uuid
+              I: Option<Inner>
+              N: Option<String>
+              check I == None || I.Value.L > 2 rejects E.Bad
+              check I == None || I.L > 2 rejects E.Bad
+              check N == None || N.Length > 0 rejects E.Bad
+            }
+            pure Deep(i: Option<Inner>): Integer
+              rejects E
+              check i == None || i.Value.L > 2 rejects E.Bad
+              verify "rows" {
+                (Some(Inner { L: 1 })) rejects Bad
+              }
+            {
+              if (i == None) { return 0; }
+              return i.Value.L + i.L;
+            }
+            """));
+    }
+
+    /// <summary>A variant of a union whose name a guarded field also
+    /// spells still reads the variant: <c>Status.Draft</c> is never
+    /// <c>Status.Value.Draft</c>.</summary>
+    [Fact]
+    public void AVariantNamedLikeAGuardedField_StillReadsTheVariant()
+    {
+        Assert.Empty(Errors("""
+            module Test.VariantBesideField
+            error E { Bad }
+            union Status {
+              Draft
+              Live
+            }
+            shape Doc {
+              Status: Option<Status>
+              check Status == None || Status != Status.Live rejects E.Bad
+            }
+            pure IsDraft(d: Doc): Boolean {
+              if (d.Status == None) { return false; }
+              return d.Status == Status.Draft;
+            }
+            """));
+    }
+
     /// <summary>An unguarded bare read stays the <c>Option</c>: at an
     /// <c>Integer</c> slot it is TRULIC2115.</summary>
     [Fact]

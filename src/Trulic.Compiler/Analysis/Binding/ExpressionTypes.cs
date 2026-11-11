@@ -384,18 +384,8 @@ internal static class ExpressionTypes
                 var ownedField = analysis.MemberTypeOf(objectType, member.MemberName);
                 if (ownedField is not null)
                     return analysis.Relocate(ownedField, member.Location);
-                // `x.Value` on an alias reads its base, one hop, as the typer
-                // reads it; a declared field wins. On an `Option` itself it
-                // reads the payload, which a guard must prove is there
-                // (OptionPresence, #1360). A `Result` has no `Value`.
-                if (member.MemberName == "Value")
-                {
-                    var resolved = analysis.ResolveBaseType(objectType);
-                    if (resolved is { AliasHops: >= 1, AliasPath: var path })
-                        return analysis.Relocate(path[1], member.Location);
-                    if (resolved is { Base: { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" }, TypeArguments: [var held] } })
-                        return analysis.Relocate(held, member.Location);
-                }
+                if (member.MemberName == "Value" && ValueOf(objectType, analysis) is { } value)
+                    return analysis.Relocate(value, member.Location);
             }
             else if (DeclaredName(member.Object, scope, analysis) is { } declaredObject)
             {
@@ -555,11 +545,27 @@ internal static class ExpressionTypes
         if (current is null) return null;
         for (var index = 1; index < path.Parts.Count; index++)
         {
-            current = analysis.MemberTypeOf(current, path.Parts[index]);
+            current = analysis.MemberTypeOf(current, path.Parts[index])
+                ?? (path.Parts[index] == "Value" ? ValueOf(current, analysis) : null);
             if (current is null) return null;
         }
         return current;
     }
+
+    /// <summary>
+    /// What <c>x.Value</c> reads when <paramref name="receiver"/> declares no
+    /// field of that name: an alias reads its base, one hop, as the typer
+    /// reads it; an <c>Option</c> itself reads its payload, which a guard
+    /// must prove is there (OptionPresence, #1360). A <c>Result</c> has no
+    /// <c>Value</c>.
+    /// </summary>
+    private static BoundType? ValueOf(BoundType receiver, ModuleAnalysis analysis) =>
+        analysis.ResolveBaseType(receiver) switch
+        {
+            { AliasHops: >= 1, AliasPath: var path } => path[1],
+            { Base: { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" }, TypeArguments: [var held] } } => held,
+            _ => null,
+        };
 
     /// <summary>
     /// The result of a time member (<see cref="TemporalMembers"/>) on a
