@@ -1029,7 +1029,8 @@ public sealed partial class TypeChecker
     }
 
     // -----------------------------------------------------------------------
-    // With-expression field validation
+    // With-expression base validation. Its field names are
+    // FieldNameAnalyzer's, over every position (#1353).
     // -----------------------------------------------------------------------
 
     private void CheckWithExpressionsInBlock(Block block)
@@ -1044,8 +1045,8 @@ public sealed partial class TypeChecker
     // This walk must reach every expression position — a with-expression
     // nested under member access, binary/unary operators, construct values,
     // list literals, table cells, emit/reject payloads, or a match-arm block
-    // body that skips validation ships the invalid field to codegen, which
-    // emits an uncompilable .g.cs.
+    // body that skips validation ships a base with no fields to codegen,
+    // which emits an uncompilable .g.cs.
     private void CheckWithExpressionsInNode(AstNode node)
     {
         switch (node)
@@ -1232,71 +1233,6 @@ public sealed partial class TypeChecker
                     : "`with` needs a shape or an entity; build the new value itself.",
             });
             return;
-        }
-
-        // Determine the shape from the base expression
-        if (withExpr.Base is IdentifierExpr || withExpr.Base is QualifiedIdentifierExpr)
-        {
-            // v0.1: we cannot resolve variable types, so skip field validation
-            // on identifier-based with-expressions.
-        }
-
-        if (withExpr.Base is ConstructExpr construct)
-        {
-            var fieldAssignments = withExpr.Assignments.OfType<FieldAssignment>().ToList();
-            ValidateFieldAssignmentsAgainstShape(construct.Type.Name, fieldAssignments, withExpr.Location);
-
-            // Also validate root fields of indexed assignments
-            var resolved = _symbols.ResolveType(construct.Type.Name);
-            var declFields = resolved?.Declaration switch
-            {
-                ShapeDecl s => s.Fields,
-                EntityDecl e => e.Fields,
-                _ => null
-            };
-            if (declFields is not null)
-            {
-                var fieldNames = new HashSet<string>(declFields.Select(f => f.Name));
-                foreach (var indexed in withExpr.Assignments.OfType<IndexedFieldAssignment>())
-                {
-                    var rootField = indexed.Segments[0].FieldName;
-                    if (!fieldNames.Contains(rootField))
-                    {
-                        _diagnostics.Add(new Diagnostic(
-                            DiagnosticCodes.InvalidFieldAccess,
-                            $"Field '{rootField}' does not exist on '{construct.Type.Name}'",
-                            DiagnosticSeverity.Error,
-                            indexed.Location));
-                    }
-                }
-            }
-        }
-    }
-
-    private void ValidateFieldAssignmentsAgainstShape(string typeName, IReadOnlyList<FieldAssignment> assignments, SourceLocation location)
-    {
-        var resolved = _symbols.ResolveType(typeName);
-        var declFields = resolved?.Declaration switch
-        {
-            ShapeDecl s => s.Fields,
-            EntityDecl e => e.Fields,
-            _ => null
-        };
-        if (declFields is not null)
-        {
-            var fieldNames = new HashSet<string>(declFields.Select(f => f.Name));
-            foreach (var assignment in assignments)
-            {
-                var rootField = assignment.Path[0];
-                if (!fieldNames.Contains(rootField))
-                {
-                    _diagnostics.Add(new Diagnostic(
-                        DiagnosticCodes.InvalidFieldAccess,
-                        $"Field '{rootField}' does not exist on '{typeName}'",
-                        DiagnosticSeverity.Error,
-                        assignment.Location));
-                }
-            }
         }
     }
 

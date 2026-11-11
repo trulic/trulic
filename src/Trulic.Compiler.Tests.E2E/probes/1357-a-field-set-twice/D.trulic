@@ -1,0 +1,14 @@
+module P.D
+
+// The construction sets `Qty` twice. Analysis refuses the second at its name;
+// the host's CS1740 never runs.
+shape Item {
+  Name: String
+  Qty: Integer
+}
+
+pure Make(n: String): Item
+  verify "v" { ("a") is { Name: "a" } }
+{
+  return Item { Name: n, Qty: 1, Qty: 2 };
+}

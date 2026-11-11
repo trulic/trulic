@@ -276,31 +276,19 @@ public class TypeCheckerTests
     [Fact]
     public void WithExpression_OnShapeWithInvalidField_ProducesTRULIC2010()
     {
-        var shape = MakeShape("Point", MakeField("X", "Integer"), MakeField("Y", "Integer"));
-        var constructBase = new ConstructExpr(
-            TypeRef.Simple("Point"),
-            [new FieldAssignment(["X"], new LiteralExpr(LiteralKind.Integer, "1", Loc), Loc)],
-            Loc);
-        var withExpr = new WithExpr(
-            constructBase,
-            [new FieldAssignment(["Z"], new LiteralExpr(LiteralKind.Integer, "3", Loc), Loc)],
-            Loc);
-        var body = new Block(
-            [new ReturnStatement(withExpr, Loc)],
-            null, Loc);
-        var func = new FunctionDecl(
-            FunctionKind.Pure, "UpdatePoint",
-            [MakeParam("p", "Point")],
-            TypeRef.Simple("Point"), null, [], [], [], body, null, [], Loc);
-
-        var diagnostics = CheckModule(shape, func);
+        var diagnostics = AnalyzeParsed("""
+            module Test.With
+            shape Point {
+              X: Integer
+              Y: Integer
+            }
+            pure UpdatePoint(p: Point): Point {
+              return Point { X: 1, Y: 2 } with { Z: 3 };
+            }
+            """);
 
         Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.InvalidFieldAccess);
     }
-
-    // =========================================================================
-    // Projection type reference validation
-    // =========================================================================
 
     [Fact]
     public void Projection_ReferencingValidUnion_NoErrors()
@@ -1008,47 +996,15 @@ public class TypeCheckerTests
     [Fact]
     public void Function_LambdaBodyWithExpression_ValidatesFieldNames()
     {
-        // A with-expression inside a lambda body must be reachable by
-        // CheckWithExpressionsInNode so invalid field names produce
-        // InvalidFieldAccess diagnostics.
-        var shape = MakeShape("Order",
-            MakeField("Total", "Decimal"));
-
-        // pure Fn(orders: List<Order>): List<Order> {
-        //   return orders.map(o => Order { Total: 0.0 } with { BogusField: 1 });
-        // }
-        var parent = new FunctionDecl(
-            FunctionKind.Pure, "Fn",
-            [MakeParam("orders", "String")],
-            TypeRef.Simple("String"),
-            null,
-            [], [], [],
-            new Block([
-                new ReturnStatement(
-                    new CallExpr(
-                        new MemberAccessExpr(
-                            new IdentifierExpr("orders", Loc),
-                            "map",
-                            Loc),
-                        [new LambdaExpr("o",
-                            new WithExpr(
-                                new ConstructExpr(
-                                    TypeRef.Simple("Order"),
-                                    [new FieldAssignment(["Total"],
-                                        new LiteralExpr(LiteralKind.Decimal, "0.0", Loc),
-                                        Loc)],
-                                    Loc),
-                                [new FieldAssignment(["BogusField"],
-                                    new LiteralExpr(LiteralKind.Integer, "1", Loc),
-                                    Loc)],
-                                Loc),
-                            Loc)],
-                        Loc),
-                    Loc)
-            ], null, Loc),
-            null, [], Loc);
-
-        var diagnostics = CheckModule(shape, parent);
+        // A with-expression inside a lambda body is reached by the field-name
+        // rule's walk, so an invalid field name is InvalidFieldAccess.
+        var diagnostics = AnalyzeParsed("""
+            module Test.With
+            shape Order { Total: Decimal }
+            pure Fn(orders: List<Order>): List<Order> {
+              return orders.map(o => Order { Total: 0.0 } with { BogusField: 1 });
+            }
+            """);
         Assert.Contains(diagnostics, d =>
             d.Code == DiagnosticCodes.InvalidFieldAccess
             && d.Message.Contains("BogusField"));
@@ -1107,6 +1063,11 @@ public class TypeCheckerTests
     // =========================================================================
     // #463 — built-in generic arity & type args on non-generic types
     // =========================================================================
+
+    /// <summary>The whole analysis, for a rule the type checker hands to a
+    /// later phase (a `with` field name is FieldNameAnalyzer's, #1353).</summary>
+    private static IReadOnlyList<Diagnostic> AnalyzeParsed(string source) =>
+        SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics;
 
     private static IReadOnlyList<Diagnostic> CheckParsed(string source)
     {
@@ -1369,13 +1330,14 @@ public class TypeCheckerTests
     }
 
     // =========================================================================
-    // #463 — with-expression field validation in nested positions
+    // #463 — with-expression field validation in nested positions. The rule
+    // is FieldNameAnalyzer's since #1353, so these read the whole analysis.
     // =========================================================================
 
     [Fact]
     public void WithExpr_NestedInBinaryExpr_InvalidField_ProducesTRULIC2010()
     {
-        var diagnostics = CheckParsed("""
+        var diagnostics = AnalyzeParsed("""
             module Test.With
             shape Point { X: Integer }
             pure Bump(p: Point): Boolean {
@@ -1391,7 +1353,7 @@ public class TypeCheckerTests
     [Fact]
     public void WithExpr_NestedInListLiteral_InvalidField_ProducesTRULIC2010()
     {
-        var diagnostics = CheckParsed("""
+        var diagnostics = AnalyzeParsed("""
             module Test.With
             shape Point { X: Integer }
             pure Bumps(p: Point): List<Point> {
@@ -1405,7 +1367,7 @@ public class TypeCheckerTests
     [Fact]
     public void WithExpr_NestedInConstructValue_InvalidField_ProducesTRULIC2010()
     {
-        var diagnostics = CheckParsed("""
+        var diagnostics = AnalyzeParsed("""
             module Test.With
             shape Point { X: Integer }
             shape Wrapper { Inner: Point }
@@ -1420,7 +1382,7 @@ public class TypeCheckerTests
     [Fact]
     public void WithExpr_NestedInMatchArmBlockBody_InvalidField_ProducesTRULIC2010()
     {
-        var diagnostics = CheckParsed("""
+        var diagnostics = AnalyzeParsed("""
             module Test.With
             union Kind { Simple, Fancy }
             shape Point { X: Integer }
@@ -1438,7 +1400,7 @@ public class TypeCheckerTests
     [Fact]
     public void WithExpr_MultipleInvalidFields_AllReported()
     {
-        var diagnostics = CheckParsed("""
+        var diagnostics = AnalyzeParsed("""
             module Test.With
             shape Point { X: Integer }
             pure Bump(p: Point): Boolean {

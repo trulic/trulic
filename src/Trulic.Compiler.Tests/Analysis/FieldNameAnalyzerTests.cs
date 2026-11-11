@@ -1,0 +1,251 @@
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
+
+namespace Trulic.Compiler.Tests.Analysis;
+
+/// <summary>
+/// The edges of the two field-name rules (#1353) that the E2E grid
+/// (<c>FieldNameGridTests</c>) does not cross: what is NOT a repeat, and the
+/// words of each refusal.
+/// </summary>
+public class FieldNameAnalyzerTests
+{
+    private const string Types = """
+        module Test.Names
+
+        shape Inner {
+          A: Integer
+          B: Integer
+        }
+
+        shape Item {
+          Qty: Integer
+          In: Inner
+          Lines: List<Inner>
+        }
+
+        """;
+
+    private static List<Diagnostic> FieldDiagnostics(string declarations) =>
+        SemanticAnalyzer.Analyze([TrulicParser.Parse(Types + declarations)]).Diagnostics
+            .Where(d => d.Code is DiagnosticCodes.DuplicateFieldName or DiagnosticCodes.InvalidFieldAccess)
+            .ToList();
+
+    private static string Copy(string update) => $$"""
+        pure F(i: Item): Item {
+          return i with { {{update}} };
+        }
+        """;
+
+    /// <summary>§5.6: two deep paths that share a prefix set two fields.
+    /// Two indexes the rule reads as different values name two elements, and
+    /// an index it cannot read as one value is no repeat it can show.</summary>
+    [Theory]
+    [InlineData("In.A: 1, In.B: 2")]
+    [InlineData("Lines[0].A: 1, Lines[1].A: 2")]
+    [InlineData("Lines[0].A: 1, Lines[0].B: 2")]
+    [InlineData("Qty: 1, In.A: 2")]
+    [InlineData("Lines[0]: Inner { A: 1, B: 2 }, Lines[1].A: 2")]
+    [InlineData("Lines[0]: Inner { A: 1, B: 2 }, Lines[1]: Inner { A: 1, B: 2 }")]
+    public void PathsThatSetDifferentFields_AreNoRepeat(string update)
+    {
+        Assert.Empty(FieldDiagnostics(Copy(update)));
+    }
+
+    [Theory]
+    [InlineData("Qty: 1, Qty: 2", "This `with` sets 'Qty' twice; the first is at line 14, column 19.", "set 'Qty' once")]
+    [InlineData("In.A: 1, In.A: 2", "This `with` sets 'In.A' twice; the first is at line 14, column 19.", "set 'In.A' once")]
+    [InlineData("Lines[0].A: 1, Lines[0].A: 2", "This `with` sets 'Lines[0].A' twice; the first is at line 14, column 19.", "set 'Lines[0].A' once")]
+    [InlineData("In: i.In, In.A: 2", "This `with` sets 'In' twice, whole and through 'In.A'; the first is at line 14, column 19.", "set 'In' whole once, or set only its fields")]
+    [InlineData("In.A: 2, In: i.In", "This `with` sets 'In' twice, whole and through 'In.A'; the first is at line 14, column 19.", "set 'In' whole once, or set only its fields")]
+    [InlineData("Lines: [], Lines[0]: Inner { A: 1, B: 2 }", "This `with` sets 'Lines' twice, whole and through 'Lines[0]'; the first is at line 14, column 19.", "set 'Lines' whole once, or set only its fields")]
+    [InlineData("Lines[0]: Inner { A: 1, B: 2 }, Lines: []", "This `with` sets 'Lines' twice, whole and through 'Lines[0]'; the first is at line 14, column 19.", "set 'Lines' whole once, or set only its fields")]
+    [InlineData("Lines[0]: Inner { A: 1, B: 2 }, Lines[0].A: 2", "This `with` sets 'Lines[0]' twice, whole and through 'Lines[0].A'; the first is at line 14, column 19.", "set 'Lines[0]' whole once, or set only its fields")]
+    public void APathSetTwice_IsRefusedAtTheSecond(string update, string message, string help)
+    {
+        var diagnostic = Assert.Single(FieldDiagnostics(Copy(update)));
+
+        Assert.Equal(DiagnosticCodes.DuplicateFieldName, diagnostic.Code);
+        Assert.Equal(message, diagnostic.Message);
+        Assert.Equal(help, diagnostic.Help);
+        Assert.Equal(14, diagnostic.Location.Line);
+        Assert.True(diagnostic.Location.Column > 19);
+    }
+
+    [Theory]
+    [InlineData("Qyt: 1", "Field 'Qyt' does not exist on 'Item'.", "did you mean `Qty`? 'Item' declares `Qty`, `In`, `Lines`")]
+    [InlineData("In.Zed: 1", "Field 'Zed' does not exist on 'Inner'.", "'Inner' declares `A`, `B`")]
+    [InlineData("Lines[0].Zed: 1", "Field 'Zed' does not exist on 'Inner'.", "'Inner' declares `A`, `B`")]
+    public void AnUnknownSegment_NamesTheRecordAndItsFields(string update, string message, string help)
+    {
+        var diagnostic = Assert.Single(FieldDiagnostics(Copy(update)));
+
+        Assert.Equal(DiagnosticCodes.InvalidFieldAccess, diagnostic.Code);
+        Assert.Equal(message, diagnostic.Message);
+        Assert.Equal(help, diagnostic.Help);
+    }
+
+    /// <summary>An `is { … }` states one condition per field: two chains on
+    /// one field are refused with the conjunction that joins them.</summary>
+    [Fact]
+    public void TwoChainsOnOneField_AreJoinedWithAnd()
+    {
+        var diagnostic = Assert.Single(FieldDiagnostics("""
+            pure G(n: Integer): Item
+              verify "v" { (1) is { Qty: > 0, Qty: < 5 } }
+            {
+              return Item { Qty: n, In: Inner { A: 1, B: 2 }, Lines: [] };
+            }
+            """));
+
+        Assert.Equal(DiagnosticCodes.DuplicateFieldName, diagnostic.Code);
+        Assert.StartsWith("This `is { … }` names 'Qty' twice", diagnostic.Message, StringComparison.Ordinal);
+        Assert.Equal("state one condition for 'Qty': join the two with `&&`, as in `Qty: > 0 && < 10`", diagnostic.Help);
+    }
+
+    /// <summary>An `is { … }` reads its path: a list's own member and the
+    /// rendering every value carries (#1249) are no fields, and no field is
+    /// missing (#1358's note).</summary>
+    [Theory]
+    [InlineData("Lines.Length: 0")]
+    [InlineData("In.Text: \"x\"")]
+    public void AnExpectationThatReadsAMemberNoRecordDeclares_IsNoUnknownField(string item)
+    {
+        Assert.Empty(FieldDiagnostics($$"""
+            pure G(n: Integer): Item
+              verify "v" { (1) is { {{item}} } }
+            {
+              return Item { Qty: n, In: Inner { A: 1, B: 2 }, Lines: [] };
+            }
+            """));
+    }
+
+    /// <summary>A path that steps into a built-in value: an <c>is { … }</c>
+    /// reads only a member the binder types there, and a <c>with</c> sets
+    /// nothing there. A list behind an alias indexes as the list does.</summary>
+    [Theory]
+    [InlineData("pure G(n: Integer): Item\n  verify \"v\" { (1) is { Lines.Lenght: 0 } }\n{\n  return Item { Qty: n, In: Inner { A: 1, B: 2 }, Lines: [] };\n}",
+        "'List<Inner>' has no member 'Lenght'.", "did you mean `Length`?")]
+    [InlineData("pure G(i: Item): Item {\n  return i with { Lines.Length: 0 };\n}",
+        "'List<Inner>' has no field 'Length' to set.", "a built-in value has no fields: set it whole, `Lines: …`")]
+    [InlineData("type Rows: List<Inner>\nshape Held {\n  Rows: Rows\n}\npure G(h: Held): Held {\n  return h with { Rows[0].Zed: 1 };\n}",
+        "Field 'Zed' does not exist on 'Inner'.", "'Inner' declares `A`, `B`")]
+    public void APathIntoABuiltInValue_ReadsOnlyItsMembers(string declarations, string message, string help)
+    {
+        var diagnostic = Assert.Single(FieldDiagnostics(declarations));
+
+        Assert.Equal(DiagnosticCodes.InvalidFieldAccess, diagnostic.Code);
+        Assert.Equal(message, diagnostic.Message);
+        Assert.Equal(help, diagnostic.Help);
+    }
+
+    /// <summary>A <c>with</c> over a built-in value itself is refused once,
+    /// by the type checker.</summary>
+    [Fact]
+    public void AWithOverABuiltInValue_IsRefusedOnce() =>
+        Assert.Single(FieldDiagnostics("pure G(s: String): String {\n  return s with { Length: 1 };\n}"));
+
+    /// <summary>The payload a <c>rejects</c> row expects builds nothing: its
+    /// repeat is named, not set.</summary>
+    [Fact]
+    public void ARejectsPayloadNamedTwice_IsAnExpectation()
+    {
+        var diagnostic = Assert.Single(FieldDiagnostics("""
+            error E {
+              Bad(Code: Integer, Why: String)
+            }
+
+            pure R(n: Integer): Integer
+              rejects E
+              verify "v" { (-1) rejects E.Bad { Code: 1, Code: 2 } }
+            {
+              if (n < 0) {
+                reject E.Bad { Code: 1, Why: "neg" };
+              }
+              return n;
+            }
+            """));
+
+        Assert.StartsWith("This expectation names 'Code' twice", diagnostic.Message, StringComparison.Ordinal);
+        Assert.Equal("name 'Code' once", diagnostic.Help);
+    }
+
+    /// <summary>
+    /// Every place a tag can be written, as the property that holds it: a
+    /// list of tags, or a list of fields or parameters, each of which holds
+    /// tags. Each site writes one tag that sets <c>N</c> twice.
+    /// </summary>
+    private static readonly (string Site, string Source)[] TagSites =
+    [
+        ("ShapeDecl.Tags", "@Level(N: 1, N: 2)\nshape S1 {\n  A: Integer\n}"),
+        ("ShapeDecl.Fields", "shape S2 {\n  @Level(N: 1, N: 2)\n  A: Integer\n}"),
+        ("EntityDecl.Tags", "@Level(N: 1, N: 2)\nentity E1 {\n  Id: Integer\n}"),
+        ("EntityDecl.Fields", "entity E2 {\n  @Level(N: 1, N: 2)\n  Id: Integer\n}"),
+        ("UnionVariant.Fields", "union U1 {\n  A(@Level(N: 1, N: 2) X: Integer)\n}"),
+        ("TraitDecl.Fields", "trait T1 {\n  @Level(N: 1, N: 2)\n  X: Integer\n}"),
+        ("TagDecl.Fields", "tag Other {\n  @Level(N: 1, N: 2)\n  X: Integer\n}"),
+        ("FunctionDecl.Params", "pure P1(n: @Level(N: 1, N: 2) Integer): Integer {\n  return n;\n}"),
+        ("FunctionDecl.ReturnTags", "pure P2(n: Integer): @Level(N: 1, N: 2) Integer {\n  return n;\n}"),
+        ("VerifyExpectation.TaggedWith", "pure P3(n: Integer): Integer\n  verify \"v\" { (1) is 1 tagged [@Level(N: 1, N: 2)] }\n{\n  return n;\n}"),
+        ("TransitionEntry.Params", "union St {\n  Draft\n  Done\n}\n\nshape H1 {\n  Status: St\n\n  transitions on Status {\n    Go(a: @Level(N: 1, N: 2) Integer) { Draft => Done }\n  }\n}"),
+    ];
+
+    /// <summary>The sites above are every property of the tree that holds
+    /// tags, found by reflection, so a new place to write a tag fails here
+    /// until it has a site.</summary>
+    [Fact]
+    public void TagSites_AreEveryPropertyThatHoldsTags()
+    {
+        static bool ListOf(Type type, Type element) =>
+            type == element || type.IsGenericType && type.GetGenericArguments() is [var e] && e == element;
+        var sites = typeof(Trulic.Compiler.Ast.AstNode).Assembly.GetTypes()
+            .Where(t => t.IsSubclassOf(typeof(Trulic.Compiler.Ast.AstNode)))
+            .SelectMany(t => t.GetProperties().Select(p => (Type: t, Property: p)))
+            .Where(tp => tp.Type != typeof(Trulic.Compiler.Ast.FieldDecl) && tp.Type != typeof(Trulic.Compiler.Ast.ParamDecl))
+            .Where(tp => ListOf(tp.Property.PropertyType, typeof(Trulic.Compiler.Ast.TagApplication))
+                || ListOf(tp.Property.PropertyType, typeof(Trulic.Compiler.Ast.FieldDecl))
+                || ListOf(tp.Property.PropertyType, typeof(Trulic.Compiler.Ast.ParamDecl)))
+            .Select(tp => $"{tp.Type.Name}.{tp.Property.Name}")
+            .Distinct()
+            .Order(StringComparer.Ordinal)
+            .ToList();
+
+        Assert.Equal(sites, TagSites.Select(s => s.Site).Order(StringComparer.Ordinal).ToList());
+    }
+
+    public static TheoryData<string> TagSiteNames() => [.. TagSites.Select(s => s.Site)];
+
+    [Theory]
+    [MemberData(nameof(TagSiteNames))]
+    public void ATagSettingAFieldTwice_IsRefusedWhereverItIsWritten(string site)
+    {
+        var source = "tag Level {\n  N: Integer\n}\n\n" + TagSites.Single(s => s.Site == site).Source + "\n";
+
+        var diagnostic = Assert.Single(FieldDiagnostics(source));
+
+        Assert.Equal(DiagnosticCodes.DuplicateFieldName, diagnostic.Code);
+        Assert.StartsWith("The tag '@Level' sets 'N' twice", diagnostic.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>An error's payload fields are read apart from a union's.</summary>
+    [Fact]
+    public void ATagOnAnErrorPayloadField_IsRead()
+    {
+        var diagnostic = Assert.Single(FieldDiagnostics(
+            "tag Level {\n  N: Integer\n}\n\nerror Er {\n  Bad(@Level(N: 1, N: 2) X: Integer)\n}\n"));
+
+        Assert.StartsWith("The tag '@Level' sets 'N' twice", diagnostic.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>A map literal's entries are keys, not field names.</summary>
+    [Fact]
+    public void AMapLiteral_IsNoListOfFieldNames()
+    {
+        Assert.Empty(FieldDiagnostics("""
+            pure M(n: Integer): Map<String, Integer> {
+              return Map<String, Integer> { "a": n, "a": 2 };
+            }
+            """));
+    }
+}
