@@ -68,7 +68,7 @@ internal static class GuardFlow
         return System.Array.Empty<AstNode>();
     }
 
-    internal static void WalkBlock(
+    private static void WalkBlock(
         Block block, IReadOnlyList<AstNode> facts, Visitor visitor)
     {
         // `facts` accumulates as diverging guards narrow the remaining statements.
@@ -141,7 +141,7 @@ internal static class GuardFlow
         return true;
     }
 
-    internal static void WalkExpr(
+    private static void WalkExpr(
         AstNode node, IReadOnlyList<AstNode> facts, Visitor visitor)
     {
         switch (node)
@@ -205,10 +205,10 @@ internal static class GuardFlow
     /// today, so <c>DivisionGuardAnalyzerTests</c> pins them at the AST.
     /// </para>
     /// </summary>
-    internal static bool IsConjunction(string op) => op is "&&" or "and";
+    private static bool IsConjunction(string op) => op is "&&" or "and";
 
     /// <inheritdoc cref="IsConjunction"/>
-    internal static bool IsDisjunction(string op) => op is "||" or "or";
+    private static bool IsDisjunction(string op) => op is "||" or "or";
 
     /// <summary>The atomic conditions known true when <paramref name="cond"/> holds.</summary>
     internal static IReadOnlyList<AstNode> FactsOf(AstNode cond) => cond switch
@@ -222,7 +222,7 @@ internal static class GuardFlow
     };
 
     /// <summary>The atomic conditions known true when <paramref name="cond"/> is false.</summary>
-    internal static IReadOnlyList<AstNode> FactsOfNegated(AstNode cond) => cond switch
+    private static IReadOnlyList<AstNode> FactsOfNegated(AstNode cond) => cond switch
     {
         BinaryExpr cmp when Flip(cmp.Operator) is { } flipped =>
             new AstNode[] { cmp with { Operator = flipped } },
@@ -250,7 +250,7 @@ internal static class GuardFlow
     // -------------------------------------------------------------------------
 
     /// <summary>True when the block cannot fall through — it always returns or rejects.</summary>
-    internal static bool Diverges(Block block)
+    private static bool Diverges(Block block)
     {
         if (block.TrailingExpr is not null)
             return false; // a trailing expression is the block's value: it falls through.
@@ -263,42 +263,6 @@ internal static class GuardFlow
             IfStatement { ElseBlock: { } elseBlock } ifs => Diverges(ifs.ThenBlock) && Diverges(elseBlock),
             _ => false,
         };
-    }
-
-
-    // -------------------------------------------------------------------------
-    // Structural equality (location-insensitive) and AST traversal
-    // -------------------------------------------------------------------------
-
-    /// <summary>
-    /// Location-insensitive structural equality for the divisor shapes a guard
-    /// can name: identifiers, literals, member access, indexing, unary/binary
-    /// arithmetic, and calls. An unrecognised pairing is conservatively treated
-    /// as "not provably equal".
-    /// </summary>
-    internal static bool SameExpr(AstNode? a, AstNode? b)
-    {
-        if (a is null || b is null || a.GetType() != b.GetType()) return false;
-
-        return (a, b) switch
-        {
-            (IdentifierExpr x, IdentifierExpr y) => x.Name == y.Name,
-            (LiteralExpr x, LiteralExpr y) => x.Kind == y.Kind && x.RawValue == y.RawValue,
-            (MemberAccessExpr x, MemberAccessExpr y) => x.MemberName == y.MemberName && SameExpr(x.Object, y.Object),
-            (IndexExpr x, IndexExpr y) => SameExpr(x.Collection, y.Collection) && SameExpr(x.Index, y.Index),
-            (UnaryExpr x, UnaryExpr y) => x.Operator == y.Operator && SameExpr(x.Operand, y.Operand),
-            (BinaryExpr x, BinaryExpr y) => x.Operator == y.Operator && SameExpr(x.Left, y.Left) && SameExpr(x.Right, y.Right),
-            (CallExpr x, CallExpr y) => SameExpr(x.Target, y.Target) && SameArgs(x.Arguments, y.Arguments),
-            _ => false,
-        };
-    }
-
-    private static bool SameArgs(IReadOnlyList<AstNode> a, IReadOnlyList<AstNode> b)
-    {
-        if (a.Count != b.Count) return false;
-        for (var i = 0; i < a.Count; i++)
-            if (!SameExpr(a[i], b[i])) return false;
-        return true;
     }
 
     /// <summary>
@@ -381,7 +345,7 @@ internal static class GuardFlow
     /// this lets a `check b != 0` on a parameter satisfy the guard for a
     /// shadowing arm binder, and the division throws at runtime.
     /// </summary>
-    internal static IReadOnlyList<AstNode> DropShadowed(
+    private static IReadOnlyList<AstNode> DropShadowed(
         IReadOnlyList<AstNode> facts, IEnumerable<string> bound)
     {
         var names = new List<string>(bound);

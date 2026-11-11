@@ -1602,21 +1602,21 @@ internal sealed partial class Typer
         /// to stay an <c>Option</c> when it is a guarded read and the other
         /// operand is <c>None</c>, a <c>Some(…)</c> or another <c>Option</c>
         /// that no guard narrows.</summary>
-        private void KeepsOptionBeside(AstNode left, AstNode right, ImmutableDictionary<string, Symbol> env)
+        private void KeepsOptionBeside(AstNode left, AstNode right)
         {
             foreach (var (read, other) in new[] { (left, right), (right, left) })
             {
                 if (!typer._present.Contains(read)) continue;
                 if (other is NoneExpr or LiteralExpr { Kind: LiteralKind.None } or SomeExpr
                     || !typer._present.Contains(other)
-                       && Peek(other, env) is { } otherType && OwnOptionPayload(otherType) is not null)
+                       && Peek(other) is { } otherType && OwnOptionPayload(otherType) is not null)
                     typer._keepsOption.Add(read);
             }
         }
 
         /// <summary>The type of <paramref name="node"/> without recording it,
         /// for a choice that depends on it.</summary>
-        private BoundType? Peek(AstNode node, ImmutableDictionary<string, Symbol> env) =>
+        private BoundType? Peek(AstNode node) =>
             _current is { } site
                 ? ExpressionTypes.Synthesize(node, site.Scope, site.Types, site.BoundTypes, _analysis, site.Binders)
                 : null;
@@ -2628,7 +2628,7 @@ internal sealed partial class Typer
                     // one; beside a value of another type it is its payload
                     // (#1360).
                     if (comparison)
-                        KeepsOptionBeside(binary.Left, binary.Right, env);
+                        KeepsOptionBeside(binary.Left, binary.Right);
                     bool Takes(AstNode operand) => HoleShaped(operand)
                         || equality && TakesItsSlot(operand, env)
                         || comparison && LiteralShaped(operand);

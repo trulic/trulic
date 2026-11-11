@@ -332,12 +332,12 @@ public static class DivisionGuardAnalyzer
         // on the right keeps the sign reasoning in one place.
         string op;
         decimal k;
-        if (GuardFlow.SameExpr(cmp.Left, divisor) && AsNumericLiteral(cmp.Right) is { } kr)
+        if (SameExpr(cmp.Left, divisor) && AsNumericLiteral(cmp.Right) is { } kr)
         {
             op = cmp.Operator;
             k = kr;
         }
-        else if (GuardFlow.SameExpr(cmp.Right, divisor) && AsNumericLiteral(cmp.Left) is { } kl)
+        else if (SameExpr(cmp.Right, divisor) && AsNumericLiteral(cmp.Left) is { } kl)
         {
             op = Mirror(cmp.Operator);
             k = kl;
@@ -381,4 +381,38 @@ public static class DivisionGuardAnalyzer
             : null;
     }
 
+    // -------------------------------------------------------------------------
+    // Structural equality (location-insensitive)
+    // -------------------------------------------------------------------------
+
+    /// <summary>
+    /// Location-insensitive structural equality for the divisor shapes a guard
+    /// can name: identifiers, literals, member access, indexing, unary/binary
+    /// arithmetic, and calls. An unrecognised pairing is conservatively treated
+    /// as "not provably equal".
+    /// </summary>
+    private static bool SameExpr(AstNode? a, AstNode? b)
+    {
+        if (a is null || b is null || a.GetType() != b.GetType()) return false;
+
+        return (a, b) switch
+        {
+            (IdentifierExpr x, IdentifierExpr y) => x.Name == y.Name,
+            (LiteralExpr x, LiteralExpr y) => x.Kind == y.Kind && x.RawValue == y.RawValue,
+            (MemberAccessExpr x, MemberAccessExpr y) => x.MemberName == y.MemberName && SameExpr(x.Object, y.Object),
+            (IndexExpr x, IndexExpr y) => SameExpr(x.Collection, y.Collection) && SameExpr(x.Index, y.Index),
+            (UnaryExpr x, UnaryExpr y) => x.Operator == y.Operator && SameExpr(x.Operand, y.Operand),
+            (BinaryExpr x, BinaryExpr y) => x.Operator == y.Operator && SameExpr(x.Left, y.Left) && SameExpr(x.Right, y.Right),
+            (CallExpr x, CallExpr y) => SameExpr(x.Target, y.Target) && SameArgs(x.Arguments, y.Arguments),
+            _ => false,
+        };
+    }
+
+    private static bool SameArgs(IReadOnlyList<AstNode> a, IReadOnlyList<AstNode> b)
+    {
+        if (a.Count != b.Count) return false;
+        for (var i = 0; i < a.Count; i++)
+            if (!SameExpr(a[i], b[i])) return false;
+        return true;
+    }
 }
