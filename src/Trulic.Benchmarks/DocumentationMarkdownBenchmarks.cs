@@ -1,8 +1,8 @@
 using BenchmarkDotNet.Attributes;
-using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Config;
+using Trulic.Compiler.Docs;
 using Trulic.Compiler.Syntax;
 
 namespace Trulic.Benchmarks;
@@ -15,9 +15,8 @@ namespace Trulic.Benchmarks;
 ///   <item><c>SingleModule</c> mirrors <see cref="DocumentationJsonBenchmarks"/>
 ///   for the per-module render so the two emitters can be compared.</item>
 ///   <item><c>ExamplesCorpus</c> is the realistic docs-render Markdown
-///   pass: one <see cref="ExternTaintAnalyzer"/> over the whole set, then a
-///   per-module render carrying it (so cross-module <c>reachesExtern</c>
-///   resolves), exactly as <c>trulic compile</c> drives it.</item>
+///   pass: the doc model of the whole set, built once, then a per-module
+///   render of it, exactly as <c>trulic compile</c> drives it.</item>
 ///   <item><c>Requirements</c> / <c>TagGovernance</c> are the two aggregate,
 ///   Markdown-only pages the JSON emitter has no equivalent of — fulfills
 ///   indexing and tag governance grouped across module boundaries.</item>
@@ -27,35 +26,32 @@ namespace Trulic.Benchmarks;
 [ShortRunJob]
 public class DocumentationMarkdownBenchmarks
 {
-    private ModuleDecl _singleModule = null!;
-    private IReadOnlyList<ModuleDecl> _fiveModules = null!;
-    private IReadOnlyList<ModuleDecl> _exampleModules = null!;
-    private ExternTaintAnalyzer _exampleTaint = null!;
-    private IReadOnlyList<ModuleDecl> _governanceModules = null!;
-    private IReadOnlyList<ModuleDecl> _trackerModules = null!;
-    private TrulicProjectConfig _trackerConfig = null!;
+    private DocSystem _single = null!;
+    private DocSystem _five = null!;
+    private DocSystem _examples = null!;
+    private DocSystem _governance = null!;
+    private DocSystem _tracker = null!;
 
     [GlobalSetup]
     public void Setup()
     {
-        _singleModule = TrulicParser.Parse(BenchmarkHelpers.GenerateModule("Bench.Doc",
-            types: 5, shapes: 3, unions: 2, functions: 5, traits: 1, tags: 2));
+        _single = DocSystemBuilder.Build([TrulicParser.Parse(BenchmarkHelpers.GenerateModule("Bench.Doc",
+            types: 5, shapes: 3, unions: 2, functions: 5, traits: 1, tags: 2))]).System;
 
         // Five modules, mirroring DocumentationJsonBenchmarks so the Markdown
         // and JSON multi-module renders are directly comparable.
-        _fiveModules = BenchmarkHelpers.GenerateModules(5).Select(TrulicParser.Parse).ToList();
+        _five = DocSystemBuilder.Build(BenchmarkHelpers.GenerateModules(5).Select(TrulicParser.Parse).ToList()).System;
 
         // Resolve examples/ relative to the build output (where the csproj
         // copies it) via AppContext.BaseDirectory rather than the process
         // working directory, matching VerificationRuntimeBenchmarks /
         // LspLiveVerificationBenchmarks and keeping the --smoke gate robust to
         // how the host launches the process.
-        _exampleModules = Directory.GetFiles(
+        _examples = DocSystemBuilder.Build(Directory.GetFiles(
                 Path.Combine(AppContext.BaseDirectory, "examples"), "*.trulic", SearchOption.AllDirectories)
             .OrderBy(f => f, StringComparer.Ordinal)
             .Select(f => TrulicParser.Parse(File.ReadAllText(f)))
-            .ToList();
-        _exampleTaint = ExternTaintAnalyzer.Analyze(_exampleModules);
+            .ToList()).System;
 
         // A governance-rich corpus so the Requirements + Tag Governance pages
         // measure real cross-module aggregation. The shipped examples carry
@@ -63,10 +59,10 @@ public class DocumentationMarkdownBenchmarks
         // loudly here (the CI smoke gate) if either aggregate page is empty —
         // an empty page would mean the benchmark measures the early-out, not
         // the grouping work it claims to.
-        _governanceModules = GovernanceCorpus();
-        if (string.IsNullOrWhiteSpace(DocumentationMarkdownEmitter.EmitRequirements(_governanceModules)))
+        _governance = DocSystemBuilder.Build(GovernanceCorpus()).System;
+        if (string.IsNullOrWhiteSpace(DocumentationMarkdownEmitter.EmitRequirements(_governance)))
             throw new InvalidOperationException("Governance corpus produced no Requirements page; benchmark would measure the empty early-out.");
-        if (string.IsNullOrWhiteSpace(DocumentationMarkdownEmitter.EmitTagGovernance(_governanceModules)))
+        if (string.IsNullOrWhiteSpace(DocumentationMarkdownEmitter.EmitTagGovernance(_governance)))
             throw new InvalidOperationException("Governance corpus produced no Tag Governance page; benchmark would measure the empty early-out.");
 
         // Tracker-link substitution (#212): TrackerLinkSubstitution.Apply scans
@@ -76,7 +72,7 @@ public class DocumentationMarkdownBenchmarks
         // comments and a non-empty tracker map so the substitution path is
         // actually measured. Guard that the rendered output contains a
         // substituted link, else the benchmark measures nothing.
-        _trackerConfig = new TrulicProjectConfig(
+        var trackerConfig = new TrulicProjectConfig(
             new Dictionary<string, string>
             {
                 ["REQ"] = "https://tracker.example/req/{id}",
@@ -84,45 +80,45 @@ public class DocumentationMarkdownBenchmarks
                 ["SPEC"] = "https://spec.example/{id}",
             },
             new Dictionary<string, ConfigSeverityOverride>());
-        _trackerModules = TrackerCorpus();
-        var probe = DocumentationMarkdownEmitter.Emit(_trackerModules[0], _trackerConfig, externTaint: null, out _);
+        _tracker = DocSystemBuilder.Build(TrackerCorpus(), config: trackerConfig).System;
+        var probe = DocumentationMarkdownEmitter.Emit(_tracker, _tracker.Modules[0]);
         if (!probe.Contains("](https://", StringComparison.Ordinal))
             throw new InvalidOperationException("Tracker corpus produced no substituted links; benchmark would measure the empty early-out.");
     }
 
     [Benchmark(Baseline = true, Description = "Markdown: single module")]
-    public string SingleModule() => DocumentationMarkdownEmitter.Emit(_singleModule);
+    public string SingleModule() => DocumentationMarkdownEmitter.Emit(_single, _single.Modules[0]);
 
     /// <summary>Five-module render (mirrors the JSON 5-module benchmark).</summary>
     [Benchmark(Description = "Markdown: 5 modules")]
     public int MultiModule()
     {
         var total = 0;
-        foreach (var module in _fiveModules)
-            total += DocumentationMarkdownEmitter.Emit(module).Length;
+        foreach (var module in _five.Modules)
+            total += DocumentationMarkdownEmitter.Emit(_five, module).Length;
         return total;
     }
 
     /// <summary>
     /// The realistic docs-render Markdown loop over the examples corpus:
-    /// per-module render with the shared cross-module extern taint.
+    /// per-module render of the model built once.
     /// </summary>
     [Benchmark(Description = "Markdown: examples/ per-module render")]
     public int ExamplesCorpus()
     {
         var total = 0;
-        foreach (var module in _exampleModules)
-            total += DocumentationMarkdownEmitter.Emit(module, TrulicProjectConfig.Empty, _exampleTaint, out _).Length;
+        foreach (var module in _examples.Modules)
+            total += DocumentationMarkdownEmitter.Emit(_examples, module).Length;
         return total;
     }
 
     /// <summary>Aggregate Requirements Coverage page (the fulfills index) — Markdown-only.</summary>
     [Benchmark(Description = "Markdown: Requirements page")]
-    public string? Requirements() => DocumentationMarkdownEmitter.EmitRequirements(_governanceModules);
+    public string? Requirements() => DocumentationMarkdownEmitter.EmitRequirements(_governance);
 
     /// <summary>Aggregate Tag Governance page — Markdown-only.</summary>
     [Benchmark(Description = "Markdown: Tag Governance page")]
-    public string? TagGovernance() => DocumentationMarkdownEmitter.EmitTagGovernance(_governanceModules);
+    public string? TagGovernance() => DocumentationMarkdownEmitter.EmitTagGovernance(_governance);
 
     /// <summary>
     /// Render with an active tracker map so the per-doc-string
@@ -132,8 +128,8 @@ public class DocumentationMarkdownBenchmarks
     public int TrackerSubstitution()
     {
         var total = 0;
-        foreach (var module in _trackerModules)
-            total += DocumentationMarkdownEmitter.Emit(module, _trackerConfig, externTaint: null, out _).Length;
+        foreach (var module in _tracker.Modules)
+            total += DocumentationMarkdownEmitter.Emit(_tracker, module).Length;
         return total;
     }
 

@@ -251,7 +251,7 @@ globs are a hand-written list, which nothing about the project's shape keeps in
 step with it. These are the subtrees of `Trulic.Compiler` they reach:
 
 <!-- derived:stryker-subtrees begin -->
-`Analysis` · `Ast` · `CodeGen` · `Config` · `Diagnostics` · `Formatting` · `Syntax`
+`Analysis` · `Ast` · `CodeGen` · `Config` · `Diagnostics` · `Docs` · `Formatting` · `Syntax`
 <!-- derived:stryker-subtrees end -->
 
 Today the shards divide between them every `.cs` file of the project that the

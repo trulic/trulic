@@ -5,6 +5,7 @@ using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Docs;
 using Trulic.Verification;
 using Trulic.Verification.Mutation;
 using MutationPolicyAdapter = Trulic.Verification.Mutation.MutationOutcomePolicy;

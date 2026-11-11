@@ -2,7 +2,9 @@ using System.Text.Json;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Mutation;
 using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Docs;
 using Trulic.Compiler.Syntax;
+using Trulic.Testing;
 using Trulic.Verification.Coverage;
 using Trulic.Verification.Mutation;
 using Xunit;
@@ -159,8 +161,8 @@ public sealed class DocEvidenceIdentityTests : IDisposable
         Assert.Equal(coverage.Outcomes.Count(), owner.Outcomes.Count);
         Assert.Equal(coverage.Outcomes.Select(o => o.Evidence.ToString()), owner.Outcomes.Select(o => o.Evidence.ToString()));
         var references = owner.Outcomes.SelectMany(o => o.References).Distinct().ToArray();
-        Assert.Equal(new[] { new DocEvidenceReference(result.TargetFunction, result.EntryName, sampled ? "sampled" : "proof") }, references);
-        using var json = JsonDocument.Parse(DocumentationJsonEmitter.Emit(run.Modules, run.Analysis!, evidence: report));
+        Assert.Equal(new[] { new DocEvidenceReference(result.TargetFunction, result.EntryName, sampled ? DocEvidenceReferenceKind.Sampled : DocEvidenceReferenceKind.Proof) }, references);
+        using var json = JsonDocument.Parse(DocRender.Json(run.Modules, run.Analysis!, evidence: report));
         var rendered = Assert.Single(json.RootElement.GetProperty("modules")[0].GetProperty("outcomeOwners").EnumerateArray(),
             owner => owner.GetProperty("target").GetString() == target).GetProperty("evidence");
         Assert.Equal(owner.Outcomes.Count, rendered.GetProperty("outcomes").GetArrayLength());
@@ -171,11 +173,11 @@ public sealed class DocEvidenceIdentityTests : IDisposable
         var recordedRows = run.Results.Where(RowOutcomes.Ran).Select(row => (row.TargetFunction, row.EntryName)).ToHashSet();
         Assert.All(factOwner.Outcomes.SelectMany(outcome => outcome.References), reference =>
         {
-            Assert.Equal("row", reference.Kind);
+            Assert.Equal(DocEvidenceReferenceKind.Row, reference.Kind);
             Assert.Contains((reference.Target, reference.Entry), recordedRows);
         });
         Assert.All(report.Owners.Where(pair => pair.Key != target).SelectMany(pair => pair.Value.Outcomes)
-            .SelectMany(outcome => outcome.References), reference => Assert.Equal("row", reference.Kind));
+            .SelectMany(outcome => outcome.References), reference => Assert.Equal(DocEvidenceReferenceKind.Row, reference.Kind));
         var states = Enum.GetValues<VerificationState>();
         Assert.Equal(4, states.Length);
         foreach (var state in states)
@@ -295,7 +297,7 @@ public sealed class DocEvidenceIdentityTests : IDisposable
         var owner = DocEvidenceEntries.From(run, null).Owners[credits.Target];
         Assert.Equal(6, owner.Outcomes.Count);
         Assert.Equal(sampled ? new DocCoverageCounts(0, 0, 3, 0, 0, 3) : new DocCoverageCounts(0, 3, 0, 0, 0, 3), owner.Coverage);
-        Assert.Equal(new[] { new DocEvidenceReference(claim.TargetFunction, claim.EntryName, sampled ? "sampled" : "proof") },
+        Assert.Equal(new[] { new DocEvidenceReference(claim.TargetFunction, claim.EntryName, sampled ? DocEvidenceReferenceKind.Sampled : DocEvidenceReferenceKind.Proof) },
             owner.Outcomes.SelectMany(outcome => outcome.References).Distinct());
     }
 

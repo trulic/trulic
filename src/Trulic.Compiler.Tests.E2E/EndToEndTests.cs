@@ -408,11 +408,11 @@ public class EndToEndTests
         string mermaid;
         if (entityWithTransitions is not null)
         {
-            mermaid = CodeGen.MermaidEmitter.Emit(entityWithTransitions, union).Diagram;
+            mermaid = DocRender.Mermaid(entityWithTransitions, union).Diagram;
         }
         else
         {
-            mermaid = CodeGen.MermaidEmitter.Emit(shapeWithTransitions!, union).Diagram;
+            mermaid = DocRender.Mermaid(shapeWithTransitions!, union).Diagram;
         }
 
         Assert.False(string.IsNullOrEmpty(mermaid));
@@ -428,7 +428,7 @@ public class EndToEndTests
         var modules = new[] { shared, governance };
         var result = SemanticAnalyzer.Analyze(modules);
 
-        var json = CodeGen.DocumentationJsonEmitter.Emit(modules, result);
+        var json = DocRender.Json(modules, result);
         Assert.False(string.IsNullOrWhiteSpace(json));
 
         // Should be valid JSON
@@ -568,7 +568,7 @@ public class EndToEndTests
             """);
 
         var result = SemanticAnalyzer.Analyze([module]);
-        var json = CodeGen.DocumentationJsonEmitter.Emit([module], result);
+        var json = DocRender.Json([module], result);
 
         var doc = System.Text.Json.JsonDocument.Parse(json);
         var modules = doc.RootElement.GetProperty("modules");

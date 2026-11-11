@@ -23,7 +23,7 @@ public class MermaidEmitterTests
         return (entity, union);
     }
 
-    private static string Diagram(MermaidResult result) => result.Diagram;
+    private static string Diagram(MermaidRender result) => result.Diagram;
 
     // =========================================================================
     // Basic Mermaid output: a flowchart (#790), pinned whole
@@ -47,7 +47,7 @@ public class MermaidEmitterTests
               }
             }
             """);
-        var result = MermaidEmitter.Emit(shape, union);
+        var result = DocRender.Mermaid(shape, union);
         Assert.Equal(
             "flowchart LR\n" +
             "    Draft\n" +
@@ -86,7 +86,7 @@ public class MermaidEmitterTests
             "    Draft -->|\"Activate\"| Active\n" +
             "    Active -->|\"Archive\"| Archived\n" +
             "    Archived -->|\"Reopen\"| Draft\n",
-            Diagram(MermaidEmitter.Emit(shape, union)));
+            Diagram(DocRender.Mermaid(shape, union)));
     }
 
     [Fact]
@@ -123,7 +123,7 @@ public class MermaidEmitterTests
             "    Shipped -.->|\"never: No revert\"| Draft\n" +
             "    Shipped -.->|\"never, by any route\"| Active\n" +
             "    linkStyle 2,3 stroke:red,stroke-dasharray:5 5\n",
-            Diagram(MermaidEmitter.Emit(shape, union)));
+            Diagram(DocRender.Mermaid(shape, union)));
     }
 
     [Fact]
@@ -151,7 +151,7 @@ public class MermaidEmitterTests
             "    __start((\" \"))\n" +
             "    __start -->|\"Build\"| Closed\n" +
             "    Closed -->|\"Toggle\"| Open\n",
-            Diagram(MermaidEmitter.Emit(union)));
+            Diagram(DocRender.Mermaid(union)));
     }
 
     [Fact]
@@ -175,7 +175,7 @@ public class MermaidEmitterTests
             }
             """);
         var union = module.Declarations.OfType<UnionDecl>().Single(u => u.Name == "Light");
-        var result = MermaidEmitter.Emit(union);
+        var result = DocRender.Mermaid(union);
 
         Assert.Equal(
             "flowchart LR\n" +
@@ -213,7 +213,7 @@ public class MermaidEmitterTests
             "    On\n" +
             "    Off -->|\"Go\"| On\n" +
             "    On -->|\"Stop\"| Off\n",
-            Diagram(MermaidEmitter.Emit(union)));
+            Diagram(DocRender.Mermaid(union)));
     }
 
     [Fact]
@@ -246,7 +246,7 @@ public class MermaidEmitterTests
             }
             """);
         var union = module.Declarations.OfType<UnionDecl>().Single();
-        var edges = Diagram(MermaidEmitter.Emit(union)).Split('\n')
+        var edges = Diagram(DocRender.Mermaid(union)).Split('\n')
             .Where(line => line.Contains("-->", StringComparison.Ordinal))
             .ToList();
         Assert.Equal(2, edges.Count);
@@ -285,7 +285,7 @@ public class MermaidEmitterTests
             "    Confirmed\n" +
             "    Paid\n" +
             "    Confirmed -->|\"Pay\"| Paid\n",
-            Diagram(MermaidEmitter.Emit(shape, union)));
+            Diagram(DocRender.Mermaid(shape, union)));
     }
 
     [Fact]
@@ -302,7 +302,7 @@ public class MermaidEmitterTests
             """);
         var shape = module.Declarations.OfType<ShapeDecl>().First();
         var union = module.Declarations.OfType<UnionDecl>().First();
-        var result = MermaidEmitter.Emit(shape, union);
+        var result = DocRender.Mermaid(shape, union);
         Assert.True(string.IsNullOrEmpty(result.Diagram));
     }
 
@@ -334,7 +334,7 @@ public class MermaidEmitterTests
             "    Draft -->|\"Submit\"| Review\n" +
             "    Draft -->|\"Cancel\"| Cancelled\n" +
             "    Review -->|\"Cancel\"| Cancelled\n",
-            Diagram(MermaidEmitter.Emit(shape, union)));
+            Diagram(DocRender.Mermaid(shape, union)));
     }
 
     [Fact]
@@ -362,7 +362,7 @@ public class MermaidEmitterTests
             "    Draft\n" +
             "    Active\n" +
             "    Draft -->|\"Activate\"| Active\n",
-            Diagram(MermaidEmitter.Emit(entity, union)));
+            Diagram(DocRender.Mermaid(entity, union)));
     }
 
     // =========================================================================
@@ -389,7 +389,7 @@ public class MermaidEmitterTests
             """);
         var shape = module.Declarations.OfType<ShapeDecl>().First(s => s.Transitions is not null);
         var union = module.Declarations.OfType<UnionDecl>().First();
-        var result = MermaidEmitter.Emit(shape, union);
+        var result = DocRender.Mermaid(shape, union);
 
         Assert.Single(result.Diagnostics);
         Assert.Equal(DiagnosticCodes.UnknownTransitionState, result.Diagnostics[0].Code);
@@ -418,7 +418,7 @@ public class MermaidEmitterTests
             """);
         var shape = module.Declarations.OfType<ShapeDecl>().First(s => s.Transitions is not null);
         var union = module.Declarations.OfType<UnionDecl>().First();
-        var result = MermaidEmitter.Emit(shape, union);
+        var result = DocRender.Mermaid(shape, union);
 
         Assert.Single(result.Diagnostics);
         Assert.Equal(DiagnosticCodes.UnknownTransitionState, result.Diagnostics[0].Code);
@@ -448,7 +448,7 @@ public class MermaidEmitterTests
             """);
         var shape = module.Declarations.OfType<ShapeDecl>().First(s => s.Transitions is not null);
         var union = module.Declarations.OfType<UnionDecl>().First();
-        var result = MermaidEmitter.Emit(shape, union);
+        var result = DocRender.Mermaid(shape, union);
 
         // The unknown target 'Deleted' has three sources — validation must fire
         // once per never claim, not once per source.
@@ -476,7 +476,7 @@ public class MermaidEmitterTests
               }
             }
             """);
-        var result = MermaidEmitter.Emit(shape, union);
+        var result = DocRender.Mermaid(shape, union);
         Assert.Empty(result.Diagnostics);
     }
 
@@ -504,7 +504,7 @@ public class MermaidEmitterTests
               }
             }
             """);
-        var result = MermaidEmitter.Emit(shape, union);
+        var result = DocRender.Mermaid(shape, union);
 
         Assert.Equal(
             "flowchart LR\n" +
@@ -543,7 +543,7 @@ public class MermaidEmitterTests
               }
             }
             """);
-        var result = MermaidEmitter.Emit(shape, union);
+        var result = DocRender.Mermaid(shape, union);
 
         // Full-diagram pin: the injected newlines collapse to spaces, every
         // backtick becomes a prime and a quote becomes `#quot;`, so neither the
@@ -577,7 +577,7 @@ public class MermaidEmitterTests
               }
             }
             """);
-        var result = MermaidEmitter.Emit(shape, union);
+        var result = DocRender.Mermaid(shape, union);
 
         // CR dropped outright (so CRLF yields one space, not two), LF and TAB
         // become single spaces.
@@ -610,7 +610,7 @@ public class MermaidEmitterTests
               }
             }
             """);
-        var result = MermaidEmitter.Emit(shape, union);
+        var result = DocRender.Mermaid(shape, union);
 
         Assert.Contains(
             "    Draft -->|\"Fail when permanent #124;#124; Attempts #gt;= 3\"| Manual\n",

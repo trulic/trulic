@@ -230,8 +230,8 @@ public class UfcsEmitTargetE2ETests
     {
         ModuleDecl module = TrulicParser.Parse(File.ReadAllText(FixturePath));
         var analysis = SemanticAnalyzer.Analyze([module]);
-        return (DocumentationMarkdownEmitter.Emit(module),
-                DocumentationJsonEmitter.Emit([module], analysis));
+        return (DocRender.Markdown(module),
+                DocRender.Json([module], analysis));
     });
 
     private static string EmittedFile(string hintName) =>

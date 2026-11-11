@@ -3,6 +3,7 @@ using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Analysis.Mutation;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Docs;
 
 namespace Trulic.Verification.Mutation;
 

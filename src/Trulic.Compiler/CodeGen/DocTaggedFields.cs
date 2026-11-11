@@ -140,7 +140,7 @@ internal sealed class DocTaggedFields
                 EqualityValue = expected.EqualityValue is { } equal ? Redact(equal) : null,
                 RejectsValue = expected.RejectsValue is { } rejects ? Redact(rejects) : null,
                 EmitsValues = expected.EmitsValues is { } emits ? [.. emits.Select(Redact)] : null,
-                TaggedWith = expected.TaggedWith is { } tags ? [.. tags.Select(tag => tag with { Args = [.. tag.Args.Select(RedactField)] })] : null,
+                TaggedWith = expected.TaggedWith is { } tags ? [.. tags.Select(Redact)] : null,
                 PatternItems = expected.PatternItems is { } items
                     ? [.. items.Select(item => item.Field is { } field ? item with { Field = RedactField(field) }
                         : item.Predicate is { } predicate ? item with { Predicate = Redact(predicate) } : item)]
@@ -177,6 +177,11 @@ internal sealed class DocTaggedFields
         }
         return node;
     }
+
+    /// <summary><paramref name="tag"/> with every argument written at a
+    /// tagged field of the tag read as <see cref="DocRedaction.Placeholder"/>.</summary>
+    public TagApplication Redact(TagApplication tag) =>
+        IsEmpty ? tag : tag with { Args = [.. tag.Args.Select(RedactField)] };
 
     private FieldAssignment RedactField(FieldAssignment field) => (FieldAssignment)Redact(field);
 

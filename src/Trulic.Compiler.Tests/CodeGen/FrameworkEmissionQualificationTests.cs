@@ -38,7 +38,7 @@ public class FrameworkEmissionQualificationTests
         new("DocumentationHtmlEmitter.cs", "WriteObligationMap", "Missing", 1),
         new("DocumentationHtmlEmitter.cs", "WriteObligationMap", "Module", 1),
         new("DocumentationHtmlEmitter.cs", "WriteTrustReport", "Module", 2),
-        new("DocumentationMarkdownEmitter.cs", "EmitCore", "Module", 2),
+        new("DocumentationMarkdownEmitter.cs", "Emit", "Module", 2),
         new("DocumentationMarkdownEmitter.cs", "WriteFieldsTable", "Type", 1),
         new("EmittedTypeNames.cs", "DayOfWeek", "DayOfWeek", 1),
         new("EmittedTypeNames.cs", "ForTag", "Attribute", 1),

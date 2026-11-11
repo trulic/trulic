@@ -99,7 +99,8 @@ public static class DocClaimStatusMap
     /// and got no outcome for any of them maps to <c>null</c> — verification
     /// did not answer, which is not "nothing was claimed". Only a module with
     /// at least one outcome carries a badge.
-    /// <see cref="DocumentationMarkdownEmitter.EmitIndex"/> spells all three
+    /// The doc model's module badge (<c>DocModuleBadge</c>, built by
+    /// <see cref="Trulic.Compiler.Docs.DocSystemBuilder"/>) spells all three
     /// and owns the #407 rule that keeps them apart.
     /// </para>
     /// <para>

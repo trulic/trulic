@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Docs;
 using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Tests.CodeGen;
@@ -33,7 +34,7 @@ public class EnumDocumentationTests
     [Fact]
     public void Markdown_RendersAnEnumsSection_WithValueAndWireString()
     {
-        var md = DocumentationMarkdownEmitter.Emit(TrulicParser.Parse(Source));
+        var md = DocRender.Markdown(TrulicParser.Parse(Source));
 
         Assert.Contains("## Enums", md, StringComparison.Ordinal);
         Assert.Contains("### `Channel`", md, StringComparison.Ordinal);
@@ -53,7 +54,7 @@ public class EnumDocumentationTests
     [Fact]
     public void Markdown_WithoutEnums_HasNoEnumsSection()
     {
-        var md = DocumentationMarkdownEmitter.Emit(TrulicParser.Parse("module Test.Docs\nshape S { Id: String }\n"));
+        var md = DocRender.Markdown(TrulicParser.Parse("module Test.Docs\nshape S { Id: String }\n"));
         Assert.DoesNotContain("## Enums", md, StringComparison.Ordinal);
     }
 
@@ -62,10 +63,10 @@ public class EnumDocumentationTests
     {
         var module = TrulicParser.Parse(Source);
         var result = SemanticAnalyzer.Analyze([module]);
-        var json = DocumentationJsonEmitter.Emit([module], result);
+        var json = DocRender.Json([module], result);
         using var doc = JsonDocument.Parse(json);
 
-        Assert.Equal("0.33", doc.RootElement.GetProperty("version").GetString());
+        Assert.Equal(DocSystem.ArtifactVersion, doc.RootElement.GetProperty("version").GetString());
 
         var enums = doc.RootElement.GetProperty("modules")[0].GetProperty("enums");
         Assert.Equal(2, enums.GetArrayLength());
@@ -96,7 +97,7 @@ public class EnumDocumentationTests
     public void Json_ModuleWithoutEnums_HasAnEmptyEnumsArray()
     {
         var module = TrulicParser.Parse("module Test.Docs\nshape S { Id: String }\n");
-        var json = DocumentationJsonEmitter.Emit([module], SemanticAnalyzer.Analyze([module]));
+        var json = DocRender.Json([module], SemanticAnalyzer.Analyze([module]));
         using var doc = JsonDocument.Parse(json);
 
         var enums = doc.RootElement.GetProperty("modules")[0].GetProperty("enums");

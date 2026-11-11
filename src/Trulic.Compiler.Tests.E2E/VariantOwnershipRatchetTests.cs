@@ -68,10 +68,10 @@ public class VariantOwnershipRatchetTests
             ["src/Trulic.Compiler/Analysis/TypeChecker.ConditionalEffects.cs"] =
                 (1, "raw is right: finds each union that declares a transitions block (#744) to check the "
                     + "calls in its guards; a HOST question, no variant is resolved"),
-            ["src/Trulic.Compiler/CodeGen/DocumentationJsonEmitter.cs"] =
-                (2, "raw is right: renders what the author wrote (uses the effective helper where faults matter)"),
-            ["src/Trulic.Compiler/CodeGen/DocumentationMarkdownEmitter.cs"] =
-                (2, "raw is right: renders what the author wrote (uses the effective helper where faults matter)"),
+            ["src/Trulic.Compiler/Docs/DocSystemBuilder.cs"] =
+                (2, "raw is right: the doc model records what the author wrote (uses the effective helper "
+                    + "where faults matter). Moved from the Markdown and JSON emitters (2 + 2) in #1381, which "
+                    + "builds the model once for every docs format"),
             ["src/Trulic.Compiler/CodeGen/GovernanceViews.cs"] =
                 (3, "raw is right: tag applications attach to declared variants, and a union's transitions "
                     + "block (#744) carries `fulfills` rows like a shape's"),
@@ -147,19 +147,12 @@ public class VariantOwnershipRatchetTests
                 (2, "raw is right: tag applications attach to declared variants"),
             ["src/Trulic.Compiler/CodeGen/CSharpEmitter.cs"] =
                 (2, "raw is right: emits the declared shape; error emission routes through the effective set"),
-            ["src/Trulic.Compiler/CodeGen/DocumentationJsonEmitter.cs"] =
-                (4, "raw is right: renders what the author wrote (uses the effective helper where faults matter); "
-                    + "a union's `cases` list its declared inline cases after its type cases (#1241, D8), "
-                    + "the transition graph reads the declared states of its union (#744), and a fact's `_` "
-                    + "arrow draws an edge from each of them (#744, PR 4). Ratcheted 6 -> 4 in #744 PR 4 with "
-                    + "#1241 D8: a block's states are read through TransitionFacts.StatesOf, which lists its "
-                    + "union's type cases with its inline cases"),
-            ["src/Trulic.Compiler/CodeGen/DocumentationMarkdownEmitter.cs"] =
-                (3, "raw is right: renders what the author wrote (uses the effective helper where faults matter); "
-                    + "the transition graph reads the declared states of its union (#744), and the fact table "
-                    + "reads them to leave out an arm an earlier arrow takes first (#744, PR 4). Ratcheted "
-                    + "5 -> 3 in #744 PR 4 with #1241 D8: a block's states are read through "
-                    + "TransitionFacts.StatesOf, which lists its union's type cases with its inline cases"),
+            ["src/Trulic.Compiler/Docs/DocSystemBuilder.cs"] =
+                (4, "raw is right: the doc model records what the author wrote (uses the effective helper "
+                    + "where faults matter); a union's `cases` list its declared inline cases after its type "
+                    + "cases (#1241, D8), and a block's states are read through TransitionFacts.StatesOf, which "
+                    + "lists its union's type cases with its inline cases (#744). Moved from the JSON (4) and "
+                    + "Markdown (3) emitters in #1381: the model reads them once for every docs format"),
 
             // The owner itself (#613): the ONLY place effective variant domains
             // are derived from raw declarations. Every name-resolution consumer

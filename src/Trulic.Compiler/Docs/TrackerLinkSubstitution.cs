@@ -1,10 +1,10 @@
 using System.Text.RegularExpressions;
 
-namespace Trulic.Compiler.Config;
+namespace Trulic.Compiler.Docs;
 
 /// <summary>
 /// Substitutes <c>&lt;PREFIX&gt;-&lt;id&gt;</c> tokens in text with Markdown links
-/// using the tracker URL templates configured in <see cref="TrulicProjectConfig.Trackers"/>.
+/// using the tracker URL templates configured in <see cref="Config.TrulicProjectConfig.Trackers"/>.
 /// Only explicitly configured prefixes are matched; unmatched tokens are passed through unchanged.
 /// </summary>
 public static class TrackerLinkSubstitution

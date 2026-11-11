@@ -70,7 +70,7 @@ public class TransitionFactsDocsTests
     {
         var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(Source)]);
         Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
-        return DocumentationMarkdownEmitter.Emit(analysis.Modules[0], config: null, externTaint: null, out _);
+        return DocRender.Markdown(analysis.Modules[0], config: null, out _);
     }
 
     /// <summary>A declaration's section: its heading, up to the next one.</summary>
@@ -154,7 +154,7 @@ public class TransitionFactsDocsTests
         var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(Analysis.TransitionHandlesTests.ShadowedLamp)]);
         Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
         var lamp = Section(
-            DocumentationMarkdownEmitter.Emit(analysis.Modules[0], config: null, externTaint: null, out _), "### `LampState`");
+            DocRender.Markdown(analysis.Modules[0], config: null, out _), "### `LampState`");
 
         var diagram = lamp[lamp.IndexOf("```mermaid", StringComparison.Ordinal)..];
         diagram = diagram[..diagram.IndexOf("```\n", 10, StringComparison.Ordinal)];
@@ -174,7 +174,7 @@ public class TransitionFactsDocsTests
             + "| `Restored` | `_ => unchanged` |\n\n",
             lamp, StringComparison.Ordinal);
 
-        using var json = JsonDocument.Parse(DocumentationJsonEmitter.Emit(analysis.Modules, analysis));
+        using var json = JsonDocument.Parse(DocRender.Json(analysis.Modules, analysis));
         var union = json.RootElement.GetProperty("modules")[0].GetProperty("unions").EnumerateArray()
             .Single(u => u.GetProperty("name").GetString() == "LampState");
         var edges = union.GetProperty("transitionGraph").GetProperty("transitions").EnumerateArray()
@@ -192,7 +192,7 @@ public class TransitionFactsDocsTests
     public void DocsJson_NamesTheUnionsABlockHandles()
     {
         var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(Source)]);
-        using var json = JsonDocument.Parse(DocumentationJsonEmitter.Emit(analysis.Modules, analysis));
+        using var json = JsonDocument.Parse(DocRender.Json(analysis.Modules, analysis));
 
         var shape = json.RootElement.GetProperty("modules")[0].GetProperty("shapes").EnumerateArray()
             .Single(s => s.GetProperty("name").GetString() == "Dashboard");
@@ -307,7 +307,7 @@ public class TransitionFactsDocsTests
             .GetField(fixture, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null)!;
         var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]);
         Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
-        using var json = JsonDocument.Parse(DocumentationJsonEmitter.Emit(analysis.Modules, analysis));
+        using var json = JsonDocument.Parse(DocRender.Json(analysis.Modules, analysis));
 
         var graph = Declaration(json, kind, name).GetProperty("transitionGraph");
         var edges = graph.GetProperty("transitions").EnumerateArray()
@@ -392,7 +392,7 @@ public class TransitionFactsDocsTests
     {
         var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(CommandSourcePatterns)]);
         Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
-        var text = DocumentationJsonEmitter.Emit(analysis.Modules, analysis);
+        var text = DocRender.Json(analysis.Modules, analysis);
         DocArtifactSchemaTests.AssertConformsToSchema(text);
         using var json = JsonDocument.Parse(text);
         var order = Declaration(json, "unions", "Order");
@@ -404,11 +404,11 @@ public class TransitionFactsDocsTests
         Assert.Equal("Hold h", edges["Submitted"]);
         Assert.Null(edges["Cancelled"]);
 
-        var cell = order.GetProperty("transitionCoverage").EnumerateArray()
+        var cell = order.GetProperty("transitionCoverage").GetProperty("cells").EnumerateArray()
             .Single(c => c.GetProperty("state").GetString() == "Hold" && c.GetProperty("command").GetString() == "Resume");
         Assert.Equal(["Hold h", null], cell.GetProperty("arrows").EnumerateArray().Select(Pattern));
 
-        var md = DocumentationMarkdownEmitter.Emit(analysis.Modules[0], config: null, externTaint: null, out _);
+        var md = DocRender.Markdown(analysis.Modules[0], config: null, out _);
         Assert.Contains("`Hold h` → `Submitted` when `h.Until < 10`; → `Cancelled`", md, StringComparison.Ordinal);
         Assert.Contains("Hold -->|\"Resume from Hold h when h.Until #lt; 10\"| Submitted", md, StringComparison.Ordinal);
     }
@@ -460,7 +460,7 @@ public class TransitionFactsDocsTests
             """;
         var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]);
         Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
-        var md = DocumentationMarkdownEmitter.Emit(analysis.Modules[0], config: null, externTaint: null, out _);
+        var md = DocRender.Markdown(analysis.Modules[0], config: null, out _);
 
         Assert.Contains("`[Ev.Ping]` is B", md, StringComparison.Ordinal);
         Assert.Contains("`[Ev.Ping] from B` is B", md, StringComparison.Ordinal);

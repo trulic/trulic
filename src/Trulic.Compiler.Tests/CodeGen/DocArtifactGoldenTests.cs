@@ -79,8 +79,8 @@ public class DocArtifactGoldenTests
         var source = File.ReadAllText(Path.Combine(FixturesDir, fixtureFileName));
         var module = TrulicParser.Parse(source);
         var result = SemanticAnalyzer.Analyze([module]);
-        var json = DocumentationJsonEmitter.Emit([module], result);
-        var markdown = DocumentationMarkdownEmitter.Emit(module);
+        var json = DocRender.Json([module], result);
+        var markdown = DocRender.Markdown(module);
         return (json, markdown);
     }
 
@@ -153,7 +153,7 @@ public class DocArtifactGoldenTests
         // by their own hash test, and would bury the page in the diff.
         var (_, md) = EmitFromFixture("full-coverage.trulic");
         var module = TrulicParser.Parse(File.ReadAllText(Path.Combine(FixturesDir, "full-coverage.trulic")));
-        var html = DocumentationHtmlEmitter.Emit(
+        var html = DocRender.Html(
             [module],
             [new HtmlDocPage("m-" + module.Name, module.Name, md, module.Name)],
             buildTrust: null,

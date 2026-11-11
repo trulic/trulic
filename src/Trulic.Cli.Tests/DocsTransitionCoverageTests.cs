@@ -69,7 +69,7 @@ public sealed class DocsTransitionCoverageTests
 
         using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(output, "docs.json")));
         var cells = doc.RootElement.GetProperty("modules")[0].GetProperty("unions")[0]
-            .GetProperty("transitionCoverage").EnumerateArray().ToList();
+            .GetProperty("transitionCoverage").GetProperty("cells").EnumerateArray().ToList();
         var shut = cells.Single(c => c.GetProperty("state").GetString() == "Open" && c.GetProperty("command").GetString() == "Shut");
         var lockCell = cells.Single(c => c.GetProperty("state").GetString() == "Closed" && c.GetProperty("command").GetString() == "Lock");
         Assert.True(shut.GetProperty("uncertified").GetBoolean());
@@ -93,7 +93,7 @@ public sealed class DocsTransitionCoverageTests
     }
 
     private static JsonElement CellOf(JsonElement declaration, string state, string command) =>
-        declaration.GetProperty("transitionCoverage").EnumerateArray()
+        declaration.GetProperty("transitionCoverage").GetProperty("cells").EnumerateArray()
             .Single(c => c.GetProperty("state").GetString() == state && c.GetProperty("command").GetString() == command);
 
     /// <summary>

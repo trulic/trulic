@@ -3,6 +3,7 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Docs;
 using Trulic.Cli.Docs;
 using Trulic.Verification;
 using Trulic.Verification.Mutation;
@@ -129,54 +130,51 @@ internal static class DocsOutput
 
             var evidenceReport = verified ? DocEvidenceEntries.From(run, evidence) : null;
             var callerCredit = verified ? Trulic.Verification.Coverage.CallerRows.DocCredit(run) : null;
-            if (formats.Renders(DocsConfig.Json))
-            {
-                WriteArtifact("docs.json", DocumentationJsonEmitter.Emit(
-                    modules,
-                    run.Analysis ?? throw new InvalidOperationException("a build that renders docs has an analysis"),
-                    config: config,
-                    verificationStatus: verificationStatus,
-                    buildTrust: buildTrust, callerCredit: callerCredit,
-                    ownerFigures: verified ? Trulic.Verification.Coverage.TrulicCoverage.Compute(run)
-                        .Where(owner => !owner.IsMetadataOnly)
-                        .ToDictionary(owner => owner.Target, owner => new DocOwnerFigures(owner.Lines.Count, owner.Outcomes.Count()), StringComparer.Ordinal) : null, evidence: evidenceReport));
-            }
+            // The doc model, built once; every format renders it (#1381). Its
+            // diagnostics (an unknown tracker, a transition state the union
+            // does not declare) belong to the source, whatever the formats.
+            var build = DocSystemBuilder.Build(
+                modules,
+                run.Analysis ?? throw new InvalidOperationException("a build that renders docs has an analysis"),
+                config,
+                new DocRunFacts
+                {
+                    VerificationStatus = verificationStatus,
+                    ModuleStatus = moduleStatus,
+                    BuildTrust = buildTrust,
+                    CallerCredit = callerCredit,
+                    OwnerFigures = verified
+                        ? Trulic.Verification.Coverage.TrulicCoverage.Compute(run)
+                            .Where(owner => !owner.IsMetadataOnly)
+                            .ToDictionary(owner => owner.Target, owner => new DocOwnerFigures(owner.Lines.Count, owner.Outcomes.Count()), StringComparer.Ordinal)
+                        : null,
+                    Evidence = evidenceReport,
+                });
+            foreach (var found in build.Diagnostics)
+                Report(found.Diagnostic, FileOf(found.Module));
+            var docs = build.System;
 
-            // The pages are rendered whatever the formats, because their
-            // diagnostics (an unknown tracker, a transition the diagram cannot
-            // draw) belong to the source, not to the Markdown output.
+            if (formats.Renders(DocsConfig.Json))
+                WriteArtifact("docs.json", DocumentationJsonEmitter.Emit(docs));
+
             var markdown = formats.Renders(DocsConfig.Markdown);
             var html = formats.Renders(DocsConfig.Html);
-            // One taint analysis over the whole set, so cross-module extern reach
-            // resolves for every module's `reachesExtern` rendering (#280).
-            var externTaint = ExternTaintAnalyzer.Analyze(modules);
-            var inferred = run.Analysis is { } analysis ? DocInferredTypes.From(analysis) : DocInferredTypes.None;
-            // #1278 D: a helper's page quotes the callers' rows that took its
-            // outcomes, from this build's run.
-            var modulePages = new List<HtmlDocPage>();
-            foreach (var module in modules)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                var page = DocumentationMarkdownEmitter.Emit(
-                    module, config, externTaint, out var diagnostics, verificationStatus, modules, buildTrust, inferred, callerCredit, evidenceReport);
-                foreach (var diagnostic in diagnostics)
-                    Report(diagnostic, FileOf(module.Name));
-                if (markdown)
-                    WriteArtifact(module.Name + ".md", page);
-                modulePages.Add(new HtmlDocPage("m-" + module.Name, module.Name, page, module.Name));
-            }
-
             if (markdown || html)
             {
-                var requirements = DocumentationMarkdownEmitter.EmitRequirements(modules, config);
-                var governance = DocumentationMarkdownEmitter.EmitTagGovernance(modules);
+                var modulePages = new List<HtmlDocPage>();
+                foreach (var module in docs.Modules)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var page = DocumentationMarkdownEmitter.Emit(docs, module);
+                    if (markdown)
+                        WriteArtifact(module.Name + ".md", page);
+                    modulePages.Add(new HtmlDocPage("m-" + module.Name, module.Name, page, module.Name));
+                }
+
+                var requirements = DocumentationMarkdownEmitter.EmitRequirements(docs);
+                var governance = DocumentationMarkdownEmitter.EmitTagGovernance(docs);
                 var index = DocumentationMarkdownEmitter.EmitIndex(
-                    modules,
-                    hasRequirements: requirements is not null,
-                    hasGovernance: governance is not null,
-                    moduleStatus: moduleStatus,
-                    config: config);
-                if (evidenceReport is not null) index += "\n## System evidence\n\n**Evidence:** " + evidenceReport.Total().Summary + "\n";
+                    docs, hasRequirements: requirements is not null, hasGovernance: governance is not null);
 
                 if (markdown)
                 {
@@ -194,7 +192,7 @@ internal static class DocsOutput
                         pages.Add(new HtmlDocPage("requirements", "Requirements", requirements, null));
                     if (governance is not null)
                         pages.Add(new HtmlDocPage("governance", "Tag governance", governance, null));
-                    WriteArtifact(HtmlFileName, DocumentationHtmlEmitter.Emit(modules, pages, buildTrust, MermaidScript.Text, callerCredit, evidenceReport));
+                    WriteArtifact(HtmlFileName, DocumentationHtmlEmitter.Emit(docs, pages, MermaidScript.Text));
                 }
             }
 

@@ -98,11 +98,11 @@ public class DocSurfacingAndRedactionTests
     {
         var module = TrulicParser.Parse(source);
         var result = SemanticAnalyzer.Analyze([module]);
-        return DocumentationJsonEmitter.Emit([module], result);
+        return DocRender.Json([module], result);
     }
 
     private static string EmitMarkdown(string source) =>
-        DocumentationMarkdownEmitter.Emit(TrulicParser.Parse(source));
+        DocRender.Markdown(TrulicParser.Parse(source));
 
     private static JsonElement FindShape(JsonDocument doc, string name)
     {
@@ -227,8 +227,8 @@ public class DocSurfacingAndRedactionTests
     {
         using var doc = JsonDocument.Parse(EmitJson(Source));
         var tags = FindShape(doc, "Credentials").GetProperty("tags").EnumerateArray()
-            .Select(t => t.GetString()).ToList();
-        Assert.Equal(["@DataOwner(Team: \"Compliance\")"], tags);
+            .Select(t => (t.GetProperty("name").GetString(), t.GetProperty("text").GetString())).ToList();
+        Assert.Equal([("DataOwner", "@DataOwner(Team: \"Compliance\")")], tags);
     }
 
     [Fact]
@@ -268,8 +268,8 @@ public class DocSurfacingAndRedactionTests
             }
             """));
         var tags = FindEntity(doc, "Account").GetProperty("tags").EnumerateArray()
-            .Select(t => t.GetString()).ToList();
-        Assert.Equal(["@DataOwner(Team: \"Billing\")"], tags);
+            .Select(t => (t.GetProperty("name").GetString(), t.GetProperty("text").GetString())).ToList();
+        Assert.Equal([("DataOwner", "@DataOwner(Team: \"Billing\")")], tags);
     }
 
     [Fact]
@@ -505,6 +505,77 @@ public class DocSurfacingAndRedactionTests
         Assert.Contains("`Payment.Card([redacted])` == true", md, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// A not-allowed row names its state from the redacted row (#1381
+    /// review): the state <c>Blocked(4111)</c> carries a <c>@Secret</c>
+    /// field, so the sentence and <c>notAllowed.state</c> read the
+    /// placeholder, not the number.
+    /// </summary>
+    [Fact]
+    public void ANotAllowedRow_NamesItsStateWithTheTaggedFieldsRedacted()
+    {
+        var source = """
+            module Test.Pins
+
+            tag Secret propagates blocks [Logging]
+
+            union Lock {
+              Open
+              Blocked(@Secret Pin: Integer)
+
+              transitions {
+                Make: init => Open
+                Close: Open => Blocked(0)
+
+                verify "r" {
+                  Close(Blocked(4111)) rejects NotAllowed
+                }
+              }
+            }
+            """;
+        Assert.DoesNotContain(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics, d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+        var md = EmitMarkdown(source);
+        var json = EmitJson(source);
+
+        Assert.DoesNotContain("4111", md, StringComparison.Ordinal);
+        Assert.DoesNotContain("4111", json, StringComparison.Ordinal);
+        using var doc = JsonDocument.Parse(json);
+        var notAllowed = doc.RootElement.GetProperty("modules")[0].GetProperty("unions")[0].GetProperty("transitionGraph")
+            .GetProperty("verifications")[0].GetProperty("assertions")[0].GetProperty("notAllowed");
+        Assert.Equal("Blocked([redacted])", notAllowed.GetProperty("state").GetString());
+    }
+
+    /// <summary>
+    /// A tag use's text reads its tagged arguments as the placeholder (#1381
+    /// review): <c>Mark</c>'s <c>Key</c> carries <c>@Secret</c>, so a use
+    /// that passes it a literal writes <c>@Mark(Key: [redacted])</c>.
+    /// </summary>
+    [Fact]
+    public void ATagUse_ReadsItsTaggedArgumentsAsThePlaceholder()
+    {
+        var source = """
+            module Test.TagArgs
+
+            tag Secret propagates blocks [Logging]
+
+            tag Mark {
+              @Secret
+              Key: String
+            }
+
+            shape Box {
+              @Mark(Key: "s3cr3t")
+              X: Integer
+            }
+            """;
+        var md = EmitMarkdown(source);
+        var json = EmitJson(source);
+
+        Assert.DoesNotContain("s3cr3t", md, StringComparison.Ordinal);
+        Assert.DoesNotContain("s3cr3t", json, StringComparison.Ordinal);
+        Assert.Contains("\"@Mark(Key: [redacted])\"", json, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("User { Pin: 987654, N: 20 }.N", "User { Pin: [redacted], N: 20 }.N", 20)]
     [InlineData("User { Pin: 987654, N: 20 }.N + 1", "User { Pin: [redacted], N: 20 }.N + 1", 21)]
@@ -540,6 +611,7 @@ public class DocSurfacingAndRedactionTests
         {
             inputs = new[] { redacted }, inputTypes = new[] { "Integer" },
             expected = new { kind = "equality", value = expected.ToString(System.Globalization.CultureInfo.InvariantCulture), valueType = "Integer" },
+            inferred = new[] { new { value = redacted, type = "Integer" } },
         }), JsonSerializer.Serialize(row));
         Assert.DoesNotContain("987654", md, StringComparison.Ordinal);
         Assert.DoesNotContain("987654", doc.RootElement.GetRawText(), StringComparison.Ordinal);
@@ -603,6 +675,7 @@ public class DocSurfacingAndRedactionTests
         {
             inputs = new[] { "User { Pin: [redacted], N: 20 }.N" }, inputTypes = new[] { "Integer" },
             expected = new { kind = "equality", value = "20", valueType = "Integer" },
+            inferred = new[] { new { value = "User { Pin: [redacted], N: 20 }.N", type = "Integer" } },
         }), JsonSerializer.Serialize(row));
     }
 

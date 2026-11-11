@@ -749,11 +749,11 @@ public class TransitionPatternTests
         Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error
             && d.Code is not (DiagnosticCodes.MissingHappyPathVerification or DiagnosticCodes.MissingRejectionVerification));
 
-        var markdown = Trulic.Compiler.CodeGen.DocumentationMarkdownEmitter.Emit(analysis.Modules[0], config: null, externTaint: null, out _);
+        var markdown = DocRender.Markdown(analysis.Modules[0], config: null, out _);
         Assert.Contains("| `Opened(guest)` | `Booked(g) => Staying(g) when g == guest` |", markdown, StringComparison.Ordinal);
         Assert.Contains("| `Tick` | `Hold { Until: u } => Free when u < 3` |", markdown, StringComparison.Ordinal);
 
-        var json = Trulic.Compiler.CodeGen.DocumentationJsonEmitter.Emit(analysis.Modules, analysis);
+        var json = DocRender.Json(analysis.Modules, analysis);
         Trulic.Compiler.Tests.CodeGen.DocArtifactSchemaTests.AssertConformsToSchema(json);
         using var doc = System.Text.Json.JsonDocument.Parse(json);
         var desk = doc.RootElement.GetProperty("modules")[0].GetProperty("unions").EnumerateArray()
@@ -816,7 +816,7 @@ public class TransitionPatternTests
         var union = analysis.Modules[0].Declarations.OfType<UnionDecl>().Single(u => u.Name == "Room");
         var same = union.Transitions!.Entries.Single(e => e.Name == "Same").Arrows.Single();
         Assert.Equal("Hold", same.EnteredCase);
-        var diagram = Trulic.Compiler.CodeGen.MermaidEmitter.Emit(union.Transitions, union);
+        var diagram = DocRender.Mermaid(union);
         Assert.Empty(diagram.Diagnostics);
         Assert.True(TransitionGraph.Of(union.Transitions!, union).HasEdge("Hold", "Hold"));
     }

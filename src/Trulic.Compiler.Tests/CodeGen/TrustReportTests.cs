@@ -2,6 +2,7 @@ using System.Text.Json;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Docs;
 using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Tests.CodeGen;
@@ -161,8 +162,8 @@ public class TrustReportTests
     {
         var modules = Modules();
 
-        var markdown = DocumentationMarkdownEmitter.Emit(
-            modules[1], config: null, ExternTaintAnalyzer.Analyze(modules), out _, allModules: modules, buildTrust: BuildEntries);
+        var markdown = DocRender.Markdown(
+            modules[1], config: null, out _, allModules: modules, buildTrust: BuildEntries);
 
         var section = markdown[markdown.IndexOf("## Trust\n", StringComparison.Ordinal)..];
         Assert.Equal(
@@ -191,8 +192,8 @@ public class TrustReportTests
     {
         var modules = Modules();
 
-        var markdown = DocumentationMarkdownEmitter.Emit(
-            modules[0], config: null, ExternTaintAnalyzer.Analyze(modules), out _, allModules: modules);
+        var markdown = DocRender.Markdown(
+            modules[0], config: null, out _, allModules: modules);
 
         Assert.Equal(
             """
@@ -235,8 +236,8 @@ public class TrustReportTests
                 """),
         ];
 
-        var markdown = DocumentationMarkdownEmitter.Emit(
-            modules[0], config: null, ExternTaintAnalyzer.Analyze(modules), out _, allModules: modules);
+        var markdown = DocRender.Markdown(
+            modules[0], config: null, out _, allModules: modules);
 
         Assert.Equal(
             """
@@ -273,7 +274,7 @@ public class TrustReportTests
                 """),
         ];
 
-        var json = DocumentationJsonEmitter.Emit(modules, SemanticAnalyzer.Analyze(modules), buildTrust: null);
+        var json = DocRender.Json(modules, SemanticAnalyzer.Analyze(modules), buildTrust: null);
 
         using var doc = JsonDocument.Parse(json);
         var function = doc.RootElement.GetProperty("modules")[0].GetProperty("functions")[0];
@@ -285,7 +286,7 @@ public class TrustReportTests
     {
         var modules = Modules();
 
-        var json = DocumentationJsonEmitter.Emit(modules, SemanticAnalyzer.Analyze(modules), buildTrust: BuildEntries);
+        var json = DocRender.Json(modules, SemanticAnalyzer.Analyze(modules), buildTrust: BuildEntries);
 
         using var doc = JsonDocument.Parse(json);
         var host = doc.RootElement.GetProperty("modules")[0];
