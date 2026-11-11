@@ -130,6 +130,34 @@ public sealed class OptionPresenceTests
             """));
     }
 
+    /// <summary>A member of a guarded <c>Option</c> is its payload's member;
+    /// one the payload does not answer, and one with no guard, is still
+    /// refused on the <c>Option</c>.</summary>
+    [Fact]
+    public void AMemberOfAGuardedRead_IsThePayloadsMember()
+    {
+        var errors = Errors("""
+            module Test.PathMembers
+            shape Named {
+              N: Option<String>
+            }
+            pure Length(s: Option<String>, b: Named): Integer {
+              if (s == None || b.N == None) { return 0; }
+              return s.Length + b.N.Length + (if (s.contains("a")) { 1 } else { 0 });
+            }
+            pure Missing(s: Option<String>): Integer {
+              if (s == None) { return 0; }
+              return s.Missing;
+            }
+            pure Open(s: Option<String>): Integer {
+              return s.Length;
+            }
+            """);
+        Assert.Equal(
+            ["11:12", "14:10"],
+            errors.OrderBy(d => d.Location.Line).Select(d => $"{d.Location.Line}:{d.Location.Column}"));
+    }
+
     /// <summary>An unguarded bare read stays the <c>Option</c>: at an
     /// <c>Integer</c> slot it is TRULIC2115.</summary>
     [Fact]

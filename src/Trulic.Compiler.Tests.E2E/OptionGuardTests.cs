@@ -146,6 +146,101 @@ public sealed class OptionGuardTests : IDisposable
         Assert.All(run.Results, row => Assert.Equal(VerificationState.Verified, row.State));
     }
 
+    /// <summary>A member of a guarded <c>Option</c> reads the payload's
+    /// member, on a name and on a field path: <c>s.Length</c>,
+    /// <c>b.O.Length</c>, <c>s.Trim</c> and <c>s.contains("a")</c>. A function
+    /// that takes the <c>Option</c> as its receiver still takes it whole.</summary>
+    [Fact]
+    public void AMemberOfAGuardedRead_ReadsThePayloadsMember()
+    {
+        Write("C.trulic", """
+            module V.C
+
+            pure Has(s: Option<String>): Boolean
+              verify "rows" {
+                (Some("ab")) == true
+                (Some("b")) == false
+                (None) == false
+              }
+            {
+              if (s == None) {
+                return false;
+              }
+              return s.contains("a");
+            }
+
+            pure Len(s: Option<String>): Integer
+              verify "rows" {
+                (Some("ab")) == 2
+                (None) == 0
+              }
+            {
+              if (s == None) {
+                return 0;
+              }
+              return s.Length;
+            }
+
+            shape Box {
+              O: Option<String>
+            }
+
+            pure Field(b: Box): Integer
+              verify "rows" {
+                (Box { O: Some("abc") }) == 3
+                (Box { O: None }) == 0
+              }
+            {
+              if (b.O == None) {
+                return 0;
+              }
+              return b.O.Length;
+            }
+
+            pure Describe(o: Option<Integer>): Integer
+              verify "rows" {
+                (Some(1)) == 1
+                (None) == 0
+              }
+            {
+              return match o {
+                Some(x) => x
+                None => 0
+              };
+            }
+
+            pure Ufcs(o: Option<Integer>): Integer
+              verify "rows" {
+                (Some(4)) == 4
+                (None) == 0
+              }
+            {
+              if (o == None) {
+                return 0;
+              }
+              return o.Describe();
+            }
+
+            pure Status(o: Option<String>): String
+              verify "rows" {
+                (Some("x")) == "x!"
+                (None) == ""
+              }
+            {
+              if (o == None) {
+                return "";
+              }
+              return o.Trim + "!";
+            }
+            """);
+
+        var run = VerifyRunner.Run(_root);
+
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(13, run.Results.Count);
+        Assert.All(run.Results, row => Assert.Equal(VerificationState.Verified, row.State));
+    }
+
     /// <summary>A guarded read that no slot types stays the <c>Option</c>: a
     /// list element and a <c>map</c> result in an unannotated <c>let</c>, a
     /// <c>Some(…)</c> payload, an <c>if</c> branch, a table input, a side of

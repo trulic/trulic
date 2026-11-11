@@ -303,7 +303,8 @@ public sealed class SemanticAnalyzer
                     m, tables[m.Name], allModules: modules, moduleLookup: moduleLookup,
                     calleeEmits: calleeEmits,
                     bareVariantValues: bareVariants,
-                    bareConstructions: BareConstructions.Resolve(m, modules, moduleLookup, calleeEmits, bareVariants));
+                    bareConstructions: BareConstructions.Resolve(m, modules, moduleLookup, calleeEmits, bareVariants),
+                    guardedPaths: GuardedPaths.Resolve(m, modules, moduleLookup, calleeEmits));
             })
             .ToList();
         // One full analysis owner for this run. Every post-rewrite phase reads

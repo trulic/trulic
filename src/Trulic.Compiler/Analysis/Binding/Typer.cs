@@ -2775,7 +2775,11 @@ internal sealed partial class Typer
                     // A member that returns its receiver's own type gives
                     // the receiver the call's slot where the emitter writes
                     // it there: a map, or a list builder an `add` extends
-                    // (ListBuilders), not a stored or computed list.
+                    // (ListBuilders), not a stored or computed list. A
+                    // guarded `Option` receiver of an intrinsic is its
+                    // payload (#1360); a function that takes a receiver
+                    // types it at its own parameter.
+                    if (!_analysis.TakesAReceiver(member.MemberName)) typer._wantsPayload.Add(member.Object);
                     Value(member.Object, env,
                         expected is not null
                         && (IsBuiltIn(expected, "Map")

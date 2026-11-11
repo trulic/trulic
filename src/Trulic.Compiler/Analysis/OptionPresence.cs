@@ -148,7 +148,7 @@ internal static class OptionPresence
 
     /// <summary>Each expression root with the facts at its start: its entry
     /// guards, and for a claim's row its block's <c>where</c> filter.</summary>
-    private static IEnumerable<(ExpressionRoot Root, IReadOnlyList<AstNode> Facts)> Roots(
+    internal static IEnumerable<(ExpressionRoot Root, IReadOnlyList<AstNode> Facts)> Roots(
         ModuleDecl module, IReadOnlyList<ModuleDecl> modules)
     {
         var codeRoots = CodeRootEnumerator.Enumerate(module, modules).ToList();
@@ -200,7 +200,7 @@ internal static class OptionPresence
 
     /// <summary>A <c>let</c> over a read that holds a value names one too:
     /// after <c>let n = o</c> under <c>o != None</c>, <c>n != None</c>.</summary>
-    private static IEnumerable<AstNode> HoldsValue(LetStatement let, IReadOnlyList<AstNode> facts) =>
+    internal static IEnumerable<AstNode> HoldsValue(LetStatement let, IReadOnlyList<AstNode> facts) =>
         Proves(let.Value, facts)
             ? [new BinaryExpr(new IdentifierExpr(let.Name, let.Location), "!=", new NoneExpr(let.Location), let.Location)]
             : [];
