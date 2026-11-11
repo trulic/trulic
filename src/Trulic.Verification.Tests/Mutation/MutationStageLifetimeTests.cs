@@ -107,19 +107,27 @@ public sealed class MutationStageLifetimeTests : IDisposable
         PerVariant,
     }
 
+    private static bool IsStageCall(Task task) => task is Task<ExecutionStage.RunFragment>;
+
     /// <summary>
     /// Runs queued tasks one at a time on pool threads and never inline, so a
-    /// task that blocks its slot keeps every other task from starting.
+    /// task that blocks its slot keeps every other task from starting. It
+    /// counts what it was given: stage calls, and the other tasks (variant bodies).
     /// </summary>
     private sealed class OneSlotScheduler : TaskScheduler
     {
         private readonly ConcurrentQueue<Task> _queue = new();
         private int _running;
+        private int _stageCalls;
+        private int _others;
 
         public override int MaximumConcurrencyLevel => 1;
 
+        public (int Others, int StageCalls) Admitted => (Volatile.Read(ref _others), Volatile.Read(ref _stageCalls));
+
         protected override void QueueTask(Task task)
         {
+            Interlocked.Increment(ref IsStageCall(task) ? ref _stageCalls : ref _others);
             _queue.Enqueue(task);
             TryStart();
         }
@@ -218,29 +226,35 @@ public sealed class MutationStageLifetimeTests : IDisposable
     [Theory]
     [InlineData(Route.Batch)]
     [InlineData(Route.PerVariant)]
-    public void WithOneFreeWorker_TheVariantIsAssessedThroughRealRows_OnAPoolThread_InTheCallersFlow(Route route)
+    public void WithOneFreeWorker_EveryVariantIsAssessedThroughRealRows_OnAPoolThread_InTheCallersFlow(Route route)
     {
-        // A waiter that blocks its worker until the stage call ends needs a
-        // second worker to run that call. With one, the clock expires first.
-        var baseline = Baseline(Single);
+        // Every variant body and every stage call takes the one slot in turn.
+        // A body that held its slot until its stage call ended would leave the
+        // call no slot, so the clock would expire and the variant be Unassessed.
+        var baseline = Baseline(Boundary);
+        var options = Options() with { MaxDegreeOfParallelism = 2 };
         var reference = new ObservingStage(route);
         List<string> expected;
         using (var runner = new MutationRunner(reference))
-            expected = Render(runner.Run(baseline, Options()));
+            expected = Render(runner.Run(baseline, options));
 
         var stage = new ObservingStage(route);
+        var scheduler = new OneSlotScheduler();
         Flow.Value = "caller";
         MutationRunReport report;
-        using (var runner = new MutationRunner(stage, stageScheduler: new OneSlotScheduler()))
-            report = runner.Run(baseline, Options());
+        using (var runner = new MutationRunner(stage, variantScheduler: scheduler))
+            report = runner.Run(baseline, options);
 
-        var variant = Assert.Single(report.Variants);
-        Assert.NotEqual(MutationVariantOutcome.Unassessed, variant.Outcome);
-        Assert.True(variant.ExecutedRowCount > 0, "the variant's rows did not run");
+        Assert.DoesNotContain(report.Variants, v => v.Outcome == MutationVariantOutcome.Unassessed);
         Assert.Equal(expected, Render(report));
-        Assert.Equal([("caller", true)], stage.Calls);
+        var calls = stage.Calls.Count;
+        Assert.True(calls >= 3, $"{calls} variants reach execution; two workers then take more than one each");
+        Assert.Equal(calls, report.Variants.Count(v => v.ExecutedRowCount > 0));
+        Assert.Equal(Enumerable.Repeat<(string?, bool)>(("caller", true), calls), stage.Calls);
+        // Each variant's body and its stage call went through the scheduler.
+        Assert.Equal((calls, calls), scheduler.Admitted);
         Assert.Equal(
-            route == Route.Batch ? (0, 1, 1) : (1, 0, 0),
+            route == Route.Batch ? (0, calls, 1) : (calls, 0, 0),
             (stage.PerVariantRuns, stage.BatchRuns, stage.Unloads));
     }
 
@@ -681,13 +695,14 @@ public sealed class MutationStageLifetimeTests : IDisposable
     }
 
     /// <summary>
-    /// Runs queued tasks on the pool and counts each one that has ended. When
-    /// it counts a stage call, the call's task has completed, so a bounded
-    /// wait that starts or resolves later sees the call end. A held scheduler
-    /// starts no task until <see cref="Open"/>; it does not order the call
-    /// against the runner's wait.
+    /// Runs every queued task on the pool, and counts the stage calls among
+    /// them that were queued and that have ended. When it counts a stage call
+    /// as ended, the call's task has completed, so a bounded wait that starts
+    /// or resolves later sees the call end. A held scheduler starts no stage
+    /// call until <see cref="Open"/>; other tasks (variant bodies) start at
+    /// once. It does not order the call against the runner's wait.
     /// </summary>
-    private sealed class CountingScheduler(bool held = false) : TaskScheduler
+    private sealed class StageCallScheduler(bool held = false) : TaskScheduler
     {
         private readonly object _gate = new();
         private readonly List<Task> _pending = [];
@@ -711,6 +726,11 @@ public sealed class MutationStageLifetimeTests : IDisposable
 
         protected override void QueueTask(Task task)
         {
+            if (!IsStageCall(task))
+            {
+                ThreadPool.UnsafeQueueUserWorkItem(_ => TryExecuteTask(task), null);
+                return;
+            }
             bool start;
             lock (_gate)
             {
@@ -774,8 +794,8 @@ public sealed class MutationStageLifetimeTests : IDisposable
                 return Agreeing();
             },
         };
-        var scheduler = new CountingScheduler();
-        using var runner = new MutationRunner(stage, stageScheduler: scheduler);
+        var scheduler = new StageCallScheduler();
+        using var runner = new MutationRunner(stage, variantScheduler: scheduler);
         using var cancellation = new CancellationTokenSource();
         var baseline = Baseline(Boundary);
         var run = Task.Run(() => runner.Run(baseline, TwoAtOnce(), cancellation.Token));
@@ -966,9 +986,9 @@ public sealed class MutationStageLifetimeTests : IDisposable
         // which drops it.
         var late = new InvalidOperationException("after the cancellation");
         var stage = new FakeStage(route) { Body = (_, _) => throw late };
-        var scheduler = new CountingScheduler(held: true);
+        var scheduler = new StageCallScheduler(held: true);
         var drains = 0;
-        using var runner = new MutationRunner(stage, stageScheduler: scheduler, drainStarting: () =>
+        using var runner = new MutationRunner(stage, variantScheduler: scheduler, drainStarting: () =>
         {
             Interlocked.Increment(ref drains);
             scheduler.Open();

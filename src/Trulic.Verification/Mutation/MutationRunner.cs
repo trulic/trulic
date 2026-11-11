@@ -46,8 +46,9 @@ internal sealed class MutationRunner : IMutationRunner
     private readonly IVariantExecutionStage _stage;
     private readonly IMutationVariantSource _variantSource;
     private readonly IEquivalenceProver _equivalenceProver;
-    // Where stage calls run: the pool, or a test's scheduler with one free worker.
-    private readonly TaskScheduler _stageScheduler;
+    // Where each variant's body and its stage call run: the pool, or a test's
+    // scheduler with one free worker. The caller's one wait stays outside it.
+    private readonly TaskScheduler _variantScheduler;
     // Called when a cancelled run starts to drain a call its wait gave up on:
     // the one point a test can order a late stage result after. Null in production.
     private readonly Action? _drainStarting;
@@ -61,13 +62,13 @@ internal sealed class MutationRunner : IMutationRunner
         IVariantExecutionStage? stage = null,
         IMutationVariantSource? variantSource = null,
         IEquivalenceProver? equivalenceProver = null,
-        TaskScheduler? stageScheduler = null,
+        TaskScheduler? variantScheduler = null,
         Action? drainStarting = null)
     {
         _stage = stage ?? new ExecutionStageAdapter();
         _variantSource = variantSource ?? new GeneratorVariantSource();
         _equivalenceProver = equivalenceProver ?? new EquivalenceChecker();
-        _stageScheduler = stageScheduler ?? TaskScheduler.Default;
+        _variantScheduler = variantScheduler ?? TaskScheduler.Default;
         _drainStarting = drainStarting;
     }
 
@@ -261,7 +262,7 @@ internal sealed class MutationRunner : IMutationRunner
                         batches.Add(batch, groups[g].Select(i => i + 1));
             }
         }
-        ForEachVariant(toRun, parallelOptions, async i =>
+        ForEachVariant(toRun, parallelOptions, _variantScheduler, async i =>
         {
             var p = (Pending)prepared[i];
             fragments[i] = await Bounded(
@@ -455,15 +456,18 @@ internal sealed class MutationRunner : IMutationRunner
         int DisqualifiedCount);
 
     /// <summary>
-    /// Run <paramref name="body"/> for each item, at most
-    /// <see cref="ParallelOptions.MaxDegreeOfParallelism"/> at once, and block
-    /// until every started body ends. This is the run's one blocking wait: a
-    /// body awaits its stage call, so no worker waits for each variant. As in
+    /// Run <paramref name="body"/> for each item on <paramref name="scheduler"/>,
+    /// at most <see cref="ParallelOptions.MaxDegreeOfParallelism"/> at once, and
+    /// block until every started body ends. This is the run's one blocking
+    /// wait: a body awaits its stage call, so no worker waits for each variant.
+    /// Each body is queued on the scheduler, not run on the thread the previous
+    /// one ended on, so every item takes a worker the scheduler grants. As in
     /// <see cref="Parallel.ForEach{TSource}(IEnumerable{TSource}, ParallelOptions, Action{TSource})"/>,
     /// no item starts after a failure or a cancellation, and failures surface
     /// the same way.
     /// </summary>
-    private static void ForEachVariant(List<int> items, ParallelOptions options, Func<int, Task> body)
+    private static void ForEachVariant(
+        List<int> items, ParallelOptions options, TaskScheduler scheduler, Func<int, Task> body)
     {
         var token = options.CancellationToken;
         var failures = new ConcurrentQueue<Exception>();
@@ -493,7 +497,10 @@ internal sealed class MutationRunner : IMutationRunner
             {
                 try
                 {
-                    await body(items[item]).ConfigureAwait(false);
+                    var index = items[item];
+                    await Task.Factory.StartNew(
+                            () => body(index), CancellationToken.None, TaskCreationOptions.DenyChildAttach, scheduler)
+                        .Unwrap().ConfigureAwait(false);
                 }
 #pragma warning disable CA1031 // Every failure is kept and rethrown after the loop.
                 catch (Exception e)
@@ -537,7 +544,7 @@ internal sealed class MutationRunner : IMutationRunner
     {
         // Generated code runs on pool threads only (ADR-0043).
         var stageCall = Task.Factory.StartNew(
-            execute, CancellationToken.None, TaskCreationOptions.DenyChildAttach, _stageScheduler);
+            execute, CancellationToken.None, TaskCreationOptions.DenyChildAttach, _variantScheduler);
         if (!await Settles(stageCall, options.VariantWallClock, cancellationToken).ConfigureAwait(false))
         {
             // Cancelled: wait out the in-flight call, which observes
