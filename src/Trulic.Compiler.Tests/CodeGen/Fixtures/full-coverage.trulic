@@ -33,6 +33,10 @@ type Money: Decimal
 
 type Quantity: Integer
   check "positive" value > 0 rejects InvalidQuantity("must be positive")
+  verify "positive quantity" fulfills("SPEC-QTY-001") {
+    (0) rejects InvalidQuantity
+    (1) == 1
+  }
 
 // -----------------------------------------------------------------------------
 // Traits

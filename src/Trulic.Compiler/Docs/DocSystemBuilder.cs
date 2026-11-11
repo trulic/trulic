@@ -510,7 +510,8 @@ public static partial class DocSystemBuilder
             : anchor.TypeAlias is { } alias
                 ? module.Types.Where(t => t.Name == alias).SelectMany(t => t.Verifications.Select(v => (v.Name, v.Status)))
             : anchor.Shape is { } owner
-                ? GraphsOf(module, owner).SelectMany(g => g.Verifications.Select(v => (v.Name, v.Status)))
+                ? GraphsOf(module, owner).SelectMany(g =>
+                    g.Verifications.Select(v => (v.Name, v.Status)).Concat(g.ForallClaims.Select(c => (c.Name, c.Status))))
             : [];
         return blocks.FirstOrDefault(b => b.Name == block).Status;
     }

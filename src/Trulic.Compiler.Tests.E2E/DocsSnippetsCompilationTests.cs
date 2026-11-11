@@ -386,7 +386,7 @@ public class DocsSnippetsCompilationTests
         // `Length` counts code points.
         ("docs/language-reference.md#Docs.ScalarFieldPattern", 3),
         ("docs/language-reference.md#Docs.Tender", 3),
-        ("docs/language-reference.md#Docs.Traceability", 4),
+        ("docs/language-reference.md#Docs.Traceability", 6),
         ("docs/language-reference.md#Docs.TraitJoin", 2),
         // §3.6.1's type cases (#744 with #1241, D8): three command rows and
         // three rows of facts.

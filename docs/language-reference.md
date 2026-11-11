@@ -7690,13 +7690,11 @@ To facilitate "Zero-Repro" debugging in production environments, the runtime sup
 
 ## 6.8 The `fulfills` Keyword (Requirement Traceability)
 
-The `fulfills` keyword links a `verify` block (on a function, type alias or transitions block), a `pure` function, or a transition arrow to one or more external specification references — such as issue tracker IDs, ticket numbers, or URLs. This creates a machine-readable chain from business requirement to executable proof.
+The `fulfills` keyword links a `verify` block, a `pure` function, or a transition arrow to one or more external specification references — such as issue tracker IDs, ticket numbers, or URLs. This creates a machine-readable chain from business requirement to executable proof.
 
 ### Syntax
 
-`fulfills` accepts one or more string literals as reference IDs. It attaches directly to the `verify` block header, a function signature, or a transition arrow:
-
-A type alias's `verify` block takes it in the same place (§6.1.4).
+`fulfills` accepts one or more string literals as reference IDs. It attaches directly to a function signature, a transition arrow, or the header of a `verify` block on a function, a type alias (§6.1.4) or a transitions block:
 
 ```trulic emit
 module Docs.Traceability
@@ -7753,7 +7751,7 @@ union Status {
 - **Multiple references**: `fulfills` accepts any number of string arguments. Each is treated as an opaque reference ID — an issue key, a URL, or any identifier meaningful to the project.
 - **Scope**: When attached to a `verify` block, only that specific proof is linked. When attached to a function or transition, the entire function/transition is linked.
 - **Documentation output**: `trulic compile` lists the IDs on each module page and groups every fulfilling site by ID on a `REQUIREMENTS.md` page.
-- **Verification coupling**: The module page shows the outcome of each `verify` block beside its IDs, so a failing block names the requirements it leaves unmet.
+- **Verification coupling**: The module page shows the outcome of each `verify` block beside its IDs, and `REQUIREMENTS.md` shows it beside the block under each ID, so a failing block names the requirements it leaves unmet.
 
 ### Linking IDs to a tracker
 

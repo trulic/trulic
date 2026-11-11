@@ -23,7 +23,9 @@ When the shape changes:
 - A type alias's `verify` block may now declare `fulfills`. Its link shows
   in `requirements[].fulfilledBy[]` as a `verification` anchor with the new
   `typeAlias` field naming the alias. Exactly one of `function`, `shape` and
-  `typeAlias` names the block's owner.
+  `typeAlias` names the block's owner. The alias's own
+  `types[].verifications[].fulfills`, which no build wrote before (see 0.34),
+  now lists the block's references.
 - A `verification` anchor gains `status`: the outcome of the verify block,
   as the block's own `status` reads. Absent when the build ran no claims.
   `REQUIREMENTS.md` writes the same outcome after the block's name.

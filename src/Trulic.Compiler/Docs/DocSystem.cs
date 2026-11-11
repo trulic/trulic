@@ -663,7 +663,7 @@ public sealed record DocRequirementAnchor(
     [property: Description("Which annotation-bearing declaration surfaced this requirement.")]
     DocRequirementKind Kind,
     [property: DocOptional]
-    [property: Description("Function name. Present for the `function` kind and for a `verification` on a function; absent for `transition` and for a `verification` in a transitions block.")]
+    [property: Description("Function name. Present for the `function` kind and for a `verification` on a function; absent for `transition` and for a `verification` in a transitions block or on a type alias.")]
     string? Function,
     [property: DocOptional]
     [property: Description("Verify-block name, with or without `forall`. Present only when `kind` is `verification`. Exactly one of `function`, `shape` or `typeAlias` names the block's owner.")]

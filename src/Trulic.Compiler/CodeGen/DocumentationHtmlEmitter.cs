@@ -135,27 +135,29 @@ public static class DocumentationHtmlEmitter
     private static string? DeclarationAttributes(
         DocModule module,
         string rawHeading,
-        Dictionary<(string Module, string Declaration), SortedSet<string>> tags,
+        Dictionary<(string Module, DeclarationSide Side, string Declaration), SortedSet<string>> tags,
         Dictionary<(string Module, DeclarationSide Side, string Declaration), SortedSet<string>> requirements,
         HashSet<string> usedIds)
     {
         var name = DeclarationName(rawHeading);
         if (name is null) return null;
-        var key = (module.Name, name);
+        var key = (Module: module.Name, Side: SideOf(rawHeading), Declaration: name);
         // Should two headings share a name, the first keeps the plain id the
         // whole-system tables link to.
         var id = "d-" + module.Name + "." + name;
         for (var n = 2; !usedIds.Add(id); n++)
             id = "d-" + module.Name + "." + name + "-" + n.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        var kinds = module.Trust.Where(e => e.Declaration == name).Select(e => DocJson.NameOf(e.Kind).ToLowerInvariant()).Distinct();
-        IEnumerable<string> missing = module.Functions.FirstOrDefault(f => f.Name == name)?.Obligations is { IsMet: false } o
+        var kinds = module.Trust.Where(e => e.Declaration == name && SideOf(module, e) == key.Side)
+            .Select(e => DocJson.NameOf(e.Kind).ToLowerInvariant()).Distinct();
+        IEnumerable<string> missing = key.Side == DeclarationSide.Function
+            && module.Functions.FirstOrDefault(f => f.Name == name)?.Obligations is { IsMet: false } o
             ? [UnmetObligation, .. o.Missing.Select(v => v.ToLowerInvariant())]
             : [];
         var sb = new StringBuilder();
         sb.Append(" id=\"").Append(MarkdownHtml.Attribute(id)).Append('"');
         sb.Append(" data-name=\"").Append(MarkdownHtml.Attribute(name.ToLowerInvariant())).Append('"');
         Add("data-tags", tags.TryGetValue(key, out var t) ? t : []);
-        Add("data-reqs", requirements.TryGetValue((module.Name, SideOf(rawHeading), name), out var r) ? r : []);
+        Add("data-reqs", requirements.TryGetValue(key, out var r) ? r : []);
         Add("data-trust", kinds);
         Add("data-missing", missing);
         return sb.ToString();
@@ -194,12 +196,19 @@ public static class DocumentationHtmlEmitter
         return end == 0 ? null : text.Substring(0, end);
     }
 
-    private static Dictionary<(string Module, string Declaration), SortedSet<string>> TagsByDeclaration(DocSystem docs)
+    private static Dictionary<(string Module, DeclarationSide Side, string Declaration), SortedSet<string>> TagsByDeclaration(DocSystem docs)
     {
-        var map = new Dictionary<(string, string), SortedSet<string>>();
+        var map = new Dictionary<(string, DeclarationSide, string), SortedSet<string>>();
         foreach (var tag in docs.TagGovernance)
+        {
             foreach (var site in tag.AppliedTo)
-                Set(map, (site.Module, site.Owner)).Add(tag.Name.ToLowerInvariant());
+            {
+                var side = site.Target is DocTagTarget.Param or DocTagTarget.Return or DocTagTarget.Assertion
+                    ? DeclarationSide.Function
+                    : DeclarationSide.Type;
+                Set(map, (site.Module, side, site.Owner)).Add(tag.Name.ToLowerInvariant());
+            }
+        }
         return map;
     }
 
@@ -207,7 +216,8 @@ public static class DocumentationHtmlEmitter
     /// function and a type can share a name in one module.</summary>
     private enum DeclarationSide { Function, Type }
 
-    private static readonly string[] FunctionKeywords = ["extern ", "pure ", "contextual "];
+    private static readonly string[] FunctionKeywords =
+        [.. ((DocFunctionKind[])Enum.GetValues(typeof(DocFunctionKind))).Select(kind => DocJson.NameOf(kind) + " ")];
 
     /// <summary>The side a module-page heading is on: a function's heading
     /// starts with its keyword after any visibility, a type's does not.</summary>
@@ -221,6 +231,16 @@ public static class DocumentationHtmlEmitter
             ? DeclarationSide.Function
             : DeclarationSide.Type;
     }
+
+    /// <summary>The side a trust entry's declaration is on. A refused or
+    /// sampled claim belongs to a function when that function declares the
+    /// claim, and otherwise to the transitions block of a type; every other
+    /// kind is about a function.</summary>
+    private static DeclarationSide SideOf(DocModule module, TrustEntry entry) =>
+        entry.Kind is TrustKind.Refused or TrustKind.Sampled
+        && !module.Functions.Any(f => f.Name == entry.Declaration && f.ForallClaims.Any(c => c.Name == entry.Subject))
+            ? DeclarationSide.Type
+            : DeclarationSide.Function;
 
     private static Dictionary<(string Module, DeclarationSide Side, string Declaration), SortedSet<string>> RequirementsByDeclaration(DocSystem docs)
     {

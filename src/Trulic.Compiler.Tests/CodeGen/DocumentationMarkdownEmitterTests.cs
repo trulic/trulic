@@ -1037,9 +1037,9 @@ public class DocumentationMarkdownEmitterTests
     [Fact]
     public void EmitRequirements_WritesTheOutcomeOfEachVerifyBlock()
     {
-        // A verification anchor reads its block's own outcome: the
-        // function's verify passed, the alias's failed, and a function
-        // anchor has no outcome of its own.
+        // A verification anchor reads its block's own outcome, whichever
+        // declaration owns the block and whether or not it has `forall`.
+        // A function anchor has no outcome of its own.
         var module = TrulicParser.Parse("""
             module Demo.S
 
@@ -1047,6 +1047,9 @@ public class DocumentationMarkdownEmitterTests
               fulfills("REQ-7")
               verify "Basic" fulfills("REQ-7") {
                 (2) == 4
+              }
+              verify "adds" fulfills("REQ-7") forall (n) {
+                (n) == n + n
               }
             {
               return n + n;
@@ -1059,15 +1062,37 @@ public class DocumentationMarkdownEmitterTests
               verify "bounds" fulfills("REQ-7") {
                 (1) == 2
               }
+
+            union Door {
+              Closed
+              Open
+
+              transitions {
+                init Closed
+
+                OpenIt: Closed => Open
+
+                verify "opens" fulfills("REQ-7") {
+                  OpenIt(Closed) == Open
+                }
+                verify "always opens" fulfills("REQ-7") forall (state) {
+                  OpenIt(state) == Open
+                }
+              }
+            }
             """);
         var function = module.Declarations.OfType<FunctionDecl>().Single();
         var alias = module.Declarations.OfType<TypeAliasDecl>().Single();
+        var door = module.Declarations.OfType<UnionDecl>().Single().Transitions!;
+        string Key(string target, string kind, AstNode block) =>
+            DocVerificationStatus.KeyFor(target, kind, block.Location.Line, block.Location.Column);
         var statuses = new Dictionary<string, string>
         {
-            [DocVerificationStatus.KeyFor("Demo.S.Double", DocVerificationStatus.Verify,
-                function.VerifyBlocks[0].Location.Line, function.VerifyBlocks[0].Location.Column)] = "verified",
-            [DocVerificationStatus.KeyFor(CheckOwners.CheckTarget("Demo.S", "Positive"), DocVerificationStatus.Verify,
-                alias.VerifyBlocks[0].Location.Line, alias.VerifyBlocks[0].Location.Column)] = "failed",
+            [Key("Demo.S.Double", DocVerificationStatus.Verify, function.VerifyBlocks[0])] = "verified",
+            [Key("Demo.S.Double", DocVerificationStatus.Forall, function.ForallBlocks[0])] = "proven",
+            [Key(CheckOwners.CheckTarget("Demo.S", "Positive"), DocVerificationStatus.Verify, alias.VerifyBlocks[0])] = "failed",
+            [Key("Demo.S.Door", DocVerificationStatus.Verify, door.VerifyBlocks[0])] = "verified",
+            [Key("Demo.S.Door", DocVerificationStatus.Forall, door.ForallBlocks[0])] = DocVerificationStatus.Sampled(200),
         };
 
         var md = DocRender.Requirements([module], verificationStatus: statuses);
@@ -1079,8 +1104,11 @@ public class DocumentationMarkdownEmitterTests
             ## REQ-7
 
             - **Demo.S** — function `Double`
+            - **Demo.S** — verification on `Door` / verify `always opens` — sampled
             - **Demo.S** — verification on type `Positive` / verify `bounds` — failed
+            - **Demo.S** — verification on `Door` / verify `opens` — verified
             - **Demo.S** — verification `Double` / verify `Basic` — verified
+            - **Demo.S** — verification `Double` / verify `adds` — proven
 
 
             """.Replace("\r\n", "\n", StringComparison.Ordinal),

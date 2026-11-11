@@ -117,13 +117,17 @@ public class DocumentationHtmlEmitterTests
     }
 
     [Fact]
-    public void ARequirementOnATypeAlias_MarksTheTypeNotAFunctionOfTheSameName()
+    public void ATypeAndAFunctionOfTheSameName_EachCarryOnlyTheirOwnFilterFacts()
     {
-        // A type and a function share a name in one module. The alias's
-        // verify block links REQ-2, the function links REQ-3: each heading
-        // carries only its own declaration's link.
+        // A type alias and a function share a name in one module. The
+        // alias's verify block links REQ-2 and its block's claim was
+        // refused; the function links REQ-3, tags a parameter, has a
+        // sampled mutation equivalence and no rows. Each heading carries
+        // only its own declaration's facts.
         List<ModuleDecl> modules = [TrulicParser.Parse("""
             module Test.Same
+
+            tag Secret
 
             error ItemError { NotPositive }
 
@@ -134,31 +138,29 @@ public class DocumentationHtmlEmitterTests
                 (1) == 1
               }
 
-            pure Item(n: Integer): Integer
+            pure Item(n: @Secret Integer): Integer
               fulfills("REQ-3")
             {
               return n;
             }
             """)];
-        var pages = modules.Select(m => new HtmlDocPage("m-" + m.Name, m.Name, DocRender.Markdown(m), m.Name)).ToList();
+        IReadOnlyList<ModuleTrustEntry> trust =
+        [
+            new("Test.Same", new TrustEntry(TrustKind.Refused, "Item", "never negative", "Z3 refused")),
+            new("Test.Same", new TrustEntry(TrustKind.SampledEquivalence, "Item", "Relational < → <= #1", "not observable")),
+        ];
+        var pages = modules.Select(m => new HtmlDocPage(
+            "m-" + m.Name, m.Name, DocRender.Markdown(m, config: null, out _, buildTrust: trust), m.Name)).ToList();
 
-        var html = DocRender.Html(modules, pages, buildTrust: null, "/* mermaid */");
+        var html = DocRender.Html(modules, pages, trust, "/* mermaid */");
 
-        // The filter reads `data-reqs`; the other attributes are not under test.
         Assert.Equal(
-            ["d-Test.Same.Item req-2", "d-Test.Same.ItemError ", "d-Test.Same.Item-2 req-3"],
-            html.Split('\n')
-                .Where(l => l.StartsWith("<div class=\"decl\"", StringComparison.Ordinal))
-                .Select(l => Attribute(l, "id") + " " + Attribute(l, "data-reqs")));
-
-        static string Attribute(string line, string name)
-        {
-            var at = line.IndexOf(" " + name + "=\"", StringComparison.Ordinal);
-            if (at < 0)
-                return "";
-            var from = at + name.Length + 3;
-            return line[from..line.IndexOf('"', from)];
-        }
+            """
+            <div class="decl" id="d-Test.Same.Item" data-name="item" data-reqs="req-2" data-trust="refused">
+            <div class="decl" id="d-Test.Same.ItemError" data-name="itemerror">
+            <div class="decl" id="d-Test.Same.Item-2" data-name="item" data-tags="secret" data-reqs="req-3" data-trust="sampledequivalence" data-missing="obligations">
+            """.ReplaceLineEndings("\n"),
+            string.Join("\n", html.Split('\n').Where(l => l.StartsWith("<div class=\"decl\"", StringComparison.Ordinal))));
     }
 
     [Fact]

@@ -2094,7 +2094,7 @@
         },
         "function": {
           "type": "string",
-          "description": "Function name. Present for the `function` kind and for a `verification` on a function; absent for `transition` and for a `verification` in a transitions block."
+          "description": "Function name. Present for the `function` kind and for a `verification` on a function; absent for `transition` and for a `verification` in a transitions block or on a type alias."
         },
         "verification": {
           "type": "string",
