@@ -93,10 +93,6 @@ public sealed class ContractValidator
                 AddAliasVerifyError(
                     $"Verify block '{block.Name}' on type alias '{alias.Name}' must contain an assertion.",
                     block.Location);
-            if (block.Fulfills.Count > 0)
-                AddAliasVerifyError(
-                    $"Type-alias verify block '{block.Name}' cannot declare `fulfills` targets.",
-                    block.Location);
 
             foreach (var assertion in block.Assertions)
             {

@@ -24,14 +24,16 @@ internal static class GovernanceViews
     /// appears. <see cref="Kind"/> is one of <c>function</c>,
     /// <c>verification</c> (a verify block, with or without <c>forall</c>),
     /// or <c>transition</c>; the remaining fields disambiguate within a
-    /// module.</summary>
+    /// module. A verification names its owner in exactly one of
+    /// <see cref="Function"/>, <see cref="Shape"/> or <see cref="TypeAlias"/>.</summary>
     internal sealed record Anchor(
         string Module,
         string Kind,
         string Function,        // owning function for a function and a function verification; empty otherwise
         string? Verification,   // verify-block name when Kind == "verification"
         string? Shape,          // shape/entity name when Kind == "transition" or for a transitions-block verification
-        string? Transition);    // "Source -> Target" when Kind == "transition"
+        string? Transition,     // "Source -> Target" when Kind == "transition"
+        string? TypeAlias = null); // owning type alias for a type alias's verification
 
     /// <summary>One tag and every site where it's declared, applied, or
     /// propagated. Always reflects the current module graph; nothing
@@ -59,7 +61,8 @@ internal static class GovernanceViews
 
     /// <summary>
     /// Build the requirements coverage view. Every <c>fulfills</c>
-    /// annotation on a function, verify block, or transition arrow
+    /// annotation on a function, verify block (of a function, a type alias
+    /// or a transitions block), or transition arrow
     /// becomes an <see cref="Anchor"/> under the requirement id it
     /// references. Requirement ids are sorted ordinally, anchors within
     /// a requirement are sorted by <c>(module, kind, function,
@@ -85,6 +88,11 @@ internal static class GovernanceViews
                     foreach (var req in fb.Fulfills)
                         Add(byId, req, new Anchor(module.Name, "verification", func.Name, fb.Name, null, null));
             }
+
+            foreach (var alias in module.Declarations.OfType<TypeAliasDecl>())
+                foreach (var vb in alias.VerifyBlocks)
+                    foreach (var req in vb.Fulfills)
+                        Add(byId, req, new Anchor(module.Name, "verification", string.Empty, vb.Name, null, null, alias.Name));
 
             foreach (var shape in module.Declarations.OfType<ShapeDecl>())
                 CollectTransitionFulfils(byId, module.Name, shape.Name, shape.Transitions);
@@ -317,6 +325,7 @@ internal static class GovernanceViews
             .ThenBy(a => a.Function, StringComparer.Ordinal)
             .ThenBy(a => a.Verification ?? string.Empty, StringComparer.Ordinal)
             .ThenBy(a => a.Shape ?? string.Empty, StringComparer.Ordinal)
+            .ThenBy(a => a.TypeAlias ?? string.Empty, StringComparer.Ordinal)
             .ThenBy(a => a.Transition ?? string.Empty, StringComparer.Ordinal)
             .ToList();
 

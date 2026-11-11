@@ -17,7 +17,7 @@
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.34",
+      "const": "0.35",
       "description": "Artifact schema version. Each change of the shape bumps it and adds an entry to `docs/spec/doc-artifact.CHANGELOG.md`."
     },
     "numericModel": {
@@ -2094,19 +2094,35 @@
         },
         "function": {
           "type": "string",
-          "description": "Function name. Present for the `function` kind and for a `verification` on a function; absent for `transition` and for a `verification` in a transitions block."
+          "description": "Function name. Present for the `function` kind and for a `verification` on a function; absent for `transition` and for a `verification` in a transitions block or on a type alias."
         },
         "verification": {
           "type": "string",
-          "description": "Verify-block name, with or without `forall`. Present only when `kind` is `verification`. Exactly one of `function` or `shape` names the block's owner."
+          "description": "Verify-block name, with or without `forall`. Present only when `kind` is `verification`. Exactly one of `function`, `shape` or `typeAlias` names the block's owner."
         },
         "shape": {
           "type": "string",
           "description": "Shape, entity or union name. Present when `kind` is `transition`, or when `kind` is `verification` and the block sits in that declaration's transitions block."
         },
+        "typeAlias": {
+          "type": "string",
+          "description": "Type alias name. Present only when `kind` is `verification` and the block is the type alias's verify block."
+        },
         "transition": {
           "type": "string",
           "description": "Transition label in the form `<transition-name>: <source> -> <target>`. Present only when `kind` is `transition`."
+        },
+        "status": {
+          "enum": [
+            "verified",
+            "proven",
+            "sampled",
+            "refused",
+            "unverified",
+            "failed",
+            "skipped"
+          ],
+          "description": "The outcome of the verify block, as its own `status` reads. Present only when `kind` is `verification` and the build ran its claims."
         }
       }
     },

@@ -78,12 +78,21 @@ with its docs, fields, and verify assertions intact.</p>
 <li><code>value &gt;= 0.0</code> rejects <code>InvalidMoney("must be non-negative")</code> — orders can't be negative</li>
 </ul>
 </div>
-<div class="decl" id="d-Test.FullCoverage.Quantity" data-name="quantity">
+<div class="decl" id="d-Test.FullCoverage.Quantity" data-name="quantity" data-reqs="spec-qty-001">
 <h3><code>Quantity</code></h3>
 <p><strong>Base type:</strong> <code>Integer</code></p>
 <p><strong>Constraints:</strong></p>
 <ul>
 <li><a id="m-Test.FullCoverage/types/Quantity/check/positive"></a><code>positive</code> <code>value &gt; 0</code> rejects <code>InvalidQuantity("must be positive")</code></li>
+</ul>
+<p><strong>Verified construction:</strong></p>
+<ul>
+<li><strong>positive quantity</strong> — fulfills <code>SPEC-QTY-001</code>
+<ul>
+<li><code>0</code> rejects InvalidQuantity</li>
+<li><code>1</code> == 1</li>
+</ul>
+</li>
 </ul>
 </div>
 <h2>Traits</h2>

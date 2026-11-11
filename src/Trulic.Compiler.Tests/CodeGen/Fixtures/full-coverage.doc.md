@@ -37,6 +37,12 @@ Non-negative monetary amount.
 
 - <a id="/types/Quantity/check/positive"></a>`positive` `value > 0` rejects `InvalidQuantity("must be positive")`
 
+**Verified construction:**
+
+- **positive quantity** — fulfills `SPEC-QTY-001`
+  - `0` rejects InvalidQuantity
+  - `1` == 1
+
 ## Traits
 
 ### `Billable`

@@ -1,5 +1,5 @@
 {
-  "version": "0.34",
+  "version": "0.35",
   "numericModel": "exact-rational-v1",
   "evidence": {
     "cc": 787,
@@ -145781,7 +145781,8 @@
           "module": "Examples.Governance",
           "kind": "verification",
           "function": "RedactEmail",
-          "verification": "Redaction declassifies"
+          "verification": "Redaction declassifies",
+          "status": "verified"
         }
       ]
     }
