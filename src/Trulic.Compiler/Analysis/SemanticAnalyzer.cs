@@ -601,6 +601,12 @@ public sealed class SemanticAnalyzer
         foreach (var module in rewrittenModules)
             AddModuleDiagnostics(module.Name, ExpressionPositionMatchAnalyzer.Analyze(module));
 
+        // Phase 14b: a function body with a path that ends without a value
+        // (#1355). Runs on the rewritten AST, whose match arms the emitter
+        // lowers, so the rule sees the live arms the host sees.
+        foreach (var module in rewrittenModules)
+            AddModuleDiagnostics(module.Name, FallOffAnalyzer.Analyze(module, analyses.For(module)));
+
         // Phase 15: every divisor must be provably non-zero (#355). `/` is total
         // in codegen; the author guards the divisor (check / if / early-return)
         // and the rejection carries their chosen error. Runs on the rewritten

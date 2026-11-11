@@ -1,0 +1,54 @@
+module P.C
+
+// F returns its @PII email from an arm of a nested match that is the arm
+// itself, with no braces. G returns F's result as @Audit only, so the
+// summary of F must carry @PII through that arm (#1355).
+
+tag PII propagates
+tag Audit propagates
+
+union U {
+  A
+  B
+}
+
+union W {
+  A
+  B
+}
+
+pure F(email: @PII String, u: U, v: W): String
+  verify "v" {
+    ("e", U.A, W.A) == "e"
+    ("e", U.A, W.B) == ""
+    ("e", U.B, W.A) == ""
+    ("e", U.B, W.B) == ""
+  }
+{
+  match u {
+    A => match v {
+      A => {
+        return email;
+      }
+      B => {
+        return "";
+      }
+    }
+    B => match v {
+      A => {
+        return "";
+      }
+      B => {
+        return "";
+      }
+    }
+  };
+}
+
+pure G(email: @PII String, u: U, v: W): @Audit String
+  verify "g" {
+    ("e", U.B, W.B) == ""
+  }
+{
+  return F(email, u, v);
+}
