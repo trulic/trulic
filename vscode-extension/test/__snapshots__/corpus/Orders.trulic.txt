@@ -1,7 +1,7 @@
  1 | module Commerce.Orders
    | "module"→keyword.declaration.module.trulic  "Commerce.Orders"→entity.name.namespace.trulic
- 3 | type Money: Decimal
-   | "type"→storage.type.definition.trulic  "Money"→entity.name.type.trulic  ":"→punctuation.separator.keyvalue.trulic  "Decimal"→support.type.primitive.trulic
+ 3 | type Money: Rational
+   | "type"→storage.type.definition.trulic  "Money"→entity.name.type.trulic  ":"→punctuation.separator.keyvalue.trulic  "Rational"→support.type.primitive.trulic
  4 |   check value >= 0.0 rejects OrderError.InvalidMoney
    | "check"→keyword.control.trulic  " value "→meta.type.trulic  ">="→keyword.operator.comparison.trulic  "0.0"→constant.numeric.decimal.trulic  "rejects"→keyword.control.trulic  "OrderError"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "InvalidMoney"→variable.other.member.trulic
  5 |   verify "zero is money" {

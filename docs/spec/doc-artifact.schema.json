@@ -2,15 +2,20 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://trulic.dev/spec/doc-artifact.schema.json",
   "title": "Trulic Documentation Artifact",
-  "description": "Schema for the JSON artifact emitted by `trulic compile`. Frozen at version 0.32; downstream tools can rely on the shape described here. Any change MUST bump the top-level `version` field and add an entry to the accompanying CHANGELOG.",
+  "description": "Schema for the JSON artifact emitted by `trulic compile`. Frozen at version 0.33; downstream tools can rely on the shape described here. Any change MUST bump the top-level `version` field and add an entry to the accompanying CHANGELOG.",
   "type": "object",
-  "required": ["version", "modules", "referenceIndex", "requirements", "tagGovernance"],
+  "required": ["version", "numericModel", "modules", "referenceIndex", "requirements", "tagGovernance"],
   "additionalProperties": false,
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.32",
-      "description": "Artifact schema version. Pinned to `0.32` so this schema refuses to validate future shapes that haven't been reflected here yet."
+      "const": "0.33",
+      "description": "Artifact schema version. Pinned to `0.33` so this schema refuses to validate future shapes that haven't been reflected here yet."
+    },
+    "numericModel": {
+      "type": "string",
+      "const": "exact-rational-v1",
+      "description": "Exact numeric arithmetic contract; see language reference section 4.8."
     },
     "modules": {
       "type": "array",

@@ -283,7 +283,7 @@ public class TransitionChainGeneratorTests
 
             shape Ticket {
               Status: Phase
-              Count: Integer
+              Count: Rational
 
               example Low {
                 Status: Phase.Open
@@ -291,7 +291,7 @@ public class TransitionChainGeneratorTests
               }
 
               transitions on Status {
-                Bump(n: Integer) {
+                Bump(n: Rational) {
                   Open => Escalated when Count + n > 3
                   Open => Open when Count + n > 10
                   otherwise rejects JobError.GaveUp
@@ -434,11 +434,9 @@ public class TransitionChainGeneratorTests
     }
 
     [Fact]
-    public void AHostCheckTheEncoderCannotState_IsLeftOut_AndTheChainIsStillAnswered()
+    public void AHostCheckTheEncoderCannotState_RefusesReachabilityEvidence()
     {
-        // Ordering two `String` values is outside the encoder; the invariant
-        // is dropped, which only widens the search, so both arrows stay
-        // reachable and the chain is not uncertified.
+        // A complete reachability witness must satisfy every host invariant.
         var output = Run(Header + """
             union Phase {
               Open
@@ -475,9 +473,9 @@ public class TransitionChainGeneratorTests
             """);
 
         Assert.Equal(
-            [VerificationState.Verified, VerificationState.Verified],
+            [VerificationState.Refused, VerificationState.Refused],
             output.Results.Where(r => r.Claim == ModuleVcClaim.TransitionArrowReachability).Select(r => r.State));
-        Assert.DoesNotContain(output.Diagnostics, d => d.Code == DiagnosticCodes.ProofRefusedNonExactOperation);
+        Assert.Equal(1, output.Diagnostics.Count(d => d.Code == DiagnosticCodes.ProofRefusedNonExactOperation));
     }
     [Fact]
     public void AnInheritedChain_IsTheUnionsClaim_NotTheDecoratingShapes()

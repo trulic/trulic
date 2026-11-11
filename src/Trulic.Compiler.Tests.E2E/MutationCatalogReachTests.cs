@@ -32,11 +32,11 @@ public class MutationCatalogReachTests
     private static readonly IReadOnlyDictionary<string, int> ExpectedSteps =
         new Dictionary<string, int>(StringComparer.Ordinal)
         {
-            [PolicyModule + ".SortFamily"] = 9, // #1246: two width arms left with the widths
+            [PolicyModule + ".SortFamily"] = 10, // Rational has its own unbounded Real domain.
             [PolicyModule + ".EqualityEncodingFor"] = 5,
             [PolicyModule + ".UndeclaredEquality"] = 10, // #1246: one width arm left with the widths
             [PolicyModule + ".PrimitiveEquality"] = 5,
-            [PolicyModule + ".RefusalOwnershipOf"] = 15, // #748: UnencodedCapabilityInput
+            [PolicyModule + ".RefusalOwnershipOf"] = 13, // #748: UnencodedCapabilityInput
         };
 
     [Fact]
@@ -62,7 +62,15 @@ public class MutationCatalogReachTests
         // The module's OWN reach, not only the new operator's: before this
         // step entered the catalog the whole module derived zero variants of
         // any kind, so the total is asserted too.
-        Assert.Equal(ExpectedSteps.Values.Sum(), variants.Count);
+        Assert.Equal(new Dictionary<MutationOp, int>
+        {
+            [MutationOp.MatchArmResultStep] = 43,
+            [MutationOp.RelationalSwap] = 7,
+            [MutationOp.BooleanConnectiveSwap] = 5,
+            [MutationOp.ParameterTransposition] = 1,
+        }.OrderBy(pair => pair.Key), variants.GroupBy(variant => variant.Op)
+            .ToDictionary(group => group.Key, group => group.Count()).OrderBy(pair => pair.Key));
+        Assert.Equal(56, variants.Count);
     }
 
     /// <summary>The analysed `.trulic` modules of one dogfooded project — the

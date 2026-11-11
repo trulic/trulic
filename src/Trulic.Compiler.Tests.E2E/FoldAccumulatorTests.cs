@@ -44,8 +44,8 @@ public sealed class FoldAccumulatorTests : IDisposable
     // A Decimal list with an Integer accumulator (Copilot r4177796782).
     [InlineData("xs: List<Decimal>", "Integer", "([1.5, 2.5]) == 2", "let n = xs.fold(0, acc => x => acc + 1);\n  return n;")]
     // A Decimal callback widens the untargeted accumulator, and a Decimal slot targets it.
-    [InlineData("xs: List<Decimal>", "Decimal", "([1.5, 2.5]) == 4.0", "let n = xs.fold(0, acc => x => acc + x);\n  return n;")]
-    [InlineData("xs: List<Decimal>", "Decimal", "([1.5, 2.5]) == 4.0", "return xs.fold(0, acc => x => acc + x);")]
+    [InlineData("xs: List<Decimal>", "Rational", "([1.5, 2.5]) == 4.0", "let n = xs.fold(0, acc => x => acc + x);\n  return n;")]
+    [InlineData("xs: List<Decimal>", "Rational", "([1.5, 2.5]) == 4.0", "return xs.fold(0, acc => x => acc + x);")]
     // Element and accumulator types that differ.
     [InlineData("xs: List<String>", "Integer", "([\"ab\", \"c\"]) == 3", "return xs.fold(0, acc => s => acc + s.Length);")]
     public void AFold_AccumulatesAtTheBindersTypeAndRuns(
@@ -71,9 +71,8 @@ public sealed class FoldAccumulatorTests : IDisposable
         var diagnostic = Assert.Single(run.Diagnostics);
         Assert.Equal(DiagnosticCodes.ScalarSlotTypeMismatch, diagnostic.Code);
         Assert.Equal(
-            "a `Decimal` cannot fill the `Integer` slot required here: a `Decimal` holds values an "
-            + "`Integer` cannot. Narrowing is never implicit here — declare the value as an `Integer` "
-            + "(a `let` takes an annotation), or widen the slot.",
+            "a `Rational` cannot fill the `Integer` slot required here: a `Rational` holds values an "
+            + "`Integer` cannot. Narrowing is never implicit here. Write `.toIntegerExact()` to check exact representability, or widen the slot.",
             diagnostic.Message);
     }
 

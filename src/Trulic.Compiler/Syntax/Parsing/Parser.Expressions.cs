@@ -173,14 +173,13 @@ public sealed partial class Parser
             Expect(TokenKind.To, "after the rounding mode (`rounded <Mode> to <places>` or `rounded <Mode> by <increment>`)");
             var places = Expect(TokenKind.IntegerLiteral, "for the number of decimal places");
 
-            // Decimal supports at most 28 fractional digits; this also rejects
-            // literals too large for an int instead of crashing on overflow.
-            if (!int.TryParse(places.Value, out placesValue) || placesValue > 28)
+            // The exponent uses the host index width; allocation remains an operational limit.
+            if (!int.TryParse(places.Value, out placesValue))
             {
                 throw Error(
-                    $"the number of decimal places must be between 0 and 28, found `{places.Value}`",
+                    $"the number of decimal places must be between 0 and 2147483647, found `{places.Value}`",
                     places,
-                    help: "use at most 28 decimal places, e.g. `rounded HalfUp to 2`");
+                    help: "use a nonnegative Integer exponent, e.g. `rounded HalfUp to 2`");
             }
         }
 
@@ -190,9 +189,7 @@ public sealed partial class Parser
 
     private static bool IsLiteralOne(LiteralExpr literal) =>
         literal.Kind is LiteralKind.Integer or LiteralKind.Decimal
-        && decimal.TryParse(literal.RawValue, System.Globalization.NumberStyles.Number,
-            System.Globalization.CultureInfo.InvariantCulture, out var value)
-        && value == 1m;
+        && Trulic.Runtime.Rational.ParseExact(literal.RawValue) == new Trulic.Runtime.Rational(1);
 
     private string ParseRoundingMode()
     {
@@ -225,8 +222,7 @@ public sealed partial class Parser
             // meaningless and the runtime helper rejects it. The literal is
             // known at parse time (the lexer strips any sign), so fail here
             // rather than deferring to a runtime throw.
-            if (!decimal.TryParse(tok.Value, System.Globalization.NumberStyles.Number,
-                    System.Globalization.CultureInfo.InvariantCulture, out var increment) || increment <= 0m)
+            if (Trulic.Runtime.Rational.ParseExact(tok.Value).Numerator.Sign <= 0)
             {
                 throw Error(
                     $"the rounding increment must be positive, found `{tok.Value}`",

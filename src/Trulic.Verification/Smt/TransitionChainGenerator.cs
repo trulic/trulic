@@ -424,6 +424,8 @@ internal static class TransitionChainGenerator
             using var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
             var encoder = SmtEncoder.ForModuleVc(ctx, analysis);
             using var solver = SolverBounds.NewSolver(ctx);
+            var legalInputs = new List<BoolExpr>();
+            void Assume(BoolExpr fact) { solver.Assert(fact); legalInputs.Add(fact); }
 
             var env = new Dictionary<string, Expr>(System.StringComparer.Ordinal);
             var consts = new List<(string Name, string TypeName, Expr Const, IReadOnlyList<EffectiveVariant>? Variants)>();
@@ -432,14 +434,14 @@ internal static class TransitionChainGenerator
                 var baseType = analysis.BaseTypeName(typeName);
                 var variants = analysis.EffectiveVariantsOf(baseType);
                 var term = ctx.MkConst($"__input_{name}", SmtTypeMapping.SortFor(ctx, baseType));
-                encoder.SeedBaseType(term, baseType);
+                encoder.NoteInput(term, baseType);
                 env[name] = term;
                 consts.Add((name, baseType, term, variants));
                 var valueEnv = new Dictionary<string, Expr> { ["value"] = term };
                 foreach (var clause in analysis.CollectInheritedChecks(typeName))
-                    solver.Assert(encoder.EncodeBool(clause.Condition, valueEnv));
+                    Assume(encoder.EncodeBool(clause.Condition, valueEnv));
                 if (encoder.RepresentableRange(term, baseType) is { } range)
-                    solver.Assert(range);
+                    Assume(range);
                 if (variants is not null)
                     encoder.AssertVariantDomain(term, baseType, variants);
             }
@@ -450,7 +452,7 @@ internal static class TransitionChainGenerator
                 && consts.FirstOrDefault(c => c.Name == governed) is { Variants: not null } state
                 && state.Variants.Any(v => v.Name == host.Source))
             {
-                solver.Assert((BoolExpr)ctx.MkApp(
+                Assume((BoolExpr)ctx.MkApp(
                     encoder.RecogniserFor(state.Const, state.TypeName, host.Source), state.Const));
             }
             foreach (var (input, variant) in host.Events)
@@ -458,7 +460,7 @@ internal static class TransitionChainGenerator
                 if (consts.FirstOrDefault(c => c.Name == input) is { Variants: not null } bound
                     && bound.Variants.Any(v => v.Name == variant))
                 {
-                    solver.Assert((BoolExpr)ctx.MkApp(
+                    Assume((BoolExpr)ctx.MkApp(
                         encoder.RecogniserFor(bound.Const, bound.TypeName, variant), bound.Const));
                 }
             }
@@ -486,23 +488,24 @@ internal static class TransitionChainGenerator
             }
             var guard = current?.Guard;
             foreach (var invariant in host.Invariants)
-            {
-                try
-                {
-                    solver.Assert(Encode(encoder, invariant, env));
-                }
-                catch (System.Exception)
-                {
-                    // An invariant the encoder cannot state, for whatever
-                    // reason, is left out: the search is wider, never
-                    // narrower, and the chain's own guards are judged below.
-                }
-            }
+                Assume(Encode(encoder, invariant, env));
 
+            var earlier = new List<BoolExpr>(legalInputs);
+            BoolExpr OnReachedPath(AstNode predicate, Dictionary<string, Expr> bindings)
+            {
+                var depth = encoder.PathDepth;
+                encoder.PushPathGuard(ctx.MkAnd(earlier.ToArray()));
+                try { return Encode(encoder, predicate, bindings); }
+                finally { encoder.TrimPath(depth); }
+            }
             foreach (var prior in priors)
-                solver.Assert(ctx.MkNot(Encode(encoder, prior.Guard!, EnvFor(prior))));
+            {
+                var missed = ctx.MkNot(OnReachedPath(prior.Guard!, EnvFor(prior)));
+                solver.Assert(missed);
+                earlier.Add(missed);
+            }
             if (guard is not null)
-                solver.Assert(Encode(encoder, guard, EnvFor(current!)));
+                solver.Assert(OnReachedPath(guard, EnvFor(current!)));
             // What each case of a union input carries, read as a match arm
             // reads it, so the witness shows it (#1241). Read before the
             // domain axioms are asserted, so the facts the reads' declared
@@ -526,7 +529,7 @@ internal static class TransitionChainGenerator
                     : c.Variants.Select(v => ctx.MkApp(encoder.RecogniserFor(c.Const, c.TypeName, v.Name), c.Const)))
                 .Concat(readings.Values.SelectMany(r => r.Values).SelectMany(r => r.Select(reading => reading.Value)))
                 .ToArray();
-            switch (solver.Check(evaluations))
+            switch (encoder.CheckWitness(solver, legalInputs.Concat(encoder.DomainAxioms), evaluations))
             {
                 case Status.SATISFIABLE:
                 {
@@ -547,7 +550,7 @@ internal static class TransitionChainGenerator
                         SolverUnknown.Classify(solver.ReasonUnknown));
             }
         }
-        catch (EncoderUnknownException ex)
+        catch (EncoderUnknownException ex) when (ex is not EncoderResourceException)
         {
             uncertified.Report(diagnostics, ex.Message);
             return Result(subject, VerificationState.Refused,
@@ -555,6 +558,7 @@ internal static class TransitionChainGenerator
         }
         catch (System.Exception ex)
         {
+            if (ex is EncoderResourceException) throw;
             diagnostics.Add(ModuleVcGenerator.EncoderInternalDiagnostic(
                 "guarded chain", subject.TargetFunction, ex.Message, new SourceLocation(subject.Line, subject.Column)));
             return Result(subject, VerificationState.Unverified, $"encoder failure: {ex.Message}",
@@ -599,7 +603,7 @@ internal static class TransitionChainGenerator
         {
             string? value = variants is not null
                 ? encoder.VariantInModel(model, term, typeName, variants)
-                : model.Eval(term);
+                : Z3Values.Render(model.Eval(term));
             if (value is null || value.StartsWith("__", System.StringComparison.Ordinal) || value.Contains('!'))
                 continue;
             if (variants is not null)

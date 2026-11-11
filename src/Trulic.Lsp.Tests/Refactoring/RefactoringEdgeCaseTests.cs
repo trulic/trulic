@@ -1316,30 +1316,51 @@ public class RefactoringEdgeCaseTests
     // Extract: refuse when a free variable's type cannot be determined
     // -------------------------------------------------------------------------
 
-    [Fact]
-    public void ExtractFunction_FreeVariableWithUndeterminableType_Refused()
+    public static IEnumerable<object[]> UnknownLocalExtractionCells =>
+        from expression in new[]
+        {
+            ("mystery + 1", "Integer"),
+            ("mystery > 1", "Boolean"),
+            ("mystery == 1", "Boolean"),
+            ("if (mystery > 1) { 2 } else { 3 }", "Integer"),
+            ("Some(mystery)", "Option<Integer>"),
+        }
+        from known in new[] { false, true }
+        select new object[] { expression.Item1, expression.Item2, known };
+
+    [Theory]
+    [MemberData(nameof(UnknownLocalExtractionCells))]
+    public void ExtractFunction_FreeVariableWithUndeterminableType_Refused(string expression, string result, bool known)
     {
-        var source = """
+        Assert.Equal(10, UnknownLocalExtractionCells.Count());
+        var initializer = known ? "data.fold(0, acc => x => acc + x)" : "data.fold(0)";
+        var source = $$"""
             module Edge.Untypable
 
-            pure Process(data: List<Integer>): Integer
+            pure Process(data: List<Integer>): {{result}}
             {
-              let mystery = data.fold(0);
-              return mystery + 1;
+              let mystery = {{initializer}};
+              return {{expression}};
             }
             """;
         var workspace = Workspace(("file:///untypable.trulic", source));
 
-        // Select "mystery + 1" on line 6 (cols 10-21): mystery's type cannot be
-        // inferred (fold's return type is unknown to shallow inference), so the
-        // extraction must refuse rather than guess a parameter type
         var outcome = ExtractEngine.ExtractFunction(
-            workspace, "file:///untypable.trulic", 6, 10, 6, 21, "Bump");
+            workspace, "file:///untypable.trulic", 6, 10, 6, 10 + expression.Length, "Bump");
 
-        Assert.Null(outcome.Edits);
-        Assert.NotNull(outcome.Refusal);
-        Assert.Equal(DiagnosticCodes.ExtractInvalidSelection, outcome.Refusal.Code);
-        Assert.Contains("mystery", outcome.Refusal.Message);
+        if (known)
+        {
+            Assert.Null(outcome.Refusal);
+            Assert.NotNull(outcome.Edits);
+            Assert.Contains(outcome.Edits, edit => edit.NewText.Contains("pure Bump(mystery: Integer): " + result, StringComparison.Ordinal));
+        }
+        else
+        {
+            Assert.Null(outcome.Edits);
+            Assert.NotNull(outcome.Refusal);
+            Assert.Equal(DiagnosticCodes.ExtractInvalidSelection, outcome.Refusal.Code);
+            Assert.Equal("Cannot extract: the type of 'mystery' cannot be determined, so the new function's parameter list would be a guess.", outcome.Refusal.Message);
+        }
     }
 
     [Fact]

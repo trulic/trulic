@@ -155,7 +155,7 @@ public class UnsatCoreEvidenceTests
         var module = TrulicParser.Parse("""
             module T
 
-            pure Half(n: Decimal): Decimal
+            pure Half(n: Decimal): Rational
               verify "case" { (2.0) == 1.00 }
               verify "unencoded" forall (n) where n / 2.0 > 0.0 {
                 (n) == n
@@ -172,7 +172,7 @@ public class UnsatCoreEvidenceTests
         // Z3 refuses the unencoded `where`, so the sampler answers (#922) and
         // finds the rounding. No Z3 verdict, so no evidence either way.
         Assert.Equal(VerificationState.Failed, proof.State);
-        Assert.NotNull(proof.SampledCases);
+        Assert.Null(proof.SampledCases);
         Assert.Null(proof.ProofEvidence);
         Assert.DoesNotContain(output.Diagnostics, d => d.Code == "TRULIC3018");
     }

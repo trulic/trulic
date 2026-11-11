@@ -100,37 +100,14 @@ internal static class SmtTypeMapping
     /// </summary>
     public const decimal DecimalCoefficientBound = 79228162514264337593543950335m;
 
-    /// <summary>
-    /// The closed range a value of a <c>Real</c>-encoded name occupies (#910),
-    /// or null for a name that encodes as anything but a
-    /// <see cref="RealSort"/>.
-    /// <para>
-    /// The name test is the sort family the policy beside this mapping gives,
-    /// not a list, so every alias the caller has already collapsed takes the
-    /// row the encoder actually gave it.
-    /// </para>
-    /// <para>
-    /// This is a VALUE bound, and the distinction is the day-one limit #910
-    /// records: the Real sort carries no scale, so the range says which
-    /// magnitudes a run can reach and nothing about the 28-digit granularity
-    /// between them, where a <c>Decimal</c> ROUNDS rather than throwing.
-    /// <c>ProofRefusalPredicate</c> keeps <c>/</c> and <c>rounded</c> away from
-    /// the solver (§4.8.8), and it does not reach a <c>*</c> that adds scale,
-    /// so a discharged claim is exact only where the operands' scales leave
-    /// room. §3.1.4 states that limit.
-    /// </para>
-    /// </summary>
+    /// <summary>The Decimal representation's magnitude bounds; Rational has no such bounds.
+    /// <see cref="SmtExprEncoder.HeldExactly"/> supplies Decimal precision constraints.</summary>
     public static (decimal Min, decimal Max)? DecimalDomain(string typeName) =>
-        SmtEncodingPolicy.SmtEncodingPolicyFunctions.SortFamily(typeName) switch
-        {
-            SmtEncodingPolicy.SmtSort.Variants.RealSort =>
-                ((decimal Min, decimal Max)?)(-DecimalCoefficientBound, DecimalCoefficientBound),
-            _ => null,
-        };
+        SmtEncodingPolicy.SmtEncodingPolicyFunctions.HasDecimalDomain(typeName)
+            ? (-DecimalCoefficientBound, DecimalCoefficientBound)
+            : null;
 
-    /// <summary>The name the <see cref="DecimalDomain"/> refusal hint prints.
-    /// Every <c>Real</c>-encoded name shares one range, and the reader is owed
-    /// the type whose contract states it (§3.1.4).</summary>
+    /// <summary>The bounded representation named by Decimal obligations.</summary>
     public const string RealRangeName = "Decimal";
 
     /// <summary>

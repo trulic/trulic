@@ -71,7 +71,7 @@ public partial class ValueSlotTypingE2ETests
             None => 0
           };
           let banded = table (k) {
-            (7) => d rounded HalfUp to 0
+            (7) => (d rounded HalfUp to 0).toIntegerExact()
             (_) => 0
           };
           let head = r.N + folded + o + r.M.count(kv => kv.Value > 0) + r.Ns.sum(x => x);
@@ -390,8 +390,8 @@ public partial class ValueSlotTypingE2ETests
     [Theory]
     [InlineData("Boolean", "d == 0xFF", "(255.0) == true")]
     [InlineData("Boolean", "0xFF != d", "(255.0) == false")]
-    [InlineData("Decimal", "d + 0x01", "(1.5) == 2.5")]
-    [InlineData("Decimal", "-0x01 + d", "(1.5) == 0.5")]
+    [InlineData("Rational", "d + 0x01", "(1.5) == 2.5")]
+    [InlineData("Rational", "-0x01 + d", "(1.5) == 0.5")]
     public void AHexOperandBesideADecimal_IsTheDecimalItSpells(string result, string expression, string row) =>
         AssertRowsPass($$"""
             module Test.HexBesideDecimal

@@ -12,7 +12,7 @@ namespace Trulic.Verification.Tests;
 
 /// <summary>
 /// <c>==</c> in Trulic applies DECLARED equality wherever a type declares one
-/// (§3.7.5). Nothing in the language spells reference identity, and nothing
+/// (Â§3.7.5). Nothing in the language spells reference identity, and nothing
 /// should: it distinguishes values no domain rule can tell apart, it is not
 /// encodable for the SMT layer, and <c>entity</c> identity already models
 /// sameness explicitly.
@@ -31,7 +31,7 @@ namespace Trulic.Verification.Tests;
 /// <para>The axis is DERIVED: every built-in type name is reflected out of
 /// <see cref="SymbolTable"/>'s own sets, so a built-in added later is covered
 /// here by construction. A name with no sample fails rather than being
-/// skipped — see <see cref="EveryHostMappedBuiltIn_HasASample"/>.</para>
+/// skipped â€” see <see cref="EveryHostMappedBuiltIn_HasASample"/>.</para>
 /// </summary>
 public class DeclaredEqualityGateTests : IDisposable
 {
@@ -54,7 +54,7 @@ public class DeclaredEqualityGateTests : IDisposable
     /// <summary>
     /// Two expressions of the named type that carry EQUAL CONTENT. Where the
     /// host type is a reference type they must be separate allocations, or the
-    /// cell cannot tell content equality from reference identity —
+    /// cell cannot tell content equality from reference identity â€”
     /// <c>Bytes.FromHex</c> called twice is the case the whole gate exists for.
     /// </summary>
     private static readonly Dictionary<string, string> Samples = new(StringComparer.Ordinal)
@@ -62,6 +62,7 @@ public class DeclaredEqualityGateTests : IDisposable
         ["Boolean"] = "true",
         ["Integer"] = "42",
         ["Decimal"] = "1.50",
+        ["Rational"] = "1.0 / 3.0",
         ["String"] = "\"abc\"",
         ["Uuid"] = "\"11111111-1111-1111-1111-111111111111\"",
         ["Date"] = "\"2026-01-20\"",
@@ -75,7 +76,7 @@ public class DeclaredEqualityGateTests : IDisposable
         // would answer false (#795, ADR-0029).
         ["Zone"] = "Zone.Of(\"Europe/Stockholm\")",
         // A struct with value equality over its two counts (#798, ADR-0029),
-        // and a span with no literal spelling — so its sample is the
+        // and a span with no literal spelling â€” so its sample is the
         // constructor, built twice like the zone above.
         ["CalendarDuration"] = "CalendarDuration.Of(1, 2, 3)",
     };
@@ -109,7 +110,7 @@ public class DeclaredEqualityGateTests : IDisposable
 
     /// <summary>Every built-in type name the language recognises, read out of
     /// the sets themselves rather than through an accessor that could drop
-    /// one — the derivation <c>BuiltInNameSetTests</c> established.</summary>
+    /// one â€” the derivation <c>BuiltInNameSetTests</c> established.</summary>
     private static IReadOnlyList<string> BuiltInNames()
     {
         var sets = typeof(SymbolTable)
@@ -225,7 +226,7 @@ public class DeclaredEqualityGateTests : IDisposable
         var because = issue is null
             ? $"`==` over `{typeName}` must answer by value."
             : $"`{typeName}` is baselined as degrading to reference equality ({issue}). "
-              + "If this cell now Verifies, the defect is fixed — retire the "
+              + "If this cell now Verifies, the defect is fixed â€” retire the "
               + "KnownDegraded entry instead of loosening this assertion.";
 
         Assert.True(
@@ -267,18 +268,16 @@ public class DeclaredEqualityGateTests : IDisposable
     }
 
     [Fact]
-    public void OperandsOfDifferentNumericTypes_AreRefusedAtAnalysis()
+    public void OperandsOfDifferentNumericTypes_CompareExactly()
     {
-        // Owner A (#789): identical declared bases only at ==/!=. A mixed
-        // pair refuses TRULIC2116 instead of verifying through host promotion.
-        // A whole literal against a Decimal still target-types and stays legal
-        // — that case is not this gate.
         WriteSource("widths.trulic", """
             module Test.MixedWidthGate
 
             pure IntegerVsDecimal(a: Integer, b: Decimal): Boolean
               verify "an Integer equals a Decimal of the same number" {
                 (5, 5.0) == true
+                (5, 5.1) == false
+                (-5, -5.0) == true
               }
             {
               return a == b;
@@ -287,12 +286,9 @@ public class DeclaredEqualityGateTests : IDisposable
 
         var run = VerifyRunner.Run(_tempDir);
 
-        var mismatches = run.Diagnostics
-            .Where(d => d.Code == DiagnosticCodes.MismatchedScalarEquality)
-            .ToList();
-        var mismatch = Assert.Single(mismatches);
-        Assert.Contains("Integer", mismatch.Message, StringComparison.Ordinal);
-        Assert.Contains("Decimal", mismatch.Message, StringComparison.Ordinal);
+        AssertAnalysisClean(run);
+        Assert.Equal(3, run.Results.Count);
+        Assert.All(run.Results, row => Assert.Equal(VerificationState.Verified, row.State));
     }
 
     [Fact]

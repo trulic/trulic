@@ -330,12 +330,13 @@ public sealed class BoundaryParserCoercionTests
     }
 
     [Fact]
-    public void DecimalField_InRangeDouble_Coerces()
+    public void DecimalField_InRangeDouble_IsRejected()
     {
         var input = ValidEvent();
         input["Price"] = 19.99d;
         var (ok, errors) = Parse("Event", input);
-        Assert.True(ok, string.Join("; ", errors));
+        Assert.False(ok);
+        Assert.Single(errors, e => e.Path == "Price" && e.Code == "InvalidFormat");
     }
 
     [Fact]
@@ -385,12 +386,13 @@ public sealed class BoundaryParserCoercionTests
     [Theory]
     [InlineData(1000.0)]                    // small, exact
     [InlineData(9007199254740991.0)]        // 2^53 - 1, the largest safe (bijective) integer
-    public void IntegerField_ExactIntegralDouble_Coerces(double value)
+    public void IntegerField_IntegralDouble_IsRejected(double value)
     {
         var input = ValidMisc();
         input["Big"] = value;
         var (ok, errors) = Parse("Misc", input);
-        Assert.True(ok, string.Join("; ", errors));
+        Assert.False(ok);
+        Assert.Single(errors, e => e.Path == "Big" && e.Code == "InvalidFormat");
     }
 
     [Fact]
@@ -549,7 +551,8 @@ public sealed class BoundaryParserCoercionTests
     public void IntField_AcceptsIntegralNumericBoxings(object n)
     {
         var (ok, errors) = Parse("Misc", Misc(n));
-        Assert.True(ok, string.Join("; ", errors));
+        Assert.Equal(n is not double, ok);
+        Assert.Equal(n is double ? 1 : 0, errors.Count);
     }
 
     [Fact]
@@ -577,12 +580,13 @@ public sealed class BoundaryParserCoercionTests
     }
 
     [Fact]
-    public void IntegerField_AcceptsIntegralDouble()
+    public void IntegerField_IntegralDouble_IsInvalidFormat()
     {
         var input = Misc(1);
         input["Big"] = 5.0; // integral double within the Integer range
         var (ok, errors) = Parse("Misc", input);
-        Assert.True(ok, string.Join("; ", errors));
+        Assert.False(ok);
+        Assert.Single(errors, e => e.Path == "Big" && e.Code == "InvalidFormat");
     }
 
     [Fact]

@@ -80,15 +80,23 @@ public sealed class ProofCacheTests : IDisposable
     /// #786: the fingerprint population is every assembly whose code decides a
     /// claim — the binder and logic hash, the runtime the sampler executes
     /// against, the policy module, the encoder, and the solver binding — and
-    /// nothing outside the verifier's reference closure.
+    /// the loaded numeric implementations that execute exact conversions.
     /// </summary>
     [Fact]
     public void ToolchainAssemblies_AreTheProverClosure()
     {
         var names = TrulicVersion.ToolchainAssemblies().Select(a => a.GetName().Name).ToList();
         Assert.Equal(
-            ["Microsoft.Z3", "Trulic.Compiler", "Trulic.Runtime", "Trulic.Verification", "Trulic.Verification.Execution"],
+            ["Microsoft.Z3", "System.Private.CoreLib", "System.Runtime.Numerics", "Trulic.Compiler", "Trulic.Runtime", "Trulic.Verification", "Trulic.Verification.Execution"],
             names);
+    }
+
+    [Theory]
+    [InlineData(typeof(decimal))]
+    [InlineData(typeof(System.Numerics.BigInteger))]
+    public void ToolchainAssemblies_IncludeTheLoadedNumericImplementation(Type numericType)
+    {
+        Assert.Contains(numericType.Assembly, TrulicVersion.ToolchainAssemblies());
     }
 
     [Fact]

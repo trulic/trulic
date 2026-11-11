@@ -169,9 +169,10 @@ internal static class RejectionCompletenessGenerator
         // Only pay for the solver when the outcome actually depends on it:
         // a witness short-circuits to Verified, and no-site short-circuits
         // to Failed (the sound syntactic pre-pass).
+        WitnessModel? symbolicWitness = null;
         var producibility = (hasWitness || !hasSite)
             ? RejectionProducibility.Verdict.Dead
-            : RejectionProducibility.Check(module, fn, rejectsName, variant, analysis);
+            : RejectionProducibility.Check(module, fn, rejectsName, variant, analysis, captureWitness: witness => symbolicWitness = witness);
 
         var discharge = VerificationPolicyFunctions.RejectionVerdict(
             hasWitness, hasSite, producibility.ToPolicy());
@@ -187,6 +188,7 @@ internal static class RejectionCompletenessGenerator
             Message: message,
             TargetFunction: target,
             Claim: ModuleVcClaim.RejectionCompleteness,
+            Witness: symbolicWitness,
             Reason: reason,
             Tier: tier);
     }

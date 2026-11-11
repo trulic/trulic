@@ -110,7 +110,7 @@ public sealed class ValuePathPatternTests : IDisposable
     /// <summary>The built-ins whose pattern takes a literal and a comparison:
     /// the ordered numbers.</summary>
     private static readonly HashSet<string> TakesLiteralAndComparison =
-        new(["Decimal", "Integer"], StringComparer.Ordinal);
+        new(["Decimal", "Integer", "Rational"], StringComparer.Ordinal);
 
     /// <summary>The built-ins whose pattern takes a literal and no comparison:
     /// the host refuses a relational pattern over <c>bool</c> and <c>string</c>
@@ -160,7 +160,7 @@ public sealed class ValuePathPatternTests : IDisposable
         var builtIns = SymbolTable.BuiltInTypeNames.ToHashSet(StringComparer.Ordinal);
         Assert.Empty(NotASubject.Keys.Except(builtIns));
         Assert.Empty(DeclaredSubjects.Intersect(builtIns));
-        Assert.Equal(15, NonUnionSubjects().Count());
+        Assert.Equal(16, NonUnionSubjects().Count());
     }
 
     [Theory]

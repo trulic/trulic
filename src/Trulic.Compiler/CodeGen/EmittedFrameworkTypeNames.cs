@@ -10,6 +10,14 @@ internal static class EmittedFrameworkTypeNames
     internal const string ArgumentException = "global::System.ArgumentException";
     internal const string ArgumentNullException = "global::System.ArgumentNullException";
     internal const string Array = "global::System.Array";
+    internal const string BigInteger = "global::System.Numerics.BigInteger";
+    internal const string TypeCode = "global::System.TypeCode";
+    internal const string Half = "global::System.Half";
+    internal const string NFloat = "global::System.Runtime.InteropServices.NFloat";
+    internal const string Complex = "global::System.Numerics.Complex";
+    internal const string Int128 = "global::System.Int128";
+    internal const string UInt128 = "global::System.UInt128";
+    internal const string NumberBase = "global::System.Numerics.INumberBase";
     internal const string Convert = "global::System.Convert";
     internal const string DateOnly = "global::System.DateOnly";
     internal const string DateTime = "global::System.DateTime";
@@ -36,14 +44,13 @@ internal static class EmittedFrameworkTypeNames
     internal const string InvariantCulture = "global::System.Globalization.CultureInfo.InvariantCulture";
     internal const string InvalidOperationException = "global::System.InvalidOperationException";
     internal const string LinqEnumerable = "global::System.Linq.Enumerable";
-    internal const string Math = "global::System.Math";
     internal const string NumberStyles = "global::System.Globalization.NumberStyles";
     internal const string StrongBox = "global::System.Runtime.CompilerServices.StrongBox";
     internal const string NotSupportedException = "global::System.NotSupportedException";
     internal const string KeyValuePair = "global::System.Collections.Generic.KeyValuePair";
     internal const string List = "global::System.Collections.Generic.List";
-    internal const string OperationCanceledException = "global::System.OperationCanceledException";
     internal const string StringBuilder = "global::System.Text.StringBuilder";
+    internal const string ReadOnlySpan = "global::System.ReadOnlySpan";
     internal const string MemoryStream = "global::System.IO.MemoryStream";
     internal const string JsonElement = "global::System.Text.Json.JsonElement";
     internal const string JsonProperty = "global::System.Text.Json.JsonProperty";
@@ -73,6 +80,14 @@ internal static class EmittedFrameworkTypeNames
         ArgumentNullException,
         Array,
         Convert,
+        BigInteger,
+        TypeCode,
+        Half,
+        NFloat,
+        Complex,
+        Int128,
+        UInt128,
+        NumberBase,
         DateOnly,
         DateTime,
         DateTimeOffset,
@@ -98,13 +113,12 @@ internal static class EmittedFrameworkTypeNames
         KeyValuePair,
         List,
         LinqEnumerable,
-        Math,
         NumberStyles,
         NotSupportedException,
-        OperationCanceledException,
         StrongBox,
         StringBuilder,
         MemoryStream,
+        ReadOnlySpan,
         JsonElement,
         JsonProperty,
         JsonValueKind,

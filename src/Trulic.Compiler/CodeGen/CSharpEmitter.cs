@@ -148,7 +148,8 @@ public static class CSharpEmitter
         ExpressionEmitter.SetBytesMemberShapes(bytesMembers);
         ExpressionEmitter.SetIntrinsicOperations(sourceIntrinsicOperations);
         ExpressionEmitter.SetNumericListElementTargets(sourceNumericListTargets);
-        ExpressionEmitter.SetExpressionTypes(sourceAnalysis, sourceExpressionTypes);
+        ExpressionEmitter.SetExpressionTypes(sourceAnalysis, sourceExpressionTypes,
+            Analysis.Binding.ExpressionTypes.ForEmission(module, emissionAnalysis));
         ExpressionEmitter.SetAliasCalls(sourceAliasCalls);
         ExpressionEmitter.SetBoundTypeNamespaces(boundTypeNamespaces);
         // The question here is what the EMITTED C# resolves, so it asks who

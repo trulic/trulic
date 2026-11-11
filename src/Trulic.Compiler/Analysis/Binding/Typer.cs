@@ -265,6 +265,7 @@ internal sealed partial class Typer
         if (expected.EqualityValue is not null)
         {
             RowSlot(expected.EqualityValue, result);
+            _rowComparisons.Add(expected.EqualityValue);
             Own(expected.EqualityValue);
         }
         if (expected.RejectsValue is not null)
@@ -819,6 +820,7 @@ internal sealed partial class Typer
     }
 
     private readonly HashSet<AstNode> _rowSlots = new(ByReference.Instance);
+    private readonly HashSet<AstNode> _rowComparisons = new(ByReference.Instance);
 
     /// <summary>The reads a guard proves hold a value (#1360,
     /// <see cref="OptionPresence"/>).</summary>
@@ -1214,7 +1216,8 @@ internal sealed partial class Typer
             // A seed the slot builds (a literal, a list literal, a List.Repeat)
             // is lowered at the slot; an alias slot takes the fold's result
             // through its conversion, so the fold accumulates at its base.
-            if (expected is not null && SlotBuiltSeed(seed))
+            if (expected is not null && SlotBuiltSeed(seed)
+                && _analysis.ResolveBaseType(expected)?.Base.Type.Name is not ("Integer" or "Decimal" or "Rational"))
                 return _analysis.ResolveBaseType(expected) is { AliasHops: > 0, Base: var unaliased } ? unaliased : expected;
             if (!ExpressionTypes.IsIntegerLiteralSeed(seed)) return _typed.TypeOf(seed);
             var integer = _analysis.BuiltInType("Integer", seed.Location);
@@ -1224,7 +1227,7 @@ internal sealed partial class Typer
                    && IntrinsicCallSignatures.ResolveCollectionReceiver(contract, receiver, _analysis)?.Element is { } element
                    && ExpressionTypes.FoldCallbackResult(
                        fold.Arguments, contract, integer, element, site.Scope, site.Types, site.BoundTypes, _analysis, site.Binders)
-                       is { Identity: BoundTypeIdentity.BuiltIn { Name: "Decimal" } } wider
+                       is { Identity: BoundTypeIdentity.BuiltIn { Name: "Decimal" or "Rational" } } wider
                 ? wider
                 : integer;
         }
@@ -2051,6 +2054,10 @@ internal sealed partial class Typer
             if (node is IdentifierExpr && _typed.SymbolOf(node) is Symbol.LambdaParam { Lambda: var lambdaOf }
                 && _typed.TryGetLambdaParameter(lambdaOf, out var parameterType) && parameterType is not null)
                 return parameterType;
+            if (ExpressionTypes.AsNumericLiteral(node) is { } number && expected is not null
+                && _analysis.ResolveBaseType(expected)?.Base is { Identity: BoundTypeIdentity.BuiltIn { Name: var numeric } } numericType
+                && ExpressionTypes.LiteralSpellsBase(number, numeric))
+                return _analysis.Relocate(numericType, node.Location);
             if (node is LiteralExpr { Kind: LiteralKind.String } text && expected is not null
                 && _analysis.ResolveBaseType(expected) is { AliasHops: 0, Base.Identity: BoundTypeIdentity.BuiltIn { Name: var scalar } }
                 && ExpressionTypes.LiteralSpellsBase(text, scalar)
@@ -2131,7 +2138,7 @@ internal sealed partial class Typer
                     && _typed.SymbolOf(binding) is Symbol.Parameter =>
                     EventPayloadField(handled.Union, handled.Variant, access.MemberName),
                 MemberAccessExpr access when _typed.TypeOf(access.Object) is { } objectType
-                    && (_analysis.MemberTypeOf(objectType, access.MemberName) ?? AliasValue(objectType, access.MemberName)) is { } read =>
+                    && (_analysis.MemberTypeOf(objectType, access.MemberName) ?? ExpressionTypes.AliasValue(objectType, access.MemberName, _analysis)) is { } read =>
                     read,
                 MemberAccessExpr or QualifiedIdentifierExpr when _current is { } declaredSite
                     && ExpressionTypes.TypeNameOf(node, declaredSite.Scope, _analysis) is { } declared
@@ -2288,10 +2295,6 @@ internal sealed partial class Typer
             return _analysis.BuiltInType(leftName, arguments, at);
         }
 
-        /// <summary><c>x.Value</c> on an alias reads its base, one hop.</summary>
-        private BoundType? AliasValue(BoundType owner, string member) =>
-            member == "Value" && _analysis.ResolveBaseType(owner) is { AliasHops: >= 1, AliasPath: var path } ? path[1] : null;
-
         private BoundType? EventPayloadField(BoundType union, string variant, string member)
         {
             var field = _analysis.VariantDomainOf(union, typer.InjectionScope)?.PayloadOf(variant)?
@@ -2396,7 +2399,7 @@ internal sealed partial class Typer
             Symbol.LambdaParam parameter => _typed.TryGetLambdaParameter(parameter.Lambda, out var type) ? type : null,
             Symbol.Example example => _analysis.Relocate(example.Owner, node.Location),
             Symbol.Member { Owner: { } owner, Name: var member } =>
-                _analysis.MemberTypeOf(owner, member) ?? MemberRead(owner, member, node) ?? AliasValue(owner, member),
+                _analysis.MemberTypeOf(owner, member) ?? MemberRead(owner, member, node) ?? ExpressionTypes.AliasValue(owner, member, _analysis),
             Symbol.Capability capability when Capabilities.DeclaredType(capability.Name) is { } slot =>
                 _analysis.BindType(slot),
             _ => null,
@@ -2578,7 +2581,8 @@ internal sealed partial class Typer
                             _lambdaHints[combine] = element;
                         var slot = slots is not null && i < slots.Count ? slots[i] : null;
                         if (i == seedIndex && slot is null)
-                            slot = expected ?? _analysis.FoldSlotOf(call);
+                            slot = FoldAccumulator(call, call.Arguments[seedIndex], expected, intrinsic?.Receiver)
+                                ?? expected ?? _analysis.FoldSlotOf(call);
                         Value(call.Arguments[i], env, slot);
                     }
                     return;
@@ -2631,7 +2635,8 @@ internal sealed partial class Typer
                         KeepsOptionBeside(binary.Left, binary.Right);
                     bool Takes(AstNode operand) => HoleShaped(operand)
                         || equality && TakesItsSlot(operand, env)
-                        || comparison && LiteralShaped(operand);
+                        || comparison && LiteralShaped(operand) && ExpressionTypes.AsNumericLiteral(operand) is null
+                            && !WholeNumberConstants.TryLiteral(operand, out _);
                     // A hole takes before a literal: `None < Some(2)`.
                     if (Takes(binary.Left)
                         && (!Takes(binary.Right) || HoleShaped(binary.Left) && !HoleShaped(binary.Right)))
@@ -3577,10 +3582,16 @@ internal sealed partial class Typer
         /// </summary>
         private (string Code, string Message)? ScalarSlotMisfit(BoundType type, BoundType slot, AstNode node)
         {
-            if (typer._rowSlots.Contains(node) || type.TypeArguments.Count > 0 || slot.TypeArguments.Count > 0
+            if (type.TypeArguments.Count > 0 || slot.TypeArguments.Count > 0
                 || _analysis.ResolveBaseType(type)?.Base is not { Identity: BoundTypeIdentity.BuiltIn value, TypeArguments.Count: 0 } valueBase
                 || _analysis.ResolveBaseType(slot)?.Base is not { Identity: BoundTypeIdentity.BuiltIn held, TypeArguments.Count: 0 } slotBase
                 || !IsScalar(value.Name) || !IsScalar(held.Name))
+                return null;
+            if (typer._rowComparisons.Contains(node)
+                && ConversionLattice.IsNumeric(value.Name) && ConversionLattice.IsNumeric(held.Name))
+                return null;
+            if (typer._rowSlots.Contains(node)
+                && !(ConversionLattice.IsNumeric(value.Name) && ConversionLattice.IsNumeric(held.Name)))
                 return null;
             var spelled = TrulicExpressionFormatter.Format(node);
             if (ConversionLattice.Between(valueBase, slotBase, _analysis) is not null)
@@ -3596,11 +3607,13 @@ internal sealed partial class Typer
                     : null;
             }
             return value.Name == "Decimal" && held.Name == "Integer"
-                ? (DiagnosticCodes.DivisionResultRequiresExplicitRounding,
+                ? (DiagnosticCodes.DivisionResultRequiresExactConversion,
                     $"`{spelled}` is `Decimal`, and this slot is `{slot.Type.Format()}`, a whole number; "
-                    + "`/` never truncates, so round it: `… rounded Floor to 0`")
+                    + "use `.toIntegerExact()` after selecting any required rounding grid")
                 : (DiagnosticCodes.ScalarSlotTypeMismatch,
-                    $"`{spelled}` is `{type.Type.Format()}`, and this slot is `{slot.Type.Format()}`, which it does not convert to");
+                    $"`{spelled}` is `{type.Type.Format()}`, and this slot is `{slot.Type.Format()}`, which it does not convert to"
+                    + (ConversionLattice.IsNumeric(value.Name) && ConversionLattice.IsNumeric(held.Name)
+                        ? ": " + TypeProse.Remedy(value.Name, held.Name) : ""));
         }
 
         /// <summary>
@@ -3662,7 +3675,7 @@ internal sealed partial class Typer
         }
 
         private static bool IsScalar(string name) =>
-            name is "Integer" or "Decimal" or "String" or "Boolean";
+            name is "Integer" or "Decimal" or "Rational" or "String" or "Boolean";
 
         /// <summary>A literal of one built-in scalar at a position of another
         /// that it neither spells nor widens to (#680): a pattern that can

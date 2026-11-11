@@ -39,7 +39,10 @@ public class LandingGateReadingTests
         try
         {
             File.WriteAllText(Path.Combine(tempDir, "Reading.trulic"), Module);
-            return VerifyRunner.Run(tempDir, cache);
+            var run = VerifyRunner.Run(tempDir, cache);
+            var blocked = run.Diagnostics.Where(d => d.Code == "TRULIC0001" || d.Code.StartsWith("TRULIC2", StringComparison.Ordinal) && d.Severity == DiagnosticSeverity.Error).ToArray();
+            Assert.True(blocked.Length == 0, string.Join("\n", blocked.Select(d => d.ToString())));
+            return run;
         }
         finally
         {
@@ -58,10 +61,10 @@ public class LandingGateReadingTests
         type WireId: Integer
           check value >= 0 rejects OutOfRange("a wire id is not negative")
 
-        type Cents: Decimal
+        type Cents: Rational
           check value >= 0.0 rejects Negative("not negative")
 
-        type Positive: Decimal
+        type Positive: Rational
           check value > 0.0 rejects NotPositive("positive")
 
         pure UpperCode(s: String): Code
@@ -131,13 +134,13 @@ public class LandingGateReadingTests
           return x rounded Floor to 2;
         }
 
-        pure Branches(i: Integer, k: Integer): Integer
+        pure Branches(i: SafeInteger, k: SafeInteger): Integer
           verify "rows" { (1, 1) == 2 }
         {
           if (i >= 0) {
-            let a: WireId = i;
+            let a: WireId = i.Value;
             if (k >= 0) {
-              let b: WireId = k;
+              let b: WireId = k.Value;
               return a.Value + b.Value;
             }
             return a.Value;
@@ -147,7 +150,7 @@ public class LandingGateReadingTests
           }
         }
 
-        pure Arms(k: Integer, i: Integer): Integer
+        pure Arms(k: SafeInteger, i: SafeInteger): Integer
           verify "rows" {
             (0, 1) == 1
             (0, -1) == 1
@@ -163,7 +166,7 @@ public class LandingGateReadingTests
           };
         }
 
-        pure Rows(k: Integer, j: Integer): Integer
+        pure Rows(k: SafeInteger, j: SafeInteger): Integer
           verify "rows" {
             (-1, 0) == 1
             (1, 1) == 1
@@ -181,7 +184,7 @@ public class LandingGateReadingTests
           };
         }
 
-        pure Spelled(s: String, i: Integer): Integer
+        pure Spelled(s: String, i: SafeInteger): Integer
           verify "rows" { ("a", 1) == 3 }
         {
           return match s {
@@ -289,6 +292,7 @@ public class LandingGateReadingTests
         {
           return s;
         }
+        type SafeInteger: Integer check value >= -1000000 && value <= 1000000 rejects OutOfRange("outside safe arithmetic")
         """;
 
     private Diagnostic UnprovenAt(int line, int column) =>
@@ -351,11 +355,11 @@ public class LandingGateReadingTests
     }
 
     [Fact]
-    public void ARoundingToAnIncrement_IsAValueZ3DoesNotRead()
+    public void RoundingToAnIncrement_HasAnExactCounterexample()
     {
-        AssertRefused("Nickel", 190, 10,
-            "cannot prove that `x rounded HalfUp by 0.05` is a valid Cents: Z3 does not read "
-            + "`x rounded HalfUp by 0.05` (`rounded HalfUp by …` is not encoded).");
+        var landing = LandingAt("Nickel", 190, 10);
+        Assert.Equal(VerificationState.Failed, landing.State);
+        Assert.NotNull(landing.Witness);
     }
 
     [Fact]
@@ -384,7 +388,7 @@ public class LandingGateReadingTests
         Assert.Equal(VerificationState.Verified, LandingAt("FloorCents", 79, 10).State);
         Assert.Equal(VerificationState.Failed, LandingAt("FloorPositive", 73, 10).State);
         Assert.Equal(
-            "`x rounded Floor to 2` may not be a valid Positive: Z3 found that for x = 0.005 it is 0, "
+            "`x rounded Floor to 2` may not be a valid Positive: Z3 found that for x = 1/101 it is 0, "
             + "which fails `value > 0.0` (Positive.NotPositive).",
             UnprovenAt(73, 10).Message);
     }

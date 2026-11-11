@@ -75,7 +75,7 @@ internal static class OperandTypeGrid
             "Boolean|Boolean", "Bytes|Bytes", "CalendarDuration|CalendarDuration",
             "Date|Date", "LocalDateTime|LocalDateTime",
             "DayOfWeek|DayOfWeek", "Decimal|Decimal", "Duration|Duration", "Instant|Instant",
-            "Integer|Decimal", "Integer|Integer",
+            "Integer|Decimal", "Integer|Integer", "Integer|Rational", "Decimal|Rational", "Rational|Rational",
             "String|String", "Time|Time", "Uuid|Uuid", "Zone|Zone",
         };
 
@@ -104,7 +104,7 @@ internal static class OperandTypeGrid
             "Boolean|Boolean", "Bytes|Bytes", "CalendarDuration|CalendarDuration",
             "Date|Date", "LocalDateTime|LocalDateTime", "DayOfWeek|DayOfWeek", "Decimal|Decimal",
             "Duration|Duration", "Instant|Instant",
-            "Integer|Integer", "String|String", "Time|Time", "Uuid|Uuid", "Zone|Zone",
+            "Integer|Integer", "Integer|Decimal", "Integer|Rational", "Decimal|Integer", "Decimal|Rational", "Rational|Integer", "Rational|Decimal", "Rational|Rational", "String|String", "Time|Time", "Uuid|Uuid", "Zone|Zone",
         };
 
     /// <summary>Whether the language accepts <paramref name="left"/> against
@@ -125,7 +125,7 @@ internal static class OperandTypeGrid
     public static readonly IReadOnlySet<string> GuardableDivisorsByTheLanguage =
         new HashSet<string>(StringComparer.Ordinal)
         {
-            "Decimal", "Integer",
+            "Decimal", "Integer", "Rational",
         };
 
     /// <summary>
@@ -148,8 +148,8 @@ internal static class OperandTypeGrid
         // A whole-number constant spells any numeric slot; a fractional one
         // spells only a `Decimal`. `1.50` at an `Integer` slot is CS0266, so
         // it never target-typed.
-        "Integer" => slot is "Decimal" or "Integer",
-        "Decimal" => slot == "Decimal",
+        "Integer" => slot is "Decimal" or "Integer" or "Rational",
+        "Decimal" or "Rational" => slot is "Decimal" or "Rational",
         _ => false,
     };
 
@@ -236,7 +236,7 @@ internal static class OperandTypeGrid
     {
         "Boolean" => "true",
         "Integer" => "42",
-        "Decimal" => "1.50",
+        "Decimal" or "Rational" => "1.50",
         "String" => "\"abc\"",
         "Uuid" => "Uuid(\"11111111-1111-1111-1111-111111111111\")",
         "Date" => "Date(\"2026-01-20\")",

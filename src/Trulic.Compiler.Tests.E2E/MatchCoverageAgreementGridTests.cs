@@ -850,13 +850,13 @@ public class MatchCoverageAgreementGridTests
         Assert.Equal((3 * 1 + 1 * 3) * 3, byArity[2]);
         Assert.Equal(54, MatchCoverageGrid.Cells.Count);
 
-        // Thirteen closure forms, two declared-type routes, both directions.
-        Assert.Equal(13 * 2 * 2, MatchCoverageGrid.ClosureCells.Count);
+        // Sixteen closure forms, two declared-type routes, both directions.
+        Assert.Equal(16 * 2 * 2, MatchCoverageGrid.ClosureCells.Count);
 
-        // Nine hand-listed controls retain their constrained-pattern meaning.
+        // Fifteen hand-listed controls retain their constrained-pattern meaning.
         // The total-pattern axis derives two forms from every scalar member
         // pattern owner.
-        Assert.Equal(9, ScalarSources.Count);
+        Assert.Equal(15, ScalarSources.Count);
         Assert.Equal(2 * ScalarMemberPatterns.Scalars.Count, DerivedScalarSources.Length);
 
         // The type-case family is hand-listed for the same reason.
@@ -1088,6 +1088,88 @@ public class MatchCoverageAgreementGridTests
                 }
                 """, [long.MinValue, 0L, long.MaxValue]),
 
+            // The same two shapes over the dense numeric domains: Decimal up to
+            // its host range, Rational with no bound, so a value past every
+            // Decimal and a value with no decimal form both reach an arm.
+            ["Decimal/closed-intervals"] = ("""
+                module Test.ScalarCoverage
+                pure Kind(n: Decimal): Integer {
+                  return match n {
+                    > 0.0 => 1
+                    <= 0.0 => 2
+                  };
+                }
+                """, [decimal.MinValue, -1m, 0m, 1m, decimal.MaxValue]),
+
+            ["Decimal/zero-gap"] = ("""
+                module Test.ScalarCoverage
+                pure Kind(n: Decimal): Integer {
+                  return match n {
+                    > 0.0 => 1
+                    < 0.0 => 2
+                  };
+                }
+                """, [-1m, 0m, 1m]),
+
+            ["Rational/closed-intervals"] = ("""
+                module Test.ScalarCoverage
+                pure Kind(n: Rational): Integer {
+                  return match n {
+                    > 0 => 1
+                    <= 0 => 2
+                  };
+                }
+                """, [
+                    new Trulic.Runtime.Rational(-System.Numerics.BigInteger.Pow(10, 40)),
+                    new Trulic.Runtime.Rational(-1, 3),
+                    new Trulic.Runtime.Rational(0),
+                    new Trulic.Runtime.Rational(1, 3),
+                    new Trulic.Runtime.Rational(System.Numerics.BigInteger.Pow(10, 40)),
+                ]),
+
+            ["Rational/zero-gap"] = ("""
+                module Test.ScalarCoverage
+                pure Kind(n: Rational): Integer {
+                  return match n {
+                    > 0 => 1
+                    < 0 => 2
+                  };
+                }
+                """, [
+                    new Trulic.Runtime.Rational(-1, 3),
+                    new Trulic.Runtime.Rational(0),
+                    new Trulic.Runtime.Rational(1, 3),
+                ]),
+
+            // The 29-digit boundary has no Decimal form; rounded to one, it
+            // would meet the second arm and hide the values between them.
+            ["Rational/exact-boundary"] = ("""
+                module Test.ScalarCoverage
+                pure Kind(n: Rational): Integer {
+                  return match n {
+                    <= 0.12345678901234567890123456789 => 1
+                    > 0.1234567890123456789012345679 => 2
+                  };
+                }
+                """, [
+                    new Trulic.Runtime.Rational(0),
+                    Trulic.Runtime.Rational.ParseExact("0.123456789012345678901234567895"),
+                    new Trulic.Runtime.Rational(1),
+                ]),
+
+            // The largest Decimal is a Rational like any other, not an end.
+            ["Rational/past-every-decimal"] = ("""
+                module Test.ScalarCoverage
+                pure Kind(n: Rational): Integer {
+                  return match n {
+                    <= 79228162514264337593543950335 => 1
+                  };
+                }
+                """, [
+                    new Trulic.Runtime.Rational(0),
+                    new Trulic.Runtime.Rational(System.Numerics.BigInteger.Pow(10, 40)),
+                ]),
+
             ["String/open-literals"] = ("""
                 module Test.ScalarCoverage
                 pure Kind(s: String): Integer {
@@ -1128,6 +1210,7 @@ public class MatchCoverageAgreementGridTests
             ["Duration"] = "\"PT1H\"",
             ["Instant"] = "\"2026-01-01T00:00:00Z\"",
             ["Integer"] = "42",
+            ["Rational"] = "1.5",
             ["LocalDateTime"] = "\"2026-01-31T09:30:00\"",
             ["String"] = "\"value\"",
             ["Time"] = "\"12:34:56\"",
@@ -1865,6 +1948,8 @@ public class MatchCoverageAgreementGridTests
             "open-lower" => "<open>",
             "open-upper" => "<OPEN>",
             "open-other" => "other",
+            "rational-third" => new Trulic.Runtime.Rational(1, 3),
+            "rational-negative-third" => new Trulic.Runtime.Rational(-1, 3),
             _ when spelling.Contains('.', StringComparison.Ordinal) =>
                 decimal.Parse(spelling, System.Globalization.CultureInfo.InvariantCulture),
             _ => long.Parse(spelling, System.Globalization.CultureInfo.InvariantCulture),

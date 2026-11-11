@@ -1,5 +1,7 @@
 # Module: Trulic.Verification.MutationPolicy
 
+_Numeric model: `exact-rational-v1` (language reference §4.8)._
+
 ## Rationale
 
 > Single source of truth for how a mutation variant's run is classified
@@ -339,15 +341,59 @@ nothing either way.
   - `MutationOutcome.Unassessed` == false
   - `MutationOutcome.Equivalent(EquivalenceEvidence.Proved)` == false
 
+### `pure ExecutedRowReason(noOutcome: Boolean, operationalFailure: Boolean): RowReason`
+
+Operational failure and missing outcomes carry no mutation evidence.
+
+**Evidence:** 6 outcomes · 6 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 3
+
+**Mutation:** 4 variants · 3 by rows · 0 by defect · 0 by analysis · 0 by proof · 1 equivalent (Z3) · 0 equivalent (Sampled)
+
+**Verified behaviors:**
+
+- **all executed row loss states** _[verified]_
+  - `(noOutcome: false, operationalFailure: false)` == RowReason.Defect
+  - `(noOutcome: true, operationalFailure: false)` == RowReason.Infrastructure
+  - `(noOutcome: false, operationalFailure: true)` == RowReason.Infrastructure
+  - `(noOutcome: true, operationalFailure: true)` == RowReason.Infrastructure
+
+### `pure ReuseEvidence(catalogMatches: Boolean, sourceMatches: Boolean, currentMeasurement: Boolean, complete: Boolean): Boolean`
+
+Reuse requires current producer evidence, matching source and a complete assessment.
+
+**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+
+**Mutation:** 6 variants · 3 by rows · 0 by defect · 0 by analysis · 0 by proof · 3 equivalent (Z3) · 0 equivalent (Sampled)
+
+**Verified behaviors:**
+
+- **all reuse states** _[verified]_
+  - `(catalogMatches: false, sourceMatches: false, currentMeasurement: false, complete: false)` == false
+  - `(catalogMatches: false, sourceMatches: false, currentMeasurement: false, complete: true)` == false
+  - `(catalogMatches: false, sourceMatches: false, currentMeasurement: true, complete: false)` == false
+  - `(catalogMatches: false, sourceMatches: false, currentMeasurement: true, complete: true)` == false
+  - `(catalogMatches: false, sourceMatches: true, currentMeasurement: false, complete: false)` == false
+  - `(catalogMatches: false, sourceMatches: true, currentMeasurement: false, complete: true)` == false
+  - `(catalogMatches: false, sourceMatches: true, currentMeasurement: true, complete: false)` == false
+  - `(catalogMatches: false, sourceMatches: true, currentMeasurement: true, complete: true)` == false
+  - `(catalogMatches: true, sourceMatches: false, currentMeasurement: false, complete: false)` == false
+  - `(catalogMatches: true, sourceMatches: false, currentMeasurement: false, complete: true)` == false
+  - `(catalogMatches: true, sourceMatches: false, currentMeasurement: true, complete: false)` == false
+  - `(catalogMatches: true, sourceMatches: false, currentMeasurement: true, complete: true)` == false
+  - `(catalogMatches: true, sourceMatches: true, currentMeasurement: false, complete: false)` == false
+  - `(catalogMatches: true, sourceMatches: true, currentMeasurement: false, complete: true)` == false
+  - `(catalogMatches: true, sourceMatches: true, currentMeasurement: true, complete: false)` == false
+  - `(catalogMatches: true, sourceMatches: true, currentMeasurement: true, complete: true)` == true
+
 ## Module evidence
 
-**Evidence:** 46 outcomes · 46 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 36
+**Evidence:** 52 outcomes · 52 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 40
 
-**Mutation:** 30 variants · 30 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 40 variants · 36 by rows · 0 by defect · 0 by analysis · 0 by proof · 4 equivalent (Z3) · 0 equivalent (Sampled)
 
 ## Trust
 
-**Totals:** 46 outcomes · 46 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 36; mutation: 30 variants · 30 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Totals:** 52 outcomes · 52 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 40; mutation: 40 variants · 36 by rows · 0 by defect · 0 by analysis · 0 by proof · 4 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 

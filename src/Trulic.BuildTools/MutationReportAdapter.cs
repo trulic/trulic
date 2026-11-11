@@ -1,3 +1,4 @@
+using Trulic.Runtime;
 using Policy = Trulic.BuildTools.MutationReportPolicy.MutationReportPolicyFunctions;
 using System.Globalization;
 using System.Text.Json;
@@ -16,7 +17,8 @@ internal static class MutationReportAdapter
     internal static int Run(string root, string baseline, string repository, string? summaryPath, TextWriter output)
     {
         using var config = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "stryker-config.json")));
-        var floor = config.RootElement.GetProperty("stryker-config").GetProperty("thresholds").GetProperty("break").GetDecimal();
+        var floorText = config.RootElement.GetProperty("stryker-config").GetProperty("thresholds").GetProperty("break").GetRawText();
+        var floor = Rational.ParseExact(floorText);
         var totals = new Dictionary<string, int>(StringComparer.Ordinal);
         var shards = new Dictionary<string, Dictionary<string, int>>(StringComparer.Ordinal);
         var files = 0;
@@ -46,13 +48,13 @@ internal static class MutationReportAdapter
             }
         }
         static int Count(Dictionary<string, int> counts, Func<string, bool> include) => counts.Where(p => include(p.Key)).Sum(p => p.Value);
-        static double? Score(Dictionary<string, int> counts)
+        static Rational? Score(Dictionary<string, int> counts)
         {
-            var denominator = Count(counts, Policy.Scored);
-            return !Policy.HasScore(denominator) ? null : (double)Count(counts, Policy.Detected) / denominator * 100;
+            var score = Policy.Score(Count(counts, Policy.Detected), Count(counts, Policy.Scored));
+            return score.IsSome ? score.Value : null;
         }
-        static string F(double value, string format) => value.ToString(format, CultureInfo.InvariantCulture);
-        static string Fmt(double? value) => value.HasValue ? F(Math.Round(value.Value, 0, MidpointRounding.ToEven), "0") + "%" : "—";
+        static string F(Rational value, string format) => Policy.SummaryPercentage(value).ToDecimalExact().ToString(format, CultureInfo.InvariantCulture);
+        static string Fmt(Rational? value) => value.HasValue ? Policy.WholePercentage(value.Value).ToDecimalExact().ToString("0", CultureInfo.InvariantCulture) + "%" : "—";
         var shardCount = shards.Count(p => Policy.ReportComplete(!invalid.Contains(p.Key) && p.Value.Keys.All(Policy.Complete), Count(p.Value, Policy.Scored)));
         var detected = Count(totals, Policy.Detected);
         var scored = Count(totals, Policy.Scored);
@@ -73,7 +75,7 @@ internal static class MutationReportAdapter
         if (!Policy.ShardsComplete(shardCount, ExpectedShards, reportCount, artifacts.SetEquals(Targets.Select(t => "mutation-report-" + t.Shard)))) faults["shard-reports"] = shardCount < ExpectedShards ? $"only {shardCount}/{ExpectedShards} shards produced a scored report" : reportCount != ExpectedShards ? $"{reportCount} reports were found for {ExpectedShards} expected shards" : "artifact names do not match the expected shard population";
         if (!Policy.HasScore(scored)) faults["scored-mutants"] = "no shard produced a scored mutant at all (e.g. an Actions billing/runner outage)";
         if (!Policy.MarkersComplete(absent.Length)) faults["readme-markers"] = "this run cannot write through the " + string.Join(", ", absent) + " markers — each opens no block of its own, carries a half more than once, or its block runs through another's, so there is nowhere to publish to";
-        if (Policy.FloorFault(faults.Count, (decimal)(score ?? 0), floor)) faults["score-floor"] = $"the complete score {F(score!.Value, "F2")}% is below the {floor.ToString(CultureInfo.InvariantCulture)}% compiler floor";
+        if (Policy.FloorFault(faults.Count, score ?? 0, floor)) faults["score-floor"] = $"the complete score {F(score!.Value, "F2")}% is below the {floorText}% compiler floor";
         var lines = new List<string> { "# Mutation baseline (aggregated, unit suite)", "" };
         lines.Add(score.HasValue ? $"**Score: {F(score.Value, "F2")}%**  ({detected} detected / {scored} scored mutants, {files} files, {shardCount}/{ExpectedShards} shards)" : "**No scored mutants found** across shards — every shard failed or produced no report (e.g. an Actions billing/runner outage).");
         if (faults.TryGetValue("score-floor", out var floorFault)) lines.AddRange(["", "**Threshold failure — not published:** " + floorFault + "."]);
@@ -87,18 +89,18 @@ internal static class MutationReportAdapter
         if (Policy.MayWrite(faults.Count))
         {
             var sc = score!.Value;
-            var color = Policy.Badge((decimal)sc);
+            var color = Policy.Badge(sc);
             var pct = BadgePercentage(sc);
             var badge = $"[![Mutation score](https://img.shields.io/badge/mutation-{pct}%25-{color})](https://github.com/{repository}/actions/workflows/mutation.yml)";
             var core = new Dictionary<string, int>(StringComparer.Ordinal);
             foreach (var sh in Analysis.Concat(["syntax"]).Concat(Codegen))
                 foreach (var p in shards.GetValueOrDefault(sh) ?? []) core[p.Key] = core.GetValueOrDefault(p.Key) + p.Value;
-            var header = $"**All shards: {Fmt(score)} (floor {floor.ToString(CultureInfo.InvariantCulture)}%)** · **Semantic core (analysis + syntax + codegen-core): {Fmt(Score(core))}**";
+            var header = $"**All shards: {Fmt(score)} (floor {floorText}%)** · **Semantic core (analysis + syntax + codegen-core): {Fmt(Score(core))}**";
             var rows = new List<string> { "| Shard | Score | Target | |", "|---|---|---:|:--:|" };
             foreach (var (sh, target) in Targets)
             {
                 var value = Score(shards.GetValueOrDefault(sh) ?? []);
-                var status = value is null ? "" : Policy.TargetMet((decimal)value.Value, target) ? "🟢" : "🔴";
+                var status = value is null ? "" : Policy.TargetMet(value.Value, target) ? "🟢" : "🔴";
                 rows.Add($"| `{sh}` | {Fmt(value)} | {target}% | {status} |");
             }
             var table = header + "\n\n" + string.Join("\n", rows);
@@ -110,8 +112,8 @@ internal static class MutationReportAdapter
             output.WriteLine(mode == "score-floor" ? $"::error::The mutation baseline failed its score floor [{mode}]: {detail}. The README badge still shows the last accepted score. Triage surviving mutants and the tests that judge them." : $"::error::The mutation baseline is incomplete [{mode}]: {detail}. The README badge still shows the last accepted score. Check runner/billing status and the shard logs.");
         return faults.Count > 0 ? 1 : 0;
     }
-    internal static string BadgePercentage(double score) =>
-        score.ToString("F1", CultureInfo.InvariantCulture).TrimEnd('0').TrimEnd('.');
+    internal static string BadgePercentage(Rational score) =>
+        Policy.BadgePercentage(score).ToDecimalExact().ToString("F1", CultureInfo.InvariantCulture).TrimEnd('0').TrimEnd('.');
 
     internal static bool TryRead(JsonElement root, out int files, out List<string> statuses)
     {

@@ -1,5 +1,7 @@
 # Module: Examples.TrustEntries
 
+_Numeric model: `exact-rational-v1` (language reference §4.8)._
+
 ## Rationale
 
 > A trust entry (#1047) the examples can show without weakening a claim.

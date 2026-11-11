@@ -2,7 +2,7 @@ module Probe.G2
 
 // `import Acme.Signal` binds the qualifier `Signal`, and a local `union Signal`
 // declares `Ready`. The emitted body calls `Acme.Signal.SignalFunctions.Ready`,
-// whose parameter is `Decimal` — so there is no narrowing and the program is
+// whose parameter is `Rational` — so there is no narrowing and the program is
 // legal.
 //
 // The payload door reads the qualifier as a union OWNER and never asks whether
@@ -17,7 +17,7 @@ union Signal {
   Ready(Amount: Integer)
 }
 
-pure Use(a: Integer): Decimal
+pure Use(a: Integer): Rational
   verify "uses" {
     (4) == 2.0
   }

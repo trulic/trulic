@@ -42,6 +42,7 @@ internal static class RoslynReferences
         {
             typeof(object).Assembly.Location,
             Path.Combine(runtimeDir, "System.Runtime.dll"),
+            typeof(System.Numerics.BigInteger).Assembly.Location,
             Path.Combine(runtimeDir, "System.Collections.dll"),
             Path.Combine(runtimeDir, "System.Collections.Immutable.dll"),
             Path.Combine(runtimeDir, "System.Linq.dll"),

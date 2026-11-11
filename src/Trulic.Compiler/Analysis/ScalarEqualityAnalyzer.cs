@@ -14,8 +14,7 @@ namespace Trulic.Compiler.Analysis;
 /// <c>T</c> with no inference, so the author reads CS0411 naming a C# helper
 /// nothing in the source spells. One refusal at the equality site closes every
 /// pair; the legal-pair table is <see cref="ConversionLattice.EqualityAccepts"/> —
-/// identical declared bases only (after alias chains). Slot widenings do not
-/// apply here.</para>
+/// identity or an exact numeric common representation (after alias chains).</para>
 ///
 /// <para>Sites: expression <see cref="BinaryExpr"/> comparisons, and verify /
 /// forall row equality expectations
@@ -382,7 +381,7 @@ public static class ScalarEqualityAnalyzer
             ExpressionTypes.SiteTypes site,
             ModuleAnalysis analysis) =>
         ExpressionTypes.OptionPayloadConstant(node, scope, site, analysis) is { } payload
-            ? TransitionAnalyzer.LiteralOutsideHostRange(payload.ElementBase, payload.Payload, out var range)
+            ? TransitionAnalyzer.LiteralOutsideHostRepresentation(payload.ElementBase, payload.Payload, out var range)
                 ? (payload.Payload, payload.Depth, payload.Compared, payload.Element, payload.ElementBase, range)
                 : null
             : FoldedPayloadOutsideElementRange(node, scope, site, analysis);

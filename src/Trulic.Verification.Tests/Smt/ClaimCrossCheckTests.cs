@@ -454,10 +454,10 @@ public sealed class ClaimCrossCheckTests
         var block = fn.ForallBlocks.Single();
 
         Assert.Equal(CrossCheckKind.EmptyDomain, ClaimCrossCheck.CheckDomain(block, fn, analysis,
-            new(ProofDischargeEngine.DomainAnswer.Empty, null, null), "none reached").Kind);
+            new(ProofDischargeEngine.DomainAnswer.Empty, null, null), "none reached").Check.Kind);
         Assert.Equal(
             new CrossCheck(CrossCheckKind.NotRun, "no sample ran in the claim's domain (none reached), and Z3 could not find an input in it: timeout"),
-            ClaimCrossCheck.CheckDomain(block, fn, analysis, new(ProofDischargeEngine.DomainAnswer.Unknown, null, "timeout"), "none reached"));
+            ClaimCrossCheck.CheckDomain(block, fn, analysis, new(ProofDischargeEngine.DomainAnswer.Unknown, null, "timeout"), "none reached").Check);
     }
 
     [Fact]
@@ -539,12 +539,358 @@ public sealed class ClaimCrossCheckTests
             }
             var second = ProofConjectureDispatcher.Run([module], ["crosscheck.trulic"], ProofCache.ForRoot(root), hashes);
 
+            Assert.Equal(VerificationState.Unverified, Single(first).State);
+            Assert.Equal(VerificationFailureReason.TimeoutInDischarge, Single(first).Reason);
+            Assert.Empty(first.ClaimOutcomes);
             var given = Assert.IsType<CrossCheck>(Single(first).CrossCheck);
             Assert.Equal(CrossCheckKind.NotRun, given.Kind);
             Assert.Contains("Z3 could not find an input in it", given.Detail, System.StringComparison.Ordinal);
             Assert.Equal(
                 new CrossCheck(CrossCheckKind.Confirmed, "no sample ran in the domain, and Z3's input holds when run: n = 123456789", Cases: 1),
                 Single(second).CrossCheck);
+        }
+        finally
+        {
+            if (System.IO.Directory.Exists(root)) System.IO.Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData("n * n == 2", "Unknown")]
+    [InlineData("3 * n == 1", "Input")]
+    [InlineData("n != n", "Empty")]
+    public void RationalDomainQuery_RequiresAnExactInput(string predicate, string expected)
+    {
+        var module = Parsed($$"""
+            module Test.RationalDomain
+            pure Zero(n: Rational): Integer
+              verify "zero" { (0) == 0 }
+              verify "domain" forall (n) where {{predicate}} { (n) == 0 }
+            { return 0; }
+            """);
+        var fn = Assert.Single(module.Declarations.OfType<FunctionDecl>());
+        var result = ProofDischargeEngine.FindDomainInput(Assert.Single(fn.ForallBlocks), fn, module, ModuleAnalysis.Build(module));
+        Assert.Equal(expected, result.Answer.ToString());
+        if (expected == "Unknown")
+        {
+            Assert.Null(result.Witness);
+            Assert.Contains("algebraic Real assignments are not Rational witnesses", result.Detail, System.StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void DomainQuery_EncoderResourceLoss_IsUnknownAndTransient()
+    {
+        var module = Parsed("""
+            module Test.RationalDomain
+            pure Zero(n: Rational): Integer
+              verify "zero" { (0) == 0 }
+              verify "domain" forall (n) where n rounded Floor to 2000 == n { (n) == 0 }
+            { return 0; }
+            """);
+        var fn = Assert.Single(module.Declarations.OfType<FunctionDecl>());
+        var result = ProofDischargeEngine.FindDomainInput(Assert.Single(fn.ForallBlocks), fn, module, ModuleAnalysis.Build(module));
+        Assert.Equal(ProofDischargeEngine.DomainAnswer.Unknown, result.Answer);
+        Assert.True(result.Transient);
+        Assert.Null(result.Witness);
+    }
+
+    [Theory]
+    [InlineData(false, true, "Verified", "Confirmed")]
+    [InlineData(true, false, "Failed", "Disputed")]
+    [InlineData(true, true, "Unverified", "Disputed")]
+    public void RationalAnswers_KeepMandatoryCrossChecks(bool fault, bool trueClaim, string state, string check)
+    {
+        var module = Parsed($$"""
+            module Test.RationalCrossCheck
+            pure Double(n: Rational): Rational
+              verify "zero" { (0) == 0 }
+              verify "law" forall (n) where n >= -100 && n <= 100 { (n) == n + {{(trueClaim ? "n" : "2")}} }
+            { return n * 2; }
+            """);
+        ProofConjectureDispatcher.Output output;
+        using (fault ? SmtExprEncoder.SeedMultiplyFault() : null)
+            output = ProofConjectureDispatcher.Run([module], ["rational-crosscheck.trulic"]);
+        var result = Single(output);
+        Assert.Equal(state, result.State.ToString());
+        Assert.Equal(check, result.CrossCheck?.Kind.ToString());
+        Assert.Equal(fault ? VerificationFailureReason.ToolchainDisagreement : null, result.Reason);
+        Assert.Equal(fault ? new[] { DiagnosticCodes.ToolchainDisagreement } : System.Array.Empty<string>(), output.Diagnostics.Select(d => d.Code));
+    }
+
+    [Theory]
+    [InlineData(false, "Verified", "Confirmed")]
+    [InlineData(true, "Failed", "Disputed")]
+    public void RareRationalDomain_IsRunAtItsExactWitness(bool fault, string state, string check)
+    {
+        var module = Parsed($$"""
+            module Test.RareRationalDomain
+            pure Double(n: Rational): Rational
+              verify "zero" { (0) == 0 }
+              verify "rare" forall (n) where n == 1.0 / 1000033 { (n) == n + {{(fault ? "2" : "n")}} }
+            { return n * 2; }
+            """);
+        ProofConjectureDispatcher.Output output;
+        using (fault ? SmtExprEncoder.SeedMultiplyFault() : null)
+            output = ProofConjectureDispatcher.Run([module], ["rare-rational.trulic"]);
+        var result = Single(output);
+        Assert.Equal(state, result.State.ToString());
+        Assert.Equal(check, result.CrossCheck?.Kind.ToString());
+        Assert.Equal(fault ? null : 1, result.CrossCheck?.Cases);
+        Assert.Equal(fault ? new[] { DiagnosticCodes.ToolchainDisagreement } : System.Array.Empty<string>(), output.Diagnostics.Select(d => d.Code));
+    }
+
+    /// <summary>
+    /// A resource loss reaches a replay two ways: outside the claim, where
+    /// the replay's own catch reads it, and inside the claim, where
+    /// <c>JudgeCase</c> catches it as an escaped case. Both keep the reason,
+    /// and neither confirms nor disputes Z3.
+    /// </summary>
+    [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CA2201:Do not raise reserved exception types",
+        Justification = "Inject resource loss without exhausting the machine.")]
+    public void ResourceLoss_NeverConfirmsAReplay()
+    {
+        var replays = System.Enum.GetValues<ConjectureSampler.ReplayKind>()
+            .Select(kind => new ConjectureSampler.ReplayResult(kind, "resource loss", VerificationFailureReason.OperationalResourceFailure))
+            .Concat(new System.Exception[] { new System.OutOfMemoryException("resource probe"), new System.TimeoutException("resource probe") }
+                .SelectMany(loss => new[] { false, true }.Select(counted => ConjectureSampler.ReplayOf(
+                    new ConjectureSampler.CaseVerdict(ConjectureSampler.CaseKind.Escaped, counted, loss), "n = 1"))));
+        var count = 0;
+        foreach (var replay in replays)
+        foreach (var complete in new[] { false, true })
+        {
+            Assert.Equal(VerificationFailureReason.OperationalResourceFailure, replay.Reason);
+            Assert.Equal(new CrossCheck(CrossCheckKind.NotRun, replay.Detail), ClaimCrossCheck.OfCounterexample(replay, complete));
+            Assert.Equal(new CrossCheck(CrossCheckKind.NotRun, replay.Detail), ClaimCrossCheck.OfDomainInput(replay, complete));
+            count++;
+        }
+        Assert.Equal(20, count);
+    }
+
+    [Fact]
+    public void AnInterpreterLimitInsideTheClaim_IsNoResourceLoss()
+    {
+        var replay = ConjectureSampler.ReplayOf(new ConjectureSampler.CaseVerdict(
+            ConjectureSampler.CaseKind.Escaped, true, new System.InvalidOperationException("unsupported probe")), "n = 1");
+
+        Assert.Equal(new ConjectureSampler.ReplayResult(ConjectureSampler.ReplayKind.Unknown,
+            "interpreter could not evaluate: InvalidOperationException: unsupported probe; n = 1"), replay);
+    }
+
+    /// <summary>
+    /// A proof whose outcome query loses its resources credits no outcome,
+    /// so the row is not cached: a later run asks again instead of reading
+    /// a proof that credits nothing.
+    /// </summary>
+    [Fact]
+    public void AResourceLossInTheOutcomeQuery_CachesNoProof()
+    {
+        var root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "trulic-reach-loss-" + System.Guid.NewGuid().ToString("N"));
+        System.IO.Directory.CreateDirectory(root);
+        try
+        {
+            var module = Parsed(Doubling);
+            var cache = ProofCache.ForRoot(root);
+            var lost = 0;
+            ProofConjectureDispatcher.Output output;
+            using (SolverBounds.ObserveWorkerStartsForTests(() =>
+            {
+                if (!System.Environment.StackTrace.Contains(nameof(OutcomeReachability.ReachedByClaim), System.StringComparison.Ordinal)) return;
+                lost++;
+                throw new EncoderResourceException("outcome query probe");
+            }))
+                output = ProofConjectureDispatcher.Run([module], ["crosscheck.trulic"], cache);
+            cache.Flush();
+
+            Assert.Equal(1, lost);
+            Assert.Equal(VerificationState.Verified, Single(output).State);
+            Assert.Empty(ProofCache.LoadAllEntries(root));
+        }
+        finally { System.IO.Directory.Delete(root, recursive: true); }
+    }
+
+    private sealed class RowFailure(System.Func<System.Exception> raise)
+    {
+        private int _raised;
+
+        public bool Armed { get; set; } = true;
+
+        public int Raised => System.Threading.Volatile.Read(ref _raised);
+
+        public System.IDisposable Observe() => ConjectureSampler.ObserveJudgedRowsForTests(() =>
+        {
+            if (!Armed) return;
+            System.Threading.Interlocked.Increment(ref _raised);
+            throw raise();
+        });
+    }
+
+    private static ModuleDecl LawModule(string numeric, string law) => Parsed($$"""
+        module Test.RunLoss
+        pure F(n: {{numeric}}): {{numeric}}
+          verify "zero" { (0) == 0 }
+          verify "law" forall (n){{law}}
+        { return n; }
+        """);
+
+    [Theory]
+    [InlineData("Integer")]
+    [InlineData("Rational")]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CA2201:Do not raise reserved exception types",
+        Justification = "Inject an allocation failure inside the run without exhausting the host.")]
+    public void AnExceptionInsideTheRun_KeepsItsKindInTheReplay(string numeric)
+    {
+        var kinds = new (string Name, System.Func<System.Exception>? Raise, ConjectureSampler.ReplayKind? Kind, VerificationFailureReason? Reason)[]
+        {
+            ("none", null, ConjectureSampler.ReplayKind.Held, null),
+            ("allocation", () => new System.OutOfMemoryException("allocation stopped"), ConjectureSampler.ReplayKind.Unknown, VerificationFailureReason.OperationalResourceFailure),
+            ("timeout", () => new System.TimeoutException("time stopped"), ConjectureSampler.ReplayKind.Unknown, VerificationFailureReason.OperationalResourceFailure),
+            ("cancellation", () => new System.OperationCanceledException("run cancelled"), null, null),
+            ("defect", () => new System.DivideByZeroException("divided by zero"), ConjectureSampler.ReplayKind.Falsified, null),
+            ("unsupported", () => new System.InvalidOperationException("unsupported value"), ConjectureSampler.ReplayKind.Unknown, null),
+        };
+        var byKind = new System.Collections.Generic.Dictionary<string, int>(System.StringComparer.Ordinal);
+        foreach (var (name, raise, kind, reason) in kinds)
+        {
+            var module = LawModule(numeric, " { (n) == n }");
+            var failure = new RowFailure(raise ?? (() => new System.InvalidOperationException("unarmed"))) { Armed = raise is not null };
+            using var observed = failure.Observe();
+            var function = Assert.Single(module.Declarations.OfType<FunctionDecl>());
+            var analysis = ModuleAnalysis.Build(module);
+            object one = numeric == "Integer" ? System.Numerics.BigInteger.One : new Trulic.Runtime.Rational(1);
+            var assignment = new System.Collections.Generic.Dictionary<string, object> { ["n"] = one };
+            if (kind is null)
+            {
+                Assert.Throws<System.OperationCanceledException>(() => ConjectureSampler.Replay(function.ForallBlocks.Single(), function, analysis, assignment));
+            }
+            else
+            {
+                var replay = ConjectureSampler.Replay(function.ForallBlocks.Single(), function, analysis, assignment);
+                Assert.Equal(kind, replay.Kind);
+                Assert.Equal(reason, replay.Reason);
+                byKind[replay.Kind + "/" + replay.Reason] = byKind.GetValueOrDefault(replay.Kind + "/" + replay.Reason) + 1;
+            }
+            Assert.Equal(raise is null ? 0 : 1, failure.Raised);
+        }
+        Assert.Equal(new System.Collections.Generic.Dictionary<string, int>(System.StringComparer.Ordinal)
+        {
+            ["Held/"] = 1,
+            ["Unknown/OperationalResourceFailure"] = 2,
+            ["Falsified/"] = 1,
+            ["Unknown/"] = 1,
+        }, byKind);
+    }
+
+    public static TheoryData<string, string> RunLossRoutes()
+    {
+        var routes = new TheoryData<string, string>();
+        foreach (var numeric in new[] { "Integer", "Rational" })
+        foreach (var route in new[] { "domain input", "counterexample" })
+            routes.Add(numeric, route);
+        return routes;
+    }
+
+    [Theory]
+    [MemberData(nameof(RunLossRoutes))]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CA2201:Do not raise reserved exception types",
+        Justification = "Inject an allocation failure inside the run without exhausting the host.")]
+    public void AnAllocationFailureInsideTheRun_IsAResourceLoss_AndIsNotCached(string numeric, string route)
+    {
+        var domain = route == "domain input";
+        var module = LawModule(numeric, domain ? " where n == 123456789 { (n) == n }" : " { (n) == n + 1 }");
+        var failure = new RowFailure(() => new System.OutOfMemoryException("allocation stopped"));
+        using var observed = failure.Observe();
+        var hashes = LogicHasher.ComputeTargetHashes([module]);
+        var root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "trulic-run-loss-" + System.Guid.NewGuid().ToString("N"));
+        try
+        {
+            var cache = ProofCache.ForRoot(root);
+            var first = ProofConjectureDispatcher.Run([module], ["run-loss.trulic"], cache, hashes);
+            cache.Flush();
+            Assert.Equal(1, failure.Raised);
+            var lost = Single(first);
+            Assert.Equal(VerificationState.Unverified, lost.State);
+            Assert.Equal(VerificationFailureReason.OperationalResourceFailure, lost.Reason);
+            Assert.Null(lost.Witness);
+            Assert.Null(lost.ProofEvidence);
+            Assert.Equal(CrossCheckKind.NotRun, lost.CrossCheck?.Kind);
+            Assert.Contains("OutOfMemoryException: allocation stopped", lost.Message, System.StringComparison.Ordinal);
+            Assert.Empty(first.ClaimOutcomes);
+
+            failure.Armed = false;
+            var workers = 0;
+            ProofConjectureDispatcher.Output second;
+            using (SolverBounds.ObserveWorkerStartsForTests(() => System.Threading.Interlocked.Increment(ref workers)))
+                second = ProofConjectureDispatcher.Run([module], ["run-loss.trulic"], ProofCache.ForRoot(root), hashes);
+            Assert.True(workers > 0, "the lost claim was answered from the cache");
+            var healthy = Single(second);
+            Assert.Equal(domain ? VerificationState.Verified : VerificationState.Failed, healthy.State);
+            Assert.Equal(CrossCheckKind.Confirmed, healthy.CrossCheck?.Kind);
+            Assert.Equal(domain ? null : VerificationFailureReason.ProofDisproven, healthy.Reason);
+            Assert.Equal(!domain, healthy.Witness is not null);
+            Assert.Equal(domain ? 1 : 0, second.ClaimOutcomes.Count);
+            Assert.Equal(1, failure.Raised);
+        }
+        finally
+        {
+            if (System.IO.Directory.Exists(root)) System.IO.Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData("Integer")]
+    [InlineData("Rational")]
+    public void AnOutcomeQueryStoppedByResources_KeepsTheProof_AndTheNextRunCreditsIt(string numeric)
+    {
+        var module = LawModule(numeric, " { (n) == n }");
+        var hashes = LogicHasher.ComputeTargetHashes([module]);
+        var root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "trulic-credit-loss-" + System.Guid.NewGuid().ToString("N"));
+        try
+        {
+            var stopped = 0;
+            var cache = ProofCache.ForRoot(root);
+            ProofConjectureDispatcher.Output first;
+            using (SolverBounds.ObserveWorkerStartsForTests(() =>
+            {
+                if (!new System.Diagnostics.StackTrace().ToString().Contains("ReachedByClaim", System.StringComparison.Ordinal)) return;
+                System.Threading.Interlocked.Increment(ref stopped);
+                throw new EncoderResourceException("outcome query stopped");
+            }))
+                first = ProofConjectureDispatcher.Run([module], ["credit-loss.trulic"], cache, hashes);
+            cache.Flush();
+            Assert.Equal(1, stopped);
+            var proven = Single(first);
+            Assert.Equal(VerificationState.Verified, proven.State);
+            Assert.Null(proven.SampledCases);
+            Assert.Equal(CrossCheckKind.Confirmed, proven.CrossCheck?.Kind);
+            Assert.Equal(VerificationFailureReason.OperationalResourceFailure, proven.Reason);
+            Assert.Equal("the proof holds, and the outcome query stopped, so the claim credits no outcome: outcome query stopped", proven.Message);
+            Assert.Empty(first.ClaimOutcomes);
+            Assert.Empty(first.Diagnostics);
+
+            ProofConjectureDispatcher.Output Again(out int workers)
+            {
+                var started = 0;
+                var reopened = ProofCache.ForRoot(root);
+                ProofConjectureDispatcher.Output output;
+                using (SolverBounds.ObserveWorkerStartsForTests(() => System.Threading.Interlocked.Increment(ref started)))
+                    output = ProofConjectureDispatcher.Run([module], ["credit-loss.trulic"], reopened, hashes);
+                reopened.Flush();
+                workers = started;
+                return output;
+            }
+            var second = Again(out var secondWorkers);
+            Assert.True(secondWorkers > 0, "the claim with no outcome credit was answered from the cache");
+            Assert.Equal(VerificationState.Verified, Single(second).State);
+            Assert.Null(Single(second).Reason);
+            Assert.Single(second.ClaimOutcomes);
+
+            var third = Again(out var thirdWorkers);
+            Assert.Equal(0, thirdWorkers);
+            Assert.Equal(VerificationState.Verified, Single(third).State);
+            Assert.Null(Single(third).Reason);
+            Assert.Equal(second.ClaimOutcomes.Single().Value, third.ClaimOutcomes.Single().Value);
         }
         finally
         {

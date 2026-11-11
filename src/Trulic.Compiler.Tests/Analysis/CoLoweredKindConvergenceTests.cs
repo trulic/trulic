@@ -383,12 +383,15 @@ public partial class CoLoweredKindConvergenceTests
     /// kinds that read their type there share the owner of types, not a case,
     /// so a read of the table neither names a class nor is walked through:
     /// the table's owners (<c>Typer</c>, <c>TypedModule</c>) and the emitter's
-    /// readers of it (<c>EmittedTypeOf</c>, <c>TypeArgumentOf</c>, and
-    /// <c>MatchSubjectType</c>).
+    /// readers of it (<c>EmittedTypeOf</c>, <c>TypeArgumentOf</c>,
+    /// <c>SourceTypeOf</c>, <c>OperandType</c> and <c>MatchSubjectType</c>).
+    /// Alias projection reads the operand type; it does not give distinct
+    /// syntax kinds one operator.
     /// </summary>
     private static readonly string[] TypedTableReaders =
     [
         "Typer", "TypedModule", "ExpressionEmitter.EmittedTypeOf", "ExpressionEmitter.TypeArgumentOf",
+        "ExpressionEmitter.SourceTypeOf", "ExpressionEmitter.OperandType",
         "ExpressionEmitter.MatchSubjectType",
     ];
 

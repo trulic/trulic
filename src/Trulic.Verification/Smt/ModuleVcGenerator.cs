@@ -227,7 +227,17 @@ public static class ModuleVcGenerator
         {
             var localDiags = new List<Diagnostic>();
             var ctx = new ModuleVcDischargeContext(proofs, witnesses, localDiags);
-            results[i] = subjects[i].Discharge(subjects[i], ctx);
+            VerificationResult result;
+            try { result = subjects[i].Discharge(subjects[i], ctx); }
+            catch (EncoderResourceException exception)
+            {
+                var subject = subjects[i];
+                result = new VerificationResult(subject.EntryName, subject.SourceFile, subject.Line, subject.Column,
+                    VerificationState.Unverified, exception.Message, TargetFunction: subject.TargetFunction,
+                    Claim: subject.Claim, Reason: VerificationFailureReason.OperationalResourceFailure, Tier: subject.Tier);
+            }
+            results[i] = result.Reason == VerificationFailureReason.OperationalResourceFailure
+                ? result with { State = VerificationState.Unverified } : result;
             diagSlots[i] = localDiags;
         }, cancellationToken);
 

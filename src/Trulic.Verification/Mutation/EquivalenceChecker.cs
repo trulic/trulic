@@ -27,6 +27,11 @@ internal sealed class EquivalenceChecker(IEquivalenceProver? prover = null) : IE
         ArgumentNullException.ThrowIfNull(variant);
         cancellationToken.ThrowIfCancellationRequested();
         try { return CheckCore(originalModule, allModules, variant, cancellationToken); }
+        catch (EncoderResourceException exception)
+        {
+            return new EquivalenceAssessment(EquivalenceVerdict.Refused, DiagnosticCodes.ProofUndischarged,
+                exception.Message, Reason: VerificationFailureReason.OperationalResourceFailure);
+        }
         catch (OperationCanceledException) { throw; }
         catch (Exception exception)
         {
@@ -39,6 +44,8 @@ internal sealed class EquivalenceChecker(IEquivalenceProver? prover = null) : IE
         MutationVariant variant, CancellationToken cancellationToken)
     {
         var assessment = _prover.Check(originalModule, allModules, variant, cancellationToken);
+        if (assessment.Reason == VerificationFailureReason.OperationalResourceFailure
+            || assessment.DiagnosticCode == DiagnosticCodes.ToolchainDisagreement) return assessment;
         cancellationToken.ThrowIfCancellationRequested();
         var checkedAssessment = assessment.Verdict switch
         {
@@ -78,6 +85,7 @@ internal sealed class EquivalenceChecker(IEquivalenceProver? prover = null) : IE
         var (pair, _) = Prepare(originalModule, allModules, variant);
         if (pair is null) return assessment;
         var sampled = Sample(pair, cancellationToken);
+        if (sampled.Reason == VerificationFailureReason.OperationalResourceFailure) return sampled;
         return sampled.Verdict == EquivalenceVerdict.Disproved
             ? sampled with
             {
@@ -112,6 +120,9 @@ internal sealed class EquivalenceChecker(IEquivalenceProver? prover = null) : IE
             ConjectureSampler.ReplayKind.Held => Disputed("the run gives the same result for both there"),
             ConjectureSampler.ReplayKind.OutsideDomain when assessment.ArgumentsComplete =>
                 Disputed("that input is outside the function's checks when run"),
+            _ when pair.Original.Params.Any(parameter => ConjectureSampler.UsesFractional(parameter.Type, pair.OriginalAnalysis)) =>
+                EquivalenceAssessment.Refused(DiagnosticCodes.ProofUndischarged,
+                    $"the full exact Rational witness could not be validated: {replay.Detail}"),
             _ => assessment with { Cause = $"not cross-checked: {replay.Detail}" },
         };
     }

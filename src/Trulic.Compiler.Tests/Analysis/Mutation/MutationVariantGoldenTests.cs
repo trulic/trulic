@@ -40,7 +40,7 @@ public class MutationVariantGoldenTests
           return a + b > 10 && a * b < 100 || a - b == 0;
         }
 
-        pure Cap(flag: Boolean, n: Decimal): Decimal
+        pure Cap(flag: Boolean, n: Decimal): Rational
           verify "capped" {
             (false, 4.0) == 0.0
             (true, 4.0) == 6.0
@@ -62,7 +62,7 @@ public class MutationVariantGoldenTests
           Weird
         }
 
-        pure Split(total: Decimal, parts: Integer): Decimal
+        pure Split(total: Decimal, parts: Integer): Rational
           rejects RoundError
           check parts > 0 rejects RoundError.BadParts("parts must be positive")
           verify "splits" {
@@ -73,7 +73,7 @@ public class MutationVariantGoldenTests
           return total / parts rounded HalfUp to 2;
         }
 
-        pure Capped(amount: Decimal): Decimal
+        pure Capped(amount: Decimal): Rational
           verify "capped" {
             (2.345) == 2.35
           }
@@ -92,7 +92,7 @@ public class MutationVariantGoldenTests
           Wrong(Amount: Decimal)
         }
 
-        pure Take(amount: Decimal): Decimal
+        pure Take(amount: Decimal): Rational
           rejects PayError
           verify "taken" {
             (50.0) == 50.0

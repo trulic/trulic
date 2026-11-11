@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using Trulic.Compiler.Analysis.Binding;
 
 namespace Trulic.Compiler.Analysis;
@@ -12,17 +11,8 @@ namespace Trulic.Compiler.Analysis;
 /// </summary>
 public static class TypeProse
 {
-    /// <summary>
-    /// Why an <c>Option</c> payload pair is refused, completing "… cannot fill
-    /// the `Option&lt;T&gt;` slot: ". A <c>Decimal</c> payload names the payload
-    /// it would cut, not the <c>Option</c> around it, so the remedy points at
-    /// the declaration to change (#1147).
-    /// </summary>
-    public static string PayloadRemedy(string valueBase, string slotBase) =>
-        string.Equals(valueBase, "Decimal", StringComparison.Ordinal) && ConversionLattice.IsNumeric(slotBase)
-            ? $"a `Decimal` payload would lose its fraction in {Describe(slotBase)} payload. "
-              + $"Declare the payload as {Describe(slotBase)}, or widen the slot"
-            : Remedy(valueBase, slotBase);
+    /// <summary>The explicit conversion required for a payload uses the scalar rule.</summary>
+    public static string PayloadRemedy(string valueBase, string slotBase) => Remedy(valueBase, slotBase);
 
     /// <summary>
     /// Why the pair is refused, completing "… cannot fill a `T` slot: ". A
@@ -48,36 +38,18 @@ public static class TypeProse
             + "defines no conversion between them",
         _ when ConversionLattice.IsNumeric(valueBase) && ConversionLattice.IsNumeric(slotBase) =>
             $"{Describe(valueBase)} holds values {Describe(slotBase)} cannot. "
-            + "Narrowing is never implicit "
-            + $"here — declare the value as {Describe(slotBase)} (a `let` takes an annotation), or widen "
-            + "the slot",
+            + "Narrowing is never implicit here. Write "
+            + $"`.{TypeSpellingPolicy.TypeSpellingPolicyFunctions.ExactRepresentationMember(slotBase)}` "
+            + "to check exact representability, or widen the slot",
         _ =>
             $"{Describe(valueBase)} is not {Describe(slotBase)}, and this "
             + "language defines no conversion "
             + "between them",
     };
 
-    /// <summary>
-    /// Why an EQUALITY is refused, completing "… is not an equality this
-    /// language defines. ".
-    /// <para>
-    /// Distinct from <see cref="Remedy"/>, which answers for a SLOT. A slot
-    /// admits the numeric widening, so its remedy talks about narrowing and
-    /// about widening the slot — and both halves are false at an equality.
-    /// <c>Integer == Decimal</c> is refused even though an <c>Integer</c> fills
-    /// a <c>Decimal</c> slot, so "holds values an `Integer` cannot" states the
-    /// containment BACKWARDS, and there is no slot here to widen. This code is
-    /// not overridable, so a remedy false of the program it refuses is worse
-    /// than none.
-    /// </para>
-    /// </summary>
+    /// <summary>Refused equalities retain nominal identity; built-in numeric pairs widen exactly.</summary>
     public static string EqualityRemedy(string leftBase, string rightBase) =>
-        ConversionLattice.IsNumeric(leftBase) && ConversionLattice.IsNumeric(rightBase)
-            ? $"{Describe(leftBase)} and {Describe(rightBase)} are different declared types, "
-              + "and this language compares only identical ones. The numeric widening applies "
-              + "where a value fills a slot, not at an equality. Bring both sides to one type "
-              + "first — a `let` takes an annotation — then compare"
-            : Remedy(leftBase, rightBase);
+        Remedy(leftBase, rightBase);
 
     /// <summary>
     /// The article a GOVERNED name takes, written down. English pronunciation
@@ -91,7 +63,7 @@ public static class TypeProse
     /// </para>
     /// </summary>
     public static string? ArticleFor(string name) =>
-        Articles.TryGetValue(name, out var article) ? article : null;
+        TypeSpellingPolicy.TypeSpellingPolicyFunctions.ArticleOf(name) is { Length: > 0 } article ? article : null;
 
     /// <summary>
     /// A name in prose: <c>an `Integer`</c> for a name this rule can
@@ -133,30 +105,6 @@ public static class TypeProse
     /// </summary>
     public static string Capitalised(string text) =>
         text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text.Substring(1);
-
-    /// <summary>
-    /// The article each name in the built-in vocabulary takes. Written down
-    /// rather than computed: the rule is English, not spelling. <c>Uuid</c> is
-    /// read letter by letter — "you-you-eye-dee" — so it takes <c>a</c>.
-    /// </summary>
-    private static readonly Dictionary<string, string> Articles =
-        new Dictionary<string, string>(StringComparer.Ordinal)
-        {
-            ["Boolean"] = "a",
-            ["Bytes"] = "a",
-            ["CalendarDuration"] = "a",
-            ["Date"] = "a",
-            ["DayOfWeek"] = "a",
-            ["Decimal"] = "a",
-            ["Duration"] = "a",
-            ["Instant"] = "an",
-            ["Integer"] = "an",
-            ["LocalDateTime"] = "a",
-            ["String"] = "a",
-            ["Time"] = "a",
-            ["Uuid"] = "a",
-            ["Zone"] = "a",
-        };
 
     /// <summary>Why two declarations disagree, as one clause;
     /// <paramref name="owner"/> names whose type arguments differ.</summary>

@@ -397,7 +397,7 @@ real workspace + scheduler for the harness.
   the scheduler honours.
 - **#263** — diagnostic message quality; the hover and CodeLens text
   follow the same discipline.
-- **#268** — Decimal SMT encoding; produces the `refused` state the live
+- **#268** — typed numeric SMT encoding (ADR-0044); unsupported evidence produces the `refused` state the live
   decoration renders as yellow.
 - **#293** — pre-1.0 schema freeze of `VerificationResult`; consumes the
   final shape after `WitnessPrettyPrinter` and the live channel have

@@ -7,6 +7,116 @@ namespace Trulic.Compiler.Tests.Analysis;
 
 public sealed class ExpressionTypesBoundResultTests
 {
+    public static IEnumerable<object?[]> NumericAdapterCells()
+    {
+        var numbers = SymbolTable.BuiltInTypeNames.Where(ConversionLattice.IsNumeric).ToArray();
+        var routes = new[] { "tabled", "names", "bound" };
+        foreach (var left in numbers)
+        foreach (var right in numbers)
+        foreach (var leftDepth in Enumerable.Range(0, 3))
+        foreach (var rightDepth in Enumerable.Range(0, 3))
+        foreach (var op in new[] { "+", "-", "*", "/" })
+        foreach (var route in routes)
+            yield return new object?[] { left, leftDepth, right, rightDepth, $"left {op} right", route,
+                op != "/" && left == "Integer" && right == "Integer" ? "Integer" : "Rational" };
+        foreach (var left in numbers)
+        foreach (var depth in Enumerable.Range(0, 3))
+        foreach (var route in routes)
+        {
+            yield return new object?[] { left, depth, "", 0, "-left", route, left == "Integer" ? "Integer" : "Rational" };
+            foreach (var mode in Enum.GetNames<Trulic.Runtime.TrulicRounding>())
+                yield return new object?[] { left, depth, "", 0, $"left rounded {mode} to 2", route, "Rational" };
+        }
+        foreach (var expression in new[] { "left * right", "left / right", "-left", "left rounded Floor to 2", "missing rounded Floor to 2" })
+        foreach (var depth in Enumerable.Range(0, 3))
+        foreach (var route in routes)
+            yield return new object?[] { "Uuid", depth, "Integer", 0, expression, route, null };
+    }
+
+    [Fact]
+    public void NumericAdapterPopulation()
+    {
+        Assert.Equal(1233, NumericAdapterCells().Count());
+        Assert.Equal(9, NumericAdapterAliasMemberCells().Count());
+    }
+
+    [Theory]
+    [MemberData(nameof(NumericAdapterCells))]
+    public void NumericAdapters_AgreeAcrossWrittenAndDetachedScopes(
+        string left, int leftDepth, string right, int rightDepth, string expression, string route, string? expected)
+    {
+        var declarations = new System.Text.StringBuilder();
+        string Alias(string type, int depth, string prefix)
+        {
+            for (var i = 1; i <= depth; i++)
+            {
+                var alias = prefix + i;
+                declarations.AppendLine($"type {alias}: {type}");
+                type = alias;
+            }
+            return type;
+        }
+        var leftType = Alias(left, leftDepth, "Left");
+        var rightType = right.Length == 0 ? "" : Alias(right, rightDepth, "Right");
+        var parameters = $"left: {leftType}" + (right.Length == 0 ? "" : $", right: {rightType}");
+        var inputs = right.Length == 0 ? "1" : "1, 1";
+        var rowValue = expression switch { "left + right" => "2", "left - right" => "0", "-left" => "-1", _ => "1" };
+        var row = expected is null ? "" : $"verify \"one\" {{ ({inputs}) == {rowValue} }}";
+        var divisor = "right" + string.Concat(Enumerable.Repeat(".Value", rightDepth));
+        var guardedDivision = expression == "left / right" && expected is not null;
+        var term = guardedDivision ? $"left / {divisor}" : expression;
+        var guard = guardedDivision ? $"if ({divisor} == 0) {{ return 0; }} " : "";
+        var parsed = TrulicParser.Parse($"module Numeric.Adapter\n{declarations}pure F({parameters}): Rational {row} {{ {guard}return {term}; }}");
+        var result = SemanticAnalyzer.Analyze([parsed]);
+        if (expected is not null)
+            Assert.DoesNotContain(result.Diagnostics, diagnostic => diagnostic.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+        var module = Assert.Single(result.Analyses!.Modules);
+        var analysis = result.Analyses.For(module);
+        var function = Assert.Single(module.Declarations.OfType<FunctionDecl>());
+        var written = Assert.Single(function.Body!.Statements.OfType<ReturnStatement>()).Value;
+        var types = function.Params.ToDictionary(parameter => parameter.Name, parameter => parameter.Type);
+        var names = types.ToDictionary(pair => pair.Key, pair => pair.Value.Name);
+        var bound = types.ToDictionary(pair => pair.Key, pair => analysis.BindType(pair.Value)!);
+        IReadOnlyDictionary<string, string> scope = route == "names" ? names
+            : new TypedScope(names, types, bound, new HashSet<string>(names.Keys));
+        var node = route == "tabled" ? written : TrulicParser.ParseExpression(term);
+        if (route != "tabled") Assert.False(analysis.Typed.TryGetType(node, out _));
+        Assert.Equal(expected, ExpressionTypes.TypeNameOf(node, scope, analysis));
+        Assert.Equal(expected, ExpressionTypes.BaseTypeOf(node, scope, analysis));
+    }
+
+    public static IEnumerable<object?[]> NumericAdapterAliasMemberCells()
+    {
+        foreach (var visibility in new[] { "visible", "hidden", "shadowed" })
+        foreach (var route in new[] { "tabled", "names", "bound" })
+            yield return new object?[] { visibility, route,
+                route == "names" && visibility != "visible" ? null : "Rational" };
+    }
+
+    [Theory]
+    [MemberData(nameof(NumericAdapterAliasMemberCells))]
+    public void NumericAdapterAliasMembers_KeepForeignOwner(string visibility, string route, string? expected)
+    {
+        var shared = TrulicParser.Parse("module Shared.Numeric\ntype Amount: Rational\ntype Price: Amount");
+        var imports = visibility == "visible" ? "Price, Amount" : "Price";
+        var local = visibility == "shadowed" ? "type Amount: Integer" : "";
+        var parsed = TrulicParser.Parse($"module Local.Numeric\nimport Shared.Numeric {{ {imports} }}\n{local}\npure F(item: Price): Rational verify \"one\" {{ (1) == 1 }} {{ return item.Value.Value; }}");
+        var result = SemanticAnalyzer.Analyze([shared, parsed]);
+        Assert.DoesNotContain(result.Diagnostics, diagnostic => diagnostic.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+        var module = result.Analyses!.Modules.Single(candidate => candidate.Name == parsed.Name);
+        var analysis = result.Analyses.For(module);
+        var function = Assert.Single(module.Declarations.OfType<FunctionDecl>());
+        var written = Assert.Single(function.Body!.Statements.OfType<ReturnStatement>()).Value;
+        var types = function.Params.ToDictionary(parameter => parameter.Name, parameter => parameter.Type);
+        var names = types.ToDictionary(pair => pair.Key, pair => pair.Value.Name);
+        var bound = types.ToDictionary(pair => pair.Key, pair => analysis.BindType(pair.Value)!);
+        IReadOnlyDictionary<string, string> scope = route == "names" ? names
+            : new TypedScope(names, types, bound, new HashSet<string>(names.Keys));
+        var node = route == "tabled" ? written : TrulicParser.ParseExpression("item.Value.Value");
+        Assert.Equal(expected, ExpressionTypes.TypeNameOf(node, scope, analysis));
+        Assert.Equal(expected, ExpressionTypes.BaseTypeOf(node, scope, analysis));
+    }
+
     [Fact]
     public void UfcsResult_RequiresAVisibleFunctionExactArityAndOwnedReceiver()
     {

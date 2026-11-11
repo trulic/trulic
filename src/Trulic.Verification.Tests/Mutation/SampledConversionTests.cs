@@ -29,8 +29,8 @@ public class SampledConversionTests
         return module;
     }
 
-    private static decimal Execute(ModuleDecl module, long input, params ModuleDecl[] imports)
-        => Assert.IsType<decimal>(ExecuteValue(module, input, imports));
+    private static Trulic.Runtime.Rational Execute(ModuleDecl module, long input, params ModuleDecl[] imports)
+        => Assert.IsType<Trulic.Runtime.Rational>(ExecuteValue(module, input, imports));
 
     private static object ExecuteValue(ModuleDecl module, long input, params ModuleDecl[] imports)
     {
@@ -74,7 +74,7 @@ public class SampledConversionTests
         var candidate = Parse(ProbeSource.Replace("Wide(n) + 1.0", "Wide(n) - 1.0", StringComparison.Ordinal));
         Assert.Equal(9223372036854775808m, Execute(original, long.MaxValue));
         Assert.Equal(9223372036854775806m, Execute(candidate, long.MaxValue));
-        var result = Compare(original, candidate);
+        var result = Compare(original, candidate, new RefusingProver());
         Assert.Equal(EquivalenceVerdict.Disproved, result.Verdict);
         Assert.Equal(0, result.Sampling!.Lost);
         Assert.Contains(long.MaxValue.ToString(System.Globalization.CultureInfo.InvariantCulture), result.Witness, StringComparison.Ordinal);
@@ -85,7 +85,7 @@ public class SampledConversionTests
     {
         var prefix = ProbeSource[..ProbeSource.IndexOf("pure Compute", StringComparison.Ordinal)];
         const string function = """
-            pure Compute(n: Integer): Decimal
+            pure Compute(n: Integer): Rational
               verify "zero" { (0) == 0.0 }
             { return BODY; }
             """;
@@ -96,7 +96,7 @@ public class SampledConversionTests
             Assert.Equal((decimal)input, Execute(original, input));
             Assert.Equal((decimal)input, Execute(candidate, input));
         }
-        var result = Compare(original, candidate);
+        var result = Compare(original, candidate, new RefusingProver());
         Assert.Equal(EquivalenceVerdict.EquivalentBySampling, result.Verdict);
         Assert.Equal(1000, result.Sampling!.Compared);
         Assert.Equal(0, result.Sampling.Lost);
@@ -115,10 +115,10 @@ public class SampledConversionTests
             module Probe.ConversionSlots
             type Amount: Decimal
             shape Box { Value: Decimal }
-            pure Lift(n: Integer): Decimal
+            pure Lift(n: Integer): Rational
               verify "zero" { (0) == 0.0 }
             { return n; }
-            pure Compute(n: Integer): Decimal
+            pure Compute(n: Integer): Rational
               verify "zero" { (0) == 0.0 }
             { BODY }
             """;
@@ -134,7 +134,7 @@ public class SampledConversionTests
         var function = original.Declarations.OfType<FunctionDecl>().Single(function => function.Name == "Compute");
         var returned = Assert.IsType<ConjectureSampler.CallOutcome.Returned>(ConjectureSampler.EvaluateCall(function,
             analysis, new Dictionary<string, object> { ["n"] = new BigInteger(long.MaxValue) }));
-        Assert.Equal((decimal)long.MaxValue, Assert.IsType<decimal>(returned.Value));
+        Assert.Equal(new Trulic.Runtime.Rational(long.MaxValue), Assert.IsType<Trulic.Runtime.Rational>(returned.Value));
     }
 
     [Theory]
@@ -144,14 +144,14 @@ public class SampledConversionTests
     {
         var library = TrulicParser.Parse("""
             module Lib.Conversion
-            pure Wide(receiver: Integer, n: Decimal): Decimal
+            pure Wide(receiver: Integer, n: Decimal): Rational
               verify "zero" { (0, 0.0) == 0.0 }
             { let stored: Decimal = n; return (stored * 2) / 2; }
             """);
         const string source = """
             module Probe.ImportedConversion
             import Lib.Conversion
-            pure Compute(n: Integer): Decimal
+            pure Compute(n: Integer): Rational
               verify "zero" { (0) == 0.0 }
             { return BODY; }
             """;
@@ -171,9 +171,9 @@ public class SampledConversionTests
         var prefix = ProbeSource[..ProbeSource.IndexOf("pure Compute", StringComparison.Ordinal)];
         const string function = """
             error Fault { Stop(Value: Decimal) }
-            pure Compute(n: Integer): Decimal
+            pure Compute(n: Integer): Rational
               rejects Fault
-              check n == 0 rejects Fault.Stop(PAYLOAD)
+              check n == 0 rejects Fault.Stop((PAYLOAD).toDecimalExact())
               verify "zero" { (0) == 0.0 }
               verify "stop" { (3) rejects Fault.Stop(3.0) }
             { return 0.0; }
@@ -202,16 +202,16 @@ public class SampledConversionTests
             module Probe.UnsupportedTraitConversion
             trait HasValue { Value: Integer }
             shape Box : HasValue { Value: Integer }
-            pure Read(box: HasValue): Decimal
+            pure Read(box: HasValue): Rational
               verify "zero" { (Box { Value: 0 }) == 0.0 }
             { return (box.Value * 2.0) / 2.0; }
-            pure Compute(n: Integer): Decimal
+            pure Compute(n: Integer): Rational
               verify "zero" { (0) == 0.0 }
             { return Read(Box { Value: n }); }
             """ : """
             module Probe.UnsupportedCaseConversion
             union Number(Decimal) { Empty }
-            pure Compute(n: Integer): Decimal
+            pure Compute(n: Integer): Rational
               verify "zero" { (0) == 0.0 }
             { let wrapped: Number = n; return 0.0; }
             """;
@@ -229,7 +229,7 @@ public class SampledConversionTests
     {
         var prefix = ProbeSource[..ProbeSource.IndexOf("pure Compute", StringComparison.Ordinal)];
         var module = Parse(prefix + """
-            pure Compute(n: Integer): Decimal
+            pure Compute(n: Integer): Rational
               verify "zero" { (0) == 0.0 }
               verify "identity" forall (n) { (n) == n * 1.0 }
             { return Wide(n); }
@@ -243,7 +243,7 @@ public class SampledConversionTests
         {
             var path = Path.Combine(directory.FullName, "Probe.trulic");
             File.WriteAllText(path, prefix + """
-                pure Compute(n: Integer): Decimal
+                pure Compute(n: Integer): Rational
                   verify "zero" { (0) == 0.0 }
                   verify "identity" forall (n) { (n) == n * 1.0 }
                 { return Wide(n); }
@@ -261,7 +261,7 @@ public class SampledConversionTests
     {
         var library = TrulicParser.Parse("""
             module Lib.AliasConversion
-            private pure Wide(n: Decimal): Decimal
+            private pure Wide(n: Decimal): Rational
               verify "zero" { (0.0) == 0.0 }
             { return (n * 2) / 2; }
             type Guarded: Integer
@@ -270,7 +270,7 @@ public class SampledConversionTests
         const string source = """
             module Probe.AliasConversion
             import Lib.AliasConversion { Guarded }
-            pure Compute(n: Integer): Decimal
+            pure Compute(n: Integer): Rational
               verify "zero" { (0) == 0.0 }
             {
               let guarded: Guarded = n;
@@ -293,14 +293,14 @@ public class SampledConversionTests
     {
         var library = TrulicParser.Parse("""
             module Lib.WitnessConversion
-            pure Lift(n: Integer): Decimal
+            pure Lift(n: Integer): Rational
               verify "zero" { (0) == 0.0 }
             { let value: Decimal = n; return (value * 2) / 2; }
             """);
         var module = TrulicParser.Parse("""
             module Probe.WitnessConversion
             import Lib.WitnessConversion
-            pure Compute(n: Integer): Decimal
+            pure Compute(n: Integer): Rational
               verify "zero" { (0) == 0.0 }
             { return Lift(n); }
             """);
@@ -312,7 +312,7 @@ public class SampledConversionTests
         var result = ConjectureSampler.EvaluateCall(function, analysis,
             new Dictionary<string, object> { ["n"] = new BigInteger(long.MaxValue) }, callable);
         var returned = Assert.IsType<ConjectureSampler.CallOutcome.Returned>(result);
-        Assert.Equal((decimal)long.MaxValue, Assert.IsType<decimal>(returned.Value));
+        Assert.Equal(new Trulic.Runtime.Rational(long.MaxValue), Assert.IsType<Trulic.Runtime.Rational>(returned.Value));
     }
 
     [Fact]

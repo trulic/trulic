@@ -120,7 +120,7 @@ The rule that a function may only reject with kinds declared in its contract (`r
 _Avoid_: checked exceptions, error contract.
 
 **Defect**:
-A programmer error surfaced at runtime by a **closed, named list** of partial operations: arithmetic overflow, division by zero, out-of-bounds indexing. A defect **throws** at runtime; it is never a domain outcome, never appears in a `rejects` contract, and is the author's responsibility to make unreachable. The proof tier does not ignore defects: a `Verified` quantified claim asserts the claim holds **and** no defect is reachable over the quantified domain (defect-freedom side-conditions); where defect-freedom cannot be discharged, the claim is **refused**, never silently passed. The list is closed — new operations do not become defects without an ADR.
+A programmer error surfaced at runtime by a **closed, named list** of partial operations: checked Integer overflow, division by zero, out-of-bounds indexing, and unrepresentable explicit numeric conversions (ADR-0044). Operational allocation, cancellation and budget failures are losses, never domain outcomes or successful evidence. A defect **throws** at runtime; it is never a domain outcome, never appears in a `rejects` contract, and is the author's responsibility to make unreachable. The proof tier does not ignore defects: a `Verified` quantified claim asserts the claim holds **and** no defect is reachable over the quantified domain (defect-freedom side-conditions). A defect Z3 reaches at an input where the run meets it fails the claim with that input; where defect-freedom otherwise cannot be discharged, the claim is **refused**, never silently passed (ADR-0009). The list is closed — new operations do not become defects without an ADR.
 An emitted bounded-integer comparison with a literal outside the 64-bit `Integer` runtime range is `TRULIC2054` before it can reach the host compiler.
 _Avoid_: exception, panic, fault, error (reserve **rejection** for domain-level "no").
 
@@ -157,7 +157,7 @@ A source measure of paths that sets no number of rows, with an optional project 
 _Avoid_: TCC (the retired name).
 
 **Forall claim**:
-A universal verification claim, written `verify "label" forall (…) [where …] { … }` on a function. Z3 attempts it first; when Z3 refuses (for example `Decimal` rounding — see issue #268), the sampler answers it with randomized inputs. Its badge is one of **Proven**, **Sampled(N)**, **Failed** or **Refused** (#922).
+A universal verification claim, written `verify "label" forall (…) [where …] { … }` on a function. Z3 attempts it first; when Z3 refuses an unsupported expression or exhausts its operational budget, the sampler answers it with randomized inputs. Its badge is one of **Proven**, **Sampled(N)**, **Failed** or **Refused** (#922).
 _Avoid_: proof, conjecture (removed keywords).
 
 **Proven**:
@@ -391,6 +391,20 @@ ADR-0029 replaces this vocabulary, and #794 to #798 carry it into the tree. #794
 >
 > **A:** Verify block — one happy path is enough? There's one `if`.
 >
-> **B:** Enough rows to take both its sides, or `TRULIC3005` names the one you missed. And you'll need a verification per declared rejection kind on the function, or the contract obligation fails. And don't expect the partial-refund amount to be proven with `forall` — Z3 will refuse the `Decimal` rounding, so the claim is only sampled. A worked verify example pins it exactly.
+> **B:** Enough rows to take both its sides, or `TRULIC3005` names the one you missed. And you'll need a verification per declared rejection kind on the function, or the contract obligation fails. Exact entitlement and grid settlement can be proven with `forall`. A proof still owes definedness, domain landings and valid Rational evidence. A worked verify example pins the policy.
 >
 > **A:** Got it. I'll tag `RefundedAmount` `@PII` too — it propagates into the `CustomerLedger` read model.
+
+### Rational, quantization and storage
+
+Rational is the exact fractional numeric value. Fractional arithmetic and all
+`rounded` operations retain it. Integer-only arithmetic remains checked.
+Quantization selects a point on a positive zero-origin grid; explicit exact
+conversion checks a bounded representation. Domain checks state meaning and
+remain separate from both. The full contract lives in
+[the language reference §4.8](docs/language-reference.md#48-arithmetic-division-and-rounding)
+and [ADR-0044](docs/adr/0044-exact-rational-arithmetic.md).
+
+Numeric backend encoding resources and unsupported implicit checked-element
+container landings follow [ADR-0044](docs/adr/0044-exact-rational-arithmetic.md#backend-encoding-resources).
+The backend budget does not constrain Rational mathematics or runtime precision. Exact numeric host formats and unsupported approximate/opaque numeric types follow the same language-reference boundary contract; generic parameters cannot bypass it.

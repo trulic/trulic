@@ -19,7 +19,7 @@ entity Doc {
   Id: Uuid
   Status: St
   Count: Integer
-  Rate: Decimal
+  Rate: Rational
 
   example Start {
     Id: "11111111-1111-1111-1111-111111111111"
@@ -34,7 +34,7 @@ entity Doc {
         with { Count: next }
     }
 
-    Go(next: Decimal) {
+    Go(next: Rational) {
       Start => Done
         with { Rate: next }
     }

@@ -3,7 +3,7 @@ module Trulic.Verification.SmtEncodingPolicy
 rationale {
   The #268 proof-encoding contract: which SMT sort family each Trulic
   type name is discharged under. Integer widths share the unbounded Int
-  sort; Decimal encodes as Real; List encodes as a sequence, so length and slicing carry
+  sort; Decimal and Rational encode as Real; List encodes as a sequence, so length and slicing carry
   (#729, ADR-0028); everything else — strings, shapes, traits, maps — is
   a per-name uninterpreted sort. Alongside it, the #367 equality
   contract: which declared equality (§3.7.5) the encoder expands at an
@@ -58,6 +58,7 @@ pure SortFamily(typeName: String): SmtSort
     ("Integer") == SmtSort.IntSort
     ("Boolean") == SmtSort.BoolSort
     ("Decimal") == SmtSort.RealSort
+    ("Rational") == SmtSort.RealSort
     ("String") == SmtSort.Uninterpreted
     ("Invoice") == SmtSort.Uninterpreted
     ("List") == SmtSort.SeqSort
@@ -81,6 +82,7 @@ pure SortFamily(typeName: String): SmtSort
     "Integer" => SmtSort.IntSort
     "Boolean" => SmtSort.BoolSort
     "Decimal" => SmtSort.RealSort
+    "Rational" => SmtSort.RealSort
     "List" => SmtSort.SeqSort
     "Instant" => SmtSort.IntSort
     "Duration" => SmtSort.IntSort
@@ -346,18 +348,6 @@ union RefusalCause {
   /// non-literal, and any relation between two string columns. The string
   /// theory closes those.
   StringRefinementBeyondEquality
-  /// `/` whose operands are not statically exact. Under the Decimal-as-Real
-  /// encoding the solver would accept a model the runtime rounds or rejects,
-  /// so the tier declines (#268).
-  NonExactDecimalDivision
-  /// `+`, `-` or `*` over `Decimal` whose exact result can need more than a
-  /// `Decimal` holds: more than 28 decimal places, or more digits than its
-  /// 96-bit mantissa. The solver states the exact real and the host rounds
-  /// it, so a claim could hold in one and fail in the other. The landing gate
-  /// also reads `/` and `rounded … to N` as the host's rounding; a
-  /// counterexample there that leans on a value the host rounds past what a
-  /// `Decimal` holds is this cause too.
-  InexactDecimalArithmetic
   /// Reading a civil component off a temporal value. Civil conversion reads a
   /// table of calendar and zone rules, which is not linear integer arithmetic,
   /// so no term over the count the value encodes as gives the component
@@ -373,13 +363,9 @@ union RefusalCause {
 ///
 /// Every missing encoding is the encoder's: an expression form with no case, a
 /// member with no terms to work over, and a column sort with no datatype. The
-/// four language-intended causes are answers the language chose: a non-exact
-/// division, and a product past the host's scale, must not be modelled as
-/// exact rational arithmetic (#268, #910), civil
-/// conversion is not linear integer arithmetic (ADR-0029), and a claim over an
-/// unbounded domain must not promise defect-freedom the runtime does not give
-/// (ADR-0009). Widening the encoder for one of those four would make the
-/// answer wrong rather than better.
+/// language-intended causes cover civil conversion and unproved checked
+/// arithmetic definedness. Exact fractional arithmetic has no storage-rounding
+/// refusal; explicit conversions retain their representability obligations.
 pure RefusalOwnershipOf(cause: RefusalCause): RefusalOwnership
   verify "A missing expression case is the encoder's" {
     (RefusalCause.UnencodedMatchExpression) == RefusalOwnership.EncoderOwned
@@ -397,15 +383,11 @@ pure RefusalOwnershipOf(cause: RefusalCause): RefusalOwnership
     (RefusalCause.StringRefinementBeyondEquality) == RefusalOwnership.EncoderOwned
   }
   verify "The language intends an answer a wider encoder would make wrong" {
-    (RefusalCause.NonExactDecimalDivision) == RefusalOwnership.LanguageIntended
-    (RefusalCause.InexactDecimalArithmetic) == RefusalOwnership.LanguageIntended
     (RefusalCause.CivilConversion) == RefusalOwnership.LanguageIntended
     (RefusalCause.DefectFreedomUnproven) == RefusalOwnership.LanguageIntended
   }
 {
   return match cause {
-    NonExactDecimalDivision => RefusalOwnership.LanguageIntended
-    InexactDecimalArithmetic => RefusalOwnership.LanguageIntended
     CivilConversion => RefusalOwnership.LanguageIntended
     DefectFreedomUnproven => RefusalOwnership.LanguageIntended
     UnencodedMatchExpression => RefusalOwnership.EncoderOwned
@@ -420,4 +402,31 @@ pure RefusalOwnershipOf(cause: RefusalCause): RefusalOwnership
     UnencodableTableColumn => RefusalOwnership.EncoderOwned
     StringRefinementBeyondEquality => RefusalOwnership.EncoderOwned
   };
+}
+
+/// A runtime Decimal representation carries bounds; Rational arithmetic does not.
+pure HasDecimalDomain(typeName: String): Boolean
+  verify "representation bounds" {
+    ("Decimal") == true
+    ("Rational") == false
+    ("Integer") == false
+  }
+{
+  return typeName == "Decimal";
+}
+
+/// Supplied host collections and text expose a signed 32-bit length.
+pure SizeHasHostWidth(receiver: String, member: String): Boolean
+  verify "size projection ownership" {
+    (receiver: "String", member: "Length") == true
+    (receiver: "Bytes", member: "Length") == true
+    (receiver: "List", member: "Length") == true
+    (receiver: "Map", member: "Length") == true
+    (receiver: "Set", member: "Length") == true
+    (receiver: "Wallet", member: "Length") == false
+    (receiver: "Rational", member: "Length") == false
+    (receiver: "String", member: "Value") == false
+  }
+{
+  return member == "Length" && (receiver == "String" || receiver == "Bytes" || receiver == "List" || receiver == "Map" || receiver == "Set");
 }

@@ -126,12 +126,12 @@ pure Square(n: Integer): Integer
     // ----------------------------------------------------------------------
 
     [Fact]
-    public void Refuses_DivisionInBody()
+    public void Disproves_NonnegativeDivisionClaim()
     {
         var r = Discharge(@"
 module Test.Refuse
 
-pure Half(x: Decimal, n: Decimal): Decimal
+pure Half(x: Decimal, n: Decimal): Rational
   verify ""half"" forall (x) {
     (x, 2.0) >= 0
   }
@@ -139,17 +139,17 @@ pure Half(x: Decimal, n: Decimal): Decimal
   return x / n;
 }
 ");
-        Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
-        Assert.NotNull(r.RefusedAt);
+        Assert.Equal(ProofDischargeEngine.Outcome.Failed, r.Outcome);
+        Assert.NotNull(r.Witness);
     }
 
     [Fact]
-    public void Refuses_RoundedDivision()
+    public void Disproves_RoundedDivisionIdentity()
     {
         var r = Discharge(@"
 module Test.Refuse
 
-pure Round2(x: Decimal): Decimal
+pure Round2(x: Decimal): Rational
   verify ""rounded identity"" forall (x) {
     (x) == x
   }
@@ -157,6 +157,6 @@ pure Round2(x: Decimal): Decimal
   return x / 3.0 rounded HalfUp to 2;
 }
 ");
-        Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
+        Assert.Equal(ProofDischargeEngine.Outcome.Failed, r.Outcome);
     }
 }

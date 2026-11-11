@@ -54,9 +54,9 @@ public static class CliApp
     {
         ArgumentNullException.ThrowIfNull(args);
 
-        var isBuild = args.Count > 0 && args[0] == CompileBranch
-            && (args.Count == 1 || (args[1] != CompileFix && args[1] != SpectreDefaultCommand))
-            && !args.Any(HelpOptions.Contains);
+        var isBuild = args.Count > 0 && CliPolicy.CliPolicyFunctions.NeedsCompileDefault(
+            args[0], args.Count == 1 || (args[1] != CompileFix && args[1] != SpectreDefaultCommand),
+            args.Any(HelpOptions.Contains));
         return isBuild ? [CompileBranch, SpectreDefaultCommand, .. args.Skip(1)] : [.. args];
     }
 

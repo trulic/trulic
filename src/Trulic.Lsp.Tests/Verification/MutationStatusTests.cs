@@ -47,8 +47,9 @@ public sealed class MutationStatusTests : IDisposable
 
     // The results file the build writes for WeakSource, as
     // MutationGateTests.TheBuildRecordsItsResults_ForTheEditor pins it.
-    private const string WeakResults =
-        "{\n  \"SchemaVersion\": \"2\",\n  \"Declarations\": {\n"
+    private static readonly string WeakResults =
+        "{\n  \"SchemaVersion\": \"3\",\n  \"Catalog\": 6,\n"
+        + $"  \"Toolchain\": \"{Trulic.Verification.TrulicVersion.ProofCacheKey}\",\n  \"Declarations\": {{\n"
         + "    \"Examples.MutationUnderConstrained.ParcelFee\": {\n"
         + $"      \"Logic\": \"{WeakLogic}\",\n"
         + $"      \"Rows\": \"{WeakRows}\",\n"
@@ -86,7 +87,9 @@ public sealed class MutationStatusTests : IDisposable
         catch (IOException) { }
     }
 
-    private TrulicWorkspace Load(string? results = WeakResults)
+    private TrulicWorkspace Load() => Load(WeakResults);
+
+    private TrulicWorkspace Load(string? results)
     {
         if (results is not null)
             File.WriteAllText(Path.Combine(_root, ".trulic", "mutation-results.json"), results);
@@ -179,6 +182,23 @@ public sealed class MutationStatusTests : IDisposable
 
         Assert.NotNull(result);
         Assert.Equal(Hover.TrimEnd('\n') + "\n", result.Markdown);
+    }
+
+    [Theory]
+    [InlineData("SchemaVersion")]
+    [InlineData("Toolchain")]
+    [InlineData("Catalog")]
+    public void ExpiredProducerEvidence_HasNoMutationStatusOrDiagnostic(string field)
+    {
+        var node = System.Text.Json.Nodes.JsonNode.Parse(WeakResults)!;
+        node[field] = field == "Catalog"
+            ? System.Text.Json.Nodes.JsonValue.Create(-1)
+            : System.Text.Json.Nodes.JsonValue.Create("retired-producer");
+        var workspace = Load(node.ToJsonString());
+        var hover = HoverProvider.GetHover(workspace, _uri, 4, 6);
+        Assert.NotNull(hover);
+        Assert.Equal(Hover.TrimEnd('\n') + "\n", hover.Markdown);
+        Assert.Empty(Published(workspace));
     }
 
     private static LspDiagnostic Survivor(int lspLine = 9, int lspCharacter = 13) => new()

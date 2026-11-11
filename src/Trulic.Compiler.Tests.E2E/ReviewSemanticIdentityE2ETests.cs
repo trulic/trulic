@@ -17,6 +17,7 @@ public class ReviewSemanticIdentityE2ETests
             ["DaylightSavingFault"] = "global::Trulic.Runtime.DaylightSavingFault",
             ["DayOfWeek"] = "global::Trulic.Runtime.DayOfWeek",
             ["Locale"] = "global::Trulic.Runtime.Locale",
+            ["Rational"] = "global::Trulic.Runtime.Rational",
             ["Zone"] = "global::Trulic.Runtime.Zone",
         };
     private static readonly string[] GenericHosts = ["shape", "entity", "union"];

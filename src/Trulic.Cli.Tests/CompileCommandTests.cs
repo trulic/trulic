@@ -20,6 +20,61 @@ namespace Trulic.Cli.Tests;
 [Collection("CliConsole")]
 public sealed class CompileCommandTests
 {
+    [Fact]
+    public void UntakenBudgetOutcome_ReportsRowsAndLossInsteadOfAborting()
+    {
+        const string source = """
+            module MissingBudget
+            pure F(x: Rational, flag: Boolean): Rational
+              verify "zero" { (1, false) == 0 }
+            { if (flag) { return x rounded Floor to 2000; } return 0; }
+            """;
+        InTempWorkspace(source, dir =>
+        {
+            var report = Path.Combine(dir, "loss.trx");
+            var (exit, output) = RunVerify(dir, "--report", "trx=" + report);
+            Assert.Equal(1, exit);
+            var rows = XDocument.Load(report).Descendants().Where(e => e.Name.LocalName == "UnitTestResult").ToArray();
+            Assert.Equal(2, rows.Length);
+            Assert.Equal(1, rows.Count(row => (string?)row.Attribute("outcome") == "Passed"));
+            Assert.Equal(1, rows.Count(row => (string?)row.Attribute("outcome") == "Failed"));
+            Assert.Equal(0, rows.Count(row => (string?)row.Attribute("outcome") == "NotExecuted"));
+            Assert.Contains("TRULIC3005", output, StringComparison.Ordinal);
+            Assert.Contains("backend numeral encoding budget", File.ReadAllText(report), StringComparison.Ordinal);
+        });
+    }
+
+    [Theory]
+    [InlineData(10000000)]
+    [InlineData(2147483647)]
+    public void ExtremeRoundingPrecision_CompileReportsOperationalLoss(int precision)
+    {
+        var source = $$"""
+            module GridBudget
+            pure Fine(x: Rational): Rational
+              verify "row" { (1.0) == 1.0 }
+              verify "identity" forall(x) { (x) == x }
+            { return x rounded HalfUp to {{precision}}; }
+            """;
+        InTempWorkspace(source, dir =>
+        {
+            var report = Path.Combine(dir, "result.trx");
+            var (exit, output) = RunVerify(dir, "--report", "trx=" + report);
+            Assert.True(exit == 1, $"Exit {exit}: {output}");
+            var results = XDocument.Load(report).Descendants().Where(e => e.Name.LocalName == "UnitTestResult").ToArray();
+            Assert.Equal(2, results.Length);
+            Assert.Equal(1, results.Count(row => (string?)row.Attribute("outcome") == "Passed"));
+            Assert.Equal(1, results.Count(row => (string?)row.Attribute("outcome") == "Failed"));
+            Assert.Equal(0, results.Count(row => (string?)row.Attribute("outcome") == "NotExecuted"));
+            var counters = XDocument.Load(report).Descendants().Single(e => e.Name.LocalName == "Counters");
+            Assert.Equal("2", (string?)counters.Attribute("total"));
+            Assert.Equal("1", (string?)counters.Attribute("passed"));
+            Assert.Equal("1", (string?)counters.Attribute("failed"));
+            Assert.Contains("backend numeral encoding budget", File.ReadAllText(report), StringComparison.Ordinal);
+            Assert.DoesNotContain("sampled(", File.ReadAllText(report), StringComparison.Ordinal);
+        });
+    }
+
     [Theory]
     [InlineData(null, 0)]
     [InlineData("warning", 0)]
@@ -72,23 +127,24 @@ public sealed class CompileCommandTests
         }
         """;
 
-    // Z3 refuses the `rounded` operation (TRULIC3006), and the sampler cannot
-    // draw the raw `String` the claim also quantifies, so neither tier answers
+    // Z3 refuses the `List` equality the `where` clause reads, and the sampler
+    // cannot draw the raw `String` the claim also quantifies, so neither tier answers
     // and the claim stays Refused (TRULIC3008, #922). The verify row still
     // passes, so the module yields one Verified and one Refused.
     private const string RefusedModule = """
         module Test.Verify.Refused
 
-        pure Half(n: Decimal, note: String): Decimal
+        pure Half(n: Decimal, note: String): Rational
           verify "concrete case" {
             (10.0, "a") == 5.00
           }
-          verify "refused: neither tier answers" forall (n, note) {
+          verify "refused: neither tier answers" forall (n, note, scope: SampleScope) where scope.Values == scope.Values {
             (n, note) == n / 2.0 rounded HalfUp to 2
           }
         {
           return n / 2.0 rounded HalfUp to 2;
         }
+        shape SampleScope { Values: List<Integer> }
         """;
 
     // Z3 cannot represent a `List` result, so the claim lands Unverified (and
@@ -210,7 +266,7 @@ public sealed class CompileCommandTests
         InTempWorkspace("""
             module Test.RowLabels
 
-            pure Margin(revenue: Decimal, cost: Decimal): Decimal
+            pure Margin(revenue: Decimal, cost: Decimal): Rational
               verify "row" { (1000.0, 600.0) == 400.0 }
             {
               return revenue - cost;
@@ -1543,25 +1599,23 @@ public sealed class CompileCommandTests
         });
     }
 
-    // A forall claim Z3 refuses (Decimal division), so the sampler answers it,
-    // and whose domain the sampler cannot evaluate on every draw. The filter's
-    // own sum leaves the `Decimal` range at the extremes, so the boundary
-    // draws are excluded and the run measures a narrower domain than the claim
-    // states.
+    // The collection-bearing scope forces sampling; the filter's exact Decimal
+    // conversion excludes boundary draws whose sum is not representable.
     private const string PartiallyExcludedModule = """
         module Test.Verify.Excluded
 
-        pure Id(a: Decimal): Decimal
+        pure Id(a: Decimal): Rational
           verify "concrete case" {
             (1.0) == 0.5
           }
-          verify "halves" forall (a)
-            where a + 79228162514264337593543950335.0 >= 0.0 {
+          verify "halves" forall (a, scope: SampleScope)
+            where (a + 79228162514264337593543950335.0).toDecimalExact() >= 0.0 && scope.Values == scope.Values {
             (a) == a / 2.0
           }
         {
           return a / 2.0;
         }
+        shape SampleScope { Values: List<Integer> }
         """;
 
     /// <summary>
@@ -1611,16 +1665,17 @@ public sealed class CompileCommandTests
     private const string CleanSampledModule = """
         module Test.Verify.Clean
 
-        pure Id(n: Decimal): Decimal
+        pure Id(n: Decimal): Rational
           verify "concrete case" {
             (1.0) == 0.5
           }
-          verify "halves" forall (n) {
+          verify "halves" forall (n, scope: SampleScope) where scope.Values == scope.Values {
             (n) == n / 2.0
           }
         {
           return n / 2.0;
         }
+        shape SampleScope { Values: List<Integer> }
         """;
 
     [Fact]
@@ -1699,10 +1754,31 @@ public sealed class CompileCommandTests
         });
     }
 
-    // A forall claim Z3 refuses (Decimal division) whose two bindings carry a
-    // refined alias naming both bounds.
-    // Its boundary table is twenty-one values, so the pair phase is 401 cases
-    // against the default budget of 200 and the run stops inside it.
+    [Fact]
+    public void AProvenRowWithNoOutcomeCredit_PrintsTheLoss_WithoutVerbose()
+    {
+        var credited = new VerificationResult("forall_F_law", "credit.trulic", 4, 3, VerificationState.Verified, null,
+            TargetFunction: "Test.F");
+        const string loss = "the proof holds, and the outcome query stopped, so the claim credits no outcome: outcome query stopped";
+        var lost = credited with { Reason = VerificationFailureReason.OperationalResourceFailure, Message = loss };
+
+        Assert.False(Trulic.Cli.Build.ResultOutput.PrintsByDefault(credited));
+        Assert.True(Trulic.Cli.Build.ResultOutput.PrintsByDefault(lost));
+        var original = Spectre.Console.AnsiConsole.Console;
+        var console = new Spectre.Console.Testing.TestConsole();
+        console.Profile.Width = 200;
+        Spectre.Console.AnsiConsole.Console = console;
+        try { Trulic.Cli.Build.ResultOutput.RenderResult(lost, Directory.GetCurrentDirectory()); }
+        finally { Spectre.Console.AnsiConsole.Console = original; }
+        var lines = console.Output.Split('\n').Select(line => line.TrimEnd('\r')).Where(line => line.Length > 0).ToArray();
+        Assert.Equal(2, lines.Length);
+        Assert.StartsWith("  PASS ", lines[0], StringComparison.Ordinal);
+        Assert.EndsWith(" forall_F_law", lines[0], StringComparison.Ordinal);
+        Assert.Equal(DetailIndent + loss, lines[1]);
+    }
+
+    // The collection-bearing scope forces sampling; the two refined bindings
+    // make the boundary sweep exceed the sample budget.
     private const string TruncatedSweepModule = """
         module Test.Verify.Truncated
 
@@ -1718,16 +1794,17 @@ public sealed class CompileCommandTests
             (1000001.0) rejects AmountError.OutOfRange
           }
 
-        pure Add(a: Amount, b: Amount): Decimal
+        pure Add(a: Amount, b: Amount): Rational
           verify "concrete case" {
             (1.0, 2.0) == 1.5
           }
-          verify "the mean commutes" forall (a, b) {
+          verify "the mean commutes" forall (a, b, scope: SampleScope) where scope.Values == scope.Values {
             (a, b) == (b + a) / 2.0
           }
         {
           return (a + b) / 2.0;
         }
+        shape SampleScope { Values: List<Integer> }
         """;
 
     /// <summary>The OTHER note a passing row can carry reaches the console the

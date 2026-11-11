@@ -42,12 +42,9 @@ public class FrameworkEmissionQualificationTests
         new("DocumentationMarkdownEmitter.cs", "WriteFieldsTable", "Type", 1),
         new("EmittedTypeNames.cs", "DayOfWeek", "DayOfWeek", 1),
         new("EmittedTypeNames.cs", "ForTag", "Attribute", 1),
-        new("ExpressionEmitter.cs", "ComparisonJoin", "List", 1),
         new("ExpressionEmitter.cs", "ConvertContainerValue", "List", 1),
-        new("ExpressionEmitter.cs", "ConstantArithmeticAt", "Decimal", 1),
-        new("ExpressionEmitter.cs", "EmitCoercedCore", "Decimal", 1),
+        new("ExpressionEmitter.cs", "EmitCoercedCore", "Decimal", 3),
         new("ExpressionEmitter.cs", "EmitCoercedCore", "List", 1),
-        new("ExpressionEmitter.cs", "WideDecimalConstant", "Decimal", 1),
         new("ExpressionEmitter.cs", "EmitIndexedSegments", "List", 1),
         new("ExpressionEmitter.cs", "EmitIntrinsicCallAtListSlot", "List", 1),
         new("ExpressionEmitter.cs", "ElementArgumentSlot", "List", 1),
@@ -55,7 +52,6 @@ public class FrameworkEmissionQualificationTests
         new("ExpressionEmitter.cs", "EmitSeedAtListSlot", "List", 1),
         new("ExpressionEmitter.cs", "EmitNumericLiteralForTarget", "Decimal", 1),
         new("ExpressionEmitter.cs", "EmitOperand", "Decimal", 1),
-        new("ExpressionEmitter.cs", "EmitOperandBeside", "Decimal", 1),
         new("ExpressionEmitter.cs", "FoldWidth", "Decimal", 1),
         new("ExpressionEmitter.cs", "IntrinsicConstructors", "List", 1),
         new("ExpressionEmitter.cs", "IntrinsicTypesOf", "List", 1),
@@ -63,11 +59,13 @@ public class FrameworkEmissionQualificationTests
         new("ExpressionEmitter.cs", "Of", "List", 1),
         new("ExpressionEmitter.cs", "Of", "String", 1),
         new("ExpressionEmitter.cs", "StageConstructExpectation", "List", 1),
+        new("ExpressionEmitter.cs", "WideDecimalConstant", "Decimal", 1),
         new("ParserEmitter.cs", "EmitListParse", "Index", 1),
         new("ParserEmitter.cs", "EmitParseValue", "List", 1),
         new("ParserEmitter.cs", "EmitScalarCoercion", "List", 1),
         new("ParserEmitter.cs", "SupportClassBody", "Array", 1),
         new("ParserEmitter.cs", "SupportClassBody", "DateOnly", 1),
+        new("ParserEmitter.cs", "SupportClassBody", "Decimal", 1),
         new("ParserEmitter.cs", "SupportClassBody", "Index", 1),
         new("ParserEmitter.cs", "SupportClassBody", "Object", 1),
         new("ParserEmitter.cs", "SupportClassBody", "Path", 1),
@@ -94,7 +92,7 @@ public class FrameworkEmissionQualificationTests
             .Where(field => field.IsLiteral && field.FieldType == typeof(string))
             .OrderBy(field => field.Name, StringComparer.Ordinal)
             .ToList();
-        Assert.Equal(57, fields.Count);
+        Assert.Equal(64, fields.Count);
 
         var values = fields
             .Select(field => Assert.IsType<string>(field.GetRawConstantValue()))
@@ -131,12 +129,13 @@ public class FrameworkEmissionQualificationTests
                 "System.Linq",
                 "System.Private.CoreLib",
                 "System.Private.Uri",
+                "System.Runtime.Numerics",
                 "System.Text.Json",
             ],
             FrameworkAssemblies()
                 .Select(assembly => assembly.GetName().Name)
                 .OrderBy(name => name, StringComparer.Ordinal));
-        Assert.InRange(FrameworkTypeNames().Count, 1335, 1335);
+        Assert.InRange(FrameworkTypeNames().Count, 1337, 1337);
     }
 
     [Fact]
@@ -272,6 +271,7 @@ public class FrameworkEmissionQualificationTests
             typeof(System.Collections.Immutable.ImmutableDictionary<,>).Assembly,
             typeof(System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverageAttribute).Assembly,
             typeof(System.Text.Json.JsonElement).Assembly,
+            typeof(System.Numerics.BigInteger).Assembly,
         }.Distinct().ToArray();
 
     private static IEnumerable<string> FrameworkReferences(

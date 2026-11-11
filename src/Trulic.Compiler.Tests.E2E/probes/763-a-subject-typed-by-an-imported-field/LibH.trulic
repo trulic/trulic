@@ -2,7 +2,7 @@ module Test.LibH
 
 union Sig {
   Idle
-  Ready(Amount: Decimal)
+  Ready(Amount: Rational)
 }
 
 shape Holder {

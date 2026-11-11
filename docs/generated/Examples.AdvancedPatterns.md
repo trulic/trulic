@@ -1,5 +1,7 @@
 # Module: Examples.AdvancedPatterns
 
+_Numeric model: `exact-rational-v1` (language reference §4.8)._
+
 ## Rationale
 
 > This file keeps common advanced patterns in one place: contextual

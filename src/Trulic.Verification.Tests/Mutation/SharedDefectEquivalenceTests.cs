@@ -95,17 +95,17 @@ public class SharedDefectEquivalenceTests
     }
 
     [Fact]
-    public void DecimalDivision_StillRefusesRatherThanClaimSharedRounding()
+    public void DecimalDivision_ProducesAnExactRational()
     {
         var module = TrulicParser.Parse("""
             module Probe.SharedPrecision
-            pure Compute(n: Decimal): Decimal
+            pure Compute(n: Decimal): Rational
               verify "zero" { (0.0) == 0.0 }
             { return n / 3.0; }
             """);
         var result = Compare(module, module);
-        Assert.Equal(EquivalenceVerdict.Refused, result.Verdict);
-        Assert.Equal("TRULIC3006", result.DiagnosticCode);
+        Assert.Equal(EquivalenceVerdict.Proved, result.Verdict);
+        Assert.Null(result.DiagnosticCode);
     }
 
     [Fact]
@@ -171,7 +171,7 @@ public class SharedDefectEquivalenceTests
     }
 
     [Fact]
-    public void OrdinaryForall_StillRefusesSharedOverflow()
+    public void OrdinaryForall_StillFailsOnSharedOverflow()
     {
         var module = TrulicParser.Parse("""
             module Probe.OrdinaryDefects
@@ -185,7 +185,6 @@ public class SharedDefectEquivalenceTests
         var function = Assert.Single(module.Declarations.OfType<FunctionDecl>());
         var result = ProofDischargeEngine.Discharge(Assert.Single(function.ForallBlocks), function,
             module, ModuleAnalysis.Build(module));
-        Assert.Equal(ProofDischargeEngine.Outcome.Refused, result.Outcome);
-        Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, result.Reason);
+        Trulic.Verification.Tests.Smt.ReachableDefect.IsFailedByZ3(result, DefectKind.ArithmeticOverflow);
     }
 }

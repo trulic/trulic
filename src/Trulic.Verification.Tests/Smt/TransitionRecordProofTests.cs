@@ -61,29 +61,29 @@ public class TransitionRecordProofTests
         }
 
         union Booked {
-          Credited(Amount: Integer)
-          Debited(Amount: Integer)
+          Credited(Amount: Rational)
+          Debited(Amount: Rational)
         }
 
         shape Wallet {
-          Balance: Integer
-          Cap: Integer
+          Balance: Rational
+          Cap: Rational
           Status: WalletStatus
 
           check Balance >= 0 rejects Overdrawn("a wallet is never overdrawn")
           check Balance <= Cap rejects OverCap
 
           transitions on Status {
-            Deposit(amount: Integer) {
+            Deposit(amount: Rational) {
               Open => Open
                 with { Balance: Balance + amount }
             }
-            DepositGuarded(amount: Integer) {
+            DepositGuarded(amount: Rational) {
               Open => Open when amount >= 0 && Balance + amount <= Cap
                 with { Balance: Balance + amount }
               Open => Open
             }
-            Withdraw(amount: Integer) {
+            Withdraw(amount: Rational) {
               Open => Open
                 check amount >= 0 rejects WalletError.TooLarge
                 check Balance - amount >= 0 rejects WalletError.Short
@@ -106,7 +106,7 @@ public class TransitionRecordProofTests
         }
 
         shape Ledger {
-          Total: Integer
+          Total: Rational
           Seen: Integer
 
           check Total >= 0 rejects Negative
@@ -144,7 +144,7 @@ public class TransitionRecordProofTests
     [Fact]
     public void ACommandsUpdateTheGateCannotProve_IsUnproven()
     {
-        var at = LineOf("Deposit(amount: Integer) {");
+        var at = LineOf("Deposit(amount: Rational) {");
         var error = Assert.Single(_run.Diagnostics, d => d.Code == Unproven && d.Location.Line == at + 2);
         Assert.StartsWith("`Deposit`'s `with { Balance: Balance + amount }` may not be a valid Wallet: Z3 found that for amount = ",
             error.Message, StringComparison.Ordinal);
@@ -165,8 +165,26 @@ public class TransitionRecordProofTests
     public void AFactsUpdateTheGateCannotProve_IsUnproven()
     {
         var error = UnprovenAt("Debited { Amount: a }: _ => with { Total: Total - a }");
-        Assert.StartsWith("`Debited`'s `with { Total: Total - a }` may not be a valid Ledger: Z3 found that for a = 1, Total = 0 it fails `Total >= 0` (Ledger.Negative).",
-            error.Message, StringComparison.Ordinal);
+        Assert.Equal("`Debited`'s `with { Total: Total - a }` may not be a valid Ledger: Z3 found that for a = <a>, Total = <total> it fails `Total >= 0` (Ledger.Negative).",
+            System.Text.RegularExpressions.Regex.Replace(error.Message,
+                @"for a = [^,]+, Total = [^ ]+ it fails", "for a = <a>, Total = <total> it fails"));
+        var result = Assert.Single(_run.Results, row => row.Claim == ModuleVcClaim.InvariantPreservation
+            && row.Line == error.Location.Line && row.State == VerificationState.Failed);
+        var fields = Assert.IsType<WitnessModel>(result.Witness).Fields!;
+        var amount = Assert.IsType<string>(fields["a"].PrimitiveValue);
+        var state = fields["__state"].Fields!;
+        var after = fields["__after"].Fields!;
+        Assert.Equal(new[] { "Seen", "Total" }, state.Keys.Order());
+        Assert.Equal(new[] { "Seen", "Total" }, after.Keys.Order());
+        Assert.Equal("false", fields["__condition"].PrimitiveValue);
+        Assert.Equal(state["Seen"], after["Seen"]);
+        var total = Assert.IsType<string>(state["Total"].PrimitiveValue);
+        Assert.True(Trulic.Verification.Smt.Z3Values.Rational(after["Total"].PrimitiveValue!)!.Value.Num < 0);
+        var qa = Trulic.Verification.Smt.Z3Values.Rational(amount)!.Value;
+        var qt = Trulic.Verification.Smt.Z3Values.Rational(total)!.Value;
+        Assert.True(qa.Num * qt.Den > qt.Num * qa.Den);
+        Assert.True(qt.Num >= 0);
+
     }
 
     [Theory]

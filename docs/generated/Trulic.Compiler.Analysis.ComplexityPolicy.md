@@ -1,5 +1,7 @@
 # Module: Trulic.Compiler.Analysis.ComplexityPolicy
 
+_Numeric model: `exact-rational-v1` (language reference §4.8)._
+
 ## Rationale
 
 > A configured maximum is a source style ceiling for each executable owner.

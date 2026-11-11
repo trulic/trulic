@@ -192,9 +192,6 @@ public sealed class EntryFieldRuleGridTests
         // missed base only withholds a variant, and no diagnostic or lowering
         // follows from it.
         ["MutationVariantGenerator"] = "mutation variants, no diagnostic or lowering",
-        // A rounded division over an entry field is a proof refusal, which a
-        // Verification.Tests fixture owns.
-        ["ProofRefusalPredicate"] = "proof tier; ProofRefusalPredicateTests holds map fields",
         // The walk itself: a table column and a match subject read the plain
         // scope the walk is building, which carries no bound types yet.
         ["BoundSites"] = "the binder's own walk, over the scope it is building",
@@ -385,9 +382,8 @@ public sealed class EntryFieldRuleGridTests
             + "`Date`, a `Time` and a `LocalDateTime` carry no zone already, so they need no projection.",
         "narrowing TRULIC2115: a `Decimal` cannot fill the `Integer` slot required here by parameter 'n' "
             + "of function 'Narrow': a `Decimal` holds values an `Integer` cannot. Narrowing is never implicit "
-            + "here — declare the value as an `Integer` (a `let` takes an annotation), or widen the slot.",
-        "receiver-rule TRULIC2122: 'Keys' is not a member of 'Integer'. 'Integer' carries no intrinsic "
-            + "member; every value carries 'Text'.",
+            + "here. Write `.toIntegerExact()` to check exact representability, or widen the slot.",
+        "receiver-rule TRULIC2122: 'Keys' is not a member of 'Integer'. 'Integer' carries toDecimalExact, toIntegerExact.",
         "rejection-plus TRULIC2027: Function 'F' calls `.plus(CalendarDuration)` on a `Date`, which "
             + "rejects 'CalendarShiftFault', but 'F' does not declare a rejects clause. "
             + "`.plusClamping(CalendarDuration)` is total",

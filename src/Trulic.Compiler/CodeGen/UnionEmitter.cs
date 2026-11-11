@@ -292,7 +292,7 @@ public static class UnionEmitter
         sb.AppendLine("        writer.WriteStartObject();");
         sb.AppendLine("        writer.WriteString(\"case\", value.Case);");
         sb.AppendLine("        writer.WritePropertyName(\"value\");");
-        sb.AppendLine($"        {EmittedFrameworkTypeNames.JsonSerializer}.Serialize(writer, value.Value, value.Value?.GetType() ?? typeof(object), options);");
+        sb.AppendLine($"        {EmittedFrameworkTypeNames.JsonSerializer}.Serialize(writer, value.Value, value.Value?.GetType() ?? typeof(object), {EmittedTypeNames.ParseSupportClass}.ExactOptions(options));");
         sb.AppendLine("        writer.WriteEndObject();");
         sb.AppendLine("    }");
         sb.AppendLine("}");

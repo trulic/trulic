@@ -91,6 +91,34 @@ internal static class LandingSites
             new Binding.Conversion.ToAlias(resolution.AliasHops), resolution.Base, type, analysis);
     }
 
+    internal static IReadOnlyList<(TypeAliasDecl Alias, ModuleDecl Declaring)> StoredContainerLandingsAt(
+        AstNode node, ModuleAnalysis analysis)
+    {
+        var found = new List<(TypeAliasDecl, ModuleDecl)>();
+        if (node is SomeExpr or NoneExpr || Binding.ListBuilders.Builds(node)
+            || node is ConstructExpr { Type.Name: "Map" or "Set" or "List" }
+            || analysis.Typed.IsOperand(node) || (analysis.Typed.SlotAt(node) ?? analysis.Typed.MisfitSlotAt(node)) is not { } slot
+            || analysis.Typed.TypeOf(node) is not { } source
+            || analysis.Typed.ResultsAt(node, slot, analysis).Any(result => !ReferenceEquals(result.Node, node)))
+            return found;
+        Visit(source, slot, false);
+        return found.Distinct().ToList();
+
+        void Visit(BoundType value, BoundType target, bool element)
+        {
+            if (ModuleAnalysis.SameType(value, target)) return;
+            if (element && Binding.ConversionLattice.Spelled(value, target, analysis) is { } conversion)
+                found.AddRange(Checked(conversion.TargetLandings, analysis));
+            if (analysis.ResolveBaseType(value)?.Base is not { } from
+                || analysis.ResolveBaseType(target)?.Base is not { } to
+                || from.Identity is not BoundTypeIdentity.BuiltIn { Name: "List" or "Option" or "Map" }
+                || from.Identity != to.Identity || from.TypeArguments.Count != to.TypeArguments.Count)
+                return;
+            for (var i = 0; i < from.TypeArguments.Count; i++)
+                Visit(from.TypeArguments[i], to.TypeArguments[i], true);
+        }
+    }
+
     private static List<(TypeAliasDecl, ModuleDecl)> Checked(IReadOnlyList<BoundType> landings, ModuleAnalysis analysis)
     {
         var found = new List<(TypeAliasDecl, ModuleDecl)>();

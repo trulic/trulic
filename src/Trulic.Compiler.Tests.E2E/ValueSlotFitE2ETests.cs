@@ -38,7 +38,7 @@ public class ValueSlotFitE2ETests
             pure Halve(n: Integer): Count
               verify "halves" { (5) == 2 }
             {
-              return n / 2 rounded Floor to 0;
+              return (n / 2 rounded Floor to 0).toIntegerExact();
             }
             error BadBlob {
               Empty
@@ -76,7 +76,7 @@ public class ValueSlotFitE2ETests
               return Signal.Ready(n / 2);
             }
             """));
-        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExplicitRounding, error.Code);
+        Assert.Equal(DiagnosticCodes.ScalarSlotTypeMismatch, error.Code);
         Assert.Equal((7, 23), (error.Location.Line, error.Location.Column));
     }
 
@@ -110,7 +110,7 @@ public class ValueSlotFitE2ETests
             Data: Bytes.FromHex("0102")
           }
         }
-        """, DiagnosticCodes.DivisionResultRequiresExplicitRounding)]
+        """, DiagnosticCodes.ScalarSlotTypeMismatch)]
     [InlineData("""
         module Test.Slot
         error AgeError {

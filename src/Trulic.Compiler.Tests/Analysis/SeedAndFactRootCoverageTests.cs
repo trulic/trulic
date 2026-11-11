@@ -192,11 +192,12 @@ public class SeedAndFactRootCoverageTests
     public void ADivisionIntoAnIntegerField_InASeedOrAFact_MustRound()
     {
         var seed = Assert.Single(Errors(Tally(Good, Good).Replace("Count: 0 }", "Count: 7 / 2 }", StringComparison.Ordinal)));
-        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExplicitRounding, seed.Code);
+        Assert.Equal(DiagnosticCodes.ScalarSlotTypeMismatch, seed.Code);
+        Assert.Contains("`Rational`", seed.Message, StringComparison.Ordinal);
         Assert.Equal(17, seed.Location.Line);
 
         var fact = Assert.Single(Errors(Tally(Good, Good).Replace("Count: Count + evt.By", "Count: Count / 2", StringComparison.Ordinal)));
-        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExplicitRounding, fact.Code);
+        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExactConversion, fact.Code);
         Assert.Equal(19, fact.Location.Line);
     }
 

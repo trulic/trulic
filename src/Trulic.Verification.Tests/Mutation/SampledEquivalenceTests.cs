@@ -24,9 +24,28 @@ public class SampledEquivalenceTests
         return new EquivalenceChecker(prover).Check(module, [module], variant, cancellationToken);
     }
 
+    [Theory]
+    [InlineData("100000000000000000000000000001.0")]
+    [InlineData("0.00000000000000000000000000001")]
+    public void RationalSourceBoundaries_RetainEveryDigit(string literal)
+    {
+        const string source = """
+            module RationalBoundarySamples
+            pure Compute(n: Rational): Integer
+              verify "zero" { (0.0) == 0 }
+            { BODY }
+            """;
+        var result = Check(source, "if (n == " + literal + ") { return 1; } return 0;",
+            "return 0;", new RefusingProver());
+        Assert.Equal(EquivalenceVerdict.Disproved, result.Verdict);
+        Assert.NotNull(result.Sampling);
+        Assert.Equal(0, result.Sampling.Lost);
+        Assert.NotNull(result.Row);
+    }
+
     private const string DecimalSource = """
         module Probe.SampledDecimal
-        pure Compute(n: Decimal): Decimal
+        pure Compute(n: Decimal): Rational
           verify "zero" { (0.0) == 0.0 }
         { BODY }
         """;
@@ -35,6 +54,24 @@ public class SampledEquivalenceTests
     {
         public EquivalenceAssessment Check(ModuleDecl module, IReadOnlyList<ModuleDecl> modules,
             MutationVariant variant, CancellationToken cancellationToken) => EquivalenceAssessment.Refused("TRULIC3015", "solver unknown");
+    }
+
+    private sealed class ResourceProver : IEquivalenceProver
+    {
+        public EquivalenceAssessment Check(ModuleDecl module, IReadOnlyList<ModuleDecl> modules,
+            MutationVariant variant, CancellationToken cancellationToken) =>
+            new(EquivalenceVerdict.Refused, DiagnosticCodes.ProofUndischarged, "encoding budget exhausted",
+                Reason: VerificationFailureReason.OperationalResourceFailure);
+    }
+
+    [Fact]
+    public void OperationalAbort_CannotBecomeSampledEquivalence()
+    {
+        var result = Check(DecimalSource, "return n;", "return n;", new ResourceProver());
+        Assert.Equal(EquivalenceVerdict.Refused, result.Verdict);
+        Assert.Equal(VerificationFailureReason.OperationalResourceFailure, result.Reason);
+        Assert.Null(result.Sampling);
+        Assert.Null(result.Witness);
     }
 
     [Fact]
@@ -54,7 +91,7 @@ public class SampledEquivalenceTests
     [Fact]
     public void DifferentSampledValue_ReportsTheInputAndBlankExpectedSide()
     {
-        var result = Check(DecimalSource, "return n / 3.0;", "return n / 4.0;");
+        var result = Check(DecimalSource, "return n / 3.0;", "return n / 4.0;", new RefusingProver());
         Assert.Equal(EquivalenceVerdict.Disproved, result.Verdict);
         Assert.NotNull(result.Witness);
         Assert.EndsWith("== ___", result.Row, StringComparison.Ordinal);
@@ -63,9 +100,9 @@ public class SampledEquivalenceTests
     }
 
     [Theory]
-    [InlineData("return (n * 2.0) / 2.0;", "return (n * 2.0) / 2.0;", "EquivalentBySampling")]
-    [InlineData("return (n * 2.0) / 2.0;", "return n;", "Disproved")]
-    [InlineData("return n;", "return (n * 2.0) / 2.0;", "Disproved")]
+    [InlineData("return (n * 2.0).toDecimalExact() / 2.0;", "return (n * 2.0).toDecimalExact() / 2.0;", "EquivalentBySampling")]
+    [InlineData("return (n * 2.0).toDecimalExact() / 2.0;", "return n;", "Disproved")]
+    [InlineData("return n;", "return (n * 2.0).toDecimalExact() / 2.0;", "Disproved")]
     public void SharedFaultsAgree_AndAsymmetricFaultsDistinguish(string original, string candidate, string verdict)
     {
         var result = Check(DecimalSource, original, candidate, new RefusingProver());
@@ -78,19 +115,19 @@ public class SampledEquivalenceTests
     {
         const string source = """
             module Probe.SampledPayloadFault
-            error Fault { Stop(Value: Decimal) }
-            pure Compute(n: Decimal): Decimal
+            error Fault { Stop(Value: Rational) }
+            pure Compute(n: Decimal): Rational
               rejects Fault
               check n == 0.0 rejects Fault.Stop(BODY)
               verify "zero" { (0.0) == 0.0 }
               verify "stop" { (3.0) rejects Fault.Stop(3.0) }
             { return n; }
             """;
-        var shared = Check(source, "(n * 2.0) / 2.0", "(n * 2.0) / 2.0", new RefusingProver());
+        var shared = Check(source, "(n * 2.0).toDecimalExact() / 2.0", "(n * 2.0).toDecimalExact() / 2.0", new RefusingProver());
         Assert.Equal(EquivalenceVerdict.EquivalentBySampling, shared.Verdict);
         Assert.Equal(1000, shared.Sampling!.Compared);
         Assert.Equal(0, shared.Sampling.Lost);
-        foreach (var (left, right) in new[] { ("(n * 2.0) / 2.0", "n"), ("n", "(n * 2.0) / 2.0") })
+        foreach (var (left, right) in new[] { ("(n * 2.0).toDecimalExact() / 2.0", "n"), ("n", "(n * 2.0).toDecimalExact() / 2.0") })
         {
             var changed = Check(source, left, right, new RefusingProver());
             Assert.Equal(EquivalenceVerdict.Disproved, changed.Verdict);
@@ -212,7 +249,7 @@ public class SampledEquivalenceTests
         var module = TrulicParser.Parse("""
             module Probe.SampledExtern
             import Lib.Host
-            pure Compute(n: Decimal): Decimal
+            pure Compute(n: Decimal): Rational
               rejects ExternFault
               verify "zero" { (0.0) == 0.0 }
             { if (n == 0.0) { return 0.0; } return Magic(n); }
@@ -234,20 +271,20 @@ public class SampledEquivalenceTests
     {
         var library = TrulicParser.Parse("""
             module Lib.Scope
-            private pure Helper(n: Decimal): Decimal
+            private pure Helper(n: Decimal): Rational
               verify "zero" { (0.0) == 0.0 }
             { return n / 3.0; }
-            pure Route(n: Decimal): Decimal
+            pure Route(n: Decimal): Rational
               verify "zero" { (0.0) == 0.0 }
             { return Helper(n); }
             """);
         const string source = """
             module Probe.SampledScope
             import Lib.Scope { Route }
-            private pure Helper(n: Decimal): Decimal
+            private pure Helper(n: Decimal): Rational
               verify "zero" { (0.0) == 0.0 }
             { return n / 4.0; }
-            pure Compute(n: Decimal): Decimal
+            pure Compute(n: Decimal): Rational
               verify "zero" { (0.0) == 0.0 }
             { return TARGET(n); }
             """;
@@ -269,11 +306,11 @@ public class SampledEquivalenceTests
     {
         var library = TrulicParser.Parse("""
             module Lib.Payload
-            error Fault { Stop(Value: Decimal) }
-            private pure Helper(n: Decimal): Decimal
+            error Fault { Stop(Value: Rational) }
+            private pure Helper(n: Decimal): Rational
               verify "zero" { (0.0) == 0.0 }
             { return n / 3.0; }
-            pure Route(n: Decimal): Decimal
+            pure Route(n: Decimal): Rational
               rejects Fault
               check n == 0.0 rejects Fault.Stop(Helper(n))
               verify "zero" { (0.0) == 0.0 }
@@ -283,10 +320,10 @@ public class SampledEquivalenceTests
         const string source = """
             module Probe.SampledPayload
             import Lib.Payload { Route, Fault }
-            private pure Helper(n: Decimal): Decimal
+            private pure Helper(n: Decimal): Rational
               verify "zero" { (0.0) == 0.0 }
             { return n / 4.0; }
-            pure Compute(n: Decimal): Decimal
+            pure Compute(n: Decimal): Rational
               rejects Fault
               CHECK
               verify "zero" { (0.0) == 0.0 }
@@ -333,7 +370,7 @@ public class SampledEquivalenceTests
     {
         var module = TrulicParser.Parse("""
             module Probe.SampledEquivalent
-            pure Divide(n: Decimal): Decimal
+            pure Divide(n: Decimal): Rational
               verify "zero" { (0.0) == 0.0 }
             { return n / 3.0; }
             """);
@@ -341,7 +378,7 @@ public class SampledEquivalenceTests
             diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
         var variant = new MutationVariant(module, module.Name + ".Divide", MutationOp.ArgumentTransposition,
             new SourceLocation(4, 1), null, "same", "same");
-        var result = new EquivalenceChecker().Check(module, [module], variant, default);
+        var result = new EquivalenceChecker(new RefusingProver()).Check(module, [module], variant, default);
         Assert.Equal("EquivalentBySampling", result.Verdict.ToString());
     }
 

@@ -254,12 +254,14 @@ internal static class MatchExhaustivenessGenerator
             // The subject is in scope under its own name for every arm's
             // guard (#601). A name an arm binds at the top is the subject too
             // (#1241, D16); the arm's own pattern predicate binds it.
+            encoder.NoteInput(subjectConst, subjectType);
             var env = new Dictionary<string, Expr> { [subjectName] = subjectConst };
             var otherConsts = new List<(Expr Const, string DeclaredTypeName)>();
             foreach (var (name, otherDeclared) in otherNames)
             {
                 var otherConst = ctx.MkConst(
                     $"__guard_{name}", SmtTypeMapping.SortFor(ctx, analysis.BaseTypeName(otherDeclared)));
+                encoder.NoteInput(otherConst, analysis.BaseTypeName(otherDeclared));
                 env[name] = otherConst;
                 otherConsts.Add((otherConst, otherDeclared));
             }
@@ -289,13 +291,14 @@ internal static class MatchExhaustivenessGenerator
             // Every value a guard reads ranges over what its type admits: the
             // inherited `check` clauses, and the width or magnitude a run can
             // hold, so a guard only a value past the `Integer` range fails is not a gap.
+            var legalInputs = new List<BoolExpr>();
             foreach (var (term, typeName) in otherConsts.Prepend((subjectConst, declaredTypeName)))
             {
                 var valueEnv = new Dictionary<string, Expr> { ["value"] = term };
                 foreach (var clause in analysis.CollectInheritedChecks(typeName))
-                    solver.Assert(encoder.EncodeBool(clause.Condition, valueEnv));
+                    legalInputs.Add(encoder.EncodeBool(clause.Condition, valueEnv));
                 if (encoder.RepresentableRange(term, analysis.BaseTypeName(typeName)) is { } range)
-                    solver.Assert(range);
+                    legalInputs.Add(range);
             }
             // #500 — domain axioms recorded while encoding the guards (e.g.
             // `Length >= 0` for a heuristic-fallback size projection) restrict
@@ -304,13 +307,14 @@ internal static class MatchExhaustivenessGenerator
             {
                 solver.Assert(axiom);
             }
+            solver.Assert(legalInputs.ToArray());
             solver.Assert(ctx.MkNot(coverage));
             var recognisers = subjectVariants is null
                 ? Array.Empty<Expr>()
                 : subjectVariants.Select(variant =>
                     (Expr)ctx.MkApp(encoder.RecogniserFor(subjectConst, subjectType, variant.Name), subjectConst))
                     .ToArray();
-            var status = solver.Check(recognisers);
+            var status = encoder.CheckWitness(solver, legalInputs.Concat(encoder.DomainAxioms), [.. recognisers, .. env.Values]);
 
             switch (status)
             {
@@ -350,6 +354,8 @@ internal static class MatchExhaustivenessGenerator
                         TargetFunction: target,
                         Claim: ModuleVcClaim.MatchExhaustivenessUnderGuards,
                         Reason: VerificationFailureReason.MatchInputUncovered,
+                        Witness: new WitnessModel(WitnessKind.Shape, Fields: env.ToDictionary(pair => pair.Key,
+                            pair => new WitnessModel(WitnessKind.Primitive, PrimitiveValue: Z3Values.Render(solver.Model.Eval(pair.Value))))),
                         Tier: VcTier.Fast);
                     break;
                 default:
@@ -370,7 +376,7 @@ internal static class MatchExhaustivenessGenerator
                     break;
             }
         }
-        catch (EncoderUnknownException ex)
+        catch (EncoderUnknownException ex) when (ex is not EncoderResourceException)
         {
             result = new VerificationResult(
                 EntryName: entryName,
@@ -386,6 +392,7 @@ internal static class MatchExhaustivenessGenerator
         }
         catch (System.Exception ex)
         {
+            if (ex is EncoderResourceException) throw;
             result = new VerificationResult(
                 EntryName: entryName,
                 SourceFile: sourceFile,

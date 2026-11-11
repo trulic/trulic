@@ -6,6 +6,47 @@ namespace Trulic.Lsp.Tests;
 
 public class CompletionHandlerTests
 {
+    public static IEnumerable<object[]> ExactNumericCompletionCells =>
+        from type in new Trulic.Compiler.Analysis.SymbolTable("CompletionAxis").TypeNameCandidates()
+            .Where(name => Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.RankOf(name) > 0)
+            .Concat(new[] { "String", "Boolean" })
+        from depth in new[] { 0, 1, 2 }
+        select new object[] { type, depth };
+
+    [Fact]
+    public void ExactNumericCompletionAxes_IncludeEveryPublishedNumericType()
+    {
+        Assert.Equal(15, ExactNumericCompletionCells.Count());
+        Assert.Equal(new[] { "Boolean", "Decimal", "Integer", "Rational", "String" },
+            ExactNumericCompletionCells.Select(cell => (string)cell[0]).Distinct().Order(StringComparer.Ordinal));
+    }
+
+    [Theory]
+    [MemberData(nameof(ExactNumericCompletionCells))]
+    public void ExactRepresentationMethods_CompleteAsCallsThroughAliases(string type, int depth)
+    {
+        var aliases = depth == 0 ? "" : "type Level1: " + type
+            + (depth == 2 ? "\ntype Level2: Level1" : "");
+        var receiver = depth == 0 ? type : "Level" + depth;
+        var source = "module ExactCompletion\n" + aliases
+            + "\npure Probe(value: " + receiver + "): Boolean {\n  return value.toDecimalExact() >= 0.0;\n}\n";
+        var lines = source.Split('\n');
+        var line = Array.FindIndex(lines, text => text.Contains("return value.", StringComparison.Ordinal));
+        var workspace = new TrulicWorkspace();
+        const string uri = "file:///exact-completion.trulic";
+        workspace.OpenDocument(uri, source);
+        var completions = CompletionProvider.GetCompletions(workspace, uri, line + 1, lines[line].IndexOf('.') + 2);
+        var numeric = completions.Where(item => item.Detail == "numeric")
+            .OrderBy(item => item.Label, StringComparer.Ordinal).ToArray();
+        Assert.Equal(type is "Integer" or "Decimal" or "Rational"
+            ? new[]
+            {
+                new CompItem("toDecimalExact()", CompKind.Function, "numeric"),
+                new CompItem("toIntegerExact()", CompKind.Function, "numeric"),
+            }
+            : Array.Empty<CompItem>(), numeric);
+    }
+
     private const string TestModule = """
         module Test.Complete
 

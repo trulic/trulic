@@ -76,7 +76,7 @@ Constrained types (aliases) wrap a primitive and enforce a domain invariant at c
 type Email: String
   check value.contains("@") rejects InvalidEmail("Invalid email format")
 
-type Money: Decimal
+type Money: Rational
   check value >= 0.0 rejects InvalidMoney("Money cannot be negative")
 
 type Quantity: Integer
@@ -201,7 +201,7 @@ Identity fields must be non-optional and not a collection type. All other syntax
 ## 5. Errors
 
 ```trulic
-type Money: Decimal
+type Money: Rational
 
 error OrderError {
   InvalidStateTransition(From: String, To: String)
@@ -304,7 +304,7 @@ verify "Submitted orders cannot be re-submitted" {
 | Block | Discharge | Badge | A pass means |
 |-------|-----------|-------|--------------|
 | `verify` | Executes each row against the compiled code | `verified` / `failed` | These enumerated cases hold |
-| `verify … forall`, Z3 answers | The SMT solver (Z3), encoding `Integer → Int`, `Decimal → Real` | `proven` | The claim holds for **every** input in the domain |
+| `verify … forall`, Z3 answers | The SMT solver (Z3), encoding `Integer → Int`, `Decimal/Rational → Real`, with distinct typed domains | `proven` | The claim holds for **every** input in the domain |
 | `verify … forall`, Z3 refuses | The sampler | `sampled(N)` | No counter-example was found in `N` sampled cases — evidence, never proof; `TRULIC3006` still warns |
 
 A counter-example from either tier is `failed`. A claim neither tier can answer is `refused` (`TRULIC3008`).
@@ -332,12 +332,12 @@ verify "non-negative input passes through unchanged" forall (n: Integer) where n
 
 ### Refusal — "Refuse Rather Than Pretend"
 
-The SMT tier only encodes what it can encode exactly. When a claim reaches an operation outside that tier — a `Decimal` `rounded` division or a non-exact `Decimal` division, an unbounded collection fold, or a defect side-condition it cannot discharge — Z3 **refuses** it (`TRULIC3006`), and the sampler answers the same claim instead. A claim that holds on every sample is `sampled(N)`, never `proven`, and the refusal still warns. When the sampler cannot answer either, the claim is **`refused`** (`TRULIC3008`), the fourth verification state (alongside `verified` / `failed` / `unverified`), warning-level by default. This is the "Refuse Rather Than Pretend" rule: Trulic never reports a proof it did not actually establish.
+The SMT tier only encodes what it can encode exactly. When a claim reaches an operation outside that tier — an unbounded collection fold, an unsupported quantified Real pattern, or a defect side-condition it cannot discharge — Z3 **refuses** it (`TRULIC3006`), and the sampler answers the same claim instead. A claim that holds on every sample is `sampled(N)`, never `proven`, and the refusal still warns. When the sampler cannot answer either, the claim is **`refused`** (`TRULIC3008`), the fourth verification state (alongside `verified` / `failed` / `unverified`), warning-level by default. This is the "Refuse Rather Than Pretend" rule: Trulic never reports a proof it did not actually establish.
 
 A Z3 refusal is the signal to bound the input — a `where` clause or a precondition that lands the claim back inside the tier — or to accept a sampled claim:
 
 ```trulic
-pure ApplyDiscount(amount: Decimal, rate: Decimal): Decimal
+pure ApplyDiscount(amount: Decimal, rate: Decimal): Rational
   verify "10% off 100" { (100.00, 0.10) == 90.00 }
   verify "non-negative rate never inflates a non-negative amount" forall (amount, rate) where amount >= 0.0 && rate >= 0.0 && rate <= 1.0 {
     (amount, rate) <= amount
@@ -356,9 +356,9 @@ The sampler refuses a raw `String` or `Bytes` binding until a generator for thos
 Start at `verify` and climb only when a claim earns it.
 
 1. **Write `verify` rows first, always.** Use the [contract obligations](language-reference.md#661-contract-verification-obligations) and [owner and entry-domain rule](language-reference.md#outcome-owners-and-entry-domains) when choosing those rows.
-2. **Add a `verify … forall` block when the property is a law over a domain.** It is `proven` when the body stays inside the SMT tier. An identity such as `(order, 0.0) == order.Total`, commutativity, monotonicity, an upper or lower bound. Integer and Decimal arithmetic without division, comparisons, `if`, shape and entity equality, and timeline differences all discharge. A proof of arithmetic also proves that the arithmetic never overflows over the domain, which no finite set of rows can show.
-3. **When Z3 refuses, bound the claim before you accept a sample.** `TRULIC3016` names the range the term left. A `where` clause or a `check` precondition usually lands the claim back in the tier, and a bound the code already writes counts too: a term on the right of `&&` is discharged under the left operand, and one on the right of `||` under its negation, so `x < 1000 && x * x < 1000000` needs no `where` clause of its own — while `x >= 1000 || x * x < 1000000` is bounded by `x < 1000`, which is what reaches the product. [`examples/PropertyVerification.trulic`](../examples/PropertyVerification.trulic) shows `Double` sampled unbounded and proven with a bound.
-4. **Accept `sampled(N)` only when the body is outside the tier for good.** Non-exact Decimal division, a `rounded` operation, a collection fold, a civil calendar component. The sampler keeps the claim written down and machine-checked. It is where a claim lands, never where it starts, and it is not a cheaper proof: a pass over a few hundred samples of an infinite domain is evidence, and the badge says `sampled(N)` so nobody reads it as more.
+2. **Add a `verify … forall` block when the property is a law over a domain.** It is `proven` when the body stays inside the SMT tier. An identity such as `(order, 0.0) == order.Total`, commutativity, monotonicity, an upper or lower bound. Exact Rational arithmetic, guarded division, grids, comparisons, `if`, shape and entity equality, and timeline differences can discharge. A proof also discharges modeled defects: checked Integer overflow and explicit bounded conversion failures remain obligations.
+3. **When a defect stops the proof, bound the claim before you accept a sample.** A defect Z3 reaches fails the claim with the input where it happens, once the run meets it there. `TRULIC3016` names the range a term left when Z3 cannot show such an input. A `where` clause or a `check` precondition usually lands the claim back in the tier, and a bound the code already writes counts too: a term on the right of `&&` is discharged under the left operand, and one on the right of `||` under its negation, so `x < 1000 && x * x < 1000000` needs no `where` clause of its own — while `x >= 1000 || x * x < 1000000` is bounded by `x < 1000`, which is what reaches the product. [`examples/PropertyVerification.trulic`](../examples/PropertyVerification.trulic) shows `Double` proven with a bound.
+4. **Accept `sampled(N)` only when the body is outside the tier for good.** An unsupported collection fold or civil calendar component. Exact division and grid selection may prove; refusal describes the actual unsupported obligation. The sampler keeps the claim written down and machine-checked. It is where a claim lands, never where it starts, and it is not a cheaper proof: a pass over a few hundred samples of an infinite domain is evidence, and the badge says `sampled(N)` so nobody reads it as more.
 5. **Know what neither tier can state yet.** A `rejects` row inside `forall` is a parse error; a rejection belongs in a `verify` block without `forall`. A claim on a function that reaches an `extern` is `unverified` (`TRULIC3013`) and is not sampled. The sampler cannot draw an entity, a shape, a raw `String` or `Bytes`. Neither tier can quantify a capability such as `Moment`, so a contextual function's claims stay in `verify`.
 
 The README module is the smallest worked case: `AmountDue` keeps its two rows, gains one identity claim Z3 proves for every `Order`. The sampler is never asked, and it could not help: it has no generator for an entity.
@@ -907,7 +907,7 @@ Each top-level type gets two accumulating parsers alongside its fail-fast `Valid
 - `Parse(input) → ParseResult<T>` — all errors at once.
 - `ParseDraft(input) → ParseResult<T>` — draft mode: present-field validation only.
 
-The `input` is framework-agnostic untyped data — an `IReadOnlyDictionary<string, object?>` for a shape, `object?` for a scalar alias, `IReadOnlyList<object?>` for a list. JSON deserializers, form collections, and CSV rows all map onto it. Values may be boxed CLR primitives (as Newtonsoft, form, and CSV layers produce) or `System.Text.Json.JsonElement` (as `System.Text.Json` produces when deserializing to `object`) — the generated parser unwraps `JsonElement` scalars, objects, and arrays automatically. Numeric coercion is forgiving but lossless: a `Decimal` field accepts any boxed integer or floating value in range; an `Integer` field accepts any value that is integral and within the 64-bit range (e.g. `5` or `5.0`), and rejects a non-integral value (`5.5`) as `InvalidFormat` rather than truncating.
+The `input` is framework-agnostic untyped data — an `IReadOnlyDictionary<string, object?>` for a shape, `object?` for a scalar alias, `IReadOnlyList<object?>` for a list. JSON deserializers, form collections, and CSV rows all map onto it. Values may be boxed CLR primitives (as Newtonsoft, form, and CSV layers produce) or `System.Text.Json.JsonElement` (as `System.Text.Json` produces when deserializing to `object`) — the generated parser unwraps `JsonElement` scalars, objects, and arrays automatically. Numeric boundary conversion is exact. Boxed integers and supplied Decimal values retain their value; boxed float/double values are rejected as `InvalidFormat`, including integral ones. JSON number tokens retain their original text until exact conversion. Integer and Decimal fields reject values they cannot represent exactly. Rational fields accept exact decimal or fraction text; canonical output is fraction text, or whole-number text when the denominator is one. Exponent text is unsupported. No conversion recovers information lost before the boundary.
 
 #### The contract
 
@@ -925,7 +925,7 @@ Consider:
 type Sku: String
 type Quantity: Integer
 type Email: String
-type Money: Decimal
+type Money: Rational
 
 shape LineItem {
   Sku: Sku
@@ -1287,8 +1287,9 @@ range, so the difference of two instants cannot leave it.
 
 1. Add a `verify … forall` block to a rule whose body does timeline arithmetic. Start with
    an ordering claim, which needs no window literal.
-2. Read the outcome. A `TRULIC3016` naming overflow asks for a bound, not for
-   a rewrite: until then the claim is sampled, not proven.
+2. Read the outcome. An overflow counterexample, or a `TRULIC3016` naming
+   overflow, asks for a bound, not for a rewrite: until then the claim fails or
+   is sampled, not proven.
 3. Replace a host day count with `daysUntil`, and prove the sign of it.
 4. Replace a host window multiplication with `Duration * Integer`. The host
    version used a `double` and dropped ticks past 2^53.

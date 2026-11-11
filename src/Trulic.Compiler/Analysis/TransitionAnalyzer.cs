@@ -2291,6 +2291,7 @@ public static class TransitionAnalyzer
             "Boolean" => MatchArmSubsumption.CoverageDomain.Boolean,
             "Integer" => MatchArmSubsumption.CoverageDomain.Integer,
             "Decimal" => MatchArmSubsumption.CoverageDomain.Decimal,
+            "Rational" => MatchArmSubsumption.CoverageDomain.Rational,
             _ when ScalarMemberPatterns.IsScalar(type.Name) =>
                 MatchArmSubsumption.CoverageDomain.OpenScalar(type.Name),
             _ => MatchArmSubsumption.CoverageDomain.Open,
@@ -2515,7 +2516,7 @@ public static class TransitionAnalyzer
     /// that can never match it. The two questions are the policy's: the scalar
     /// CLASS cross (<c>MatchPatternPolicy.ClassifyLiteralPattern</c>) and, where
     /// the classes agree, the host type's RANGE
-    /// (<see cref="LiteralOutsideHostRange"/>).
+    /// (<see cref="LiteralOutsideHostRepresentation"/>).
     /// <para>
     /// Construct-neutral. A <c>match</c> arm passes the subject's domain and a
     /// decision-table cell passes its COLUMN's, which is the only thing that
@@ -2564,14 +2565,14 @@ public static class TransitionAnalyzer
         if (fit is not MatchPatternPolicy.LiteralPatternFit.Variants.Incompatible)
         {
             if (fit is MatchPatternPolicy.LiteralPatternFit.Variants.Compatible
-                && LiteralOutsideHostRange(terminal, node, out var range))
+                && LiteralOutsideHostRepresentation(terminal, node, out var range))
             {
                 diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.LiteralPatternTypeMismatch,
-                    $"{position.Label} uses a literal outside the range of " +
-                    $"'{describes ?? subjectText}', which has type {terminal} and holds " +
+                    $"{position.Label} uses a literal that " +
+                    $"'{describes ?? subjectText}' cannot represent exactly, which has type {terminal} and holds " +
                     $"{range} — the {position.Branch} can never match. " +
-                    $"Use a value in range, {RemedyTail(siteClass, terminal)}",
+                    $"Use an exactly representable value, {RemedyTail(siteClass, terminal)}",
                     DiagnosticSeverity.Error,
                     node.Location));
             }
@@ -2759,10 +2760,8 @@ public static class TransitionAnalyzer
     /// <para>
     /// An integral literal is compared as a <see cref="BigInteger"/> — the
     /// values that matter are exactly the ones no fixed width holds — and a
-    /// fractional one by asking <c>decimal</c> whether it can parse the
-    /// spelling, which is the only instrument that agrees with Roslyn at the
-    /// boundary: <c>79228162514264337593543950335.9</c> is three digits inside
-    /// <c>decimal.MaxValue</c> and still unrepresentable.
+    /// fractional one by exact Rational capture and bounded conversion.
+    /// Decimal parsing can round, so parse success cannot establish representability.
     /// </para>
     /// <para>
     /// A hexadecimal literal over a fractional subject is compared as an
@@ -2780,7 +2779,7 @@ public static class TransitionAnalyzer
     /// a payload bound the same literal the same way.
     /// </para>
     /// </summary>
-    internal static bool LiteralOutsideHostRange(string terminal, AstNode pattern, out string range)
+    internal static bool LiteralOutsideHostRepresentation(string terminal, AstNode pattern, out string range)
     {
         range = string.Empty;
         var described = string.Empty;
@@ -2805,16 +2804,19 @@ public static class TransitionAnalyzer
                 return outside;
             }
             case "decimal":
-                described = $"{decimal.MinValue} to {decimal.MaxValue}";
+                described = "values with a coefficient below 2^96 and a scale from 0 to 28";
                 range = described;
                 // Decimal's range is symmetric, so the sign cannot change
                 // representability. It is load-bearing only on the integral
                 // branch, whose bounds are asymmetric.
-                return lit.Kind == LiteralKind.Decimal
-                    ? !decimal.TryParse(
-                        raw, NumberStyles.Number, CultureInfo.InvariantCulture, out _)
-                    : OutsideIntegerBounds(
-                        new BigInteger(decimal.MinValue), new BigInteger(decimal.MaxValue));
+                if (lit.Kind == LiteralKind.Decimal)
+                {
+                    try { _ = Trulic.Runtime.Rational.ParseExact(raw).ToDecimalExact(); return false; }
+                    catch (InvalidOperationException) { return true; }
+                    catch (OverflowException) { return true; }
+                }
+                return OutsideIntegerBounds(
+                    new BigInteger(decimal.MinValue), new BigInteger(decimal.MaxValue));
             default:
                 return false;
         }
@@ -3256,6 +3258,7 @@ public static class TransitionAnalyzer
                 if (builtIn == "Boolean") return MatchArmSubsumption.CoverageDomain.Boolean;
                 if (builtIn == "Integer") return MatchArmSubsumption.CoverageDomain.Integer;
                 if (builtIn == "Decimal") return MatchArmSubsumption.CoverageDomain.Decimal;
+                if (builtIn == "Rational") return MatchArmSubsumption.CoverageDomain.Rational;
                 if (ScalarMemberPatterns.IsScalar(builtIn))
                     return MatchArmSubsumption.CoverageDomain.OpenScalar(builtIn);
                 if (builtIn == "Option" && resolved.TypeArguments.Count == 1)
@@ -3878,6 +3881,9 @@ public static class TransitionAnalyzer
                 { Kind: MatchArmSubsumption.CoverageKind.Decimal } =>
                 $"arms 1-{closingIndex + 1} cover every value of 'Decimal'",
             _ when match.CoverageDomain is MatchArmSubsumption.CoverageDomain
+                { Kind: MatchArmSubsumption.CoverageKind.Rational } =>
+                $"arms 1-{closingIndex + 1} cover every value of 'Rational'",
+            _ when match.CoverageDomain is MatchArmSubsumption.CoverageDomain
                 { Kind: MatchArmSubsumption.CoverageKind.Option } =>
                 $"arms 1-{closingIndex + 1} cover every value of 'Option'",
             _ => $"arms 1-{closingIndex + 1} already cover both Boolean values (true and false)",
@@ -4028,7 +4034,7 @@ public static class TransitionAnalyzer
     }
 
     private readonly record struct LiteralCollisionKey(
-        bool IsString, string StringValue, decimal DecimalValue);
+        bool IsString, string StringValue, Trulic.Runtime.Rational DecimalValue);
 
     /// <summary>
     /// A match-arm literal pattern that lowers to a host constant pattern and
@@ -4036,8 +4042,7 @@ public static class TransitionAnalyzer
     /// equality, or an <c>Integer</c>/<c>Decimal</c> under numeric equality.
     /// <see cref="Display"/> is the source rendering used in the diagnostic.
     /// </summary>
-    private sealed record CollidableLiteral(
-        bool IsString, LiteralKind Kind, string StringValue, decimal DecimalValue, string Display);
+    private sealed record CollidableLiteral(bool IsString, LiteralKind Kind, string StringValue, Trulic.Runtime.Rational DecimalValue, string Display);
 
     /// <summary>
     /// Recognises a collidable literal pattern. A signed numeric pattern keeps
@@ -4051,17 +4056,12 @@ public static class TransitionAnalyzer
         switch (lit.Kind)
         {
             case LiteralKind.String:
-                return new CollidableLiteral(true, lit.Kind, lit.RawValue, 0m,
+                return new CollidableLiteral(true, lit.Kind, lit.RawValue, default,
                     $"\"{CodeGen.CommonEmitter.EscapeStringLiteral(lit.RawValue)}\"");
-            case LiteralKind.Integer or LiteralKind.Decimal
-                when decimal.TryParse(lit.RawValue, System.Globalization.NumberStyles.Number,
-                        System.Globalization.CultureInfo.InvariantCulture, out var d):
-                return new CollidableLiteral(false, lit.Kind, "", d, lit.RawValue);
-            case LiteralKind.HexByte
-                when IntegerLiteralValue(lit, negative: false, lit.RawValue) is { } integer
-                     && integer >= new BigInteger(decimal.MinValue)
-                     && integer <= new BigInteger(decimal.MaxValue):
-                return new CollidableLiteral(false, lit.Kind, "", (decimal)integer, lit.RawValue);
+            case LiteralKind.Integer or LiteralKind.Decimal:
+                return new CollidableLiteral(false, lit.Kind, "", Trulic.Runtime.Rational.ParseExact(lit.RawValue), lit.RawValue);
+            case LiteralKind.HexByte when IntegerLiteralValue(lit, negative: false, lit.RawValue) is { } integer:
+                return new CollidableLiteral(false, lit.Kind, "", new Trulic.Runtime.Rational(integer), lit.RawValue);
             default:
                 return null;
         }

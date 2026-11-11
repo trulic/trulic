@@ -1,5 +1,7 @@
 # Module: Examples.AliasVerification
 
+_Numeric model: `exact-rational-v1` (language reference §4.8)._
+
 ## Types
 
 ### `RadiusKm`

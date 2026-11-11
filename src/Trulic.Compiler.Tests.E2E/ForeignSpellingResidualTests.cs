@@ -68,7 +68,7 @@ public class ForeignSpellingResidualTests
             ["CHANGELOG.md"] = (Reason.History, 165),
             ["CONTEXT.md"] = (Reason.PointingError, 1),
             ["docs/adr/0005-extern-host-implemented-not-host-callable.md"] = (Reason.History, 1),
-            ["docs/adr/0008-bounded-runtime-integers-unbounded-verification.md"] = (Reason.History, 11),
+            ["docs/adr/0008-bounded-runtime-integers-unbounded-verification.md"] = (Reason.History, 1),
             ["docs/adr/0022-host-instants-must-carry-their-own-offset.md"] = (Reason.History, 16),
             ["docs/adr/0029-replace-the-time-model-with-instant-and-zone.md"] = (Reason.History, 34),
             ["docs/adr/0038-one-spelling-per-built-in.md"] = (Reason.History, 22),

@@ -106,7 +106,7 @@ internal static class SolverBounds
     /// With <paramref name="coreFallback"/>, a check the default strategy
     /// spends the whole resource limit on is asked once more of the SMT core
     /// (<see cref="SmtWorkerRequest.CoreFallback"/>).</summary>
-    public static BoundedSolver NewSolver(Context ctx, uint rlimitOverride = 0, bool coreFallback = false)
+    public static BoundedSolver NewSolver(Context ctx, uint rlimitOverride = 0, bool coreFallback = true)
     {
         ArgumentNullException.ThrowIfNull(ctx);
 

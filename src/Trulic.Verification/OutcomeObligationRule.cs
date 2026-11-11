@@ -140,12 +140,13 @@ public static class OutcomeObligationRule
         {
             if (f.Key is not { } key) return f;
             var row = suggested.GetValueOrDefault((f.Target, key));
+            var loss = (suggested as RowSuggestion.RowBatch)?.OperationalLosses.GetValueOrDefault(f.Target);
             return f with
             {
                 Row = row,
                 Diagnostic = f.Diagnostic with
                 {
-                    Message = $"{f.Diagnostic.Message}. {RowSuggestion.Sentence(row)}",
+                    Message = $"{f.Diagnostic.Message}. {RowSuggestion.Sentence(row)}" + (loss is null ? "" : $"; outcome analysis could not complete: {loss}"),
                     SuggestedRow = row is null ? null : new SuggestedVerifyRow(CheckOwners.LocalTarget(f.Target), row.Row),
                 },
             };

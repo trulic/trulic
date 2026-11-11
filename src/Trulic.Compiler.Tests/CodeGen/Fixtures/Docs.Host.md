@@ -1,5 +1,7 @@
 # Extern module: Docs.Host
 
+_Numeric model: `exact-rational-v1` (language reference §4.8)._
+
 _Implemented by: `Host.impl.cs`_
 
 ## Functions

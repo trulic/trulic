@@ -5,7 +5,7 @@ module Probe.AliasFieldRead
 // operand: the emitted C# spells the `.Value`, and no implicit conversion
 // is left to the host.
 
-type Money: Decimal
+type Money: Rational
 
 union TillState {
   Open

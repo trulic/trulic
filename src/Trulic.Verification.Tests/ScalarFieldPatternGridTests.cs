@@ -33,6 +33,7 @@ public sealed class ScalarFieldPatternGridTests : IDisposable
             ["Duration"] = "\"PT1H\"",
             ["Instant"] = "\"2026-01-01T00:00:00Z\"",
             ["Integer"] = "42",
+            ["Rational"] = "1.5",
             ["LocalDateTime"] = "\"2026-01-31T09:30:00\"",
             // A code point outside the BMP: two UTF-16 units, one `Length`.
             ["String"] = "\"b\U0001D11Ea\"",

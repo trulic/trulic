@@ -315,11 +315,11 @@ public class OptionPayloadLiteralE2ETests
     /// same crossing.
     /// </summary>
     [Theory]
-    [InlineData("body", "Integer", "1.5", DiagnosticCodes.MismatchedScalarEquality)]
+    [InlineData("body", "Integer", "1.5", DiagnosticCodes.ScalarSlotTypeMismatch)]
     [InlineData("body", "Decimal", "1.5", null)]
     [InlineData("body", "Duration", "\"not a window\"", DiagnosticCodes.DurationLiteralNotADuration)]
     [InlineData("body", "Duration", "\"180.00:00:00\"", null)]
-    [InlineData("row", "Integer", "1.5", DiagnosticCodes.MismatchedScalarEquality)]
+    [InlineData("row", "Integer", "1.5", DiagnosticCodes.ScalarSlotTypeMismatch)]
     [InlineData("row", "Decimal", "1.5", null)]
     [InlineData("body", "Integer", "9223372036854775808", DiagnosticCodes.OptionPayloadOutsideElementRange)]
     [InlineData("body", "Integer", "-9223372036854775809", DiagnosticCodes.OptionPayloadOutsideElementRange)]
@@ -432,7 +432,7 @@ public class OptionPayloadLiteralE2ETests
             errors[1].Message);
         Assert.Equal(
             "`Some(79228162514264337593543950336.0)` is compared with `Option<Decimal>`; a `Decimal` holds "
-            + "-79228162514264337593543950335 to 79228162514264337593543950335, so the payload cannot fill it. "
+            + "values with a coefficient below 2^96 and a scale from 0 to 28, so the payload cannot fill it. "
             + "Write a payload in that range.",
             errors[2].Message);
     }
@@ -477,7 +477,7 @@ public class OptionPayloadLiteralE2ETests
     /// </summary>
     [Theory]
     [InlineData("Integer", "Some(Some(9223372036854775808))", DiagnosticCodes.OptionPayloadOutsideElementRange)]
-    [InlineData("Integer", "Some(Some(1.5))", DiagnosticCodes.MismatchedScalarEquality)]
+    [InlineData("Integer", "Some(Some(1.5))", DiagnosticCodes.ScalarSlotTypeMismatch)]
     public void ANestedPayload_ReadsTheInnermostElement(string element, string operand, string code)
     {
         var module = TrulicParser.Parse($$"""
@@ -567,7 +567,7 @@ public class OptionPayloadLiteralE2ETests
             .Select(d => d.Code)
             .ToList();
 
-        Assert.Equal([DiagnosticCodes.MismatchedScalarEquality], errors);
+        Assert.Equal([DiagnosticCodes.ScalarSlotTypeMismatch], errors);
     }
 
     private static RecordingRunContext Run(VerifyEntry entry)

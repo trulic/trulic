@@ -78,8 +78,8 @@ public static class AliasMixingAnalyzer
     /// chain-related (one widens to the other); two unrelated aliases are
     /// <c>TRULIC2093</c>; an alias against a type on its own chain — which,
     /// for a non-alias operand, is its primitive base — is <c>TRULIC2094</c>.
-    /// An alias against an UNRELATED non-alias type is left to the future full
-    /// type checker: it is a plain type error, not an alias-coercion hazard.
+    /// Numeric aliases also keep this boundary against other raw numeric representations.
+    /// Unrelated nonnumeric pairs remain the type checker's question.
     /// <para>
     /// The lattice also judges the elements of a built-in container, at any
     /// depth (#1151): the element of a <c>List</c>, the payload of an
@@ -197,6 +197,10 @@ public static class AliasMixingAnalyzer
         }
     }
 
+    private static bool NumericRepresentationsMeet(string left, string right, ModuleAnalysis analysis) =>
+        analysis.BaseTypeName(left) is { } l && Binding.ConversionLattice.IsNumeric(l)
+        && analysis.BaseTypeName(right) is { } r && Binding.ConversionLattice.IsNumeric(r);
+
     /// <summary>
     /// One pair of declared names that meet at an equality, as operands or as
     /// elements of them. Reports a refusal and answers whether it did.
@@ -229,19 +233,23 @@ public static class AliasMixingAnalyzer
         if (leftAlias && rightAlias) return false;
 
         var (alias, other) = leftAlias ? (left, right) : (right, left);
-        if (!analysis.AliasChainContains(alias, other))
+        var onChain = analysis.AliasChainContains(alias, other);
+        if (!onChain && !NumericRepresentationsMeet(alias, other, analysis))
             return false; // unrelated types — a plain type error, not an alias-coercion hazard
 
         diagnostics.Add(new Diagnostic(
             DiagnosticCodes.AliasBaseComparison,
-            $"operator `{comparison.Operator}` compares `{alias}` with its base type `{other}`{where} — " +
+            $"operator `{comparison.Operator}` compares `{alias}` with " +
+            $"{(onChain ? "its base type" : "raw numeric type")} `{other}`{where} — " +
             $"the base {(inside ? "value" : "operand")} has not passed `{alias}`'s validation, so the " +
             "comparison crosses the alias's nominal boundary",
             DiagnosticSeverity.Error,
             comparison.Location)
         {
-            Help = $"unwrap the alias explicitly (`.Value`) to compare raw `{other}` values, or " +
-                   $"widen it first through a `{other}`-annotated `let`",
+            Help = onChain
+                ? $"unwrap the alias explicitly (`.Value`) to compare raw `{other}` values, or " +
+                  $"widen it first through a `{other}`-annotated `let`"
+                : "unwrap the alias explicitly (`.Value`) to compare the numeric values",
         });
         return true;
     }
@@ -287,7 +295,7 @@ public static class AliasMixingAnalyzer
             return true;
         }
 
-        if (targetAlias && analysis.AliasChainContains(target, source))
+        if (targetAlias && (analysis.AliasChainContains(target, source) || !sourceAlias && NumericRepresentationsMeet(target, source, analysis)))
         {
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.AliasBaseComparison,
@@ -303,17 +311,20 @@ public static class AliasMixingAnalyzer
             return true;
         }
 
-        if (sourceAlias && !targetAlias && analysis.AliasChainContains(source, target))
+        if (sourceAlias && !targetAlias && (analysis.AliasChainContains(source, target) || NumericRepresentationsMeet(source, target, analysis)))
         {
+            var onChain = analysis.AliasChainContains(source, target);
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.AliasBaseComparison,
-                $"operator `{comparison.Operator}` converts `{source}` to its base type `{target}` inside " +
+                $"operator `{comparison.Operator}` converts `{source}` to {(onChain ? "its base type" : "raw numeric type")} `{target}` inside " +
                 $"its operands, {because} — the `{target}` values have not passed `{source}`'s " +
                 "validation, so the comparison crosses the alias's nominal boundary",
                 DiagnosticSeverity.Error,
                 comparison.Location)
             {
-                Help = $"unwrap the alias explicitly (`.Value`) to compare raw `{target}` values",
+                Help = onChain
+                    ? $"unwrap the alias explicitly (`.Value`) to compare raw `{target}` values"
+                    : "unwrap the alias explicitly (`.Value`) to compare the numeric values",
             });
             return true;
         }

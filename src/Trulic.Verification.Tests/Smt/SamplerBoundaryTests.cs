@@ -49,7 +49,7 @@ public class SamplerBoundaryTests
                 error RangeError { Outside }
                 type Narrow: Decimal
                   check value >= 0.0 && value < 1.0 rejects RangeError.Outside
-                pure Id(n: Narrow): Decimal
+                pure Id(n: Narrow): Rational
                   verify "inside" { (0.5) == 0.5 }
                   verify "not the edge" forall (n) {
                     (n) != 0.9999999999999999999999999999
@@ -115,7 +115,7 @@ public class SamplerBoundaryTests
         var r = Sample($@"
 module T
 
-pure Id(x: Decimal): Decimal
+pure Id(x: Decimal): Rational
   verify ""concrete"" {{ (1.0) == 1.0 }}
   verify ""identity"" forall (x) where {filter} {{
     (x) == x
@@ -152,24 +152,46 @@ pure Id(n: {typeName}): {typeName}
         Assert.InRange(r.CasesRun, 1, 50);
     }
 
+    /// <summary>The proof tier does not bless an overflowing body: Z3 fails
+    /// it where the run meets the defect at Z3's input, and refuses where Z3
+    /// cannot decide the definedness query. A Refused row names that, so a
+    /// Z3 model the run cannot build shows as a change here.</summary>
+    private static void AssertTheProofDoesNotBlessIt(ProofDischargeEngine.Result proved, ProofDischargeEngine.Outcome proof, DefectKind kind)
+    {
+        if (proof == ProofDischargeEngine.Outcome.Failed)
+        {
+            ReachableDefect.IsFailedByZ3(proved, kind);
+            return;
+        }
+        Assert.Equal(ProofDischargeEngine.Outcome.Refused, proved.Outcome);
+        Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, proved.Reason);
+        Assert.StartsWith("defect-freedom could not be established — the solver could not bound an intermediate", proved.Detail, StringComparison.Ordinal);
+    }
+
+    private static DefectKind DefectFor(string typeName) =>
+        typeName == "Decimal" ? DefectKind.NonRepresentableConversion : DefectKind.ArithmeticOverflow;
+
     /// <summary>
     /// The point of the draw. Each body below is two operands — the shape a
     /// rule author writes — and each overflows somewhere in the type. The
-    /// conjecture must find it, and the proof must decline to bless it: the two
-    /// tiers agree that the claim is not `Verified`, which is the property #910
-    /// asks the `Decimal` contract to hold across the tiers.
+    /// conjecture must find it, and the proof must not bless it: the two tiers
+    /// agree that the claim is not `Verified`, which is the property #910 asks
+    /// the `Decimal` contract to hold across the tiers. The proof fails where
+    /// the run meets the defect at Z3's input, and refuses where Z3 cannot
+    /// decide the definedness query over the input's 28-place grid (#1261).
     /// <para>Before the widened draw every conjecture below reported
     /// <c>Verified</c> beside a <c>Refused</c> proof.</para>
     /// </summary>
     [Theory]
-    [InlineData("Decimal", "a * 2", "a >= 0.0", ">= 0.0")]
-    [InlineData("Decimal", "a + a", "a >= 0.0", ">= 0.0")]
-    [InlineData("Decimal", "a * 3.0", "a >= 0.0", ">= 0.0")]
-    [InlineData("Decimal", "0.0 - a - a", "a <= 0.0", ">= 0.0")]
-    [InlineData("Money", "a * 2", "a >= 0.0", ">= 0.0")]
-    public void BothTiersDeclineAnOverflowingDecimalBody(
-        string typeName, string body, string filter, string claim)
+    [InlineData("Decimal", "a * 2", "a >= 0.0", ">= 0.0", ProofDischargeEngine.Outcome.Refused)]
+    [InlineData("Decimal", "a + a", "a >= 0.0", ">= 0.0", ProofDischargeEngine.Outcome.Refused)]
+    [InlineData("Decimal", "a * 3.0", "a >= 0.0", ">= 0.0", ProofDischargeEngine.Outcome.Failed)]
+    [InlineData("Decimal", "0.0 - a - a", "a <= 0.0", ">= 0.0", ProofDischargeEngine.Outcome.Failed)]
+    [InlineData("Money", "a * 2", "a >= 0.0", ">= 0.0", ProofDischargeEngine.Outcome.Refused)]
+    public void NeitherTierBlessesAnOverflowingDecimalBody(
+        string typeName, string body, string filter, string claim, ProofDischargeEngine.Outcome proof)
     {
+        body = "(" + body + ").toDecimalExact()";
         var source = $@"
 module T
 
@@ -186,12 +208,9 @@ pure Compute(a: {typeName}): {typeName}
 ";
         var sampled = Sample(source);
         Assert.Equal(ConjectureSampler.Outcome.Failed, sampled.Outcome);
-        Assert.Contains("arithmetic overflow", sampled.Detail, System.StringComparison.Ordinal);
-        Assert.Contains("Decimal range", sampled.Detail, System.StringComparison.Ordinal);
+        Assert.Contains("non-representable conversion", sampled.Detail, StringComparison.Ordinal);
 
-        var proved = Discharge(source);
-        Assert.Equal(ProofDischargeEngine.Outcome.Refused, proved.Outcome);
-        Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, proved.Reason);
+        AssertTheProofDoesNotBlessIt(Discharge(source), proof, DefectKind.NonRepresentableConversion);
     }
 
     /// <summary>
@@ -207,7 +226,7 @@ pure Compute(a: {typeName}): {typeName}
         const string source = @"
 module T
 
-pure Double(a: Decimal): Decimal
+pure Double(a: Decimal): Rational
   verify ""concrete"" { (2.0) == 4.0 }
   verify ""non-negative"" forall (a) where a >= 0.0 && a <= 1000.0 {
     (a) >= 0.0
@@ -224,7 +243,7 @@ pure Double(a: Decimal): Decimal
     /// THE BINDING COUNT IS AN AXIS, because the interleave turns on it. A
     /// fixed per-binding offset can never put two bindings on two SAME-SIGN
     /// extremes, so a two-binding `a + b` drew `(Max, Min)` and never
-    /// `(Max, Max)`, reported `Verified`, and disagreed with a `Refused` proof
+    /// `(Max, Max)`, reported `Verified`, and disagreed with a declining proof
     /// — the tier split this change closes, one binding count over.
     /// <para>
     /// The sweeps close it: sweep 0 moves every binding in lockstep. Every row
@@ -237,13 +256,14 @@ pure Double(a: Decimal): Decimal
     /// removed for a single integer binding was still in place for two.</para>
     /// </summary>
     [Theory]
-    [InlineData("Decimal", "a + b", "b >= 0.0", "(a, b) >= a")]
-    [InlineData("Decimal", "a * 2 + b", "a >= 0.0 && b >= 0.0", "(a, b) >= 0.0")]
-    [InlineData("Integer", "a + b", "b >= 0", "(a, b) >= a")]
-    [InlineData("Integer", "a * b", "a >= 0 && b >= 0", "(a, b) >= 0")]
-    public void BothTiersDeclineAnOverflowingTwoBindingBody(
-        string typeName, string body, string filter, string claim)
+    [InlineData("Decimal", "a + b", "b >= 0.0", "(a, b) >= a", ProofDischargeEngine.Outcome.Failed)]
+    [InlineData("Decimal", "a * 2 + b", "a >= 0.0 && b >= 0.0", "(a, b) >= 0.0", ProofDischargeEngine.Outcome.Refused)]
+    [InlineData("Integer", "a + b", "b >= 0", "(a, b) >= a", ProofDischargeEngine.Outcome.Failed)]
+    [InlineData("Integer", "a * b", "a >= 0 && b >= 0", "(a, b) >= 0", ProofDischargeEngine.Outcome.Failed)]
+    public void NeitherTierBlessesAnOverflowingTwoBindingBody(
+        string typeName, string body, string filter, string claim, ProofDischargeEngine.Outcome proof)
     {
+        if (typeName == "Decimal") body = "(" + body + ").toDecimalExact()";
         var source = $@"
 module T
 
@@ -258,26 +278,25 @@ pure Compute(a: {typeName}, b: {typeName}): {typeName}
 ";
         var sampled = Sample(source);
         Assert.Equal(ConjectureSampler.Outcome.Failed, sampled.Outcome);
-        Assert.Contains("arithmetic overflow", sampled.Detail, System.StringComparison.Ordinal);
+        Assert.Contains(typeName == "Decimal" ? "non-representable conversion" : "arithmetic overflow", sampled.Detail, System.StringComparison.Ordinal);
 
-        var proved = Discharge(source);
-        Assert.Equal(ProofDischargeEngine.Outcome.Refused, proved.Outcome);
-        Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, proved.Reason);
+        AssertTheProofDoesNotBlessIt(Discharge(source), proof, DefectFor(typeName));
     }
 
     /// <summary>
     /// Three bindings, where the overflow needs coordinates on the FIRST and
     /// the THIRD. A scheme that ties each binding's offset to its position
     /// leaves those two on multiples of one stride, so <c>(Max, *, Min)</c> is
-    /// never drawn and this reports <c>Verified</c> beside a <c>Refused</c>
+    /// never drawn and this reports <c>Verified</c> beside a declining
     /// proof. The middle binding takes no part in the body, which is what makes
     /// the pair non-adjacent.
     /// </summary>
     [Theory]
     [InlineData("Decimal", "a - c")]
     [InlineData("Integer", "a - c")]
-    public void BothTiersDeclineAnOverflowingThreeBindingBody(string typeName, string body)
+    public void NeitherTierBlessesAnOverflowingThreeBindingBody(string typeName, string body)
     {
+        if (typeName == "Decimal") body = "(" + body + ").toDecimalExact()";
         var source = $@"
 module T
 
@@ -292,11 +311,9 @@ pure Compute(a: {typeName}, b: {typeName}, c: {typeName}): {typeName}
 ";
         var sampled = Sample(source, caseCount: ConjectureSampler.DefaultCaseCount);
         Assert.Equal(ConjectureSampler.Outcome.Failed, sampled.Outcome);
-        Assert.Contains("arithmetic overflow", sampled.Detail, System.StringComparison.Ordinal);
+        Assert.Contains(typeName == "Decimal" ? "non-representable conversion" : "arithmetic overflow", sampled.Detail, System.StringComparison.Ordinal);
 
-        var proved = Discharge(source);
-        Assert.Equal(ProofDischargeEngine.Outcome.Refused, proved.Outcome);
-        Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, proved.Reason);
+        ReachableDefect.IsFailedByZ3(Discharge(source), DefectFor(typeName));
     }
 
     /// <summary>
@@ -320,7 +337,7 @@ error AmountError {
 type Amount: Decimal
   check value >= -1000000.0 && value <= 1000000.0 rejects AmountError.OutOfRange
 
-pure Sum(a: Amount, b: Amount): Decimal
+pure Sum(a: Amount, b: Amount): Rational
   verify ""concrete"" { (1.0, 2.0) == 3.0 }
   verify ""the sum stays inside the alias"" forall (a, b) {
     (a, b) <= 1000000.0
@@ -425,8 +442,8 @@ pure Sum(a: Amount, b: Amount): Decimal
     /// function, because the mapping from a binding's POSITION to its
     /// coordinate is what this asserts, and only the sampler owns it. The two
     /// `Integer` bindings' difference overflows at the width; the proof tier
-    /// refuses that, and the sampler must reach the pair rather than reporting
-    /// a clean run.
+    /// fails that at Z3's input, and the sampler must reach the pair rather
+    /// than reporting a clean run.
     /// </para>
     /// </summary>
     [Fact]
@@ -448,9 +465,7 @@ pure Gap(p: Boolean, q: Boolean, r: Boolean, a: Integer, b: Integer): Integer
         Assert.Equal(ConjectureSampler.Outcome.Failed, sampled.Outcome);
         Assert.Contains("arithmetic overflow", sampled.Detail, StringComparison.Ordinal);
 
-        var proved = Discharge(source);
-        Assert.Equal(ProofDischargeEngine.Outcome.Refused, proved.Outcome);
-        Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, proved.Reason);
+        ReachableDefect.IsFailedByZ3(Discharge(source), DefectKind.ArithmeticOverflow);
     }
 
     /// <summary>
@@ -629,7 +644,7 @@ error AmountError { OutOfRange }
 type Amount: Decimal
   check value >= -1000000.0 && value <= 1000000.0 rejects AmountError.OutOfRange
 
-pure Add(a: Amount, b: Amount): Decimal
+pure Add(a: Amount, b: Amount): Rational
   verify ""concrete"" { (1.0, 2.0) == 3.0 }
   verify ""commutes"" forall (a, b) {
     (a, b) == b + a
@@ -662,7 +677,7 @@ error AmountError { OutOfRange }
 type Amount: Decimal
   check value >= -1000000.0 && value <= 1000000.0 rejects AmountError.OutOfRange
 
-pure Id(a: Amount): Decimal
+pure Id(a: Amount): Rational
   verify ""concrete"" { (1.0) == 1.0 }
   verify ""identity"" forall (a) {
     (a) == a + 0.0
@@ -783,6 +798,12 @@ pure Id(a: Amount): Decimal
         return new Dictionary<string, object[]>(StringComparer.Ordinal)
         {
             ["Integer"] = Whole(long.MinValue, long.MaxValue, 10_000_000_000L),
+            ["Rational"] =
+            [
+                new Trulic.Runtime.Rational(0), new Trulic.Runtime.Rational(1, 3),
+                new Trulic.Runtime.Rational(-1, 3), new Trulic.Runtime.Rational(1, 1000003),
+                new Trulic.Runtime.Rational(-1, 1000003), new Trulic.Runtime.Rational(BigInteger.Pow(10, 50)), new Trulic.Runtime.Rational(1000), new Trulic.Runtime.Rational(-1000),
+            ],
             ["Decimal"] =
             [
                 0m, 1m, -1m,
@@ -833,6 +854,18 @@ pure Id(a: Amount): Decimal
         }
 
         Assert.Equal(numeric, ExpectedSets.Keys.OrderBy(t => t, StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void DecimalRandomDraw_ConstructsAnExactCoefficientAndScale()
+    {
+        Assert.Equal(0.001m, ConjectureSampler.Draw("Decimal", [], new CoefficientAndScaleRandom(),
+            caseIdx: 100_000, crossedRank: 0, crossedCount: 1, sweepRadix: 1));
+    }
+
+    private sealed class CoefficientAndScaleRandom : Random
+    {
+        public override int Next(int minValue, int maxValue) => minValue < 0 ? 1 : 3;
     }
 
     /// <summary>A draw past the boundary phase, which is the random arm.</summary>

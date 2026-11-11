@@ -12,35 +12,11 @@ using Trulic.Compiler.CodeGen;
 namespace Trulic.Verification.Smt;
 
 /// <summary>
-/// Randomised-sampling discharge for a <c>verify … forall</c> claim that Z3
-/// refused (#922). A sampled claim is never labelled "proven"; this sampler
-/// reports either a counter-example (state <c>failed</c>) or "sampled N
-/// cases" with the seed for reproducibility (state <c>verified</c>, with
-/// <c>VerificationResult.SampledCases</c> set so the badge reads
-/// <c>sampled(N)</c>, not <c>proven</c>).
-///
-/// <para>Day-one generator set, aligned with ADR-0002:</para>
-/// <list type="bullet">
-///   <item><c>Integer</c> — boundary values plus uniform random in
-///   <c>[-1024, 1024]</c>.</item>
-///   <item><c>Decimal</c> — boundary values plus random fractions with
-///   small denominators; exact under string serialisation.</item>
-///   <item><c>Boolean</c> — both values.</item>
-///   <item><c>String</c> — refused per #279.</item>
-///   <item>A shape or an entity — field by field from these, nested records
-///   and lists of them included, kept only when its checks pass (#751).</item>
-///   <item>Other types — refused; the entry reports the missing generator.</item>
-///   <item><c>extern</c> functions — refused regardless of domain; the
-///   interpreter cannot evaluate a host body, and sampling against the
-///   bundled implementation is not yet supported. The message points at
-///   <c>verify</c> vectors instead.</item>
-/// </list>
-///
-/// <para>The interpreter walks the same AST as the SMT encoder; it inlines
-/// in-module function calls, evaluates arithmetic over <see cref="decimal"/>
-/// for both <c>Integer</c> and <c>Decimal</c> sources, and short-circuits
-/// boolean operators. Constructs it cannot evaluate trigger an Unverified
-/// result rather than a crash.</para>
+/// Finite seeded sampling of source claims. Supplied Decimal values and Rational
+/// arithmetic remain exact; Integer operations enforce their runtime width.
+/// A successful sample records its count and seed, never an exhaustive proof.
+/// Unsupported evaluation and operational failures preserve loss instead of
+/// becoming domain rejections or successful observations.
 /// </summary>
 public sealed partial class ConjectureSampler
 {
@@ -101,7 +77,8 @@ public sealed partial class ConjectureSampler
         int CasesRun,
         Decline? Declined = null,
         IReadOnlyList<Coverage.OutcomeKey>? Taken = null,
-        bool LandingThrew = false);
+        bool LandingThrew = false,
+        VerificationFailureReason? Reason = null);
 
     public static Result Sample(
         ForallBlock conjecture,
@@ -163,7 +140,7 @@ public sealed partial class ConjectureSampler
             return new Result(Outcome.Unverified,
                 "the sampler could not prepare the claim, and drew no sample: "
                 + $"{escaped.GetType().Name}: {escaped.Message}",
-                seed, 0);
+                seed, 0, Reason: OperationalReason(escaped));
         }
     }
 
@@ -235,7 +212,7 @@ public sealed partial class ConjectureSampler
     /// <para>
     /// Two questions, answered in that order. The interpreter raises
     /// <see cref="DefectException"/> at every defect site it owns —
-    /// <c>GuardOverflow</c>, <c>GuardDecimal</c>, <c>Div</c> — and that signal
+    /// <c>GuardOverflow</c>, <c>Div</c> — and that signal
     /// carries the kind the SITE chose, which is the answer whenever there is
     /// one. <see cref="RuntimeDefects.KindOf"/> answers for what no site
     /// claimed, and it is a backstop rather than the classification:
@@ -285,8 +262,12 @@ public sealed partial class ConjectureSampler
             : new Result(Outcome.Unverified,
                 $"interpreter could not evaluate {site}: "
                 + $"{escaped.GetType().Name}: {escaped.Message}{witness}",
-                seed, casesRun);
+                seed, casesRun, Reason: OperationalReason(escaped));
     }
+
+    internal static VerificationFailureReason? OperationalReason(Exception exception) =>
+        exception is EncoderResourceException || Trulic.Runtime.Verification.VerificationContext.IsOperationalFailure(exception)
+            ? VerificationFailureReason.OperationalResourceFailure : null;
 
     private static Result SampleCore(
         ForallBlock conjecture,
@@ -404,7 +385,7 @@ public sealed partial class ConjectureSampler
                 return new Result(Outcome.Unverified,
                     $"the generator could not draw case {caseIdx}: "
                     + $"{generatorFault.GetType().Name}: {generatorFault.Message}",
-                    seed, casesRun);
+                    seed, casesRun, Reason: OperationalReason(generatorFault));
             }
             if (!drawn)
             {
@@ -540,11 +521,42 @@ public sealed partial class ConjectureSampler
         return (bindings, null);
     }
 
-    private enum CaseKind { Excluded, FilterUnevaluated, Unreached, Held, Fails, LandingThrew, Escaped }
+    internal enum CaseKind { Excluded, FilterUnevaluated, Unreached, Held, Fails, LandingThrew, Escaped }
+
+    private static readonly System.Threading.AsyncLocal<Action?> JudgedRowObserver = new();
+    private static int _judgedRowObservers;
+
+    /// <summary>
+    /// Inside the returned scope, <paramref name="observer"/> runs in this
+    /// async flow as each row of a judged case starts to evaluate. An
+    /// exception it throws is one the row's evaluation raised, as an
+    /// allocation failure would be.
+    /// </summary>
+    internal static IDisposable ObserveJudgedRowsForTests(Action observer)
+    {
+        var previous = JudgedRowObserver.Value;
+        JudgedRowObserver.Value = observer;
+        System.Threading.Interlocked.Increment(ref _judgedRowObservers);
+        return new ObserverScope(() =>
+        {
+            JudgedRowObserver.Value = previous;
+            System.Threading.Interlocked.Decrement(ref _judgedRowObservers);
+        });
+    }
+
+    private sealed class ObserverScope(Action onDispose) : IDisposable
+    {
+        private int _disposed;
+
+        public void Dispose()
+        {
+            if (System.Threading.Interlocked.Exchange(ref _disposed, 1) == 0) onDispose();
+        }
+    }
 
     /// <param name="Counted">Whether the case reached the assertions, so a
     /// counter-example it raises counts it.</param>
-    private readonly record struct CaseVerdict(CaseKind Kind, bool Counted, Exception? Escape = null);
+    internal readonly record struct CaseVerdict(CaseKind Kind, bool Counted, Exception? Escape = null);
 
     /// <summary>
     /// One assignment judged against the claim: outside its domain, reaching no
@@ -596,6 +608,7 @@ public sealed partial class ConjectureSampler
                 try
                 {
                     interpreter.BeginJudgedRun();
+                    if (_judgedRowObservers > 0) JudgedRowObserver.Value?.Invoke();
                     holds = EvaluateAssertion(assertion, enclosingFunction, analysis.Typed, assignment, interpreter);
                 }
                 catch (SampleRejectedException)
@@ -786,37 +799,22 @@ public sealed partial class ConjectureSampler
 
     private static int ValueCompare(object a, object b)
     {
-        // `Integer` values are unbounded BigInteger (matching the proof tier's
-        // unbounded-ℤ model, #358). Compare them in their own domain — a product
-        // like n*n can exceed the Decimal range, so routing through ToDecimal
-        // would overflow.
+        if (a is bool left && b is bool right) return left.CompareTo(right);
         if (a is BigInteger ba && b is BigInteger bb) return ba.CompareTo(bb);
-        return ToDecimal(a).CompareTo(ToDecimal(b));
+        return ToRational(a).CompareTo(ToRational(b));
     }
 
-    private static decimal ToDecimal(object v) => v switch
+    private static Trulic.Runtime.Rational ToRational(object value) => value switch
     {
-        BigInteger bi => BigIntegerToDecimal(bi),
-        long l => l,
-        decimal d => d,
-        int i => i,
-        bool bb => bb ? 1 : 0,
-        // Defensive `?.` so the diagnostic survives an unexpected null
-        // rather than masking the real defect behind an NRE — Trulic
-        // proof bodies don't produce `null`, but the interpreter's
-        // error path should still describe what it actually got.
-        _ => throw new InterpreterUnknownException($"cannot compare value of type {v?.GetType().Name ?? "null"}"),
+        Trulic.Runtime.Rational rational => rational,
+        BigInteger integer => new Trulic.Runtime.Rational(integer),
+        decimal number => Trulic.Runtime.Rational.FromDecimal(number),
+        long integer => new Trulic.Runtime.Rational(integer),
+        int integer => new Trulic.Runtime.Rational(integer),
+        _ => throw new InterpreterUnknownException("not an exact numeric value"),
     };
 
-    // A value only reaches Decimal when an Integer crosses into decimal/division
-    // territory. An unbounded BigInteger can exceed the Decimal range; treat that
-    // as outside the verifiable domain (the outer loop maps it to Unverified)
-    // rather than letting an OverflowException escape the interpreter.
-    private static decimal BigIntegerToDecimal(BigInteger value)
-    {
-        try { return (decimal)value; }
-        catch (OverflowException) { throw new InterpreterUnknownException($"value {value} is outside the Decimal range"); }
-    }
+
 
     /// <summary>
     /// What a generator needs to know about one sampled type: the range it
@@ -826,9 +824,8 @@ public sealed partial class ConjectureSampler
     /// random arm — so a type reaches all three or none.
     /// </summary>
     /// <param name="Smallest">Equal to <paramref name="One"/> for a
-    /// whole-number type; for a <c>Decimal</c> it is one unit at the scale
-    /// limit, where the type loses information rather than throwing (language
-    /// reference §3.1.4).</param>
+    /// whole-number type; for a <c>Decimal</c> it is one unit at the
+    /// representation's scale limit (language reference §3.1.4).</param>
     private readonly record struct NumericDomain(
         decimal Min, decimal Max, decimal One, decimal Smallest, bool Fractional);
 
@@ -857,6 +854,12 @@ public sealed partial class ConjectureSampler
         new Dictionary<string, Generator>(StringComparer.Ordinal)
         {
             ["Integer"] = WholeNumber(long.MinValue, long.MaxValue),
+            ["Rational"] = new Generator(null,
+                rng => RandomRational(rng),
+                [new Trulic.Runtime.Rational(0), new Trulic.Runtime.Rational(1, 3),
+                 new Trulic.Runtime.Rational(-1, 3), new Trulic.Runtime.Rational(1, 1000003),
+                 new Trulic.Runtime.Rational(-1, 1000003), new Trulic.Runtime.Rational(BigInteger.Pow(10, 50)),
+                 new Trulic.Runtime.Rational(1000), new Trulic.Runtime.Rational(-1000)]),
             // The range is the CONTRACT's (#910): §3.1.4 states the magnitude a
             // `Decimal` holds, and the generator samples that statement rather
             // than a host constant.
@@ -867,7 +870,7 @@ public sealed partial class ConjectureSampler
                     1m,
                     UnitAtScale(DecimalScaleLimit),
                     Fractional: true),
-                RandomDecimal),
+                rng => RandomDecimal(rng)),
             // A Boolean has no magnitude, so its table is written out. `false`
             // is the smoke value AND a crossed coordinate: without the repeat
             // it would take the only non-zero slot, `true` would never be
@@ -879,6 +882,11 @@ public sealed partial class ConjectureSampler
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness",
         Justification = "Conjecture sampling generates property-test inputs to hunt counter-examples; it is not a security context. The seed is reported for reproducibility.")]
     private static object RandomBoolean(Random rng) => rng.Next(0, 2) == 0;
+
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness",
+        Justification = "Seeded finite verification samples must replay; no security material is generated.")]
+    private static Trulic.Runtime.Rational RandomRational(Random rng) =>
+        new Trulic.Runtime.Rational(rng.Next(-1024, 1025), rng.Next(1, 1000004));
 
     private static Generator WholeNumber(decimal min, decimal max) =>
         new(new NumericDomain(min, max, 1m, 1m, Fractional: false), RandomWholeNumber);
@@ -1033,10 +1041,9 @@ public sealed partial class ConjectureSampler
     private static decimal? Numeral(LiteralExpr literal)
     {
         if (literal.Kind is not (LiteralKind.Integer or LiteralKind.Decimal)) return null;
-        return decimal.TryParse(
-            literal.RawValue, NumberStyles.Float, CultureInfo.InvariantCulture, out var value)
-            ? value
-            : null;
+        try { return Trulic.Runtime.Rational.ParseExact(literal.RawValue).ToDecimalExact(); }
+        catch (Exception exception) when (exception is FormatException or InvalidOperationException or OverflowException)
+        { return null; }
     }
 
     /// <summary>One expression and every node under it, on the shared walk so a
@@ -1165,14 +1172,11 @@ public sealed partial class ConjectureSampler
 
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness",
         Justification = "Conjecture sampling generates property-test inputs to hunt counter-examples; it is not a security context. The seed is reported for reproducibility.")]
-    private static object RandomDecimal(Random rng)
+    private static decimal RandomDecimal(Random rng)
     {
-        // Build a fraction with a small denominator so the value is exactly
-        // representable as a Decimal (avoids the precision-mismatch class
-        // of false failures conjecture must not surface).
-        var numerator = rng.Next(-1024, 1025);
-        var denom = rng.Next(1, 17);
-        return (decimal)numerator / denom;
+        var coefficient = rng.Next(-1024, 1025);
+        var scale = (byte)rng.Next(0, DecimalScaleLimit + 1);
+        return new decimal(Math.Abs(coefficient), 0, 0, coefficient < 0, scale);
     }
 
     private static string FormatAssignment(Dictionary<string, object> a) =>
@@ -1537,6 +1541,26 @@ public sealed partial class ConjectureSampler
         {
             return new CallOutcome.Unknown(e.Message);
         }
+    }
+
+    internal static bool UsesFractional(TypeRef type, ModuleAnalysis analysis)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        bool Walk(BoundType bound)
+        {
+            if (analysis.ResolveBaseType(bound)?.Base is not { } resolved) return false;
+            if (resolved.Identity is BoundTypeIdentity.BuiltIn { Name: "Rational" or "Decimal" }) return true;
+            if (!seen.Add(resolved.Identity + ":" + resolved.Type.Format())) return false;
+            if (resolved.TypeArguments.Any(Walk)) return true;
+            var fields = analysis.DeclarationOf(resolved)?.Declaration switch
+            {
+                ShapeDecl shape => shape.Fields,
+                EntityDecl entity => entity.Fields,
+                _ => null,
+            };
+            return fields is not null && fields.Any(field => analysis.MemberTypeOf(resolved, field.Name) is { } child && Walk(child));
+        }
+        return analysis.BindType(type) is { } bound && Walk(bound);
     }
 
     /// <summary>
@@ -2153,8 +2177,7 @@ public sealed partial class ConjectureSampler
             {
                 return lit.Kind switch
                 {
-                    LiteralKind.Integer => (object)BigInteger.Parse(lit.RawValue, NumberStyles.Integer, CultureInfo.InvariantCulture),
-                    LiteralKind.Decimal => decimal.Parse(lit.RawValue, NumberStyles.Float, CultureInfo.InvariantCulture),
+                    LiteralKind.Integer or LiteralKind.Decimal => NumericLiteral(lit),
                     LiteralKind.Boolean => lit.RawValue is "true",
                     LiteralKind.String when _equivalence || _enclosing.Capabilities.Contains("Collation", StringComparer.Ordinal) => lit.RawValue,
                     _ => throw new InterpreterUnknownException($"literal kind {lit.Kind}"),
@@ -2165,6 +2188,27 @@ public sealed partial class ConjectureSampler
                 throw new InterpreterUnknownException(
                     $"literal `{lit.RawValue}` is not a value of its type");
             }
+        }
+
+        private object NumericLiteral(LiteralExpr literal)
+        {
+            var value = Trulic.Runtime.Rational.ParseExact(literal.RawValue);
+            var type = _analysis?.Typed.TypeOf(literal)?.Type;
+            var name = type is null ? null : _analysis?.BaseTypeName(type);
+            return name switch
+            {
+                "Decimal" => ExactRepresentation(value, asDecimal: true),
+                "Rational" => value,
+                _ when literal.Kind == LiteralKind.Integer => value.Numerator,
+                _ => value,
+            };
+        }
+
+        private static object ExactRepresentation(Trulic.Runtime.Rational value, bool asDecimal)
+        {
+            try { return asDecimal ? (object)value.ToDecimalExact() : new BigInteger(value.ToIntegerExact()); }
+            catch (Exception exception) when (exception is InvalidOperationException or OverflowException)
+            { throw new DefectException(DefectKind.NonRepresentableConversion, exception.Message); }
         }
 
         private object EvalBinary(BinaryExpr b, Dictionary<string, object> env)
@@ -2206,7 +2250,7 @@ public sealed partial class ConjectureSampler
             }
         }
 
-        private object EvalRounded(
+        private Trulic.Runtime.Rational EvalRounded(
             RoundedExpr rounded,
             Dictionary<string, object> env)
         {
@@ -2219,34 +2263,16 @@ public sealed partial class ConjectureSampler
             }
 
             var operand = Eval(rounded.Operand, env);
-            var whole = Rounding.YieldsWholeNumber(rounded, wholeOperand: operand is BigInteger or long or int);
-            var quotient = ToDecimal(operand);
-            if (rounded.Increment is not null)
-            {
-                try
-                {
-                    var snapped = Trulic.Runtime.TrulicMath.RoundToIncrement(
-                        quotient, ToDecimal(Eval(rounded.Increment, env)), mode);
-                    return whole ? GuardOverflow(new BigInteger(snapped)) : snapped;
-                }
-                catch (ArgumentOutOfRangeException escaped)
-                    when (escaped.ParamName == "value")
-                {
-                    throw new DefectException(
-                        DefectKind.ArithmeticOverflow,
-                        "rounded result exceeds the Decimal range");
-                }
-            }
-
-            var value = Trulic.Runtime.TrulicMath.Round(
-                quotient, rounded.DecimalPlaces, mode);
-            return whole
-                ? GuardOverflow(new BigInteger(value))
-                : value;
+            return rounded.Increment is { } increment
+                ? ToRational(operand).Round(ToRational(Eval(increment, env)), mode)
+                : Trulic.Runtime.TrulicMath.Round(ToRational(operand), rounded.DecimalPlaces, mode);
         }
 
         private object EvalUnary(UnaryExpr u, Dictionary<string, object> env)
         {
+            if (ExpressionTypes.AsNumericLiteral(u) is { } literal
+                && _analysis?.Typed.TypeOf(u)?.Type is { } type && _analysis.BaseTypeName(type) == "Decimal")
+                return ExactRepresentation(Trulic.Runtime.Rational.ParseExact("-" + literal.RawValue), asDecimal: true);
             var v = Eval(u.Operand, env);
             return u.Operator switch
             {
@@ -2258,6 +2284,21 @@ public sealed partial class ConjectureSampler
 
         private object EvalCall(CallExpr call, Dictionary<string, object> env)
         {
+            var conversion = call.Target switch
+            {
+                MemberAccessExpr access => (Name: access.MemberName, Receiver: access.Object),
+                QualifiedIdentifierExpr { Parts.Count: >= 2 } path =>
+                    (Name: path.Parts[^1], Receiver: (AstNode)(path.Parts.Count == 2
+                        ? new IdentifierExpr(path.Parts[0], path.Location)
+                        : new QualifiedIdentifierExpr([.. path.Parts.Take(path.Parts.Count - 1)], path.Location))),
+                _ => (Name: "", Receiver: (AstNode?)null),
+            };
+            if (call.Arguments.Count == 0 && conversion.Receiver is not null
+                && conversion.Name is "toDecimalExact" or "toIntegerExact")
+            {
+                return ExactRepresentation(ToRational(Eval(conversion.Receiver, env)), conversion.Name == "toDecimalExact");
+            }
+
             if (call.Target is MemberAccessExpr { MemberName: "sort" } member)
                 return EvalSort(member.Object, call.Arguments, env);
             // An explicit alias call `WireId(i)` is its argument's value; the
@@ -2391,59 +2432,42 @@ public sealed partial class ConjectureSampler
         // range-checked against the runtime width (ADR-0009): a result the
         // generated `checked` code would throw on is a reachable overflow
         // defect, reported as a Failed counter-example rather than silently
-        // treated as a true mathematical property. Decimal operands stay decimal.
+        // treated as a true mathematical property. Fractional operations use Rational.
         [SuppressMessage("Performance", "CA1859",
-            Justification = "Returns BigInteger for Integer operands and decimal for Decimal operands; object is the intentional common return type.")]
+            Justification = "Integer and Rational operands have distinct exact runtime representations.")]
         private static object Add(object a, object b)
         {
             if (a is BigInteger ba && b is BigInteger bb) return GuardOverflow(ba + bb);
-            return GuardDecimal(ToDecimal(a), ToDecimal(b), static (x, y) => x + y);
+            return ToRational(a) + ToRational(b);
         }
         [SuppressMessage("Performance", "CA1859",
-            Justification = "Returns BigInteger for Integer operands and decimal for Decimal operands; object is the intentional common return type.")]
+            Justification = "Integer and Rational operands have distinct exact runtime representations.")]
         private static object Sub(object a, object b)
         {
             if (a is BigInteger ba && b is BigInteger bb) return GuardOverflow(ba - bb);
-            return GuardDecimal(ToDecimal(a), ToDecimal(b), static (x, y) => x - y);
+            return ToRational(a) - ToRational(b);
         }
         [SuppressMessage("Performance", "CA1859",
-            Justification = "Returns BigInteger for Integer operands and decimal for Decimal operands; object is the intentional common return type.")]
+            Justification = "Integer and Rational operands have distinct exact runtime representations.")]
         private static object Mul(object a, object b)
         {
             if (a is BigInteger ba && b is BigInteger bb) return GuardOverflow(ba * bb);
-            return GuardDecimal(ToDecimal(a), ToDecimal(b), static (x, y) => x * y);
+            return ToRational(a) * ToRational(b);
         }
-        private static decimal Div(object a, object b)
+        private static Trulic.Runtime.Rational Div(object a, object b)
         {
-            // Exact division in Trulic always yields a Decimal regardless of
-            // operand kinds (language reference §4.8.7: `5 / 2 == 2.5`, not `2`).
-            // A zero divisor is a defect (ADR-0009): the generated code throws
-            // DivideByZeroException, so the sampled input is a counter-example.
-            var db = ToDecimal(b);
-            if (db == 0) throw new DefectException(DefectKind.DivisionByZero, "divisor is zero");
-            return GuardDecimal(ToDecimal(a), db, static (x, y) => x / y);
+            var divisor = ToRational(b);
+            if (divisor.Numerator.IsZero) throw new DefectException(DefectKind.DivisionByZero, "divisor is zero");
+            return ToRational(a) / divisor;
         }
         [SuppressMessage("Performance", "CA1859",
-            Justification = "Returns BigInteger for Integer operands and decimal for Decimal operands; object is the intentional common return type.")]
+            Justification = "Integer and Rational operands have distinct exact runtime representations.")]
         private static object Neg(object v)
         {
             if (v is BigInteger bi) return GuardOverflow(-bi);
-            if (v is decimal d) return -d;  // negation of a representable Decimal is representable
+            if (v is Trulic.Runtime.Rational rational) return -rational;
+            if (v is decimal d) return -Trulic.Runtime.Rational.FromDecimal(d);
             throw new InterpreterUnknownException($"cannot negate {v.GetType().Name}");
-        }
-
-        // A `Decimal` is `±c × 10⁻ˢ` with `c < 2⁹⁶`, and an operation whose exact
-        // result leaves that range throws (#910). The generated code throws the
-        // same way, so the sampled input is a counter-example rather than a
-        // limit of this interpreter (ADR-0009).
-        private static decimal GuardDecimal(decimal a, decimal b, Func<decimal, decimal, decimal> op)
-        {
-            try { return op(a, b); }
-            catch (OverflowException)
-            {
-                throw new DefectException(DefectKind.ArithmeticOverflow,
-                    "result exceeds the Decimal range");
-            }
         }
 
         // Range-check an integer arithmetic result against the `long` every

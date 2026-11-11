@@ -5,10 +5,17 @@ rationale {
   same rule applies when both operands are `Some` builders.
 }
 
-pure Declared(left: Option<Integer>, right: Option<Decimal>): Boolean {
+pure Declared(left: Option<Integer>, right: Option<Decimal>): Boolean
+  verify "exact common payload" { (Some(1), Some(1.0)) == true
+    (Some(1), Some(1.5)) == false
+    (None, None) == true }
+{
   return left == right;
 }
 
-pure Built(i: Integer, d: Decimal): Boolean {
+pure Built(i: Integer, d: Decimal): Boolean
+  verify "exact common payload" { (1, 1.0) == true
+    (1, 1.5) == false }
+{
   return Some(i) == Some(d);
 }

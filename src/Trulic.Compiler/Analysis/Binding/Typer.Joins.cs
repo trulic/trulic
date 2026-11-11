@@ -261,7 +261,8 @@ internal sealed partial class Typer
         var node = Unwrap(result);
         if (depth > 16 || ResultFlow.Branches(node))
             return null;
-        if (node is LiteralExpr { Kind: var kind } literal && LiteralTypeName(kind) is { } name)
+        if (node is LiteralExpr { Kind: var kind } literal
+            && ExpressionTypes.DefaultLiteralTypeName(kind) is { } name)
             return analysis.BuiltInType(name, literal.Location);
         if (typeOf(node) is { } type)
             return type;
@@ -274,15 +275,6 @@ internal sealed partial class Typer
         }
         return null;
     }
-
-    private static string? LiteralTypeName(LiteralKind kind) => kind switch
-    {
-        LiteralKind.Integer => "Integer",
-        LiteralKind.Decimal => "Decimal",
-        LiteralKind.String => "String",
-        LiteralKind.Boolean => "Boolean",
-        _ => null,
-    };
 
     private static AstNode Unwrap(AstNode node) => node is ExprStatement { Expression: var inner } ? inner : node;
 
@@ -342,7 +334,7 @@ internal sealed partial class Typer
         if (WholeNumberConstants.Fold(node) is not null && NumberName(join) is not null)
             return true;
         if (node is LiteralExpr { Kind: LiteralKind.Decimal } && NumberName(join) is { } fractional)
-            return fractional == "Decimal";
+            return fractional is "Decimal" or "Rational";
         return typeOf(node) is not { } type || ConversionLattice.StoredLands(type, join, analysis);
     }
 

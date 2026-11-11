@@ -57,7 +57,7 @@ public class ConjectureSamplerRoundedDivisionTests
     {
         var result = Sample($$"""
             module Test.RoundedDivision
-            pure Rounded(flag: Boolean): Decimal
+            pure Rounded(flag: Boolean): Rational
               verify "known result" { (true) == {{expected}} }
               verify "mode" forall (flag) { (flag) == {{expected}} }
             { return 2.005 rounded {{mode}} to 2; }
@@ -76,7 +76,7 @@ public class ConjectureSamplerRoundedDivisionTests
     {
         var result = Sample($$"""
             module Test.RoundedDivisionScale
-            pure Rounded(flag: Boolean): Decimal
+            pure Rounded(flag: Boolean): Rational
               verify "known result" { (true) == {{expected}} }
               verify "scale" forall (flag) { (flag) == {{expected}} }
             { return 2.555 rounded HalfEven to {{places}}; }
@@ -92,7 +92,7 @@ public class ConjectureSamplerRoundedDivisionTests
     {
         var result = Sample($$"""
             module Test.RoundedDivisionIncrement
-            pure Rounded(flag: Boolean): Decimal
+            pure Rounded(flag: Boolean): Rational
               verify "known result" { (true) == {{expected}} }
               verify "mode" forall (flag) { (flag) == {{expected}} }
             { return 2.025 rounded {{mode}} by 0.05; }
@@ -107,7 +107,7 @@ public class ConjectureSamplerRoundedDivisionTests
     {
         var result = Sample("""
             module Test.RoundedDivisionCounterexample
-            pure Rounded(flag: Boolean): Decimal
+            pure Rounded(flag: Boolean): Rational
               verify "known result" { (true) == 2.01 }
               verify "wrong result" forall (flag) { (flag) == 2.00 }
             { return 2.005 rounded HalfUp to 2; }
@@ -122,7 +122,7 @@ public class ConjectureSamplerRoundedDivisionTests
     {
         var result = Sample("""
             module Test.RoundedDivisionZero
-            pure Rounded(a: Decimal, b: Decimal): Decimal
+            pure Rounded(a: Decimal, b: Decimal): Rational
               verify "known result" { (1.0, 1.0) == 1.0 }
               verify "defined" forall (a, b) { (a, b) >= 0.0 }
             { return a / b rounded HalfEven to 2; }
@@ -133,33 +133,33 @@ public class ConjectureSamplerRoundedDivisionTests
     }
 
     [Fact]
-    public void AnOverflowingQuotient_IsAnArithmeticDefect()
+    public void AnOutOfRangeQuotient_RequiresExplicitConversion()
     {
         var result = Sample("""
             module Test.RoundedDivisionOverflow
             pure Rounded(a: Decimal): Decimal
               verify "known result" { (0.0) == 0.0 }
               verify "bounded" forall (a) where a >= 1.0 { (a) >= 0.0 }
-            { return a / 0.0000000000000000000000000001 rounded HalfEven to 2; }
+            { return (a / 0.0000000000000000000000000001 rounded HalfEven to 2).toDecimalExact(); }
             """, requireClean: false, caseCount: 50);
 
         Assert.Equal(ConjectureSampler.Outcome.Failed, result.Outcome);
-        Assert.Contains("arithmetic overflow", result.Detail, System.StringComparison.Ordinal);
+        Assert.Contains("non-representable conversion", result.Detail, System.StringComparison.Ordinal);
     }
 
     [Fact]
-    public void AnOverflowingIncrementRound_IsAnArithmeticDefect()
+    public void AnOutOfRangeIncrementRound_RequiresExplicitConversion()
     {
         var result = Sample("""
             module Test.RoundedDivisionIncrementOverflow
             pure Rounded(a: Decimal): Decimal
               verify "known result" { (0.0) == 0.0 }
               verify "bounded" forall (a) where a >= 0.0 { (a) >= 0.0 }
-            { return a rounded Away by 2.0; }
+            { return (a rounded Away by 2.0).toDecimalExact(); }
             """, caseCount: 50);
 
         Assert.Equal(ConjectureSampler.Outcome.Failed, result.Outcome);
-        Assert.Contains("arithmetic overflow", result.Detail, System.StringComparison.Ordinal);
+        Assert.Contains("non-representable conversion", result.Detail, System.StringComparison.Ordinal);
     }
 
     [Fact]
@@ -170,12 +170,11 @@ public class ConjectureSamplerRoundedDivisionTests
             pure Rounded(a: Decimal): Integer
               verify "known result" { (0.0) == 0 }
               verify "bounded" forall (a) where a >= 0.0 { (a) >= 0 }
-            { return a rounded Floor to 0; }
+            { return (a rounded Floor to 0).toIntegerExact(); }
             """, caseCount: 50);
 
         Assert.Equal(ConjectureSampler.Outcome.Failed, result.Outcome);
-        Assert.Contains("arithmetic overflow", result.Detail, System.StringComparison.Ordinal);
-        Assert.Contains("Integer range", result.Detail, System.StringComparison.Ordinal);
+        Assert.Contains("non-representable conversion", result.Detail, System.StringComparison.Ordinal);
     }
 
     [Fact]
@@ -183,7 +182,7 @@ public class ConjectureSamplerRoundedDivisionTests
     {
         var result = Sample("""
             module Test.RoundedWholeGrid
-            pure Banded(flag: Boolean): Integer
+            pure Banded(flag: Boolean): Rational
               verify "known result" { (true) == 120 }
               verify "nearest ten" forall (flag) { (flag) == 120 }
             { return 123 rounded HalfUp by 10; }
@@ -193,11 +192,6 @@ public class ConjectureSamplerRoundedDivisionTests
         Assert.Equal(2, result.CasesRun);
     }
 
-    /// <summary>
-    /// A whole grid over an <c>Integer</c> is an <c>Integer</c> result (#749),
-    /// so a value the grid rounds past the 64-bit range is the overflow the
-    /// emitted cast throws on.
-    /// </summary>
     [Fact]
     public void AWholeGridPastTheIntegerRange_IsAnArithmeticDefect()
     {
@@ -206,12 +200,11 @@ public class ConjectureSamplerRoundedDivisionTests
             pure Banded(n: Integer): Integer
               verify "known result" { (123) == 120 }
               verify "non-negative" forall (n) where n >= 9223372036854775800 { (n) >= 0 }
-            { return n rounded HalfUp by 10; }
+            { return (n rounded HalfUp by 10).toIntegerExact(); }
             """, caseCount: 50);
 
         Assert.Equal(ConjectureSampler.Outcome.Failed, result.Outcome);
-        Assert.Contains("arithmetic overflow", result.Detail, System.StringComparison.Ordinal);
-        Assert.Contains("Integer range", result.Detail, System.StringComparison.Ordinal);
+        Assert.Contains("non-representable conversion", result.Detail, System.StringComparison.Ordinal);
     }
 
     [Fact]
@@ -220,7 +213,7 @@ public class ConjectureSamplerRoundedDivisionTests
         var result = Sample("""
             module S.C
             error MathError { DivideByZero }
-            pure F(a: Decimal, b: Decimal): Decimal
+            pure F(a: Decimal, b: Decimal): Rational
               rejects MathError
               check b != 0.0 rejects MathError.DivideByZero
               verify "v" { (10.0, 4.0) == 2.5 }

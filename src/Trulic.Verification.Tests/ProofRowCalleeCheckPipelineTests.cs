@@ -1227,7 +1227,8 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
     ///
     /// <para>The CONTROL is the discriminator: a body whose sum the
     /// antecedent does not name keeps its obligation, so the proof tier
-    /// declines <c>n + n + n + n</c>. Without it this fixture would pass on a
+    /// fails <c>n + n + n + n</c> at an input where it overflows (#1261).
+    /// Without it this fixture would pass on a
     /// change that silenced every obligation the antecedent's position could
     /// reach.</para>
     ///
@@ -1295,17 +1296,15 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
 
         Assert.Equal(VerificationState.Verified, Single(run, "Square_concrete").State);
 
-        // The control: a product the antecedent does not name keeps its
-        // obligation, so Z3 refuses it. The pipeline then samples the claim
-        // (#922): the row is sampled, never proven, and keeps Z3's reason.
+        // The control: a sum the antecedent does not name keeps its
+        // obligation, so Z3 finds an input where it overflows, and the run
+        // meets the overflow there.
         var provedUnshared = Entry(run, "forall_Fourth_a_fourth_power_is_never_negative");
-        Assert.Equal(VerificationState.Verified, provedUnshared.State);
-        Assert.NotNull(provedUnshared.SampledCases);
-        Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, provedUnshared.Reason);
+        Trulic.Verification.Tests.Smt.ReachableDefect.IsFailedByZ3(provedUnshared, DefectKind.ArithmeticOverflow);
 
-        // The sampler answers Verified, because the alias's own band leaves it
-        // nothing large enough to draw — the draw-reach limit, not the domain
-        // rule. Asserted exactly, so a change that moves it is seen.
+        // The sampler alone answers Verified, because the alias's own band
+        // leaves it nothing large enough to draw — the draw-reach limit, not the
+        // domain rule. Asserted exactly, so a change that moves it is seen.
         var sampledUnshared = SamplerTier.Answer(run, "forall_Fourth_a_fourth_power_is_never_negative__sampled");
         Assert.Equal(VerificationState.Verified, sampledUnshared.State);
     }

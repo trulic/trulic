@@ -10,6 +10,7 @@ rationale {
 /// `StringListReceiver` is a `List` whose element is a `String`, or an alias
 /// over one.
 union ReceiverContract {
+  NumericReceiver
   Exact(TypeName: String)
   ListReceiver
   StringListReceiver
@@ -57,6 +58,22 @@ union SignatureLookup {
 
 pure Lookup(name: String): SignatureLookup
   verify "all intrinsic contracts" {
+    ("toIntegerExact") == SignatureLookup.Found(IntrinsicSignature {
+      Receiver: ReceiverContract.NumericReceiver,
+      Arguments: [],
+      Returns: ResultContract.Exact("Integer"),
+      AllowsProperty: false,
+      RequiresDeclaredEquality: false,
+      Mutation: MutationContract.ReplaceWithReceiver,
+    })
+    ("toDecimalExact") == SignatureLookup.Found(IntrinsicSignature {
+      Receiver: ReceiverContract.NumericReceiver,
+      Arguments: [],
+      Returns: ResultContract.Exact("Decimal"),
+      AllowsProperty: false,
+      RequiresDeclaredEquality: false,
+      Mutation: MutationContract.ReplaceWithReceiver,
+    })
     ("startsWith") == SignatureLookup.Found(IntrinsicSignature {
       Receiver: ReceiverContract.Exact("String"),
       Arguments: [ArgumentContract.Exact("String")],
@@ -265,6 +282,22 @@ pure Lookup(name: String): SignatureLookup
       Receiver: ReceiverContract.MapReceiver,
       Arguments: [ArgumentContract.MapKey],
       Returns: ResultContract.ReceiverResult,
+      AllowsProperty: false,
+      RequiresDeclaredEquality: false,
+      Mutation: MutationContract.ReplaceWithReceiver,
+    })
+    "toDecimalExact" => SignatureLookup.Found(IntrinsicSignature {
+      Receiver: ReceiverContract.NumericReceiver,
+      Arguments: [],
+      Returns: ResultContract.Exact("Decimal"),
+      AllowsProperty: false,
+      RequiresDeclaredEquality: false,
+      Mutation: MutationContract.ReplaceWithReceiver,
+    })
+    "toIntegerExact" => SignatureLookup.Found(IntrinsicSignature {
+      Receiver: ReceiverContract.NumericReceiver,
+      Arguments: [],
+      Returns: ResultContract.Exact("Integer"),
       AllowsProperty: false,
       RequiresDeclaredEquality: false,
       Mutation: MutationContract.ReplaceWithReceiver,
@@ -690,6 +723,12 @@ union ArgumentLookup {
 /// kind does not carry, or one whose argument is a callback, is Unknown.
 pure ArgumentsOf(kind: String, member: String): ArgumentLookup
   verify "every argument-taking member of every kind" {
+    (kind: "Integer", member: "toIntegerExact") == ArgumentLookup.Found([])
+    (kind: "Decimal", member: "toIntegerExact") == ArgumentLookup.Found([])
+    (kind: "Rational", member: "toIntegerExact") == ArgumentLookup.Found([])
+    (kind: "Integer", member: "toDecimalExact") == ArgumentLookup.Found([])
+    (kind: "Decimal", member: "toDecimalExact") == ArgumentLookup.Found([])
+    (kind: "Rational", member: "toDecimalExact") == ArgumentLookup.Found([])
     (kind: "String", member: "contains") == ArgumentLookup.Found([ArgumentContract.Exact("String")])
     (kind: "String", member: "startsWith") == ArgumentLookup.Found([ArgumentContract.Exact("String")])
     (kind: "String", member: "endsWith") == ArgumentLookup.Found([ArgumentContract.Exact("String")])
@@ -724,6 +763,12 @@ pure ArgumentsOf(kind: String, member: String): ArgumentLookup
   }
 {
   return table (kind, member) {
+    ("Integer", "toDecimalExact") => ArgumentLookup.Found([])
+    ("Decimal", "toDecimalExact") => ArgumentLookup.Found([])
+    ("Rational", "toDecimalExact") => ArgumentLookup.Found([])
+    ("Integer", "toIntegerExact") => ArgumentLookup.Found([])
+    ("Decimal", "toIntegerExact") => ArgumentLookup.Found([])
+    ("Rational", "toIntegerExact") => ArgumentLookup.Found([])
     ("String", "contains") => ArgumentLookup.Found([ArgumentContract.Exact("String")])
     ("String", "startsWith") => ArgumentLookup.Found([ArgumentContract.Exact("String")])
     ("String", "endsWith") => ArgumentLookup.Found([ArgumentContract.Exact("String")])
@@ -766,6 +811,12 @@ union ResultLookup {
 /// collection operation states one. A member a kind does not carry is Unknown.
 pure ResultOf(kind: String, member: String): ResultLookup
   verify "every result the keyed rows state" {
+    (kind: "Integer", member: "toIntegerExact") == ResultLookup.Found(ResultContract.Exact("Integer"))
+    (kind: "Decimal", member: "toIntegerExact") == ResultLookup.Found(ResultContract.Exact("Integer"))
+    (kind: "Rational", member: "toIntegerExact") == ResultLookup.Found(ResultContract.Exact("Integer"))
+    (kind: "Integer", member: "toDecimalExact") == ResultLookup.Found(ResultContract.Exact("Decimal"))
+    (kind: "Decimal", member: "toDecimalExact") == ResultLookup.Found(ResultContract.Exact("Decimal"))
+    (kind: "Rational", member: "toDecimalExact") == ResultLookup.Found(ResultContract.Exact("Decimal"))
     (kind: "String", member: "contains") == ResultLookup.Found(ResultContract.Exact("Boolean"))
     (kind: "String", member: "toLower") == ResultLookup.Found(ResultContract.Exact("String"))
     (kind: "String", member: "toUpper") == ResultLookup.Found(ResultContract.Exact("String"))
@@ -782,6 +833,12 @@ pure ResultOf(kind: String, member: String): ResultLookup
   }
 {
   return table (kind, member) {
+    ("Integer", "toDecimalExact") => ResultLookup.Found(ResultContract.Exact("Decimal"))
+    ("Decimal", "toDecimalExact") => ResultLookup.Found(ResultContract.Exact("Decimal"))
+    ("Rational", "toDecimalExact") => ResultLookup.Found(ResultContract.Exact("Decimal"))
+    ("Integer", "toIntegerExact") => ResultLookup.Found(ResultContract.Exact("Integer"))
+    ("Decimal", "toIntegerExact") => ResultLookup.Found(ResultContract.Exact("Integer"))
+    ("Rational", "toIntegerExact") => ResultLookup.Found(ResultContract.Exact("Integer"))
     ("String", "contains") => ResultLookup.Found(ResultContract.Exact("Boolean"))
     ("String", "toLower") => ResultLookup.Found(ResultContract.Exact("String"))
     ("String", "toUpper") => ResultLookup.Found(ResultContract.Exact("String"))

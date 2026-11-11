@@ -107,23 +107,24 @@ public sealed class VerifyRowLabelTierParityTests : IDisposable
         var run = Run("""
             module Probe.RowLabelSamplerTiers
 
-            pure Half(value: Integer, marker: Integer): Decimal
+            pure Half(value: Integer, marker: Integer): Rational
               verify "concrete" { (4, 100) == 2.0 }
-              verify "sample positional" forall (value: Integer, marker: Integer) {
+              verify "sample positional" forall (value: Integer, marker: Integer, scope: SampleScope) where scope.Values == scope.Values {
                 (value, marker) == value / 2.0
               }
-              verify "sample labelled" forall (value: Integer, marker: Integer) {
+              verify "sample labelled" forall (value: Integer, marker: Integer, scope: SampleScope) where scope.Values == scope.Values {
                 (value: value, marker: marker) == value / 2.0
               }
-              verify "sample reordered" forall (value: Integer, marker: Integer) {
+              verify "sample reordered" forall (value: Integer, marker: Integer, scope: SampleScope) where scope.Values == scope.Values {
                 (marker: marker, value: value) == value / 2.0
               }
-              verify "sample bad positional" forall (value: Integer, marker: Integer) {
+              verify "sample bad positional" forall (value: Integer, marker: Integer, scope: SampleScope) where scope.Values == scope.Values {
                 (marker, value) == value / 2.0
               }
             {
               return value / 2.0;
             }
+            shape SampleScope { Values: List<Integer> }
             """);
 
         Assert.DoesNotContain(run.Diagnostics,
@@ -140,9 +141,9 @@ public sealed class VerifyRowLabelTierParityTests : IDisposable
             Assert.Equal(VerificationState.Verified, result.State);
             Assert.Null(result.Tier);
             Assert.Equal(200, result.SampledCases);
-            Assert.Equal(VerificationFailureReason.RefusedOperator, result.Reason);
+            Assert.Equal(VerificationFailureReason.EqualityInexpressible, result.Reason);
             Assert.Null(result.ProofEvidence);
-            Assert.Contains("Z3 refused to prove it: `/` over Decimal is refused", result.Message,
+            Assert.Contains("has no declared equality the SMT encoder can expand", result.Message,
                 StringComparison.Ordinal);
         });
         var failed = Assert.Single(sampled, result =>
@@ -161,20 +162,21 @@ public sealed class VerifyRowLabelTierParityTests : IDisposable
         var run = Run("""
             module Probe.RowLabelRefusal
 
-            pure Half(n: Decimal, note: String): Decimal
+            pure Half(n: Decimal, note: String): Rational
               verify "concrete" { (10.0, "a") == 5.00 }
-              verify "positional" forall (n: Decimal, note: String) {
+              verify "positional" forall (n: Decimal, note: String, scope: SampleScope) where scope.Values == scope.Values {
                 (n, note) == n / 2.0 rounded HalfUp to 2
               }
-              verify "labelled" forall (n: Decimal, note: String) {
+              verify "labelled" forall (n: Decimal, note: String, scope: SampleScope) where scope.Values == scope.Values {
                 (n: n, note: note) == n / 2.0 rounded HalfUp to 2
               }
-              verify "reordered" forall (n: Decimal, note: String) {
+              verify "reordered" forall (n: Decimal, note: String, scope: SampleScope) where scope.Values == scope.Values {
                 (note: note, n: n) == n / 2.0 rounded HalfUp to 2
               }
             {
               return n / 2.0 rounded HalfUp to 2;
             }
+            shape SampleScope { Values: List<Integer> }
             """);
 
         var subjectRows = run.Results.Where(result =>
@@ -187,10 +189,10 @@ public sealed class VerifyRowLabelTierParityTests : IDisposable
         {
             Assert.Null(result.Tier);
             Assert.Equal(0, result.SampledCases);
-            Assert.Equal(VerificationFailureReason.RefusedOperator, result.Reason);
+            Assert.Equal(VerificationFailureReason.EqualityInexpressible, result.Reason);
             Assert.Null(result.ProofEvidence);
             Assert.Equal(
-                "`rounded HalfUp to 2` over `Decimal` is not exact under the Decimal→Real encoding; "
+                "equality at `List` is refused: type `List` has no declared equality the SMT encoder can expand (§3.7.5) — collections, envelopes, unions, traits and bare type parameters are opaque to the encoder, so the obligation is not discharged; "
                     + "the sampler did not answer either: binding `note` is `String`; raw String is not "
                     + "in the day-one generator set (#279)",
                 result.Message);

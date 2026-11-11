@@ -79,6 +79,7 @@ pure ClassOfType(name: String): ScalarClass
     ("Boolean") == ScalarClass.Bool
     ("Integer") == ScalarClass.Integral
     ("Decimal") == ScalarClass.Fractional
+    ("Rational") == ScalarClass.Fractional
     ("String") == ScalarClass.Text
     ("Date") == ScalarClass.Opaque
     ("Time") == ScalarClass.Opaque
@@ -105,6 +106,7 @@ pure ClassOfType(name: String): ScalarClass
     "Boolean" => ScalarClass.Bool
     "Integer" => ScalarClass.Integral
     "Decimal" => ScalarClass.Fractional
+    "Rational" => ScalarClass.Fractional
     "String" => ScalarClass.Text
     "Date" => ScalarClass.Opaque
     "Time" => ScalarClass.Opaque

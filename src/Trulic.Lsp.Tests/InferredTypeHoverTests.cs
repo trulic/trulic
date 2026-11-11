@@ -32,7 +32,7 @@ public class InferredTypeHoverTests
         { nameof(IfExpr), "let v = ‸if (n > 0) { 1 } else { 2 };", "Integer" },
         { nameof(ListExpr), "let v = ‸[n, 2];", "List<Integer>" },
         { nameof(LambdaExpr), "let v = xs.sum(x ‸=> x.Amount);", "(x: Money) => Decimal" },
-        { nameof(RoundedExpr), "let v = 1.0 / 3.0 ‸rounded HalfUp to 2;", "Decimal" },
+        { nameof(RoundedExpr), "let v = 1.0 / 3.0 ‸rounded HalfUp to 2;", "Rational" },
     };
 
     /// <summary>The kinds a hover cannot show a type for, each with why.</summary>
@@ -80,7 +80,7 @@ public class InferredTypeHoverTests
         var hover = HoverProvider.GetHover(workspace, Uri, line, column);
 
         Assert.NotNull(hover);
-        Assert.Equal("```trulic\nlet total: Decimal\n```", hover.Markdown);
+        Assert.Equal("```trulic\nlet total: Rational\n```", hover.Markdown);
     }
 
     /// <summary>
@@ -162,7 +162,7 @@ public class InferredTypeHoverTests
         Assert.Equal(
             [
                 new LetTypeHint(Body - 1, 8, ": Money"),
-                new LetTypeHint(Body, 12, ": Decimal"),
+                new LetTypeHint(Body, 12, ": Rational"),
                 new LetTypeHint(Body + 2, 12, ": List<String>"),
             ],
             hints);
@@ -179,7 +179,7 @@ public class InferredTypeHoverTests
     [Fact]
     public void ARedundantAnnotation_IsAnUnnecessaryHintWithNoCode()
     {
-        var (workspace, _, _) = Open("let total: Decimal = xs.sum(x => x.Amount);");
+        var (workspace, _, _) = Open("let total: Rational = xs.sum(x => x.Amount);");
 
         var diagnostics = TrulicLanguageServer.BuildMergedDiagnostics(workspace, null, Uri);
 
@@ -187,7 +187,7 @@ public class InferredTypeHoverTests
         Assert.Equal(OmniSharp.Extensions.LanguageServer.Protocol.Models.DiagnosticSeverity.Hint, hint.Severity);
         Assert.Equal([OmniSharp.Extensions.LanguageServer.Protocol.Models.DiagnosticTag.Unnecessary], hint.Tags!);
         Assert.Null(hint.Code);
-        Assert.Equal((Body - 1, 11, Body - 1, 20),
+        Assert.Equal((Body - 1, 11, Body - 1, 21),
             (hint.Range.Start.Line, hint.Range.Start.Character, hint.Range.End.Line, hint.Range.End.Character));
     }
 

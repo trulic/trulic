@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Verification.VerificationPolicy;
 
@@ -43,7 +45,8 @@ public static class ProofDischargeEngine
         string? ReachedExtern = null,
         VerificationFailureReason? Reason = null,
         WitnessModel? Witness = null,
-        ProofEvidenceReport? ProofEvidence = null);
+        ProofEvidenceReport? ProofEvidence = null,
+        CrossCheck? CrossCheck = null);
 
     /// <summary>What Z3 says about a claim's domain (#1049).</summary>
     internal enum DomainAnswer
@@ -61,7 +64,7 @@ public static class ProofDischargeEngine
     /// <summary>Z3's answer about a claim's domain. <c>Transient</c> marks an
     /// <see cref="DomainAnswer.Unknown"/> from a time or resource bound, which
     /// another run may answer.</summary>
-    internal readonly record struct DomainInput(DomainAnswer Answer, WitnessModel? Witness, string? Detail, bool Transient = false);
+    internal readonly record struct DomainInput(DomainAnswer Answer, WitnessModel? Witness, string? Detail, bool Transient = false, VerificationFailureReason? Reason = null);
 
     /// <summary>
     /// Asks Z3 for one input in the domain of a claim it proved
@@ -79,7 +82,8 @@ public static class ProofDischargeEngine
             SmtEncoder.DischargeStatus.Failed => new DomainInput(DomainAnswer.Input, found.Witness, null),
             SmtEncoder.DischargeStatus.Verified => new DomainInput(DomainAnswer.Empty, null, null),
             _ => new DomainInput(DomainAnswer.Unknown, null, found.Detail,
-                Transient: found.Reason == VerificationFailureReason.TimeoutInDischarge),
+                Transient: found.Reason is VerificationFailureReason.TimeoutInDischarge or VerificationFailureReason.OperationalResourceFailure,
+                Reason: found.Reason),
         };
     }
 
@@ -135,12 +139,40 @@ public static class ProofDischargeEngine
                 Reason: refusal.RefusalKind.ReasonFor());
         }
 
+        var fractional = ConjectureSampler.UsesFractional(enclosingFunction.ReturnType, analysis)
+            || proof.Bindings.Any(binding => ForallBindingTypes.Resolved(binding, analysis.Typed) is { } type
+                && ConjectureSampler.UsesFractional(type, analysis));
+
         using var encoder = new SmtEncoder(enclosingFunction, module, analysis)
         {
-            ResolveRecordWitnesses = resolveRecordWitnesses,
+            ResolveRecordWitnesses = resolveRecordWitnesses || fractional,
             CompareCalleeRejections = compareCalleeRejections,
         };
         var discharge = encoder.Discharge(proof, collectProofEvidence, captureVerifiedQuery);
+
+        CrossCheck? crossCheck = null;
+        if (discharge.Status == SmtEncoder.DischargeStatus.Failed && fractional && !compareCalleeRejections)
+        {
+            var replay = ClaimCrossCheck.ReplayCounterexample(proof, enclosingFunction, analysis, discharge.Witness);
+            crossCheck = replay.Check;
+            if (crossCheck.Kind != CrossCheckKind.Confirmed)
+                return new Result(Outcome.Unverified, crossCheck.Detail, null,
+                    Reason: replay.Reason ?? (crossCheck.Kind == CrossCheckKind.Disputed
+                        ? VerificationFailureReason.ToolchainDisagreement
+                        : VerificationFailureReason.SolverIncomplete),
+                    CrossCheck: crossCheck);
+        }
+
+        // Z3's model of a reachable defect fails the claim once the run meets
+        // that defect at Z3's input (ADR-0009, #1261). A run that holds there,
+        // or cannot answer, leaves the refusal and its sampler route as they were.
+        if (discharge is { Status: SmtEncoder.DischargeStatus.Refused, Defect: { } defect } && !compareCalleeRejections)
+        {
+            var replay = ClaimCrossCheck.ReplayCounterexample(proof, enclosingFunction, analysis, defect.Witness);
+            if (MeetsDefect(replay.Check, defect.Kind))
+                return new Result(Outcome.Failed, defect.Detail, null,
+                    Reason: VerificationFailureReason.ProofDisproven, Witness: defect.Witness, CrossCheck: replay.Check);
+        }
 
         return discharge.Status switch
         {
@@ -148,7 +180,7 @@ public static class ProofDischargeEngine
                 Outcome.Verified, null, null, ProofEvidence: discharge.ProofEvidence),
             SmtEncoder.DischargeStatus.Failed => new Result(
                 Outcome.Failed, discharge.Detail, null,
-                Reason: discharge.Reason, Witness: discharge.Witness),
+                Reason: discharge.Reason, Witness: discharge.Witness, CrossCheck: crossCheck),
             // ADR-0009 — the claim holds over ℤ but defect-freedom could not be
             // established; a widenable refusal (TRULIC3016) carrying the
             // bound-the-input hint, distinct from a Decimal-operator refusal.
@@ -160,4 +192,12 @@ public static class ProofDischargeEngine
             _ => new Result(Outcome.Unverified, discharge.Detail, null, Reason: discharge.Reason),
         };
     }
+
+    // The run confirms Z3's defect when it fails at Z3's input on the same
+    // defect; `ConjectureSampler.Replay` names a defect by its label. A run
+    // that fails there on another ground confirms nothing:
+    // RoundingTieGridTests.AZ3DefectWhereTheRunFailsForAnotherReason_IsNotReportedAsThatDefect.
+    private static bool MeetsDefect(CrossCheck check, DefectKind kind) =>
+        check.Kind == CrossCheckKind.Confirmed
+        && check.Detail.StartsWith($"Z3's counterexample fails when run: defect ({kind.Label()}):", StringComparison.Ordinal);
 }

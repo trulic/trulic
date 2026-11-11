@@ -162,6 +162,7 @@ public static class CommonEmitter
             "Trulic.Runtime.Collation" => EmittedTypeNames.Collation,
             "Trulic.Runtime.DayOfWeek" => EmittedTypeNames.DayOfWeek,
             "Trulic.Runtime.Zone" => EmittedTypeNames.Zone,
+            "Trulic.Runtime.Rational" => EmittedTypeNames.Rational,
             "Guid" or "System.Guid" => EmittedFrameworkTypeNames.Guid,
             "DateTimeOffset" or "System.DateTimeOffset" => EmittedFrameworkTypeNames.DateTimeOffset,
             "System.DateTime" => EmittedFrameworkTypeNames.DateTime,

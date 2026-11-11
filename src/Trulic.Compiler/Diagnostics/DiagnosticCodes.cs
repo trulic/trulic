@@ -244,7 +244,9 @@ public static class DiagnosticCodes
     /// <c>Reason.DefectFreedomUnproven</c>, and the message points the author at
     /// bounding the input with a <c>where</c> clause or <c>check</c> precondition.
     /// The refusal sends the claim to the sampler (#922), and a sampled claim
-    /// keeps this warning.
+    /// keeps this warning. When Z3 finds an input where the defect happens and
+    /// the run meets that defect there, the claim fails with that input instead
+    /// (#1261), so this code covers a defect Z3 cannot show at such an input.
     /// Distinct from <see cref="ProofRefusedNonExactOperation"/> (TRULIC3006, a
     /// non-exact Decimal operation). Default severity <c>warning</c>;
     /// overridable per #194.
@@ -760,19 +762,11 @@ public static class DiagnosticCodes
     public const string InvalidCheckLabelFormat = "TRULIC2075";
 
     /// <summary>
-    /// A division result (always <c>Decimal</c>, to preserve fractional results)
-    /// flows into a position that requires an integer type — the enclosing
-    /// function's <c>Integer</c> return type, an
-    /// integer-annotated <c>let</c> binding, or an integer-typed field in a
-    /// construction (#531). Trulic's <c>/</c> never silently truncates, so the
-    /// narrowing is refused here rather than emitted as uncompilable C#
-    /// (<c>decimal</c> → <c>long</c>). The fix is an explicit rounding via
-    /// decorated division — <c>… rounded Floor to 0</c> (truncate toward negative
-    /// infinity) or <c>… rounded HalfUp to 0</c> (nearest) — whose <c>to 0</c>
-    /// whole-number result is usable where an integer is required. The message
-    /// names the required type and points at the conversion.
+    /// A Rational division result flows into an Integer slot without an
+    /// explicit exact conversion. Rounding selects a Rational grid point;
+    /// <c>.toIntegerExact()</c> separately checks the Integer representation.
     /// </summary>
-    public const string DivisionResultRequiresExplicitRounding = "TRULIC2076";
+    public const string DivisionResultRequiresExactConversion = "TRULIC2076";
 
     /// <summary>
     /// A `match` on a union subject does not cover one of its variants (#396).
@@ -2036,14 +2030,7 @@ public static class DiagnosticCodes
     /// </summary>
     public const string AliasOverTrait = "TRULIC2154";
 
-    /// <summary>
-    /// A <c>rounded</c> over a whole-number operand that changes nothing
-    /// (#749): <c>to N</c>, or <c>by</c> an increment that divides 1, such as
-    /// <c>0.05</c> or <c>1</c>. A whole number has no fraction to round, and
-    /// every whole number is already on such a grid.
-    /// <c>n rounded HalfUp by 10</c> stays legal.
-    /// </summary>
-    public const string RoundedWholeNumberNoOp = "TRULIC2155";
+    // TRULIC2155 stays spare; see ADR-0044.
 
     /// <summary>
     /// Two or more <c>verify</c> labels name the same verification entry

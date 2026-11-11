@@ -51,7 +51,7 @@ public class SemanticAnalyzerTests
               verify "clean" { (Instant("2026-01-01T00:00:00Z"), Zone.Utc, 2) == 3 }
             {
               let projected = at.in(zone);
-              let quotient = value / 2 rounded Floor to 0;
+              let quotient = (value / 2 rounded Floor to 0).toIntegerExact();
               return value + quotient;
             }
             """);

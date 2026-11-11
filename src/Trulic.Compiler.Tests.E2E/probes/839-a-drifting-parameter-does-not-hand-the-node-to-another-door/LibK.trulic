@@ -1,6 +1,6 @@
 module Test.LibK
 
-type Count: Decimal
+type Count: Rational
 
 pure Ready(k: Count): Count
   verify "reads" {

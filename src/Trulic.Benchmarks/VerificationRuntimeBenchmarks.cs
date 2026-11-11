@@ -242,7 +242,7 @@ public partial class VerificationRuntimeBenchmarks
         }
 
         shape AccountSummary {
-          Balance: Decimal
+          Balance: Rational
           Deposits: Integer
           Withdrawals: Integer
           LastActivityAt: Option<Instant>

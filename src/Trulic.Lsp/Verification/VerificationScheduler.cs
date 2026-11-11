@@ -57,6 +57,11 @@ public sealed class VerificationScheduler : IDisposable
     private readonly TaskCompletionSource _disposalCompleted = new(TaskCreationOptions.RunContinuationsAsynchronously);
     /// <summary>Completes after all admitted resource users finish and owned resources are released.</summary>
     internal Task DisposalCompleted => _disposalCompleted.Task;
+    internal Task WorkIdle
+    {
+        get { lock (_cyclesLock) return Task.WhenAll(_unfinished.Select(use => use.Completion.Task)); }
+    }
+
     private ResourceUse BeginUse()
     {
         lock (_cyclesLock)

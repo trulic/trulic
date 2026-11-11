@@ -327,8 +327,6 @@ public class RefusalCensusTests
         {
             "CivilConversion",
             "DefectFreedomUnproven",
-            "InexactDecimalArithmetic",
-            "NonExactDecimalDivision",
         };
 
         var byOwnership = DeclaredCauses()
@@ -399,37 +397,34 @@ public class RefusalCensusTests
             "Division",
             "module CensusFixture.Division\n\nshape Rate {\n  Num: Decimal\n"
             + "  check Num / 3.0 > 0.0 rejects \"not positive\"\n}\n",
-            "NonExactDecimalDivision", "LanguageIntended", "Refused"
+            "", "", "Verified"
         },
         {
             "Product",
-            // 1.5 × 0.666…7 needs a 29th place, which the host rounds away; a
-            // model that leans on that rounding is refused (R2.11, #751).
             "module CensusFixture.Product\n\npure Scale(x: Decimal): Boolean\n"
-            + "  verify \"concrete\" { (1.5) == false }\n"
+            + "  verify \"concrete\" { (1.5) == true }\n"
             + "  verify \"scaled\" forall (x) where x == 1.5 {\n"
-            + "    (x) == true\n  }\n{\n  return x * 0.6666666666666666666666666667 > 1.0;\n}\n",
-            "InexactDecimalArithmetic", "LanguageIntended", "Refused"
+            + "    (x) == true\n  }\n"
+            + "  verify \"false rounding\" forall (x) where x == 1.5 {\n    (x) == false\n  }\n{\n  return x * 0.6666666666666666666666666667 > 1.0;\n}\n",
+            "", "", "Verified"
         },
         {
             "LandingRounding",
-            // The landing gate's answer to the same lean, at a value that
-            // lands in an alias.
-            "module CensusFixture.LandingRounding\n\ntype Above: Decimal\n"
+            "module CensusFixture.LandingRounding\n\ntype Above: Rational\n"
             + "  check value > 1.0 rejects Low(\"too low\")\n\npure Scale(x: Decimal): Above\n"
             + "  verify \"two\" { (2.0) == 2.0 }\n{\n  if (x == 1.5) {\n"
             + "    return x * 0.6666666666666666666666666667;\n  }\n  return 2.0;\n}\n",
-            "InexactDecimalArithmetic", "LanguageIntended", "Refused"
+            "", "", "Verified"
         },
         {
             "ArrowRounding",
             // And at an arrow's update, which the record's check judges.
             "module CensusFixture.ArrowRounding\n\nunion Phase {\n  Open\n  Done\n}\n\n"
-            + "error MeterError {\n  Bad\n}\n\nshape Meter {\n  State: Phase\n  N: Decimal\n\n"
+            + "error MeterError {\n  Bad\n}\n\nshape Meter {\n  State: Phase\n  N: Rational\n\n"
             + "  check N > 1.0 rejects Low(\"too low\")\n\n  transitions on State {\n"
             + "    Scale(x: Decimal): Open => Done\n      check x == 1.5 rejects MeterError.Bad\n"
             + "      with { N: x * 0.6666666666666666666666666667 }\n  }\n}\n",
-            "InexactDecimalArithmetic", "LanguageIntended", "Refused"
+            "", "", "Verified"
         },
         {
             "OpaqueEquality",
@@ -444,6 +439,32 @@ public class RefusalCensusTests
     public void AFixtureDrivesEachCause_FromTheRealEngine(
         string name, string source, string expectedCause, string expectedOwnership, string expectedChannel)
     {
+        if (expectedCause.Length == 0)
+        {
+            var results = RunFixtureResults(name, source);
+            Assert.All(results, result => Assert.Null(ChannelOf(result)));
+            if (name == "Product")
+            {
+                Assert.Equal(new[] { VerificationState.Failed, VerificationState.Verified }, results
+                    .Where(VerificationStatePolicy.IsForall).Select(result => result.State).OrderBy(state => state.ToString()));
+                Assert.Equal(VerificationState.Verified, Assert.Single(results, result => !VerificationStatePolicy.IsForall(result)).State);
+                Assert.Equal(3, results.Count);
+            }
+            else if (name is "LandingRounding" or "ArrowRounding")
+            {
+                var claims = name == "LandingRounding"
+                    ? new[] { "AliasLanding", "CheckSatisfiability", "None" }
+                    : new[] { "CheckSatisfiability", "InvariantPreservation" };
+                Assert.Equal(claims, results.Select(result => result.Claim.ToString()).OrderBy(claim => claim, StringComparer.Ordinal));
+                Assert.Equal(claims.Length, results.Count);
+                Assert.All(results, result => Assert.Equal(VerificationState.Verified, result.State));
+            }
+            else
+            {
+                Assert.Equal(VerificationState.Verified, Assert.Single(results).State);
+            }
+            return;
+        }
         var rows = RunFixture(name, source);
 
         var row = Assert.Single(rows);
@@ -537,18 +558,18 @@ public class RefusalCensusTests
     {
         const string source =
             "module CensusFixture.SampledHalve\n\n"
-            + "pure Halve(n: Decimal): Decimal\n"
+            + "pure Halve(n: Decimal): Rational\n"
             + "  verify \"concrete\" { (4.0) == 2.0 }\n"
-            + "  verify \"halve identity\" forall (n) { (n) == n / 2.0 }\n"
-            + "{ return n / 2.0; }\n";
+            + "  verify \"halve identity\" forall (n, scope: SampleScope) where scope.Values == scope.Values { (n) == n / 2.0 }\n"
+            + "{ return n / 2.0; }\nshape SampleScope { Values: List<Integer> }\n";
 
         var rows = RunFixture("SampledHalve", source);
 
         var row = Assert.Single(rows);
         Assert.Equal(DemandChannel.Refused, row.Channel);
         Assert.Equal("forall_Halve_halve_identity", row.Entry);
-        Assert.Equal(VerificationFailureReason.RefusedOperator, row.Reason);
-        Assert.Equal("NonExactDecimalDivision", NameOf(Assert.Single(CausesMatching(row.Reason, row.Message))));
+        Assert.Equal(VerificationFailureReason.EqualityInexpressible, row.Reason);
+        Assert.Equal("OpaqueEquality", NameOf(Assert.Single(CausesMatching(row.Reason, row.Message))));
     }
 
     /// <summary>
@@ -562,10 +583,10 @@ public class RefusalCensusTests
     {
         const string source =
             "module CensusFixture.SampledThird\n\n"
-            + "pure Halve(n: Decimal): Decimal\n"
+            + "pure Halve(n: Decimal): Rational\n"
             + "  verify \"concrete\" { (4.0) == 2.0 }\n"
-            + "  verify \"a third\" forall (n) where n > 1.0 { (n) == n / 3.0 }\n"
-            + "{ return n / 2.0; }\n";
+            + "  verify \"a third\" forall (n, scope: SampleScope) where n > 1.0 && scope.Values == scope.Values { (n) == n / 3.0 }\n"
+            + "{ return n / 2.0; }\nshape SampleScope { Values: List<Integer> }\n";
 
         var results = RunFixtureResults("SampledThird", source);
 
@@ -633,21 +654,19 @@ public class RefusalCensusTests
         var expected = new (string Cause, int Refused, int EncoderGap, int Modules)[]
         {
             ("UnencodedCollectionMember", 3, 0, 3),
-            ("NonExactDecimalDivision", 2, 0, 1),
+            ("UnencodedMatchExpression", 0, 2, 1),
             ("CivilConversion", 1, 0, 1),
             ("DefectFreedomUnproven", 1, 0, 1),
             ("OpaqueEquality", 1, 0, 1),
             ("UnencodableTableColumn", 1, 0, 1),
             ("UnencodedCapabilityInput", 1, 0, 1),
             // ApplyDiscount's product and Sum's sum left it: the solver reads
-            // each as the host's rounding (R2.11, #751), and both prove.
-            ("InexactDecimalArithmetic", 0, 0, 0),
+            // each as exact Rational arithmetic, and both prove.
             ("StringRefinementBeyondEquality", 0, 0, 0),
             ("UnencodedCall", 0, 0, 0),
             ("UnencodedExpressionForm", 0, 0, 0),
             ("UnencodedListMember", 0, 0, 0),
             ("UnencodedMapMember", 0, 0, 0),
-            ("UnencodedMatchExpression", 0, 0, 0),
             ("UnencodedStringMember", 0, 0, 0),
         };
 
@@ -735,8 +754,9 @@ public class RefusalCensusTests
             .ToDictionary(g => g.Key, g => g.Sum(r => r.RefusedCount + r.EncoderGapCount), StringComparer.Ordinal);
 
         Assert.Equal(2, byOwnership.Count);
-        Assert.Equal(6, byOwnership["EncoderOwned"]);
-        Assert.Equal(4, byOwnership["LanguageIntended"]);
+        Assert.Equal(8, byOwnership["EncoderOwned"]);
+        Assert.Equal(2, byOwnership["LanguageIntended"]);
+        Assert.Equal(census.AllRows.Count, byOwnership.Values.Sum());
     }
 
     /// <summary>
@@ -758,7 +778,7 @@ public class RefusalCensusTests
             census.UnverifiedByReason.Keys.OrderBy(name => name, StringComparer.Ordinal).ToArray());
 
         Assert.Equal(
-            new (string Reason, int Count)[] { (NoReason, 2) },
+            new (string Reason, int Count)[] { (NoReason, 2), ("EncoderError", 2) },
             census.UnverifiedByReason
                 .Where(kv => kv.Value > 0)
                 .OrderByDescending(kv => kv.Value)
@@ -766,10 +786,9 @@ public class RefusalCensusTests
                 .Select(kv => (kv.Key, kv.Value))
                 .ToArray());
 
-        // The second demand channel reads this reason, and the corpus reaches
-        // it nowhere. `AForallClaimOverACollectionMember_IsCountedAsEncoderDemand`
-        // drives the channel from a fixture, so the zero is a measurement.
-        Assert.Equal(0, census.UnverifiedByReason[nameof(VerificationFailureReason.EncoderError)]);
+        // PatternEdge's two numeric claims now reach the existing unsupported
+        // match encoder instead of an obsolete Decimal arithmetic refusal.
+        Assert.Equal(2, census.UnverifiedByReason[nameof(VerificationFailureReason.EncoderError)]);
     }
 
     /// <summary>
@@ -941,7 +960,7 @@ public class RefusalCensusTests
         Assert.Equal(
             new (string State, int Count)[]
             {
-                ("Verified", 247),
+                ("Verified", 276),
                 ("Refused", 5),
                 ("Failed", 3),
                 ("Unverified", 0),
@@ -972,8 +991,9 @@ public class RefusalCensusTests
     /// (#922), with where it ended. A sampled <c>Verified</c> row keeps Z3's
     /// reason and counts on the refused channel; a sampled <c>Failed</c> row
     /// reports the sampler's <c>ProofDisproven</c>, loses Z3's reason, and is
-    /// on no channel. Probe 716 is that second kind: the sampler finds an
-    /// overflow defect, so its Z3 refusal no longer reaches the ranking.
+    /// on no channel. The corpus holds none of that second kind: probe 716's
+    /// overflow, which the sampler used to find, is Z3's counterexample now,
+    /// confirmed by the run (#1261), so the claim is not sampled.
     /// </summary>
     [Fact]
     public void EverySampledClaim_IsListedWithItsChannel()
@@ -982,18 +1002,15 @@ public class RefusalCensusTests
 
         // The corpus held two sampled Verified rows, ApplyDiscount's product
         // (#910) and Sum's commuted sum (#751); both prove now that the
-        // solver reads the host's rounding (R2.11).
+        // solver reads exact Rational arithmetic.
         // `ASampledClaim_StillCountsZ3sRefusal_OnTheRefusedChannel` drives the
         // sampled Verified arm from a fixture.
         Assert.Equal(
             new[]
             {
-                "src/Trulic.Compiler.Tests.E2E/probes/716-unbounded-high-degree-polynomial/Probe.trulic forall_PowN_no_integer_in_the_band_hits_that_value Failed ProofDisproven none",
                 "src/Trulic.Compiler.Tests.E2E/probes/748-capability-input-overflow-not-silently-proved/Probe.trulic forall_Identity_overflow_must_not_disappear Refused RefusedOperator Refused",
                 "src/Trulic.Compiler.Tests.E2E/probes/796-instant-shift-past-the-host-range/Probe.trulic forall_Shift_shifting_by_a_non_negative_window_never_moves_back Refused DefectFreedomUnproven Refused",
                 "src/Trulic.Compiler.Tests.E2E/probes/827-civil-component-of-a-date/Probe.trulic forall_YearOf_a_year_is_positive Refused RefusedOperator Refused",
-                "src/Trulic.Compiler.Tests.E2E/probes/839-pattern-edge-in-the-value-site-walk/PatternEdge.trulic forall_ClassifyUnderAProof_classify_is_non_negative Refused RefusedOperator Refused",
-                "src/Trulic.Compiler.Tests.E2E/probes/839-pattern-edge-in-the-value-site-walk/PatternEdge.trulic forall_ClassifyUnderAWhere_classify_is_non_negative Refused RefusedOperator Refused",
             },
             census.SampledRows
                 .Select(r => $"{r.Module} {r.Entry} {r.State} {r.Reason?.ToString() ?? NoReason} "
@@ -1010,8 +1027,7 @@ public class RefusalCensusTests
     /// <para>Two <c>forall</c> claims were refused and sampled here:
     /// ApplyDiscount's <c>amount * (1.0 - rate)</c>, which can need more
     /// places than the host holds (#910), and Sum's <c>a + b</c>, more digits
-    /// (#751). The solver reads each as the host's rounding of the exact value
-    /// (R2.11), and both prove.</para>
+    /// (#751). The solver reads each as exact Rational arithmetic, and both prove.</para>
     /// </summary>
     [Fact]
     public void TheExampleCorpus_RefusesOneModuleVc()
@@ -1280,21 +1296,6 @@ public class RefusalCensusTests
             && message.Contains("has no declared equality the SMT encoder can expand", StringComparison.Ordinal))
         {
             matched.Add(RefusalCause.OpaqueEquality);
-        }
-
-        if (message.Contains("is refused unless the operands are statically exact", StringComparison.Ordinal))
-            matched.Add(RefusalCause.NonExactDecimalDivision);
-
-        if (message.Contains("`+`, `-` or `*` over Decimal is refused when its exact result can need more digits than", StringComparison.Ordinal))
-            matched.Add(RefusalCause.InexactDecimalArithmetic);
-
-        // The landing gate's sentence for the answer the proof tier reports
-        // as the refusal above: a model that leans on a value the host rounds.
-        if (message.Contains(
-                "Z3 does not read " + global::Trulic.Verification.Smt.LandingProofGenerator.HostRoundingUnread + " `",
-                StringComparison.Ordinal))
-        {
-            matched.Add(RefusalCause.InexactDecimalArithmetic);
         }
 
         if (message.Contains("civil conversion is not linear integer arithmetic", StringComparison.Ordinal))

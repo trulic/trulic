@@ -1,2 +1,2 @@
-status: rejected TRULIC2116
+status: clean
 issue: #1154

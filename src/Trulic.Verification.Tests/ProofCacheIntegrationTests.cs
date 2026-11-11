@@ -52,21 +52,27 @@ public sealed class ProofCacheIntegrationTests : IDisposable
           return n * 2;
         }
 
-        pure Halve(n: Decimal): Decimal
+        pure Halve(n: Decimal): Rational
           verify "concrete" { (4.0) == 2.0 }
-          verify "halve sampled" forall (n) {
+          verify "halve exact" forall (n) { (n) == n / 2.0 }
+        { return n / 2.0; }
+
+        pure Halved(n: Decimal): Rational
+          verify "concrete" { (4.0) == 2.0 }
+          verify "halved over a scope" forall (n, scope: SampleScope) where scope.Values == scope.Values {
             (n) == n / 2.0
           }
-        {
-          return n / 2.0;
-        }
+        { return n / 2.0; }
+
+        shape SampleScope { Values: List<Integer> }
         """;
 
     /// <summary>The claim Z3 proves.</summary>
     private const string Proven = "forall_Double_double_is_plus_self";
 
-    /// <summary>The claim Z3 refuses (non-exact Decimal division), so the sampler holds it.</summary>
-    private const string Sampled = "forall_Halve_halve_sampled";
+    /// <summary>Z3 cannot state the list equality its domain names, so the
+    /// sampler answers; its provenance must survive caching.</summary>
+    private const string Sampled = "forall_Halved_halved_over_a_scope";
 
     private static VerificationResult Row(VerifyRun run, string entryName) =>
         Assert.Single(run.Results, r => r.EntryName == entryName);
@@ -96,7 +102,7 @@ public sealed class ProofCacheIntegrationTests : IDisposable
         // A sampled claim keeps its case count through the cache, so a cache
         // hit never turns a sampled claim into a proven one (#922).
         Assert.Equal(VerificationState.Verified, firstSample.State);
-        Assert.True(firstSample.SampledCases > 0, $"expected sampled cases, got {firstSample.SampledCases}");
+        Assert.Equal(Trulic.Verification.Smt.ConjectureSampler.DefaultCaseCount, firstSample.SampledCases);
         Assert.Equal(firstSample.State, secondSample.State);
         Assert.Equal(firstSample.SampledCases, secondSample.SampledCases);
     }
