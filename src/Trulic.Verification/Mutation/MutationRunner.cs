@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.ExceptionServices;
@@ -45,6 +46,8 @@ internal sealed class MutationRunner : IMutationRunner
     private readonly IVariantExecutionStage _stage;
     private readonly IMutationVariantSource _variantSource;
     private readonly IEquivalenceProver _equivalenceProver;
+    // Where stage calls run: the pool, or a test's scheduler with one free worker.
+    private readonly TaskScheduler _stageScheduler;
     private readonly object _gate = new();
     private readonly object _smtGate = new();
     private readonly CancellationTokenSource _lifetime = new();
@@ -54,11 +57,13 @@ internal sealed class MutationRunner : IMutationRunner
     public MutationRunner(
         IVariantExecutionStage? stage = null,
         IMutationVariantSource? variantSource = null,
-        IEquivalenceProver? equivalenceProver = null)
+        IEquivalenceProver? equivalenceProver = null,
+        TaskScheduler? stageScheduler = null)
     {
         _stage = stage ?? new ExecutionStageAdapter();
         _variantSource = variantSource ?? new GeneratorVariantSource();
         _equivalenceProver = equivalenceProver ?? new EquivalenceChecker();
+        _stageScheduler = stageScheduler ?? TaskScheduler.Default;
     }
 
     public MutationRunReport Run(
@@ -251,15 +256,14 @@ internal sealed class MutationRunner : IMutationRunner
                         batches.Add(batch, groups[g].Select(i => i + 1));
             }
         }
-        Parallel.ForEach(toRun, parallelOptions, i =>
+        ForEachVariant(toRun, parallelOptions, async i =>
         {
             var p = (Pending)prepared[i];
-            fragments[i] = batches.For(i + 1) is { } batch
-                ? Bounded(() => batch.Run(i + 1, cancellationToken), options, cancellationToken)
-                : Bounded(() => _stage.Run(
-                    p.RunModules, p.Scope.RunModulePaths, variantConfig, references,
-                    e => p.Selected.Contains((e.TargetFunction, e.Name)),
-                    cancellationToken), options, cancellationToken);
+            fragments[i] = await Bounded(
+                batches.For(i + 1) is { } batch
+                    ? BatchCall(batch, i + 1, cancellationToken)
+                    : VariantCall(p, variantConfig, references, cancellationToken),
+                options, cancellationToken).ConfigureAwait(false);
             if (keys[i] is { } key && fragments[i] is { } fragment) cache!.Put(key, p.Selected, fragment);
         });
 
@@ -446,49 +450,118 @@ internal sealed class MutationRunner : IMutationRunner
         int DisqualifiedCount);
 
     /// <summary>
-    /// Run one variant's execution under the defensive wall clock
-    /// (<see cref="MutationRunOptions.VariantWallClock"/>). Null means the
-    /// clock expired: the call is abandoned and the variant is Unassessed.
+    /// Run <paramref name="body"/> for each item, at most
+    /// <see cref="ParallelOptions.MaxDegreeOfParallelism"/> at once, and block
+    /// until every started body ends. This is the run's one blocking wait: a
+    /// body awaits its stage call, so no worker waits for each variant. As in
+    /// <see cref="Parallel.ForEach{TSource}(IEnumerable{TSource}, ParallelOptions, Action{TSource})"/>,
+    /// no item starts after a failure or a cancellation, and failures surface
+    /// the same way.
     /// </summary>
-    private static ExecutionStage.RunFragment? Bounded(
+    private static void ForEachVariant(List<int> items, ParallelOptions options, Func<int, Task> body)
+    {
+        var token = options.CancellationToken;
+        var failures = new ConcurrentQueue<Exception>();
+        var next = -1;
+        var workers = new Task[Math.Min(options.MaxDegreeOfParallelism, items.Count)];
+        for (var w = 0; w < workers.Length; w++)
+            workers[w] = Worker();
+        Task.WhenAll(workers).GetAwaiter().GetResult();
+
+        if (failures.IsEmpty)
+        {
+            token.ThrowIfCancellationRequested();
+            return;
+        }
+        if (token.IsCancellationRequested
+            && failures.All(e => e is OperationCanceledException oce && oce.CancellationToken == token))
+        {
+            ExceptionDispatchInfo.Throw(failures.First());
+        }
+        throw new AggregateException(failures);
+
+        async Task Worker()
+        {
+            int item;
+            while (failures.IsEmpty && !token.IsCancellationRequested
+                && (item = Interlocked.Increment(ref next)) < items.Count)
+            {
+                try
+                {
+                    await body(items[item]).ConfigureAwait(false);
+                }
+#pragma warning disable CA1031 // Every failure is kept and rethrown after the loop.
+                catch (Exception e)
+#pragma warning restore CA1031
+                {
+                    failures.Enqueue(e);
+                }
+            }
+        }
+    }
+
+    // A stage call's closure holds only these arguments, so an abandoned call
+    // does not keep the run's state alive.
+    private static Func<ExecutionStage.RunFragment> BatchCall(
+        IVariantBatch batch, int id, CancellationToken cancellationToken) =>
+        () => batch.Run(id, cancellationToken);
+
+    private Func<ExecutionStage.RunFragment> VariantCall(
+        Pending p,
+        Trulic.Compiler.Config.TrulicProjectConfig? config,
+        MetadataReference[] references,
+        CancellationToken cancellationToken)
+    {
+        var stage = _stage;
+        return () => stage.Run(
+            p.RunModules, p.Scope.RunModulePaths, config, references,
+            e => p.Selected.Contains((e.TargetFunction, e.Name)),
+            cancellationToken);
+    }
+
+    /// <summary>
+    /// Run one variant's execution under the defensive wall clock
+    /// (<see cref="MutationRunOptions.VariantWallClock"/>), which starts when
+    /// the call is queued. Null means the clock expired: the call is
+    /// abandoned and the variant is Unassessed.
+    /// </summary>
+    private async Task<ExecutionStage.RunFragment?> Bounded(
         Func<ExecutionStage.RunFragment> execute,
         MutationRunOptions options,
         CancellationToken cancellationToken)
     {
-        var stageCall = Task.Run(execute);
-        ExecutionStage.RunFragment? timedFragment = null;
-        try
+        // Generated code runs on pool threads only (ADR-0043).
+        var stageCall = Task.Factory.StartNew(
+            execute, CancellationToken.None, TaskCreationOptions.DenyChildAttach, _stageScheduler);
+        if (!await Settles(stageCall, options.VariantWallClock, cancellationToken).ConfigureAwait(false))
         {
-            if (stageCall.Wait(options.VariantWallClock, cancellationToken))
-                timedFragment = stageCall.Result;
+            // Cancelled: wait out the in-flight call, which observes
+            // cancellation between entries, still bounded by the clock.
+            if (cancellationToken.IsCancellationRequested)
+                await Settles(stageCall, options.VariantWallClock, CancellationToken.None).ConfigureAwait(false);
+            // Nobody reads the abandoned call's result or failure.
+            _ = stageCall.ContinueWith(
+                static call => _ = call.Exception, CancellationToken.None,
+                TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default);
+            cancellationToken.ThrowIfCancellationRequested();
+            return null;
         }
-        catch (OperationCanceledException)
-        {
-            // Cancelled while waiting: preserve the drain contract — the
-            // in-flight stage call is waited out (it observes cancellation
-            // between entries), still bounded by the wall clock so a stuck
-            // call cannot hang Dispose either. Its result is discarded.
-            try
-            {
-                var drainMs = (int)Math.Min(options.VariantWallClock.TotalMilliseconds, int.MaxValue);
-                stageCall.Wait(drainMs, CancellationToken.None);
-            }
-            catch (AggregateException)
-            {
-                // The drained call's own failure is irrelevant to the
-                // cancellation being propagated.
-            }
-            throw;
-        }
-        catch (AggregateException aggregate) when (aggregate.InnerExceptions.Count == 1)
-        {
-            // Preserve the unwrapped exception contract the synchronous call
-            // had (cancellation from the stage propagates raw).
-            ExceptionDispatchInfo.Capture(aggregate.InnerExceptions[0]).Throw();
-        }
+        var fragment = await stageCall.ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
+        return fragment;
+    }
 
-        return timedFragment;
+    /// <summary>Whether <paramref name="call"/> ends within <paramref name="clock"/>
+    /// and before <paramref name="cancellationToken"/> is cancelled. Which task
+    /// ends first decides, so a call that fails with its own
+    /// <see cref="TimeoutException"/> still counts as ended.</summary>
+    private static async Task<bool> Settles(Task call, TimeSpan clock, CancellationToken cancellationToken)
+    {
+        using var expiry = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var first = await Task.WhenAny(call, Task.Delay(clock, expiry.Token)).ConfigureAwait(false);
+        await expiry.CancelAsync().ConfigureAwait(false);
+        return first == call;
     }
 
     private MutationVariantResult Complete(
