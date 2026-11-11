@@ -4289,8 +4289,8 @@ that a `let` rebinds no longer holds.
 Under such a guard the value reads as its payload, with or without `.Value`.
 A bare `o` fills a slot of the payload's type, an operand of an operator and
 a receiver of a member, as `o.Value` does; it still fills an `Option` slot,
-an equality with `None`, `Some(…)` or another `Option`, and a `match` subject
-as the `Option` itself. A `Some(x)` arm reads the payload too. A `Result`
+a comparison with `None`, `Some(…)` or another `Option`, and a `match`
+subject as the `Option` itself. A `Some(x)` arm reads the payload too. A `Result`
 has no `.Value` at all, guarded or not: it is `TRULIC2185`, and a `Result`
 passes on whole. `.Value` on an alias reads its base (§3.3.1): over
 `type Maybe: Option<Integer>`, `m.Value` is the `Option<Integer>`.

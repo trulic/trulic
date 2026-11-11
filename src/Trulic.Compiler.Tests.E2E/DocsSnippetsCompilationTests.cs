@@ -130,6 +130,7 @@ public class DocsSnippetsCompilationTests
         "docs/language-reference.md#Docs.Mail",
         "docs/language-reference.md#Docs.MapEntries",
         "docs/language-reference.md#Docs.MapLiteral",
+        "docs/language-reference.md#Docs.OptionGuard",
         "docs/language-reference.md#Docs.OptionOrder",
         "docs/language-reference.md#Docs.OptionPayload",
         "docs/language-reference.md#Docs.ReadModel",
@@ -368,6 +369,9 @@ public class DocsSnippetsCompilationTests
         ("docs/language-reference.md#Docs.Mail", 2),
         ("docs/language-reference.md#Docs.MapEntries", 2),
         ("docs/language-reference.md#Docs.MapLiteral", 1),
+        // §3.10's guard (#1360): a `Some` row reads the payload, a `None` row
+        // takes the early return.
+        ("docs/language-reference.md#Docs.OptionGuard", 2),
         ("docs/language-reference.md#Docs.OptionOrder", 3),
         ("docs/language-reference.md#Docs.OptionPayload", 1),
         ("docs/language-reference.md#Docs.ReadModel", 2),

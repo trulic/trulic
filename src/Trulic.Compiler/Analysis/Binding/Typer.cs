@@ -2621,9 +2621,10 @@ internal sealed partial class Typer
                     // `Option<Date>`) compared or ordered with a value.
                     var equality = binary.Operator is "==" or "!=";
                     var comparison = equality || binary.Operator is "<" or "<=" or ">" or ">=";
-                    // A guarded read compared with an `Option` stays one; beside
-                    // a value of another type it is its payload (#1360).
-                    if (equality)
+                    // A guarded read compared or ordered with an `Option` stays
+                    // one; beside a value of another type it is its payload
+                    // (#1360).
+                    if (comparison)
                         KeepsOptionBeside(binary.Left, binary.Right, env);
                     bool Takes(AstNode operand) => HoleShaped(operand)
                         || equality && TakesItsSlot(operand, env)

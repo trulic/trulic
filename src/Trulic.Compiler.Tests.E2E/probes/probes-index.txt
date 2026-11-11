@@ -86,6 +86,8 @@
 1304-private-foreign-shape-channel
 1304-private-rejection-caller
 1304-private-straight-caller
+1360-a-claim-over-option-value
+1360-a-guarded-option-reads-its-payload
 592-bare-pattern-hidden-base-collision
 592-foreign-module-qualifier
 592-implicit-import-alias

@@ -100,7 +100,8 @@ public sealed class OptionPresenceTests
 
     /// <summary>A guarded bare read fills a payload slot, an operand and a
     /// <c>let</c> it is read through; it still fills an <c>Option</c> slot,
-    /// an equality and a <c>match</c> subject as the <c>Option</c>.</summary>
+    /// an equality, an ordering and a <c>match</c> subject as the
+    /// <c>Option</c>.</summary>
     [Fact]
     public void AGuardedBareRead_IsThePayloadWhereAPayloadIsWanted()
     {
@@ -120,6 +121,7 @@ public sealed class OptionPresenceTests
             pure Kept(o: Option<Integer>, p: Option<Integer>): Option<Integer> {
               if (o == None) { return None; }
               if (o == p) { return o; }
+              if (o < Some(9)) { return o; }
               return match o {
                 Some(x) => Some(x + 1)
                 None => None

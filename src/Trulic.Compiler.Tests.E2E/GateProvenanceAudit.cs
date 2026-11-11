@@ -1300,6 +1300,11 @@ internal static class GateProvenanceAudit
                 + "name axis is the built-in vocabulary filtered by the scalar ABI, and each "
                 + "family's size is asserted",
                 Owner.Resolving("Trulic.Compiler.Analysis.NumericNarrowingAnalyzer", "Analyze")),
+            ["OptionGuardTests"] = new(
+                NoClaim, "",
+                "each fact runs one hand-authored module: the issue's program, the guard forms, "
+                + "false claims over a guarded read and an alias of an Option. The guard forms "
+                + "the analyzer reads are crossed in OptionPresenceTests, not here"),
             ["OptionPayloadLiteralE2ETests"] = new(
                 NoClaim, "",
                 "the element axis is hand-authored (both host-mapped numbers and an "

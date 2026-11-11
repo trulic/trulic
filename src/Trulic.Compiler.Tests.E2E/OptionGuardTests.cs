@@ -53,6 +53,7 @@ public sealed class OptionGuardTests : IDisposable
             ["TRULIC2185 8:14", "TRULIC2185 11:12"],
             run.Diagnostics
                 .Where(d => d.Severity == DiagnosticSeverity.Error)
+                .OrderBy(d => d.Location.Line)
                 .Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column}"));
         Assert.Empty(run.Results);
     }
