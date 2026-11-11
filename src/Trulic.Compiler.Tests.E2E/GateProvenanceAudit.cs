@@ -752,6 +752,10 @@ internal static class GateProvenanceAudit
                 "named fixtures, one per landing form, channel set and handling form (#751); "
                 + "each compiles, invokes the emitted function and asserts the exact Result or "
                 + "rejection it returns"),
+            ["PatternOverBuiltInResultE2ETests"] = new(
+                NoClaim, "",
+                "hand-written patterns over a built-in result that did not compile, each run "
+                + "holding and falsified"),
             ["RecordRejectionE2ETests"] = new(
                 NoClaim, "",
                 "one compiled fixture with a shape, an entity and a generic shape whose checks "

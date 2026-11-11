@@ -645,6 +645,13 @@ public static partial class ExpressionEmitter
         IReadOnlyCollection<Analysis.Binding.ValueHeadedQualifiedNames.Site>? sites) =>
         _valueHeadedQualifiedNames = sites;
 
+    /// <summary>Adds one emitter-built path whose head is a value, as
+    /// <see cref="AddExpressionTypes"/> adds its types: an <c>is { … }</c>
+    /// path is rooted at the subject's local (#1353).</summary>
+    internal static void AddValueHeadedQualifiedName(Analysis.Binding.ValueHeadedQualifiedNames.Site site) =>
+        _valueHeadedQualifiedNames = new HashSet<Analysis.Binding.ValueHeadedQualifiedNames.Site>(
+            _valueHeadedQualifiedNames ?? []) { site };
+
     [System.ThreadStatic]
     private static IReadOnlyCollection<Analysis.Binding.ValueHeadedQualifiedNames.Site>?
         _builtInHeadedQualifiedNames;

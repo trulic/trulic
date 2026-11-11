@@ -2583,6 +2583,11 @@ public static class ManifestEmitter
         ExpressionEmitter.AddExpressionTypes(
             Analysis.Binding.ExpressionTypes.ForEmission(root, analysis));
         ExpressionEmitter.AddTemporalMemberShapes(Analysis.TemporalMembers.Collect(root, analysis));
+        // The head is the subject's value, so each segment after it is a
+        // member of that value: a built-in result reads `Length`, `Text` and
+        // `Distinct` through their lowerings, not as members C# would look up.
+        ExpressionEmitter.AddValueHeadedQualifiedName(
+            new Analysis.Binding.ValueHeadedQualifiedNames.Site(path.Location, path.End, subjectVar));
         return ExpressionEmitter.Emit(path);
     }
 
