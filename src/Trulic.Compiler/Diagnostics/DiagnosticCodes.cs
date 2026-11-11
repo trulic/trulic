@@ -2316,6 +2316,16 @@ public static class DiagnosticCodes
     /// </summary>
     public const string BodyEndsWithoutValue = "TRULIC2185";
 
+    /// <summary>
+    /// <c>.Value</c> on an <c>Option</c> that no guard proves holds a value,
+    /// or on a <c>Result</c> (#1360). The host member throws on <c>None</c> or
+    /// an error, outside the closed defect set (ADR-0009). A guard such as
+    /// <c>if (o == None) { return … }</c> makes the read total, and so does a
+    /// <c>Some(x)</c> pattern. <c>.Value</c> on an alias reads its base and
+    /// stays.
+    /// </summary>
+    public const string UnwrapRefused = "TRULIC2186";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

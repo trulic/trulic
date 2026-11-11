@@ -303,7 +303,8 @@ public sealed class SemanticAnalyzer
                     m, tables[m.Name], allModules: modules, moduleLookup: moduleLookup,
                     calleeEmits: calleeEmits,
                     bareVariantValues: bareVariants,
-                    bareConstructions: BareConstructions.Resolve(m, modules, moduleLookup, calleeEmits, bareVariants));
+                    bareConstructions: BareConstructions.Resolve(m, modules, moduleLookup, calleeEmits, bareVariants),
+                    guardedPaths: GuardedPaths.Resolve(m, modules, moduleLookup, calleeEmits));
             })
             .ToList();
         // One full analysis owner for this run. Every post-rewrite phase reads
@@ -622,6 +623,11 @@ public sealed class SemanticAnalyzer
         foreach (var module in rewrittenModules)
             AddModuleDiagnostics(module.Name,
                 DivisionGuardAnalyzer.Analyze(module, analyses.For(module)));
+
+        // An `Option` read as its payload needs a guard the same walk proves
+        // (#1360).
+        foreach (var module in rewrittenModules)
+            AddModuleDiagnostics(module.Name, OptionPresence.Analyze(module, analyses.For(module)));
 
         // Phase 16: integer-literal ranges in emitted comparisons (#372,
         // #1172). Refuse a literal the host integer cannot represent. Retain

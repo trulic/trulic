@@ -363,16 +363,6 @@ internal static class ExpressionTypes
         if (node is MemberAccessExpr member)
         {
             var objectType = Read(member.Object, scope, types, boundTypes, analysis, binders);
-            if (member.MemberName == "Value"
-                && objectType is not null
-                && analysis.ResolveBaseType(objectType)?.Base is
-                    {
-                        Identity: BoundTypeIdentity.BuiltIn { Name: "Option" or "Result" },
-                        TypeArguments.Count: > 0,
-                    } baseWrapped)
-            {
-                return analysis.Relocate(baseWrapped.TypeArguments[0], member.Location);
-            }
             if (member.MemberName == "Length"
                 && objectType is not null
                 && analysis.ResolveBaseType(objectType)?.Base.Identity is
@@ -383,7 +373,7 @@ internal static class ExpressionTypes
             if (objectType is not null)
             {
                 var ownedField = analysis.MemberTypeOf(objectType, member.MemberName)
-                    ?? AliasValue(objectType, member.MemberName, analysis);
+                    ?? (member.MemberName == "Value" ? ValueOf(objectType, analysis) : null);
                 if (ownedField is not null)
                     return analysis.Relocate(ownedField, member.Location);
             }
@@ -545,11 +535,25 @@ internal static class ExpressionTypes
         if (current is null) return null;
         for (var index = 1; index < path.Parts.Count; index++)
         {
-            current = analysis.MemberTypeOf(current, path.Parts[index]);
+            current = analysis.MemberTypeOf(current, path.Parts[index])
+                ?? (path.Parts[index] == "Value" ? ValueOf(current, analysis) : null);
             if (current is null) return null;
         }
         return current;
     }
+
+    /// <summary>
+    /// What <c>x.Value</c> reads when <paramref name="receiver"/> declares no
+    /// field of that name: an alias reads its base (<see cref="AliasValue"/>);
+    /// an <c>Option</c> itself reads its payload, which a guard must prove is
+    /// there (OptionPresence, #1360). A <c>Result</c> has no <c>Value</c>.
+    /// </summary>
+    private static BoundType? ValueOf(BoundType receiver, ModuleAnalysis analysis) =>
+        AliasValue(receiver, "Value", analysis)
+        ?? (analysis.ResolveBaseType(receiver) is
+                { Base: { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" }, TypeArguments: [var held] } }
+            ? held
+            : null);
 
     /// <summary>
     /// The result of a time member (<see cref="TemporalMembers"/>) on a

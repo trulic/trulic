@@ -1748,8 +1748,14 @@ public sealed class CompileFixCommandTests : IDisposable
             module M
 
             pure Sizes(names: List<String>): Integer
-              verify "sizes" { (["ab", "c"]) == 4 }
+              verify "sizes" {
+                (["ab", "c"]) == 3
+                ([]) == 0
+              }
             {
+              if (names.reverse.head() == None) {
+                return 0;
+              }
               return names.length() + names.reverse.head().Value.length;
             }
             """);

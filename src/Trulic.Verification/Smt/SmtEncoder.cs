@@ -195,6 +195,7 @@ internal sealed partial class SmtEncoder : IDisposable
             TableBase = TableBaseOf(analysis),
             TableWidens = TableWidensOf(analysis),
             ReadsAliasValue = AliasValueReadsOf(analysis),
+            ReadsOptionPayload = analysis.Typed.Unwraps,
             ReadsVariant = VariantReadsOf(analysis),
             TableCase = TableCaseOf(analysis),
             BareUnion = PayloadCaseConstruction.TableUnionOf(analysis),
@@ -290,6 +291,7 @@ internal sealed partial class SmtEncoder : IDisposable
             TableBase = TableBaseOf(analysis),
             TableWidens = TableWidensOf(analysis),
             ReadsAliasValue = AliasValueReadsOf(analysis),
+            ReadsOptionPayload = analysis.Typed.Unwraps,
             ReadsVariant = VariantReadsOf(analysis),
             // The landing proof gate (#751) reads the host's rounding: an
             // inexact `+ - *`, a `/` and a `rounded … to N` are rounded values

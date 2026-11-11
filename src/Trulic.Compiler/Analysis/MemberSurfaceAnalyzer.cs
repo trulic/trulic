@@ -51,7 +51,7 @@ internal static class MemberSurfaceAnalyzer
                 }
                 // A whole map entry carries only its two fields; the message
                 // describes it as the receiver rule does (#1143).
-                if (EntryReceiver(site, refusal.Value.Member, analysis) is { } entry)
+                if (EntryReceiver(site, refusal.Value.Member, refusal.Value.Location, analysis) is { } entry)
                 {
                     diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.IntrinsicMemberReceiver,
@@ -61,6 +61,12 @@ internal static class MemberSurfaceAnalyzer
                         refusal.Value.Location));
                     continue;
                 }
+                // `.Value` on an `Option` or a `Result` is OptionPresence's
+                // refusal (#1360).
+                if (refusal.Value.Member == "Value"
+                    && ReceiverOf(site, "Value", refusal.Value.Location, analysis)?.Base.Identity is
+                        BoundTypeIdentity.BuiltIn { Name: "Option" or "Result" })
+                    continue;
                 diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.UndeclaredMember,
                     $"Member '{refusal.Value.Member}' is not declared for this value",
@@ -73,25 +79,47 @@ internal static class MemberSurfaceAnalyzer
 
     /// <summary>The words for the receiver of the refused
     /// <paramref name="member"/> when it is a whole map entry, or null.</summary>
-    private static string? EntryReceiver(BoundSite site, string member, ModuleAnalysis analysis)
+    private static string? EntryReceiver(
+        BoundSite site, string member, SourceLocation location, ModuleAnalysis analysis) =>
+        ReceiverOf(site, member, location, analysis)?.Base is { } resolved && MapEntry.Is(resolved)
+            ? MapEntry.Describe(resolved, '\'')
+            : null;
+
+    /// <summary>The resolved type of the receiver of the refused
+    /// <paramref name="member"/>, or null where the binder types none.</summary>
+    private static ResolvedBoundType? ReceiverOf(
+        BoundSite site, string member, SourceLocation location, ModuleAnalysis analysis)
     {
         var target = site.Node is CallExpr call ? call.Target : site.Node;
         AstNode? receiver = target switch
         {
             MemberAccessExpr access when access.MemberName == member => access.Object,
-            QualifiedIdentifierExpr path when path.Parts.Skip(1).ToList().IndexOf(member) is var at and >= 0 =>
-                at == 0
+            QualifiedIdentifierExpr path when SegmentOf(path, member, location) is var at and >= 1 =>
+                at == 1
                     ? new IdentifierExpr(path.Parts[0], path.Location)
-                    : new QualifiedIdentifierExpr([.. path.Parts.Take(at + 1)], path.Location),
+                    : new QualifiedIdentifierExpr([.. path.Parts.Take(at)], path.Location),
             _ => null,
         };
         return receiver is not null
             && ExpressionTypes.Read(
                 receiver, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders) is { } bound
-            && analysis.ResolveBaseType(bound)?.Base is { } resolved
-            && MapEntry.Is(resolved)
-                ? MapEntry.Describe(resolved, '\'')
+                ? analysis.ResolveBaseType(bound)
                 : null;
+    }
+
+    /// <summary>The index of the refused segment of a path: the one written
+    /// at <paramref name="location"/>, or else the first that spells
+    /// <paramref name="member"/>; -1 where none does.</summary>
+    private static int SegmentOf(QualifiedIdentifierExpr path, string member, SourceLocation location)
+    {
+        var first = -1;
+        for (var index = 1; index < path.Parts.Count; index++)
+        {
+            if (path.Parts[index] != member) continue;
+            if (SegmentLocation(path, index) == location) return index;
+            if (first < 0) first = index;
+        }
+        return first;
     }
 
     private static bool IsCandidate(AstNode node) => node is

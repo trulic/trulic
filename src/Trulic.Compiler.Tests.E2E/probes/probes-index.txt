@@ -96,6 +96,8 @@
 1357-a-field-set-twice
 1357-a-payload-field-set-twice
 1358-an-expectation-that-names-no-field
+1360-a-claim-over-option-value
+1360-a-guarded-option-reads-its-payload
 592-bare-pattern-hidden-base-collision
 592-foreign-module-qualifier
 592-implicit-import-alias
