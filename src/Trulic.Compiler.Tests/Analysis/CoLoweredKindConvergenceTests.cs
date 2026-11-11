@@ -653,7 +653,7 @@ public partial class CoLoweredKindConvergenceTests
         // receiver (#1036). Each names a witness too, so a class that survived
         // with only a utility behind it would fail here.
         Assert.Contains(classes, c =>
-            c.Dispatch == "ExpressionEmitter.AlwaysExits"
+            c.Dispatch == "ExpressionEmitter.FallOff"
             && c.Kinds.SequenceEqual(["ExprStatement", "MatchExpr"])
             && c.Witnesses.Contains("MatchArmSubsumption.LiveArms"));
         Assert.Contains(classes, c =>
@@ -1061,6 +1061,8 @@ public partial class CoLoweredKindConvergenceTests
                 "reads an import's module name off the import list (ADR-0017)",
             ["ExternModuleAnalyzer"] =
                 "judges which DECLARATIONS an extern module may hold (ADR-0001)",
+            ["FallOffAnalyzer"] =
+                "asks the emitter's own ExpressionEmitter.FallOff where a body ends, and tests no node kind itself (#1355)",
             ["HostMemberNameAnalyzer"] =
                 "judges a declaration's NAME, and its fields' names, against the members of the type it emits as (#1241)",
             ["ImportGraphAnalyzer"] =

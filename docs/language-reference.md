@@ -5334,6 +5334,12 @@ public extern Sha256(data: Bytes): Sha256Digest
 
 Functions must explicitly declare their return type, including the error union. Type inference is intentionally **disabled** for function signatures to ensure explicit public contracts and API stability. A body is inferred against the signature ([§3.15](#315-type-inference)): each `return` is checked against the return type, and each argument against its parameter.
 
+Every path through a body ends with `return` or `reject`. An `if` ends the body
+when both its branches do, and a statement `match` when every arm does; a value
+no arm takes throws, as §4.7.6 states. A path that reaches the end of the body,
+such as an `if` without `else` or an arm that only binds a `let`, is
+**`TRULIC2185`** at the function, and the message names the path.
+
 **Several channels.** A `rejects` clause names one channel or several,
 separated by `|`: `rejects MathError.DivideByZero | WireId.OutOfRange`. A
 channel is a whole declared error (`MathError`), one member of a declared error

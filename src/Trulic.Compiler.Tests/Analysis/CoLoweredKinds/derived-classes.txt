@@ -3,28 +3,6 @@
 # helpers that witness it. Derived from the shipped assembly's IL by
 # CoLoweredKindConvergenceTests.DeriveClasses; regenerate with UPDATE_GOLDENS=1.
 
-ExpressionEmitter.AlwaysExits
-    ExprStatement MatchExpr
-      via ExpressionEmitter.LiveArms
-      via ExpressionEmitter.MatchAlwaysExits
-      via MatchArmSubsumption.ArmCoverage
-      via MatchArmSubsumption.ClosingArmIndex
-      via MatchArmSubsumption.ClosingArmIndexFor
-      via MatchArmSubsumption.ClosingArmIndexResult
-      via MatchArmSubsumption.ComputeClosingArmIndex
-      via MatchArmSubsumption.FullyCoveredVariant
-      via MatchArmSubsumption.IsTotalScalarMemberPattern
-      via MatchArmSubsumption.IsWildcardColumn
-      via MatchArmSubsumption.LiveArms
-      via MatchArmSubsumption.LiveArmsUnder
-      via MatchArmSubsumption.ParsedNumericArmsOf
-      via MatchArmSubsumption.RedundantNumericArmIndices
-      via MatchArmSubsumption.ValueClosingArmIndex
-      via RejectionSites.ArmOwner
-      via RejectionSites.HandlingOf
-      via RejectionSites.KindKey
-      reached by AliasMixingAnalyzer BuiltInConstructorAnalyzer BytesConstructorAnalyzer CallCapabilityAnalyzer CollectionSpellingAnalyzer ComparisonOperatorAnalyzer ComplexityCeilingAnalyzer DivisionGuardAnalyzer ExpressionPositionMatchAnalyzer ForeignVariantPatternAnalyzer GuardCapabilityAnalyzer IntegerRangeAnalyzer IntrinsicCallAnalyzer NumericNarrowingAnalyzer OrderabilityAnalyzer RejectionRowAnalyzer ScalarEqualityAnalyzer SemanticAnalyzer TaintAnalyzer TraitEqualityAnalyzer TransitionAnalyzer UndefinedReferenceAnalyzer ValueNameCaseAnalyzer VariantConstructionAnalyzer VisibilityAnalyzer
-
 ExpressionEmitter.Emit
     BinaryExpr MemberAccessExpr QualifiedIdentifierExpr
       via ExpressionEmitter.TemporalShapeOf
@@ -62,8 +40,8 @@ ExpressionEmitter.Emit
 
 ExpressionEmitter.EmitStatementCore
     ExprStatement MatchExpr
+      via ExpressionEmitter.AlwaysExits
       via ExpressionEmitter.EmitMatchStatement
-      via ExpressionEmitter.MatchAlwaysExits
       reached by AliasMixingAnalyzer BuiltInConstructorAnalyzer BytesConstructorAnalyzer CallCapabilityAnalyzer CollectionSpellingAnalyzer ComparisonOperatorAnalyzer ComplexityCeilingAnalyzer DivisionGuardAnalyzer ExpressionPositionMatchAnalyzer ForeignVariantPatternAnalyzer GuardCapabilityAnalyzer IntegerRangeAnalyzer IntrinsicCallAnalyzer NumericNarrowingAnalyzer OrderabilityAnalyzer RejectionRowAnalyzer ScalarEqualityAnalyzer SemanticAnalyzer TaintAnalyzer TraitEqualityAnalyzer TransitionAnalyzer UndefinedReferenceAnalyzer ValueNameCaseAnalyzer VariantConstructionAnalyzer VisibilityAnalyzer
 
 ExpressionEmitter.EmitStatementCore
@@ -124,6 +102,27 @@ ExpressionEmitter.EmitStatementCore
       via MatchArmSubsumption.TableColumnDomains
       reached by CallCapabilityAnalyzer CollectionSpellingAnalyzer ComplexityCeilingAnalyzer DivisionGuardAnalyzer ExpressionPositionMatchAnalyzer ForeignVariantPatternAnalyzer IntegerRangeAnalyzer IntrinsicCallAnalyzer NumericNarrowingAnalyzer OrderabilityAnalyzer ScalarEqualityAnalyzer SemanticAnalyzer TaintAnalyzer TraitEqualityAnalyzer TransitionAnalyzer UndefinedReferenceAnalyzer ValueNameCaseAnalyzer VariantConstructionAnalyzer VisibilityAnalyzer
 
+ExpressionEmitter.FallOff
+    ExprStatement MatchExpr
+      via ExpressionEmitter.MatchFallOff
+      via MatchArmSubsumption.ArmCoverage
+      via MatchArmSubsumption.ClosingArmIndex
+      via MatchArmSubsumption.ClosingArmIndexFor
+      via MatchArmSubsumption.ClosingArmIndexResult
+      via MatchArmSubsumption.ComputeClosingArmIndex
+      via MatchArmSubsumption.FullyCoveredVariant
+      via MatchArmSubsumption.IsTotalScalarMemberPattern
+      via MatchArmSubsumption.IsWildcardColumn
+      via MatchArmSubsumption.LiveArms
+      via MatchArmSubsumption.LiveArmsUnder
+      via MatchArmSubsumption.ParsedNumericArmsOf
+      via MatchArmSubsumption.RedundantNumericArmIndices
+      via MatchArmSubsumption.ValueClosingArmIndex
+      via RejectionSites.ArmOwner
+      via RejectionSites.HandlingOf
+      via RejectionSites.KindKey
+      reached by AliasMixingAnalyzer BuiltInConstructorAnalyzer BytesConstructorAnalyzer CallCapabilityAnalyzer CollectionSpellingAnalyzer ComparisonOperatorAnalyzer ComplexityCeilingAnalyzer DivisionGuardAnalyzer ExpressionPositionMatchAnalyzer ForeignVariantPatternAnalyzer GuardCapabilityAnalyzer IntegerRangeAnalyzer IntrinsicCallAnalyzer NumericNarrowingAnalyzer OrderabilityAnalyzer RejectionRowAnalyzer ScalarEqualityAnalyzer SemanticAnalyzer TaintAnalyzer TraitEqualityAnalyzer TransitionAnalyzer UndefinedReferenceAnalyzer ValueNameCaseAnalyzer VariantConstructionAnalyzer VisibilityAnalyzer
+
 ManifestEmitter.RootSubjectMembers
     IdentifierExpr QualifiedIdentifierExpr
       via ManifestEmitter.<RootSubjectMembers>g__IsSubjectMember|61_1
@@ -160,6 +159,7 @@ ExamplesImportAnalyzer — outside
 ExpressionPositionMatchAnalyzer — rows: 6
 ExternModuleAnalyzer — outside
 ExternTaintAnalyzer — rows: 1
+FallOffAnalyzer — outside
 ForeignVariantPatternAnalyzer — converged
 GenericCheckVisibilityAnalyzer — converged
 GenericTypeArgumentSpellingAnalyzer — rows: 2
