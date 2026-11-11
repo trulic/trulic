@@ -373,11 +373,9 @@ internal static class ExpressionTypes
             if (objectType is not null)
             {
                 var ownedField = analysis.MemberTypeOf(objectType, member.MemberName)
-                    ?? AliasValue(objectType, member.MemberName, analysis);
+                    ?? (member.MemberName == "Value" ? ValueOf(objectType, analysis) : null);
                 if (ownedField is not null)
                     return analysis.Relocate(ownedField, member.Location);
-                if (member.MemberName == "Value" && ValueOf(objectType, analysis) is { } value)
-                    return analysis.Relocate(value, member.Location);
             }
             else if (DeclaredName(member.Object, scope, analysis) is { } declaredObject)
             {
@@ -546,18 +544,16 @@ internal static class ExpressionTypes
 
     /// <summary>
     /// What <c>x.Value</c> reads when <paramref name="receiver"/> declares no
-    /// field of that name: an alias reads its base, one hop, as the typer
-    /// reads it; an <c>Option</c> itself reads its payload, which a guard
-    /// must prove is there (OptionPresence, #1360). A <c>Result</c> has no
-    /// <c>Value</c>.
+    /// field of that name: an alias reads its base (<see cref="AliasValue"/>);
+    /// an <c>Option</c> itself reads its payload, which a guard must prove is
+    /// there (OptionPresence, #1360). A <c>Result</c> has no <c>Value</c>.
     /// </summary>
     private static BoundType? ValueOf(BoundType receiver, ModuleAnalysis analysis) =>
-        analysis.ResolveBaseType(receiver) switch
-        {
-            { AliasHops: >= 1, AliasPath: var path } => path[1],
-            { Base: { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" }, TypeArguments: [var held] } } => held,
-            _ => null,
-        };
+        AliasValue(receiver, "Value", analysis)
+        ?? (analysis.ResolveBaseType(receiver) is
+                { Base: { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" }, TypeArguments: [var held] } }
+            ? held
+            : null);
 
     /// <summary>
     /// The result of a time member (<see cref="TemporalMembers"/>) on a
