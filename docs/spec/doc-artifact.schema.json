@@ -2,1421 +2,3111 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://trulic.dev/spec/doc-artifact.schema.json",
   "title": "Trulic Documentation Artifact",
-  "description": "Schema for the JSON artifact emitted by `trulic compile`. Frozen at version 0.33; downstream tools can rely on the shape described here. Any change MUST bump the top-level `version` field and add an entry to the accompanying CHANGELOG.",
   "type": "object",
-  "required": ["version", "numericModel", "modules", "referenceIndex", "requirements", "tagGovernance"],
+  "description": "The documentation artifact `trulic compile` writes as `docs/generated/docs.json`: the typed doc model of the whole system, which every docs format renders.",
+  "required": [
+    "version",
+    "numericModel",
+    "modules",
+    "referenceIndex",
+    "requirements",
+    "tagGovernance",
+    "trackers"
+  ],
   "additionalProperties": false,
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.33",
-      "description": "Artifact schema version. Pinned to `0.33` so this schema refuses to validate future shapes that haven't been reflected here yet."
+      "const": "0.34",
+      "description": "Artifact schema version. Each change of the shape bumps it and adds an entry to `docs/spec/doc-artifact.CHANGELOG.md`."
     },
     "numericModel": {
       "type": "string",
       "const": "exact-rational-v1",
       "description": "Exact numeric arithmetic contract; see language reference section 4.8."
     },
+    "evidence": {
+      "$ref": "#/$defs/ownerEvidence",
+      "description": "The measured evidence of the whole system. Present when the build ran its claims."
+    },
     "modules": {
       "type": "array",
-      "items": { "$ref": "#/$defs/module" }
+      "items": {
+        "$ref": "#/$defs/module"
+      }
     },
     "referenceIndex": {
       "type": "array",
-      "items": { "$ref": "#/$defs/referenceEdge" },
-      "description": "Cross-module type reference graph. Each entry names a symbol (by defining module + unqualified name) and lists the other modules that reference it. Scope: cross-module type references only; function-call references require full name resolution and are not included in this slice."
+      "items": {
+        "$ref": "#/$defs/referenceEdge"
+      },
+      "description": "Cross-module type reference graph: each defined symbol that another module references, with those modules."
     },
     "requirements": {
       "type": "array",
-      "items": { "$ref": "#/$defs/requirement" },
-      "description": "Requirements Coverage view: one entry per unique identifier referenced by a `fulfills` annotation anywhere in the module graph. `fulfills(...)` accepts arbitrary external identifiers (e.g. `REQ-*`, `SPEC-*`, `GH-*`, `JIRA-*`) so this view is not restricted to a specific prefix. Each entry lists every function, verification, or transition that claims to fulfil it."
+      "items": {
+        "$ref": "#/$defs/requirement"
+      },
+      "description": "One entry per identifier a `fulfills` annotation names anywhere in the system, with every function, verification and transition that claims it."
     },
     "tagGovernance": {
       "type": "array",
-      "items": { "$ref": "#/$defs/tagGovernanceEntry" },
-      "description": "Tag Governance view: one entry per tag name the module graph mentions (declared or applied), combining the declaration(s), every application site, and the functions a propagating tag flows through. Tags that are applied but never declared still appear with an empty `declaredIn` so drift is visible."
+      "items": {
+        "$ref": "#/$defs/tagGovernance"
+      },
+      "description": "One entry per tag the system declares or applies: its declarations, its application sites and the functions a propagating tag flows through. A tag applied but never declared has an empty `declaredIn`."
     },
-                  "evidence": {
-                    "$ref": "#/$defs/ownerEvidence"
-                  }
+    "trackers": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "The `trackers` map of `trulic.json`: a reference prefix (`REQ`, `GH`) and the URL template its identifiers link to, where `{id}` stands for the identifier."
+    }
   },
   "$defs": {
-    "module": {
+    "assertion": {
       "type": "object",
-      "required": ["outcomeOwners", "name", "imports", "tags", "types", "traits", "unions", "enums", "errors", "shapes", "entities", "functions", "trust"],
+      "required": [
+        "inputs",
+        "expected"
+      ],
       "additionalProperties": false,
       "properties": {
-        "name": { "type": "string", "description": "The module's identity: its fully-qualified dotted name (e.g. `Examples.Core`). Under folder-derived names (`module_names`, ADR-0014) this is the derived FQN." },
-        "outcomeOwners": {
+        "inputs": {
           "type": "array",
           "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": ["target", "kind", "cc"],
-            "properties": {
-              "target": { "type": "string" },
-              "kind": { "enum": ["function", "check", "transition", "facts"] },
-              "cc": { "type": "integer", "minimum": 1 },
-              "lines": { "type": "integer", "minimum": 0 },
-              "outcomes": { "type": "integer", "minimum": 0 },
-                            "evidence": {
-                              "$ref": "#/$defs/ownerEvidence"
-                            }
-            }
-          }
+            "type": "string"
+          },
+          "description": "Inputs as written, in source order. A value bound to a redacting parameter or field reads `[redacted]`."
         },
-        "isExtern": {
-          "type": "boolean",
-          "description": "True when the module was declared `extern module Foo` (ADR-0001). An extern module contains only `extern` function declarations plus the error and union types referenced in their signatures. Optional for backwards compatibility with artifacts emitted by compilers predating this field; current compilers always emit it."
-        },
-        "emitNamespace": {
+        "from": {
           "type": "string",
-          "description": "The C# namespace generated code for this module lands in, when the trulic.json `namespace_prefix` (ADR-0006) moves it away from the module name. Present only when it differs from `name`; `name` remains the module's identity for imports, `fulfills`, and the referenceIndex."
+          "description": "The state a row of facts folds from when it names one; its one input is then the sequence."
         },
-        "implPaths": {
-          "type": "array",
-          "items": { "type": "string" },
-          "description": "Host C# implementation file(s) bound to this extern module via its `impl \"…\"` clause, relative to the declaring `.trulic` (ADR-0005). Present only on extern modules that declare the clause; lets a doc reader locate the implementation of a contract."
-        },
-        "rationale": {
-          "type": "string",
-          "description": "Raw `rationale { ... }` body text, with common-prefix dedent applied. Absent when the module declares no rationale block."
-        },
-        "imports": {
-          "type": "array",
-          "items": { "$ref": "#/$defs/import" },
-          "description": "Modules imported by this module. Always present (empty array when the module has no imports) so consumers can iterate unconditionally."
-        },
-        "tags": { "type": "array", "items": { "$ref": "#/$defs/tag" } },
-        "types": { "type": "array", "items": { "$ref": "#/$defs/typeAlias" } },
-        "traits": { "type": "array", "items": { "$ref": "#/$defs/trait" } },
-        "unions": { "type": "array", "items": { "$ref": "#/$defs/union" } },
-        "enums": { "type": "array", "items": { "$ref": "#/$defs/enumDecl" }, "description": "Closed constant sets (`enum`, #353). Always present; empty when the module declares none." },
-        "errors": { "type": "array", "items": { "$ref": "#/$defs/errorDecl" } },
-        "shapes": { "type": "array", "items": { "$ref": "#/$defs/shape" } },
-        "entities": { "type": "array", "items": { "$ref": "#/$defs/entity" } },
-        "functions": { "type": "array", "items": { "$ref": "#/$defs/function" } },
-        "trust": {
-          "type": "array",
-          "items": { "$ref": "#/$defs/trustEntry" },
-          "description": "What the module's claims rest on (#1047), ordered by kind (externReached, refused, sampled, contextualDefault, sampledEquivalence), then declaration, then subject. Always present; an empty array is the statement that nothing is trusted."
-        },
-                      "evidence": {
-                        "$ref": "#/$defs/ownerEvidence"
-                      }
-      }
-    },
-    "trustEntry": {"type": "object", "required": ["kind", "declaration", "subject"], "additionalProperties": false, "properties": {"kind": {"type": "string", "enum": ["externReached", "refused", "sampled", "contextualDefault", "sampledEquivalence"], "description": "The source or measured evidence on which a green build rests. Sampled equivalence is evidence, not proof."}, "declaration": {"type": "string", "description": "The declaration in this module the entry is about."}, "subject": {"type": "string", "description": "The extern, claim, verify block or sampled mutation edit."}, "reason": {"type": "string", "description": "The trust basis, including sample counts, seed, boundary inputs and input digest for sampled equivalence."}, "mutation": {"$ref": "#/$defs/mutationVariant"}}},
-    "tag": {
-      "type": "object",
-      "required": ["name", "propagates"],
-      "additionalProperties": false,
-      "properties": {
-        "name": { "type": "string" },
-        "propagates": { "type": "boolean" },
-        "blocks": { "type": "array", "items": { "type": "string" }, "description": "Capabilities blocked when a value carries this tag." },
-        "fields": { "type": "array", "items": { "$ref": "#/$defs/field" }, "description": "Typed-tag parameters (e.g. `tag Owner { Name: String }`)." }
-      }
-    },
-    "typeAlias": {
-      "type": "object",
-      "required": ["name", "visibility", "baseType", "verifications"],
-      "additionalProperties": false,
-      "properties": {
-        "name": { "type": "string" },
-        "visibility": { "$ref": "#/$defs/typeVisibility" },
-        "docs": { "type": "string" },
-        "baseType": { "type": "string", "description": "Rendered base type including generic arguments (e.g. `Option<Instant>`)." },
-        "checks": { "type": "array", "items": { "$ref": "#/$defs/checkClause" } },
-        "verifications": {
+        "inputTypes": {
           "type": "array",
           "items": {
-            "type": "object",
-            "required": ["name", "assertions"],
-            "additionalProperties": false,
-            "properties": {
-              "name": { "type": "string" },
-              "docs": { "type": "string" },
-              "status": { "$ref": "#/$defs/verificationStatus" },
-              "assertions": { "type": "array", "items": { "$ref": "#/$defs/verifyAssertion" } }
-            }
-          }
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "The type of each input, one for each; absent when one input has none."
+        },
+        "expected": {
+          "$ref": "#/$defs/expected"
+        },
+        "inferred": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/inferredValue"
+          },
+          "description": "Each value of the row whose text does not name its type, with that type, as the page shows it."
+        },
+        "notAllowed": {
+          "$ref": "#/$defs/notAllowed",
+          "description": "On a transitions block's row that expects the block's own refusal: the command that is not allowed and where."
         }
       }
     },
-    "trait": {
+    "binding": {
       "type": "object",
-      "required": ["name", "visibility", "fields"],
+      "required": [
+        "name"
+      ],
       "additionalProperties": false,
       "properties": {
-        "name": { "type": "string" },
-        "visibility": { "$ref": "#/$defs/typeVisibility" },
-        "docs": { "type": "string" },
-        "fields": { "type": "array", "items": { "$ref": "#/$defs/field" } }
-      }
-    },
-    "union": {
-      "type": "object",
-      "required": ["name", "visibility", "variants", "cases"],
-      "additionalProperties": false,
-      "properties": {
-        "name": { "type": "string" },
-        "visibility": { "$ref": "#/$defs/typeVisibility" },
-        "docs": { "type": "string" },
-        "typeParams": { "type": "array", "items": { "type": "string" }, "description": "Generic type-parameter names introduced by the declaration (e.g. `[\"T\"]` for `union Result<T>`). Omitted for a non-generic declaration. Type parameters are introduced only by shape/union/entity declarations; functions never carry them (generic functions are not allowed)." },
-        "variants": { "type": "array", "items": { "$ref": "#/$defs/variant" }, "description": "The inline cases alone, in declaration order." },
-        "cases": { "type": "array", "items": { "$ref": "#/$defs/unionCase" }, "description": "Every case in the order the declaration lists them: each type case (`union Payment(Card, Invoice)`), then each inline case (#1241, D8)." },
-        "transitionGraph": { "$ref": "#/$defs/transitionGraph", "description": "The union's own `transitions` block, where the whole union value is the state. Omitted when the union declares none." },
-        "transitionCoverage": { "$ref": "#/$defs/transitionCoverage", "description": "The coverage matrix of the declaration's `transitions` block: what each command does from each state. Omitted when the declaration has no block, the block declares no command, or the governed union's states are not known in this module." }
-      }
-    },
-    "unionCase": {
-      "type": "object",
-      "required": ["name", "kind"],
-      "additionalProperties": false,
-      "properties": {
-        "name": { "type": "string", "description": "The case's name: an inline case's own name, or a type case's type as written less a module qualifier (`Card`, `List<Money>`). A pattern names the case by it, and it is the `case` tag of the wire form." },
-        "kind": { "enum": ["type", "inline"], "description": "`type` for a case named by an existing type, `inline` for a variant the union declares." },
-        "type": { "type": "string", "description": "The type a type case holds, as written. Present only for `kind: type`." },
-        "docs": { "type": "string" },
-        "fields": { "type": "array", "items": { "$ref": "#/$defs/field" }, "description": "An inline case's payload fields. Absent for a type case, whose value is a value of its type, and for an inline case with no payload." }
-      },
-      "if": { "properties": { "kind": { "const": "type" } } },
-      "then": { "required": ["type"], "not": { "required": ["fields"] } },
-      "else": { "not": { "required": ["type"] } }
-    },
-    "enumDecl": {
-      "type": "object",
-      "required": ["name", "visibility", "members"],
-      "additionalProperties": false,
-      "properties": {
-        "name": { "type": "string" },
-        "visibility": { "$ref": "#/$defs/typeVisibility" },
-        "docs": { "type": "string" },
-        "members": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/enumMember" } }
-      }
-    },
-    "enumMember": {
-      "type": "object",
-      "required": ["name", "value"],
-      "additionalProperties": false,
-      "properties": {
-        "name": { "type": "string" },
-        "docs": { "type": "string" },
-        "value": { "type": "integer", "description": "The member's discriminant: the written `= n`, or the host numbering (the previous member's value plus one, starting at 0). This is the stored value the emitted C# enum carries and the integer the boundary `Parse` accepts." },
-        "alias": { "type": "string", "description": "The declared wire string (`as \"past_due\"`). Present only when the member declares one; the member name is the wire string otherwise. `Parse` accepts both the name and the alias; `Format` and `.text` return the alias." }
-      }
-    },
-    "errorDecl": {
-      "type": "object",
-      "required": ["name", "visibility", "variants"],
-      "additionalProperties": false,
-      "properties": {
-        "name": { "type": "string" },
-        "visibility": { "$ref": "#/$defs/typeVisibility" },
-        "docs": { "type": "string" },
-        "variants": { "type": "array", "items": { "$ref": "#/$defs/variant" } }
-      }
-    },
-    "variant": {
-      "type": "object",
-      "required": ["name"],
-      "additionalProperties": false,
-      "properties": {
-        "name": { "type": "string" },
-        "docs": { "type": "string" },
-        "fields": { "type": "array", "items": { "$ref": "#/$defs/field" } },
-        "injected": {
-          "type": "boolean",
-          "description": "Present and true when the variant is synthesized by codegen rather than declared in source: `Unexpected` on a union an extern rejects. A transition block adds no member to the union it rejects: it refuses a state it lists no arrow from with its own `NotAllowed`. Part of the real error surface, so the contract does not understate it."
+        "name": {
+          "type": "string",
+          "description": "Binding name introduced by `forall (...)`."
+        },
+        "type": {
+          "type": "string",
+          "description": "The written type. A binding can also take its type from its uses."
         }
       }
     },
-    "shape": {
+    "callerRows": {
       "type": "object",
-      "required": ["name", "visibility", "fields", "examples", "transitionGraph"],
+      "required": [
+        "summary",
+        "quotes"
+      ],
       "additionalProperties": false,
       "properties": {
-        "name": { "type": "string" },
-        "visibility": { "$ref": "#/$defs/typeVisibility" },
-        "docs": { "type": "string" },
-        "typeParams": { "type": "array", "items": { "type": "string" }, "description": "Generic type-parameter names introduced by the shape (e.g. `[\"T\"]` for `shape Page<T>`). Omitted for a non-generic shape. Inside a check these are opaque: only type-agnostic operations are allowed on a type-parameter value (TRULIC2089)." },
-        "traits": { "type": "array", "items": { "type": "string" }, "description": "Implemented trait references (may include generic arguments)." },
-        "tags": { "type": "array", "items": { "type": "string" }, "description": "Shape-level tag applications rendered in full (e.g. `@DataOwner(Team: \"Compliance\")`) so governance owners and their arguments are visible. Omitted when the shape carries none." },
-        "fields": { "type": "array", "items": { "$ref": "#/$defs/field" } },
-        "checks": { "type": "array", "items": { "$ref": "#/$defs/checkClause" } },
-        "implementBlocks": { "type": "array", "items": { "$ref": "#/$defs/implementBlock" }, "description": "`implement` blocks: trait-field alias mappings documenting how the shape satisfies a trait contract when field names differ. Omitted when there are none." },
-        "examples": { "type": "array", "items": { "$ref": "#/$defs/example" } },
-        "transitionGraph": {
-          "oneOf": [
-            { "type": "null" },
-            { "$ref": "#/$defs/transitionGraph" }
-          ]
+        "summary": {
+          "type": "string",
+          "description": "The evidence mix with the callers' credit."
         },
-        "transitionCoverage": { "$ref": "#/$defs/transitionCoverage", "description": "The coverage matrix of the declaration's `transitions` block: what each command does from each state. Omitted when the declaration has no block, the block declares no command, or the governed union's states are not known in this module." }
+        "quotes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Each call a caller's row made, what it gave and the row."
+        }
+      }
+    },
+    "check": {
+      "type": "object",
+      "required": [
+        "anchor",
+        "condition",
+        "rejects"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "type": "string",
+          "description": "The author's label, written between `check` and the condition."
+        },
+        "anchor": {
+          "type": "string",
+          "description": "Stable anchor fragment: the label when the check has one (`#/types/Age/check/at-least-18`), else its position (`#/types/Age/check/0`)."
+        },
+        "condition": {
+          "type": "string",
+          "description": "The guard, as written."
+        },
+        "rejects": {
+          "type": "string",
+          "description": "The rejection value, as written."
+        },
+        "rejection": {
+          "type": "string",
+          "description": "On a type alias's, a shape's or an entity's check: the rejection the check raises, scoped to the type when the name is its own (`WireId.OutOfRange`)."
+        },
+        "message": {
+          "type": "string",
+          "description": "The check's message: the `because` text or the string written after an inline rejection name."
+        },
+        "because": {
+          "type": "string",
+          "description": "The `because \"…\"` rationale."
+        }
+      }
+    },
+    "command": {
+      "type": "object",
+      "required": [
+        "name",
+        "params",
+        "arrows"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "The command's name."
+        },
+        "docs": {
+          "type": "string"
+        },
+        "because": {
+          "type": "string",
+          "description": "The rationale the command's header states, `Name because \"...\" { … }` (§3.6.3). Omitted when it states none."
+        },
+        "params": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/param"
+          },
+          "description": "The command's parameters, in order."
+        },
+        "arrows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/commandArrow"
+          },
+          "description": "The command's arrows. An arrow an earlier unguarded arrow takes first is left out."
+        },
+        "otherwise": {
+          "type": "string",
+          "description": "The rendered `rejects` value of the command's `otherwise`, taken when no guard of its chain holds. Omitted when it has none."
+        }
+      }
+    },
+    "commandArrow": {
+      "type": "object",
+      "required": [
+        "from",
+        "text"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "from": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "`_`, the record's one state."
+        },
+        "any": {
+          "type": "boolean",
+          "description": "Present and true when the arrow is written from `_`."
+        },
+        "unchanged": {
+          "type": "boolean",
+          "description": "Present and true when the arrow updates nothing: the command keeps the record."
+        },
+        "with": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/pathValue"
+          },
+          "description": "The arrow's `with { … }` updates, in source order. Omitted when it has none."
+        },
+        "when": {
+          "type": "string",
+          "description": "Rendered `when` guard: the arrow is taken only when it holds, and a command's arrows are read top down. Omitted for an unguarded arrow."
+        },
+        "because": {
+          "type": "string",
+          "description": "The rationale the arrow states with `because \"...\"` right after it (§3.6.3). Omitted when it states none."
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/check"
+          },
+          "description": "The arrow's checks: a command that fails one is refused with its `rejects` value. Omitted when it has none."
+        },
+        "fulfills": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The requirements the arrow fulfills. Omitted when it names none."
+        },
+        "text": {
+          "type": "string",
+          "description": "The arrow as written."
+        }
+      }
+    },
+    "coverageArrow": {
+      "type": "object",
+      "required": [
+        "to",
+        "requiresEvidence",
+        "references"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "to": {
+          "type": "string",
+          "description": "The state the arrow enters; the state itself for `=> unchanged`."
+        },
+        "requiresEvidence": {
+          "type": "boolean",
+          "description": "False for a plain arrow, which owes no row."
+        },
+        "references": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/evidenceReference"
+          },
+          "description": "The rows and claims that took the arrow."
+        },
+        "unchanged": {
+          "type": "boolean",
+          "description": "Present when the arrow keeps the state (`=> unchanged`)."
+        },
+        "pattern": {
+          "type": "string",
+          "description": "The source this cell's state is written as where it is a pattern that binds (`Hold h`, `Booked(g)`), rendered as source: the guard and the checks read its names. Omitted when the source names its state alone."
+        },
+        "when": {
+          "type": "string",
+          "description": "The rendered `when` guard. Omitted for an unguarded arrow."
+        }
+      }
+    },
+    "coverageCell": {
+      "type": "object",
+      "required": [
+        "state",
+        "command",
+        "allowed"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "state": {
+          "type": "string",
+          "description": "A state of the governed union, or `init`."
+        },
+        "command": {
+          "type": "string",
+          "description": "The transition's name."
+        },
+        "allowed": {
+          "type": "boolean",
+          "description": "False when no arrow of the command leaves the state."
+        },
+        "arrows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/coverageArrow"
+          },
+          "description": "The arrows of the chain top down, without an arrow an earlier unguarded arrow takes."
+        },
+        "otherwise": {
+          "type": "string",
+          "description": "The rejection the chain falls through to."
+        },
+        "uncertified": {
+          "type": "boolean",
+          "description": "True when the solver could not state the chain."
+        }
+      }
+    },
+    "coverageCounts": {
+      "type": "object",
+      "required": [
+        "byExample",
+        "byProofOnly",
+        "sampledOnly",
+        "unverifiedOnly",
+        "dead",
+        "none"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "byExample": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "byProofOnly": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sampledOnly": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unverifiedOnly": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "dead": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "none": {
+          "type": "integer",
+          "minimum": 0
+        }
       }
     },
     "entity": {
       "type": "object",
-      "required": ["name", "visibility", "identityFields", "fields", "examples", "transitionGraph"],
+      "required": [
+        "name",
+        "visibility",
+        "identityFields",
+        "fields",
+        "examples",
+        "transitionGraph"
+      ],
       "additionalProperties": false,
       "properties": {
-        "name": { "type": "string" },
-        "visibility": { "$ref": "#/$defs/typeVisibility" },
-        "docs": { "type": "string" },
-        "typeParams": { "type": "array", "items": { "type": "string" }, "description": "Generic type-parameter names introduced by the entity. Omitted for a non-generic entity. An identity field may not be a generic (type-argument-bearing) type (TRULIC2090); identity stays a scalar or alias key." },
-        "traits": { "type": "array", "items": { "type": "string" } },
-        "tags": { "type": "array", "items": { "type": "string" }, "description": "Entity-level tag applications rendered in full (e.g. `@DataOwner(Team: \"Compliance\")`). Omitted when the entity carries none." },
-        "identityFields": { "type": "array", "items": { "type": "string" } },
-        "fields": { "type": "array", "items": { "$ref": "#/$defs/field" } },
-        "checks": { "type": "array", "items": { "$ref": "#/$defs/checkClause" } },
-        "implementBlocks": { "type": "array", "items": { "$ref": "#/$defs/implementBlock" }, "description": "`implement` blocks: trait-field alias mappings documenting how the entity satisfies a trait contract when field names differ. Omitted when there are none." },
-        "examples": { "type": "array", "items": { "$ref": "#/$defs/example" } },
-        "transitionGraph": {
-          "oneOf": [
-            { "type": "null" },
-            { "$ref": "#/$defs/transitionGraph" }
+        "name": {
+          "type": "string"
+        },
+        "visibility": {
+          "enum": [
+            "public",
+            "internal",
+            "private"
           ]
         },
-        "transitionCoverage": { "$ref": "#/$defs/transitionCoverage", "description": "The coverage matrix of the declaration's `transitions` block: what each command does from each state. Omitted when the declaration has no block, the block declares no command, or the governed union's states are not known in this module." }
-      }
-    },
-    "implementBlock": {
-      "type": "object",
-      "required": ["trait", "mappings"],
-      "additionalProperties": false,
-      "properties": {
-        "trait": { "type": "string", "description": "Trait whose contract the block maps onto the declaring shape/entity." },
-        "mappings": {
+        "docs": {
+          "type": "string"
+        },
+        "typeParams": {
           "type": "array",
           "items": {
-            "type": "object",
-            "required": ["traitField", "source"],
-            "additionalProperties": false,
-            "properties": {
-              "traitField": { "type": "string", "description": "Field name declared by the trait." },
-              "source": { "type": "string", "description": "Dot-separated path on the shape/entity that supplies the trait field's value." }
+            "type": "string"
+          },
+          "description": "Generic type-parameter names introduced by the entity. Omitted for a non-generic entity. An identity field may not be a generic (type-argument-bearing) type (TRULIC2090); identity stays a scalar or alias key."
+        },
+        "traits": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/tagUse"
+          },
+          "description": "Entity-level tag applications rendered in full (e.g. `@DataOwner(Team: \"Compliance\")`). Omitted when the entity carries none."
+        },
+        "identityFields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The fields that identify an instance."
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/field"
+          }
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/check"
+          }
+        },
+        "implementBlocks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/implementBlock"
+          },
+          "description": "`implement` blocks: trait-field alias mappings documenting how the entity satisfies a trait contract when field names differ. Omitted when there are none."
+        },
+        "examples": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/example"
+          }
+        },
+        "transitionGraph": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/transitionGraph"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The entity's `transitions` block, or null when it declares none."
+        },
+        "transitionCoverage": {
+          "$ref": "#/$defs/transitionCoverage",
+          "description": "The coverage matrix of the declaration's `transitions` block: what each command does from each state. Omitted when the declaration has no block, the block declares no command, or the governed union's states are not known in this module."
+        }
+      },
+      "allOf": [
+        {
+          "properties": {
+            "visibility": {
+              "enum": [
+                "public",
+                "private"
+              ]
             }
           }
         }
-      }
+      ]
     },
-    "field": {
+    "enumMember": {
       "type": "object",
-      "required": ["name", "type"],
+      "required": [
+        "name",
+        "value"
+      ],
       "additionalProperties": false,
       "properties": {
-        "name": { "type": "string" },
-        "type": { "type": "string", "description": "Rendered type including generic arguments." },
-        "docs": { "type": "string" },
-        "tags": { "type": "array", "items": { "type": "string" }, "description": "Applied tag names (without `@` prefix for field-level tags)." }
+        "name": {
+          "type": "string"
+        },
+        "docs": {
+          "type": "string"
+        },
+        "value": {
+          "type": "integer",
+          "description": "The stored value, the host numbering an unwritten member takes included."
+        },
+        "alias": {
+          "type": "string",
+          "description": "The wire string, when it differs from the name."
+        }
       }
     },
-    "checkClause": {
+    "enumeration": {
       "type": "object",
-      "required": ["condition", "rejects"],
+      "required": [
+        "name",
+        "visibility",
+        "members"
+      ],
       "additionalProperties": false,
       "properties": {
-        "label": { "type": "string", "description": "Optional author-chosen label for the check (#210), written as a leading string literal between `check` and the condition. Unique within its containing declaration, matches `[a-zA-Z][a-zA-Z0-9_-]*` (1–48 chars). Omitted when the check carries no label." },
-        "anchor": { "type": "string", "description": "Stable anchor fragment addressing this check (#210). Always emitted, but not required so `0.12` consumers predating it stay valid. A labelled check anchors on its label (`#/types/Age/check/at-least-18`); an unlabelled check falls back to its positional index within its scope (`#/types/Age/check/0`)." },
-        "condition": { "type": "string", "description": "Source-like expression text for the guard." },
-        "rejects": { "type": "string", "description": "Source-like expression text for the rejection value." },
-        "rejection": { "type": "string", "description": "Added in `0.28` (#751) on a type alias's check; since `0.29` on a shape's and an entity's check too. The rejection the check raises, scoped to the declaring type when the name is its own (`WireId.OutOfRange`, `Account.Overdrawn`), or the declared error member it names (`OrderError.InvalidMoney`). Absent on a function's and a transition's check." },
-        "message": { "type": "string", "description": "Added in `0.28` (#751) on a type alias's check; since `0.29` on a shape's and an entity's check too. The check's message, the `because` text or the string written after an inline rejection name. It is a message, not a payload." },
-        "because": { "type": "string", "description": "Optional rationale attached to the clause via `because \"...\"`." }
+        "name": {
+          "type": "string"
+        },
+        "visibility": {
+          "enum": [
+            "public",
+            "internal",
+            "private"
+          ]
+        },
+        "docs": {
+          "type": "string"
+        },
+        "members": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/enumMember"
+          },
+          "minItems": 1
+        }
+      },
+      "allOf": [
+        {
+          "properties": {
+            "visibility": {
+              "enum": [
+                "public",
+                "private"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "error": {
+      "type": "object",
+      "required": [
+        "name",
+        "visibility",
+        "variants"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "visibility": {
+          "enum": [
+            "public",
+            "internal",
+            "private"
+          ]
+        },
+        "docs": {
+          "type": "string"
+        },
+        "variants": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/variant"
+          },
+          "description": "The effective variants: the declared ones and those code generation adds."
+        }
+      },
+      "allOf": [
+        {
+          "properties": {
+            "visibility": {
+              "enum": [
+                "public",
+                "private"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "evidenceReference": {
+      "type": "object",
+      "required": [
+        "target",
+        "entry",
+        "kind"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "target": {
+          "type": "string",
+          "description": "The original recorded row or claim host, paired with entry and kind; a transition claim names its host declaration, not the command that receives coverage credit."
+        },
+        "entry": {
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "proof",
+            "row",
+            "sampled"
+          ]
+        }
       }
     },
     "example": {
       "type": "object",
-      "required": ["name"],
+      "required": [
+        "name"
+      ],
       "additionalProperties": false,
       "properties": {
-        "name": { "type": "string" },
-        "type": { "type": "string", "description": "The type written after the example's name (`example One: Box<Integer>`), in source syntax. Present only when written; a generic declaration's example always writes it." },
-        "docs": { "type": "string", "description": "Documentation from a `///` comment on the example." },
+        "name": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "description": "The type written after the example's name."
+        },
+        "docs": {
+          "type": "string",
+          "description": "Documentation from a `///` comment on the example."
+        },
         "assignments": {
           "type": "array",
-          "items": { "$ref": "#/$defs/exampleAssignment" },
-          "description": "Field assignments. An assignment targeting a field tagged `@Secret` (or any `blocks [...]`-bearing tag) is emitted as `{ path, redacted: true }` with no `value` — sample values for such fields never land in the artifact (ADR-0017, #406). This redaction is always on and non-configurable."
+          "items": {
+            "$ref": "#/$defs/exampleAssignment"
+          },
+          "description": "Field assignments. A value at a field that carries `@Secret` or another `blocks [...]` tag is left out and the entry is `redacted`."
         }
       }
     },
     "exampleAssignment": {
       "type": "object",
-      "oneOf": [
-        { "$ref": "#/$defs/pathValue" },
-        {
-          "required": ["path", "redacted"],
-          "additionalProperties": false,
-          "properties": {
-            "path": { "type": "string", "description": "Dot-separated field path." },
-            "redacted": { "const": true, "description": "The assigned value was withheld because the target field carries a redacting tag (`@Secret` / any `blocks [...]` tag). Marked explicitly rather than omitting the assignment so consumers can tell 'redacted' from 'absent'." }
-          }
-        }
-      ]
-    },
-    "pathValue": {
-      "type": "object",
-      "required": ["path", "value"],
+      "required": [
+        "path"
+      ],
       "additionalProperties": false,
       "properties": {
-        "path": { "type": "string", "description": "Dot-separated field path." },
-        "value": { "type": "string", "description": "Rendered source-like expression." },
-        "valueType": { "type": "string", "minLength": 1, "description": "The type the typing pass gives the value, as a program writes it (#1241, D5). Present on an example's assignment when the analysis types it." }
-      }
-    },
-    "verifyPatternItem": {
-      "type": "object",
-      "oneOf": [
-        {
-          "required": ["path", "value"],
-          "additionalProperties": false,
-          "properties": {
-            "path": { "type": "string", "description": "Dot-separated field path for a `Path: Value` equality item." },
-            "value": { "type": "string", "description": "Rendered source-like expression for a `Path: Value` equality item." }
-          }
+        "path": {
+          "type": "string",
+          "description": "Dot-separated field path."
         },
-        {
-          "required": ["predicate"],
-          "additionalProperties": false,
-          "properties": {
-            "predicate": { "type": "string", "description": "Rendered Boolean predicate expression (e.g. `Total > 50.00`, `Items.contains(x)`) for a predicate item." }
-          }
-        }
-      ]
-    },
-    "transitionCoverage": {
-      "type": "array",
-      "description": "One cell per state and command the command takes part in, row by row: the `init` row first when a command enters from `init`, then the governed union's states in declaration order; within a row, the block's commands in order. A creation command has no cell on a state's row, and a state's command none on the `init` row.",
-      "items": {
-        "type": "object",
-        "required": ["state", "command", "allowed"],
-        "additionalProperties": false,
-        "properties": {
-          "state": { "type": "string", "description": "A state of the governed union, or `init`." },
-          "command": { "type": "string", "description": "The transition's name." },
-          "allowed": { "type": "boolean", "description": "Whether the command lists an arrow from the state. False reads \"not allowed\": the command rejects with the block's `NotAllowed`." },
-          "arrows": {
-            "type": "array",
-            "description": "The state's chain, top down, without an arrow an earlier unguarded arrow already takes. Present when `allowed`.",
-            "items": {
-              "type": "object",
-              "required": ["to", "requiresEvidence", "references"],
-              "additionalProperties": false,
-              "properties": {
-                "to": { "type": "string", "description": "The state the arrow enters; the state itself for `=> unchanged`." },
-                "requiresEvidence": { "type": "boolean", "description": "False for a plain arrow, which remains counted but owes no row." },
-                "unchanged": { "type": "boolean", "const": true, "description": "Present when the arrow keeps the state (`=> unchanged`)." },
-                "when": { "type": "string", "description": "The rendered `when` guard. Omitted for an unguarded arrow." },
-                "pattern": { "type": "string", "description": "The source this cell's state is written as where it is a pattern that binds (`Hold h`, `Booked(g)`), rendered as source: the guard and the checks read its names. Omitted when the source names its state alone." },
-                              "references": {
-                                "type": "array",
-                                "items": {
-                                  "$ref": "#/$defs/evidenceReference"
-                                }
-                              }
-              }
-            }
-          },
-          "otherwise": { "type": "string", "description": "The rendered `otherwise rejects` value the chain falls through to when every arrow of it is guarded." },
-          "uncertified": { "type": "boolean", "const": true, "description": "Present when the solver could not state a guard of the chain (its reachability rows were refused, TRULIC3006), so which arrow an input takes is not certified." }
-        }
-      }
-    },
-    "transitionGraph": {
-      "type": "object",
-      "required": ["transitions", "never"],
-      "additionalProperties": false,
-      "properties": {
-        "startStates": {
-          "type": "array",
-          "items": { "type": "string" },
-          "description": "The states a creation arrow (`init => X`) or an `init X` line enters. Omitted when the block has no entry or the governed union does not resolve (in this module or through its imports)."
-        },
-        "finalStates": {
-          "type": "array",
-          "items": { "type": "string" },
-          "description": "The states no arrow leaves, inferred from the graph. The emitted `IsTerminal` answers true for exactly these, and the governed union resolves as it does: in this module or through its imports. Omitted when it does not resolve."
-        },
-        "handles": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "required": ["union", "facts"],
-            "additionalProperties": false,
-            "properties": {
-              "union": { "type": "string", "description": "The union whose variants the group takes as facts." },
-              "rejects": { "type": "string", "description": "The error union the group's facts reject with. Omitted when they never reject." },
-              "facts": { "type": "array", "items": { "type": "string" }, "description": "The variants the group's members name, in order of first appearance." },
-              "members": {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "required": ["name", "arrows"],
-                  "additionalProperties": false,
-                  "properties": {
-                    "name": { "type": "string", "description": "The variant the member takes as its fact." },
-                    "binding": { "type": "string", "description": "The name the member binds the whole fact to (`Paid evt: …`). Omitted when it binds none." },
-                    "head": { "type": "string", "description": "The member's head as written when it is a pattern that binds by position or by field (`Captured(amount)`, `Adjusted { Amount: a, Reason: _ }`), rendered as source. Omitted when the head names the case alone or binds the whole value." },
-                    "arrows": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "required": ["from"],
-                        "additionalProperties": false,
-                        "properties": {
-                          "from": { "type": "array", "items": { "type": "string" }, "description": "The states the arrow is taken from: those it lists, or every state for `_`, less any an earlier unguarded arrow for the same variant takes first. `_` alone on a whole record, which has no states." },
-                          "any": { "type": "boolean", "description": "Present and true when the arrow is written from `_`." },
-                          "patterns": { "type": "object", "additionalProperties": { "type": "string" }, "description": "The pattern each source is written as, keyed by its state, for the sources written as a pattern that binds (`Booked(g)`, `Hold { Until: u }`), rendered as source. Omitted when every source names its state alone." },
-                          "to": { "type": "string", "description": "The state the arrow enters, always a state of the union: a target that is a type case's value (`=> c`, `=> Hold { Until: u }`) names that case. Omitted when it names none and keeps the state." },
-                          "unchanged": { "type": "boolean", "description": "Present and true when the arrow names no state and updates nothing: the fact changes nothing." },
-                          "with": {
-                            "type": "array",
-                            "items": {
-                              "type": "object",
-                              "required": ["path", "value"],
-                              "additionalProperties": false,
-                              "properties": {
-                                "path": { "type": "string", "description": "The field the update sets, dotted for a nested path." },
-                                "value": { "type": "string", "description": "The new value, rendered as source." }
-                              }
-                            },
-                            "description": "The arrow's `with { … }` updates, in source order. Omitted when it has none."
-                          },
-                          "when": { "type": "string", "description": "Rendered `when` guard: the arrow is taken only when it holds, and a fact's arrows are read top down. Omitted for an unguarded arrow." },
-                          "because": { "type": "string", "description": "The rationale the arrow states with `because \"...\"` right after it (§3.6.3). Omitted when it states none." },
-                          "checks": { "type": "array", "items": { "$ref": "#/$defs/checkClause" }, "description": "The arrow's checks: a fact that fails one is refused with its `rejects` value. Omitted when it has none." },
-                          "uncertified": { "type": "boolean", "description": "Present and true when the solver could not state the guards of the arrow's chain, so whether an input takes it is not certified, as a coverage cell's `uncertified` says of a command's." }
-                        }
-                      },
-                      "description": "The member's arrows as written, leaving out any taken from no state (TRULIC2049)."
-                    }
-                  }
-                },
-                "description": "The group's members in source order (#744), each fact with what it does, as the Markdown page's fact rows show them."
-              }
-            }
-          },
-          "description": "The `handles` groups of the block (#744): the unions it takes facts from. Omitted when the block handles none."
-        },
-        "init": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "required": ["path", "value"],
-            "additionalProperties": false,
-            "properties": {
-              "path": { "type": "string", "description": "The field the assignment sets, dotted for a nested path." },
-              "value": { "type": "string", "description": "The assigned value, rendered as source." }
-            }
-          },
-          "description": "The record a shape's or an entity's `init { … }` seeds (#744), the first state its rows fold from, in source order. Omitted when the block declares none."
-        },
-        "wholeRecord": {
+        "redacted": {
           "type": "boolean",
-          "description": "True for a shape's or an entity's block with no field (#744), whose one state is the whole record. Omitted otherwise."
+          "description": "True when the field carries a redacting tag; the value is then absent."
         },
-        "commands": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "required": ["name", "params", "arrows"],
-            "additionalProperties": false,
-            "properties": {
-              "name": { "type": "string", "description": "The command's name." },
-              "docs": { "type": "string" },
-              "because": { "type": "string", "description": "The rationale the command's header states, `Name because \"...\" { … }` (§3.6.3). Omitted when it states none." },
-              "params": {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "required": ["name", "type"],
-                  "additionalProperties": false,
-                  "properties": {
-                    "name": { "type": "string" },
-                    "type": { "type": "string" }
+        "value": {
+          "type": "string",
+          "description": "Rendered source-like expression."
+        },
+        "valueType": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The type the typing pass gives the value."
+        },
+        "inferredType": {
+          "type": "string",
+          "description": "The value's type when its text does not name it, which the page shows beside it."
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "redacted"
+            ]
+          },
+          "then": {
+            "allOf": [
+              {
+                "required": [
+                  "redacted"
+                ],
+                "properties": {
+                  "redacted": {
+                    "const": true
                   }
-                },
-                "description": "The command's parameters, in order."
+                }
               },
-              "arrows": {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "required": ["from"],
-                  "additionalProperties": false,
-                  "properties": {
-                    "from": { "type": "array", "items": { "type": "string" }, "description": "`_`, the record's one state." },
-                    "any": { "type": "boolean", "description": "Present and true when the arrow is written from `_`." },
-                    "unchanged": { "type": "boolean", "description": "Present and true when the arrow updates nothing: the command keeps the record." },
-                    "with": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "required": ["path", "value"],
-                        "additionalProperties": false,
-                        "properties": {
-                          "path": { "type": "string", "description": "The field the update sets, dotted for a nested path." },
-                          "value": { "type": "string", "description": "The new value, rendered as source." }
-                        }
-                      },
-                      "description": "The arrow's `with { … }` updates, in source order. Omitted when it has none."
+              {
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "value"
+                      ]
                     },
-                    "when": { "type": "string", "description": "Rendered `when` guard: the arrow is taken only when it holds, and a command's arrows are read top down. Omitted for an unguarded arrow." },
-                    "because": { "type": "string", "description": "The rationale the arrow states with `because \"...\"` right after it (§3.6.3). Omitted when it states none." },
-                    "checks": { "type": "array", "items": { "$ref": "#/$defs/checkClause" }, "description": "The arrow's checks: a command that fails one is refused with its `rejects` value. Omitted when it has none." },
-                    "fulfills": { "type": "array", "items": { "type": "string" }, "description": "The requirements the arrow fulfills. Omitted when it names none." }
-                  }
-                },
-                "description": "The command's arrows as written, leaving out any an earlier unguarded arrow takes first (TRULIC2049)."
-              },
-              "otherwise": { "type": "string", "description": "The rendered `rejects` value of the command's `otherwise`, taken when no guard of its chain holds. Omitted when it has none." }
-            }
+                    {
+                      "required": [
+                        "valueType"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "inferredType"
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
           },
-          "description": "A whole record's commands (#744), as the Markdown page lists them: the graph has no state for them to leave or enter, so no `transitions` edge names them. Omitted on any other block, and when the block declares no command."
-        },
-        "capabilities": {
-          "type": "array",
-          "items": { "type": "string" },
-          "description": "Ambient capabilities the transitions block requires via its `using [...]` clause (e.g. `Moment`). Omitted when the block declares none."
-        },
-        "verifications": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "required": ["name", "assertions"],
-            "additionalProperties": false,
-            "properties": {
-              "name": { "type": "string" },
-              "docs": { "type": "string", "description": "Documentation from a `///` comment on the verify block." },
-              "status": { "$ref": "#/$defs/verificationStatus" },
-              "assertions": { "type": "array", "items": { "$ref": "#/$defs/verifyAssertion" } },
-              "fulfills": { "type": "array", "items": { "type": "string" } }
-            }
-          },
-          "description": "Transition-level `verify` blocks declared inside the transitions block. Same shape as function verifications, `status` included: the verification driver files these rows under the declaring shape or entity, so a transition claim carries its own outcome. Omitted when the block declares none."
-        },
-        "forallClaims": {
-          "type": "array",
-          "items": { "$ref": "#/$defs/forallClaim" },
-          "description": "`verify … forall` blocks declared inside the transitions block (#744), in a function's `forallClaims` shape: each states a claim about one transition over its parameters and the state, and carries its own outcome, filed under the declaring union, shape or entity. Omitted when the block declares none."
-        },
-        "transitions": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "required": ["from", "to", "name"],
-            "additionalProperties": false,
-            "properties": {
-              "from": { "type": "string", "description": "The source state, or `init` for a creation arrow." },
-              "to": { "type": "string", "description": "The target state, always a state of the union: a target that is a type case's value (`=> h`, `=> Hold { Until: u }`) names that case. Equal to `from` when `unchanged` is true." },
-              "unchanged": { "type": "boolean", "description": "Present and true for an arrow written `=> unchanged`: the command runs and keeps the state, so the edge adds nothing to the graph." },
-              "name": { "type": "string", "description": "Named transition (e.g. `Confirm`)." },
-              "pattern": { "type": "string", "description": "The source `from` is written as where it is a pattern that binds (`Hold h`, `Booked(g)`, `Hold { Until: u }`), rendered as source: `when` and the checks read its names. Omitted when the source names its state alone." },
-              "when": { "type": "string", "description": "Rendered `when` guard (e.g. `attempts >= 3`): the arrow is taken only when it holds, and the arrows of one transition are read top down. Omitted for an unguarded arrow." },
-              "docs": { "type": "string", "description": "Documentation from a `///` comment on the named transition." },
-              "because": { "type": "string", "description": "The rationale the edge's arrow states with `because \"...\"` right after it (§3.6.3), a fact's arrow included. Omitted when it states none." },
-              "transitionBecause": { "type": "string", "description": "The rationale the edge's transition states on its header, `Name because \"...\" { … }` (§3.6.3), on every edge of that transition. Omitted when it states none." },
-              "checks": { "type": "array", "items": { "$ref": "#/$defs/checkClause" } },
-              "fulfills": { "type": "array", "items": { "type": "string" } }
-            }
+          "else": {
+            "required": [
+              "value"
+            ]
           }
+        }
+      ]
+    },
+    "expected": {
+      "type": "object",
+      "required": [
+        "kind"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "equality",
+            "pattern",
+            "rejects",
+            "unknown"
+          ],
+          "description": "Primary expectation form. Compound forms like `== value emits [...]` carry `emits`/`taggedWith` sidecars alongside the primary kind. Forall rows with an ordering operator still set `kind: \"equality\"` and surface the operator via `comparisonOp`."
         },
-        "otherwise": {
+        "value": {
+          "type": "string",
+          "description": "Rendered expression for `equality` and `rejects` kinds."
+        },
+        "valueType": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The type the typing pass gives `value`, as a program writes it (#1241, D5). Omitted when the analysis gives it none."
+        },
+        "comparisonOp": {
+          "enum": [
+            "!=",
+            "<",
+            "<=",
+            ">",
+            ">="
+          ],
+          "description": "Comparison operator for `equality`-kind assertions in `verify … forall` blocks. Omitted when the assertion uses the verify-row default `==`."
+        },
+        "spelledIs": {
+          "type": "boolean",
+          "description": "True when the row is written with `is` or `is not`."
+        },
+        "fields": {
           "type": "array",
           "items": {
-            "type": "object",
-            "required": ["from", "name", "rejects"],
-            "additionalProperties": false,
-            "properties": {
-              "from": { "type": "string", "description": "A source the transition lists whose arrows all carry a `when` guard, or `init` for a guarded creation chain." },
-              "name": { "type": "string", "description": "Named transition (e.g. `Fail`)." },
-              "rejects": { "type": "string", "description": "Rendered `otherwise rejects` value: what the transition rejects with when no guard of the chain holds." }
-            }
+            "$ref": "#/$defs/patternItem"
           },
-          "description": "The `otherwise rejects` fallthrough of each guarded chain. Omitted when no transition declares `otherwise`."
+          "description": "The items of an `is { … }` pattern."
         },
-        "never": {
+        "emits": {
           "type": "array",
           "items": {
-            "type": "object",
-            "required": ["from", "to", "ever"],
-            "additionalProperties": false,
-            "properties": {
-              "from": { "type": "string", "description": "The source state, or `init`." },
-              "to": { "type": "string" },
-              "ever": { "type": "boolean", "description": "True for `never ever`: no route of any length reaches `to` from `from` (TRULIC2026). False for `never`: no single arrow does (TRULIC2020)." },
-              "reason": { "type": "string", "description": "Human-readable rationale from `because \"...\"`." }
-            }
-          }
+            "type": "string"
+          },
+          "description": "Optional sidecar — rendered event expressions for `== x emits [...]`."
+        },
+        "taggedWith": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Optional sidecar — full `@Tag(arg)` applications for `is x tagged [@T]` and `is x not tagged [@T]`."
+        },
+        "notTagged": {
+          "type": "boolean",
+          "description": "Present (true) when the tag expectation is negated: `is x not tagged [@T]` asserts the absence of the listed tags. Omitted for the positive form."
         }
       }
     },
-    "typeVisibility": {
-      "type": "string",
-      "enum": ["public", "private"],
-      "description": "Who can reach the type (#1247): `public` by default, or `private` when written so. Only its own module names a private type: another module cannot import it, and the host cannot name it."
+    "fact": {
+      "type": "object",
+      "required": [
+        "name",
+        "arrows",
+        "text"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "The variant the member takes as its fact."
+        },
+        "binding": {
+          "type": "string",
+          "description": "The name the member binds the whole fact to (`Paid evt: …`). Omitted when it binds none."
+        },
+        "head": {
+          "type": "string",
+          "description": "The head pattern, when it binds names."
+        },
+        "arrows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/factArrow"
+          },
+          "description": "The fact's arrows. An arrow an earlier unguarded arrow takes from every source is left out."
+        },
+        "text": {
+          "type": "string",
+          "description": "The fact's head as written."
+        }
+      }
+    },
+    "factArrow": {
+      "type": "object",
+      "required": [
+        "from",
+        "text"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "from": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The states the arrow is taken from; `init` for an arrow from the seed."
+        },
+        "any": {
+          "type": "boolean",
+          "description": "True when the arrow is written from `_`."
+        },
+        "patterns": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Each source written as a pattern, by its state."
+        },
+        "to": {
+          "type": "string",
+          "description": "The state the arrow enters, always a state of the union: a target that is a type case's value (`=> c`, `=> Hold { Until: u }`) names that case. Omitted when it names none and keeps the state."
+        },
+        "unchanged": {
+          "type": "boolean",
+          "description": "Present and true when the arrow names no state and updates nothing: the fact changes nothing."
+        },
+        "with": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/pathValue"
+          },
+          "description": "The arrow's `with { … }` updates, in source order. Omitted when it has none."
+        },
+        "when": {
+          "type": "string",
+          "description": "Rendered `when` guard: the arrow is taken only when it holds, and a fact's arrows are read top down. Omitted for an unguarded arrow."
+        },
+        "because": {
+          "type": "string",
+          "description": "The rationale the arrow states with `because \"...\"` right after it (§3.6.3). Omitted when it states none."
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/check"
+          },
+          "description": "The arrow's checks: a fact that fails one is refused with its `rejects` value. Omitted when it has none."
+        },
+        "uncertified": {
+          "type": "boolean",
+          "description": "True when the solver could not state the arrow's chain."
+        },
+        "text": {
+          "type": "string",
+          "description": "The arrow as written, from the sources it is taken from."
+        }
+      }
+    },
+    "field": {
+      "type": "object",
+      "required": [
+        "name",
+        "type"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "description": "The type as written, generic arguments included."
+        },
+        "docs": {
+          "type": "string"
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/tagUse"
+          },
+          "description": "Tag applications on the field, in source order."
+        }
+      }
+    },
+    "forallClaim": {
+      "type": "object",
+      "description": "A `verify … forall` block. It binds a list of `forall` quantifiers, optionally restricts the domain via `where`, and carries one or more assertions whose `expected.comparisonOp` may be `==`, `!=`, `<`, `<=`, `>`, or `>=`.",
+      "required": [
+        "name",
+        "bindings",
+        "assertions"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Label string written after the `verify` keyword."
+        },
+        "status": {
+          "enum": [
+            "verified",
+            "proven",
+            "sampled",
+            "refused",
+            "unverified",
+            "failed",
+            "skipped"
+          ],
+          "description": "Outcome of a `verify … forall` claim (#922). `proven`: Z3 proved it. `sampled`: Z3 refused it and the sampler found no counterexample in `sampleCount` cases, which is not a proof. `failed`, `refused` and `unverified` mean what they mean for a verify block's `status`. `skipped`: the run did not discharge the claim because a verify row of the same function failed or did not run."
+        },
+        "sampleCount": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Cases the sampler ran. Present only when `status` is `sampled`."
+        },
+        "assumptionEvidence": {
+          "type": "string",
+          "description": "Assumption evidence for a claim Z3 proved, when collected."
+        },
+        "bindings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/binding"
+          },
+          "description": "The claim's complete scope, in declaration order."
+        },
+        "where": {
+          "type": "string",
+          "description": "The domain restriction, as written."
+        },
+        "assertions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/assertion"
+          },
+          "description": "Assertions Z3 proves for every input in the bindings' domain, or the sampler checks for randomized samples within it when Z3 refuses. Reuses the verify-assertion shape; ordering operators are surfaced via `expected.comparisonOp`."
+        },
+        "fulfills": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "allOf": [
+        {
+          "properties": {
+            "status": {
+              "enum": [
+                "proven",
+                "sampled",
+                "refused",
+                "unverified",
+                "failed",
+                "skipped"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "status"
+            ],
+            "properties": {
+              "status": {
+                "const": "sampled"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "sampleCount"
+            ]
+          },
+          "else": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "sampleCount"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
     },
     "function": {
       "type": "object",
-      "required": ["name", "kind", "visibility", "returns", "params", "verifications"],
+      "required": [
+        "name",
+        "kind",
+        "visibility",
+        "returns",
+        "params",
+        "verifications"
+      ],
       "additionalProperties": false,
       "properties": {
-        "name": { "type": "string" },
-        "docs": { "type": "string" },
-        "kind": { "type": "string", "enum": ["pure", "contextual", "extern"] },
+        "name": {
+          "type": "string"
+        },
+        "docs": {
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "pure",
+            "contextual",
+            "extern"
+          ]
+        },
         "visibility": {
-          "type": "string",
-          "enum": ["public", "internal", "private"],
+          "enum": [
+            "public",
+            "internal",
+            "private"
+          ],
           "description": "Who can reach the function (#1247). A `pure` or `contextual` function is `public`, or `private` when written so: only its own module calls it, and the host does not. An `extern` is `internal` (bare `extern`, library-internal) or `public` (`public extern`, host-callable, ADR-0005)."
         },
         "because": {
           "type": "string",
-          "description": "An `extern`'s `because \"…\"` clause (#1046): what the domain relies on in the host implementation and why it is believed. Absent when the extern states none, and on every bodied function."
-        },
-        "obligations": {
-          "type": "object",
-          "required": ["summary", "happyPaths", "requiredHappyPaths", "rejections", "missing"],
-          "additionalProperties": false,
-          "description": "The function's obligation map (#204), present on every function with a body. Counted as the contract obligations judge it: happy-path rows against the one a public function owes, and the rejection kinds the function can produce against those a verify row demonstrates.",
-          "properties": {
-            "summary": { "type": "string", "description": "The documentation summary, e.g. `Rejections 2/3 (missing: TooManyItems)`. Satisfied happy-path counts are omitted; an empty string has no presentation line. Numeric counts remain available." },
-            "happyPaths": { "type": "integer", "minimum": 0, "description": "Happy-path rows, capped at `requiredHappyPaths`." },
-            "requiredHappyPaths": { "type": "integer", "minimum": 0, "maximum": 1 },
-            "rejections": { "type": "array", "items": { "type": "string" }, "description": "The rejection variants the function can produce, in ordinal order." },
-            "missing": { "type": "array", "items": { "type": "string" }, "description": "The variants of `rejections` no verify row demonstrates." }
-          }
+          "description": "An extern's `because \"…\"` clause: what the domain relies on in the host implementation."
         },
         "reachesExtern": {
           "type": "boolean",
-          "description": "True when this function's call graph transitively reaches an `extern` declaration. A `verify … forall` claim on such a function cannot be proven (TRULIC3013) — the SMT encoder cannot see through any C# body; `verify` rows remain its executable obligations. Omitted when false."
+          "description": "True when the call graph reaches an `extern`, so a `verify … forall` claim on it cannot be proven (TRULIC3013)."
         },
-        "returns": { "type": "string" },
+        "returns": {
+          "type": "string"
+        },
+        "obligations": {
+          "$ref": "#/$defs/obligations",
+          "description": "The obligation map of a function with a body."
+        },
         "returnTags": {
           "type": "array",
-          "items": { "type": "string" },
-          "description": "Tag names applied to the return type (`): @Tag Type`). For bodied functions these are the checked declassification contract (TRULIC2046); for extern functions they are the trusted output tags of the host implementation. Omitted when the function declares none."
+          "items": {
+            "$ref": "#/$defs/tagUse"
+          },
+          "description": "Tags applied to the return type."
         },
         "params": {
           "type": "array",
           "items": {
-            "type": "object",
-            "required": ["name", "type"],
-            "additionalProperties": false,
-            "properties": {
-              "name": { "type": "string" },
-              "type": { "type": "string" },
-              "tags": { "type": "array", "items": { "type": "string" } }
-            }
+            "$ref": "#/$defs/param"
           }
         },
-        "rejects": { "type": "string", "description": "The function's `rejects` clause as written. Since `0.28` (#751) a clause of several channels is joined with ` | `." },
-        "rejectsChannels": { "type": "array", "items": { "type": "string" }, "description": "Added in `0.28` (#751). Each channel of the `rejects` clause, in order: a whole error (`MathError`), one member (`MathError.DivideByZero`) or one rejection of an alias (`WireId.OutOfRange`). Present exactly when `rejects` is." },
-        "capabilities": { "type": "array", "items": { "type": "string" } },
-        "checks": { "type": "array", "items": { "$ref": "#/$defs/checkClause" } },
-        "fulfills": { "type": "array", "items": { "type": "string" } },
+        "rejects": {
+          "type": "string",
+          "description": "The `rejects` clause as written; channels are joined with ` | `."
+        },
+        "rejectsChannels": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Each channel of the `rejects` clause, in order."
+        },
+        "capabilities": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/check"
+          }
+        },
+        "fulfills": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Every reference the function and its verify blocks fulfil, without repeats."
+        },
         "verifications": {
           "type": "array",
           "items": {
-            "type": "object",
-            "required": ["name", "assertions"],
-            "additionalProperties": false,
-            "properties": {
-              "name": { "type": "string" },
-              "docs": { "type": "string", "description": "Documentation from a `///` comment on the verify block." },
-              "status": { "$ref": "#/$defs/verificationStatus" },
-              "assertions": { "type": "array", "items": { "$ref": "#/$defs/verifyAssertion" } },
-              "fulfills": { "type": "array", "items": { "type": "string" } }
-            }
+            "$ref": "#/$defs/verification"
           }
         },
         "forallClaims": {
           "type": "array",
-          "items": { "$ref": "#/$defs/forallClaim" },
+          "items": {
+            "$ref": "#/$defs/forallClaim"
+          },
           "description": "`verify … forall` blocks (§6.9). The bindings are each claim's complete value scope. Z3 proves each claim, and when Z3 refuses, the sampler draws inputs within the bindings' domains. Omitted when the function declares none."
+        },
+        "callers": {
+          "$ref": "#/$defs/callerRows",
+          "description": "The rows of other functions that took this function's outcomes. Present when the build measured them."
         }
       },
-      "if": { "properties": { "kind": { "const": "extern" } } },
-      "then": { "properties": { "visibility": { "enum": ["public", "internal"] } } },
-      "else": { "properties": { "visibility": { "enum": ["public", "private"] } } },
-      "allOf": [{
-        "if": { "properties": { "visibility": { "const": "private" } } },
-        "then": { "properties": { "obligations": { "properties": {
-          "requiredHappyPaths": { "const": 0 }, "happyPaths": { "const": 0 }
-        } } } },
-        "else": { "properties": { "obligations": { "properties": {
-          "requiredHappyPaths": { "const": 1 }
-        } } } }
-      }]
-    },
-    "verificationStatus": {
-      "type": "string",
-      "enum": ["verified", "failed", "refused", "unverified"],
-      "description": "Per-claim verification outcome (#407). `trulic compile` runs verification and always includes it. `refused`/`unverified` claims are surfaced distinctly so docs never present them as verified behavior."
-    },
-    "forallStatus": {
-      "type": "string",
-      "enum": ["proven", "sampled", "failed", "refused", "unverified", "skipped"],
-      "description": "Outcome of a `verify … forall` claim (#922). `proven`: Z3 proved it. `sampled`: Z3 refused it and the sampler found no counterexample in `sampleCount` cases, which is not a proof. `failed`, `refused` and `unverified` mean what they mean for `verificationStatus`. `skipped`: the run did not discharge the claim because a verify row of the same function failed or did not run."
-    },
-    "forallClaim": {
-      "type": "object",
-      "required": ["name", "bindings", "assertions"],
-      "additionalProperties": false,
-      "description": "A `verify … forall` block. It binds a list of `forall` quantifiers, optionally restricts the domain via `where`, and carries one or more assertions whose `expected.comparisonOp` may be `==`, `!=`, `<`, `<=`, `>`, or `>=`.",
-      "if": { "required": ["status"], "properties": { "status": { "const": "sampled" } } },
-      "then": { "required": ["sampleCount"] },
-      "else": { "not": { "required": ["sampleCount"] } },
-      "properties": {
-        "name": { "type": "string", "description": "Label string written after the `verify` keyword." },
-        "status": { "$ref": "#/$defs/forallStatus" },
-        "sampleCount": { "type": "integer", "minimum": 0, "description": "Cases the sampler ran. Present only when `status` is `sampled`." },
-        "assumptionEvidence": { "type": "string", "description": "Assumption evidence for an opted-in claim Z3 proved, including an explicit unavailable result. Omitted for a sampled claim and when collection is disabled." },
-        "bindings": {
-          "type": "array",
-          "items": { "$ref": "#/$defs/forallBinding" },
-          "description": "The complete scope of the claim, in the order declared by `forall (...)`. A written type wins even when the binding matches an enclosing parameter. An untyped match inherits the parameter's type; another binding can take its type from its uses."
-        },
-        "where": {
-          "type": "string",
-          "description": "Optional domain-restriction predicate. Source-like expression text rendered via the shared expression formatter."
-        },
-        "assertions": {
-          "type": "array",
-          "items": { "$ref": "#/$defs/verifyAssertion" },
-          "description": "Assertions Z3 proves for every input in the bindings' domain, or the sampler checks for randomized samples within it when Z3 refuses. Reuses the verify-assertion shape; ordering operators are surfaced via `expected.comparisonOp`."
-        },
-        "fulfills": { "type": "array", "items": { "type": "string" } }
-      }
-    },
-    "forallBinding": {
-      "type": "object",
-      "required": ["name"],
-      "additionalProperties": false,
-      "properties": {
-        "name": { "type": "string", "description": "Binding name introduced by `forall (...)`." },
-        "type": { "type": "string", "description": "Rendered type annotation when the binding writes one explicitly (e.g. `x: Bytes`), including when its name matches an enclosing parameter. Omitted for an untyped binding, whether it inherits a parameter's type or takes its type from its uses." }
-      }
-    },
-    "verifyAssertion": {
-      "type": "object",
-      "required": ["inputs", "expected"],
-      "additionalProperties": false,
-      "properties": {
-        "inputs": {
-          "type": "array",
-          "items": { "type": "string" },
-          "description": "Inputs as written and in source order. Labelled function parameters and capabilities retain their exact `name: value` spelling; the compiler's typed row view, not this presentation order, determines declaration order."
-        },
-        "inputTypes": {
-          "type": "array",
-          "items": { "type": "string", "minLength": 1 },
-          "description": "The type the typing pass gives each input, as a program writes it, one for each entry of `inputs` (#1241, D5). Omitted when the analysis gives one input no type."
-        },
-        "from": { "type": "string", "description": "The state a row of facts folds from when it names one (`[Ev.Refund] from Paid is Refunded`, #744), rendered as source; its one input is then the sequence. Omitted for a row that folds from the block's seed, and for every other row." },
-        "expected": {
-          "type": "object",
-          "required": ["kind"],
-          "additionalProperties": false,
-          "properties": {
-            "kind": {
-              "type": "string",
-              "enum": ["equality", "pattern", "rejects", "unknown"],
-              "description": "Primary expectation form. Compound forms like `== value emits [...]` carry `emits`/`taggedWith` sidecars alongside the primary kind. Forall rows with an ordering operator still set `kind: \"equality\"` and surface the operator via `comparisonOp`."
-            },
-            "value": { "type": "string", "description": "Rendered expression for `equality` and `rejects` kinds." },
-            "valueType": { "type": "string", "minLength": 1, "description": "The type the typing pass gives `value`, as a program writes it (#1241, D5). Omitted when the analysis gives it none." },
-            "comparisonOp": {
-              "type": "string",
-              "enum": ["!=", "<", "<=", ">", ">="],
-              "description": "Comparison operator for `equality`-kind assertions in `verify … forall` blocks. Omitted when the assertion uses the verify-row default `==`."
-            },
-            "fields": {
-              "type": "array",
-              "items": { "$ref": "#/$defs/verifyPatternItem" },
-              "description": "Pattern items for `pattern` kind (source form `is { ... }`): each is either a `Path: Value` equality or a Boolean `predicate`."
-            },
-            "emits": {
-              "type": "array",
-              "items": { "type": "string" },
-              "description": "Optional sidecar — rendered event expressions for `== x emits [...]`."
-            },
-            "taggedWith": {
-              "type": "array",
-              "items": { "type": "string" },
-              "description": "Optional sidecar — full `@Tag(arg)` applications for `is x tagged [@T]` and `is x not tagged [@T]`."
-            },
-            "notTagged": {
-              "type": "boolean",
-              "description": "Present (true) when the tag expectation is negated: `is x not tagged [@T]` asserts the absence of the listed tags. Omitted for the positive form."
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "const": "extern"
+              }
             }
+          },
+          "then": {
+            "properties": {
+              "visibility": {
+                "enum": [
+                  "public",
+                  "internal"
+                ]
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "visibility": {
+                "enum": [
+                  "public",
+                  "private"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "visibility"
+            ],
+            "properties": {
+              "visibility": {
+                "const": "private"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "obligations": {
+                "allOf": [
+                  {
+                    "required": [
+                      "requiredHappyPaths"
+                    ],
+                    "properties": {
+                      "requiredHappyPaths": {
+                        "const": 0
+                      }
+                    }
+                  },
+                  {
+                    "required": [
+                      "happyPaths"
+                    ],
+                    "properties": {
+                      "happyPaths": {
+                        "const": 0
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "obligations": {
+                "allOf": [
+                  {
+                    "required": [
+                      "requiredHappyPaths"
+                    ],
+                    "properties": {
+                      "requiredHappyPaths": {
+                        "const": 1
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    "handlesGroup": {
+      "type": "object",
+      "required": [
+        "union",
+        "facts",
+        "members"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "union": {
+          "type": "string",
+          "description": "The union, as written."
+        },
+        "rejects": {
+          "type": "string",
+          "description": "The union the group's checks reject with."
+        },
+        "facts": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The variants the group names."
+        },
+        "members": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/fact"
+          },
+          "description": "The group's members in source order (#744), each fact with what it does, as the Markdown page's fact rows show them."
+        }
+      }
+    },
+    "implementBlock": {
+      "type": "object",
+      "required": [
+        "trait",
+        "mappings"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "trait": {
+          "type": "string",
+          "description": "Trait whose contract the block maps onto the declaring shape/entity."
+        },
+        "mappings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/traitMapping"
           }
         }
       }
     },
     "import": {
       "type": "object",
-      "required": ["module"],
+      "required": [
+        "module"
+      ],
       "additionalProperties": false,
       "properties": {
-        "module": { "type": "string", "description": "Dotted path of the imported module (e.g. `Examples.Shared`)." },
-        "alias": { "type": "string", "description": "Explicit alias declared via `import Foo.Bar as Baz`. Omitted when the import did not declare an alias; consumers can default it to the last segment of `module`." },
+        "module": {
+          "type": "string",
+          "description": "Dotted path of the imported module (e.g. `Examples.Shared`)."
+        },
+        "alias": {
+          "type": "string",
+          "description": "The `as` alias, when the import writes one."
+        },
         "symbols": {
           "type": "array",
-          "items": { "type": "string" },
-          "description": "Specific symbols imported via `import Foo.Bar { A, B }`. Omitted for a full module import."
+          "items": {
+            "type": "string"
+          },
+          "description": "The names a selective import lists."
         }
       }
     },
-    "referenceEdge": {
+    "inferredValue": {
       "type": "object",
-      "required": ["module", "name", "referencedBy"],
+      "required": [
+        "value",
+        "type"
+      ],
       "additionalProperties": false,
       "properties": {
-        "module": { "type": "string", "description": "Module that defines the referenced symbol." },
-        "name": { "type": "string", "description": "Unqualified symbol name (matches the `name` field on types, shapes, entities, unions, errors, traits, and aliases elsewhere in the artifact)." },
+        "value": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        }
+      }
+    },
+    "module": {
+      "type": "object",
+      "required": [
+        "name",
+        "isExtern",
+        "outcomeOwners",
+        "imports",
+        "tags",
+        "types",
+        "traits",
+        "unions",
+        "enums",
+        "errors",
+        "shapes",
+        "entities",
+        "functions",
+        "trust"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "The module's fully qualified dotted name."
+        },
+        "isExtern": {
+          "type": "boolean",
+          "description": "True for an `extern module`."
+        },
+        "evidence": {
+          "$ref": "#/$defs/ownerEvidence",
+          "description": "The measured evidence of the module. Present when the build ran its claims."
+        },
+        "outcomeOwners": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/outcomeOwner"
+          },
+          "description": "Every executable outcome owner of the module: each function with a body or checks, each check owner, and each transition and fact group."
+        },
+        "emitNamespace": {
+          "type": "string",
+          "description": "The C# namespace generated code lands in, when a `namespace_prefix` moves it away from the module name."
+        },
+        "implPaths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Host C# implementation files an extern module's `impl \"…\"` clause binds, relative to the declaring file."
+        },
+        "rationale": {
+          "type": "string",
+          "description": "The `rationale { … }` body, trimmed. Absent when the module declares none; empty when the block is empty."
+        },
+        "imports": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/import"
+          },
+          "description": "Modules imported by this module. Always present (empty array when the module has no imports) so consumers can iterate unconditionally."
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/tag"
+          }
+        },
+        "types": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/typeAlias"
+          }
+        },
+        "traits": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/trait"
+          }
+        },
+        "unions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/union"
+          }
+        },
+        "enums": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/enumeration"
+          },
+          "description": "Closed constant sets (`enum`, #353). Always present; empty when the module declares none."
+        },
+        "errors": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/error"
+          }
+        },
+        "shapes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/shape"
+          }
+        },
+        "entities": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/entity"
+          }
+        },
+        "functions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/function"
+          }
+        },
+        "trust": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/trustEntry"
+          },
+          "description": "What the module's claims rest on, ordered by kind, then declaration, then subject. An empty list states that nothing is trusted."
+        },
+        "badge": {
+          "enum": [
+            "noClaims",
+            "noResult",
+            "verified",
+            "refused",
+            "unverified",
+            "failed"
+          ],
+          "description": "The worst outcome across the module's claims. Absent when the build ran no claims."
+        }
+      }
+    },
+    "mutationCounts": {
+      "type": "object",
+      "required": [
+        "variants",
+        "byRow",
+        "byDefect",
+        "byAnalysis",
+        "byProof",
+        "equivalentZ3",
+        "equivalentSampled",
+        "survivors",
+        "noIndependentOracle",
+        "unassessed"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "variants": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "byRow": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "byDefect": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "byAnalysis": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "byProof": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "equivalentZ3": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "equivalentSampled": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "survivors": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "noIndependentOracle": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unassessed": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "mutationVariant": {
+      "type": "object",
+      "required": [
+        "subject",
+        "owners",
+        "op",
+        "edit",
+        "occurrence",
+        "verdict",
+        "equivalence",
+        "diagnosticCode",
+        "cause",
+        "witness",
+        "row",
+        "sampling",
+        "oracleRows",
+        "disqualifiedRows",
+        "executedRows",
+        "siteReached",
+        "inDenominator",
+        "rowNote"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "subject": {
+          "type": "string"
+        },
+        "owners": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Canonical executable owner identities. Checked declarations use check: targets; legal same-named functions remain separate. Commands and fact groups use their own targets."
+        },
+        "op": {
+          "type": "string"
+        },
+        "edit": {
+          "type": "string"
+        },
+        "occurrence": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "verdict": {
+          "enum": [
+            "DistinguishedByRowFailure",
+            "DistinguishedByDefect",
+            "DistinguishedByAnalysis",
+            "DistinguishedByProof",
+            "Indistinguishable",
+            "NoIndependentOracle",
+            "Unassessed",
+            "EquivalentProved",
+            "EquivalentBySampling"
+          ]
+        },
+        "equivalence": {
+          "anyOf": [
+            {
+              "enum": [
+                "Proved",
+                "EquivalentBySampling",
+                "Disproved",
+                "Refused"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "diagnosticCode": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cause": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "witness": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "row": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sampling": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/samplingEvidence"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "oracleRows": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "disqualifiedRows": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "executedRows": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "siteReached": {
+          "type": "boolean"
+        },
+        "inDenominator": {
+          "type": "boolean"
+        },
+        "rowNote": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "neverClaim": {
+      "type": "object",
+      "required": [
+        "from",
+        "to",
+        "ever"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "from": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The source states, `init` first when the claim names it."
+        },
+        "to": {
+          "type": "string"
+        },
+        "ever": {
+          "type": "boolean",
+          "description": "True for `never ever`: no route at all, not only no single arrow."
+        },
+        "reason": {
+          "type": "string",
+          "description": "Human-readable rationale from `because \"...\"`."
+        }
+      }
+    },
+    "notAllowed": {
+      "type": "object",
+      "required": [
+        "command"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "command": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string",
+          "description": "The state, on a union's own block."
+        },
+        "record": {
+          "type": "string",
+          "description": "The record the command is refused on, on a field machine."
+        }
+      }
+    },
+    "obligations": {
+      "type": "object",
+      "required": [
+        "summary",
+        "happyPaths",
+        "requiredHappyPaths",
+        "rejections",
+        "missing"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "summary": {
+          "type": "string",
+          "description": "The line a page shows; empty when every obligation has its row."
+        },
+        "happyPaths": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Happy-path rows, capped at `requiredHappyPaths`."
+        },
+        "requiredHappyPaths": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "rejections": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The rejection kinds the function can produce."
+        },
+        "missing": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The rejection kinds no row demonstrates."
+        }
+      }
+    },
+    "otherwise": {
+      "type": "object",
+      "required": [
+        "from",
+        "name",
+        "rejects"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "from": {
+          "type": "string",
+          "description": "A source the transition lists whose arrows all carry a `when` guard, or `init` for a guarded creation chain."
+        },
+        "name": {
+          "type": "string",
+          "description": "Named transition (e.g. `Fail`)."
+        },
+        "rejects": {
+          "type": "string",
+          "description": "Rendered `otherwise rejects` value: what the transition rejects with when no guard of the chain holds."
+        }
+      }
+    },
+    "outcomeEvidence": {
+      "type": "object",
+      "required": [
+        "line",
+        "column",
+        "kind",
+        "ordinal",
+        "evidence",
+        "requiresEvidence",
+        "references"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "line": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "column": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "kind": {
+          "type": "string"
+        },
+        "ordinal": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "evidence": {
+          "enum": [
+            "ByExample",
+            "ByProofOnly",
+            "SampledOnly",
+            "UnverifiedOnly",
+            "Dead",
+            "None"
+          ]
+        },
+        "requiresEvidence": {
+          "type": "boolean"
+        },
+        "references": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/evidenceReference"
+          }
+        }
+      }
+    },
+    "outcomeOwner": {
+      "type": "object",
+      "required": [
+        "target",
+        "kind",
+        "cc"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "target": {
+          "type": "string",
+          "description": "The owner's identity, as evidence and the mutation baseline name it."
+        },
+        "kind": {
+          "enum": [
+            "function",
+            "check",
+            "facts",
+            "transition"
+          ]
+        },
+        "cc": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Cyclomatic complexity."
+        },
+        "evidence": {
+          "$ref": "#/$defs/ownerEvidence"
+        },
+        "lines": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Measured executable lines. Present when the build ran its claims."
+        },
+        "outcomes": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Measured outcomes. Present when the build ran its claims."
+        }
+      }
+    },
+    "ownerEvidence": {
+      "type": "object",
+      "required": [
+        "cc",
+        "coverage",
+        "mutation",
+        "outcomes",
+        "variants"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "cc": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "coverage": {
+          "$ref": "#/$defs/coverageCounts"
+        },
+        "mutation": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/mutationCounts"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "outcomes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/outcomeEvidence"
+          }
+        },
+        "variants": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/mutationVariant"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "param": {
+      "type": "object",
+      "required": [
+        "name",
+        "type"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/tagUse"
+          }
+        }
+      }
+    },
+    "pathValue": {
+      "type": "object",
+      "required": [
+        "path",
+        "value"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "The field the update sets, dotted for a nested path."
+        },
+        "value": {
+          "type": "string",
+          "description": "The new value, rendered as source."
+        }
+      }
+    },
+    "patternItem": {
+      "type": "object",
+      "required": [],
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "Dot-separated field path for a `Path: Value` equality item."
+        },
+        "value": {
+          "type": "string",
+          "description": "Rendered source-like expression for a `Path: Value` equality item."
+        },
+        "predicate": {
+          "type": "string",
+          "description": "Rendered Boolean predicate expression (e.g. `Total > 50.00`, `Items.contains(x)`) for a predicate item."
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "predicate"
+            ]
+          },
+          "then": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "path"
+                  ]
+                },
+                {
+                  "required": [
+                    "value"
+                  ]
+                }
+              ]
+            }
+          },
+          "else": {
+            "required": [
+              "path",
+              "value"
+            ]
+          }
+        }
+      ]
+    },
+    "referenceEdge": {
+      "type": "object",
+      "required": [
+        "module",
+        "name",
+        "referencedBy"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "module": {
+          "type": "string",
+          "description": "Module that defines the referenced symbol."
+        },
+        "name": {
+          "type": "string",
+          "description": "Unqualified symbol name (matches the `name` field on types, shapes, entities, unions, errors, traits, and aliases elsewhere in the artifact)."
+        },
         "referencedBy": {
           "type": "array",
-          "items": { "type": "string" },
+          "items": {
+            "type": "string"
+          },
           "description": "Sorted, distinct list of modules that reference the symbol. The symbol's defining module is excluded."
         }
       }
     },
     "requirement": {
       "type": "object",
-      "required": ["id", "fulfilledBy"],
+      "required": [
+        "id",
+        "fulfilledBy"
+      ],
       "additionalProperties": false,
       "properties": {
-        "id": { "type": "string", "description": "External identifier exactly as declared via `fulfills` (e.g. `REQ-001`, `SPEC-101`, `GH-42`, `JIRA-XYZ`)." },
+        "id": {
+          "type": "string",
+          "description": "External identifier exactly as declared via `fulfills` (e.g. `REQ-001`, `SPEC-101`, `GH-42`, `JIRA-XYZ`)."
+        },
         "fulfilledBy": {
           "type": "array",
-          "items": { "$ref": "#/$defs/requirementAnchor" },
+          "items": {
+            "$ref": "#/$defs/requirementAnchor"
+          },
           "description": "Every site that carries a `fulfills(\"<id>\")` annotation for this identifier. Sorted deterministically."
         }
       }
     },
     "requirementAnchor": {
       "type": "object",
-      "required": ["module", "kind"],
+      "required": [
+        "module",
+        "kind"
+      ],
       "additionalProperties": false,
       "properties": {
-        "module": { "type": "string", "description": "Module containing the fulfilling site." },
-        "kind": { "type": "string", "enum": ["function", "verification", "transition", "moduleVc"], "description": "Which annotation-bearing AST node surfaced this requirement. `moduleVc` covers whole-module verification conditions synthesized per ADR-0003 / #201." },
-        "function": { "type": "string", "description": "Function name. Present for the `function` kind and for a `verification` on a function; absent for `transition` and for a `verification` in a transitions block." },
-        "verification": { "type": "string", "description": "Verify-block name, with or without `forall`. Present only when `kind` is `verification`. Exactly one of `function` or `shape` names the block's owner." },
-        "shape": { "type": "string", "description": "Shape, entity or union name. Present when `kind` is `transition`, or when `kind` is `verification` and the block sits in that declaration's transitions block." },
-        "transition": { "type": "string", "description": "Transition label in the form `<transition-name>: <source> -> <target>`. Present only when `kind` is `transition`." },
-        "moduleVcClaim": { "type": "string", "enum": ["rejectionCompleteness", "invariantPreservation", "checkSatisfiability", "matchExhaustivenessUnderGuards", "decisionTableCoverage", "decisionTableReachability", "transitionArrowReachability", "transitionFallthrough", "aliasLanding"], "description": "Module-VC claim family. Present only when `kind` is `moduleVc`. Mirrors the `Claim` field on the runtime `VerificationResult` record (ADR-0003)." }
-      }
-    },
-    "tagGovernanceEntry": {
-      "type": "object",
-      "required": ["name", "declaredIn", "appliedTo", "propagatesThrough"],
-      "additionalProperties": false,
-      "properties": {
-        "name": { "type": "string", "description": "Tag name as written in source (without the `@` prefix)." },
-        "declaredIn": {
-          "type": "array",
-          "items": { "$ref": "#/$defs/tagDeclaration" },
-          "description": "Every `tag <name> { ... }` declaration site for this tag. Usually a single entry; multi-module repos may declare the same tag in more than one module. Empty when the tag is applied but never declared."
+        "module": {
+          "type": "string",
+          "description": "Module containing the fulfilling site."
         },
-        "appliedTo": {
-          "type": "array",
-          "items": { "$ref": "#/$defs/tagApplicationSite" },
-          "description": "Every site that applies this tag (`@<name>` on a field, param, shape, entity, or verification assertion)."
+        "kind": {
+          "enum": [
+            "function",
+            "verification",
+            "transition"
+          ],
+          "description": "Which annotation-bearing declaration surfaced this requirement."
         },
-        "propagatesThrough": {
-          "type": "array",
-          "items": { "type": "string" },
-          "description": "Fully-qualified `Module.Function` names whose parameters carry this tag, when the tag's declaration opts into `propagates`. These are the functions the tag flows through under TaintAnalyzer's input-to-output propagation model."
+        "function": {
+          "type": "string",
+          "description": "Function name. Present for the `function` kind and for a `verification` on a function; absent for `transition` and for a `verification` in a transitions block."
+        },
+        "verification": {
+          "type": "string",
+          "description": "Verify-block name, with or without `forall`. Present only when `kind` is `verification`. Exactly one of `function` or `shape` names the block's owner."
+        },
+        "shape": {
+          "type": "string",
+          "description": "Shape, entity or union name. Present when `kind` is `transition`, or when `kind` is `verification` and the block sits in that declaration's transitions block."
+        },
+        "transition": {
+          "type": "string",
+          "description": "Transition label in the form `<transition-name>: <source> -> <target>`. Present only when `kind` is `transition`."
         }
       }
     },
-    "tagDeclaration": {
+    "samplingEvidence": {
       "type": "object",
-      "required": ["module", "propagates", "blocks"],
+      "required": [
+        "seed",
+        "requested",
+        "attempted",
+        "compared",
+        "excluded",
+        "lost",
+        "requiredBoundaryCases",
+        "boundariesComplete",
+        "boundaryInputs",
+        "inputDigest",
+        "parameterDomains",
+        "limitation",
+        "proverDiagnosticCode",
+        "proverCause"
+      ],
       "additionalProperties": false,
       "properties": {
-        "module": { "type": "string", "description": "Module that declares the tag." },
-        "propagates": { "type": "boolean", "description": "Whether the tag propagates from tagged inputs to outputs." },
+        "seed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "requested": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "attempted": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "compared": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "excluded": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "lost": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "requiredBoundaryCases": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "boundariesComplete": {
+          "type": "boolean"
+        },
+        "boundaryInputs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "inputDigest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "parameterDomains": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "limitation": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "proverDiagnosticCode": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "proverCause": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "shape": {
+      "type": "object",
+      "required": [
+        "name",
+        "visibility",
+        "fields",
+        "examples",
+        "transitionGraph"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "visibility": {
+          "enum": [
+            "public",
+            "internal",
+            "private"
+          ]
+        },
+        "docs": {
+          "type": "string"
+        },
+        "typeParams": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Generic type-parameter names introduced by the shape (e.g. `[\"T\"]` for `shape Page<T>`). Omitted for a non-generic shape. Inside a check these are opaque: only type-agnostic operations are allowed on a type-parameter value (TRULIC2089)."
+        },
+        "traits": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Implemented trait references."
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/tagUse"
+          },
+          "description": "Tags applied to the shape itself."
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/field"
+          }
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/check"
+          }
+        },
+        "implementBlocks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/implementBlock"
+          },
+          "description": "`implement` blocks: trait-field alias mappings documenting how the shape satisfies a trait contract when field names differ. Omitted when there are none."
+        },
+        "examples": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/example"
+          }
+        },
+        "transitionGraph": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/transitionGraph"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The shape's `transitions` block, or null when it declares none."
+        },
+        "transitionCoverage": {
+          "$ref": "#/$defs/transitionCoverage",
+          "description": "The coverage matrix of the declaration's `transitions` block: what each command does from each state. Omitted when the declaration has no block, the block declares no command, or the governed union's states are not known in this module."
+        }
+      },
+      "allOf": [
+        {
+          "properties": {
+            "visibility": {
+              "enum": [
+                "public",
+                "private"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "tag": {
+      "type": "object",
+      "required": [
+        "name",
+        "propagates"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "propagates": {
+          "type": "boolean"
+        },
         "blocks": {
           "type": "array",
-          "items": { "type": "string" },
-          "description": "Capabilities this tag forbids at call sites. Sorted ordinally."
+          "items": {
+            "type": "string"
+          },
+          "description": "Capabilities blocked when a value carries this tag."
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/field"
+          },
+          "description": "Typed tag parameters."
         }
       }
     },
     "tagApplicationSite": {
       "type": "object",
-      "required": ["module", "target", "owner"],
+      "required": [
+        "module",
+        "target",
+        "owner"
+      ],
       "additionalProperties": false,
       "properties": {
-        "module": { "type": "string", "description": "Module containing the application site." },
-        "target": { "type": "string", "enum": ["field", "param", "return", "shape", "entity", "assertion", "variantField"], "description": "Which AST node carried the `@<tag>` application. `field` is a shape/entity field; `variantField` is a union/error variant field; `return` is a function's return-type annotation." },
-        "owner": { "type": "string", "description": "Shape/entity/union/error/function name the target lives on." },
-        "field": { "type": "string", "description": "Field name (when `target` is `field`), `Variant.Field` (when `target` is `variantField`), parameter name (when `target` is `param`), or verify-block name (when `target` is `assertion`). Absent when `target` is `shape`, `entity`, or `return`." }
+        "module": {
+          "type": "string",
+          "description": "Module containing the application site."
+        },
+        "target": {
+          "enum": [
+            "field",
+            "variantField",
+            "param",
+            "return",
+            "shape",
+            "entity",
+            "assertion"
+          ],
+          "description": "Which AST node carried the `@<tag>` application. `field` is a shape/entity field; `variantField` is a union/error variant field; `return` is a function's return-type annotation."
+        },
+        "owner": {
+          "type": "string",
+          "description": "The shape, entity, union, error or function the site belongs to."
+        },
+        "field": {
+          "type": "string",
+          "description": "The field, the `Variant.Field`, the parameter or the verify block."
+        }
       }
     },
-             "evidenceReference": {
-               "type": "object",
-               "additionalProperties": false,
-               "required": [
-                 "target",
-                 "entry",
-                 "kind"
-               ],
-               "properties": {
-                 "target": {
-                   "type": "string",
-                   "description": "The original recorded row or claim host, paired with entry and kind; a transition claim names its host declaration, not the command that receives coverage credit."
-                 },
-                 "entry": {
-                   "type": "string"
-                 },
-                 "kind": {
-                   "enum": [
-                     "row",
-                     "proof",
-                     "sampled"
-                   ]
-                 }
-               }
-             },
-             "outcomeEvidence": {
-               "type": "object",
-               "additionalProperties": false,
-               "required": [
-                 "line",
-                 "column",
-                 "kind",
-                 "ordinal",
-                 "evidence",
-                 "requiresEvidence",
-                 "references"
-               ],
-               "properties": {
-                 "line": {
-                   "type": "integer",
-                   "minimum": 0
-                 },
-                 "column": {
-                   "type": "integer",
-                   "minimum": 0
-                 },
-                 "kind": {
-                   "type": "string"
-                 },
-                 "ordinal": {
-                   "type": "integer",
-                   "minimum": 0
-                 },
-                 "evidence": {
-                   "enum": [
-                     "ByExample",
-                     "ByProofOnly",
-                     "SampledOnly",
-                     "UnverifiedOnly",
-                     "Dead",
-                     "None"
-                   ]
-                 },
-                 "requiresEvidence": {
-                   "type": "boolean"
-                 },
-                 "references": {
-                   "type": "array",
-                   "items": {
-                     "$ref": "#/$defs/evidenceReference"
-                   }
-                 }
-               }
-             },
-             "coverageCounts": {
-               "type": "object",
-               "additionalProperties": false,
-               "required": [
-                 "byExample",
-                 "byProofOnly",
-                 "sampledOnly",
-                 "unverifiedOnly",
-                 "dead",
-                 "none"
-               ],
-               "properties": {
-                 "byExample": {
-                   "type": "integer",
-                   "minimum": 0
-                 },
-                 "byProofOnly": {
-                   "type": "integer",
-                   "minimum": 0
-                 },
-                 "sampledOnly": {
-                   "type": "integer",
-                   "minimum": 0
-                 },
-                 "unverifiedOnly": {
-                   "type": "integer",
-                   "minimum": 0
-                 },
-                 "dead": {
-                   "type": "integer",
-                   "minimum": 0
-                 },
-                 "none": {
-                   "type": "integer",
-                   "minimum": 0
-                 }
-               }
-             },
-             "mutationCounts": {
-               "type": "object",
-               "additionalProperties": false,
-               "required": [
-                 "variants",
-                 "byRow",
-                 "byDefect",
-                 "byAnalysis",
-                 "byProof",
-                 "equivalentZ3",
-                 "equivalentSampled",
-                 "survivors",
-                 "noIndependentOracle",
-                 "unassessed"
-               ],
-               "properties": {
-                 "variants": {
-                   "type": "integer",
-                   "minimum": 0
-                 },
-                 "byRow": {
-                   "type": "integer",
-                   "minimum": 0
-                 },
-                 "byDefect": {
-                   "type": "integer",
-                   "minimum": 0
-                 },
-                 "byAnalysis": {
-                   "type": "integer",
-                   "minimum": 0
-                 },
-                 "byProof": {
-                   "type": "integer",
-                   "minimum": 0
-                 },
-                 "equivalentZ3": {
-                   "type": "integer",
-                   "minimum": 0
-                 },
-                 "equivalentSampled": {
-                   "type": "integer",
-                   "minimum": 0
-                 },
-                 "survivors": {
-                   "type": "integer",
-                   "minimum": 0
-                 },
-                 "noIndependentOracle": {
-                   "type": "integer",
-                   "minimum": 0
-                 },
-                 "unassessed": {
-                   "type": "integer",
-                   "minimum": 0
-                 }
-               }
-             },
-             "samplingEvidence": {
-               "type": "object",
-               "additionalProperties": false,
-               "required": [
-                 "seed",
-                 "requested",
-                 "attempted",
-                 "compared",
-                 "excluded",
-                 "lost",
-                 "requiredBoundaryCases",
-                 "boundariesComplete",
-                 "boundaryInputs",
-                 "inputDigest",
-                 "parameterDomains",
-                 "limitation",
-                 "proverDiagnosticCode",
-                 "proverCause"
-               ],
-               "properties": {
-                 "seed": {
-                   "type": "integer",
-                   "minimum": 0
-                 },
-                 "requested": {
-                   "type": "integer",
-                   "minimum": 0
-                 },
-                 "attempted": {
-                   "type": "integer",
-                   "minimum": 0
-                 },
-                 "compared": {
-                   "type": "integer",
-                   "minimum": 0
-                 },
-                 "excluded": {
-                   "type": "integer",
-                   "minimum": 0
-                 },
-                 "lost": {
-                   "type": "integer",
-                   "minimum": 0
-                 },
-                 "requiredBoundaryCases": {
-                   "type": "integer",
-                   "minimum": 0
-                 },
-                 "boundariesComplete": {
-                   "type": "boolean"
-                 },
-                 "boundaryInputs": {
-                   "type": "array",
-                   "items": {
-                     "type": "string"
-                   }
-                 },
-                 "inputDigest": {
-                   "type": "string",
-                   "pattern": "^[0-9a-f]{64}$"
-                 },
-                 "parameterDomains": {
-                   "type": "array",
-                   "items": {
-                     "type": "string"
-                   }
-                 },
-                 "limitation": {
-                   "anyOf": [
-                     {
-                       "type": "string"
-                     },
-                     {
-                       "type": "null"
-                     }
-                   ]
-                 },
-                 "proverDiagnosticCode": {
-                   "anyOf": [
-                     {
-                       "type": "string"
-                     },
-                     {
-                       "type": "null"
-                     }
-                   ]
-                 },
-                 "proverCause": {
-                   "anyOf": [
-                     {
-                       "type": "string"
-                     },
-                     {
-                       "type": "null"
-                     }
-                   ]
-                 }
-               }
-             },
-             "mutationVariant": {
-               "type": "object",
-               "additionalProperties": false,
-               "required": [
-                 "subject",
-                 "owners",
-                 "op",
-                 "edit",
-                 "occurrence",
-                 "verdict",
-                 "equivalence",
-                 "diagnosticCode",
-                 "cause",
-                 "witness",
-                 "row",
-                 "sampling",
-                 "oracleRows",
-                 "disqualifiedRows",
-                 "executedRows",
-                 "siteReached",
-                 "inDenominator",
-        "rowNote"
-               ],
-               "properties": {
-                 "subject": {
-                   "type": "string"
-                 },
-                 "owners": {
-                   "type": "array",
-                   "description": "Canonical executable owner identities. Checked declarations use check: targets; legal same-named functions remain separate. Commands and fact groups use their own targets.",
-                   "items": {
-                     "type": "string"
-                   }
-                 },
-                 "op": {
-                   "type": "string"
-                 },
-                 "edit": {
-                   "type": "string"
-                 },
-                 "occurrence": {
-                   "type": "integer",
-                   "minimum": 1
-                 },
-                 "verdict": {
-                   "enum": [
-                     "DistinguishedByRowFailure",
-                     "DistinguishedByDefect",
-                     "DistinguishedByAnalysis",
-                     "DistinguishedByProof",
-                     "Indistinguishable",
-                     "NoIndependentOracle",
-                     "Unassessed",
-                     "EquivalentProved",
-                     "EquivalentBySampling"
-                   ]
-                 },
-                 "equivalence": {
-                   "anyOf": [
-                     {
-                       "enum": [
-                         "Proved",
-                         "EquivalentBySampling",
-                         "Disproved",
-                         "Refused"
-                       ]
-                     },
-                     {
-                       "type": "null"
-                     }
-                   ]
-                 },
-                 "diagnosticCode": {
-                   "anyOf": [
-                     {
-                       "type": "string"
-                     },
-                     {
-                       "type": "null"
-                     }
-                   ]
-                 },
-                 "cause": {
-                   "anyOf": [
-                     {
-                       "type": "string"
-                     },
-                     {
-                       "type": "null"
-                     }
-                   ]
-                 },
-                 "witness": {
-                   "anyOf": [
-                     {
-                       "type": "string"
-                     },
-                     {
-                       "type": "null"
-                     }
-                   ]
-                 },
-                 "row": {
-                   "anyOf": [
-                     {
-                       "type": "string"
-                     },
-                     {
-                       "type": "null"
-                     }
-                   ]
-                 },
-                 "sampling": {
-                   "anyOf": [
-                     {
-                       "$ref": "#/$defs/samplingEvidence"
-                     },
-                     {
-                       "type": "null"
-                     }
-                   ]
-                 },
-                 "oracleRows": {
-                   "type": "integer",
-                   "minimum": 0
-                 },
-                 "disqualifiedRows": {
-                   "type": "integer",
-                   "minimum": 0
-                 },
-                 "executedRows": {
-                   "type": "integer",
-                   "minimum": 0
-                 },
-                 "siteReached": {
-                   "type": "boolean"
-                 },
-                 "inDenominator": {
-                   "type": "boolean"
-                 },
-        "rowNote": { "type": ["string", "null"] }
-               }
-             },
-             "ownerEvidence": {
-               "type": "object",
-               "additionalProperties": false,
-               "required": [
-                 "cc",
-                 "coverage",
-                 "mutation",
-                 "outcomes",
-                 "variants"
-               ],
-               "properties": {
-                 "cc": {
-                   "type": "integer",
-                   "minimum": 0
-                 },
-                 "coverage": {
-                   "$ref": "#/$defs/coverageCounts"
-                 },
-                 "mutation": {
-                   "anyOf": [
-                     {
-                       "$ref": "#/$defs/mutationCounts"
-                     },
-                     {
-                       "type": "null"
-                     }
-                   ]
-                 },
-                 "outcomes": {
-                   "type": "array",
-                   "items": {
-                     "$ref": "#/$defs/outcomeEvidence"
-                   }
-                 },
-                 "variants": {
-                   "anyOf": [
-                     {
-                       "type": "array",
-                       "items": {
-                         "$ref": "#/$defs/mutationVariant"
-                       }
-                     },
-                     {
-                       "type": "null"
-                     }
-                   ]
-                 }
-               }
-             }
+    "tagDeclaration": {
+      "type": "object",
+      "required": [
+        "module",
+        "propagates",
+        "blocks"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "module": {
+          "type": "string",
+          "description": "Module that declares the tag."
+        },
+        "propagates": {
+          "type": "boolean",
+          "description": "Whether the tag propagates from tagged inputs to outputs."
+        },
+        "blocks": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Capabilities this tag forbids at call sites. Sorted ordinally."
+        }
+      }
+    },
+    "tagGovernance": {
+      "type": "object",
+      "required": [
+        "name",
+        "declaredIn",
+        "appliedTo",
+        "propagatesThrough"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Tag name as written in source (without the `@` prefix)."
+        },
+        "declaredIn": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/tagDeclaration"
+          },
+          "description": "Every `tag <name> { ... }` declaration site for this tag. Usually a single entry; multi-module repos may declare the same tag in more than one module. Empty when the tag is applied but never declared."
+        },
+        "appliedTo": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/tagApplicationSite"
+          },
+          "description": "Every site that applies this tag (`@<name>` on a field, param, shape, entity, or verification assertion)."
+        },
+        "propagatesThrough": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Fully-qualified `Module.Function` names whose parameters carry this tag, when the tag's declaration opts into `propagates`. These are the functions the tag flows through under TaintAnalyzer's input-to-output propagation model."
+        }
+      }
+    },
+    "tagUse": {
+      "type": "object",
+      "required": [
+        "name",
+        "text"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "The tag's name, without `@`."
+        },
+        "text": {
+          "type": "string",
+          "description": "The application as written, `@` and arguments included: `@DataOwner(Team: \"Compliance\")`."
+        }
+      }
+    },
+    "trait": {
+      "type": "object",
+      "required": [
+        "name",
+        "visibility",
+        "fields"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "visibility": {
+          "enum": [
+            "public",
+            "internal",
+            "private"
+          ]
+        },
+        "docs": {
+          "type": "string"
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/field"
+          }
+        }
+      },
+      "allOf": [
+        {
+          "properties": {
+            "visibility": {
+              "enum": [
+                "public",
+                "private"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "traitMapping": {
+      "type": "object",
+      "required": [
+        "traitField",
+        "source"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "traitField": {
+          "type": "string",
+          "description": "Field name declared by the trait."
+        },
+        "source": {
+          "type": "string",
+          "description": "Dot-separated path on the shape/entity that supplies the trait field's value."
+        }
+      }
+    },
+    "transitionCoverage": {
+      "type": "object",
+      "required": [
+        "commands",
+        "rows",
+        "cells"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "commands": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The block's commands, in order of first declaration."
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "`init` when a command enters from it, then the states in declaration order."
+        },
+        "cells": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/coverageCell"
+          },
+          "description": "One cell per row and command the command takes part in, row by row."
+        }
+      }
+    },
+    "transitionEdge": {
+      "type": "object",
+      "required": [
+        "from",
+        "to",
+        "name"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "from": {
+          "type": "string",
+          "description": "The source state, or `init`."
+        },
+        "to": {
+          "type": "string",
+          "description": "The state entered; the source itself for an arrow that names no state."
+        },
+        "unchanged": {
+          "type": "boolean",
+          "description": "True for an arrow that names no state (`=> unchanged`)."
+        },
+        "name": {
+          "type": "string",
+          "description": "The transition or fact the arrow belongs to."
+        },
+        "pattern": {
+          "type": "string",
+          "description": "The source as written, when it is a pattern that binds names."
+        },
+        "when": {
+          "type": "string",
+          "description": "The guard: the edge is taken only when it holds."
+        },
+        "docs": {
+          "type": "string",
+          "description": "Documentation from a `///` comment on the named transition."
+        },
+        "because": {
+          "type": "string",
+          "description": "The rationale the edge's arrow states with `because \"...\"` right after it (§3.6.3), a fact's arrow included. Omitted when it states none."
+        },
+        "transitionBecause": {
+          "type": "string",
+          "description": "The rationale the edge's transition states on its header, `Name because \"...\" { … }` (§3.6.3), on every edge of that transition. Omitted when it states none."
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/check"
+          }
+        },
+        "fulfills": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "transitionGraph": {
+      "type": "object",
+      "required": [
+        "transitions",
+        "never"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "startStates": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The states the entry enters: the `init` state, or the targets of the creation arrows. Absent when the block has no entry or its states are not known here."
+        },
+        "finalStates": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The states no arrow leaves for another state; the generated `IsTerminal` answers true for exactly these. Absent when the block's states are not known here."
+        },
+        "handles": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/handlesGroup"
+          },
+          "description": "The unions the block takes facts from."
+        },
+        "init": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/pathValue"
+          },
+          "description": "The record an `init { … }` seeds, in source order."
+        },
+        "wholeRecord": {
+          "type": "boolean",
+          "description": "True for a block with no field, whose one state is the whole record."
+        },
+        "commands": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/command"
+          },
+          "description": "A whole record's commands, which no edge names."
+        },
+        "capabilities": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Capabilities the block's `using [...]` clause requires."
+        },
+        "transitions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/transitionEdge"
+          },
+          "description": "One edge per arrow and source: the commands' arrows, the union's creation transitions on a decorating block included, then the facts' arrows that enter a state."
+        },
+        "otherwise": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/otherwise"
+          },
+          "description": "The `otherwise rejects` fallthrough of each guarded chain, by source."
+        },
+        "never": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/neverClaim"
+          },
+          "description": "The block's `never` claims."
+        },
+        "verifications": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/verification"
+          },
+          "description": "The block's `verify` blocks, filed under the declaration that owns the block."
+        },
+        "forallClaims": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/forallClaim"
+          },
+          "description": "The block's `verify … forall` claims, filed under the declaration that owns the block."
+        },
+        "decorates": {
+          "type": "string",
+          "description": "The union whose graph a decorating block takes over."
+        },
+        "states": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The governed union's states, in declaration order. Absent when they are not known here."
+        },
+        "initState": {
+          "type": "string",
+          "description": "The state an `init` line or an `init { … }` seed enters."
+        },
+        "notes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/transitionNote"
+          },
+          "description": "The block's own transitions that carry a doc comment."
+        },
+        "rationale": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/transitionRationale"
+          },
+          "description": "Each `because` of a transition or an arrow: why it is there."
+        },
+        "requirements": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/transitionRequirement"
+          },
+          "description": "Each arrow that fulfils a reference."
+        }
+      }
+    },
+    "transitionNote": {
+      "type": "object",
+      "required": [
+        "command",
+        "docs"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "command": {
+          "type": "string"
+        },
+        "docs": {
+          "type": "string"
+        }
+      }
+    },
+    "transitionRationale": {
+      "type": "object",
+      "required": [
+        "command",
+        "because"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "command": {
+          "type": "string",
+          "description": "The transition, or `Union.Fact` for a fact."
+        },
+        "arrow": {
+          "type": "string",
+          "description": "The arrow, for an arrow's `because`."
+        },
+        "because": {
+          "type": "string"
+        }
+      }
+    },
+    "transitionRequirement": {
+      "type": "object",
+      "required": [
+        "command",
+        "arrow",
+        "fulfills"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "command": {
+          "type": "string"
+        },
+        "arrow": {
+          "type": "string"
+        },
+        "fulfills": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "trustEntry": {
+      "type": "object",
+      "required": [
+        "kind",
+        "declaration",
+        "subject"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "externReached",
+            "refused",
+            "sampled",
+            "contextualDefault",
+            "sampledEquivalence"
+          ],
+          "description": "The source or measured evidence on which a green build rests. Sampled equivalence is evidence, not proof."
+        },
+        "declaration": {
+          "type": "string",
+          "description": "The declaration in this module the entry is about."
+        },
+        "subject": {
+          "type": "string",
+          "description": "The extern, claim, verify block or sampled mutation edit."
+        },
+        "reason": {
+          "type": "string",
+          "description": "The trust basis, including sample counts, seed, boundary inputs and input digest for sampled equivalence."
+        },
+        "mutation": {
+          "$ref": "#/$defs/mutationVariant"
+        }
+      }
+    },
+    "typeAlias": {
+      "type": "object",
+      "required": [
+        "name",
+        "visibility",
+        "baseType",
+        "verifications"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "visibility": {
+          "enum": [
+            "public",
+            "internal",
+            "private"
+          ]
+        },
+        "docs": {
+          "type": "string"
+        },
+        "baseType": {
+          "type": "string",
+          "description": "Rendered base type including generic arguments (e.g. `Option<Instant>`)."
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/check"
+          }
+        },
+        "verifications": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/verification"
+          },
+          "description": "The alias's `verify` blocks, which construct values of it."
+        }
+      },
+      "allOf": [
+        {
+          "properties": {
+            "visibility": {
+              "enum": [
+                "public",
+                "private"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "union": {
+      "type": "object",
+      "required": [
+        "name",
+        "visibility",
+        "variants",
+        "cases"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "visibility": {
+          "enum": [
+            "public",
+            "internal",
+            "private"
+          ]
+        },
+        "docs": {
+          "type": "string"
+        },
+        "typeParams": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Generic type-parameter names."
+        },
+        "variants": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/variant"
+          },
+          "description": "The inline cases alone, in declaration order."
+        },
+        "cases": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/unionCase"
+          },
+          "description": "Every case in declaration order: each type case, then each inline case."
+        },
+        "transitionGraph": {
+          "$ref": "#/$defs/transitionGraph",
+          "description": "The union's own `transitions` block, where the whole value is the state."
+        },
+        "transitionCoverage": {
+          "$ref": "#/$defs/transitionCoverage",
+          "description": "The coverage matrix of the declaration's `transitions` block: what each command does from each state. Omitted when the declaration has no block, the block declares no command, or the governed union's states are not known in this module."
+        }
+      },
+      "allOf": [
+        {
+          "properties": {
+            "visibility": {
+              "enum": [
+                "public",
+                "private"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "unionCase": {
+      "type": "object",
+      "required": [
+        "name",
+        "kind"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "The name a pattern and the wire tag use."
+        },
+        "kind": {
+          "enum": [
+            "type",
+            "inline"
+          ],
+          "description": "`type` for a case named by an existing type, `inline` for a variant the union declares."
+        },
+        "type": {
+          "type": "string",
+          "description": "The type a type case holds."
+        },
+        "docs": {
+          "type": "string"
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/field"
+          },
+          "description": "An inline case's payload fields. Absent for a type case, whose value is a value of its type, and for an inline case with no payload."
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "const": "type"
+              }
+            }
+          },
+          "then": {
+            "allOf": [
+              {
+                "required": [
+                  "type"
+                ]
+              },
+              {
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "fields"
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "else": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "type"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "variant": {
+      "type": "object",
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "docs": {
+          "type": "string"
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/field"
+          }
+        },
+        "injected": {
+          "type": "boolean",
+          "description": "True for a variant code generation adds (`Unexpected` on an error an extern rejects with)."
+        }
+      }
+    },
+    "verification": {
+      "type": "object",
+      "required": [
+        "name",
+        "assertions"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "docs": {
+          "type": "string",
+          "description": "Documentation from a `///` comment on the verify block."
+        },
+        "status": {
+          "enum": [
+            "verified",
+            "proven",
+            "sampled",
+            "refused",
+            "unverified",
+            "failed",
+            "skipped"
+          ],
+          "description": "The block's outcome: the worst across its rows. Present when the build ran its claims."
+        },
+        "assertions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/assertion"
+          }
+        },
+        "fulfills": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "allOf": [
+        {
+          "properties": {
+            "status": {
+              "enum": [
+                "verified",
+                "refused",
+                "unverified",
+                "failed"
+              ]
+            }
+          }
+        }
+      ]
+    }
   }
 }

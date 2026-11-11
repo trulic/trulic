@@ -93,7 +93,7 @@ public class OutputValidationInventoryTests
     [
         ("DocPrinter", "the formatter's layout primitive; its output is DocBuilder's, which the formatter rows govern"),
         ("TrulicExpressionFormatter", "renders a Trulic expression back into a doc comment inside emitted C#, pinned with the emitted text by the codegen snapshots"),
-        ("VerifyExpectationFormatter", "same, for a verify row's expectation"),
+        ("VerifyExpectationFormatter", "the keyword of a verify row's comparison, which the formatter rows govern"),
         ("RenameManifestWriter", "an LSP workspace edit, not text a reader sees; Trulic.Lsp.Tests owns it"),
     ];
 

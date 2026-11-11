@@ -340,7 +340,7 @@ public sealed class EvidencePersistenceTests : IDisposable
         Assert.True(result.ExitCode == 0, result.Output);
         using var json = JsonDocument.Parse(File.ReadAllText(Path.Combine(_root, "docs/generated/docs.json")));
         var module = json.RootElement.GetProperty("modules")[0];
-        var cell = module.GetProperty("unions")[0].GetProperty("transitionCoverage").EnumerateArray()
+        var cell = module.GetProperty("unions")[0].GetProperty("transitionCoverage").GetProperty("cells").EnumerateArray()
             .Single(cell => cell.GetProperty("state").GetString() == "Open");
         var references = cell.GetProperty("arrows").EnumerateArray().Select(arrow => arrow.GetProperty("references").EnumerateArray().ToArray()).ToArray();
         Assert.Equal(new[] { 1, 1 }, references.Select(items => items.Length));

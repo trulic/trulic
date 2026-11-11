@@ -1,6 +1,6 @@
 using BenchmarkDotNet.Attributes;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Docs;
 using Trulic.Compiler.Syntax;
 
 namespace Trulic.Benchmarks;
@@ -9,25 +9,23 @@ namespace Trulic.Benchmarks;
 [ShortRunJob]
 public class MermaidEmitterBenchmarks
 {
-    private ShapeDecl _smallShape = null!;
-    private UnionDecl _smallUnion = null!;
-    private ShapeDecl _largeShape = null!;
-    private UnionDecl _largeUnion = null!;
+    private DocTransitionGraph _small = null!;
+    private DocTransitionGraph _large = null!;
 
     [GlobalSetup]
     public void Setup()
     {
-        (_smallShape, _smallUnion) = ParseShapeAndUnion(5);
-        (_largeShape, _largeUnion) = ParseShapeAndUnion(20);
+        _small = Graph(5);
+        _large = Graph(20);
     }
 
     [Benchmark(Description = "Mermaid: 5 states")]
-    public string Small() => MermaidEmitter.Emit(_smallShape, _smallUnion).Diagram;
+    public string Small() => MermaidEmitter.Emit(_small);
 
     [Benchmark(Description = "Mermaid: 20 states")]
-    public string Large() => MermaidEmitter.Emit(_largeShape, _largeUnion).Diagram;
+    public string Large() => MermaidEmitter.Emit(_large);
 
-    private static (ShapeDecl, UnionDecl) ParseShapeAndUnion(int stateCount)
+    private static DocTransitionGraph Graph(int stateCount)
     {
         var sb = new System.Text.StringBuilder();
         sb.AppendLine("module Bench.Mermaid");
@@ -49,9 +47,7 @@ public class MermaidEmitterBenchmarks
         sb.AppendLine("  }");
         sb.AppendLine("}");
 
-        var module = TrulicParser.Parse(sb.ToString());
-        var shape = module.Declarations.OfType<ShapeDecl>().First(s => s.Transitions is not null);
-        var union = module.Declarations.OfType<UnionDecl>().First();
-        return (shape, union);
+        var docs = DocSystemBuilder.Build([TrulicParser.Parse(sb.ToString())]).System;
+        return docs.Modules[0].Shapes.Single().TransitionGraph!;
     }
 }

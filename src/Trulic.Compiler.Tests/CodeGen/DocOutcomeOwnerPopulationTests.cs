@@ -47,7 +47,7 @@ public class DocOutcomeOwnerPopulationTests
         if (kind != "extern" || checks)
             expected.Add(new("Probe.Owners.Pick", "Probe.Owners.Pick", "function", kind == "extern" ? 1 : 2 + (checks ? 1 : 0), module.Declarations.OfType<FunctionDecl>().Single().Location));
         Assert.Equal(expected, DocOutcomeOwners.Of(module, ModuleAnalysis.Build(module)));
-        using var json = System.Text.Json.JsonDocument.Parse(DocumentationJsonEmitter.Emit([module], analysis));
+        using var json = System.Text.Json.JsonDocument.Parse(DocRender.Json([module], analysis));
         var projected = json.RootElement.GetProperty("modules")[0].GetProperty("outcomeOwners").EnumerateArray().ToArray();
         Assert.Equal(expected.Select(o => (o.Target, o.Kind, o.Cc)), projected.Select(o =>
             (o.GetProperty("target").GetString()!, o.GetProperty("kind").GetString()!, o.GetProperty("cc").GetInt32())));

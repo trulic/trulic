@@ -46,8 +46,8 @@ public class TransitionCoverageDocsTests
     private static string Markdown(string source, IReadOnlyDictionary<string, string>? status = null)
     {
         var module = TrulicParser.Parse(source);
-        return DocumentationMarkdownEmitter.Emit(
-            module, config: null, externTaint: null, out _, verificationStatus: status);
+        return DocRender.Markdown(
+            module, config: null, out _, verificationStatus: status);
     }
 
     private static string Matrix(string markdown)
@@ -138,7 +138,7 @@ public class TransitionCoverageDocsTests
     public void ADecoratingBlocksPage_SaysWhichUnionItDecorates_AndThatItsParametersComeFirst()
     {
         // #744 F8: the shape's rows pass the union's arguments first.
-        var md = DocumentationMarkdownEmitter.Emit(TransitionDecoration.Expand([TrulicParser.Parse("""
+        var md = DocRender.Markdown(TransitionDecoration.Expand([TrulicParser.Parse("""
             module Test.Decorated
 
             union OrderStatus {
@@ -159,7 +159,7 @@ public class TransitionCoverageDocsTests
                   with { PaidAmount: amount }
               }
             }
-            """)])[0], config: null, externTaint: null, out _);
+            """)])[0], config: null, out _);
         var shape = md[md.IndexOf("### `Order`", StringComparison.Ordinal)..];
         Assert.Contains(
             "**Decorates:** the transitions of union `OrderStatus`, which declares the graph. "
@@ -176,7 +176,7 @@ public class TransitionCoverageDocsTests
     {
         // Recheck point 2: the shape's page says it starts as `Open`, so its
         // diagram draws the start node and the edge into `Open` too.
-        var md = DocumentationMarkdownEmitter.Emit(TransitionDecoration.Expand([TrulicParser.Parse("""
+        var md = DocRender.Markdown(TransitionDecoration.Expand([TrulicParser.Parse("""
             module Test.Wallet
 
             union Account {
@@ -197,7 +197,7 @@ public class TransitionCoverageDocsTests
 
               transitions on State { }
             }
-            """)])[0], config: null, externTaint: null, out _);
+            """)])[0], config: null, out _);
         var shape = md[md.IndexOf("### `Wallet`", StringComparison.Ordinal)..];
         Assert.Contains("**Starts as:** `Open`", shape, StringComparison.Ordinal);
         var diagram = shape[shape.IndexOf("```mermaid", StringComparison.Ordinal)..];
@@ -235,12 +235,12 @@ public class TransitionCoverageDocsTests
         var analysis = SemanticAnalyzer.Analyze([source]);
         Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
 
-        var md = DocumentationMarkdownEmitter.Emit(analysis.Modules[0], config: null, externTaint: null, out _);
+        var md = DocRender.Markdown(analysis.Modules[0], config: null, out _);
         var shape = md[md.IndexOf("### `Lamp`", StringComparison.Ordinal)..];
         Assert.Contains("Off -->|\"Go\"| On", shape, StringComparison.Ordinal);
         Assert.Contains("Off -->|\"Go\"| Dim", shape, StringComparison.Ordinal);
 
-        using var json = JsonDocument.Parse(DocumentationJsonEmitter.Emit(analysis.Modules, analysis));
+        using var json = JsonDocument.Parse(DocRender.Json(analysis.Modules, analysis));
         var lamp = json.RootElement.GetProperty("modules")[0].GetProperty("shapes")
             .EnumerateArray().Single(s => s.GetProperty("name").GetString() == "Lamp");
         Assert.Equal(["On", "Dim"],
@@ -305,7 +305,7 @@ public class TransitionCoverageDocsTests
                 DocVerificationStatus.Uncertified,
         };
 
-        var md = DocumentationMarkdownEmitter.Emit(module, config: null, externTaint: null, out _, verificationStatus: status);
+        var md = DocRender.Markdown(module, config: null, out _, verificationStatus: status);
 
         Assert.Contains(
             "| `Draft` | — | → `Paid` when `amount >= 10`; otherwise rejects `PayError.Short` (uncertified) | → `Cancelled` (plain arrow; no row owed) | not allowed |",
@@ -330,9 +330,20 @@ public class TransitionCoverageDocsTests
     {
         var module = TrulicParser.Parse(source);
         var result = SemanticAnalyzer.Analyze([module]);
-        var json = DocumentationJsonEmitter.Emit([module], result, verificationStatus: status);
+        var json = DocRender.Json([module], result, verificationStatus: status);
         using var doc = JsonDocument.Parse(json);
         return doc.RootElement.GetProperty("modules")[0].GetProperty(kind)[0].GetProperty("transitionCoverage").Clone();
+    }
+
+    private static JsonElement Cells(string source, string kind, IReadOnlyDictionary<string, string>? status = null) =>
+        Coverage(source, kind, status).GetProperty("cells");
+
+    [Fact]
+    public void TheJsonArtifact_NamesTheMatrixColumnsAndRows()
+    {
+        var coverage = Coverage(Lifecycle, "unions");
+        Assert.Equal("""["Open","Pay","Cancel","Touch"]""", JsonSerializer.Serialize(coverage.GetProperty("commands")));
+        Assert.Equal("""["init","Draft","Paid","Cancelled"]""", JsonSerializer.Serialize(coverage.GetProperty("rows")));
     }
 
     [Fact]
@@ -349,7 +360,7 @@ public class TransitionCoverageDocsTests
             + """{"state":"Cancelled","command":"Pay","allowed":false},"""
             + """{"state":"Cancelled","command":"Cancel","allowed":false},"""
             + """{"state":"Cancelled","command":"Touch","allowed":true,"arrows":[{"to":"Cancelled","requiresEvidence":false,"references":[],"unchanged":true}]}]""",
-            JsonSerializer.Serialize(Coverage(Lifecycle, "unions")));
+            JsonSerializer.Serialize(Cells(Lifecycle, "unions")));
     }
 
     [Fact]
@@ -363,7 +374,7 @@ public class TransitionCoverageDocsTests
                 DocVerificationStatus.Uncertified,
         };
 
-        var cell = Coverage(Lifecycle, "unions", status).EnumerateArray()
+        var cell = Cells(Lifecycle, "unions", status).EnumerateArray()
             .Single(c => c.GetProperty("state").GetString() == "Draft" && c.GetProperty("command").GetString() == "Pay");
 
         Assert.True(cell.GetProperty("uncertified").GetBoolean());
@@ -380,7 +391,7 @@ public class TransitionCoverageDocsTests
               Green
             }
             """);
-        var json = DocumentationJsonEmitter.Emit([module], SemanticAnalyzer.Analyze([module]));
+        var json = DocRender.Json([module], SemanticAnalyzer.Analyze([module]));
         using var doc = JsonDocument.Parse(json);
         Assert.False(doc.RootElement.GetProperty("modules")[0].GetProperty("unions")[0].TryGetProperty("transitionCoverage", out _));
     }
@@ -418,7 +429,7 @@ public class TransitionCoverageDocsTests
     public void ATypeCaseState_IsARow_AndAnArrowIntoItReadsTheStateItEnters()
     {
         var analyzed = SemanticAnalyzer.Analyze([TrulicParser.Parse(TypeCaseStates)]);
-        var markdown = DocumentationMarkdownEmitter.Emit(analyzed.Modules[0], config: null, externTaint: null, out _);
+        var markdown = DocRender.Markdown(analyzed.Modules[0], config: null, out _);
 
         Assert.Equal(
             "**Commands by state:**\n"
@@ -431,10 +442,10 @@ public class TransitionCoverageDocsTests
             + "\n",
             Matrix(markdown));
 
-        using var doc = JsonDocument.Parse(DocumentationJsonEmitter.Emit(analyzed.Modules, analyzed));
+        using var doc = JsonDocument.Parse(DocRender.Json(analyzed.Modules, analyzed));
         var park = doc.RootElement.GetProperty("modules")[0].GetProperty("unions").EnumerateArray()
             .Single(u => u.GetProperty("name").GetString() == "St")
-            .GetProperty("transitionCoverage").EnumerateArray()
+            .GetProperty("transitionCoverage").GetProperty("cells").EnumerateArray()
             .Single(c => c.GetProperty("state").GetString() == "Running" && c.GetProperty("command").GetString() == "Park");
         Assert.Equal("""[{"to":"Card","requiresEvidence":true,"references":[]}]""", JsonSerializer.Serialize(park.GetProperty("arrows")));
     }
@@ -476,10 +487,10 @@ public class TransitionCoverageDocsTests
             """)]);
         Assert.DoesNotContain(analyzed.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
 
-        var markdown = DocumentationMarkdownEmitter.Emit(analyzed.Modules[0], config: null, externTaint: null, out _);
+        var markdown = DocRender.Markdown(analyzed.Modules[0], config: null, out _);
         Assert.Contains("| `Go` | `_ => unchanged` |", markdown, StringComparison.Ordinal);
 
-        using var doc = JsonDocument.Parse(DocumentationJsonEmitter.Emit(analyzed.Modules, analyzed));
+        using var doc = JsonDocument.Parse(DocRender.Json(analyzed.Modules, analyzed));
         var json = doc.RootElement.GetProperty("modules")[0].GetProperty("unions").EnumerateArray()
             .Single(u => u.GetProperty("name").GetString() == "St")
             .GetProperty("transitionGraph").GetProperty("handles").GetRawText();

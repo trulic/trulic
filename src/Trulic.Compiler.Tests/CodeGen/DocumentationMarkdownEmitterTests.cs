@@ -11,7 +11,7 @@ public class DocumentationMarkdownEmitterTests
     private static string EmitMarkdown(string source)
     {
         var module = TrulicParser.Parse(source);
-        return DocumentationMarkdownEmitter.Emit(module);
+        return DocRender.Markdown(module);
     }
 
     private static List<ModuleDecl> ParseModules(params string[] sources) =>
@@ -46,13 +46,13 @@ public class DocumentationMarkdownEmitterTests
             """);
         var domain = modules[0];
 
-        var withFullSet = DocumentationMarkdownEmitter.Emit(
-            domain, config: null, externTaint: null, out _, verificationStatus: null, allModules: modules);
+        var withFullSet = DocRender.Markdown(
+            domain, config: null, out _, verificationStatus: null, allModules: modules);
         Assert.Contains("**`Unexpected", withFullSet);
         Assert.Contains("_(injected)_", withFullSet);
 
         // Single-module render cannot see Ext.Users.Get, so no injection.
-        var domainOnly = DocumentationMarkdownEmitter.Emit(domain);
+        var domainOnly = DocRender.Markdown(domain);
         Assert.DoesNotContain("Unexpected", domainOnly);
     }
 
@@ -74,13 +74,13 @@ public class DocumentationMarkdownEmitterTests
             "Test.Doc.Id", DocVerificationStatus.Forall, proof.Location.Line, proof.Location.Column);
 
         // Without a status map the badge is absent (AST-only docs unchanged).
-        var plain = DocumentationMarkdownEmitter.Emit(module, config: null, externTaint: null, out _);
+        var plain = DocRender.Markdown(module, config: null, out _);
         Assert.DoesNotContain("_[", plain);
         Assert.DoesNotContain("Assumption evidence:", plain);
 
         // With a status map the claim carries its outcome.
-        var withStatus = DocumentationMarkdownEmitter.Emit(
-            module, config: null, externTaint: null, out _,
+        var withStatus = DocRender.Markdown(
+            module, config: null, out _,
             new Dictionary<string, string>
             {
                 [key] = DocVerificationStatus.Proven,
@@ -107,8 +107,8 @@ public class DocumentationMarkdownEmitterTests
         var key = DocVerificationStatus.KeyFor("Test.Doc.Id", DocVerificationStatus.Forall,
             block.Location.Line, block.Location.Column);
 
-        var md = DocumentationMarkdownEmitter.Emit(
-            module, config: null, externTaint: null, out _,
+        var md = DocRender.Markdown(
+            module, config: null, out _,
             new Dictionary<string, string> { [key] = DocVerificationStatus.Sampled(200) });
 
         Assert.Contains("**identity** _[sampled(200)]_", md);
@@ -126,10 +126,9 @@ public class DocumentationMarkdownEmitterTests
             import Lib.Crypto
             pure Digest(d: Bytes): Bytes { return Hash(d); }
             """);
-        var taint = Trulic.Compiler.Analysis.ExternTaintAnalyzer.Analyze(modules);
         var app = modules.Single(m => m.Name == "App.Core");
 
-        var md = DocumentationMarkdownEmitter.Emit(app, config: null, taint, out _);
+        var md = DocRender.Markdown(app, config: null, out _, allModules: modules);
 
         Assert.Contains("Reaches an `extern`", md);
         Assert.Contains("TRULIC3013", md);
@@ -156,7 +155,7 @@ public class DocumentationMarkdownEmitterTests
             new Dictionary<string, ConfigSeverityOverride>(),
             NamespacePrefix: "Acme");
 
-        var md = DocumentationMarkdownEmitter.Emit(module, config, out _);
+        var md = DocRender.Markdown(module, config, out _);
 
         // The header keeps the Trulic module name; the resolved emit
         // namespace is surfaced as a separate annotation.
@@ -312,8 +311,8 @@ public class DocumentationMarkdownEmitterTests
               }
             }
             """);
-        var md = DocumentationMarkdownEmitter.Emit(
-            modules[1], TrulicProjectConfig.Empty, externTaint: null, out _, verificationStatus: null, allModules: modules);
+        var md = DocRender.Markdown(
+            modules[1], TrulicProjectConfig.Empty, out _, verificationStatus: null, allModules: modules);
 
         Assert.Contains("**Starts as:** `Draft`\n\n**Final states:** `Shipped`\n\n", md);
     }
@@ -877,7 +876,7 @@ public class DocumentationMarkdownEmitterTests
 
             pure Add(a: Integer, b: Integer): Integer { return a + b; }
             """);
-        Assert.Null(DocumentationMarkdownEmitter.EmitRequirements(modules));
+        Assert.Null(DocRender.Requirements(modules));
     }
 
     [Fact]
@@ -914,7 +913,7 @@ public class DocumentationMarkdownEmitterTests
             }
             """);
 
-        var md = DocumentationMarkdownEmitter.EmitRequirements(modules);
+        var md = DocRender.Requirements(modules);
         Assert.NotNull(md);
         Assert.Contains("# Requirements Coverage", md);
         Assert.Contains("## REQ-7", md);
@@ -945,7 +944,7 @@ public class DocumentationMarkdownEmitterTests
             }
             """);
 
-        var md = DocumentationMarkdownEmitter.EmitRequirements(modules, config);
+        var md = DocRender.Requirements(modules, config);
 
         Assert.NotNull(md);
         var headings = md.Split('\n').Where(l => l.StartsWith("## ", StringComparison.Ordinal)).ToArray();
@@ -1009,7 +1008,7 @@ public class DocumentationMarkdownEmitterTests
 
         // Anchors sort by (module, kind, function, verify name): the two
         // function-less verifications come first, by their block name.
-        var md = DocumentationMarkdownEmitter.EmitRequirements(modules);
+        var md = DocRender.Requirements(modules);
         Assert.NotNull(md);
         var section = md[md.IndexOf("## REQ-7", StringComparison.Ordinal)..];
         Assert.Equal(
@@ -1143,7 +1142,7 @@ public class DocumentationMarkdownEmitterTests
             new Dictionary<string, string> { ["REQ"] = "https://example.com/req/{id}" },
             new Dictionary<string, ConfigSeverityOverride>());
 
-        var md = DocumentationMarkdownEmitter.Emit(TrulicParser.Parse(VerifyFulfillsOnThreeSites), config, out var diagnostics);
+        var md = DocRender.Markdown(TrulicParser.Parse(VerifyFulfillsOnThreeSites), config, out var diagnostics);
 
         Assert.Contains("- **activates** — fulfills [REQ-1](https://example.com/req/1)\n", md);
         Assert.Contains("- **Basic** — fulfills [REQ-2](https://example.com/req/2)\n", md);
@@ -1158,7 +1157,7 @@ public class DocumentationMarkdownEmitterTests
             new Dictionary<string, string> { ["JIRA"] = "https://example.com/jira/{id}" },
             new Dictionary<string, ConfigSeverityOverride>());
 
-        var md = DocumentationMarkdownEmitter.Emit(TrulicParser.Parse(VerifyFulfillsOnThreeSites), config, out var diagnostics);
+        var md = DocRender.Markdown(TrulicParser.Parse(VerifyFulfillsOnThreeSites), config, out var diagnostics);
 
         Assert.Contains("- **activates** — fulfills `REQ-1`\n", md);
         Assert.Contains("- **Basic** — fulfills `REQ-2`\n", md);
@@ -1202,7 +1201,7 @@ public class DocumentationMarkdownEmitterTests
             }
             """);
 
-        var md = DocumentationMarkdownEmitter.Emit(module, config, out var diagnostics);
+        var md = DocRender.Markdown(module, config, out var diagnostics);
 
         var start = md.IndexOf("**Transition requirements:**\n\n", StringComparison.Ordinal);
         Assert.True(start >= 0, md);
@@ -1223,7 +1222,7 @@ public class DocumentationMarkdownEmitterTests
     public void EmitTagGovernance_ReturnsNull_WhenNoTags()
     {
         var modules = ParseModules("module Demo.Empty");
-        Assert.Null(DocumentationMarkdownEmitter.EmitTagGovernance(modules));
+        Assert.Null(DocRender.TagGovernance(modules));
     }
 
     [Fact]
@@ -1245,7 +1244,7 @@ public class DocumentationMarkdownEmitterTests
             pure Scrub(x: @PII String): String { return x; }
             """);
 
-        var md = DocumentationMarkdownEmitter.EmitTagGovernance(modules);
+        var md = DocRender.TagGovernance(modules);
         Assert.NotNull(md);
         Assert.Contains("# Tag Governance", md);
         Assert.Contains("## @PII", md);
@@ -1276,7 +1275,7 @@ public class DocumentationMarkdownEmitterTests
             }
             """);
 
-        var md = DocumentationMarkdownEmitter.EmitTagGovernance(modules);
+        var md = DocRender.TagGovernance(modules);
         Assert.NotNull(md);
         // Blocks list is sorted ordinally by the governance view, so
         // `[Sink, Log]` becomes `[Log, Sink]` in the rendered output.
@@ -1306,7 +1305,7 @@ public class DocumentationMarkdownEmitterTests
             new Dictionary<string, string> { ["REQ"] = "https://example.com/req/{id}" },
             new Dictionary<string, ConfigSeverityOverride>());
 
-        var md = DocumentationMarkdownEmitter.Emit(module, config, out var diagnostics);
+        var md = DocRender.Markdown(module, config, out var diagnostics);
 
         Assert.Contains("[REQ-42](https://example.com/req/42)", md);
         Assert.Empty(diagnostics);
@@ -1332,7 +1331,7 @@ public class DocumentationMarkdownEmitterTests
             new Dictionary<string, string> { ["JIRA"] = "https://example.com/jira/{id}" },
             new Dictionary<string, ConfigSeverityOverride>());
 
-        var md = DocumentationMarkdownEmitter.Emit(module, config, out var diagnostics);
+        var md = DocRender.Markdown(module, config, out var diagnostics);
 
         Assert.Contains("`REQ-42`", md);
         var diag = Assert.Single(diagnostics);
@@ -1357,7 +1356,7 @@ public class DocumentationMarkdownEmitterTests
             }
             """);
 
-        DocumentationMarkdownEmitter.Emit(module, config: null, out var diagnostics);
+        DocRender.Markdown(module, config: null, out var diagnostics);
         Assert.Empty(diagnostics);
     }
 
@@ -1475,7 +1474,7 @@ public class DocumentationMarkdownEmitterTests
         // occurs inside `Alpha.FirstExtra`, so a name count reads four for the
         // shorter module and fails on correct output.
         var modules = ParseModules(IndexAlpha, IndexPrefix, IndexMid, IndexZed);
-        var md = DocumentationMarkdownEmitter.EmitIndex(modules, false, false);
+        var md = DocRender.Index(modules, false, false);
 
         foreach (var module in modules)
         {
@@ -1492,7 +1491,7 @@ public class DocumentationMarkdownEmitterTests
         // Ordinal from OrdinalIgnoreCase: the two comparers put it on
         // opposite sides of `Alpha.First`. The `Alpha` group comes after the
         // two entries at the root, because its heading would end their list.
-        var md = DocumentationMarkdownEmitter.EmitIndex(
+        var md = DocRender.Index(
             ParseModules(IndexZed, IndexMid, IndexLowercase, IndexAlpha), false, false);
 
         var rows = md.Split('\n')
@@ -1518,7 +1517,7 @@ public class DocumentationMarkdownEmitterTests
         // the only module under `Shop.Catalog`, so that chain is one entry.
         // `Solo.Deep.Chain` collapses all the way to an entry at the root.
         // `Shop.Billing` is also a module, so its own entry opens its group.
-        var md = DocumentationMarkdownEmitter.EmitIndex(
+        var md = DocRender.Index(
             ParseModules(
                 "module Shop.Billing.Refunds",
                 "module Shop.Catalog.Items",
@@ -1555,7 +1554,7 @@ public class DocumentationMarkdownEmitterTests
         // Markdown has six heading levels; a seventh `#` is a paragraph.
         var names = new[] { "A", "A.B", "A.B.C", "A.B.C.D", "A.B.C.D.E", "A.B.C.D.E.F" };
         var modules = names.SelectMany(n => new[] { $"module {n}.X", $"module {n}.Y" }).ToArray();
-        var md = DocumentationMarkdownEmitter.EmitIndex(ParseModules(modules), false, false);
+        var md = DocRender.Index(ParseModules(modules), false, false);
 
         var headings = md.Split('\n').Where(l => l.StartsWith('#')).ToList();
         Assert.Equal(
@@ -1575,7 +1574,7 @@ public class DocumentationMarkdownEmitterTests
     public void EmitIndex_LinksTheFileNameThePerModuleEmitWrites()
     {
         var modules = ParseModules(IndexAlpha, IndexMid);
-        var md = DocumentationMarkdownEmitter.EmitIndex(modules, false, false);
+        var md = DocRender.Index(modules, false, false);
 
         foreach (var module in modules)
             Assert.Contains($"[`{module.Name}`]({module.Name}.md)", md, StringComparison.Ordinal);
@@ -1587,7 +1586,7 @@ public class DocumentationMarkdownEmitterTests
         // A Markdown cell cannot hold a newline: a rationale spanning
         // paragraphs must still occupy one row, or the table ends early and
         // every module below it disappears from the page.
-        var md = DocumentationMarkdownEmitter.EmitIndex(
+        var md = DocRender.Index(
             ParseModules("""
                 module Multi.Paragraph
 
@@ -1607,7 +1606,7 @@ public class DocumentationMarkdownEmitterTests
     [Fact]
     public void EmitIndex_ModuleWithoutRationale_RendersTheMissingMarker()
     {
-        var md = DocumentationMarkdownEmitter.EmitIndex(ParseModules(IndexAlpha), false, false);
+        var md = DocRender.Index(ParseModules(IndexAlpha), false, false);
 
         // Not an empty cell and not a declaration count: absence is stated.
         Assert.Contains("- [`Alpha.First`](Alpha.First.md) — _no rationale_", md, StringComparison.Ordinal);
@@ -1616,7 +1615,7 @@ public class DocumentationMarkdownEmitterTests
     [Fact]
     public void EmitIndex_TakesOnlyTheFirstSentenceOfTheRationale()
     {
-        var md = DocumentationMarkdownEmitter.EmitIndex(ParseModules(IndexMid), false, false);
+        var md = DocRender.Index(ParseModules(IndexMid), false, false);
 
         Assert.Contains("— The second module.\n", md, StringComparison.Ordinal);
         Assert.DoesNotContain("must not reach", md, StringComparison.Ordinal);
@@ -1629,7 +1628,7 @@ public class DocumentationMarkdownEmitterTests
         // following lowercase letter is what stops the cell at "The rule, e.g."
         // This is the half of the abbreviation case the rule gets right —
         // EmitIndex_TheSentenceRuleCutsUnlessTheFollowerIsLowercase has the other.
-        var md = DocumentationMarkdownEmitter.EmitIndex(
+        var md = DocRender.Index(
             ParseModules("""
                 module Abbrev.Case
 
@@ -1658,7 +1657,7 @@ public class DocumentationMarkdownEmitterTests
         // Widening the lookahead into an abbreviation heuristic is a decision
         // this page does not make: the summary is the first sentence by a
         // stated rule, and these are the cases that rule does not reach.
-        var md = DocumentationMarkdownEmitter.EmitIndex(
+        var md = DocRender.Index(
             ParseModules($$"""
                 module Limit.Case
 
@@ -1689,7 +1688,7 @@ public class DocumentationMarkdownEmitterTests
                 @"Stops C:\\!")]
     public void EmitIndex_AnEscapedTerminator_IsNotASentenceBoundary(string rationale, string expected)
     {
-        var md = DocumentationMarkdownEmitter.EmitIndex(
+        var md = DocRender.Index(
             ParseModules($$"""
                 module Escape.Case
 
@@ -1709,7 +1708,7 @@ public class DocumentationMarkdownEmitterTests
         // Measured through cmark-gfm: the truncated prefix renders
         // `Rounding follows [ISO 80000-1.` — the URL is gone, not merely
         // shown literally.
-        var md = DocumentationMarkdownEmitter.EmitIndex(
+        var md = DocRender.Index(
             ParseModules("""
                 module Link.Cut
 
@@ -1744,10 +1743,14 @@ public class DocumentationMarkdownEmitterTests
     // would otherwise find the link.
     [InlineData(@"See [the spec. Part \[B](https://example.com) for detail. Dropped.",
                 @"See [the spec. Part \[B](https://example.com) for detail.")]
+    // An escaped `\[` BEFORE the link opens nothing, so the search goes on to
+    // the real `[` and finds the boundary inside its link (#943).
+    [InlineData(@"See \[a and [b. c](url) here. Dropped.",
+                @"See \[a and [b. c](url) here.")]
     public void EmitIndex_ACutInsideALink_IsRefusedHoweverTheBracketsAreWritten(
         string rationale, string expected)
     {
-        var md = DocumentationMarkdownEmitter.EmitIndex(
+        var md = DocRender.Index(
             ParseModules($$"""
                 module Link.Brackets
 
@@ -1774,10 +1777,12 @@ public class DocumentationMarkdownEmitterTests
     // An escaped `\[` opens nothing, so it must not borrow the `]` of the real
     // link after the boundary and make the boundary read as inside a link.
     [InlineData(@"See \[a. Then [b](https://example.com) here.", @"See \[a.")]
+    // An escaped `\[` with no link anywhere: there is nothing to protect (#943).
+    [InlineData(@"Plain \[a. A second sentence follows here.", @"Plain \[a.")]
     public void EmitIndex_DelimitersPairingAcrossTheBoundary_DoNotSuppressTheCut(
         string rationale, string expected)
     {
-        var md = DocumentationMarkdownEmitter.EmitIndex(
+        var md = DocRender.Index(
             ParseModules($$"""
                 module Cross.Sentence
 
@@ -1803,7 +1808,7 @@ public class DocumentationMarkdownEmitterTests
                 "The rule is *mandatory.")]
     public void EmitIndex_ACutMayLeaveAStrayDelimiter_AKnownLimit(string rationale, string expected)
     {
-        var md = DocumentationMarkdownEmitter.EmitIndex(
+        var md = DocRender.Index(
             ParseModules($$"""
                 module Stray.Delimiter
 
@@ -1827,7 +1832,7 @@ public class DocumentationMarkdownEmitterTests
     public void EmitIndex_AnUnpairedDelimiter_DoesNotSwallowTheWholeRationale(
         string rationale, string expected)
     {
-        var md = DocumentationMarkdownEmitter.EmitIndex(
+        var md = DocRender.Index(
             ParseModules($$"""
                 module Unpaired.Delimiter
 
@@ -1856,7 +1861,7 @@ public class DocumentationMarkdownEmitterTests
         {
             Trackers = new Dictionary<string, string> { ["ISSUE"] = "https://example.com/my_project/{id}" },
         };
-        var md = DocumentationMarkdownEmitter.EmitIndex(
+        var md = DocRender.Index(
             ParseModules("module Tracker.Underscore\n\nrationale {\n  Closes ISSUE-407 today. Dropped.\n}"),
             false, false, moduleStatus: null, config: config);
 
@@ -1873,7 +1878,7 @@ public class DocumentationMarkdownEmitterTests
         // but the block still owns a claim the module rollup folds into the
         // index badge. Skipping the whole section here would badge a claim
         // with no page to explain it, which is the disagreement one tier up.
-        var md = DocumentationMarkdownEmitter.Emit(ParseModules("""
+        var md = DocRender.Markdown(ParseModules("""
             module Transitions.VerifyOnly
 
             union DocStatus {
@@ -1907,7 +1912,7 @@ public class DocumentationMarkdownEmitterTests
         // Rationale section for this module, because the block is there; the
         // summary saying `_no rationale_` contradicts it and states something
         // false about the source.
-        var md = DocumentationMarkdownEmitter.EmitIndex(
+        var md = DocRender.Index(
             ParseModules("module Empty.Rationale\n\nrationale {\n}"), false, false);
 
         var row = Assert.Single(md.Split('\n'), l => l.StartsWith("- [`", StringComparison.Ordinal));
@@ -1924,7 +1929,7 @@ public class DocumentationMarkdownEmitterTests
         {
             Trackers = new Dictionary<string, string> { ["ISSUE"] = "https://example.com/issues/{id}" },
         };
-        var md = DocumentationMarkdownEmitter.EmitIndex(
+        var md = DocRender.Index(
             ParseModules("module Tracker.Index\n\nrationale {\n  Closes ISSUE-407 for the index.\n}"),
             false, false, moduleStatus: null, config: config);
 
@@ -1940,7 +1945,7 @@ public class DocumentationMarkdownEmitterTests
         // The summary is uncapped. A committed module already renders a
         // 400-character cell, and every property below the row-equality level
         // survives a cap because no other fixture is long enough to hit one.
-        var md = DocumentationMarkdownEmitter.EmitIndex(
+        var md = DocRender.Index(
             ParseModules("""
                 module Long.Sentence
 
@@ -1967,7 +1972,7 @@ public class DocumentationMarkdownEmitterTests
     {
         // Fails towards showing more: there is no boundary to cut at, and a
         // length cap would invent one.
-        var md = DocumentationMarkdownEmitter.EmitIndex(
+        var md = DocRender.Index(
             ParseModules("""
                 module No.Terminator
 
@@ -1984,7 +1989,7 @@ public class DocumentationMarkdownEmitterTests
     {
         // An entry is a list item, not a table cell, so a pipe splits nothing
         // and an escape would show the author a backslash they never wrote.
-        var md = DocumentationMarkdownEmitter.EmitIndex(
+        var md = DocRender.Index(
             ParseModules(
                 "module Pipe.Hazard\n\nrationale {\n  Folds A | B into one outcome.\n}",
                 "module Pipe.Escaped\n\nrationale {\n  Folds A \\| B into one outcome.\n}"),
@@ -2009,7 +2014,7 @@ public class DocumentationMarkdownEmitterTests
         // doubling it shows a backslash instead. Inside a code span the
         // backslash is literal, so the same doubling changes the Trulic
         // expression on display.
-        var md = DocumentationMarkdownEmitter.Emit(ParseModules("""
+        var md = DocRender.Markdown(ParseModules("""
             module Escape.Authored
 
             error PathError {
@@ -2044,7 +2049,7 @@ public class DocumentationMarkdownEmitterTests
         // null means it declares one and verification never answered — an
         // emit failure, say. Rendering the second as `_no claims_` states
         // something false about the source, which is #407 one altitude up.
-        var md = DocumentationMarkdownEmitter.EmitIndex(
+        var md = DocRender.Index(
             ParseModules(IndexAlpha, IndexMid), false, false,
             new Dictionary<string, string?> { ["Mid.Second"] = null });
 
@@ -2057,7 +2062,7 @@ public class DocumentationMarkdownEmitterTests
     {
         // #407 at the index altitude: a build that runs no claims has no
         // status to report, so no entry carries a badge.
-        var md = DocumentationMarkdownEmitter.EmitIndex(ParseModules(IndexMid), false, false, moduleStatus: null);
+        var md = DocRender.Index(ParseModules(IndexMid), false, false, moduleStatus: null);
 
         Assert.DoesNotContain("_[", md, StringComparison.Ordinal);
         Assert.Contains("- [`Mid.Second`](Mid.Second.md) — The second module.\n", md, StringComparison.Ordinal);
@@ -2067,7 +2072,7 @@ public class DocumentationMarkdownEmitterTests
     public void EmitIndex_WithStatusMap_RendersTheBadgeAndMarksModulesWithNoClaims()
     {
         var status = new Dictionary<string, string?> { ["Mid.Second"] = "refused" };
-        var md = DocumentationMarkdownEmitter.EmitIndex(
+        var md = DocRender.Index(
             ParseModules(IndexAlpha, IndexMid), false, false, status);
 
         Assert.Contains("- [`Mid.Second`](Mid.Second.md) _[refused]_ — The second module.\n", md, StringComparison.Ordinal);
@@ -2083,7 +2088,7 @@ public class DocumentationMarkdownEmitterTests
     [InlineData(true, true)]
     public void EmitIndex_LinksEachDerivedViewExactlyWhenTheRunWritesIt(bool requirements, bool governance)
     {
-        var md = DocumentationMarkdownEmitter.EmitIndex(
+        var md = DocRender.Index(
             ParseModules(IndexMid), requirements, governance);
 
         Assert.Equal(requirements, md.Contains("REQUIREMENTS.md", StringComparison.Ordinal));
@@ -2099,7 +2104,7 @@ public class DocumentationMarkdownEmitterTests
         // What only this golden pins, over the properties above: the blank
         // lines around each heading and list, the badge's place in an entry,
         // and the single trailing newline.
-        var md = DocumentationMarkdownEmitter.EmitIndex(
+        var md = DocRender.Index(
             ParseModules(IndexAlpha, IndexMid, IndexZed, IndexLowercase),
             hasRequirements: true,
             hasGovernance: true,

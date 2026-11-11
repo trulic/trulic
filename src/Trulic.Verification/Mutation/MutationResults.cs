@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Docs;
 
 namespace Trulic.Verification.Mutation;
 

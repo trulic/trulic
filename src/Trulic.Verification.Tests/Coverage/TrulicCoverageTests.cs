@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Trulic.Compiler.Docs;
+using Trulic.Testing;
 using Trulic.Verification.Coverage;
 using Xunit;
 using CallExit = Trulic.Runtime.Verification.CallExit;
@@ -101,7 +103,7 @@ public class TrulicCoverageTests : IDisposable
         Assert.Equal(expectedXml.ReplaceLineEndings("\n"), rendered.ReplaceLineEndings("\n"));
         var xml = System.Xml.Linq.XDocument.Parse(rendered);
         Assert.Equal(new[] { expected, expected, expected }, xml.Root!.DescendantsAndSelf().Where(e => e.Attribute("complexity") is not null).Select(e => (int)e.Attribute("complexity")!));
-        using var json = System.Text.Json.JsonDocument.Parse(Compiler.CodeGen.DocumentationJsonEmitter.Emit(analysis.Modules, analysis));
+        using var json = System.Text.Json.JsonDocument.Parse(DocRender.Json(analysis.Modules, analysis));
         Assert.Equal(new[] { expected }, json.RootElement.GetProperty("modules")[0].GetProperty("outcomeOwners").EnumerateArray().Select(o => o.GetProperty("cc").GetInt32()));
     }
 
@@ -375,9 +377,9 @@ public class TrulicCoverageTests : IDisposable
         var ids = run.BranchTables.Values.SelectMany(s => s).Select(s => s.BranchId).ToList();
         Assert.Equal(6, ids.Count);
         Assert.Equal(ids.Count, ids.Distinct().Count());
-        using var json = System.Text.Json.JsonDocument.Parse(Compiler.CodeGen.DocumentationJsonEmitter.Emit(run.Modules, run.Analysis!,
+        using var json = System.Text.Json.JsonDocument.Parse(DocRender.Json(run.Modules, run.Analysis!,
             ownerFigures: owners.ToDictionary(owner => owner.Target,
-                owner => new Compiler.CodeGen.DocOwnerFigures(owner.Lines.Count, owner.Outcomes.Count()))));
+                owner => new Compiler.Docs.DocOwnerFigures(owner.Lines.Count, owner.Outcomes.Count()))));
         var figures = json.RootElement.GetProperty("modules")[0].GetProperty("outcomeOwners");
         Assert.Equal(new[] { 2, 2, 1, 4 }, figures.EnumerateArray().Select(o => o.GetProperty("cc").GetInt32()));
         Assert.Equal(new int?[] { 2, 2, 1, 4 }, owners.Select(owner => owner.CyclomaticComplexity));
@@ -464,7 +466,7 @@ public class TrulicCoverageTests : IDisposable
                 && d.Code is not ("TRULIC3001" or "TRULIC3005"));
             var owned = target;
             var coverage = Assert.Single(TrulicCoverage.Compute(run), owner => owner.Target == owned);
-            using var json = System.Text.Json.JsonDocument.Parse(Compiler.CodeGen.DocumentationJsonEmitter.Emit(run.Modules, run.Analysis!));
+            using var json = System.Text.Json.JsonDocument.Parse(DocRender.Json(run.Modules, run.Analysis!));
             var documented = json.RootElement.GetProperty("modules").EnumerateArray()
                 .SelectMany(module => module.GetProperty("outcomeOwners").EnumerateArray())
                 .Single(owner => owner.GetProperty("target").GetString() == owned).GetProperty("cc").GetInt32();
@@ -517,7 +519,7 @@ public class TrulicCoverageTests : IDisposable
         Assert.Equal(deadRow.Length == 0 ? 0 : 1,
             run.Diagnostics.Count(d => d.Code == Compiler.Diagnostics.DiagnosticCodes.UnreachableTableRow));
         var coverage = Assert.Single(TrulicCoverage.Compute(run), owner => owner.Target == "Test.DeadRow.Pick");
-        using var json = System.Text.Json.JsonDocument.Parse(Compiler.CodeGen.DocumentationJsonEmitter.Emit(run.Modules, run.Analysis!));
+        using var json = System.Text.Json.JsonDocument.Parse(DocRender.Json(run.Modules, run.Analysis!));
         var documented = json.RootElement.GetProperty("modules")[0].GetProperty("outcomeOwners").EnumerateArray()
             .Single(owner => owner.GetProperty("target").GetString() == "Test.DeadRow.Pick").GetProperty("cc").GetInt32();
         var evidence = DocEvidenceEntries.From(run, null).Owners["Test.DeadRow.Pick"].Cc;
@@ -617,11 +619,11 @@ public class TrulicCoverageTests : IDisposable
                     [Compiler.CodeGen.DocVerificationStatus.KeyFor(checkedOwner.Target, "verify", aliasBlock.Location.Line, aliasBlock.Location.Column)] = "verified",
                     [Compiler.CodeGen.DocVerificationStatus.KeyFor(functionOwner.Target, "verify", functionBlock.Location.Line, functionBlock.Location.Column)] = "failed",
                 };
-                using var document = System.Text.Json.JsonDocument.Parse(Compiler.CodeGen.DocumentationJsonEmitter.Emit(run.Modules, run.Analysis!, verificationStatus: statuses));
+                using var document = System.Text.Json.JsonDocument.Parse(DocRender.Json(run.Modules, run.Analysis!, verificationStatus: statuses));
                 var jsonModule = document.RootElement.GetProperty("modules")[0];
                 Assert.Equal("verified", jsonModule.GetProperty("types")[0].GetProperty("verifications")[0].GetProperty("status").GetString());
                 Assert.Equal("failed", jsonModule.GetProperty("functions")[0].GetProperty("verifications")[0].GetProperty("status").GetString());
-                var markdown = Compiler.CodeGen.DocumentationMarkdownEmitter.Emit(module, null, null, out _, verificationStatus: statuses, allModules: run.Modules);
+                var markdown = DocRender.Markdown(module, null, out _, verificationStatus: statuses, allModules: run.Modules);
                 Assert.Equal(new[] { "- **type rows** _[verified]_", "- **function rows** _[failed]_" },
                     markdown.Split('\n').Where(line => line.Contains(" _[", StringComparison.Ordinal)));
             }

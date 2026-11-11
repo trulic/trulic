@@ -4,6 +4,7 @@ using Json.Schema;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Docs;
 using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Tests.CodeGen;
@@ -27,9 +28,9 @@ public class DocArtifactSchemaTests
             pure Third(): Rational verify "third" { () == 1 / 3 } { return 1 / 3; }
             """);
         var analysis = SemanticAnalyzer.Analyze([module]);
-        using var json = JsonDocument.Parse(DocumentationJsonEmitter.Emit([module], analysis));
+        using var json = JsonDocument.Parse(DocRender.Json([module], analysis));
         Assert.Equal("exact-rational-v1", json.RootElement.GetProperty("numericModel").GetString());
-        Assert.Contains("_Numeric model: `exact-rational-v1` (language reference §4.8)._", DocumentationMarkdownEmitter.Emit(module), StringComparison.Ordinal);
+        Assert.Contains("_Numeric model: `exact-rational-v1` (language reference §4.8)._", DocRender.Markdown(module), StringComparison.Ordinal);
         AssertConformsToSchema(json.RootElement.GetRawText());
     }
 
@@ -91,7 +92,7 @@ public class DocArtifactSchemaTests
             .Select(p => TrulicParser.Parse(File.ReadAllText(p)))
             .ToList();
         var result = SemanticAnalyzer.Analyze(modules);
-        var json = DocumentationJsonEmitter.Emit(modules, result);
+        var json = DocRender.Json(modules, result);
 
         AssertConformsToSchema(json);
     }
@@ -104,7 +105,7 @@ public class DocArtifactSchemaTests
             .Select(p => TrulicParser.Parse(File.ReadAllText(p)))
             .ToList();
         var result = SemanticAnalyzer.Analyze(modules);
-        var json = DocumentationJsonEmitter.Emit(modules, result);
+        var json = DocRender.Json(modules, result);
 
         AssertConformsToSchema(json);
     }
@@ -116,7 +117,7 @@ public class DocArtifactSchemaTests
         // mistakes where a field was mistakenly marked required.
         var module = TrulicParser.Parse("module Test.MinimumShape");
         var result = SemanticAnalyzer.Analyze([module]);
-        var json = DocumentationJsonEmitter.Emit([module], result);
+        var json = DocRender.Json([module], result);
 
         AssertConformsToSchema(json);
     }
@@ -143,7 +144,7 @@ public class DocArtifactSchemaTests
             }
             """);
         var result = SemanticAnalyzer.Analyze([module]);
-        AssertConformsToSchema(DocumentationJsonEmitter.Emit([module], result));
+        AssertConformsToSchema(DocRender.Json([module], result));
 
         var blocks = module.Declarations.OfType<FunctionDecl>().Single().ForallBlocks;
         string KeyOf(ForallBlock block) => DocVerificationStatus.KeyFor(
@@ -157,7 +158,7 @@ public class DocArtifactSchemaTests
                      (DocVerificationStatus.Skipped, DocVerificationStatus.Proven),
                  })
         {
-            AssertConformsToSchema(DocumentationJsonEmitter.Emit([module], result,
+            AssertConformsToSchema(DocRender.Json([module], result,
                 verificationStatus: new Dictionary<string, string>
                 {
                     [KeyOf(blocks[0])] = first,
@@ -195,7 +196,7 @@ public class DocArtifactSchemaTests
             }
             """);
         var result = SemanticAnalyzer.Analyze([module]);
-        var json = DocumentationJsonEmitter.Emit([module], result);
+        var json = DocRender.Json([module], result);
 
         AssertConformsToSchema(json);
 
@@ -235,7 +236,7 @@ public class DocArtifactSchemaTests
             new Dictionary<string, string>(),
             new Dictionary<string, Trulic.Compiler.Config.ConfigSeverityOverride>(),
             NamespacePrefix: "Acme.Billing");
-        var json = DocumentationJsonEmitter.Emit([module], result, config: config);
+        var json = DocRender.Json([module], result, config: config);
 
         AssertConformsToSchema(json);
     }
@@ -266,7 +267,7 @@ public class DocArtifactSchemaTests
             }
             """);
         var result = SemanticAnalyzer.Analyze([module]);
-        var json = DocumentationJsonEmitter.Emit([module], result);
+        var json = DocRender.Json([module], result);
 
         AssertConformsToSchema(json);
     }
@@ -305,7 +306,7 @@ public class DocArtifactSchemaTests
             }
             """);
         var result = SemanticAnalyzer.Analyze([module]);
-        var json = DocumentationJsonEmitter.Emit([module], result);
+        var json = DocRender.Json([module], result);
 
         AssertConformsToSchema(json);
     }
@@ -320,7 +321,7 @@ public class DocArtifactSchemaTests
         var schema = LoadSchema();
         SchemaRegistry.Global.Register(schema);
         var item = JsonSchema.FromText(
-            "{\"$ref\": \"https://trulic.dev/spec/doc-artifact.schema.json#/$defs/verifyPatternItem\"}");
+            "{\"$ref\": \"https://trulic.dev/spec/doc-artifact.schema.json#/$defs/patternItem\"}");
 
         Assert.True(item.Evaluate(JsonNode.Parse("{\"path\":\"Total\",\"value\":\"60.00\"}")).IsValid);
         Assert.True(item.Evaluate(JsonNode.Parse("{\"predicate\":\"Total > 50.00\"}")).IsValid);
@@ -418,7 +419,7 @@ public class DocArtifactSchemaTests
             }
             """);
         var result = SemanticAnalyzer.Analyze([module]);
-        var json = DocumentationJsonEmitter.Emit([module], result);
+        var json = DocRender.Json([module], result);
 
         AssertConformsToSchema(json);
     }
@@ -457,18 +458,18 @@ public class DocArtifactSchemaTests
     }
 
     [Fact]
-    public void SchemaVersion_MatchesEmitterVersion()
+    public void SchemaVersion_IsTheModelVersionAndHeadsTheChangelog()
     {
-        // Force a test failure when the version constant in the emitter is
-        // bumped without updating the CHANGELOG entry. The test doesn't
-        // directly read the emitter constant (it's internal), but it pins
-        // the schema's top-level `version` property so a change in either
-        // side is visible in code review.
-        var schemaText = File.ReadAllText(SchemaPath);
-        var parsed = JsonDocument.Parse(schemaText);
-        var version = parsed.RootElement
+        // The schema pins the version DocSystem.ArtifactVersion writes, and
+        // the newest CHANGELOG entry is that version's: a bump without an
+        // entry, or an entry without a bump, goes red here.
+        var version = JsonDocument.Parse(File.ReadAllText(SchemaPath)).RootElement
             .GetProperty("properties")
             .GetProperty("version");
-        Assert.Equal("0.33", version.GetProperty("const").GetString());
+        Assert.Equal(DocSystem.ArtifactVersion, version.GetProperty("const").GetString());
+
+        var changelog = Path.Combine(GoldenFile.RepoRoot(), "docs", "spec", "doc-artifact.CHANGELOG.md");
+        var newest = File.ReadLines(changelog).First(line => line.StartsWith("## ", StringComparison.Ordinal));
+        Assert.StartsWith($"## {DocSystem.ArtifactVersion} — ", newest);
     }
 }

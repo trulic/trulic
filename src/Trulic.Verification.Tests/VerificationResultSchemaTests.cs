@@ -98,7 +98,7 @@ public class VerificationResultSchemaTests
     [Fact]
     public void SchemaVersion_IsPinned()
     {
-        // Mirrors DocArtifactSchemaTests.SchemaVersion_MatchesEmitterVersion:
+        // Mirrors DocArtifactSchemaTests.SchemaVersion_IsTheModelVersionAndHeadsTheChangelog:
         // a version bump without a CHANGELOG entry must be visible in review.
         using var doc = LoadSchemaDoc();
         Assert.Equal("0.14", doc.RootElement.GetProperty("schemaVersion").GetString());

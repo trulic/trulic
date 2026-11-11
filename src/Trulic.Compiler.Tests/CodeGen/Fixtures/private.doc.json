@@ -1,5 +1,5 @@
 {
-  "version": "0.33",
+  "version": "0.34",
   "numericModel": "exact-rational-v1",
   "modules": [
     {
@@ -222,5 +222,6 @@
   ],
   "referenceIndex": [],
   "requirements": [],
-  "tagGovernance": []
+  "tagGovernance": [],
+  "trackers": {}
 }

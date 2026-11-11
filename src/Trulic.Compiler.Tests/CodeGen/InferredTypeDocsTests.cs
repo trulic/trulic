@@ -57,7 +57,7 @@ public class InferredTypeDocsTests
     {
         var (modules, result) = Analyze(Source);
 
-        using var doc = JsonDocument.Parse(DocumentationJsonEmitter.Emit(modules, result));
+        using var doc = JsonDocument.Parse(DocRender.Json(modules, result));
         var module = doc.RootElement.GetProperty("modules")[0];
         var rows = module.GetProperty("functions")[0].GetProperty("verifications")[0].GetProperty("assertions");
         Assert.Equal(["List<Money>", "Status", "Money"], Strings(rows[0].GetProperty("inputTypes")));
@@ -74,8 +74,8 @@ public class InferredTypeDocsTests
     {
         var (modules, result) = Analyze(Source);
 
-        var page = DocumentationMarkdownEmitter.Emit(
-            modules[0], null, null, out _, inferred: DocInferredTypes.From(result));
+        var page = DocRender.Markdown(
+            modules[0], null, out _, inferred: DocInferredTypes.From(result));
 
         Assert.Contains(
             "  - `([], Pending, { Amount: 1.0, Currency: \"SEK\" })` == 0 — inferred: `[]: List<Money>`, `Pending: Status`, "
@@ -90,9 +90,9 @@ public class InferredTypeDocsTests
     {
         var (modules, result) = Analyze(Source);
 
-        var page = DocumentationMarkdownEmitter.Emit(
-            modules[0], null, null, out _, inferred: DocInferredTypes.From(result));
-        var bare = DocumentationMarkdownEmitter.Emit(modules[0]);
+        var page = DocRender.Markdown(
+            modules[0], null, out _, inferred: DocInferredTypes.From(result));
+        var bare = DocRender.Markdown(modules[0]);
 
         Assert.Contains(
             "  - `([Money { Amount: 1.0, Currency: \"SEK\" }], Status.Done, Money { Amount: 2.0, Currency: \"SEK\" })` == 1"
@@ -117,7 +117,7 @@ public class InferredTypeDocsTests
             .Select(p => TrulicParser.Parse(File.ReadAllText(p)))
             .ToList();
         var result = SemanticAnalyzer.Analyze(modules);
-        var json = DocumentationJsonEmitter.Emit(modules, result);
+        var json = DocRender.Json(modules, result);
 
         var rows = 0;
         var values = 0;

@@ -82,7 +82,7 @@ public class WholeRecordCommandTests
     public void TheMarkdownPage_ListsAWholeRecordsCommands()
     {
         var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(Profile())]);
-        var markdown = DocumentationMarkdownEmitter.Emit(analysis.Modules[0], config: null, externTaint: null, out _);
+        var markdown = DocRender.Markdown(analysis.Modules[0], config: null, out _);
 
         Assert.Contains(
             "| Command | Arrow |\n" +
@@ -100,7 +100,7 @@ public class WholeRecordCommandTests
     public void DocsJson_CarriesAWholeRecordsCommands()
     {
         var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(Profile())]);
-        var json = DocumentationJsonEmitter.Emit(analysis.Modules, analysis);
+        var json = DocRender.Json(analysis.Modules, analysis);
         Trulic.Compiler.Tests.CodeGen.DocArtifactSchemaTests.AssertConformsToSchema(json);
 
         using var doc = JsonDocument.Parse(json);
@@ -124,6 +124,48 @@ public class WholeRecordCommandTests
         Assert.Equal("name != \"admin\"", Assert.Single(arrows[0].GetProperty("checks").EnumerateArray()).GetProperty("condition").GetString());
         Assert.True(arrows[1].GetProperty("unchanged").GetBoolean());
         Assert.False(rename.TryGetProperty("otherwise", out _));
+    }
+
+    /// <summary>A command's parameter carries its tags in docs.json, each
+    /// argument bound to a redacting field read as the placeholder (#1381
+    /// review): <c>Mark</c>'s <c>Key</c> carries <c>@Secret</c>.</summary>
+    [Fact]
+    public void DocsJson_CarriesACommandParamsTags_Redacted()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.Tagged
+
+            tag Secret propagates blocks [Logging]
+
+            tag Mark {
+              @Secret
+              Key: String
+            }
+
+            shape Profile {
+              Name: String
+
+              transitions {
+                init { Name: "" }
+
+                Rename(name: @Mark(Key: "s3cr3t") String) {
+                  _ => with { Name: name }
+                }
+              }
+            }
+            """);
+        var analysis = SemanticAnalyzer.Analyze([module]);
+        Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var json = DocRender.Json(analysis.Modules, analysis);
+        Trulic.Compiler.Tests.CodeGen.DocArtifactSchemaTests.AssertConformsToSchema(json);
+
+        Assert.DoesNotContain("s3cr3t", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("s3cr3t", DocRender.Markdown(module), StringComparison.Ordinal);
+        using var doc = JsonDocument.Parse(json);
+        var param = Assert.Single(doc.RootElement.GetProperty("modules")[0].GetProperty("shapes")[0]
+            .GetProperty("transitionGraph").GetProperty("commands")[0].GetProperty("params").EnumerateArray());
+        var tag = Assert.Single(param.GetProperty("tags").EnumerateArray());
+        Assert.Equal(("Mark", "@Mark(Key: [redacted])"), (tag.GetProperty("name").GetString(), tag.GetProperty("text").GetString()));
     }
 
     /// <summary>A requirement an arrow fulfills names the arrow on the page

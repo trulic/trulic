@@ -292,10 +292,6 @@ public class ProjectWideWorkPlacementTests
                 "CSharpEmitter.BuildCrossModuleFunctionContext",
                 "CSharpEmitter.Emit",
                 "CSharpEmitter.EmitCore",
-                // Resolves a field machine's governed union through the
-                // module's imports (#744), as CSharpEmitter does for
-                // IsTerminal, so it takes the lookup Emit builds once.
-                "DocumentationJsonEmitter.WriteModule",
                 // Resolves each callee's error channel in ITS module's domain
                 // index (#634), so it takes the lookup for the same reason the
                 // others do: one per owner module, never one per callee.

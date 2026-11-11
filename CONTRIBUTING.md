@@ -272,7 +272,7 @@ declined, because a threshold and a list of exclusions would both be arbitrary.
 
 ## Doc-Emitter Golden Tests
 
-`src/Trulic.Compiler.Tests/CodeGen/DocArtifactGoldenTests.cs` pins the full JSON and Markdown output of `DocumentationJsonEmitter` and `DocumentationMarkdownEmitter` against committed fixtures so any structural or spacing change in the pipeline surfaces as a reviewable diff:
+`src/Trulic.Compiler.Tests/CodeGen/DocArtifactGoldenTests.cs` pins the full JSON and Markdown output of the doc model (`DocSystemBuilder`, rendered by `DocumentationJsonEmitter` and `DocumentationMarkdownEmitter`) against committed fixtures so any structural or spacing change in the pipeline surfaces as a reviewable diff:
 
 | Fixture | Purpose |
 |---------|---------|
@@ -332,7 +332,7 @@ When adding a diagnostic, pick the next available number **within the appropriat
 - [ ] Update `docs/language-reference.md` (and any referenced section like §2.2 Documentation) so every claim describes a currently-implemented behavior.
 - [ ] Mark aspirational behavior clearly — e.g., "planned", "not yet implemented" — and link to the tracking issue rather than describing it as live.
 - [ ] If you add a new construct surfaced by the doc emitters, update the golden fixture at `src/Trulic.Compiler.Tests/CodeGen/Fixtures/full-coverage.trulic` and regenerate the goldens with `UPDATE_GOLDENS=1 dotnet test …`.
-- [ ] If you change the doc-artifact JSON shape, bump the version in `DocumentationJsonEmitter`, update `docs/spec/doc-artifact.schema.json`, and add a `docs/spec/doc-artifact.CHANGELOG.md` entry.
+- [ ] If you change the doc-artifact JSON shape, change the `DocSystem` records, bump `DocSystem.ArtifactVersion`, regenerate `docs/spec/doc-artifact.schema.json` (run `DocSchemaTests` with `UPDATE_GOLDENS=1`), and add a `## <version> —` entry to `docs/spec/doc-artifact.CHANGELOG.md`.
 
 Reviewers: reject PRs whose language-reference changes are not backed by tests (examples compiled, emitter output asserted, or golden files updated), and PRs that modify the doc-artifact shape without an accompanying schema + changelog bump.
 

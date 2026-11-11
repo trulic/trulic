@@ -7,6 +7,7 @@ using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
+using Trulic.Testing;
 using Trulic.Verification.Coverage;
 using Xunit;
 
@@ -51,7 +52,7 @@ public class ExternMetadataCoverageTests
             TargetFunction: "Test.Metadata.Pick", Calls: [call], Subject: new CallSpan(0, 1)) };
         var coverage = TrulicCoverage.Compute([module], ["Metadata.trulic"], rows, new Dictionary<string, IReadOnlyList<EmittedBranchSite>>());
         Assert.Equal(expected, coverage.Select(c => c.Target).Order(StringComparer.Ordinal));
-        using var json = System.Text.Json.JsonDocument.Parse(DocumentationJsonEmitter.Emit([module], analysis));
+        using var json = System.Text.Json.JsonDocument.Parse(DocRender.Json([module], analysis));
         Assert.Equal(expected, json.RootElement.GetProperty("modules")[0].GetProperty("outcomeOwners").EnumerateArray()
             .Select(o => o.GetProperty("target").GetString()).Order(StringComparer.Ordinal));
         var xml = XDocument.Parse(CoberturaExporter.ToCoberturaXml(coverage, System.IO.Directory.GetCurrentDirectory()));
