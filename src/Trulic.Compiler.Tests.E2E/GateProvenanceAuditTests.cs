@@ -82,7 +82,7 @@ public class GateProvenanceAuditTests
     /// newlines. One value, and it duplicates no key.
     /// </summary>
     private const string CensusDigest =
-        "74aca9660ca70d456762660a5a0b1f7416ddf1e383543fbe0177425f56948c09";
+        "72f968d03a0ab1092e38748d61eac2d436b78fee5349d280692933bf15976f97";
 
     /// <summary>
     /// Every test class has a row, and every row names a test class.
