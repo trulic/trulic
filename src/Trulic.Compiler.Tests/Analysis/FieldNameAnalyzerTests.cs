@@ -140,10 +140,10 @@ public class FieldNameAnalyzerTests
         Assert.Equal(help, diagnostic.Help);
     }
 
-    /// <summary>A whole union or enum value declares no member: a case's
-    /// payload field is read off the case, as a body reads it (TRULIC2123),
-    /// so an <c>is { … }</c> that reads it off the whole value is refused
-    /// before the host refuses it. <c>Text</c> reads on every value.</summary>
+    /// <summary>A whole union or enum value has no member: a case's field is
+    /// read off the case, as in a body (TRULIC2123), so an <c>is { … }</c>
+    /// that reads it off the whole value is refused before the host refuses
+    /// it.</summary>
     [Theory]
     [InlineData("union Pick {\n  One(Who: String)\n  Two\n}\npure G(): Pick\n  verify \"v\" { () is { Who: \"ab\" } }\n{\n  return Pick.One(\"ab\");\n}",
         "'Pick' has no member 'Who'.", "`Who` belongs to the case `One`, not to every 'Pick': compare the value whole, `== Pick.One(…)`")]
@@ -160,11 +160,11 @@ public class FieldNameAnalyzerTests
         Assert.Equal(help, diagnostic.Help);
     }
 
-    /// <summary><c>Text</c> reads on a whole value of every kind.</summary>
-    [Theory]
-    [InlineData("enum Shade {\n  Light\n  Dark\n}\npure G(): Shade\n  verify \"v\" { () is { Text: \"Light\" } }\n{\n  return Shade.Light;\n}")]
-    public void TextOffAWholeValue_IsNoRefusal(string declarations) =>
-        Assert.Empty(FieldDiagnostics(declarations));
+    /// <summary><c>Text</c> reads on every value, a whole enum value too.</summary>
+    [Fact]
+    public void TextOffAWholeValue_IsNoRefusal() =>
+        Assert.Empty(FieldDiagnostics(
+            "enum Shade {\n  Light\n  Dark\n}\npure G(): Shade\n  verify \"v\" { () is { Text: \"Light\" } }\n{\n  return Shade.Light;\n}"));
 
     /// <summary>A <c>with</c> over a built-in value itself is refused once,
     /// by the type checker.</summary>

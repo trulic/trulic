@@ -351,19 +351,15 @@ internal static class FieldNameAnalyzer
                 : type is not null && FieldsOf(type, analysis) is { } declared
                     ? (type.Type.Format(), declared)
                     : (null, null);
-            if (fields is null && reads && type is not null
-                && !IntrinsicMemberCalls.UniversalProjection(segment.Name)
-                && WholeCases(type, analysis) is { } cases)
-            {
-                return NoCaseMember(name, i, type, cases);
-            }
             if (fields is null)
             {
+                // An `is { … }` reads `Text` on every value (#1249).
+                if (reads && IntrinsicMemberCalls.UniversalProjection(segment.Name)) return null;
+                if (reads && type is not null && WholeCases(type, analysis) is { } cases)
+                    return NoCaseMember(name, i, type, cases);
                 // A `with` over a built-in value itself is the type checker's
                 // TRULIC2010 ("has no fields to set").
                 if (BuiltInOf(type, analysis) is not { } builtIn || i == 0 && !reads) return null;
-                // An `is { … }` reads `Text` on every value (#1249).
-                if (reads && IntrinsicMemberCalls.UniversalProjection(segment.Name)) return null;
                 if (reads && ScalarMemberPatterns.MemberTypeOf(type!, segment.Name, name.Node.Location, analysis) is { } member)
                 {
                     type = segment.Index is null ? member : ItemOf(member, analysis);
@@ -402,32 +398,31 @@ internal static class FieldNameAnalyzer
         return null;
     }
 
-    /// <summary>The cases of a union, an error or an enum that a value of
-    /// <paramref name="type"/> is as a whole, through its aliases, or null for
-    /// any other type. Such a value declares no member of its own: a case's
-    /// payload field is read off the case, as a body reads it (TRULIC2123).</summary>
-    private static IReadOnlyList<(string Name, IReadOnlyList<string> Fields)>? WholeCases(
-        BoundType type, ModuleAnalysis analysis) =>
-        analysis.UnionOfCase(type) is null
-        && analysis.ResolveBaseType(type) is { } resolved
+    /// <summary>The cases of the union, error or enum that <paramref name="type"/>
+    /// names whole, through its aliases; null for any other type. Such a value
+    /// has no member of its own: a case's field is read off the case, as in a
+    /// body (TRULIC2123).</summary>
+    private static IReadOnlyList<UnionVariant>? WholeCases(BoundType type, ModuleAnalysis analysis) =>
+        analysis.UnionOfCase(type) is null && analysis.ResolveBaseType(type) is { } resolved
             ? analysis.DeclarationOf(resolved.Base)?.Declaration switch
             {
-                UnionDecl union => [.. union.Variants.Select(v => (v.Name, (IReadOnlyList<string>)[.. v.Fields.Select(f => f.Name)]))],
-                ErrorDecl error => [.. error.Variants.Select(v => (v.Name, (IReadOnlyList<string>)[.. v.Fields.Select(f => f.Name)]))],
-                EnumDecl e => [.. e.Members.Select(m => (m.Name, (IReadOnlyList<string>)[]))],
+                UnionDecl union => union.Variants,
+                ErrorDecl error => error.Variants,
+                EnumDecl e => e.Variants,
                 _ => null,
             }
             : null;
 
-    /// <summary>The refusal of segment <paramref name="at"/>, which reads a
-    /// member off a whole union, error or enum value. The help names the cases
-    /// that carry the field, compared whole.</summary>
-    private static Diagnostic NoCaseMember(
-        Written name, int at, BoundType type, IReadOnlyList<(string Name, IReadOnlyList<string> Fields)> cases)
+    /// <summary>The refusal of segment <paramref name="at"/>, read off a whole
+    /// union, error or enum value. The help names the cases that declare it.</summary>
+    private static Diagnostic NoCaseMember(Written name, int at, BoundType type, IReadOnlyList<UnionVariant> cases)
     {
         var segment = name.Path[at];
         var owner = type.Type.Format();
-        var carriers = cases.Where(c => c.Fields.Contains(segment.Name, StringComparer.Ordinal)).Select(c => c.Name).ToList();
+        var carriers = cases
+            .Where(c => c.Fields.Any(f => string.Equals(f.Name, segment.Name, StringComparison.Ordinal)))
+            .Select(c => c.Name)
+            .ToList();
         return new Diagnostic(
             DiagnosticCodes.InvalidFieldAccess,
             $"'{owner}' has no member '{segment.Name}'.",
