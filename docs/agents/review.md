@@ -21,6 +21,7 @@ Rank findings by these consequences, the worst first:
 - When examples change, check corpus expectations in every consuming test project, including the LSP and extension.
 - Check changed source text as strict UTF-8 when generated punctuation differs across platforms.
 - When verification fixtures add or remove parser entry-point references, run `HarnessAltitudeAuditTests` and refresh its audited counts.
+- When a red run needs a test seam, run the negative control for the removed mechanism again against the seam as it ships. A red run with other wiring does not show that the final test can fail.
 - A change that rewrites or synthesizes a name, such as a pattern head or a qualified case, can lose the declaring module. Try it with a selective import that hides the declaration, a local declaration of the same name, and the name nested one level deeper.
 
 ## Skip
