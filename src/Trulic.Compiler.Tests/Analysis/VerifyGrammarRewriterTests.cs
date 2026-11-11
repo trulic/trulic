@@ -58,14 +58,18 @@ public class VerifyGrammarRewriterTests
     /// <summary>An <c>is { … }</c> states one condition per field (#1353):
     /// colon-less comparisons on one field, written next to each other or
     /// after a chain on it, become one chain, and the fixed module analyses
-    /// clean of both the colon rule and the repeat rule. A comment between
-    /// the two stays, so there each item only gets its colon.</summary>
+    /// clean of both the colon rule and the repeat rule. A comment the join
+    /// would drop stays, and so does a condition <c>&amp;&amp;</c> cannot extend (an `||`
+    /// chain, a whole-expression entry): there each item only gets its colon.</summary>
     [Theory]
     [InlineData("Total > 30.00, Total < 100.00", "Total: > 30.00 && < 100.00")]
     [InlineData("Total > 30.00,\n      Total < 100.00, Total != 50.00", "Total: > 30.00 && < 100.00 && != 50.00")]
     [InlineData("Total: > 30.00, Total < 100.00", "Total: > 30.00 && < 100.00")]
     [InlineData("Total > 30.00, Items.Length: 1, Total < 100.00", "Total: > 30.00, Items.Length: 1, Total: < 100.00")]
     [InlineData("Total > 30.00, // lower bound\n      Total < 100.00", "Total: > 30.00, // lower bound\n      Total: < 100.00")]
+    [InlineData("Total: > 30.00 && true, Total < 100.00", "Total: > 30.00 && true, Total: < 100.00")]
+    [InlineData("Total: > 90.00 || < 50.00, Total != 40.00", "Total: > 90.00 || < 50.00, Total: != 40.00")]
+    [InlineData("Items.Length: > 0, Items /* count */ .Length < 3", "Items.Length: > 0, Items /* count */ .Length: < 3")]
     public void ColonlessComparisonsOnOneField_AreJoinedIntoOneChain(string items, string expected)
     {
         var source = $$"""
@@ -88,7 +92,7 @@ public class VerifyGrammarRewriterTests
         var codes = SemanticAnalyzer.Analyze([TrulicParser.Parse(result.Output!)]).Diagnostics
             .Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.Code).ToList();
         Assert.DoesNotContain(DiagnosticCodes.ColonlessFieldComparison, codes);
-        if (!expected.Contains("Items", StringComparison.Ordinal) && !expected.Contains("//", StringComparison.Ordinal))
+        if (!expected.Contains(',', StringComparison.Ordinal))
             Assert.DoesNotContain(DiagnosticCodes.DuplicateFieldName, codes);
     }
 

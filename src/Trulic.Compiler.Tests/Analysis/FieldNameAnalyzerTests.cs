@@ -121,6 +121,25 @@ public class FieldNameAnalyzerTests
             """));
     }
 
+    /// <summary>A path that steps into a built-in value: an <c>is { … }</c>
+    /// reads only a member the binder types there, and a <c>with</c> sets
+    /// nothing there. A list behind an alias indexes as the list does.</summary>
+    [Theory]
+    [InlineData("pure G(n: Integer): Item\n  verify \"v\" { (1) is { Lines.Lenght: 0 } }\n{\n  return Item { Qty: n, In: Inner { A: 1, B: 2 }, Lines: [] };\n}",
+        "'List<Inner>' has no member 'Lenght'.", "did you mean `Length`?")]
+    [InlineData("pure G(i: Item): Item {\n  return i with { Lines.Length: 0 };\n}",
+        "'List<Inner>' has no field 'Length' to set.", "a built-in value has no fields: set it whole, `Lines: …`")]
+    [InlineData("type Rows: List<Inner>\nshape Held {\n  Rows: Rows\n}\npure G(h: Held): Held {\n  return h with { Rows[0].Zed: 1 };\n}",
+        "Field 'Zed' does not exist on 'Inner'.", "'Inner' declares `A`, `B`")]
+    public void APathIntoABuiltInValue_ReadsOnlyItsMembers(string declarations, string message, string help)
+    {
+        var diagnostic = Assert.Single(FieldDiagnostics(declarations));
+
+        Assert.Equal(DiagnosticCodes.InvalidFieldAccess, diagnostic.Code);
+        Assert.Equal(message, diagnostic.Message);
+        Assert.Equal(help, diagnostic.Help);
+    }
+
     /// <summary>The payload a <c>rejects</c> row expects builds nothing: its
     /// repeat is named, not set.</summary>
     [Fact]

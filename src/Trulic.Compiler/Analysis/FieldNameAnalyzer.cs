@@ -334,10 +334,11 @@ internal static class FieldNameAnalyzer
     /// The first segment of <paramref name="name"/> that names no field of
     /// the record before it. Each step reads the field's type
     /// (<see cref="ModuleAnalysis.MemberTypeOf"/>, then the element of a list
-    /// or the value of a map an index reads). A step whose type is no record
-    /// the rule can list, such as a list read by <c>Items.Length</c> or a type
-    /// parameter, stops the walk quietly.
-    /// <paramref name="reads"/> is true for a list that reads its paths.
+    /// or the value of a map an index reads, through its aliases). A step over
+    /// a built-in value, such as a list, has no fields: a list that reads its
+    /// paths (<paramref name="reads"/>, an <c>is { … }</c>) reads a member the
+    /// binder types there (<c>Lines.Length</c>), and a list that sets its paths
+    /// sets nothing there. A step over a type parameter stops the walk quietly.
     /// </summary>
     private static Diagnostic? Unknown(Written name, Owner owner, bool reads, ModuleAnalysis analysis)
     {
@@ -350,7 +351,18 @@ internal static class FieldNameAnalyzer
                 : type is not null && FieldsOf(type, analysis) is { } declared
                     ? (type.Type.Format(), declared)
                     : (null, null);
-            if (fields is null) return null;
+            if (fields is null)
+            {
+                if (BuiltInOf(type, analysis) is not { } builtIn) return null;
+                // An `is { … }` reads `Text` on every value (#1249).
+                if (reads && IntrinsicMemberCalls.UniversalProjection(segment.Name)) return null;
+                if (reads && ScalarMemberPatterns.MemberTypeOf(type!, segment.Name, name.Node.Location, analysis) is { } member)
+                {
+                    type = segment.Index is null ? member : ItemOf(member, analysis);
+                    continue;
+                }
+                return NoMember(name, i, type!, builtIn, reads, analysis);
+            }
             if (!fields.Contains(segment.Name, StringComparer.Ordinal))
             {
                 // An `is { … }` reads its path, and every value reads `Text`
@@ -377,13 +389,65 @@ internal static class FieldNameAnalyzer
             if (type is null) return null;
             type = analysis.MemberTypeOf(type, segment.Name);
             if (segment.Index is not null)
-                type = type is { Identity: BoundTypeIdentity.BuiltIn { Name: "List" }, TypeArguments.Count: 1 }
-                    ? type.TypeArguments[0]
-                    : type is { Identity: BoundTypeIdentity.BuiltIn { Name: "Map" }, TypeArguments.Count: 2 }
-                        ? type.TypeArguments[1]
-                        : null;
+                type = ItemOf(type, analysis);
         }
         return null;
+    }
+
+    /// <summary>The item an index reads from <paramref name="collection"/>:
+    /// a list's element or a map's value, through the aliases of the
+    /// collection. Null for any other type.</summary>
+    private static BoundType? ItemOf(BoundType? collection, ModuleAnalysis analysis) =>
+        collection is null ? null : analysis.ResolveBaseType(collection)?.Base switch
+        {
+            { Identity: BoundTypeIdentity.BuiltIn { Name: "List" }, TypeArguments.Count: 1 } list => list.TypeArguments[0],
+            { Identity: BoundTypeIdentity.BuiltIn { Name: "Map" }, TypeArguments.Count: 2 } map => map.TypeArguments[1],
+            _ => null,
+        };
+
+    /// <summary>The built-in type a value of <paramref name="type"/> is,
+    /// through its aliases, or null for a declaration or a type parameter.</summary>
+    private static BoundType? BuiltInOf(BoundType? type, ModuleAnalysis analysis) =>
+        type is not null
+        && analysis.ResolveBaseType(type)?.Base is { Identity: BoundTypeIdentity.BuiltIn } builtIn
+        && analysis.DeclarationOf(builtIn) is null
+            ? builtIn
+            : null;
+
+    /// <summary>
+    /// The refusal of segment <paramref name="at"/>, which steps into a
+    /// built-in value: one the binder types no member of that name on, in a
+    /// list that reads its paths, and any name in a list that sets them,
+    /// since a built-in value has no fields to set.
+    /// </summary>
+    private static Diagnostic NoMember(
+        Written name, int at, BoundType type, BoundType builtIn, bool reads, ModuleAnalysis analysis)
+    {
+        var segment = name.Path[at];
+        var owner = type.Type.Format();
+        var receiver = ((BoundTypeIdentity.BuiltIn)builtIn.Identity).Name;
+        var members = IntrinsicReceivers.MembersOf(receiver)
+            .Where(member => ScalarMemberPatterns.MemberTypeOf(type, member, name.Node.Location, analysis) is not null)
+            .ToList();
+        var closest = Suggestions.ClosestKeyword(segment.Name, members);
+        return new Diagnostic(
+            DiagnosticCodes.InvalidFieldAccess,
+            reads
+                ? $"'{owner}' has no member '{segment.Name}'."
+                : $"'{owner}' has no field '{segment.Name}' to set.",
+            DiagnosticSeverity.Error,
+            name.Node.Location)
+        {
+            Help = !reads
+                ? at == 0
+                    ? "a built-in value has no fields to set"
+                    : $"a built-in value has no fields: set it whole, `{Spelled(name.Path.Take(at))}: …`"
+                : closest is not null
+                    ? $"did you mean `{closest}`?"
+                    : members.Count == 0
+                        ? $"'{owner}' has no member a path can read; compare it whole"
+                        : $"'{owner}' reads {string.Join(", ", members.Select(m => $"`{m}`"))}",
+        };
     }
 
     /// <summary>The fields a value of <paramref name="type"/> has: a shape's

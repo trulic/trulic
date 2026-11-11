@@ -105,14 +105,16 @@ public static class VerifyGrammarRewriter
         {
             if (site.FieldPath.End is not { } end) continue;
             var at = Offset(lineStarts, source.Length, end.Line, end.Column);
-            // The join drops the text between the two items, so it runs only
-            // when that text is the comma: a comment there stays, and the
-            // item gets its colon.
+            // The join drops the text from the item before to this item's
+            // operator, so it runs only when that text is the comma and the
+            // field path: a comment there stays, and the item gets its colon.
             if (site.JoinsInto is { } before
                 && before.End is { } beforeEnd
                 && Offset(lineStarts, source.Length, beforeEnd.Line, beforeEnd.Column) is var from
-                && source[from..Offset(lineStarts, source.Length, site.Item.Location.Line, site.Item.Location.Column)]
-                    .Trim() == ",")
+                && Offset(lineStarts, source.Length, site.Item.Location.Line, site.Item.Location.Column) is var item
+                && source[from..item].Trim() == ","
+                && !source.AsSpan(item, at - item).Contains("//", StringComparison.Ordinal)
+                && !source.AsSpan(item, at - item).Contains("/*", StringComparison.Ordinal))
             {
                 edits.Add(new Edit(from, at, " &&"));
             }

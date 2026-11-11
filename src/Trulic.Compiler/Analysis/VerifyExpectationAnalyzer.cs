@@ -151,11 +151,31 @@ public static class VerifyExpectationAnalyzer
                 if (ColonlessPath(items[i]) is not { } path)
                     continue;
                 var joins = i > 0 && FieldOf(items[i - 1]) is { } before
-                    && before.SequenceEqual(PathParts(path), StringComparer.Ordinal);
+                    && before.SequenceEqual(PathParts(path), StringComparer.Ordinal)
+                    && TakesAJoin(items[i - 1], before);
                 sites.Add(new Site(items[i], path, joins ? items[i - 1] : null));
             }
         }
         return sites;
+    }
+
+    /// <summary>
+    /// Whether <c>&amp;&amp; &lt;op&gt; …</c> can follow the condition of
+    /// <paramref name="item"/> on <paramref name="path"/> and mean "and": a
+    /// colon-less comparison, or a chain that joins comparisons with
+    /// <c>&amp;&amp;</c> only. After an <c>||</c> the join would bind to the
+    /// last comparison alone, and after an entry that is a whole expression
+    /// (<c>Total: &gt; 0 &amp;&amp; true</c>) the parser reads the rest of the
+    /// chain as that expression (<see cref="ComparisonPatterns.FieldExpectationEntries"/>).
+    /// </summary>
+    private static bool TakesAJoin(VerifyPatternItem item, IReadOnlyList<string> path)
+    {
+        if (!item.ColonBound) return true;
+        return item.Predicate is { } predicate && Comparisons(predicate);
+
+        bool Comparisons(AstNode predicate) => predicate is BinaryExpr { Operator: "&&" } chain
+            ? Comparisons(chain.Left) && Comparisons(chain.Right)
+            : ComparisonPatterns.AsFieldComparison(predicate, path) is not null;
     }
 
     /// <summary>The left operand of a colon-less field comparison, or null.</summary>
