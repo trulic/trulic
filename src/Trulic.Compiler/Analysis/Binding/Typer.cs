@@ -822,6 +822,23 @@ internal sealed partial class Typer
     private readonly HashSet<AstNode> _rowSlots = new(ByReference.Instance);
     private readonly HashSet<AstNode> _rowComparisons = new(ByReference.Instance);
 
+    /// <summary>The reads a guard proves hold a value (#1360,
+    /// <see cref="OptionPresence"/>).</summary>
+    private ISet<AstNode> _present = new HashSet<AstNode>(ByReference.Instance);
+
+    /// <summary>Guarded reads that stay an <c>Option</c>: a match subject and
+    /// an operand compared with an <c>Option</c>.</summary>
+    private readonly HashSet<AstNode> _keepsOption = new(ByReference.Instance);
+
+    /// <summary>Reads no slot types that want a payload: an operand, and the
+    /// receiver of a member the <c>Option</c> does not declare
+    /// (<c>Value</c> and <c>Text</c> are its own).</summary>
+    private readonly HashSet<AstNode> _wantsPayload = new(ByReference.Instance);
+
+    /// <summary>The <c>Option</c> type of each read narrowed to its payload,
+    /// for the next round of a root (#1360).</summary>
+    private readonly Dictionary<AstNode, BoundType> _narrowedFrom = new(ByReference.Instance);
+
     private LetStatement? _unannotated;
 
     private BoundType Boolean(AstNode at) => _analysis.BuiltInType("Boolean", at.Location);
@@ -839,7 +856,11 @@ internal sealed partial class Typer
     /// annotation whose table types the <c>let</c> the same (#1241, D10).</summary>
     public static TypedModule Type(ModuleDecl module, ModuleAnalysis analysis, LetStatement? unannotated = null)
     {
-        var typer = new Typer(module, analysis) { _unannotated = unannotated };
+        var typer = new Typer(module, analysis)
+        {
+            _unannotated = unannotated,
+            _present = OptionPresence.PresentReads(module, analysis.BuiltOver),
+        };
         typer.TypeTransitionPatterns();
         var roots = ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver).ToList();
         foreach (var root in roots)
@@ -1521,6 +1542,20 @@ internal sealed partial class Typer
                     if (node is CallExpr call && type is not null && GenericVariant(call) is { Owner.TypeArguments.Count: 0 } inferred)
                         RecheckPayload(call, inferred, type);
                 }
+                // A guarded `Option` read where its payload is wanted is the
+                // payload (#1360).
+                // A later round reads the read's recorded type, which is
+                // already the payload, so it decides from the `Option` again.
+                if (type is not null && OwnOptionPayload(type) is null
+                    && typer._narrowedFrom.TryGetValue(node, out var unnarrowed))
+                    type = unnarrowed;
+                var payload = Narrowed(node, type, expected);
+                _typed.RecordUnwrap(node, payload is not null);
+                if (payload is not null)
+                {
+                    typer._narrowedFrom[node] = type!;
+                    type = payload;
+                }
                 // A bare variant at a slot whose union does not declare it is
                 // TRULIC2099's refusal; it is Error here, so no rule refuses
                 // it a second time.
@@ -1578,6 +1613,59 @@ internal sealed partial class Typer
                 _current = outer;
             }
         }
+
+        /// <summary>Marks <paramref name="left"/> or <paramref name="right"/>
+        /// to stay an <c>Option</c> when it is a guarded read and the other
+        /// operand is <c>None</c>, a <c>Some(…)</c> or another <c>Option</c>
+        /// that no guard narrows.</summary>
+        private void KeepsOptionBeside(AstNode left, AstNode right)
+        {
+            foreach (var (read, other) in new[] { (left, right), (right, left) })
+            {
+                if (!typer._present.Contains(read)) continue;
+                if (other is NoneExpr or LiteralExpr { Kind: LiteralKind.None } or SomeExpr
+                    || !typer._present.Contains(other)
+                       && Peek(other) is { } otherType && OwnOptionPayload(otherType) is not null)
+                    typer._keepsOption.Add(read);
+            }
+        }
+
+        /// <summary>The type of <paramref name="node"/> without recording it,
+        /// for a choice that depends on it.</summary>
+        private BoundType? Peek(AstNode node) =>
+            _current is { } site
+                ? ExpressionTypes.Synthesize(node, site.Scope, site.Types, site.BoundTypes, _analysis, site.Binders)
+                : null;
+
+        /// <summary>
+        /// The payload type of a read that a guard proves holds a value
+        /// (<see cref="OptionPresence"/>, #1360), where a payload is wanted: a
+        /// slot of another type, an operand, or the receiver of a member the
+        /// <c>Option</c> does not declare. Null where the read stays the
+        /// <c>Option</c>: an <c>Option</c> slot, and a place no slot types,
+        /// such as an unannotated <c>let</c>, a list element or a table input.
+        /// </summary>
+        private BoundType? Narrowed(AstNode node, BoundType? type, BoundType? expected)
+        {
+            if (node is not (IdentifierExpr or QualifiedIdentifierExpr or MemberAccessExpr)
+                || type is null
+                || !typer._present.Contains(node)
+                || typer._keepsOption.Contains(node)
+                || OwnOptionPayload(type) is not { } payload)
+                return null;
+            var wanted = expected is null
+                ? typer._wantsPayload.Contains(node)
+                : _analysis.ResolveBaseType(expected)?.Base is not { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" } };
+            return wanted ? _analysis.Relocate(payload, node.Location) : null;
+        }
+
+        /// <summary>The payload of an <c>Option</c> itself; null for any
+        /// other type, an alias over an <c>Option</c> included.</summary>
+        private BoundType? OwnOptionPayload(BoundType type) =>
+            _analysis.ResolveBaseType(type) is
+                { AliasHops: 0, Base: { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" }, TypeArguments: [var payload] } }
+                ? payload
+                : null;
 
         /// <summary>An operand of arithmetic or an ordering reads through each
         /// alias it holds to the built-in scalar the operator takes (#1241,
@@ -2515,6 +2603,7 @@ internal sealed partial class Typer
                     return;
                 }
                 case MemberAccessExpr member:
+                    if (member.MemberName is not ("Value" or "Text")) typer._wantsPayload.Add(member.Object);
                     Value(member.Object, env, null);
                     return;
                 case FieldAssignment { Path: [var name] } named:
@@ -2527,6 +2616,8 @@ internal sealed partial class Typer
                     // TRULIC2117): an operand typed by the other is no slot.
                     typer._rowSlots.Add(binary.Left);
                     typer._rowSlots.Add(binary.Right);
+                    typer._wantsPayload.Add(binary.Left);
+                    typer._wantsPayload.Add(binary.Right);
                     _typed.RecordOperand(binary.Left);
                     _typed.RecordOperand(binary.Right);
                     if (binary.Operator is "&&" or "||" or "and" or "or")
@@ -2552,6 +2643,11 @@ internal sealed partial class Typer
                     // `Option<Date>`) compared or ordered with a value.
                     var equality = binary.Operator is "==" or "!=";
                     var comparison = equality || binary.Operator is "<" or "<=" or ">" or ">=";
+                    // A guarded read compared or ordered with an `Option` stays
+                    // one; beside a value of another type it is its payload
+                    // (#1360).
+                    if (comparison)
+                        KeepsOptionBeside(binary.Left, binary.Right);
                     bool Takes(AstNode operand) => HoleShaped(operand)
                         || equality && TakesItsSlot(operand, env)
                         || comparison && LiteralShaped(operand) && ExpressionTypes.AsNumericLiteral(operand) is null
@@ -2572,6 +2668,7 @@ internal sealed partial class Typer
                     return;
                 }
                 case UnaryExpr unary:
+                    typer._wantsPayload.Add(unary.Operand);
                     Value(unary.Operand, env,
                         unary.Operator is "not" or "!" ? Condition(unary.Operand, $"the operand of `{unary.Operator}`") : null);
                     return;
@@ -2698,7 +2795,11 @@ internal sealed partial class Typer
                     // A member that returns its receiver's own type gives
                     // the receiver the call's slot where the emitter writes
                     // it there: a map, or a list builder an `add` extends
-                    // (ListBuilders), not a stored or computed list.
+                    // (ListBuilders), not a stored or computed list. A
+                    // guarded `Option` receiver of an intrinsic is its
+                    // payload (#1360); a function that takes a receiver
+                    // types it at its own parameter.
+                    if (!_analysis.TakesAReceiver(member.MemberName)) typer._wantsPayload.Add(member.Object);
                     Value(member.Object, env,
                         expected is not null
                         && (IsBuiltIn(expected, "Map")
@@ -2970,6 +3071,7 @@ internal sealed partial class Typer
 
         private void Match(MatchExpr match, ImmutableDictionary<string, Symbol> env, BoundType? expected)
         {
+            typer._keepsOption.Add(match.Subject);
             var subject = Value(match.Subject, env, null);
             // Over a call that can reject (§4.2), an arm names a kind of the
             // callee's error union or matches the success value.

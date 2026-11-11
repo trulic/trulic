@@ -92,6 +92,8 @@
 1355-an-arm-closed-by-if-else
 1355-an-if-arm-leaks-a-tag-in-the-function
 1355-an-if-arm-returns-a-tagged-value
+1360-a-claim-over-option-value
+1360-a-guarded-option-reads-its-payload
 592-bare-pattern-hidden-base-collision
 592-foreign-module-qualifier
 592-implicit-import-alias

@@ -165,6 +165,13 @@ internal static class UfcsRewriter
     [ThreadStatic]
     private static IReadOnlyDictionary<SourceLocation, string>? _bareConstructions;
 
+    /// <summary>The <c>Value</c> each guarded <c>Option</c> path reads
+    /// through (<see cref="GuardedPaths"/>, #1360): under <c>s != None</c>,
+    /// <c>s.Length</c> is written <c>s.Value.Length</c>. Resolved and passed
+    /// in as <see cref="_bareVariantValues"/> is.</summary>
+    [ThreadStatic]
+    private static IReadOnlyDictionary<SourceLocation, GuardedPaths.Expansion>? _guardedPaths;
+
     /// <summary>
     /// Constrained type aliases visible to the module, mapped to their declared
     /// base type. A decision table's input variable (or a <c>match</c> subject,
@@ -456,7 +463,8 @@ internal static class UfcsRewriter
         bool csharpEmission = false,
         IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits = null,
         IReadOnlyDictionary<SourceLocation, BareVariantValue>? bareVariantValues = null,
-        IReadOnlyDictionary<SourceLocation, string>? bareConstructions = null)
+        IReadOnlyDictionary<SourceLocation, string>? bareConstructions = null,
+        IReadOnlyDictionary<SourceLocation, GuardedPaths.Expansion>? guardedPaths = null)
     {
         // Resolved before this rewrite's thread state is set: the resolution
         // runs the analysis rewrite itself. The analysis path passes its own.
@@ -466,8 +474,12 @@ internal static class UfcsRewriter
         var bareConstructs = bareConstructions ?? (symbols is null
             ? BareConstructions.Resolve(module, allModules, moduleLookup, calleeEmits, bareVariants)
             : null);
+        var guarded = guardedPaths ?? (symbols is null
+            ? GuardedPaths.Resolve(module, allModules, moduleLookup, calleeEmits)
+            : null);
         _bareVariantValues = bareVariants;
         _bareConstructions = bareConstructs;
+        _guardedPaths = guarded;
         _importedFunctionClasses = importedFunctionClasses;
         _aliasQualifiedFunctionClasses = aliasQualifiedFunctionClasses;
         _declaringNamespaces = declaringNamespaces;
@@ -506,6 +518,7 @@ internal static class UfcsRewriter
             _handlingScope = null;
             _bareVariantValues = null;
             _bareConstructions = null;
+            _guardedPaths = null;
         }
     }
 
@@ -1524,6 +1537,13 @@ internal static class UfcsRewriter
     {
         switch (expr)
         {
+            // A member of a guarded `Option` reads its payload's member
+            // (#1360): the path takes the `Value` it reads through.
+            case QualifiedIdentifierExpr guardedPath
+                when _guardedPaths is { Count: > 0 } guarded
+                     && guarded.TryGetValue(guardedPath.Location, out var expansion)
+                     && expansion.Apply(guardedPath) is { } expanded:
+                return RewriteExpr(expanded, scope, functionsByName, typeFieldsByName);
             // The access spans the name it replaces, so a reader of the typed
             // table reaches the name's entry at its place (TypedModule's
             // SiteKey); the synthesized `self` keeps no end.

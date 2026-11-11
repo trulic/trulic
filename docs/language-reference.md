@@ -4150,6 +4150,54 @@ the base `Option`. This is also true in a nested payload: over an
 destructure of a variant whose field is named `Value` is not such a layer:
 `Some(A { Value: v })` matches only the variant `A`.
 
+**A guard proves that an `Option` holds a value (#1360).** `o.Value` throws
+when `o` is `None`, a fault outside the closed defect set (§3.11). So
+`o.Value` is legal only where a guard proves that `o` holds a value, and
+elsewhere it is **`TRULIC2186`**: in a body, a `check`, a verify row and a
+`forall` claim. A guard is a fact the division guard reads too (§4.8.3):
+`o != None` or `o == Some(…)`, in an enclosing `if`, after an early return
+(`if (o == None) { return …; }`), in a function's earlier `check` (not a
+shape's or an alias's, §4.8.3), on the left of `&&` (or
+`o == None ||`), in an `if` expression, or in a claim's `where` filter. A
+`let` over a guarded read carries the guard: after `let n = o`, `n` holds a
+value too. A guard over one value proves nothing about another, and a guard
+that a `let` rebinds no longer holds.
+
+Under such a guard the value reads as its payload, with or without `.Value`.
+A bare `o` fills a slot of the payload's type, an operand of an operator and
+a receiver of a member, as `o.Value` does, and a member the payload answers
+reads on the payload: under `s != None`, `s.Length` is `s.Value.Length`, and
+`b.O.Length` and `s.contains("a")` read the same way, as does a field of the
+payload (`i.L` over `i: Option<Inner>`, in a body or a shape's `check`); it
+still fills an `Option` slot,
+a comparison with `None`, `Some(…)` or another `Option`, and a `match`
+subject as the `Option` itself. Where no slot types it, as in an unannotated
+`let`, a list element or a table input, it stays the `Option` too, and
+`o.Text` renders the `Option`, since `Text` is a member of the `Option`. A `Some(x)` arm reads the payload too. A `Result`
+has no `.Value` at all, guarded or not: it is `TRULIC2186`, and a `Result`
+passes on whole. `.Value` on an alias reads its base (§3.3.1): over
+`type Maybe: Option<Integer>`, `m.Value` is the `Option<Integer>`.
+
+```trulic emit
+module Docs.OptionGuard
+
+pure NextOrZero(o: Option<Integer>): Integer
+  verify "the payload, one up" {
+    (Some(3)) == 4
+    (None) == 0
+  }
+{
+  if (o == None) {
+    return 0;
+  }
+  return o + 1;
+}
+```
+
+The Z3 tier encodes neither `None` nor `Some(…)`, so it refuses a claim
+whose guard names one, and the sampler draws no `Option`: such a claim stays
+undischarged (`TRULIC3007`) rather than proven (§6.9.2).
+
 **Note**: See section 3.9 for comprehensive details on `Option<T>` as part of the generic type system.
 
 Implicit stored-container conversions into checked alias elements require a
@@ -4276,8 +4324,8 @@ whose type this table does not give it to is **TRULIC2122**, at the call, naming
 the receiver's type and what that type does carry — so `m.add(1)` over a `Map`
 is refused in Trulic vocabulary rather than reaching the host compiler as
 CS1061. The rule reads the receiver's type from the binder, so it judges a
-receiver with no declared name too: `o.Value.Keys` over an `Option<String>`,
-`xs.Head.Value.Keys` and `(if (c) { s } else { s }).Keys` are `TRULIC2122`.
+receiver with no declared name too: `xs.Head.Keys` over a `List<String>`,
+`xs.Reverse.Keys` and `(if (c) { s } else { s }).Keys` are `TRULIC2122`.
 A receiver of a type this rule does not judge, such as a shape, stays `TRULIC2120`.
 **An argument has the type the member takes on that receiver.** A
 member that takes an argument and no callback states its argument types per
@@ -6314,7 +6362,7 @@ Numeric result comparisons widen both values to their exact common representatio
 
 ### 4.8.3 Divisor guards (no division by zero)
 
-A divisor must be provably nonzero. Nonzero literals, refined aliases, function checks, enclosing conditions, early returns and short-circuit conditions can establish that fact. The rule reaches every expression root, including rows, checks, examples, tag arguments and transition seeds. Shape checks run independently; one does not guard another. Division by zero is a defect, not a rejection.
+A divisor must be provably nonzero. Nonzero literals, refined aliases, function checks, enclosing conditions, early returns and short-circuit conditions can establish that fact. The rule reaches every expression root, including rows, checks, examples, tag arguments and transition seeds. Shape and alias checks run independently, since the boundary parser runs every one of them; one does not guard another. Division by zero is a defect, not a rejection.
 
 ```trulic emit
 module Docs.GuardedSplit

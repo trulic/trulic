@@ -300,6 +300,9 @@ public class ProjectWideWorkPlacementTests
                 // index (#634), so it takes the lookup for the same reason the
                 // others do: one per owner module, never one per callee.
                 "ExpressionEmitter.BuildCalleeParams",
+                // The guarded-path resolution (#1360) runs the analysis
+                // rewrite and types it, as BareConstructions does.
+                "GuardedPaths.Resolve",
                 "IntentInferrer.InferEmits",
                 "ManifestEmitter.Emit",
                 "ManifestEmitter.EmitCore",
