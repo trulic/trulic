@@ -1546,7 +1546,9 @@ internal sealed partial class Typer
                 // payload (#1360).
                 // A later round reads the read's recorded type, which is
                 // already the payload, so it decides from the `Option` again.
-                if (typer._narrowedFrom.TryGetValue(node, out var unnarrowed)) type = unnarrowed;
+                if (type is not null && OwnOptionPayload(type) is null
+                    && typer._narrowedFrom.TryGetValue(node, out var unnarrowed))
+                    type = unnarrowed;
                 var payload = Narrowed(node, type, expected);
                 _typed.RecordUnwrap(node, payload is not null);
                 if (payload is not null)
