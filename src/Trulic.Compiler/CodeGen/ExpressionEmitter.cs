@@ -622,11 +622,14 @@ public static partial class ExpressionEmitter
     /// Builds emitted owner spellings from the variant index's declaration
     /// identities. A visible alias can unfold to a union that its consumer did
     /// not import by name, so resolving the union again in the consumer scope
-    /// loses the identity the alias walk already established.
+    /// loses the identity the alias walk already established. An alias's,
+    /// shape's or entity's inline rejections are owned by its type too, so a
+    /// pattern over one spells that type as a union's case spells its union.
     /// </summary>
     internal static Dictionary<string, string> BuildVariantOwnerCSharpNames(
         Analysis.VariantDomainIndex index) =>
         index.Domains
+            .Concat(index.AliasRejections)
             .GroupBy(domain => domain.Name, StringComparer.Ordinal)
             .ToDictionary(
                 group => group.Key,

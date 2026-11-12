@@ -589,12 +589,23 @@ public static class CommonEmitter
                 : declared.Name;
         var isCurrentModule = string.Equals(
             declared.ModuleName, _typeAnalysis?.Module.Name, StringComparison.Ordinal);
-        if (!qualifyCurrentModule && isCurrentModule)
+        if (!qualifyCurrentModule && isCurrentModule && !NamesAFunction(emittedName))
             return (qualifyUserHead?.Invoke(declared.Name) ?? emittedName) + arguments;
 
         var targetNamespace = declaringNamespace(declared.ModuleName) ?? declared.ModuleName;
         return $"global::{targetNamespace}.{emittedName}{arguments}";
     }
+
+    /// <summary>Whether the current module declares a function of this name.
+    /// A type and a function may share a name (the language's two declaration
+    /// namespaces, "Outcome owners and entry domains" in the language
+    /// reference), but the function is a method of the module's functions
+    /// class and its facade, where the bare name means the method, so the
+    /// type is spelled from <c>global::</c>.</summary>
+    private static bool NamesAFunction(string name) =>
+        _typeAnalysis?.Module.Declarations.Any(
+            declaration => declaration is FunctionDecl function
+                && string.Equals(function.Name, name, StringComparison.Ordinal)) == true;
 
     /// <summary>
     /// The C# value type a contextual capability lowers to. The set is closed
