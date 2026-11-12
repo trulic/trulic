@@ -683,13 +683,10 @@ public sealed partial class ConjectureSampler
                     && declaring.Declarations.OfType<TypeAliasDecl>().SingleOrDefault(alias => alias.Name == aliasOwner) is { } alias)
                     kind = AliasRejectionKinds.KindOf(rejected.Check, declaring.Name, alias, scope);
                 else
-                {
-                    var written = form.Owner is null ? null : RejectionForms.WrittenOwner(form, scope);
-                    var kinds = RejectionChannels.Of(rejected.Owner, scope.Domains).Kinds
-                        .Where(candidate => candidate.Variant.Name == form.Variant
-                            && (form.Owner is null || written is not null && candidate.Group.SameAs(written))).ToArray();
-                    kind = kinds.Length == 1 ? kinds[0] : null;
-                }
+                    // The head is judged by the one owner of that judgment, in
+                    // the scope of the module that writes it.
+                    kind = RejectionHeads.Judge(form, RejectionChannels.Of(rejected.Owner, scope.Domains), scope)
+                        is { Verdict: HeadVerdict.Resolved, Kind: { } resolved } ? resolved : null;
                 if (kind is null) return new(SubjectOutcomeKind.Unknown, "ambiguous rejection identity");
                 var payload = RejectionForms.PayloadOf(form, kind);
                 if (payload is null) return new(SubjectOutcomeKind.Unknown, "unreadable rejection payload");
