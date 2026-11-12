@@ -933,12 +933,14 @@ internal sealed class DocumentSymbolWalker
             foreach (var item in expected.PatternItems)
                 if (item.Predicate is not null)
                 {
+                    _boundName = item is { BoundPath: [var name], BoundPathSpans: [var span] } ? (name, span.Start) : null;
                     _predicateSubjectBindings = SubjectMemberBindings.Collect(
                         item.Predicate, PredicateMembers(subjectTypeName, expected.Location), _analysis, _analysis.Typed);
                     WalkExpr(item.Predicate);
                 }
             _predicateSubjectType = previousSubject;
             _predicateSubjectBindings = previousBindings;
+            _boundName = null;
         }
         if (expected.TaggedWith is not null)
             WalkTags(expected.TaggedWith);
@@ -1237,7 +1239,7 @@ internal sealed class DocumentSymbolWalker
         if (_predicateSubjectType is not null && _predicateSubjectBindings?.Contains(id) == true)
         {
             if (FieldKeyOf(_predicateSubjectType, id.Name) is { } fieldKey)
-                AddRefAt(fieldKey, id.Location, id.Name, Effective(UsageKind.InVerify));
+                AddRefAt(fieldKey, WrittenAt(id), id.Name, Effective(UsageKind.InVerify));
             return;
         }
 
@@ -2394,6 +2396,20 @@ internal sealed class DocumentSymbolWalker
         token.EndLine == token.Line
             ? Math.Max(1, token.EndColumn - token.Column)
             : Math.Max(1, token.Value.Length);
+
+    /// <summary>The colon-bound name of the current <c>is { … }</c> chain
+    /// item (<c>Price</c> in <c>Price: &gt; 0</c>) and where it is written.</summary>
+    private (string Name, SourceLocation Start)? _boundName;
+
+    /// <summary>Where <paramref name="id"/> is written. A chain item's path is
+    /// desugared at each operator (<c>Price: &gt; 0 &amp;&amp; &lt; 5</c>), so
+    /// such a name sits at the item's written name instead.</summary>
+    private SourceLocation WrittenAt(IdentifierExpr id) =>
+        _boundName is { } bound && string.Equals(bound.Name, id.Name, StringComparison.Ordinal)
+        && !_tokens.Any(token => token.Line == id.Location.Line && token.Column == id.Location.Column
+            && IsNameToken(token) && token.Value == id.Name)
+            ? bound.Start
+            : id.Location;
 
     /// <summary>
     /// The raw source length of the name token starting exactly at

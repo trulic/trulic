@@ -2112,13 +2112,9 @@ public sealed partial class Parser
     /// verify subject through the emitter/verification predicate rewrite.</summary>
     /// <param name="spans">Where each name of <paramref name="path"/> is
     /// written, an outer block's names included.</param>
-    /// <remarks>A bare name sits where it is written, so a rename of the
-    /// field edits the name and not the operator; a dotted path carries its
-    /// names' spans and keeps the operator's location, which sets apart the
-    /// entries of one nested block (sites are keyed by location).</remarks>
     private static AstNode FieldPathExpr(IReadOnlyList<string> path, SourceLocation loc, IReadOnlyList<NameSpan> spans) =>
         path.Count == 1
-            ? new IdentifierExpr(path[0], spans.Count == 1 ? spans[0].Start : loc)
+            ? new IdentifierExpr(path[0], loc)
             : new QualifiedIdentifierExpr(path, loc) { PartSpans = spans.Count == path.Count ? spans : null };
 
     /// <summary>
