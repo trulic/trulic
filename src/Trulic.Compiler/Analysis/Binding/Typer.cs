@@ -45,6 +45,13 @@ internal sealed partial class Typer
     /// an error kind is the rejection rules' to judge (TRULIC2001, 2103,
     /// 2104), so a target that names nothing raises no hole of its own.</summary>
     private readonly HashSet<AstNode> _rejectionTargets = new(ByReference.Instance);
+
+    /// <summary>The rejection targets a row expects. A row names the member
+    /// and builds no value, so it owes no payload (language reference
+    /// §6.1.3); every other rejection target builds the rejection the caller
+    /// receives.</summary>
+    private readonly HashSet<AstNode> _expectedRejections = new(ByReference.Instance);
+
     private readonly HashSet<AstNode> _variantTests = new(ByReference.Instance);
 
     /// <summary>The conditions a value must be <c>Boolean</c> to fill: a
@@ -283,6 +290,7 @@ internal sealed partial class Typer
                 Target(expected.RejectsValue);
                 if (rejects is not null || !transitionRow) Rejection(expected.RejectsValue, rejects);
             }
+            _expectedRejections.Add(expected.RejectsValue);
             Own(expected.RejectsValue);
         }
         if (expected.EmitsValues is not null)
@@ -1269,8 +1277,22 @@ internal sealed partial class Typer
             && _analysis.VariantDomainOf(expected, typer.InjectionScope) is { } domain
             && !domain.Declares(variant.Name);
 
-        private bool CarriesAPayload(Symbol.Variant variant) =>
-            _analysis.VariantDomainOf(variant.Owner, typer.InjectionScope)?.PayloadOf(variant.Name) is { Count: > 0 };
+        private IReadOnlyList<FieldDecl>? PayloadOf(Symbol.Variant variant) =>
+            _analysis.VariantDomainOf(variant.Owner, typer.InjectionScope)?.PayloadOf(variant.Name) is { Count: > 0 } payload
+                ? payload
+                : null;
+
+        /// <summary>A member with fields written without them, where a value
+        /// is built. The help writes the payload by position for one field and
+        /// by name for two or more (ADR-0013).</summary>
+        private void PayloadHole(AstNode node, IReadOnlyList<FieldDecl> payload)
+        {
+            var spelled = TrulicExpressionFormatter.Format(node);
+            var written = payload.Count == 1
+                ? $"{spelled}(…)"
+                : $"{spelled} {{ {string.Join(", ", payload.Select(f => $"{f.Name}: …"))} }}";
+            Hole(node, $"`{spelled}` carries a payload, so it is no value on its own: write `{written}`");
+        }
 
         private void Hole(AstNode node, string? message, string code = DiagnosticCodes.TypeNotInferred)
         {
@@ -1594,9 +1616,9 @@ internal sealed partial class Typer
                 if (foreign) type = null;
                 _typed.RecordType(node, type);
                 if (_typed.SymbolOf(node) is Symbol.Variant variant && !_callTargets.Contains(node)
-                    && !typer._rejectionTargets.Contains(node) && !typer._variantTests.Contains(node) && CarriesAPayload(variant))
-                    Hole(node, $"`{TrulicExpressionFormatter.Format(node)}` carries a payload, so it is no value on its own: "
-                        + $"write `{TrulicExpressionFormatter.Format(node)}(…)`");
+                    && !typer._expectedRejections.Contains(node) && !typer._variantTests.Contains(node)
+                    && PayloadOf(variant) is { } fields)
+                    PayloadHole(node, fields);
                 if (!named)
                     Hole(node, typer._rejectionTargets.Contains(node) || typer.UnboundHeadArgument(node)
                         ? null
@@ -2385,6 +2407,13 @@ internal sealed partial class Typer
             }
             _typed.RecordType(form, validation);
             _typed.RecordConversion(form, Conversion.None.Instance);
+            // The emitter builds a declared member here, so it owes its
+            // payload as on a declared channel.
+            if (head == form && !typer._expectedRejections.Contains(form)
+                && RejectionForms.Resolve(form) is { OwnerType: { } owner } written
+                && RejectionForms.DeclaredErrorDomainFor(owner, _analysis.RejectionDomains)?.PayloadOf(written.Variant)
+                    is { Count: > 0 } fields)
+                PayloadHole(form, fields);
         }
 
         /// <summary>The function a verify row's <c>it</c> applies.</summary>

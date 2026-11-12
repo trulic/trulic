@@ -4830,7 +4830,14 @@ error TRULIC2157: `Whatever` names nothing here
 error TRULIC2157: `Integer` names a type, not a value
 error TRULIC2157: the branches of this `if` share no type
 error TRULIC2157: the state of `Counter` has no type: declare `shape Counter` with its fields
+error TRULIC2157: `E.Neg` carries a payload, so it is no value on its own: write `E.Neg(…)`
 ```
+
+A variant with fields, written without them, is no value. That holds in a
+body and wherever a rejection is built: a `check … rejects`, a `reject`
+and an `otherwise rejects`. For a variant of two or more fields, the
+message writes the payload by name (`E.Range { Lo: …, Hi: … }`). A
+`rejects` row builds no value, so it may name the member alone (§6.1.3).
 
 A comparison pattern compares with a constant. An operand that is not a
 literal, a constant, or arithmetic over them is `TRULIC2158`, since the arm
