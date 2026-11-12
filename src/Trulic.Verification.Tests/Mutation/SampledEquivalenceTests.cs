@@ -162,7 +162,7 @@ public class SampledEquivalenceTests
     }
 
     [Fact]
-    public void UnknownSolver_UsesExactlyOneReproducibleAssignmentSchedule()
+    public void AGenuineSolverRefusal_CanStillBecomeEquivalentBySampling()
     {
         var first = Check(DecimalSource, "return n / 3.0;", "return n / 3.0;", new RefusingProver());
         var second = Check(DecimalSource, "return n / 3.0;", "return n / 3.0;", new RefusingProver());

@@ -249,7 +249,7 @@ entitled channel.
   - `(MutationOutcome.NoIndependentOracle, true)` == MutationOutcome.NoIndependentOracle
   - `(MutationOutcome.Unassessed, true)` == MutationOutcome.Unassessed
 
-### `pure GuidanceForComparison(evidence: ComparisonEvidence, candidate: ObservedOutcome, rowPresent: Boolean): SurvivorGuidance`
+### `pure GuidanceForComparison(evidence: ComparisonEvidence, variant: ObservedOutcome, rowPresent: Boolean): SurvivorGuidance`
 
 Select guidance from typed evidence, never from diagnostic prose.
 
@@ -260,13 +260,13 @@ Select guidance from typed evidence, never from diagnostic prose.
 **Verified behaviors:**
 
 - **Comparison guidance** _[verified]_
-  - `(evidence: ComparisonEvidence.DistinguishedAtInput, candidate: ObservedOutcome.Returned, rowPresent: true)` == SurvivorGuidance.OfferRowWithDirection
-  - `(evidence: ComparisonEvidence.DistinguishedAtInput, candidate: ObservedOutcome.Rejected, rowPresent: true)` == SurvivorGuidance.OfferRowWithDirection
-  - `(evidence: ComparisonEvidence.DistinguishedAtInput, candidate: ObservedOutcome.Faulted, rowPresent: true)` == SurvivorGuidance.OfferRowNeutral
-  - `(evidence: ComparisonEvidence.DistinguishedAtInput, candidate: ObservedOutcome.Unknown, rowPresent: false)` == SurvivorGuidance.OfferRowNeutral
-  - `(evidence: ComparisonEvidence.SampledEquivalent, candidate: ObservedOutcome.Rejected, rowPresent: true)` == SurvivorGuidance.AdviseDeletion
-  - `(evidence: ComparisonEvidence.Inconclusive, candidate: ObservedOutcome.Returned, rowPresent: false)` == SurvivorGuidance.ExplainInconclusive
-  - `(evidence: ComparisonEvidence.OperationalLoss, candidate: ObservedOutcome.Unknown, rowPresent: false)` == SurvivorGuidance.ExplainOperationalLoss
+  - `(evidence: ComparisonEvidence.DistinguishedAtInput, variant: ObservedOutcome.Returned, rowPresent: true)` == SurvivorGuidance.OfferRowWithDirection
+  - `(evidence: ComparisonEvidence.DistinguishedAtInput, variant: ObservedOutcome.Rejected, rowPresent: true)` == SurvivorGuidance.OfferRowWithDirection
+  - `(evidence: ComparisonEvidence.DistinguishedAtInput, variant: ObservedOutcome.Faulted, rowPresent: true)` == SurvivorGuidance.OfferRowNeutral
+  - `(evidence: ComparisonEvidence.DistinguishedAtInput, variant: ObservedOutcome.Unknown, rowPresent: false)` == SurvivorGuidance.OfferRowNeutral
+  - `(evidence: ComparisonEvidence.SampledEquivalent, variant: ObservedOutcome.Rejected, rowPresent: true)` == SurvivorGuidance.AdviseDeletion
+  - `(evidence: ComparisonEvidence.Inconclusive, variant: ObservedOutcome.Returned, rowPresent: false)` == SurvivorGuidance.ExplainInconclusive
+  - `(evidence: ComparisonEvidence.OperationalLoss, variant: ObservedOutcome.Unknown, rowPresent: false)` == SurvivorGuidance.ExplainOperationalLoss
 
 ### `pure ApplyEquivalence(rowOutcome: MutationOutcome, verdict: EquivalenceVerdict): MutationOutcome`
 

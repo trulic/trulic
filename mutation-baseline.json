@@ -19339,7 +19339,7 @@
     },
     "Trulic.Verification.MutationPolicy.ComparisonEvidence": {
       "Logic": "d916da8548959932",
-      "Rows": "1f38f5dbb01f88bc",
+      "Rows": "10912398b0564e6e",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -19568,8 +19568,8 @@
       ]
     },
     "Trulic.Verification.MutationPolicy.GuidanceForComparison": {
-      "Logic": "e5a7df45095d5621",
-      "Rows": "1f38f5dbb01f88bc",
+      "Logic": "a0582ca1bd686d51",
+      "Rows": "10912398b0564e6e",
       "Verdicts": {
         "Variants": 8,
         "ByRow": 8,
@@ -20059,7 +20059,7 @@
     },
     "Trulic.Verification.MutationPolicy.ObservedOutcome": {
       "Logic": "530255e5f704782d",
-      "Rows": "1f38f5dbb01f88bc",
+      "Rows": "10912398b0564e6e",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -20552,7 +20552,7 @@
     },
     "Trulic.Verification.MutationPolicy.SurvivorGuidance": {
       "Logic": "ead9e81f6f2750a8",
-      "Rows": "1f38f5dbb01f88bc",
+      "Rows": "10912398b0564e6e",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,

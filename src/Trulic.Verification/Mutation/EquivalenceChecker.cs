@@ -19,6 +19,12 @@ internal sealed class EquivalenceChecker(
     IEquivalenceProver? prover = null,
     Func<EquivalenceAssessment>? sampleOverride = null) : IEquivalenceProver
 {
+    /// <summary>
+    /// Sampled agreement establishes equivalence only after a solver refusal.
+    /// After a solver disproof, sampling may confirm the disproof but cannot erase it.
+    /// </summary>
+    private enum SamplingPremise { Refusal, Disproof }
+
     internal const string AliasProjectionName = "__TrulicEquivalenceAlias";
 
     private readonly IEquivalenceProver _prover = prover ?? new SmtEquivalenceProver();
@@ -81,20 +87,25 @@ internal sealed class EquivalenceChecker(
         var (pair, tainted) = Prepare(originalModule, allModules, variant);
         if (tainted) return EquivalenceAssessment.Refused(DiagnosticCodes.ProofTaintedByExtern, "extern-tainted equivalence has only the row oracle");
         if (pair is null) return assessment;
-        return SampleAfterRefusal(assessment, pair, cancellationToken);
+        return SampleAfterProverOutcome(assessment, pair, SamplingPremise.Refusal, cancellationToken);
     }
 
-    private EquivalenceAssessment SampleAfterRefusal(
-        EquivalenceAssessment assessment, Pair pair, CancellationToken cancellationToken)
+    private EquivalenceAssessment SampleAfterProverOutcome(
+        EquivalenceAssessment assessment, Pair pair, SamplingPremise premise, CancellationToken cancellationToken)
     {
         var sampled = Sample(pair, cancellationToken);
         if (sampled.Verdict == EquivalenceVerdict.Disproved)
             sampled = ValidateSampledDisproof(sampled, pair);
+        var sampling = sampled.Sampling! with
+            { ProverDiagnosticCode = assessment.DiagnosticCode, ProverCause = assessment.Cause };
+        if (premise == SamplingPremise.Disproof && sampled.Verdict != EquivalenceVerdict.Disproved)
+            return sampled.Reason == VerificationFailureReason.OperationalResourceFailure
+                ? sampled with { Sampling = sampling }
+                : assessment with { Verdict = EquivalenceVerdict.Refused, Row = null, Sampling = sampling, EvidenceKind = null };
         return sampled with
         {
             EvidenceKind = sampled.Verdict == EquivalenceVerdict.Disproved ? sampled.EvidenceKind : null,
-            Sampling = sampled.Sampling! with
-                { ProverDiagnosticCode = assessment.DiagnosticCode, ProverCause = assessment.Cause },
+            Sampling = sampling,
         };
     }
 
@@ -136,10 +147,10 @@ internal sealed class EquivalenceChecker(
         if (pair is null) return EquivalenceAssessment.Refused(DiagnosticCodes.ProofRefusedNonExactOperation,
             "the interpreter cannot run this subject") with { Witness = assessment.Witness };
         if (assessment.Arguments is not { } arguments)
-            return SampleAfterRefusal(
+            return SampleAfterProverOutcome(
                 EquivalenceAssessment.Refused(DiagnosticCodes.ProofRefusedNonExactOperation,
                     "Z3's input holds a value the interpreter cannot build") with { Witness = assessment.Witness },
-                pair, cancellationToken);
+                pair, SamplingPremise.Disproof, cancellationToken);
         var edited = SmtEquivalenceProver.EditedCheck(pair.Original, pair.Candidate)?.Index;
         if (edited is { } index)
         {
@@ -156,10 +167,10 @@ internal sealed class EquivalenceChecker(
             if (predicate.Kind == ConjectureSampler.ReplayKind.OutsideDomain && assessment.ArgumentsComplete)
                 return Disputed("that input is outside the function's checks when run");
             if (predicate.Kind != ConjectureSampler.ReplayKind.Falsified)
-                return SampleAfterRefusal(Refused(assessment, pair.Original.Params.Any(parameter =>
+                return SampleAfterProverOutcome(Refused(assessment, pair.Original.Params.Any(parameter =>
                         ConjectureSampler.UsesFractional(parameter.Type, pair.OriginalAnalysis))
                     ? $"the full exact Rational witness could not be validated: {predicate.Detail}"
-                    : $"not cross-checked: {predicate.Detail}"), pair, cancellationToken);
+                    : $"not cross-checked: {predicate.Detail}"), pair, SamplingPremise.Disproof, cancellationToken);
         }
 
         var whole = ConjectureSampler.ReplayEquivalence(pair.Original, pair.Candidate, pair.OriginalAnalysis,
@@ -181,10 +192,10 @@ internal sealed class EquivalenceChecker(
                     Witness = assessment.Witness,
                 };
         if (whole.Kind != ConjectureSampler.ReplayKind.Held)
-            return SampleAfterRefusal(Refused(assessment, edited is null && pair.Original.Params.Any(parameter =>
+            return SampleAfterProverOutcome(Refused(assessment, edited is null && pair.Original.Params.Any(parameter =>
                     ConjectureSampler.UsesFractional(parameter.Type, pair.OriginalAnalysis))
                 ? $"the full exact Rational witness could not be validated: {whole.Detail}"
-                : $"not cross-checked: {whole.Detail}"), pair, cancellationToken);
+                : $"not cross-checked: {whole.Detail}"), pair, SamplingPremise.Disproof, cancellationToken);
 
         var sampled = Sample(pair, cancellationToken);
         if (sampled.Reason == VerificationFailureReason.OperationalResourceFailure)

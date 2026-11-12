@@ -999,6 +999,44 @@ public sealed class MutationGateTests : IDisposable
         Assert.Equal("DistinguishedAtInput", persisted.GetProperty("Comparison").GetString());
     }
 
+    [Fact]
+    public void AnUnconfirmedSolverDisproof_CannotBecomeSampledEquivalence()
+    {
+        Write("LongSwap.trulic", """
+            module Probe.LongSwap
+
+            error NameError { Invalid }
+
+            pure Use(name: String): String
+              rejects NameError
+              check name.Length < 20 rejects NameError.Invalid
+              verify "name" {
+                ("a") == "a"
+                ("aaaaaaaaaaaaaaaaaaaaaaaaa") rejects NameError.Invalid
+              }
+            { return name; }
+            """);
+        Write("mutation-baseline.json", EmptyBaseline);
+
+        var (exit, output) = Compile();
+
+        Assert.Equal(1, exit);
+        Assert.Equal(
+            "ERR TRULIC3017 LongSwap.trulic(7,9): Indistinguishable mutation variant of 'Probe.LongSwap.Use': "
+            + "`<` -> `<=` — 2 oracle row(s) ran and passed. The equivalence check refused: TRULIC3006 — "
+            + "Z3's input holds a value the interpreter cannot build. Add a verify row that pins the intended outcome.",
+            SurvivorDiagnostic(output, "Probe.LongSwap.Use", "`<` -> `<=`"));
+        using var evidence = System.Text.Json.JsonDocument.Parse(
+            File.ReadAllText(Path.Combine(_dir, ".trulic", "mutation-results.json")));
+        var variant = Assert.Single(evidence.RootElement.GetProperty("Declarations").GetProperty("Probe.LongSwap.Use")
+            .GetProperty("Details").EnumerateArray(), item =>
+                item.GetProperty("Op").GetString() == "RelationalSwap"
+                && item.GetProperty("Edit").GetString() == "< -> <=");
+        Assert.Equal("Refused", variant.GetProperty("Equivalence").GetString());
+        Assert.Equal("Z3's input holds a value the interpreter cannot build",
+            variant.GetProperty("Sampling").GetProperty("ProverCause").GetString());
+    }
+
     [Theory]
     [InlineData(" rejects ")]
     [InlineData("Malmö")]

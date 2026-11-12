@@ -220,7 +220,7 @@ public class EquivalenceCrossCheckTests
         Assert.Equal(EquivalenceVerdict.Refused, result.Verdict);
         Assert.Equal(DiagnosticCodes.ProofRefusedNonExactOperation, result.DiagnosticCode);
         Assert.Null(result.EvidenceKind);
-        Assert.StartsWith("equivalence interpreter cannot compare: ", result.Cause, StringComparison.Ordinal);
+        Assert.StartsWith("not cross-checked: ", result.Cause, StringComparison.Ordinal);
         Assert.NotNull(result.Sampling);
         Assert.DoesNotContain("removed check", result.Cause, StringComparison.Ordinal);
         Assert.Null(result.Row);
@@ -243,7 +243,7 @@ public class EquivalenceCrossCheckTests
         Assert.Equal(EquivalenceVerdict.Refused, result.Verdict);
         Assert.Equal(DiagnosticCodes.ProofRefusedNonExactOperation, result.DiagnosticCode);
         Assert.Null(result.EvidenceKind);
-        Assert.StartsWith("equivalence interpreter cannot compare: ", result.Cause, StringComparison.Ordinal);
+        Assert.StartsWith("not cross-checked: ", result.Cause, StringComparison.Ordinal);
         Assert.NotNull(result.Sampling);
         Assert.DoesNotContain("removed check", result.Cause, StringComparison.Ordinal);
         Assert.Null(result.Row);

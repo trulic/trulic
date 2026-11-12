@@ -24,6 +24,7 @@ Mutation variants can carry the comparison kind, both observed outcome kinds,
 the compared input, and the variant rejection display. These typed fields let
 tools reproduce mutation guidance without parsing author-facing text. The only
 generated source is an offered row; the edit quotes the author's own code.
+`rowNote` is removed because every offered row is now complete and validated.
 
 ## 0.36 — Explicit claim results, values and expectations (#1392)
 
