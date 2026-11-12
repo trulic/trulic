@@ -16,7 +16,8 @@ namespace Trulic.Compiler.Tests.E2E;
 /// of its module (language reference §3.5.1). The grid crosses what stands
 /// beside the type (<c>pure X</c>, or a transition entry <c>X</c> of another
 /// union) with each declared-type kind and each use of the type. A legal cell
-/// analyses clean, compiles and runs every row Verified; a refused cell has
+/// analyses clean, compiles and runs every row Verified, and its generated
+/// claims are the control's, refused or Verified alike; a refused cell has
 /// the exact Trulic errors it lists. A cell has the same diagnostics as the
 /// module without the pair (the function left out, or the entry named
 /// <c>Z</c>), except where the shared name is itself the refusal: an entry
