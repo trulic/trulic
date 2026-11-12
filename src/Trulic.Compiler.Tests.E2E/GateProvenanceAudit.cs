@@ -1527,6 +1527,12 @@ internal static class GateProvenanceAudit
                 + "repaired, so the first stacked summary anywhere under src/ moves the number "
                 + "and the failure names every site",
                 Owner.Filling("src/")),
+            ["SameNamedTypeAndFunctionGridTests"] = new(
+                Closed, "KindAxis_HoldsEveryTypeDeclarationNamedByItsOwnName",
+                "the kinds are hand-written, and this test crosses them against every *Decl node "
+                + "of the syntax tree, found by reflection, each on the axis or named with its "
+                + "reason; the uses are hand-kept",
+                Owner.Filling("src/Trulic.Compiler/Ast/Declarations.cs")),
             ["SameNamedUnionIdentityE2ETests"] = new(
                 NoClaim, "",
                 "one module shape in which two same-named unions are reachable"),
