@@ -258,4 +258,23 @@ public class BareRejectionMemberTests
             """);
         Assert.Contains(errors, e => e.Code == DiagnosticCodes.UndefinedType && e.Message.Contains("'Unexpected'"));
     }
+
+    /// <summary>
+    /// A qualified head whose owner does not declare the member names nothing
+    /// to raise. Where no clause closes the set — a command's check or
+    /// <c>otherwise</c>, a decorating block's, an alias's or a record's check —
+    /// the head is judged on its own (D-R26): TRULIC3004 at the head, where it
+    /// reached the host before. Under a clause the closed set reports it.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(PositionNames))]
+    public void AQualifiedHeadOfAMemberItsOwnerLacks_IsOneErrorAtTheHead(string position)
+    {
+        var error = Assert.Single(Errors(RejectionPositions.Module(position, "E.Nope")));
+        Assert.Equal(DiagnosticCodes.ClosedRejectionSetViolation, error.Code);
+        Assert.Equal(RejectionPositions.LocationOf(position, "E.Nope"), (error.Location.Line, error.Location.Column));
+    }
+
+    public static TheoryData<string> PositionNames() =>
+        new("arrow check", "otherwise", "decorating check", "alias check", "shape check");
 }
