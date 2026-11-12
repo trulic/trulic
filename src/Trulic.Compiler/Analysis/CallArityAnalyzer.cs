@@ -17,6 +17,7 @@ public static class CallArityAnalyzer
     internal static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module, ModuleAnalysis analysis)
     {
         var diagnostics = new List<Diagnostic>();
+        var entryHeads = TransitionRowHeads(module);
         foreach (var root in ExpressionRootEnumerator.EmittedRoots(module, analysis.BuiltOver))
         {
             var binders = BoundSites.CollectEvaluated(
@@ -24,18 +25,42 @@ public static class CallArityAnalyzer
                 .ToDictionary(
                     site => (site.Node.Location, site.Node.End),
                     site => site.Binders);
-            Walk(root.Node, analysis, binders, diagnostics);
+            Walk(root.Node, analysis, binders, entryHeads, diagnostics);
         }
         return diagnostics;
+    }
+
+    /// <summary>The head of each transition row: it names the block's entry,
+    /// whose arity <see cref="TransitionAnalyzer"/> judges, and not a function
+    /// or type that shares the entry's name.</summary>
+    private static HashSet<(SourceLocation, SourceLocation?)> TransitionRowHeads(ModuleDecl module)
+    {
+        var heads = new HashSet<(SourceLocation, SourceLocation?)>();
+        foreach (var declaration in module.Declarations)
+        {
+            var block = declaration switch
+            {
+                UnionDecl union => union.Transitions,
+                ShapeDecl shape => shape.Transitions,
+                EntityDecl entity => entity.Transitions,
+                _ => null,
+            };
+            foreach (var row in block?.VerifyBlocks.SelectMany(verify => verify.Assertions) ?? [])
+                if (row.TransitionHead() is { } head)
+                    heads.Add((head.Location, head.End));
+        }
+        return heads;
     }
 
     private static void Walk(
         AstNode node,
         ModuleAnalysis analysis,
         IReadOnlyDictionary<(SourceLocation, SourceLocation?), ISet<string>> binders,
+        HashSet<(SourceLocation, SourceLocation?)> entryHeads,
         List<Diagnostic> diagnostics)
     {
         if (node is CallExpr call
+            && !entryHeads.Contains((call.Location, call.End))
             && binders.TryGetValue((call.Location, call.End), out var atCall)
             && Declared(call, analysis, atCall) is { } declared
             && declared.Count != Written(call))
@@ -47,7 +72,7 @@ public static class CallArityAnalyzer
                 call.Location));
         }
         foreach (var child in AstWalk.EvaluatedChildren(node))
-            Walk(child, analysis, binders, diagnostics);
+            Walk(child, analysis, binders, entryHeads, diagnostics);
     }
 
     /// <summary>The parameters of the function the call names, from the
