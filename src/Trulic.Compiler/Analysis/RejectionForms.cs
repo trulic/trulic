@@ -224,14 +224,9 @@ internal static class RejectionForms
     public static string? VariantOf(AstNode node) => Resolve(node)?.Variant;
 
     /// <summary>
-    /// The payload <paramref name="form"/> writes for <paramref name="kind"/>:
-    /// one value per declared field, in field order, or null when it does not
-    /// write exactly one value for each field. A member with no fields has an
-    /// empty payload: a message written beside it
-    /// (<c>WireId.OutOfRange("first")</c>) is no payload, and the emitted
-    /// value drops it. The mutation equivalence run and the SMT comparison of
-    /// two calls both read a rejection's payload here, so the two tiers
-    /// compare one outcome.
+    /// Returns the payload in field order, an empty payload for a fieldless
+    /// member, or null unless <paramref name="form"/> writes exactly one value
+    /// for each field of <paramref name="kind"/>.
     /// </summary>
     public static IReadOnlyList<AstNode>? PayloadOf(RejectionForm form, RejectionKind kind)
     {

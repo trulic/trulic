@@ -1900,23 +1900,11 @@ internal sealed partial class SmtEncoder : IDisposable
     }
 
     /// <summary>
-    /// The goal of a row that compares two calls (<see cref="CompareCalleeRejections"/>):
-    /// under the function's own checks, the first inlined check that fails
-    /// (in the order they run) rejects with the same member and the same
-    /// payload on both sides, and where neither rejects the two values are
-    /// equal. A caller sees the rejection, not the check that made it, so two
-    /// checks that reject alike are one outcome: the run compares the member
-    /// and the payload, and so does this goal. A counter-example is then an
-    /// input where one side rejects and the other returns, where they reject
-    /// with different members or payloads, or where both return different
-    /// values. The left side is the function itself, under its own checks;
-    /// the right side calls the candidate, whose own checks must then pass.
-    /// The bodies make the same calls, since a variant edits one operator, so
-    /// the two sides inline the same checks in the same order; the outcomes
-    /// of those checks are then compared by member and payload, across every
-    /// callee and call site, not check by check. When the two sides inline
-    /// different checks, or a payload does not encode on its own, the
-    /// comparison is refused.
+    /// Compares two calls by the member and payload of their first inlined
+    /// rejection, or by their values when neither rejects. Checks for one
+    /// member form one outcome across every callee and call site. The
+    /// function's checks guard the goal, and the candidate's checks must pass.
+    /// Different check sequences or dependent payload encodings refuse it.
     /// </summary>
     private RowEncoding CompareCalls(
         VerifyAssertion assertion,
@@ -1974,10 +1962,8 @@ internal sealed partial class SmtEncoder : IDisposable
             leftPassed = _ctx.MkAnd(leftPassed, leftChecks[k]);
             rightPassed = _ctx.MkAnd(rightPassed, rightChecks[own + k]);
         }
-        // The checks that reject with one member are one outcome: the left
-        // side's first failure is among them exactly when the right side's
-        // is, and wherever both fail first, at whichever two of them, the
-        // payloads agree field by field.
+        // A member is one outcome across all checks; payloads agree for every
+        // pair of first failures in its group.
         var rejections = leftSources.Select((source, k) => CalleeRejection(source.Clause, leftOwners[k], k)).ToList();
         foreach (var group in Enumerable.Range(0, leftChecks.Count).GroupBy(k => rejections[k].Key, StringComparer.Ordinal))
         {
@@ -2027,12 +2013,8 @@ internal sealed partial class SmtEncoder : IDisposable
     }
 
     /// <summary>
-    /// The outcome a caller sees when <paramref name="check"/>, a check of the
-    /// callee <paramref name="owner"/>, rejects: the identity of the member
-    /// and the payload in the member's field order, read by the rule the run
-    /// reads it by (<see cref="RejectionForms.PayloadOf"/>). A rejection the
-    /// callee's clause does not resolve keeps a key of its own, so it is
-    /// compared only with itself, at its position.
+    /// Resolves <paramref name="check"/> to its member identity and payload.
+    /// An unresolved rejection keeps a position key and compares only with itself.
     /// </summary>
     private (string Key, IReadOnlyList<AstNode> Payload) CalleeRejection(CheckClause check, string owner, int position)
     {
@@ -2048,21 +2030,14 @@ internal sealed partial class SmtEncoder : IDisposable
     }
 
     /// <summary>
-    /// That two callee rejection payloads, <paramref name="leftValues"/> read
-    /// in the left frame and <paramref name="rightValues"/> in the right one,
-    /// are equal field by field, or null when neither writes one. An Integer
-    /// beside a Rational in one field is widened, which is exact and is how
-    /// the run compares the two. A payload whose encoding would add an
-    /// obligation or a callee check of its own is refused: neither has a
-    /// place in the comparison.
+    /// Compares payloads field by field, widening an Integer term only beside
+    /// a Rational term. Encoding must not add an obligation or a callee check.
     /// </summary>
     private BoolExpr? SamePayload(
         IReadOnlyList<AstNode> leftValues, Environment leftFrame,
         IReadOnlyList<AstNode> rightValues, Environment rightFrame)
     {
         if (leftValues.Count == 0 && rightValues.Count == 0) return null;
-        if (leftValues.Count != rightValues.Count)
-            throw new EncoderUnknownException("two callee rejections of one member write different payloads");
         var obligations = _exprEncoder.OverflowObligations.Count;
         var checks = _calleeCheckAssumptions.Count;
         var equalities = new List<BoolExpr>();

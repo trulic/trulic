@@ -761,12 +761,8 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
     }
 
     /// <summary>
-    /// Inner's two checks reject alike, so swapping Outer's arguments or
-    /// parameters changes which check fails and nothing a caller sees: the run
-    /// compares the member and the payload, and so must Z3. Paired by check,
-    /// Z3 called the two apart and the run said equal: a locked TRULIC3024
-    /// on legal source. The payload may read the callee's parameters, and an
-    /// Integer may fill a Rational field beside a Rational (an exact widening).
+    /// Checks for one member are one outcome even when a transposition changes
+    /// the first failure. Payloads can widen an Integer to a Rational exactly.
     /// </summary>
     [Theory]
     [InlineData("Neg", "E.Neg", "E.Neg", "E.Neg", "E.Neg", "E.Neg")]
@@ -782,12 +778,6 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         Assert.All(transpositions, AssertProved);
     }
 
-    /// <summary>
-    /// The same transposition where the two checks reject with another member,
-    /// or with the same member and another payload: a caller sees the
-    /// difference, so Z3 disproves the variant with a <c>rejects</c> row, and
-    /// the run confirms it.
-    /// </summary>
     [Theory]
     [InlineData("NegA\n  NegB", "E.NegA", "E.NegB", "E.NegA", "E.NegB", "E.NegA")]
     [InlineData("Neg(At: Integer)", "E.Neg(1)", "E.Neg { At: 2 }", "E.Neg(1)", "E.Neg(2)", "E.Neg(1)")]
@@ -802,13 +792,8 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         Assert.All(transpositions, AssertDisprovedWithARejectsRow);
     }
 
-    /// <summary>
-    /// A check that names an alias's rejection with a message carries no
-    /// payload: the member has no fields, and the emitted value drops the
-    /// message. Read as payload, the two messages told the transposed
-    /// variant apart where no row can (a TRULIC3017 that asks for a row
-    /// nobody can write).
-    /// </summary>
+    /// <summary>A message on a fieldless alias rejection is not payload because
+    /// the emitted value drops it.</summary>
     [Fact]
     public void Equivalence_TwoCalleeChecksThatNameOneAliasRejectionWithMessages_AreOneOutcome()
     {
@@ -845,10 +830,6 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         Assert.All(transpositions, AssertProved);
     }
 
-    /// <summary>
-    /// The checks of every callee a call inlines are one set of outcomes: a
-    /// nested callee's, and two callees' that reject with one member.
-    /// </summary>
     [Theory]
     [InlineData("""
             pure Inner(a: Rational, b: Rational): Rational
@@ -909,11 +890,6 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         Assert.All(transpositions, AssertProved);
     }
 
-    /// <summary>
-    /// Members interleave: Neg, Big, Neg. Swapping the arguments makes an
-    /// input the original rejects with Big return, so the first failure is
-    /// compared across groups, not only within one.
-    /// </summary>
     [Fact]
     public void Equivalence_TheFirstFailureAcrossInterleavedMembers_IsCompared()
     {
@@ -995,8 +971,6 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
             { return Inner(a, b, n) >= 0.0; }
             """);
 
-    /// <summary>The equivalence verdicts of the argument and parameter
-    /// transpositions of <c>Outer</c> in <paramref name="source"/>.</summary>
     private List<EquivalenceAssessment> OuterTranspositions(string source)
     {
         using var runner = new MutationRunner();
