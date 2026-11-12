@@ -573,7 +573,22 @@ public sealed class SameNamedTypeAndFunctionGridTests : IDisposable
         }
 
         Assert.Empty(errors);
-        AssertRuns(("Cell.trulic", source));
+        var paired = Run("paired", ("Cell.trulic", source));
+        AssertRowsVerified(paired, ("Cell.trulic", source));
+
+        // The generated claims are the control's, claim for claim: the same
+        // ones refused for the same reason, every other one Verified. The
+        // entry's claims carry its name, Z in the control.
+        var control = Run("control", ("Cell.trulic", Module(beside, kind, use, paired: false)));
+        var expected = Claims(control)
+            .Select(c => c with { Entry = Renamed(c.Entry) })
+            .Select(c => MovedClaims.TryGetValue((beside, kind, use, c.Entry), out var moved) ? c with { Entry = moved } : c)
+            .OrderBy(c => c.Key, StringComparer.Ordinal).ToList();
+        var actual = Claims(paired);
+        Assert.Equal(expected.Select(c => c.Key), actual.Select(c => c.Key));
+        Assert.All(actual, c => Assert.True(
+            c.State == VerificationState.Verified || c.State == VerificationState.Refused,
+            $"{c.Entry}: {c.State} {c.Reason}"));
     }
 
     /// <summary>The module of the report (#1374, F2): an error and a
@@ -687,6 +702,108 @@ public sealed class SameNamedTypeAndFunctionGridTests : IDisposable
             {{Function}}
             """));
 
+    /// <summary>A shape's block over a union of another module gets every
+    /// entry of that union, the ones it does not name too: <c>Retry</c> is a
+    /// method of <c>JobTransitions</c> only because <c>Phase</c> declares it,
+    /// and the shape's clause rejects with the module's <c>error Retry</c>
+    /// (PR E review, R5). The decoration rewrite puts the inherited entry in
+    /// the shape's block before emission.</summary>
+    [Fact]
+    public void AnErrorNamedLikeAGovernedEntry_Runs() => AssertRuns(
+        ("Lib.trulic", """
+            module Test.Lib
+
+            union Phase {
+              Idle
+              Busy
+
+              transitions {
+                init Idle
+
+                Retry(n: Integer) {
+                  Idle => Busy
+                }
+
+                Reset(n: Integer) {
+                  Busy => Idle
+                }
+
+                verify "phase" {
+                  Retry(Idle, 1) == Busy
+                  Reset(Busy, 1) == Idle
+                }
+              }
+            }
+            """),
+        ("Use.trulic", """
+            module Test.Use
+
+            import Test.Lib { Phase }
+
+            error Retry {
+              GaveUp
+            }
+
+            shape Job {
+              Status: Phase
+              Tries: Integer
+
+              transitions on Status {
+                Reset(limit: Integer)
+                  check limit < 3 rejects Retry.GaveUp
+                  with { Tries: limit }
+
+                verify "job" {
+                  Reset(Job { Status: Phase.Busy, Tries: 0 }, 1, 2) is { Status: Phase.Idle, Tries: 2 }
+                  Reset(Job { Status: Phase.Busy, Tries: 0 }, 1, 3) rejects Retry.GaveUp
+                }
+              }
+            }
+            """));
+
+    /// <summary>A block that re-checks its record splits <c>Apply</c> into a
+    /// check over <c>Apply__Body</c>, so an error of that name is spelled from
+    /// <c>global::</c> too (PR E review, R6).</summary>
+    [Fact]
+    public void AnErrorNamedLikeTheSplitApply_Runs() => AssertRuns(("Body.trulic", """
+        module Test.Body
+
+        error Apply__Body {
+          Spare
+        }
+
+        shape Door {
+          N: Integer
+          check N >= 0 rejects Apply__Body.Spare
+
+          transitions {
+            init { N: 0 }
+
+            Go(n: Integer) {
+              _ => with { N: n } when n >= 0 && n < 3
+              otherwise rejects Apply__Body.Spare
+            }
+
+            verify "door" {
+              Go(Door { N: 0 }, 1) is { N: 1 }
+              Go(Door { N: 0 }, 3) rejects Apply__Body.Spare
+              Go(Door { N: 0 }, -1) rejects Apply__Body.Spare
+            }
+          }
+        }
+
+        pure Make(a: Integer): Integer
+          rejects Apply__Body
+          verify "make" {
+            (1) == 1
+            (-1) rejects Apply__Body.Spare
+          }
+        {
+          let d = Door { N: a };
+          return d.N;
+        }
+        """));
+
     /// <summary>
     /// The kind axis holds every declaration that names a type in C# by its
     /// own name. Every <c>*Decl</c> node of the syntax tree is a type
@@ -748,25 +865,58 @@ public sealed class SameNamedTypeAndFunctionGridTests : IDisposable
         return extra;
     }
 
+    /// <summary>A module with no control: every row and every generated
+    /// claim Verified.</summary>
     private void AssertRuns(params (string File, string Source)[] modules)
     {
-        foreach (var (file, source) in modules)
-            File.WriteAllText(Path.Combine(_root, file), source.ReplaceLineEndings("\n"));
-        var run = VerifyRunner.Run(_root);
+        var run = Run("fact", modules);
+        AssertRowsVerified(run, modules);
+        Assert.All(Claims(run), c => Assert.True(c.State == VerificationState.Verified, $"{c.Entry}: {c.State} {c.Reason}"));
+    }
 
+    private VerifyRun Run(string folder, params (string File, string Source)[] modules)
+    {
+        var directory = Path.Combine(_root, folder);
+        Directory.CreateDirectory(directory);
+        foreach (var (file, source) in modules)
+            File.WriteAllText(Path.Combine(directory, file), source.ReplaceLineEndings("\n"));
+        return VerifyRunner.Run(directory);
+    }
+
+    private static void AssertRowsVerified(VerifyRun run, params (string File, string Source)[] modules)
+    {
         var errors = run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
         Assert.True(errors.Count == 0, string.Join("\n", errors.Select(d => $"{d.Code} {d.Message}")));
         var authored = run.Results.Where(r => r.Claim == ModuleVcClaim.None).ToList();
         Assert.Equal(modules.Sum(m => AuthoredRowCount(m.Source)), authored.Count);
         Assert.All(authored, row => Assert.Equal(VerificationState.Verified, row.State));
-        // A generated claim over a guard the encoder cannot read (`X.One.N`,
-        // a `match` in a guard) is refused with or without the pair; that is
-        // the solver's coverage, not the spelling this grid judges.
-        Assert.All(run.Results.Where(r => r.Claim != ModuleVcClaim.None), claim => Assert.True(
-            claim.State == VerificationState.Verified
-            || claim.State == VerificationState.Refused && claim.Reason == VerificationFailureReason.RefusedOperator,
-            $"{claim.EntryName}: {claim.State} {claim.Reason} {claim.Message}"));
     }
+
+    private sealed record Claim(string Entry, VerificationState State, VerificationFailureReason? Reason)
+    {
+        public string Key => $"{Entry} {State} {Reason}";
+    }
+
+    /// <summary>The generated claims of a run, ordered by identity.</summary>
+    private static List<Claim> Claims(VerifyRun run) =>
+        run.Results.Where(r => r.Claim != ModuleVcClaim.None)
+            .Select(r => new Claim(r.EntryName, r.State, r.Reason))
+            .OrderBy(c => c.Key, StringComparer.Ordinal)
+            .ToList();
+
+    /// <summary>The claims the pair moves on purpose. Beside <c>pure X</c>,
+    /// <c>X(a)</c> is the function's call, so the value that lands in the
+    /// alias is the call's result (column 14), not the alias call's argument
+    /// (column 16) as in the control (§3.5.1).</summary>
+    private static readonly Dictionary<(string Beside, string Kind, string Use, string Entry), string> MovedClaims = new()
+    {
+        [("function", "alias", "construction", "vc.landing.Use.X.13.16")] = "vc.landing.Use.X.13.14",
+    };
+
+    /// <summary>A claim of the control under the paired name: the entry
+    /// <c>Z</c> is <c>X</c>.</summary>
+    private static string Renamed(string entry) =>
+        string.Join(".", entry.Split('.').Select(segment => segment == "Z" ? "X" : segment));
 
     private static int AuthoredRowCount(string source) =>
         TrulicParser.Parse(source).Declarations.Sum(declaration => declaration switch
@@ -774,6 +924,8 @@ public sealed class SameNamedTypeAndFunctionGridTests : IDisposable
             FunctionDecl fn => fn.VerifyBlocks.Sum(b => b.Assertions.Count),
             TypeAliasDecl alias => alias.VerifyBlocks.Sum(b => b.Assertions.Count),
             UnionDecl { Transitions: { } t } => t.VerifyBlocks.Sum(b => b.Assertions.Count),
+            ShapeDecl { Transitions: { } t } => t.VerifyBlocks.Sum(b => b.Assertions.Count),
+            EntityDecl { Transitions: { } t } => t.VerifyBlocks.Sum(b => b.Assertions.Count),
             _ => 0,
         });
 }

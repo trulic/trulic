@@ -164,7 +164,7 @@ public static class CSharpEmitter
             emissionAnalysis, boundTypeNamespaces,
             memberNames: new HashSet<string>(
                 module.Declarations.OfType<FunctionDecl>().Select(function => function.Name)
-                    .Concat(TransitionEmitter.EmittedMemberNames(module, lookupForNamespaces ?? BuildModuleLookup([module]))),
+                    .Concat(TransitionEmitter.EmittedMemberNames(module)),
                 StringComparer.Ordinal));
         var visibleDeclaredTypes = UfcsRewriter.VisibleDeclarations(
                 module, allModules, lookupForNamespaces)

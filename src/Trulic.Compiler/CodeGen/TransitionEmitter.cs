@@ -643,34 +643,37 @@ public static class TransitionEmitter
     /// re-checks what a host hands it.</summary>
     private static string BodyName(string entry) => entry + "__Body";
 
+    /// <summary>The members a block declares whatever its entries are named:
+    /// <c>Apply</c> becomes the public check over <c>Apply__Body</c> when the
+    /// block re-checks a record.</summary>
+    private static readonly string[] BlockMemberNames =
+        ["Initial", "Apply", "Apply__Body", "Replay", "IsTerminal", "__VerifyCommand", CommandUnion];
+
     /// <summary>
     /// The member names the transitions of <paramref name="module"/> emit into
     /// its classes: each entry as a method and as its command record, its
-    /// <c>Can</c> question and its body, and the block's fixed members. A
-    /// shape or entity block emits the entries of the union it governs too.
-    /// Inside those classes a type of the same bare name means the member.
+    /// <c>Can</c> question and its body, and the block's fixed members. Inside
+    /// those classes a type of the same bare name means the member. A shape's
+    /// or entity's block over a union holds the union's entries once
+    /// <see cref="TransitionDecoration.Expand"/> has run, which every emit
+    /// path does first.
     /// </summary>
-    internal static IEnumerable<string> EmittedMemberNames(
-        ModuleDecl module, IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
+    internal static IEnumerable<string> EmittedMemberNames(ModuleDecl module)
     {
         foreach (var declaration in module.Declarations)
         {
-            var (block, fields) = declaration switch
+            var block = declaration switch
             {
-                UnionDecl union => (union.Transitions, (IReadOnlyList<FieldDecl>)[]),
-                ShapeDecl shape => (shape.Transitions, shape.Fields),
-                EntityDecl entity => (entity.Transitions, entity.Fields),
-                _ => (null, []),
+                UnionDecl union => union.Transitions,
+                ShapeDecl shape => shape.Transitions,
+                EntityDecl entity => entity.Transitions,
+                _ => null,
             };
             if (block is null)
                 continue;
-            yield return "Initial";
-            yield return "Apply";
-            yield return "Replay";
-            yield return "IsTerminal";
-            yield return CommandUnion;
-            var governed = GovernedUnion(fields, block, module, moduleLookup)?.Transitions?.Entries ?? [];
-            foreach (var entry in block.Entries.Concat(governed))
+            foreach (var member in BlockMemberNames)
+                yield return member;
+            foreach (var entry in block.Entries)
             {
                 yield return entry.Name;
                 yield return CanName(entry.Name);
