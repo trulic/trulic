@@ -92,7 +92,7 @@ try {
     }
 
     # The poisoned caller pin is real: the host refuses it before any SDK runs, whichever SDKs are installed.
-    # A malformed file is no poison: the host ignores it and picks the newest SDK, which may not read it.
+    # A malformed file is no poison: the host ignores it and picks the newest SDK, whose CLI may ignore it.
     $callerPin=Join-Path $sandbox 'global.json'
     [IO.File]::WriteAllText($callerPin,'{ "sdk": { "version": "1.0.100", "rollForward": "disable" } }')
     Push-Location $sandbox
