@@ -1250,7 +1250,7 @@ public static class NumericNarrowingAnalyzer
         {
             if (arrow.Inherited || arrow.TargetVariant is not CallExpr call)
                 continue;
-            List<TypeRef?>? slots = call.Target switch
+            List<(TypeRef Declared, bool MeansTheSame)?>? slots = call.Target switch
             {
                 IdentifierExpr head
                     when analysis.Typed.SymbolOf(head) is Binding.Symbol.Variant variant
@@ -1258,11 +1258,10 @@ public static class NumericNarrowingAnalyzer
                         is { } payload
                     && payload.Count == call.Arguments.Count =>
                     // A payload type is written in the union's module, read
-                    // here only where it means the same (the variant door's
-                    // condition).
-                    [.. payload.Select(field => ctx.TypeScope.MemberTypeMeansTheSame(variant.Owner.Type.Name, field.Type.Name)
-                        ? field.Type
-                        : null)],
+                    // here as written only where it means the same (the
+                    // variant door's condition).
+                    [.. payload.Select(field => ((TypeRef, bool)?)(field.Type,
+                        ctx.TypeScope.MemberTypeMeansTheSame(variant.Owner.Type.Name, field.Type.Name)))],
                 QualifiedIdentifierExpr => VariantPayloadSlots(call, ctx),
                 _ => null,
             };
@@ -1271,8 +1270,8 @@ public static class NumericNarrowingAnalyzer
             ctx.NotCalls.Add(call);
             ctx.BuiltTargets.Add(call);
             for (var i = 0; i < call.Arguments.Count && i < slots.Count; i++)
-                if (slots[i] is { } slot && call.Arguments[i] is not IdentifierExpr { Name: "self" })
-                    CheckValue(call.Arguments[i], slot, ctx,
+                if (slots[i] is var (declared, meansTheSame) && call.Arguments[i] is not IdentifierExpr { Name: "self" })
+                    CheckDeclaredSlot(call.Arguments[i], declared, meansTheSame, ctx,
                         $"payload {i + 1} of {DescribeCallee(call.Target, "variant")}");
         }
     }
@@ -1437,7 +1436,7 @@ public static class NumericNarrowingAnalyzer
                 string? caseOwner = null;
                 if (declFields is null && ctx.Analysis is { } analysis
                     && analysis.Typed.TypeOf(construct) is { TypeArguments.Count: 0 } built
-                    && analysis.DeclarationOf(built)?.Declaration is UnionDecl
+                    && analysis.DeclarationOf(built)?.Declaration is UnionDecl or ErrorDecl
                     && analysis.VariantDomainOf(built, analysis.VariantInjectionScope())?.PayloadOf(typeName.Split('.')[^1]) is { } payload)
                 {
                     declFields = payload;
@@ -1467,12 +1466,10 @@ public static class NumericNarrowingAnalyzer
                         // what stops it being re-resolved here. This door reads a
                         // slot off a declaration exactly as the payload doors do,
                         // so it asks their question through the same owner.
-                        if (field is not null
-                            && ctx.TypeScope.MemberTypeMeansTheSame(fieldOwner, field.Type.Name))
-                        {
-                            CheckValue(assignment.Value, field.Type, ctx,
+                        if (field is not null)
+                            CheckDeclaredSlot(assignment.Value, field.Type,
+                                ctx.TypeScope.MemberTypeMeansTheSame(fieldOwner, field.Type.Name), ctx,
                                 $"field '{field.Name}' of '{fieldOwner}'");
-                        }
                     }
                 }
                 break;
@@ -1548,9 +1545,9 @@ public static class NumericNarrowingAnalyzer
             {
                 for (var i = 0; i < ctorCall.Arguments.Count && i < payloads.Count; i++)
                 {
-                    if (payloads[i] is not { } declared)
+                    if (payloads[i] is not var (declared, meansTheSame))
                         continue;
-                    CheckValue(ctorCall.Arguments[i], declared, ctx,
+                    CheckDeclaredSlot(ctorCall.Arguments[i], declared, meansTheSame, ctx,
                         $"payload {i + 1} of {DescribeCallee(ctorCall.Target, "variant")}");
                 }
                 break;
@@ -2044,7 +2041,7 @@ public static class NumericNarrowingAnalyzer
     /// bare key — the same key the pattern door uses, so a value and a pattern
     /// over one variant cannot be typed differently.
     /// </summary>
-    private static List<TypeRef?>? VariantPayloadSlots(CallExpr call, Context ctx)
+    private static List<(TypeRef Declared, bool MeansTheSame)?>? VariantPayloadSlots(CallExpr call, Context ctx)
     {
         if (ctx.Analysis is not { } analysis)
             return null;
@@ -2067,20 +2064,41 @@ public static class NumericNarrowingAnalyzer
         // (#1241, D8), the case the typing pass resolved the spelling to.
         if (analysis.Typed.SymbolOf(call.Target) is Symbol.Variant { Owner: var union, Name: var caseName }
             && analysis.VariantDomainOf(union, analysis.VariantInjectionScope())?.TypeCaseOf(caseName) is { } caseType)
-            return call.Arguments.Count == 1 && scope.MemberTypeMeansTheSame(owner, caseType.Name) ? [caseType] : null;
+            return call.Arguments.Count == 1 && scope.MemberTypeMeansTheSame(owner, caseType.Name) ? [(caseType, true)] : null;
         // The whole declared type, so a payload's element (`List<Integer>`)
-        // reaches the value as a return's does.
-        var payloads = new List<TypeRef?>(call.Arguments.Count);
+        // reaches the value as a return's does. A type whose name means
+        // another declaration here is kept, flagged, for its bound identity
+        // alone (<see cref="CheckDeclaredSlot"/>).
+        var payloads = new List<(TypeRef, bool)?>(call.Arguments.Count);
         var any = false;
         for (var i = 0; i < call.Arguments.Count; i++)
         {
             var declared = analysis.VariantPayloadTypeRef(owner, variant, i);
-            if (declared is not null && !scope.MemberTypeMeansTheSame(owner, declared.Name))
-                declared = null;
             any |= declared is not null;
-            payloads.Add(declared);
+            payloads.Add(declared is null ? null : (declared, scope.MemberTypeMeansTheSame(owner, declared.Name)));
         }
         return any ? payloads : null;
+    }
+
+    /// <summary>
+    /// A value at a slot a declaration states: a payload field, or a field of
+    /// a construction. Where the declared type name means the same here, the
+    /// value is judged against it as written. Where it means another
+    /// declaration here, only its bound identity is judged, as a call's
+    /// parameter is (#1208): a consumer's own <c>shape Point</c> passed where
+    /// a library's <c>E.Bad(Place: Point)</c> expects the library's
+    /// (TRULIC2147), and a constant by the width that declaration is.
+    /// </summary>
+    private static void CheckDeclaredSlot(AstNode value, TypeRef declared, bool meansTheSame, Context ctx, string source)
+    {
+        if (meansTheSame)
+        {
+            CheckValue(value, declared, ctx, source);
+            return;
+        }
+        if (!ReportIfDeclarationsDiffer(value, declared, ctx, source))
+            foreach (var leaf in ResultFlow.Leaves(value))
+                ReportIfConstantOutsideRange(Unwrap(leaf), declared, ctx, source);
     }
 
     /// <summary>Names the callee for a message. The SPELLING is what the author

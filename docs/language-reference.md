@@ -4971,7 +4971,11 @@ error or a trait) fills no slot of a built-in type, and a built-in value
 fills no slot of a declared type: the lattice has no step between them.
 Each is `TRULIC2147` at the value, and so is `==` between the two. A value
 at an `Option` slot that is not an option is refused too, since nothing
-wraps a value in `Some`: write `Some(…)` around it.
+wraps a value in `Some`: write `Some(…)` around it. A value of one declared
+type fills no slot of another declared type either, and the slot is read in
+the module that declares it: a module's own `shape Point`, written at a
+payload field that an imported module types `Point`, is `TRULIC2147`, and
+`Lib.Point { … }` builds the field's type.
 
 A built-in scalar at a slot of another scalar is checked the same way,
 wherever the slot is: an argument, a payload field, a `check` condition
