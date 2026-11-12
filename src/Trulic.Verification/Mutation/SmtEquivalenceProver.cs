@@ -27,13 +27,20 @@ internal interface IEquivalenceProver
         CancellationToken cancellationToken);
 }
 
+internal enum EquivalenceOutcomeKind { Returned, Rejected, Faulted, Unknown }
+
+internal sealed record EquivalenceNamedValue(string Name, string Display);
+
+internal sealed record EquivalenceObservation(
+    EquivalenceOutcomeKind Original,
+    EquivalenceOutcomeKind Variant,
+    IReadOnlyList<EquivalenceNamedValue> ComparedInput,
+    string? VariantRejectionDisplay);
+
 /// <param name="Witness">On a disproof, the distinguishing input, as the message
 /// names it (<c>n = 10</c>); null when it could not be read.</param>
-/// <param name="Row">On a disproof, the verify row that kills the variant:
-/// the witness input and what the original does there, or a blank expected
-/// side for sampling. Null when no suitable literal row can be written.</param>
-/// <param name="RowNote">What <paramref name="Row"/> leaves out, when it
-/// states a rejection's member without the payload; null otherwise.</param>
+/// <param name="Row">On a confirmed whole-subject disproof, the validated
+/// verify row that kills the variant. Null when no legal row can be written.</param>
 /// <param name="Sampling">Measured inputs and prover provenance when the
 /// comparison used sampling, or when sampling cross-checked Z3's proof
 /// (#1049); null for an SMT-only assessment.</param>
@@ -50,15 +57,16 @@ internal sealed record EquivalenceAssessment(
     string? Cause = null,
     string? Witness = null,
     string? Row = null,
-    string? RowNote = null,
     EquivalenceSamplingEvidence? Sampling = null,
     VerificationFailureReason? Reason = null,
     IReadOnlyDictionary<string, object>? Arguments = null,
-    bool ArgumentsComplete = false)
+    bool ArgumentsComplete = false,
+    EquivalenceEvidenceKind? EvidenceKind = null,
+    EquivalenceObservation? Observation = null)
 {
     public static EquivalenceAssessment Proved() => new(EquivalenceVerdict.Proved);
-    public static EquivalenceAssessment Disproved(string? witness = null, string? row = null, string? rowNote = null) =>
-        new(EquivalenceVerdict.Disproved, Witness: witness, Row: row, RowNote: rowNote);
+    public static EquivalenceAssessment Disproved(string? witness = null) =>
+        new(EquivalenceVerdict.Disproved, Witness: witness);
 
     public static EquivalenceAssessment Refused(string diagnosticCode, string cause) =>
         new(EquivalenceVerdict.Refused, diagnosticCode, cause);
@@ -103,8 +111,8 @@ internal sealed record EquivalenceAssessment(
 /// of the unchanged body; checked aliases use <see cref="CheckOwners"/> parameters.
 /// </para>
 /// <para>
-/// A disproof carries Z3's input and, where it can be spelled, the row that
-/// states what the original does there (<see cref="EquivalenceWitness"/>).
+/// A disproof carries Z3's input as interpreter arguments and display text.
+/// The whole-subject replay owns any executable row.
 /// </para>
 /// </summary>
 internal sealed class SmtEquivalenceProver : IEquivalenceProver
@@ -160,7 +168,7 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
         if (variant.SubjectKind == MutationSubjectKind.TypeAlias)
             return CheckAlias(originalModule, allModules, variant);
         if (KindName(variant.SubjectKind) is { } kind)
-            return Refused($"the target `{variant.TargetFqn}` is {kind}, and the equivalence check decides functions only");
+            return Refused($"the target `{variant.TargetFqn}` is {kind}, and the equivalence check decides functions and aliases only");
         var targetName = SimpleName(variant.TargetFqn);
         var original = FunctionNamed(originalModule, targetName);
         if (original is null) return Refused($"no function `{targetName}` is declared in the original module");
@@ -281,8 +289,7 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
         {
             ProofDischargeEngine.Outcome.Verified => EquivalenceAssessment.Proved(),
             ProofDischargeEngine.Outcome.Failed => Disproved(
-                FunctionNamed(rewritten, targetName)!, analysis, result.Witness,
-                Callable(rewritten, dischargeModules, analysis)),
+                FunctionNamed(rewritten, targetName)!, analysis, result.Witness),
             ProofDischargeEngine.Outcome.Refused => EquivalenceAssessment.Refused(
                 result.Reason == VerificationFailureReason.DefectFreedomUnproven
                     ? DiagnosticCodes.ProofRefusedDefectReachable
@@ -318,10 +325,9 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
                 !SameText(left.Condition, right.Condition) || !SameText(left.RejectsExpr, right.RejectsExpr)).Count(changed => changed) != 1)
             return Refused("the alias variant does not edit one existing check");
 
-        const string projectionName = "__TrulicEquivalenceAlias";
         FunctionDecl Project(FunctionDecl owner) => owner with
         {
-            Name = projectionName,
+            Name = EquivalenceChecker.AliasProjectionName,
             IsCheckOwnerProjection = false,
             VerifyBlocks = Array.Empty<VerifyBlock>(),
         };
@@ -336,48 +342,22 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
         var assessment = CheckCore(projected, Substitute(allModules, originalModule, projected), variant with
         {
             Module = changed,
-            TargetFqn = originalModule.Name + "." + projectionName,
+            TargetFqn = originalModule.Name + "." + EquivalenceChecker.AliasProjectionName,
             SubjectKind = MutationSubjectKind.Function,
         });
-        // A Boolean predicate row is not a checked-alias constructor row.
-        return assessment with { Row = null, RowNote = null };
+        return assessment;
     }
 
     private static EquivalenceAssessment Disproved(
         FunctionDecl original,
         ModuleAnalysis analysis,
-        WitnessModel? witness,
-        IReadOnlyDictionary<string, FunctionDecl> callable)
+        WitnessModel? witness)
     {
         var (arguments, complete) = EquivalenceWitness.Values(
             original.Params.Select(p => (p.Name, p.Type)), analysis, witness);
         if (arguments is null) return EquivalenceAssessment.Disproved();
-        var row = EquivalenceWitness.Row(original, analysis, arguments, callable, out var note);
-        return EquivalenceAssessment.Disproved(
-            EquivalenceWitness.Describe(original, analysis, arguments), row, note)
+        return EquivalenceAssessment.Disproved(EquivalenceWitness.Describe(original, analysis, arguments))
             with { Arguments = arguments, ArgumentsComplete = complete };
-    }
-
-    /// <summary>
-    /// The functions a row's expected side may run: the module's own, then
-    /// those of the modules it imports. An imported name two of those modules
-    /// declare is left out rather than guessed, so its call stays unknown and
-    /// the error names the input alone.
-    /// </summary>
-    private static Dictionary<string, FunctionDecl> Callable(
-        ModuleDecl module, IReadOnlyList<ModuleDecl> modules, ModuleAnalysis analysis)
-    {
-        var callable = new Dictionary<string, FunctionDecl>(analysis.FunctionsByName, StringComparer.Ordinal);
-        var imported = module.Imports
-            .SelectMany(import => modules.Where(m => string.Equals(m.Name, import.ModulePath, StringComparison.Ordinal)))
-            .Distinct()
-            .SelectMany(m => m.Declarations.OfType<FunctionDecl>())
-            .GroupBy(f => f.Name, StringComparer.Ordinal);
-        foreach (var group in imported)
-        {
-            if (group.Count() == 1) callable.TryAdd(group.Key, group.Single());
-        }
-        return callable;
     }
 
     /// <summary>The check a variant edits, and whether the edit is in its

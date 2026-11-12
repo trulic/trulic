@@ -48,7 +48,7 @@ public sealed class MutationStatusTests : IDisposable
     // The results file the build writes for WeakSource, as
     // MutationGateTests.TheBuildRecordsItsResults_ForTheEditor pins it.
     private static readonly string WeakResults =
-        "{\n  \"SchemaVersion\": \"3\",\n  \"Catalog\": 6,\n"
+        "{\n  \"SchemaVersion\": \"3\",\n  \"Catalog\": 7,\n"
         + $"  \"Toolchain\": \"{Trulic.Verification.TrulicVersion.ProofCacheKey}\",\n  \"Declarations\": {{\n"
         + "    \"Examples.MutationUnderConstrained.ParcelFee\": {\n"
         + $"      \"Logic\": \"{WeakLogic}\",\n"
@@ -319,6 +319,98 @@ public sealed class MutationStatusTests : IDisposable
             }
             """.ReplaceLineEndings("\n"),
             Apply(WeakSource, edit));
+    }
+
+    [Fact]
+    public async Task TheQuickFix_OnAnAliasOperandDrop_InsertsTheConstructorRow()
+    {
+        var source = """
+            module Probe.AliasQuickFix
+
+            type Percentage: Decimal
+              check value >= 0.0 && value <= 1.0 rejects InvalidPercentage
+              verify "range" {
+                (0.0) == 0.0
+              }
+
+            pure Percentage(n: Integer): Integer
+              verify "identity" {
+                (1) == 1
+              }
+            { return n; }
+            """.ReplaceLineEndings("\n");
+        var path = Path.Combine(_root, "Alias.trulic");
+        File.WriteAllText(path, source);
+        var uri = DocumentUri.From(path).ToString();
+        var workspace = new TrulicWorkspace();
+        workspace.InitializeRoot(_root, configPath: Path.Combine(_root, "trulic.json"));
+        workspace.OpenDocument(uri, source);
+        var modules = workspace.GetAnalyzedModules();
+        const string target = "Probe.AliasQuickFix.Percentage";
+        var hashes = MutationStatus.CurrentHashes(modules, target)!.Value;
+        const string message = "Drop the upper bound and add its boundary row.";
+        var results = $$"""
+            {
+              "SchemaVersion": "3",
+              "Toolchain": "{{Trulic.Verification.TrulicVersion.ProofCacheKey}}",
+              "Catalog": 7,
+              "Declarations": {
+                "{{target}}": {
+                  "Logic": "{{hashes.Logic}}",
+                  "Rows": "{{hashes.Rows}}",
+                  "Variants": 1,
+                  "Killed": 0,
+                  "Equivalent": 0,
+                  "Survivors": [{
+                    "Op": "CheckOperandDrop",
+                    "Edit": "value >= 0.0 && value <= 1.0 -> value >= 0.0",
+                    "Occurrence": 1,
+                    "Verdict": "Disproved",
+                    "Witness": "value = 1.1",
+                    "Row": "(1.1) rejects InvalidPercentage",
+                    "Severity": "Error",
+                    "Message": "{{message}}"
+                  }]
+                }
+              }
+            }
+            """;
+        File.WriteAllText(Path.Combine(_root, ".trulic", "mutation-results.json"), results);
+        var survivor = Assert.Single(MutationStatus.Survivors(workspace, uri)).Diagnostic;
+
+        var action = Assert.Single(await ActionsAtAsync(
+            workspace, uri, survivor.Location.Line - 1,
+            new LspDiagnostic
+            {
+                Range = new LspRange(
+                    new Position(survivor.Location.Line - 1, survivor.Location.Column - 1),
+                    new Position(survivor.Location.Line - 1, survivor.Location.Column - 1)),
+                Severity = OmniSharp.Extensions.LanguageServer.Protocol.Models.DiagnosticSeverity.Error,
+                Code = Trulic.Compiler.Diagnostics.DiagnosticCodes.IndistinguishableMutationVariant,
+                Source = "trulic",
+                Message = message,
+            }));
+
+        Assert.Equal("Add verify row `(1.1) rejects InvalidPercentage` to Percentage", action.Title);
+        var (_, edits) = Assert.Single(action.Edit!.Changes!);
+        Assert.Equal(
+            """
+            module Probe.AliasQuickFix
+
+            type Percentage: Decimal
+              check value >= 0.0 && value <= 1.0 rejects InvalidPercentage
+              verify "range" {
+                (0.0) == 0.0
+                (1.1) rejects InvalidPercentage
+              }
+
+            pure Percentage(n: Integer): Integer
+              verify "identity" {
+                (1) == 1
+              }
+            { return n; }
+            """.ReplaceLineEndings("\n"),
+            Apply(source, Assert.Single(edits)));
     }
 
     [Theory]

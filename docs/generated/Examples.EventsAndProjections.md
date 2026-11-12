@@ -160,17 +160,17 @@ Examples.Core), so Core's ApplyDiscount accepts it as-is.
 
 **Evidence:** 5 outcomes · 4 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 1 without evidence (1 plain; no row owed) · CC 2
 
-**Mutation:** 1 variants · 0 by rows · 0 by defect · 1 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 2 variants · 1 by rows · 0 by defect · 1 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 ## Module evidence
 
 **Evidence:** 10 outcomes · 8 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 2 without evidence (2 plain; no row owed) · CC 6
 
-**Mutation:** 4 variants · 2 by rows · 0 by defect · 2 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 5 variants · 3 by rows · 0 by defect · 2 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 ## Trust
 
-**Totals:** 10 outcomes · 8 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 2 without evidence (2 plain; no row owed) · CC 6; mutation: 4 variants · 2 by rows · 0 by defect · 2 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Totals:** 10 outcomes · 8 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 2 without evidence (2 plain; no row owed) · CC 6; mutation: 5 variants · 3 by rows · 0 by defect · 2 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 

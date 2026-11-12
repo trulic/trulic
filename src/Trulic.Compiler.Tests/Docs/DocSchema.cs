@@ -297,7 +297,7 @@ internal static class DocSchema
         if (type == typeof(double) || type == typeof(decimal))
             return new() { ["type"] = "number" };
         if (type.IsEnum)
-            return new() { ["enum"] = EnumNames(type) };
+            return EnumSchema(type);
         if (DictionaryValue(type) is { } value)
             return new() { ["type"] = "object", ["additionalProperties"] = ValueSchema(value, definitions) };
         if (ListItem(type) is { } item)
@@ -314,6 +314,23 @@ internal static class DocSchema
     private static List<string> EnumNames(Type type)
     {
         return [.. Enum.GetNames(type).Select(name => EnumName(type, name))];
+    }
+
+    private static Dictionary<string, object> EnumSchema(Type type)
+    {
+        var members = Enum.GetNames(type).Select(name => type.GetField(name)!).ToArray();
+        if (members.All(member => member.GetCustomAttribute<DescriptionAttribute>() is null))
+            return new() { ["enum"] = EnumNames(type) };
+        if (members.Any(member => member.GetCustomAttribute<DescriptionAttribute>() is null))
+            throw new InvalidOperationException($"Every member of described enum {type.Name} needs a description.");
+        return new()
+        {
+            ["oneOf"] = members.Select(member => new Dictionary<string, object>
+            {
+                ["const"] = EnumName(type, member.Name),
+                ["description"] = member.GetCustomAttribute<DescriptionAttribute>()!.Description,
+            }).ToArray(),
+        };
     }
 
     /// <summary>The name <c>docs.json</c> writes for member <paramref name="name"/>

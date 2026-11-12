@@ -48,6 +48,7 @@ public class MutationSweepBenchmarks
             ("Bench.MutationLib.Take", "GuardDeletion", MutationVariantOutcome.DistinguishedByRowFailure, 2, true, true),
             ("Bench.MutationLib.Take", "RelationalSwap", MutationVariantOutcome.DistinguishedByRowFailure, 2, true, true),
             ("Bench.MutationLib.Take", "RejectionKindSwap", MutationVariantOutcome.DistinguishedByAnalysis, 0, false, false),
+            ("Bench.MutationApp.Lamp", "CheckOperandDrop", MutationVariantOutcome.Indistinguishable, 1, true, true),
             ("Bench.MutationApp.Lamp", "RelationalSwap", MutationVariantOutcome.Indistinguishable, 1, true, true),
             ("Bench.MutationApp.Lamp", "RejectionKindSwap", MutationVariantOutcome.Indistinguishable, 1, true, true),
             ("Bench.MutationApp.Subtotal", "ArithmeticSwap", MutationVariantOutcome.DistinguishedByRowFailure, 2, true, true),
@@ -87,7 +88,7 @@ public class MutationSweepBenchmarks
                 throw new InvalidOperationException($"Sweep variant {index} changed identity, outcome, execution, or denominator membership.");
             }
         }
-        if (report.DenominatorSize != 7 || report.DistinguishedCount != 5 || report.IndistinguishableCount != 2)
+        if (report.DenominatorSize != 8 || report.DistinguishedCount != 5 || report.IndistinguishableCount != 3)
             throw new InvalidOperationException("Sweep report counters disagree with its variants.");
     }
 

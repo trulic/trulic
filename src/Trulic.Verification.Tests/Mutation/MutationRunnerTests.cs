@@ -242,6 +242,68 @@ public sealed class MutationRunnerTests : IDisposable
     }
 
     [Fact]
+    public void CheckOperandDrop_RequiresTheRowThatOnlyTheRemovedBoundDecides()
+    {
+        const string weak = """
+            module Probe.PercentageOperandDrop
+
+            type Percentage: Decimal
+              check value >= 0.0 && value <= 1.0 rejects InvalidPercentage
+              verify "range" {
+                (-0.1) rejects InvalidPercentage
+                (0.0) == 0.0
+                (1.0) == 1.0
+              }
+            """;
+        using var runner = new MutationRunner();
+
+        var missing = Assert.Single(runner.Run(Baseline(weak)).Variants, variant =>
+            variant.Variant.Op == MutationOp.CheckOperandDrop
+            && variant.Variant.Replacement == "value >= 0.0");
+        var covered = Assert.Single(runner.Run(Baseline(weak.Replace(
+            "    (1.0) == 1.0", "    (1.0) == 1.0\n    (1.1) rejects InvalidPercentage", StringComparison.Ordinal))).Variants,
+            variant => variant.Variant.Op == MutationOp.CheckOperandDrop
+                && variant.Variant.Replacement == "value >= 0.0");
+
+        Assert.Equal(MutationVariantOutcome.Indistinguishable, missing.Outcome);
+        Assert.Equal("(1.1) rejects InvalidPercentage", missing.EquivalenceAssessment?.Row);
+        Assert.Equal(MutationVariantOutcome.DistinguishedByRowFailure, covered.Outcome);
+    }
+
+    [Fact]
+    public void CheckOperandDrop_RequiresRowsForASoleConditionAndEachAlternative()
+    {
+        var baseline = Baseline("""
+            module Probe.CheckOperandRows
+
+            type Email: String
+              check value.contains("@") rejects InvalidEmail
+              verify "email" {
+                ("a@b") == "a@b"
+              }
+
+            type Handle: String
+              check value.contains("@") || value == "anonymous" rejects InvalidHandle
+              verify "handle" {
+                ("nobody") rejects InvalidHandle
+              }
+            """);
+        using var runner = new MutationRunner();
+
+        var drops = runner.Run(baseline).Variants
+            .Where(variant => variant.Variant.Op == MutationOp.CheckOperandDrop).ToArray();
+
+        Assert.Equal(3, drops.Length);
+        Assert.All(drops, variant => Assert.Equal(MutationVariantOutcome.Indistinguishable, variant.Outcome));
+        Assert.Contains(drops, variant => variant.Variant.TargetFqn == "Probe.CheckOperandRows.Email"
+            && variant.Variant.Replacement == "true");
+        Assert.Equal(
+            ["value == \"anonymous\"", "value.contains(\"@\")"],
+            drops.Where(variant => variant.Variant.TargetFqn == "Probe.CheckOperandRows.Handle")
+                .Select(variant => variant.Variant.Replacement).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
     public void CollationElision_SwedishBoundaryRowDistinguishesTheOrdinalMutation()
     {
         const string weakSource = """
@@ -474,14 +536,14 @@ public sealed class MutationRunnerTests : IDisposable
         // `Off => On` is a plain arrow (#744), whose target the mutation step
         // does not step. The third steps MakeLamp's `LampState.Off` value to
         // `On` (#755); MakeLamp's own row judges it, so nothing is disqualified.
-        Assert.Equal(3, report.Variants.Count);
+        Assert.Equal(4, report.Variants.Count);
         Assert.DoesNotContain(report.Variants, v => v.Variant.Op == MutationOp.ArrowTargetSwap);
         var step = Assert.Single(report.Variants, v => v.Variant.Op == MutationOp.VariantValueStep);
         Assert.Equal("Probe.MutationClosure.MakeLamp", step.Variant.TargetFqn);
         Assert.Equal(0, step.DisqualifiedRowCount);
         Assert.Equal(MutationVariantOutcome.DistinguishedByRowFailure, step.Outcome);
         var checkEdits = report.Variants.Where(v => v.Variant.Op != MutationOp.VariantValueStep).ToList();
-        Assert.Equal(2, checkEdits.Count);
+        Assert.Equal(3, checkEdits.Count);
         Assert.All(checkEdits, v =>
         {
             Assert.Equal("Probe.MutationClosure.Lamp", v.Variant.TargetFqn);
@@ -628,7 +690,7 @@ public sealed class MutationRunnerTests : IDisposable
         // Wallet variants: two relational swaps + two rejection-kind swaps,
         // all with the one reaching row disqualified.
         var noOracle = byOutcome[MutationVariantOutcome.NoIndependentOracle];
-        Assert.Equal(4, noOracle.Count);
+        Assert.Equal(6, noOracle.Count);
         Assert.All(noOracle, v =>
         {
             Assert.Equal("Probe.MutationEntangled.Wallet", v.Variant.TargetFqn);
@@ -641,7 +703,7 @@ public sealed class MutationRunnerTests : IDisposable
         // Spend's own arithmetic variant is judged by Spend's own row.
         var distinguished = Assert.Single(byOutcome[MutationVariantOutcome.DistinguishedByRowFailure]);
         Assert.Equal("Probe.MutationEntangled.Spend", distinguished.Variant.TargetFqn);
-        Assert.Equal(5, report.Variants.Count);
+        Assert.Equal(7, report.Variants.Count);
     }
 
     // ---- (c) analysis rejection ----------------------------------------------

@@ -304,7 +304,7 @@ incomplete.
 The native catalog is a closed union, and these are its members:
 
 <!-- derived:mutation-op begin -->
-`ArgumentTransposition` · `ArithmeticSwap` · `ArrowGuardEdit` · `ArrowReorder` · `ArrowTargetSwap` · `BooleanConnectiveSwap` · `CollationCapabilityElision` · `GuardDeletion` · `IntrinsicCallReplacement` · `MatchArmResultStep` · `NegationRemoval` · `ParameterTransposition` · `RejectionKindSwap` · `RelationalSwap` · `RoundingDigitStep` · `RoundingModeFlip` · `TableCellFlip` · `VariantValueStep`
+`ArgumentTransposition` · `ArithmeticSwap` · `ArrowGuardEdit` · `ArrowReorder` · `ArrowTargetSwap` · `BooleanConnectiveSwap` · `CollationCapabilityElision` · `CheckOperandDrop` · `GuardDeletion` · `IntrinsicCallReplacement` · `MatchArmResultStep` · `NegationRemoval` · `ParameterTransposition` · `RejectionKindSwap` · `RelationalSwap` · `RoundingDigitStep` · `RoundingModeFlip` · `TableCellFlip` · `VariantValueStep`
 <!-- derived:mutation-op end -->
 
 What each one edits is stated once, on the member itself in
@@ -367,8 +367,8 @@ place: the calls run in order and the first rejection wins, so
 a symmetric `Sum`. An imported callee is read through its own
 module. Symmetry the generator cannot see (`a && b`,
 `a == "x" || b == "x"`, a check that makes two values equal) still derives the
-edit; when the equivalence check refuses it, the survivor needs a row or a
-reason in the baseline. A pair the body binds again (a `let`, a lambda
+edit. An indistinguishable edit needs a row; the baseline has no human
+acceptance path. A pair the body binds again (a `let`, a lambda
 parameter, a match binding of either name) declines. A receiver call
 (`p.Diff(q)`) swaps its receiver as the first argument. Two fields of one type
 in a positional variant constructor and the parameters of a transition derive

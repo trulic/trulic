@@ -16,8 +16,8 @@ amended: 2026-11-04
 > seeded random fill. `MutationPolicy.EquivalenceSampling` owns its constants.
 > Lost or unsupported evaluations never establish equivalence. A sampled
 > equivalence carries TRULIC3006 and typed counts, exclusions, loss, seed and
-> prover provenance. TRULIC3017 names a sampled counterexample with a blank
-> expected side. Schema 0.4 stores exact counts and typed variant verdicts,
+> prover provenance. TRULIC3017 offers a sampled counterexample row only after
+> that row passes the original and fails the variant. Schema 0.4 stores exact counts and typed variant verdicts,
 > including the actual sample counts, seed, boundary inputs, parameter domains
 > and a digest of the complete assignment schedule. Unchanged declarations
 > reuse only complete current-producer measurements, as required by
@@ -26,6 +26,8 @@ amended: 2026-11-04
 > A refused or disproved survivor remains TRULIC3017 on every build.
 > The typed doc model renders owner, module and trust totals without percentages;
 > zero variants says "no variants". Pages show counts; JSON retains each variant.
+> Only a validated row is source text. Witnesses and observed outcomes are
+> display text and make no claim that their type names resolve in the row owner.
 > The evidence block replaces the old Obligations line. Transition cells name
 > the rows and claims that reached their source arrow. The existing editor hover
 > shows the same mutation vocabulary; no new editor feature is required.
@@ -75,7 +77,8 @@ the four-state verification model. This ADR records the native re-derivation.
 > re-measures what it judges, even if executable logic stays unchanged.
 > The current schema and diagnostic replay rule are the #1280/#1285 amendment
 > above. The editor reads the last build's source-pinned result and offers a
-> distinguishing row as a quick fix, with a blank expected side for sampling.
+> distinguishing row as a quick fix after the row passes the original and fails
+> the variant.
 
 > **Amendment 2026-10-30 (#755).** The catalog gains five edits.
 > `ArgumentTransposition` swaps two adjacent arguments of a call whose callee
@@ -102,6 +105,16 @@ the four-state verification model. This ADR records the native re-derivation.
 > depends on their order): that swap is the original, and the
 > shared-fault rule above can establish equality despite a common overflow.
 > The catalog still omits these syntactic no-ops.
+
+> **Amendment 2026-11-11 (#1051).** The catalog removes one operand from each
+> Boolean connective in a `check`. A check with no connective becomes `true`.
+> The edit applies only to check conditions, because a body connective is an
+> implementation choice rather than a contract clause. Checked aliases retain
+> their base and parent domains during equivalence. A disproved alias edit
+> supplies only a candidate input. The interpreter confirms that the predicates
+> differ there, then compares the complete subjects by result or rejection
+> identity before it proposes a constructor row with the original outcome. The
+> only generated source is that row; the edit quotes the author's own code.
 
 > **Source identity (#1280).** Logic, specified and rows hashes follow binder
 > identities in the declaration's source scope. Field labels, literal text and
@@ -193,7 +206,10 @@ safety. Refused or unknown queries use the deterministic sampler; extern-tainted
 functions keep the row oracle. Proven and sampled equivalences remain distinct
 outcomes, and sampled evidence carries TRULIC3006. The sampler never turns an
 unsupported evaluation or a lost input into agreement. A distinguishing sample
-names the input and a row with `___` as its expected side. The preserved
+offers the original outcome as a row only after that row passes the original
+and fails the variant. The row renderer searches the owner's legal type
+spellings and semantic validation rejects a spelling that resolves elsewhere.
+Witness and observed-outcome text is display only. The preserved
 migration set and duplicate-rank control are in `SampledEquivalenceTests`.
 A final refusal remains indistinguishable with its cause.
 Check-edit and checked-alias equivalence follow [ADR-0044](0044-exact-rational-arithmetic.md).

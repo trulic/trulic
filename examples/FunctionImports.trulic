@@ -12,7 +12,6 @@ rationale {
 /// Restricts a raw integer to a valid range using UFCS syntax.
 pure BoundedValue(raw: Integer, lo: Integer, hi: Integer): Integer
   rejects ClampError
-  check lo <= hi rejects ClampError.BoundsCrossed
   verify "below range is clamped up" {
     (raw: 0, lo: 10, hi: 100) == 10
   }
@@ -35,7 +34,6 @@ pure BoundedValue(raw: Integer, lo: Integer, hi: Integer): Integer
 /// Same semantics using the qualified call form (module alias prefix).
 pure BoundedValueQualified(raw: Integer, lo: Integer, hi: Integer): Integer
   rejects ClampError
-  check lo <= hi rejects ClampError.BoundsCrossed
   verify "qualified call below range" {
     (raw: 0, lo: 10, hi: 100) == 10
     (raw: 0, lo: 0, hi: 0) == 0

@@ -20,71 +20,67 @@
    | "pure"→storage.type.function.trulic  "BoundedValue"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "raw"→variable.parameter.trulic  ": "→meta.function.trulic  "Integer"→support.type.primitive.trulic  ","→punctuation.separator.parameter.trulic  "lo"→variable.parameter.trulic  ": "→meta.function.trulic  "Integer"→support.type.primitive.trulic  ","→punctuation.separator.parameter.trulic  "hi"→variable.parameter.trulic  ": "→meta.function.trulic  "Integer"→support.type.primitive.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "Integer"→support.type.primitive.trulic
 14 |   rejects ClampError
    | "rejects"→keyword.control.trulic  "ClampError"→entity.name.type.custom.trulic
-15 |   check lo <= hi rejects ClampError.BoundsCrossed
-   | "check"→keyword.control.trulic  " lo "→-  "<="→keyword.operator.comparison.trulic  " hi "→-  "rejects"→keyword.control.trulic  "ClampError"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "BoundsCrossed"→variable.other.member.trulic
-16 |   verify "below range is clamped up" {
+15 |   verify "below range is clamped up" {
    | "verify"→keyword.declaration.verify.trulic  "\"below range is clamped up\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
-17 |     (raw: 0, lo: 10, hi: 100) == 10
+16 |     (raw: 0, lo: 10, hi: 100) == 10
    | "    (raw"→meta.verify.attached.trulic  ":"→punctuation.separator.keyvalue.trulic  "0"→constant.numeric.decimal.trulic  ", lo"→meta.verify.attached.trulic  ":"→punctuation.separator.keyvalue.trulic  "10"→constant.numeric.decimal.trulic  ", hi"→meta.verify.attached.trulic  ":"→punctuation.separator.keyvalue.trulic  "100"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "10"→constant.numeric.decimal.trulic
-18 |   }
+17 |   }
    | "}"→punctuation.section.block.end.trulic
-19 |   verify "above range is clamped down" {
+18 |   verify "above range is clamped down" {
    | "verify"→keyword.declaration.verify.trulic  "\"above range is clamped down\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
-20 |     (raw: 200, lo: 0, hi: 100) == 100
+19 |     (raw: 200, lo: 0, hi: 100) == 100
    | "    (raw"→meta.verify.attached.trulic  ":"→punctuation.separator.keyvalue.trulic  "200"→constant.numeric.decimal.trulic  ", lo"→meta.verify.attached.trulic  ":"→punctuation.separator.keyvalue.trulic  "0"→constant.numeric.decimal.trulic  ", hi"→meta.verify.attached.trulic  ":"→punctuation.separator.keyvalue.trulic  "100"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "100"→constant.numeric.decimal.trulic
-21 |   }
+20 |   }
    | "}"→punctuation.section.block.end.trulic
-22 |   verify "value in range is unchanged" {
+21 |   verify "value in range is unchanged" {
    | "verify"→keyword.declaration.verify.trulic  "\"value in range is unchanged\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
-23 |     (raw: 50, lo: 0, hi: 100) == 50
+22 |     (raw: 50, lo: 0, hi: 100) == 50
    | "    (raw"→meta.verify.attached.trulic  ":"→punctuation.separator.keyvalue.trulic  "50"→constant.numeric.decimal.trulic  ", lo"→meta.verify.attached.trulic  ":"→punctuation.separator.keyvalue.trulic  "0"→constant.numeric.decimal.trulic  ", hi"→meta.verify.attached.trulic  ":"→punctuation.separator.keyvalue.trulic  "100"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "50"→constant.numeric.decimal.trulic
-24 |   }
+23 |   }
    | "}"→punctuation.section.block.end.trulic
-25 |   verify "equal bounds give that bound" {
+24 |   verify "equal bounds give that bound" {
    | "verify"→keyword.declaration.verify.trulic  "\"equal bounds give that bound\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
-26 |     (raw: 0, lo: 0, hi: 0) == 0
+25 |     (raw: 0, lo: 0, hi: 0) == 0
    | "    (raw"→meta.verify.attached.trulic  ":"→punctuation.separator.keyvalue.trulic  "0"→constant.numeric.decimal.trulic  ", lo"→meta.verify.attached.trulic  ":"→punctuation.separator.keyvalue.trulic  "0"→constant.numeric.decimal.trulic  ", hi"→meta.verify.attached.trulic  ":"→punctuation.separator.keyvalue.trulic  "0"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "0"→constant.numeric.decimal.trulic
-27 |   }
+26 |   }
    | "}"→punctuation.section.block.end.trulic
-28 |   verify "crossed bounds are rejected" {
+27 |   verify "crossed bounds are rejected" {
    | "verify"→keyword.declaration.verify.trulic  "\"crossed bounds are rejected\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
-29 |     (raw: 1, lo: 1, hi: 0) rejects ClampError.BoundsCrossed
+28 |     (raw: 1, lo: 1, hi: 0) rejects ClampError.BoundsCrossed
    | "    (raw"→meta.verify.attached.trulic  ":"→punctuation.separator.keyvalue.trulic  "1"→constant.numeric.decimal.trulic  ", lo"→meta.verify.attached.trulic  ":"→punctuation.separator.keyvalue.trulic  "1"→constant.numeric.decimal.trulic  ", hi"→meta.verify.attached.trulic  ":"→punctuation.separator.keyvalue.trulic  "0"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "rejects"→keyword.control.trulic  "ClampError"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "BoundsCrossed"→variable.other.member.trulic
-30 |   }
+29 |   }
    | "}"→punctuation.section.block.end.trulic
-31 | {
+30 | {
    | "{"→-
-32 |   return raw.Clamp(lo, hi);
+31 |   return raw.Clamp(lo, hi);
    | "return"→keyword.control.trulic  " raw"→-  "."→punctuation.accessor.trulic  "Clamp"→variable.other.member.trulic  "(lo, hi)"→-  ";"→punctuation.terminator.statement.trulic
-33 | }
+32 | }
    | "}"→-
-35 | /// Same semantics using the qualified call form (module alias prefix).
+34 | /// Same semantics using the qualified call form (module alias prefix).
    | "/// Same semantics using the qualified call form (module alias prefix)."→comment.line.documentation.trulic
-36 | pure BoundedValueQualified(raw: Integer, lo: Integer, hi: Integer): Integer
+35 | pure BoundedValueQualified(raw: Integer, lo: Integer, hi: Integer): Integer
    | "pure"→storage.type.function.trulic  "BoundedValueQualified"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "raw"→variable.parameter.trulic  ": "→meta.function.trulic  "Integer"→support.type.primitive.trulic  ","→punctuation.separator.parameter.trulic  "lo"→variable.parameter.trulic  ": "→meta.function.trulic  "Integer"→support.type.primitive.trulic  ","→punctuation.separator.parameter.trulic  "hi"→variable.parameter.trulic  ": "→meta.function.trulic  "Integer"→support.type.primitive.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "Integer"→support.type.primitive.trulic
-37 |   rejects ClampError
+36 |   rejects ClampError
    | "rejects"→keyword.control.trulic  "ClampError"→entity.name.type.custom.trulic
-38 |   check lo <= hi rejects ClampError.BoundsCrossed
-   | "check"→keyword.control.trulic  " lo "→-  "<="→keyword.operator.comparison.trulic  " hi "→-  "rejects"→keyword.control.trulic  "ClampError"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "BoundsCrossed"→variable.other.member.trulic
-39 |   verify "qualified call below range" {
+37 |   verify "qualified call below range" {
    | "verify"→keyword.declaration.verify.trulic  "\"qualified call below range\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
-40 |     (raw: 0, lo: 10, hi: 100) == 10
+38 |     (raw: 0, lo: 10, hi: 100) == 10
    | "    (raw"→meta.verify.attached.trulic  ":"→punctuation.separator.keyvalue.trulic  "0"→constant.numeric.decimal.trulic  ", lo"→meta.verify.attached.trulic  ":"→punctuation.separator.keyvalue.trulic  "10"→constant.numeric.decimal.trulic  ", hi"→meta.verify.attached.trulic  ":"→punctuation.separator.keyvalue.trulic  "100"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "10"→constant.numeric.decimal.trulic
-41 |     (raw: 0, lo: 0, hi: 0) == 0
+39 |     (raw: 0, lo: 0, hi: 0) == 0
    | "    (raw"→meta.verify.attached.trulic  ":"→punctuation.separator.keyvalue.trulic  "0"→constant.numeric.decimal.trulic  ", lo"→meta.verify.attached.trulic  ":"→punctuation.separator.keyvalue.trulic  "0"→constant.numeric.decimal.trulic  ", hi"→meta.verify.attached.trulic  ":"→punctuation.separator.keyvalue.trulic  "0"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "0"→constant.numeric.decimal.trulic
-42 |     (raw: 1, lo: 1, hi: 0) rejects ClampError.BoundsCrossed
+40 |     (raw: 1, lo: 1, hi: 0) rejects ClampError.BoundsCrossed
    | "    (raw"→meta.verify.attached.trulic  ":"→punctuation.separator.keyvalue.trulic  "1"→constant.numeric.decimal.trulic  ", lo"→meta.verify.attached.trulic  ":"→punctuation.separator.keyvalue.trulic  "1"→constant.numeric.decimal.trulic  ", hi"→meta.verify.attached.trulic  ":"→punctuation.separator.keyvalue.trulic  "0"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "rejects"→keyword.control.trulic  "ClampError"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "BoundsCrossed"→variable.other.member.trulic
-43 |   }
+41 |   }
    | "}"→punctuation.section.block.end.trulic
-44 |   verify "qualified call above range" {
+42 |   verify "qualified call above range" {
    | "verify"→keyword.declaration.verify.trulic  "\"qualified call above range\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
-45 |     (raw: 200, lo: 0, hi: 100) == 100
+43 |     (raw: 200, lo: 0, hi: 100) == 100
    | "    (raw"→meta.verify.attached.trulic  ":"→punctuation.separator.keyvalue.trulic  "200"→constant.numeric.decimal.trulic  ", lo"→meta.verify.attached.trulic  ":"→punctuation.separator.keyvalue.trulic  "0"→constant.numeric.decimal.trulic  ", hi"→meta.verify.attached.trulic  ":"→punctuation.separator.keyvalue.trulic  "100"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "100"→constant.numeric.decimal.trulic
-46 |   }
+44 |   }
    | "}"→punctuation.section.block.end.trulic
-47 | {
+45 | {
    | "{"→-
-48 |   return Shared.Clamp(raw, lo, hi);
+46 |   return Shared.Clamp(raw, lo, hi);
    | "return"→keyword.control.trulic  "Shared"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Clamp"→variable.other.member.trulic  "(raw, lo, hi)"→-  ";"→punctuation.terminator.statement.trulic
-49 | }
+47 | }
    | "}"→-

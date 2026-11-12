@@ -93,151 +93,73 @@ internal static class EquivalenceWitness
     /// <summary>The witness as the message names it: <c>n = 10, m = 2</c>, in
     /// parameter order.</summary>
     public static string Describe(FunctionDecl function, ModuleAnalysis analysis, IReadOnlyDictionary<string, object> arguments) =>
-        string.Join(", ", function.Params.Select(p =>
-            $"{p.Name} = {Literal(arguments[p.Name], p.Type, analysis)}"));
+        string.Join(", ", NamedValues(function, analysis, arguments).Select(value => $"{value.Name} = {value.Display}"));
 
-    /// <summary>
-    /// The row stating what <paramref name="function"/> does on
-    /// <paramref name="arguments"/>: <c>(20) == 5</c>, or
-    /// <c>(0) rejects PickError.TooSmall</c> when a check rejects the input,
-    /// the function's own or a callee's.
-    /// Null when the interpreter cannot run it, when the result has no
-    /// literal form here, or when the function takes a capability a row
-    /// would have to supply. <paramref name="callable"/> answers the calls
-    /// the function makes, imported functions included.
-    /// </summary>
-    public static string? Row(
-        FunctionDecl function,
-        ModuleAnalysis analysis,
-        IReadOnlyDictionary<string, object> arguments,
-        IReadOnlyDictionary<string, FunctionDecl>? callable = null) =>
-        Row(function, analysis, arguments, callable, out _);
-
-    /// <summary>
-    /// The row, as <see cref="Row(FunctionDecl, ModuleAnalysis, IReadOnlyDictionary{string, object}, IReadOnlyDictionary{string, FunctionDecl}?)"/>
-    /// gives it. A rejection payload that reads a parameter gets the witness
-    /// values in its place; when they cannot be put there, the row states
-    /// the member alone and <paramref name="note"/> says so.
-    /// </summary>
-    public static string? Row(
-        FunctionDecl function,
-        ModuleAnalysis analysis,
-        IReadOnlyDictionary<string, object> arguments,
-        IReadOnlyDictionary<string, FunctionDecl>? callable,
-        out string? note)
-    {
-        note = null;
-        if (function.Capabilities.Count > 0) return null;
-        var inputs = function.Params
-            .Select(p => Literal(arguments[p.Name], p.Type, analysis))
-            .ToList();
-        if (inputs.Any(i => i is null)) return null;
-        var tuple = "(" + string.Join(", ", inputs) + ")";
-        switch (ConjectureSampler.EvaluateCall(function, analysis, arguments, callable))
+    internal static IReadOnlyList<EquivalenceNamedValue> NamedValues(
+        FunctionDecl function, ModuleAnalysis analysis, IReadOnlyDictionary<string, object> arguments) =>
+        function.Params.Select(parameter =>
         {
-            case ConjectureSampler.CallOutcome.Returned returned
-                when Literal(returned.Value, function.ReturnType, analysis) is { } output:
-                return $"{tuple} == {output}";
-            case ConjectureSampler.CallOutcome.Rejected rejected:
-            {
-                // The payload reads the parameters of the function whose
-                // check rejected, which is a callee when the rejection
-                // propagates from one.
-                var owner = rejected.Owner;
-                var parameters = owner.Params.Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
-                var values = new Dictionary<string, string>(StringComparer.Ordinal);
-                foreach (var parameter in owner.Params)
-                {
-                    if (rejected.Arguments.TryGetValue(parameter.Name, out var value)
-                        && Literal(value, parameter.Type, analysis) is { } literal)
-                        values[parameter.Name] = literal;
-                }
-                if (Substitute(rejected.Check.RejectsExpr, parameters, values) is { } payload)
-                    return $"{tuple} rejects {TrulicExpressionFormatter.Format(payload)}";
-                note = "its payload could not be written with the witness values";
-                return $"{tuple} rejects {TrulicExpressionFormatter.Format(Member(rejected.Check.RejectsExpr))}";
-            }
-            case ConjectureSampler.CallOutcome.LandingRejected landing
-                when LandingConstantJudge.RejectionSpelling(landing.Check, landing.Type.Name) is { } rejection:
-                return $"{tuple} rejects {rejection}";
-            default:
-                return null;
-        }
-    }
+            if (!arguments.TryGetValue(parameter.Name, out var value))
+                return new EquivalenceNamedValue(parameter.Name, "<missing value>");
+            return new EquivalenceNamedValue(parameter.Name, Display(value));
+        }).ToArray();
 
-    /// <summary>
-    /// <paramref name="node"/> with each parameter it reads replaced by its
-    /// witness literal, or null when it holds a node this walk does not
-    /// take apart. A row is a literal: it cannot name the function's inputs.
-    /// </summary>
-    private static AstNode? Substitute(
-        AstNode node, HashSet<string> parameters, IReadOnlyDictionary<string, string> values)
+    internal static string Observed(
+        ConjectureSampler.SubjectOutcome outcome, RejectionKind? kind, string? aliasOwner) => outcome.Kind switch
     {
-        AstNode? Walk(AstNode n) => Substitute(n, parameters, values);
-        List<AstNode>? WalkAll(IEnumerable<AstNode> nodes)
-        {
-            var list = new List<AstNode>();
-            foreach (var item in nodes)
-            {
-                if (Walk(item) is not { } walked) return null;
-                list.Add(walked);
-            }
-            return list;
-        }
-
-        switch (node)
-        {
-            case IdentifierExpr id when parameters.Contains(id.Name):
-                if (!values.TryGetValue(id.Name, out var literal))
-                    return null;
-                try
-                {
-                    return TrulicParser.ParseExpression(literal);
-                }
-#pragma warning disable CA1031 // A literal the parser does not take back leaves the row without its payload.
-                catch (Exception)
-#pragma warning restore CA1031
-                {
-                    return null;
-                }
-            case LiteralExpr or IdentifierExpr or QualifiedIdentifierExpr or NoneExpr:
-                return node;
-            case BinaryExpr b:
-                return Walk(b.Left) is { } left && Walk(b.Right) is { } right ? b with { Left = left, Right = right } : null;
-            case UnaryExpr u:
-                return Walk(u.Operand) is { } operand ? u with { Operand = operand } : null;
-            case MemberAccessExpr m:
-                return Walk(m.Object) is { } target ? m with { Object = target } : null;
-            case CallExpr c:
-                return WalkAll(c.Arguments) is { } args ? c with { Arguments = args } : null;
-            case SomeExpr some:
-                return Walk(some.Value) is { } inner ? some with { Value = inner } : null;
-            case ListExpr listExpr:
-                return WalkAll(listExpr.Elements) is { } elements ? listExpr with { Elements = elements } : null;
-            case ConstructExpr ce:
-            {
-                var assignments = new List<FieldAssignment>();
-                foreach (var assignment in ce.Assignments)
-                {
-                    if (Walk(assignment.Value) is not { } field) return null;
-                    assignments.Add(assignment with { Value = field });
-                }
-                return ce with { Assignments = assignments };
-            }
-            default:
-                return null;
-        }
-    }
-
-    /// <summary>The member a rejection names, without its payload: a bare
-    /// member says nothing about the payload (§6.1.3). The braced form loses
-    /// its braces too, because the formatter writes <c>{}</c> as <c>{ }</c>.</summary>
-    private static AstNode Member(AstNode rejection) => rejection switch
-    {
-        CallExpr call => call.Target,
-        ConstructExpr construct => new QualifiedIdentifierExpr(construct.Type.Name.Split('.'), construct.Location),
-        _ => rejection,
+        ConjectureSampler.SubjectOutcomeKind.Returned => "returns " + Display(outcome.Value),
+        ConjectureSampler.SubjectOutcomeKind.Rejected when outcome.Value is ConjectureSampler.VariantValue rejected =>
+            "rejects with " + Rejection(rejected, kind, aliasOwner),
+        ConjectureSampler.SubjectOutcomeKind.Faulted => "faults with " + Display(outcome.Value),
+        _ => "has an unknown outcome " + Display(outcome.Value),
     };
+
+    /// <summary>A rejected outcome as display text. Executable rows use
+    /// <see cref="SourceRejection"/> and validate that source separately.</summary>
+    internal static string Rejection(
+        ConjectureSampler.VariantValue rejected, RejectionKind? kind, string? aliasOwner)
+    {
+        if (kind is null)
+            return "<unresolved rejection: " + rejected.Union + ">";
+        var member = aliasOwner is not null && string.Equals(kind.Group.Name, aliasOwner, StringComparison.Ordinal)
+            ? kind.Variant.Name
+            : kind.Spelling;
+        if (aliasOwner is not null || kind.Variant.Fields.Count == 0)
+            return member;
+        if (rejected.Payload is null || rejected.Payload.Count != kind.Variant.Fields.Count)
+            return "<payload for " + member + ": " + Display(rejected.Payload) + ">";
+
+        var payload = kind.Variant.Fields.Select((field, index) =>
+            (field.Name, Text: Display(rejected.Payload[index]))).ToArray();
+        return kind.Variant.Fields.Count == 1
+            ? member + "(" + payload[0].Text + ")"
+            : member + " { " + string.Join(", ", payload.Select(field => field.Name + ": " + field.Text)) + " }";
+    }
+
+    /// <summary>A rejection in executable row syntax, or null when one of its
+    /// payload values has no source spelling in this owner.</summary>
+    internal static string? SourceRejection(
+        ConjectureSampler.VariantValue rejected, RejectionKind? kind, ModuleAnalysis analysis, string? aliasOwner)
+    {
+        if (kind is null) return null;
+        var member = aliasOwner is not null && string.Equals(kind.Group.Name, aliasOwner, StringComparison.Ordinal)
+            ? kind.Variant.Name
+            : kind.Spelling;
+        if (aliasOwner is not null || kind.Variant.Fields.Count == 0) return member;
+        if (rejected.Payload is null || rejected.Payload.Count != kind.Variant.Fields.Count) return null;
+        var payload = kind.Variant.Fields.Select((field, index) =>
+            (field.Name, Text: Literal(rejected.Payload[index], field.Type, analysis))).ToArray();
+        if (payload.Any(field => field.Text is null)) return null;
+        return kind.Variant.Fields.Count == 1
+            ? member + "(" + payload[0].Text + ")"
+            : member + " { " + string.Join(", ", payload.Select(field => field.Name + ": " + field.Text)) + " }";
+    }
+
+    private static string Display(object? value)
+    {
+        var shown = ConjectureSampler.Show(value);
+        return shown.Length == 0 ? "<empty value>" : shown;
+    }
 
     private static object? Zero(string typeName, ModuleAnalysis analysis) =>
         analysis.BaseTypeName(typeName) switch
@@ -277,8 +199,9 @@ internal static class EquivalenceWitness
         if (type is null || analysis.ResolveBaseType(type) is not { } resolved)
             return null;
         if (value is ConjectureSampler.VariantValue { Payload: null or { Count: 0 } } variant
+            && SourceTypeSpelling(resolved.Base, analysis) is { } variantOwner
             && analysis.EffectiveVariantsOf(resolved.Base.Type.Name)?.Any(member => member.Name == variant.Variant) == true)
-            return resolved.Base.Type.Name + "." + variant.Variant;
+            return variantOwner + "." + variant.Variant;
         if (value is IEnumerable<object> list && resolved.Base.TypeArguments.Count == 1
             && resolved.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "List" })
         {
@@ -300,7 +223,31 @@ internal static class EquivalenceWitness
                 return null;
             fields.Add($"{name}: {text}");
         }
-        return $"{record.TypeName} {{ {string.Join(", ", fields)} }}";
+        return SourceTypeSpelling(resolved.Base, analysis) is { } recordType
+            ? $"{recordType} {{ {string.Join(", ", fields)} }}"
+            : null;
+    }
+
+    private static string? SourceTypeSpelling(BoundType type, ModuleAnalysis analysis)
+    {
+        if (type.Identity is not BoundTypeIdentity.Declared declared)
+            return null;
+
+        IEnumerable<string> Candidates()
+        {
+            yield return declared.Name;
+            foreach (var import in analysis.Module.Imports.Where(import =>
+                         string.Equals(import.ModulePath, declared.ModuleName, StringComparison.Ordinal)))
+            {
+                foreach (var qualifier in ImportBindings.QualifiersOf(import))
+                    yield return qualifier + "." + declared.Name;
+            }
+            yield return declared.ModuleName + "." + declared.Name;
+        }
+
+        return Candidates().Distinct(StringComparer.Ordinal).FirstOrDefault(candidate =>
+            analysis.ConstructType(new TypeRef(candidate,
+                type.TypeArguments.Select(argument => argument.Type).ToArray(), type.Type.Location))?.Identity == declared);
     }
 
     /// <summary>The literal for a value: a whole number as written, a
@@ -317,10 +264,22 @@ internal static class EquivalenceWitness
                 + rational.Denominator.ToString(CultureInfo.InvariantCulture) + ".0)",
         decimal fraction => DecimalLiteral(fraction),
         bool flag => flag ? "true" : "false",
-        string text when text.All(c => c >= ' ' && c <= '~') =>
-            "\"" + text.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal) + "\"",
+        string text => Quote(text),
         _ => null,
     };
+
+    private static string Quote(string text)
+    {
+        var result = new System.Text.StringBuilder(text.Length + 2).Append('"');
+        foreach (var c in text)
+            result.Append(c switch
+            {
+                '\\' => "\\\\", '"' => "\\\"", '\n' => "\\n", '\t' => "\\t", '\r' => "\\r", '\0' => "\\0",
+                < ' ' => "\\u" + ((int)c).ToString("X4", CultureInfo.InvariantCulture),
+                _ => c.ToString(),
+            });
+        return result.Append('"').ToString();
+    }
 
     /// <summary>
     /// Reads a Z3 string value: an element of the encoder's opaque String

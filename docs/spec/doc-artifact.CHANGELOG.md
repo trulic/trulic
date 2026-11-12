@@ -18,6 +18,17 @@ When the shape changes:
 5. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
+## 0.37 — Typed mutation comparison evidence
+
+Mutation variants can carry the comparison kind, both observed outcome kinds,
+the compared input, and the variant rejection display. These typed fields let
+tools reproduce mutation guidance without parsing author-facing text. The only
+generated source is an offered row; the edit quotes the author's own code.
+`rowNote` is removed because every offered row is now complete and validated.
+Compared inputs, offered rows, witnesses, and rejection displays use the 0.36
+disclosure projection, so documentation redacts values protected by a
+`blocks` tag while the mutation baseline retains the measured values.
+
 ## 0.36 — Explicit claim results, values and expectations (#1392)
 
 Each closed set of the model is now one object with a `kind`

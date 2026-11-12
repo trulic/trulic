@@ -60,7 +60,9 @@ internal sealed class DocMutationRedaction
             Cause = Text(variant.Cause, statesInputs: true),
             Witness = Text(variant.Witness, statesInputs: true),
             Row = Text(variant.Row, statesInputs: true),
-            RowNote = Text(variant.RowNote, statesInputs: true),
+            ComparedInput = variant.ComparedInput?.Select(value =>
+                value with { Display = Text(value.Display, statesInputs: true)! }).ToArray(),
+            VariantRejectionDisplay = Text(variant.VariantRejectionDisplay, statesInputs: true),
             Sampling = variant.Sampling is { } sampling
                 ? sampling with
                 {
@@ -177,6 +179,7 @@ internal sealed class DocMutationRedaction
         MutationOp.RoundingDigitStep => Policy.EditOperator.RoundingDigitStep,
         MutationOp.VariantValueStep => Policy.EditOperator.VariantValueStep,
         MutationOp.GuardDeletion => Policy.EditOperator.GuardDeletion,
+        MutationOp.CheckOperandDrop => Policy.EditOperator.CheckOperandDrop,
         _ => throw new ArgumentOutOfRangeException(nameof(op), op, "unmapped mutation operator"),
     };
 }

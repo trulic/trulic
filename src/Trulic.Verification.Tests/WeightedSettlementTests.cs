@@ -138,7 +138,7 @@ public class WeightedSettlementTests
         Assert.Equal(Trulic.Verification.Mutation.MutationVariantOutcome.DistinguishedByRowFailure, rounding.Outcome);
         var census = string.Join(", ", report.Variants.GroupBy(variant => variant.Outcome)
             .OrderBy(group => group.Key).Select(group => group.Key + "=" + group.Count()));
-        Assert.Equal("DistinguishedByRowFailure=14, DistinguishedByAnalysis=9, EquivalentProved=2", census);
+        Assert.Equal("DistinguishedByRowFailure=12, DistinguishedByAnalysis=10", census);
         var survivors = report.Variants.Where(variant => variant.Outcome == Trulic.Verification.Mutation.MutationVariantOutcome.Indistinguishable).ToArray();
         Assert.True(survivors.Length == 0, string.Join("\n", survivors.Select(variant => variant.Variant.ToString())));
     }

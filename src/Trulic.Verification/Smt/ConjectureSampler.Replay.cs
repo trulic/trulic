@@ -30,7 +30,12 @@ public sealed partial class ConjectureSampler
         Unknown,
     }
 
-    internal readonly record struct ReplayResult(ReplayKind Kind, string Detail, VerificationFailureReason? Reason = null);
+    internal readonly record struct ReplayResult(
+        ReplayKind Kind,
+        string Detail,
+        VerificationFailureReason? Reason = null,
+        SubjectOutcome? Original = null,
+        SubjectOutcome? Candidate = null);
 
     /// <summary>
     /// Runs one assignment of the claim's bindings through the interpreter the
