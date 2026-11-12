@@ -374,10 +374,13 @@ public class UndefinedReferenceAnalyzerTests
             """;
         var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics;
 
-        // `Markup == String` has no equality: the second `Text` is the member.
-        Assert.Equal(refused, diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error
-            && d.Code != DiagnosticCodes.MissingHappyPathVerification
-            && d.Message.Contains("`Markup == String`", StringComparison.Ordinal)));
+        var errors = diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error
+            && d.Code != DiagnosticCodes.MissingHappyPathVerification).ToList();
+        if (refused)
+            // `Markup == String` has no equality: the second `Text` is the member.
+            Assert.Contains(errors, d => d.Message.Contains("`Markup == String`", StringComparison.Ordinal));
+        else
+            Assert.Empty(errors);
     }
 
     [Theory]
