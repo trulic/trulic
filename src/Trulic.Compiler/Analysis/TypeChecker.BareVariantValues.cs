@@ -117,19 +117,19 @@ public sealed partial class TypeChecker
         value is CallExpr call ? call.Target.Location : value.Location;
 
     /// <summary>
-    /// The rejection heads a slot types (language reference §3.15.4): each
-    /// check of a function or an extern that declares a <c>rejects</c>
-    /// clause, and each <c>reject</c> in its body. The clause is the slot, so
-    /// a bare member there takes its error, as a bare variant value takes its
-    /// slot's union. A transitions block declares no error type: its error is
-    /// the one its checks name, so its heads have no slot (TRULIC2095).
+    /// The rejection heads a declared clause slots (language reference
+    /// §4.2): each check of a function, or of an extern whose result names
+    /// its error, and each <c>reject</c> in a function's body. The binder
+    /// gives a bare member there the one channel of the clause that carries
+    /// it; a transitions block declares no error type, so its heads have no
+    /// slot (TRULIC2095).
     /// </summary>
     internal static HashSet<SourceLocation> SlottedRejections(ModuleDecl module)
     {
         var slotted = new HashSet<SourceLocation>();
         foreach (var function in module.Declarations.OfType<FunctionDecl>())
         {
-            if (function.Rejects is null)
+            if (ExternContracts.GetEffectiveRejects(function) is null)
                 continue;
             foreach (var check in function.Checks)
                 slotted.Add(check.RejectsExpr.Location);

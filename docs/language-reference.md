@@ -4838,6 +4838,8 @@ body and wherever a rejection is built: a `check … rejects`, a `reject`
 and an `otherwise rejects`. For a variant of two or more fields, the
 message writes the payload by name (`E.Range { Lo: …, Hi: … }`). A
 `rejects` row builds no value, so it may name the member alone (§6.1.3).
+[§4.2](#42-signature--return-types) states which member a bare rejection head
+names.
 
 A comparison pattern compares with a constant. An operand that is not a
 literal, a constant, or arithmetic over them is `TRULIC2158`, since the arm
@@ -5417,18 +5419,26 @@ channel is a whole declared error (`MathError`), one member of a declared error
 than one owner, the generated C# error type is one union for each function,
 `<Function>Rejection`, with one variant for each owner.
 
-**A bare member takes the clause's error.** A member written without its
-error takes the error of the slot it fills, as any bare variant does
-(§3.15.4). A function's or an extern's `rejects` clause is the slot of its
-`check`s and of each `reject` in its body. Under `rejects MathError`,
-`check d != 0 rejects DivideByZero` raises `MathError.DivideByZero`, and a
-bare call or record literal (`TooLarge(d)`, `Range { Lo: 0, Hi: d }`) builds
-its member the same way. A member with fields still owes its payload
-(`TRULIC2157`, §3.15.2). A transitions block declares no error type, since its
-channel is the one its checks name. So a bare member in a command's `check`
-or `otherwise rejects`, as in a fact's, does not say whose member it is
-(**`TRULIC2095`**). The bare name of an alias's rejection names that
-rejection (§3.3). A `rejects` row may name a member bare (§6.1.3).
+**A bare rejection head.** A `check … rejects`, a `reject` and an
+`otherwise rejects` may write a member without its owner: `Zero`, `Neg(a)`,
+`Range { Lo: a, Hi: 0 }`. The position decides what the bare spelling names:
+
+| Position | The bare head names | Refused |
+| --- | --- | --- |
+| A function's `check`, and a `reject` in its body | the member of the one channel of the `rejects` clause that carries it | two channels carry it: **`TRULIC2170`**; none: **`TRULIC3004`** |
+| An extern's `check` | the member of the type its `Result<T, E>` names | none: **`TRULIC3004`** |
+| A command's `check` or `otherwise rejects`, and a fact's `check` | nothing, whatever the name: a transitions block declares no channel, because its channel is the one its checks name | **`TRULIC2095`** |
+| A constrained alias's or a record's `check` | a rejection of its own (§3.3) | the name of a declared member: **`TRULIC2003`** |
+| A `rejects` row | the member of the subject's channel (§6.1.3) | |
+
+The channels of a clause are each type it names, the owner of each member it
+names (`rejects E.Zero`), and each alias rejection it names. A visible type
+outside the clause that declares the same member changes nothing. A head
+written as a call whose name is also a function the module calls bare
+(`rejects Neg(a)` beside `pure Neg`) reads as that call, so it is
+**`TRULIC2003`**; a bare name with no argument list is the member. A member
+with fields still owes its payload (`TRULIC2157`, §3.15.2). The bare name of
+an alias's rejection names that rejection (§3.3).
 
 **The rejection channel is a declaration, not a name.** A caller may propagate a
 callee's rejection only when each rejection the callee's clause carries is also

@@ -4,7 +4,14 @@ using Trulic.Compiler.Ast;
 namespace Trulic.Compiler.Analysis;
 
 /// <summary>The union a bare variant VALUE takes, from the typing pass.</summary>
-internal sealed record BareVariantValue(string Variant, VariantDomain Union);
+internal sealed record BareVariantValue(string Variant, VariantDomain Union)
+{
+    /// <summary>Whether the variant is a rejection head a declared clause
+    /// slots (<see cref="TypeChecker.SlottedRejections"/>). Such a head is
+    /// written <c>E.X</c>, the spelling its author could write, which the
+    /// contract rules read as a member of <c>E</c>.</summary>
+    public bool RejectionHead { get; init; }
+}
 
 /// <summary>
 /// The union each variant written without its union in a VALUE position
@@ -86,7 +93,7 @@ internal static class BareVariants
             {
                 var key = TypeChecker.BareVariantNameLocation(node);
                 if (!resolved.ContainsKey(key))
-                    resolved[key] = new BareVariantValue(name, union);
+                    resolved[key] = new BareVariantValue(name, union) { RejectionHead = slot };
             }
             // A call's target is the variant name of the call, not a value.
             var children = node is CallExpr { Target: IdentifierExpr target }

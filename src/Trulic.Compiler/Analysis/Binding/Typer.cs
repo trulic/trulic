@@ -222,7 +222,7 @@ internal sealed partial class Typer
                         FunctionRows(block.Assertions, function, result, rejects);
                         if (block.Where is not null) Slot(block.Where, Boolean(block.Where));
                     }
-                    Checks(function.Checks, rejects);
+                    Checks(function.Checks, rejects, function);
                     break;
                 }
                 case TypeAliasDecl alias:
@@ -312,12 +312,13 @@ internal sealed partial class Typer
         }
     }
 
-    private void Checks(IReadOnlyList<CheckClause> checks, BoundType? rejects)
+    private void Checks(IReadOnlyList<CheckClause> checks, BoundType? rejects, FunctionDecl? function = null)
     {
         foreach (var check in checks)
         {
             Condition(check.Condition, "a `check` condition");
-            Rejection(check.RejectsExpr, rejects);
+            Rejection(check.RejectsExpr,
+                function is not null && BareMember(check.RejectsExpr) ? ChannelOf(function, check.RejectsExpr) : rejects);
         }
     }
 
@@ -331,18 +332,60 @@ internal sealed partial class Typer
         else _opaqueRejections.Add(form);
     }
 
-    /// <summary>The slot a <c>reject</c> fills: the clause of the function
-    /// whose body it is in, for a bare member, which takes the clause's
-    /// error (language reference §3.15.4). A qualified member names its own
-    /// error, and an alias's own rejection is no variant value.</summary>
-    private BoundType? RejectSlot(AstNode error) =>
-        TypeChecker.BareVariantSpelling(error) is not null
-        && !NamesAliasRejection(error)
-        && _root is not null
-        && _bodies.TryGetValue(_root, out var function)
-        && function.Rejects is { } rejects
-            ? _analysis.BindType(rejects)
-            : null;
+    /// <summary>A rejection written as a bare member: no owner, and not a
+    /// constrained alias's own rejection (#751), which keeps its bare
+    /// spelling.</summary>
+    private bool BareMember(AstNode form) =>
+        TypeChecker.BareVariantSpelling(form) is not null
+        && RejectionForms.Resolve(form) is { Owner: null }
+        && !NamesAliasRejection(form);
+
+    private HashSet<string>? _bareFunctionNames;
+
+    /// <summary>
+    /// The slot of a bare member written by a function's or an extern's check
+    /// or by a <c>reject</c> in its body: the one channel of its clause that
+    /// carries the member (language reference §4.2). The clause's channels are
+    /// read where the contract rules read them
+    /// (<see cref="RejectionChannels.Of"/>), so the two cannot disagree. No
+    /// channel, two channels, or a call whose name is also a function's gives
+    /// no slot: the head stays bare, and TRULIC3004, TRULIC2170 or TRULIC2003
+    /// names it. A bare name with no argument list beside a function of that
+    /// name is the member: only a call reads as one.
+    /// </summary>
+    private BoundType? ChannelOf(FunctionDecl function, AstNode form)
+    {
+        if (TypeChecker.BareVariantSpelling(form) is not { } name)
+            return null;
+        _bareFunctionNames ??= InlineRejectionClash.BareFunctionNames(_module, _analysis.VisibleModules.ToList());
+        if (form is CallExpr && _bareFunctionNames.Contains(name))
+            return null;
+        var channels = RejectionChannels.Of(function, _analysis.RejectionDomains);
+        if (channels.KindsNamed(name) is not [{ Group.IsAliasRejection: false } kind])
+            return null;
+        var entry = channels.Entries.First(e => e.Kinds.Any(k => k.SameAs(kind)));
+        var owner = entry.Member is null
+            ? entry.Written
+            : entry.Written with { Name = entry.Written.Name[..entry.Written.Name.LastIndexOf('.')] };
+        return _analysis.BindType(owner);
+    }
+
+    /// <summary>The slot a <c>reject</c> fills, as for a check
+    /// (<see cref="ChannelOf"/>). A bare member no single channel carries is
+    /// an opaque rejection, as a check's is, so the contract rules alone
+    /// report it.</summary>
+    private BoundType? RejectSlot(AstNode error)
+    {
+        if (!BareMember(error)
+            || _root is null
+            || !_bodies.TryGetValue(_root, out var function)
+            || ExternContracts.GetEffectiveRejects(function) is null)
+            return null;
+        if (ChannelOf(function, error) is { } slot)
+            return slot;
+        Rejection(error, null);
+        return null;
+    }
 
     /// <summary>Whether <paramref name="form"/> names a constrained alias's
     /// own rejection, bare or under its alias (#751), and no declared variant

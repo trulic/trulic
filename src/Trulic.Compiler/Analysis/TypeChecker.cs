@@ -124,6 +124,7 @@ public sealed partial class TypeChecker
                     break;
                 case FunctionDecl f:
                     CheckFunction(f);
+                    CheckBareHeadsThatCall(f);
                     break;
                 case TagDecl t:
                     CheckTag(t);
@@ -1595,12 +1596,12 @@ public sealed partial class TypeChecker
     }
 
     /// <summary>
-    /// A bare member takes the error of the slot it fills (language reference
-    /// §3.15.4, <see cref="SlottedRejections"/>). A transitions block declares
-    /// no error type: its error is the one its checks name, so a bare member
-    /// in a command's check or <c>otherwise</c> names none (TRULIC2095), as in
-    /// a fact's. A bare name a constrained alias declares names that
-    /// rejection, and stays legal.
+    /// A transitions block declares no error type: its error is the one its
+    /// checks name, so a command's check or <c>otherwise rejects</c> that
+    /// writes a bare form names none (TRULIC2095, language reference §4.2),
+    /// as a fact's check does (<see cref="TransitionFacts"/>). Every bare form
+    /// is refused, whatever it names. The help writes each declared error
+    /// that has a member of that name.
     /// </summary>
     private void CheckBareMembers(string subject, IEnumerable<AstNode> forms)
     {
@@ -1614,8 +1615,7 @@ public sealed partial class TypeChecker
             errors ??= ChannelIndex().Domains.Where(d => d.IsError)
                 .Concat(VariantDomains.BuiltInErrorDomains)
                 .ToList();
-            if (errors.FirstOrDefault(e => e.Declares(bare.Variant)) is not { } member)
-                continue;
+            var owners = errors.Where(e => e.Declares(bare.Variant)).Select(e => $"`{e.Name}.{bare.Variant}`").ToList();
             _diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.ProjectionRejectionWithoutContract,
                 $"{subject} rejects '{bare.Variant}', which names no error type; "
@@ -1623,7 +1623,48 @@ public sealed partial class TypeChecker
                 DiagnosticSeverity.Error,
                 form.Location)
             {
-                Help = $"write `{member.Name}.{bare.Variant}`",
+                Help = owners.Count switch
+                {
+                    0 => $"name the error the member belongs to, `rejects SomeError.{bare.Variant}`, or drop the check",
+                    1 => $"write {owners[0]}",
+                    _ => $"write one of {string.Join(", ", owners)}",
+                },
+            });
+        }
+    }
+
+    /// <summary>
+    /// A bare head of a function's or an extern's check or of a <c>reject</c>
+    /// written as a call, whose name a channel of the clause carries and is
+    /// also a function the module calls bare: the binder reads the head as a
+    /// call to the function (<c>rejects Neg(a)</c> beside <c>pure Neg</c>),
+    /// so it names two things (TRULIC2003), as an alias's inline name does
+    /// (language reference §3.3). A bare name with no argument list is the
+    /// member.
+    /// </summary>
+    private void CheckBareHeadsThatCall(FunctionDecl function)
+    {
+        if (_checkedModule is null || ExternContracts.GetEffectiveRejects(function) is null)
+            return;
+        var heads = function.Checks.Select(check => check.RejectsExpr)
+            .Concat(function.Body is null ? [] : RejectionSites.FindRejectStatements(function.Body).Select(r => r.Error));
+        ChannelSet? channels = null;
+        foreach (var head in heads)
+        {
+            if (head is not CallExpr { Target: IdentifierExpr { Name: var name } }
+                || RejectionForms.Resolve(head) is not { Owner: null }
+                || !BareFunctionNames().Contains(name))
+                continue;
+            channels ??= RejectionChannels.Of(function, ChannelIndex());
+            if (channels.KindsNamed(name) is not [var kind, ..])
+                continue;
+            _diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.DuplicateDeclaration,
+                $"function '{function.Name}' rejects '{name}', which is also a function: the bare name reads as a call to it.",
+                DiagnosticSeverity.Error,
+                head.Location)
+            {
+                Help = $"Name the member, `{kind.Spelling}`, or rename the function.",
             });
         }
     }

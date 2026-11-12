@@ -15,7 +15,7 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// <c>otherwise</c> or a fact's check names none (TRULIC2095). A constrained
 /// alias's or a record's own check declares its bare names instead, so there
 /// the clash with a member of a declared error is TRULIC2003. The end-to-end
-/// run of the legal cells is <c>BareRejectionMemberRunTests</c>.
+/// run of the legal cells, and the clause shapes, are <c>BareRejectionHeadGridTests</c>.
 /// </summary>
 public class BareRejectionMemberTests
 {
@@ -106,25 +106,53 @@ public class BareRejectionMemberTests
             Assert.Equal(code, Assert.Single(errors).Code);
     }
 
-    [Theory]
-    [InlineData("Zero")]
-    [InlineData("Neg(a)")]
-    public void ABareMemberInAnExternCheck_TakesTheResultsError(string form)
+    public static TheoryData<string, string> TransitionCells()
     {
-        Assert.Empty(Errors($$"""
-            extern module Test.Rejection impl "Rejection.impl.cs"
+        var cells = new TheoryData<string, string>();
+        foreach (var position in new[] { "arrow check", "otherwise", "decorating check", "fact check" })
+            foreach (var name in new[] { "OutOfRange", "NotAllowed", "Nope" })
+                cells.Add(position, name);
+        return cells;
+    }
 
-            error E {
-              Zero
-              Neg(At: Integer)
-            }
+    /// <summary>A transition refuses every bare form, as a fact does
+    /// (TRULIC2095): an alias's own rejection, the block's
+    /// <c>NotAllowed</c>, and a name nothing declares reach the host as bare
+    /// names otherwise.</summary>
+    [Theory]
+    [MemberData(nameof(TransitionCells))]
+    public void ATransition_RefusesEveryBareForm(string position, string name)
+    {
+        var source = RejectionPositions.Module(position, name) + """
 
-            public extern F(a: Integer): Result<Integer, E>
-              check a >= 0 rejects {{form}}
-              verify "vector" {
+            type WireId: Integer
+              check value >= 0 rejects OutOfRange("a wire id is not negative")
+              verify "w" {
                 (1) == 1
+                (-1) rejects OutOfRange
               }
-            """));
+            """;
+        var error = Assert.Single(Errors(source));
+        Assert.Equal(DiagnosticCodes.ProjectionRejectionWithoutContract, error.Code);
+        Assert.Equal(RejectionPositions.LocationOf(position, name), (error.Location.Line, error.Location.Column));
+    }
+
+    /// <summary>The help writes each declared error that has the member, and
+    /// the general fix where none has.</summary>
+    [Theory]
+    [InlineData("", "write `E.Zero`")]
+    [InlineData("error Other { Zero }", "write one of `E.Zero`, `Other.Zero`")]
+    public void ATransitionsHelp_NamesEachErrorThatDeclaresTheMember(string other, string help)
+    {
+        var source = RejectionPositions.Module("arrow check", "Zero") + "\n\n" + other + "\n";
+        Assert.Equal(help, Assert.Single(Errors(source)).Help);
+    }
+
+    [Fact]
+    public void ATransitionsHelp_WithNoDeclaringError_NamesTheFix()
+    {
+        var error = Assert.Single(Errors(RejectionPositions.Module("arrow check", "Nope")));
+        Assert.Equal("name the error the member belongs to, `rejects SomeError.Nope`, or drop the check", error.Help);
     }
 
     [Theory]
