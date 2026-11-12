@@ -5421,9 +5421,12 @@ than one owner, the generated C# error type is one union for each function,
 `check`, a `reject` statement, and a transition's `check` and `otherwise
 rejects` write a member of a declared error with its type:
 `check d != 0 rejects MathError.DivideByZero`. A bare member names no error
-type, so it is **`TRULIC2095`**, as for a fact (§3.6.1). The bare name of an
-alias's rejection names that rejection (§3.3). A `rejects` row may name a
-member bare (§6.1.3).
+type, so it is **`TRULIC2095`**, as for a fact (§3.6.1). Under a declared
+`rejects` clause, a bare record literal (`WrongCode { Expected: code,
+Received: attempt }`) is built in the clause's error, so it stays legal there.
+A transitions block's channel is the one its checks name, so nothing bare
+resolves in it. The bare name of an alias's rejection names that rejection
+(§3.3). A `rejects` row may name a member bare (§6.1.3).
 
 **The rejection channel is a declaration, not a name.** A caller may propagate a
 callee's rejection only when each rejection the callee's clause carries is also

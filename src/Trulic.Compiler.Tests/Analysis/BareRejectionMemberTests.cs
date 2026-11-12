@@ -8,7 +8,7 @@ namespace Trulic.Compiler.Tests.Analysis;
 
 /// <summary>
 /// A position that writes a rejection names a member of a declared error with
-/// its type (language reference §6.1.4): <c>rejects E.Zero</c>. Written bare,
+/// its type (language reference §4.2): <c>rejects E.Zero</c>. Written bare,
 /// the member names no error type (TRULIC2095), where the emitted C# named an
 /// identifier nothing declares. A constrained alias's or a record's own check
 /// declares its bare names instead, so there the clash with the member is
@@ -38,12 +38,32 @@ public class BareRejectionMemberTests
     {
         // A member with fields reports the bare spelling alone, not its
         // payload as well (TRULIC2157): naming the type comes first.
-        foreach (var member in new[] { "Zero", "Range" })
+        foreach (var member in new[] { "Zero", "Range", "Neg(0)" })
         {
             var error = Assert.Single(Errors(RejectionPositions.Module(position, member)));
             Assert.Equal(CodeAt(position), error.Code);
             Assert.Equal(RejectionPositions.LocationOf(position, member), (error.Location.Line, error.Location.Column));
         }
+    }
+
+    /// <summary>A bare record literal is built in the error a function's
+    /// <c>rejects</c> clause declares (#535), so it stays legal there. A
+    /// transitions block's channel is the one its checks name, so a bare
+    /// literal names no error type there either.</summary>
+    [Theory]
+    [MemberData(nameof(RejectionPositions.All), MemberType = typeof(RejectionPositions))]
+    public void ABareRecordLiteral_ResolvesOnlyUnderADeclaredClause(string position)
+    {
+        const string member = "Range { Lo: 0, Hi: 1 }";
+        var errors = Errors(RejectionPositions.Module(position, member));
+        if (position is "function check" or "reject statement")
+        {
+            Assert.Empty(errors);
+            return;
+        }
+        var error = Assert.Single(errors);
+        Assert.Equal(CodeAt(position), error.Code);
+        Assert.Equal(RejectionPositions.LocationOf(position, member), (error.Location.Line, error.Location.Column));
     }
 
     [Theory]
