@@ -603,6 +603,33 @@ public class TyperTests
             Assert.Empty(PayloadHoles(position, member));
     }
 
+    /// <summary>An extern's check runs in its wrapper and builds the
+    /// rejection there, as a function's does.</summary>
+    [Theory]
+    [InlineData("E.Neg", 1)]
+    [InlineData("E.Neg(a)", 0)]
+    [InlineData("E.Zero", 0)]
+    public void AnExternCheck_OwesItsMembersPayload(string member, int holes)
+    {
+        var errors = Errors($$"""
+            extern module Test.Rejection impl "Rejection.impl.cs"
+
+            error E {
+              Neg(At: Integer)
+              Zero
+            }
+
+            public extern F(a: Integer): Result<Integer, E>
+              check a >= 0 rejects {{member}}
+              verify "vector" {
+                (1) == 1
+              }
+            """);
+        Assert.Equal(
+            Enumerable.Repeat("`E.Neg` carries a payload, so it is no value on its own: write `E.Neg(…)`", holes),
+            errors.Where(d => d.Code == DiagnosticCodes.TypeNotInferred).Select(d => d.Message));
+    }
+
     /// <summary>A row's <c>rejects</c> builds nothing: it names the member it
     /// expects and says nothing about a field it does not write
     /// (language reference §6.1.3). An alias's row writes no payload at all.</summary>
