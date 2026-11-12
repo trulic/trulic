@@ -2326,6 +2326,23 @@ public static class DiagnosticCodes
     /// </summary>
     public const string UnwrapRefused = "TRULIC2186";
 
+    /// <summary>
+    /// A bare name in an <c>is { … }</c> predicate that reads both a member
+    /// of the result and a case of the union its slot asks for, where the
+    /// member fills the slot too (#1353): <c>Kind: == Text</c> over a record
+    /// with a field <c>Text: Markup</c>, beside a case <c>Markup.Text</c>.
+    /// Where only one reading fills the slot, that reading is taken.
+    /// </summary>
+    public const string SubjectMemberOrVariant = "TRULIC2187";
+
+    /// <summary>
+    /// A comparison in an <c>is { … }</c> predicate that reads the same
+    /// member of the result on both sides (#1353): <c>Text: == Text</c>,
+    /// <c>Length &lt; Length</c>. Its answer never depends on the result, so
+    /// the row proves nothing.
+    /// </summary>
+    public const string SelfComparison = "TRULIC2188";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

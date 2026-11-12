@@ -2007,17 +2007,19 @@ public static class ManifestEmitter
         ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
     {
         var subjectTypeName = subjectType.Name;
-        var subjectFields = SubjectFieldNames(module, importedModules, subjectType);
         // Same-module functions are emitted into a separate static class, so a
         // bare call inside a predicate (`IsPositive(...)`) must be qualified to
         // resolve in the manifest. Imported-function calls are already qualified
         // upstream by UfcsRewriter, so only the declaring module's names apply.
         var localFunctions = new HashSet<string>(
             module.Declarations.OfType<FunctionDecl>().Select(f => f.Name), StringComparer.Ordinal);
+        // The function's own module comes first, so it owns a type name
+        // that an imported module also declares.
         var analysisModules = importedModules.Any(candidate => ReferenceEquals(candidate, module))
             ? importedModules
             : [module, .. importedModules];
         var analysis = ModuleAnalysis.Build(module, analysisModules);
+        var subjectMembers = Analysis.Binding.SubjectMemberBindings.FieldTypes(subjectType, analysis);
         sb.AppendLine("                    string? __mismatch = null;");
         for (var itemIndex = 0; itemIndex < items.Count; itemIndex++)
         {
@@ -2065,7 +2067,7 @@ public static class ManifestEmitter
             else
             {
                 var subjectBindings = Analysis.Binding.SubjectMemberBindings.Collect(
-                    item.Predicate!, subjectFields, analysis);
+                    item.Predicate!, subjectMembers, analysis, analysis.Typed);
                 var rewrite = new PredicateRewrite(
                     subjectVar,
                     localFunctions,
@@ -2086,6 +2088,13 @@ public static class ManifestEmitter
                     Analysis.Binding.ExpressionTypes.ForEmission(rootedExpression, analysis));
                 ExpressionEmitter.AddTemporalMemberShapes(
                     Analysis.TemporalMembers.Collect(rootedExpression, analysis));
+                // A member read off the subject itself (`Distinct.Length`
+                // over a list result, #1353) is a member access only once
+                // rooted, so the module's maps hold none of its operations.
+                ExpressionEmitter.AddIntrinsicOperations(
+                    Analysis.IntrinsicOperations.Collect(rootedExpression, analysis));
+                ExpressionEmitter.AddBytesMemberShapes(
+                    Analysis.BytesMembers.Collect(rootedExpression, analysis));
                 var predicateCode = EmitValue(rooted);
                 var label = TrulicExpressionFormatter.Format(item.Predicate!);
                 sb.AppendLine($"                    if (__mismatch is null && !({predicateCode}))");
@@ -2097,25 +2106,6 @@ public static class ManifestEmitter
     }
 
     /// <summary>
-    /// Top-level field names of a shape/entity subject type, resolved against
-    /// the declaring module first and then its imports. Used to root bare
-    /// identifiers in verify <c>is { … }</c> predicates at the subject
-    /// variable; an unknown type yields an empty set, leaving the predicate's
-    /// identifiers untouched. The module-first order matters when a name
-    /// collides across modules (e.g. two examples each declaring an
-    /// <c>Order</c>): the function's own module owns the resolution.
-    /// </summary>
-    private static HashSet<string> SubjectFieldNames(
-        ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules, TypeRef type)
-    {
-        var modules = importedModules.Any(candidate => ReferenceEquals(candidate, module))
-            ? importedModules
-            : [module, .. importedModules];
-        return new HashSet<string>(Analysis.Binding.SubjectMemberBindings.FieldNames(
-            type, ModuleAnalysis.Build(module, modules)), StringComparer.Ordinal);
-    }
-
-    /// <summary>
     /// Context for the verify-predicate rewrite: the binder-selected subject
     /// members and the declaring module's function names plus emitted class.
     /// </summary>
@@ -2124,6 +2114,16 @@ public static class ManifestEmitter
         ISet<string> LocalFunctions,
         string FunctionsClass,
         Analysis.Binding.SubjectMemberBindings SubjectBindings);
+
+    /// <summary>
+    /// The subject variable as the receiver of a rooted member. It spans no
+    /// text, so the typing pass keys it apart from the predicate that starts
+    /// at the same place (<c>Length &gt;= 2</c>): the emitter then reads the
+    /// subject's own type, and <c>Length</c> of a list alias or a declared
+    /// <c>Length</c> field lowers as that type's member (#1353).
+    /// </summary>
+    private static IdentifierExpr SubjectAt(string subjectVar, SourceLocation at) =>
+        new(subjectVar, at) { End = at };
 
     /// <summary>
     /// Rewrites a verify predicate so that references rooted at a subject
@@ -2144,7 +2144,7 @@ public static class ManifestEmitter
         switch (node)
         {
             case IdentifierExpr id when IsSubjectMember(id, ctx):
-                return new MemberAccessExpr(new IdentifierExpr(ctx.SubjectVar, id.Location), id.Name, id.Location)
+                return new MemberAccessExpr(SubjectAt(ctx.SubjectVar, id.Location), id.Name, id.Location)
                 {
                     End = id.End,
                 };
@@ -2154,7 +2154,7 @@ public static class ManifestEmitter
                 // typing pass keys `Head` and `Head.Qty` apart: a declared
                 // `Head` is then read as the field it is, not as the built-in
                 // member of that name (#1249).
-                AstNode rooted = new IdentifierExpr(ctx.SubjectVar, qid.Location);
+                AstNode rooted = SubjectAt(ctx.SubjectVar, qid.Location);
                 var width = -1;
                 for (var index = 0; index < qid.Parts.Count; index++)
                 {

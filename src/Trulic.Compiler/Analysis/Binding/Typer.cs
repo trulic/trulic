@@ -73,6 +73,11 @@ internal sealed partial class Typer
 
     private AstNode? _root;
 
+    /// <summary>The members the current root's predicate reads off its
+    /// subject (<see cref="SubjectMemberBindings.FieldTypes"/>), or null
+    /// outside an <c>is { … }</c> predicate.</summary>
+    private IReadOnlyDictionary<string, TypeRef>? _subjectMembers;
+
     /// <summary>A fact's event binding: a value of the event
     /// union known to be the handled variant, so its members are that
     /// variant's payload fields.</summary>
@@ -907,6 +912,7 @@ internal sealed partial class Typer
                 if (!env.ContainsKey(name))
                     env = env.SetItem(name, new Symbol.Parameter(name));
         _root = root.Node;
+        _subjectMembers = root.PredicateSubject is null ? null : subjectFields;
         // A `let` whose value only a later use can type (`let tags = [];`
         // then `tags.add(name)`) is typed again with that use's type as its
         // slot, so the whole body is one unit (#1241, D1). The rounds run
@@ -1271,6 +1277,24 @@ internal sealed partial class Typer
             if (_holeNodes.Add(node)) _holes.Add((node, message, code));
         }
 
+        /// <summary>The path <paramref name="operand"/> reads off the subject
+        /// of an <c>is { … }</c> predicate (<c>Text</c>, <c>Value.Length</c>),
+        /// or null when it reads anything else: a binder, a case, a value.</summary>
+        private string? SubjectPathOf(AstNode operand, ImmutableDictionary<string, Symbol> env)
+        {
+            var parts = operand switch
+            {
+                IdentifierExpr id => [id.Name],
+                QualifiedIdentifierExpr path => path.Parts,
+                _ => null,
+            };
+            return parts is [var head, ..]
+                && typer.ReadsSubjectMember(head, env)
+                && _typed.SymbolOf(operand) is Symbol.Field or Symbol.Member
+                    ? string.Join(".", parts)
+                    : null;
+        }
+
         /// <summary>A condition whose type is known and is not <c>Boolean</c>
         /// (an alias of it counts) is TRULIC2004 at the condition. An untyped
         /// one is already a hole of its own. The slot rule's TRULIC2115 for
@@ -1505,6 +1529,12 @@ internal sealed partial class Typer
                     if (typer.Resolve(node, env, _current, expected) is { } symbol)
                     {
                         _typed.RecordSymbol(node, symbol);
+                        if (node is IdentifierExpr { Name: var spelled }
+                            && typer.SubjectMemberReading(spelled, symbol, expected) is { Variant: { } both, Fits: true })
+                            Hole(node,
+                                $"`{spelled}` has two readings here: the member `{spelled}` of the result, and the case "
+                                + $"`{both.Owner.Type.Name}.{spelled}`; write `{both.Owner.Type.Name}.{spelled}` for the case",
+                                DiagnosticCodes.SubjectMemberOrVariant);
                         if (node is QualifiedIdentifierExpr path && symbol is Symbol.Member)
                         {
                             PathPrefixes(path, env);
@@ -2426,7 +2456,7 @@ internal sealed partial class Typer
         /// <c>fold</c> whose seed is one or is a hole.</summary>
         private bool TakesItsSlot(AstNode node, ImmutableDictionary<string, Symbol> env) => node switch
         {
-            IdentifierExpr id => BareVariantName(id.Name, env),
+            IdentifierExpr id => BareVariantName(id.Name, env) || typer.SubjectMemberSpelledLikeAVariant(id.Name, env),
             CallExpr { Target: IdentifierExpr target } => BareVariantName(target.Name, env) && typer.FunctionSymbol(target.Name) is null,
             ConstructExpr { Type.Name: var name } construct => !name.Contains('.')
                 && _analysis.ConstructType(construct.Type) is null && BareVariantName(name, env),
@@ -2659,13 +2689,21 @@ internal sealed partial class Typer
                     {
                         var right = Value(binary.Right, env, null);
                         Value(binary.Left, env, right);
-                        return;
                     }
-                    // Two constants each keep their own type: `[[1]] == [[1.5]]`
-                    // is refused by the equality rule, not retyped.
-                    var left = Value(binary.Left, env, null);
-                    Value(binary.Right, env,
-                        Takes(binary.Right) && (!Takes(binary.Left) || HoleShaped(binary.Right)) ? left : null);
+                    else
+                    {
+                        // Two constants each keep their own type: `[[1]] == [[1.5]]`
+                        // is refused by the equality rule, not retyped.
+                        var left = Value(binary.Left, env, null);
+                        Value(binary.Right, env,
+                            Takes(binary.Right) && (!Takes(binary.Left) || HoleShaped(binary.Right)) ? left : null);
+                    }
+                    if (comparison && SubjectPathOf(binary.Left, env) is { } path
+                        && string.Equals(path, SubjectPathOf(binary.Right, env), StringComparison.Ordinal))
+                        Hole(binary,
+                            $"`{binary.Operator}` compares the member `{path}` of the result with itself, so the row "
+                            + "holds or fails whatever the result is; compare it with a value",
+                            DiagnosticCodes.SelfComparison);
                     return;
                 }
                 case UnaryExpr unary:
@@ -3842,7 +3880,10 @@ internal sealed partial class Typer
         switch (name)
         {
             case IdentifierExpr id:
-                if (env.TryGetValue(id.Name, out var bound)) return bound;
+                if (env.TryGetValue(id.Name, out var bound))
+                    return SubjectMemberReading(id.Name, bound, expected) is { Variant: { } slotCase, Fits: false }
+                        ? slotCase
+                        : bound;
                 if (site is { } here && here.Binders.Contains(id.Name)) return new Symbol.Parameter(id.Name);
                 if (VariantOf(id.Name, expected) is { } variant) return variant;
                 return DeclarationNamed(id.Name);
@@ -4181,6 +4222,38 @@ internal sealed partial class Typer
         BoundTypeIdentity.Declared declared => new Symbol.Declaration(declared.ModuleName, declared.Name),
         _ => new Symbol.BuiltIn(name),
     };
+
+    /// <summary>
+    /// A subject member spelled like a variant of the union its slot asks
+    /// for (#1353): <c>Text</c> in <c>Kind: == Text</c>, where <c>Kind</c> is
+    /// a <c>Markup</c> with a case <c>Text</c>. The slot decides, as for any
+    /// bare variant (§3.5.1): the variant, unless the member fills the slot
+    /// too, which is two readings (<see cref="DiagnosticCodes.SubjectMemberOrVariant"/>).
+    /// Null when the name is no subject member or the slot declares no such
+    /// case.
+    /// </summary>
+    private (Symbol.Variant? Variant, bool Fits)? SubjectMemberReading(string name, Symbol bound, BoundType? slot)
+    {
+        if (bound is not Symbol.Field || _subjectMembers is null || !_subjectMembers.TryGetValue(name, out var member)
+            || slot is null || _analysis.VariantDomainOf(slot, InjectionScope) is not { } domain || !domain.Declares(name))
+            return null;
+        var variant = new Symbol.Variant(_analysis.ResolveBaseType(slot)?.Base ?? slot, name);
+        var fits = _analysis.BindType(member) is { } memberType
+            && _analysis.ResolveBaseType(memberType)?.Base is { } memberBase
+            && ModuleAnalysis.SameType(memberBase, variant.Owner);
+        return (variant, fits);
+    }
+
+    /// <summary>Whether <paramref name="name"/> reads a subject member that
+    /// a visible variant also spells, so its slot decides which it is.</summary>
+    private bool SubjectMemberSpelledLikeAVariant(string name, ImmutableDictionary<string, Symbol> env) =>
+        ReadsSubjectMember(name, env) && VisibleVariantOwners(name).Count > 0;
+
+    /// <summary>Whether <paramref name="name"/> reads a member of the current
+    /// predicate's subject, with no inner binder taking the name.</summary>
+    private bool ReadsSubjectMember(string name, ImmutableDictionary<string, Symbol> env) =>
+        _subjectMembers?.ContainsKey(name) == true
+        && env.TryGetValue(name, out var bound) && bound is Symbol.Field;
 
     /// <summary>The variant a bare name denotes: the one the slot's union
     /// declares, else the one visible union that declares it inline. A type

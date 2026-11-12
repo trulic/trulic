@@ -582,20 +582,13 @@ public sealed partial class TypeChecker
     /// </summary>
     private void CollectSubjectMembers(ModuleDecl module, ModuleAnalysis analysis)
     {
-        void Collect(IEnumerable<VerifyBlock> blocks, string? subjectType)
+        void Collect(IEnumerable<VerifyBlock> blocks, TypeRef? subjectType)
         {
             if (subjectType is null)
                 return;
-            var declared = ResolveTypeEntry(subjectType)?.Declaration switch
-            {
-                ShapeDecl shape => shape.Fields,
-                EntityDecl entity => entity.Fields,
-                TraitDecl trait => trait.Fields,
-                _ => null,
-            };
-            if (declared is null || declared.Count == 0)
+            var members = SubjectMemberBindings.FieldTypes(subjectType, analysis);
+            if (members.Count == 0)
                 return;
-            var fields = new HashSet<string>(declared.Select(f => f.Name), StringComparer.Ordinal);
             foreach (var block in blocks)
                 foreach (var assertion in block.Assertions)
                 {
@@ -605,7 +598,7 @@ public sealed partial class TypeChecker
                     {
                         if (item.Predicate is not { } predicate)
                             continue;
-                        var bindings = SubjectMemberBindings.Collect(predicate, fields, analysis);
+                        var bindings = SubjectMemberBindings.Collect(predicate, members, analysis, analysis.Typed);
                         AddMembers(predicate, bindings);
                     }
                 }
@@ -624,13 +617,13 @@ public sealed partial class TypeChecker
             switch (declaration)
             {
                 case FunctionDecl fn:
-                    Collect(fn.VerifyBlocks, ExternContracts.GetSuccessType(fn).Name);
+                    Collect(fn.VerifyBlocks, ExternContracts.GetSuccessType(fn));
                     break;
                 case ShapeDecl { Transitions: { } transitions } shape:
-                    Collect(transitions.VerifyBlocks, shape.Name);
+                    Collect(transitions.VerifyBlocks, TypeRef.Simple(shape.Name, shape.Location));
                     break;
                 case EntityDecl { Transitions: { } transitions } entity:
-                    Collect(transitions.VerifyBlocks, entity.Name);
+                    Collect(transitions.VerifyBlocks, TypeRef.Simple(entity.Name, entity.Location));
                     break;
             }
         }
