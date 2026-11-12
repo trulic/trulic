@@ -37,9 +37,13 @@ A project path does not choose the SDK that builds it; `dotnet` reads
 `global.json` from its working directory. A CI telemetry test ran the summary
 script from a temporary directory, so the runner's newer SDK built the
 telemetry tool and failed. `.github/ci/test-summary.ps1` now runs the actual
-`summarize.sh` beneath a malformed caller `global.json` that real
-`dotnet --version` must reject. Either command leaving the repository then
-fails the whole-output check, even on a host with one SDK. `test-summary-cap.sh`
+`summarize.sh` beneath a caller `global.json` that requests an SDK no host can
+resolve, and requires real `dotnet --version` there to show the host's refusal.
+Either command leaving the repository then fails the whole-output check, even
+on a host with one SDK. A malformed `global.json` poisons nothing by itself:
+the host ignores it and picks the newest SDK; the SDK 10 CLI fails to parse
+it; the SDK 11 CLI does not. On a runner that also had SDK 11 the control went red while
+both commands stayed in the repository. `test-summary-cap.sh`
 checks the fallback with a `dotnet` that fails. Neither shows that another SDK
 builds the tool; only the CI runner supplies that evidence.
 
