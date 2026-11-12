@@ -309,10 +309,15 @@ internal sealed class ChannelSet
 
     /// <summary>The written clause, as an author reads it: <c>A | B.K</c>.</summary>
     public string Spelling => string.Join(" | ", Entries.Select(e => e.Written.Name));
+
+    /// <summary>Whether the clause lists channels instead of one whole error.</summary>
+    public bool ListsChannels =>
+        Groups.Count > 1
+        || Entries.Any(entry => entry.Member is not null || entry.Group is { IsAliasRejection: true });
 }
 
 /// <summary>The verdict on one written rejection head
-/// (<see cref="RejectionHeads.Judge(RejectionForm, ChannelSet, HeadPosition, RejectionScope)"/>).</summary>
+/// (<see cref="RejectionHeads.Judge(RejectionForm, ChannelSet, RejectionScope)"/>).</summary>
 internal enum HeadVerdict
 {
     /// <summary>The head names one kind the subject's channels carry.</summary>
@@ -333,23 +338,6 @@ internal enum HeadVerdict
     /// <summary>A written owner that declares no such member.</summary>
     UnknownMember,
 
-    /// <summary>The position takes no bare head (a transitions block, a
-    /// fact), whatever the name (TRULIC2095).</summary>
-    PositionRefusal,
-}
-
-/// <summary>Where a rejection head is written. A transitions block declares no
-/// channel, since its channel is the one its checks name, so a bare head there
-/// names nothing.</summary>
-internal enum HeadPosition
-{
-    /// <summary>A function's or an extern's check, a <c>reject</c>, a verify
-    /// row, a handling arm: the subject's channels resolve the head.</summary>
-    Channels,
-
-    /// <summary>A command's check or <c>otherwise rejects</c>, a fact's
-    /// check.</summary>
-    NoBareHead,
 }
 
 /// <summary>The judgment of one written rejection head: the verdict, the kind
@@ -395,23 +383,15 @@ internal static class RejectionHeads
                 : null,
         };
 
-    /// <summary>The judgment of <paramref name="node"/>, or null when it names
-    /// no error member.</summary>
-    public static HeadJudgment? Judge(
-        AstNode node, ChannelSet channels, HeadPosition position, RejectionScope scope) =>
-        RejectionForms.Resolve(node) is { } form ? Judge(form, channels, position, scope) : null;
-
     /// <param name="scope">The scope of the module that writes the head: a
     /// written owner resolves there, its module qualifier and type as a pair
     /// (<see cref="RejectionForms.WrittenOwner"/>), so no reader resolves an
     /// owner by its last segment alone.</param>
     public static HeadJudgment Judge(
-        RejectionForm form, ChannelSet channels, HeadPosition position, RejectionScope scope)
+        RejectionForm form, ChannelSet channels, RejectionScope scope)
     {
         if (form.Owner is null)
         {
-            if (position == HeadPosition.NoBareHead)
-                return new HeadJudgment(HeadVerdict.PositionRefusal, form, null, [], null);
             var named = channels.KindsNamed(form.Variant);
             return named.Count switch
             {

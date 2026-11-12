@@ -439,11 +439,9 @@ public sealed class ContractValidator
         var landed = LandingSites.InFunction(func, analysis)
             .SelectMany(landing => RejectionChannels.AcceptedAt(channels, landing.Type, landing.Declaring, analysis))
             .ToList();
-        var listsChannels = channels.Groups.Count > 1
-            || channels.Entries.Any(entry => entry.Member is not null || entry.Group is { IsAliasRejection: true });
         // A whole-error clause names bare members; a clause listing channels or
         // landings names their owners.
-        if (!includeSingleOwner && !listsChannels && landed.Count == 0)
+        if (!includeSingleOwner && !channels.ListsChannels && landed.Count == 0)
             return null;
 
         var raised = new List<RejectionKind>();
@@ -518,7 +516,7 @@ public sealed class ContractValidator
     /// channels (<see cref="RejectionHeads"/>).</summary>
     private static HeadJudgment JudgeIn(
         ChannelSet channels, string variant, string? owner, RejectionScope scope) =>
-        RejectionHeads.Judge(new RejectionForm(variant, owner, null, null), channels, HeadPosition.Channels, scope);
+        RejectionHeads.Judge(new RejectionForm(variant, owner, null, null), channels, scope);
 
     /// <summary>
     /// The rejection obligations over channels (#751): a raised kind owes a
@@ -553,7 +551,7 @@ public sealed class ContractValidator
             });
         }
         foreach (var (form, at) in judged.UnknownOwners)
-            _diagnostics.Add(UnknownOwner(form, $"function '{func.Name}'", at));
+            _diagnostics.Add(RejectionHeads.UnknownOwner(form, $"function '{func.Name}'", at));
         foreach (var (spelled, at) in judged.Outside)
         {
             _diagnostics.Add(new Diagnostic(
@@ -701,7 +699,7 @@ public sealed class ContractValidator
                 case HeadVerdict.Ambiguous:
                     break;
                 case HeadVerdict.UnknownOwner:
-                    _diagnostics.Add(UnknownOwner(judged.Form, subject, use.Location));
+                    _diagnostics.Add(RejectionHeads.UnknownOwner(judged.Form, subject, use.Location));
                     break;
                 case HeadVerdict.Outside when use.Union is not null && judged.Kind is not null:
                     _diagnostics.Add(new Diagnostic(
@@ -720,9 +718,6 @@ public sealed class ContractValidator
             }
         }
     }
-
-    private static Diagnostic UnknownOwner(RejectionForm form, string subject, SourceLocation at) =>
-        RejectionHeads.UnknownOwner(form, subject, at);
 
     /// <summary>Extract a variant name from a reject/verify expression, through
     /// <see cref="RejectionForms"/> — the owner the manifest emitter and the

@@ -198,7 +198,7 @@ public static partial class ExpressionEmitter
             new VariantDomainIndex(
                 [.. channels.Groups.Where(g => !g.IsAliasRejection)], [.. channels.Groups.Where(g => g.IsAliasRejection)]),
             ImportBindings.Empty);
-        var kind = RejectionHeads.Judge(form, channels, HeadPosition.Channels, scope)
+        var kind = RejectionHeads.Judge(form, channels, scope)
             is { Verdict: HeadVerdict.Resolved } judged ? judged.Kind : null;
         return kind is { Group.IsAliasRejection: true }
             ? $"{OwnerTypeName(kind.Group, null)}.{CommonEmitter.EscapeCSharpIdentifier(kind.Variant.Name)}"

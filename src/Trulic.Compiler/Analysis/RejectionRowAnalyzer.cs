@@ -88,7 +88,7 @@ public static class RejectionRowAnalyzer
                 // is a different defect from a member the checks do not
                 // declare.
                 if (RejectionForms.Resolve(row.Value) is { Owner: not null } qualified
-                    && RejectionHeads.Judge(qualified, ChannelSet.Empty, HeadPosition.NoBareHead, names)
+                    && RejectionHeads.Judge(qualified, ChannelSet.Empty, names)
                         is { Verdict: HeadVerdict.UnknownOwner })
                 {
                     yield return new Diagnostic(
@@ -173,7 +173,7 @@ public static class RejectionRowAnalyzer
                 {
                     // A bare name outside a clause of several channels is
                     // outside all of them, and the help lists what they carry.
-                    var several = target.Form.Owner is null && row.Channels is { } set && ListsChannels(set);
+                    var several = target.Form.Owner is null && row.Channels is { ListsChannels: true };
                     yield return new Diagnostic(
                         DiagnosticCodes.ClosedRejectionSetViolation,
                         $"Rejection '{target.Form.Variant}' is not a variant of "
@@ -204,12 +204,6 @@ public static class RejectionRowAnalyzer
             }
         }
     }
-
-    /// <summary>Whether a clause names more than one whole error, or names a
-    /// member or an alias rejection rather than a whole error.</summary>
-    private static bool ListsChannels(ChannelSet channels) =>
-        channels.Groups.Count > 1
-        || channels.Entries.Any(entry => entry.Member is not null || entry.Group is { IsAliasRejection: true });
 
     /// <summary>The members the channel does carry, so the author can pick one.
     /// Null when the channel resolved to nothing, where there is no list to

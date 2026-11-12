@@ -317,8 +317,10 @@ internal sealed partial class Typer
         foreach (var check in checks)
         {
             Condition(check.Condition, "a `check` condition");
-            Rejection(check.RejectsExpr,
-                function is not null && BareMember(check.RejectsExpr) ? ChannelOf(function, check.RejectsExpr) : rejects);
+            if (function is not null && BareMember(check.RejectsExpr) is { } member)
+                Rejection(check.RejectsExpr, ChannelOf(function, check.RejectsExpr, member));
+            else
+                Rejection(check.RejectsExpr, rejects);
         }
     }
 
@@ -335,10 +337,12 @@ internal sealed partial class Typer
     /// <summary>A rejection written as a bare member: no owner, and not a
     /// constrained alias's own rejection (#751), which keeps its bare
     /// spelling.</summary>
-    private bool BareMember(AstNode form) =>
+    private RejectionForm? BareMember(AstNode form) =>
         TypeChecker.BareVariantSpelling(form) is not null
-        && RejectionForms.Resolve(form) is { Owner: null }
-        && !NamesAliasRejection(form);
+        && RejectionForms.Resolve(form) is { Owner: null } member
+        && !NamesAliasRejection(form)
+            ? member
+            : null;
 
     /// <summary>
     /// The slot of a bare member written by a function's or an extern's check
@@ -351,15 +355,13 @@ internal sealed partial class Typer
     /// names it. A bare name with no argument list beside a function of that
     /// name is the member: only a call reads as one.
     /// </summary>
-    private BoundType? ChannelOf(FunctionDecl function, AstNode form)
+    private BoundType? ChannelOf(FunctionDecl function, AstNode form, RejectionForm rejection)
     {
-        if (TypeChecker.BareVariantSpelling(form) is not { } name)
-            return null;
-        if (form is CallExpr && _analysis.BareFunctionNames.Contains(name))
+        if (form is CallExpr && _analysis.BareFunctionNames.Contains(rejection.Variant))
             return null;
         // The carrying channel's own type, bound where it is declared.
         var index = _analysis.RejectionDomains;
-        return RejectionHeads.Judge(form, RejectionChannels.Of(function, index), HeadPosition.Channels, _analysis.RejectionScope)
+        return RejectionHeads.Judge(rejection, RejectionChannels.Of(function, index), _analysis.RejectionScope)
             is { Verdict: HeadVerdict.Resolved, Kind.Group: { IsAliasRejection: false } group }
             ? _analysis.BindTypeIn(TypeRef.Simple(group.Name), group.DeclaringModule)
             : null;
@@ -371,12 +373,12 @@ internal sealed partial class Typer
     /// report it.</summary>
     private BoundType? RejectSlot(AstNode error)
     {
-        if (!BareMember(error)
-            || _root is null
+        if (_root is null
             || !_bodies.TryGetValue(_root, out var function)
-            || ExternContracts.GetEffectiveRejects(function) is null)
+            || ExternContracts.GetEffectiveRejects(function) is null
+            || BareMember(error) is not { } member)
             return null;
-        if (ChannelOf(function, error) is { } slot)
+        if (ChannelOf(function, error, member) is { } slot)
             return slot;
         Rejection(error, null);
         return null;

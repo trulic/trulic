@@ -348,7 +348,7 @@ internal static class RejectionForms
         var channels = declaredChannel is null ? null : RejectionHeads.SingleChannel(declaredChannel, scope.Domains);
         if (channels is null)
             return new RejectionTarget(RejectionTargetKind.UnknownChannel, form, null, null);
-        return TargetOf(RejectionHeads.Judge(form, channels, HeadPosition.Channels, scope), channels);
+        return TargetOf(RejectionHeads.Judge(form, channels, scope), channels);
     }
 
     /// <summary>The declaration <paramref name="node"/> names, against every
@@ -359,7 +359,7 @@ internal static class RejectionForms
             return new RejectionTarget(RejectionTargetKind.NoForm, default, null, null);
         if (channels.Groups.Count == 0)
             return new RejectionTarget(RejectionTargetKind.UnknownChannel, form, null, null);
-        return TargetOf(RejectionHeads.Judge(form, channels, HeadPosition.Channels, scope), channels);
+        return TargetOf(RejectionHeads.Judge(form, channels, scope), channels);
     }
 
     /// <summary>The target a judgment states. A bare name outside the set is
@@ -375,7 +375,7 @@ internal static class RejectionForms
             RejectionTargetKind.UnknownMember, judged.Form, judged.WrittenOwner, null),
         HeadVerdict.Outside when judged.Kind is { } foreign => new RejectionTarget(
             RejectionTargetKind.ForeignOwner, judged.Form, foreign.Group, foreign.Variant),
-        _ => new RejectionTarget(RejectionTargetKind.UnknownMember, judged.Form, channels.Groups.Count > 0 ? channels.Groups[0] : null, null),
+        _ => new RejectionTarget(RejectionTargetKind.UnknownMember, judged.Form, channels.Groups[0], null),
     };
 
     /// <summary>

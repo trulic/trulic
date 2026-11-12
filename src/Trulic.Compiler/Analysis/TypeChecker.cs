@@ -1616,7 +1616,7 @@ public sealed partial class TypeChecker
     /// command's check or <c>otherwise rejects</c>, a decorating block's
     /// check, an alias's or a record's check — names the error it raises by
     /// its owner alone, so the head is judged in the writing module's scope
-    /// (<see cref="RejectionHeads.Judge(RejectionForm, ChannelSet, HeadPosition, RejectionScope)"/>)
+    /// (<see cref="RejectionHeads.Judge(RejectionForm, ChannelSet, RejectionScope)"/>)
     /// before anything is emitted from it (language reference §4.2). An owner
     /// no visible type declares — one its qualifier does not bring in among
     /// them — is TRULIC2001 at the head, and a member the owner does not
@@ -1636,7 +1636,7 @@ public sealed partial class TypeChecker
         {
             if (RejectionForms.Resolve(head) is not { Owner: not null } form)
                 continue;
-            var judged = RejectionHeads.Judge(form, ChannelSet.Empty, HeadPosition.NoBareHead, _activeAnalysis!.RejectionScope);
+            var judged = RejectionHeads.Judge(form, ChannelSet.Empty, _activeAnalysis!.RejectionScope);
             var diagnostic = judged.Verdict switch
             {
                 HeadVerdict.UnknownOwner when form.OwnerPrefix is not null || !ownerNamedElsewhere =>
@@ -1673,10 +1673,9 @@ public sealed partial class TypeChecker
         if (_checkedModule is null)
             return;
         List<VariantDomain>? errors = null;
-        foreach (var form in forms)
+        foreach (var head in forms)
         {
-            if (RejectionHeads.Judge(form, ChannelSet.Empty, HeadPosition.NoBareHead, _activeAnalysis!.RejectionScope)
-                is not { Verdict: HeadVerdict.PositionRefusal, Form: var bare })
+            if (RejectionForms.Resolve(head) is not { Owner: null } bare)
                 continue;
             errors ??= ChannelIndex().Domains.Where(d => d.IsError).ToList();
             var owners = errors.Where(e => e.Declares(bare.Variant)).Select(e => $"`{e.Name}.{bare.Variant}`").ToList();
@@ -1685,7 +1684,7 @@ public sealed partial class TypeChecker
                 $"{subject} rejects '{bare.Variant}', which names no error type; "
                     + "a member of a declared error is written with its type",
                 DiagnosticSeverity.Error,
-                form.Location)
+                head.Location)
             {
                 Help = owners.Count switch
                 {
@@ -1723,7 +1722,7 @@ public sealed partial class TypeChecker
             // The head names a kind of the clause when the judgment of its
             // name finds one, or several.
             var judged = RejectionHeads.Judge(
-                new RejectionForm(name, null, null, null), channels, HeadPosition.Channels, _activeAnalysis!.RejectionScope);
+                new RejectionForm(name, null, null, null), channels, _activeAnalysis!.RejectionScope);
             if ((judged.Kind ?? (judged.Candidates.Count > 0 ? judged.Candidates[0] : null)) is not { } kind)
                 continue;
             _diagnostics.Add(new Diagnostic(

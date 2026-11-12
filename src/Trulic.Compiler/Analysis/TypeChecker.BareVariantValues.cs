@@ -58,10 +58,11 @@ public sealed partial class TypeChecker
         IReadOnlyList<ModuleDecl> scope,
         IReadOnlyDictionary<string, ModuleDecl>? lookup)
     {
+        var slotted = SlottedBareRejections(module);
         // A bare rejection head is judged against its subject's channels,
         // whatever names the visible domains hold, so no population decides
         // whether it reaches the binder.
-        if (SlottedRejectionHeads(module).Any(head => BareVariantSpelling(head) is not null))
+        if (slotted.Count > 0)
             return true;
         var variantNames = new HashSet<string>(StringComparer.Ordinal);
         foreach (var domain in VariantDomains.BuildIndex(module, scope, lookup).Domains)
@@ -71,7 +72,6 @@ public sealed partial class TypeChecker
             return false;
 
         var heads = HeadLocations(module);
-        var slotted = SlottedRejections(module);
         bool Visit(AstNode node)
         {
             if (BareVariantSpelling(node) is { } name
@@ -129,21 +129,26 @@ public sealed partial class TypeChecker
     /// it; a transitions block declares no error type, so its heads have no
     /// slot (TRULIC2095).
     /// </summary>
-    internal static HashSet<SourceLocation> SlottedRejections(ModuleDecl module) =>
-        [.. SlottedRejectionHeads(module).Select(head => head.Location)];
-
-    /// <summary>The heads <see cref="SlottedRejections"/> locates.</summary>
-    internal static IEnumerable<AstNode> SlottedRejectionHeads(ModuleDecl module)
+    internal static HashSet<SourceLocation> SlottedBareRejections(ModuleDecl module)
     {
+        var locations = new HashSet<SourceLocation>();
         foreach (var function in module.Declarations.OfType<FunctionDecl>())
         {
             if (ExternContracts.GetEffectiveRejects(function) is null)
                 continue;
             foreach (var check in function.Checks)
-                yield return check.RejectsExpr;
+                Add(check.RejectsExpr);
             if (function.Body is not null)
                 foreach (var reject in RejectionSites.FindRejectStatements(function.Body))
-                    yield return reject.Error;
+                    Add(reject.Error);
+        }
+
+        return locations;
+
+        void Add(AstNode head)
+        {
+            if (BareVariantSpelling(head) is not null)
+                locations.Add(head.Location);
         }
     }
 

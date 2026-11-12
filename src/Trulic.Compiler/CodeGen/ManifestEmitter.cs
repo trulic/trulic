@@ -1815,8 +1815,7 @@ public static class ManifestEmitter
     /// keeps the path above.
     /// </summary>
     private static bool NeedsChannelRow(ChannelSet channels) =>
-        channels.Groups.Count > 1
-        || channels.Entries.Any(entry => entry.Member is not null || entry.Group is { IsAliasRejection: true });
+        channels.ListsChannels;
 
     /// <summary>
     /// A <c>rejects</c> row against a function whose clause lists channels
@@ -1841,8 +1840,8 @@ public static class ManifestEmitter
             return;
         }
         var errorAccess = channels.Groups.Count > 1 ? "__result.Error.Kind" : "__result.Error";
-        var spelled = form.Owner is null ? form.Variant : $"{form.Owner}.{form.Variant}";
-        var judged = RejectionHeads.Judge(form, channels, HeadPosition.Channels, Names());
+        var spelled = form.Spelling;
+        var judged = RejectionHeads.Judge(form, channels, Names());
         var kind = judged.Verdict == HeadVerdict.Resolved ? judged.Kind : null;
         if (kind is null)
         {

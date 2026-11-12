@@ -3,15 +3,9 @@ using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>The union a bare variant VALUE takes, from the typing pass.</summary>
-internal sealed record BareVariantValue(string Variant, VariantDomain Union)
-{
-    /// <summary>Whether the variant is a rejection head a declared clause
-    /// slots (<see cref="TypeChecker.SlottedRejections"/>). Such a head is
-    /// written <c>E.X</c>, the spelling its author could write, which the
-    /// contract rules read as a member of <c>E</c>.</summary>
-    public bool RejectionHead { get; init; }
-}
+/// <summary>The union a bare variant VALUE takes, and whether a declared
+/// rejection clause slots the head.</summary>
+internal sealed record BareVariantValue(string Variant, VariantDomain Union, bool RejectionHead);
 
 /// <summary>
 /// The union each variant written without its union in a VALUE position
@@ -77,7 +71,7 @@ internal static class BareVariants
     internal static IReadOnlyDictionary<SourceLocation, BareVariantValue> Read(ModuleDecl module, ModuleAnalysis analysis)
     {
         var heads = TypeChecker.HeadLocations(module);
-        var slotted = TypeChecker.SlottedRejections(module);
+        var slotted = TypeChecker.SlottedBareRejections(module);
         var injection = analysis.VariantInjectionScope();
         var resolved = new Dictionary<SourceLocation, BareVariantValue>();
 
@@ -93,7 +87,7 @@ internal static class BareVariants
             {
                 var key = TypeChecker.BareVariantNameLocation(node);
                 if (!resolved.ContainsKey(key))
-                    resolved[key] = new BareVariantValue(name, union) { RejectionHead = slot };
+                    resolved[key] = new BareVariantValue(name, union, slot);
             }
             // A call's target is the variant name of the call, not a value.
             var children = node is CallExpr { Target: IdentifierExpr target }
