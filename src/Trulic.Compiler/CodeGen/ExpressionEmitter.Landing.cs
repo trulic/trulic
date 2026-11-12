@@ -192,18 +192,12 @@ public static partial class ExpressionEmitter
         if (_callerChannels is not { } channels
             || RejectionForms.Resolve(error) is not { } form)
             return null;
-        RejectionKind? kind;
-        if (form.Owner is null)
-        {
-            var named = channels.KindsNamed(form.Variant);
-            kind = named.Count == 1 ? named[0] : null;
-        }
-        else
-        {
-            kind = channels.Kinds.FirstOrDefault(k => k.Group.IsAliasRejection
-                && string.Equals(k.Group.Name, form.OwnerType, StringComparison.Ordinal)
-                && string.Equals(k.Variant.Name, form.Variant, StringComparison.Ordinal));
-        }
+        // Without the module's domains, the clause's own owners resolve a
+        // written owner by name.
+        var index = _emittingDomains ?? new VariantDomainIndex(
+            [.. channels.Groups.Where(g => !g.IsAliasRejection)], [.. channels.Groups.Where(g => g.IsAliasRejection)]);
+        var kind = RejectionHeads.Judge(form, channels, HeadPosition.Channels, null, index)
+            is { Verdict: HeadVerdict.Resolved } judged ? judged.Kind : null;
         return kind is { Group.IsAliasRejection: true }
             ? $"{OwnerTypeName(kind.Group, null)}.{CommonEmitter.EscapeCSharpIdentifier(kind.Variant.Name)}"
             : null;

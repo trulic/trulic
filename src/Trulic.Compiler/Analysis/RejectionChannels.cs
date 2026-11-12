@@ -311,6 +311,121 @@ internal sealed class ChannelSet
     public string Spelling => string.Join(" | ", Entries.Select(e => e.Written.Name));
 }
 
+/// <summary>The verdict on one written rejection head
+/// (<see cref="RejectionHeads.Judge(RejectionForm, ChannelSet, HeadPosition, RejectionScope?, VariantDomainIndex)"/>).</summary>
+internal enum HeadVerdict
+{
+    /// <summary>The head names one kind the subject's channels carry.</summary>
+    Resolved,
+
+    /// <summary>A bare head two or more carried kinds have the name of
+    /// (TRULIC2170).</summary>
+    Ambiguous,
+
+    /// <summary>The head names no kind the channels carry: a bare name none
+    /// of them has, or a member of a written owner outside the set
+    /// (TRULIC3004).</summary>
+    Outside,
+
+    /// <summary>A written owner no visible type declares.</summary>
+    UnknownOwner,
+
+    /// <summary>A written owner that declares no such member.</summary>
+    UnknownMember,
+
+    /// <summary>The position takes no bare head (a transitions block, a
+    /// fact), whatever the name (TRULIC2095).</summary>
+    PositionRefusal,
+}
+
+/// <summary>Where a rejection head is written. A transitions block declares no
+/// channel, since its channel is the one its checks name, so a bare head there
+/// names nothing.</summary>
+internal enum HeadPosition
+{
+    /// <summary>A function's or an extern's check, a <c>reject</c>, a verify
+    /// row, a handling arm: the subject's channels resolve the head.</summary>
+    Channels,
+
+    /// <summary>A command's check or <c>otherwise rejects</c>, a fact's
+    /// check.</summary>
+    NoBareHead,
+}
+
+/// <summary>The judgment of one written rejection head: the verdict, the kind
+/// it names (also for a member outside the set, where one is known), the
+/// candidates of an ambiguous bare head, and the owner the head wrote.</summary>
+internal sealed record HeadJudgment(
+    HeadVerdict Verdict,
+    RejectionForm Form,
+    RejectionKind? Kind,
+    IReadOnlyList<RejectionKind> Candidates,
+    VariantDomain? WrittenOwner);
+
+/// <summary>
+/// The single owner of the judgment of a written rejection head against the
+/// channels of its subject (language reference §4.2): a check, a
+/// <c>reject</c>, a verify row, a handling arm. Every consumer — the typer's
+/// slot, the contract rules, the row rule, the manifest and the emitter —
+/// reads this answer, so none of them picks a channel of its own.
+/// <list type="bullet">
+///   <item>A BARE head is the one distinct carried kind of that name: one
+///   resolves it, two are ambiguous, none is outside the set. Reading only
+///   the first channel, or a channel's name, is the defect this replaces.</item>
+///   <item>A QUALIFIED head resolves its whole written owner in the module's
+///   scope (a module qualifier and the type as a pair), and is then a member
+///   of the set or outside it.</item>
+/// </list>
+/// </summary>
+internal static class RejectionHeads
+{
+    /// <summary>The judgment of <paramref name="node"/>, or null when it names
+    /// no error member.</summary>
+    public static HeadJudgment? Judge(
+        AstNode node, ChannelSet channels, HeadPosition position, RejectionScope? scope, VariantDomainIndex index) =>
+        RejectionForms.Resolve(node) is { } form ? Judge(form, channels, position, scope, index) : null;
+
+    /// <param name="scope">The module's scope for a written owner behind a
+    /// module qualifier; without one, an owner resolves by its type name in
+    /// <paramref name="index"/>.</param>
+    public static HeadJudgment Judge(
+        RejectionForm form, ChannelSet channels, HeadPosition position, RejectionScope? scope, VariantDomainIndex index)
+    {
+        if (form.Owner is null)
+        {
+            if (position == HeadPosition.NoBareHead)
+                return new HeadJudgment(HeadVerdict.PositionRefusal, form, null, [], null);
+            var named = channels.KindsNamed(form.Variant);
+            return named.Count switch
+            {
+                1 => new HeadJudgment(HeadVerdict.Resolved, form, named[0], [], null),
+                0 => new HeadJudgment(HeadVerdict.Outside, form, null, [], null),
+                _ => new HeadJudgment(HeadVerdict.Ambiguous, form, null, named, null),
+            };
+        }
+
+        var written = scope is { } bound
+            ? RejectionForms.WrittenOwner(form, bound)
+            : RejectionForms.ErrorDomainFor(form.OwnerType!, index);
+        if (written is null)
+            return new HeadJudgment(HeadVerdict.UnknownOwner, form, null, [], null);
+        if (written.Variant(form.Variant) is not { } member)
+            return new HeadJudgment(HeadVerdict.UnknownMember, form, null, [], written);
+        var kind = new RejectionKind(written, member);
+        return channels.Kinds.FirstOrDefault(k => k.SameAs(kind)) is { } carried
+            ? new HeadJudgment(HeadVerdict.Resolved, form, carried, [], written)
+            : new HeadJudgment(HeadVerdict.Outside, form, kind, [], written);
+    }
+
+    /// <summary>The channel set of one written channel — a transitions
+    /// block's error type, a fact group's union, the owner a check wrote — or
+    /// null when the name denotes no error domain.</summary>
+    public static ChannelSet? SingleChannel(string channel, VariantDomainIndex index) =>
+        RejectionForms.ErrorDomainFor(channel, index) is { } domain
+            ? new ChannelSet([new ChannelEntry(TypeRef.Simple(channel), domain, null, ChannelProblem.None, [])])
+            : null;
+}
+
 /// <summary>
 /// The single owner of "which kinds does this <c>rejects</c> clause name"
 /// (#751). Every consumer that needs more than the first channel's name asks

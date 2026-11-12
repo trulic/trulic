@@ -1842,20 +1842,8 @@ public static class ManifestEmitter
         }
         var errorAccess = channels.Groups.Count > 1 ? "__result.Error.Kind" : "__result.Error";
         var spelled = form.Owner is null ? form.Variant : $"{form.Owner}.{form.Variant}";
-        RejectionKind? kind;
-        if (form.Owner is null)
-        {
-            var named = channels.KindsNamed(form.Variant);
-            kind = named.Count == 1 ? named[0] : null;
-        }
-        else
-        {
-            var written = RejectionForms.WrittenOwner(form, Names());
-            kind = written is null
-                ? null
-                : channels.Kinds.FirstOrDefault(k => k.Group.SameAs(written)
-                    && string.Equals(k.Variant.Name, form.Variant, StringComparison.Ordinal));
-        }
+        var judged = RejectionHeads.Judge(form, channels, HeadPosition.Channels, Names(), Domains());
+        var kind = judged.Verdict == HeadVerdict.Resolved ? judged.Kind : null;
         if (kind is null)
         {
             var message = $"{spelled} is not a rejection of {channels.Spelling}, the channels this call rejects with";

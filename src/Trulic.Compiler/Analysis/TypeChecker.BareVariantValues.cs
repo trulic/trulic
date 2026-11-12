@@ -58,6 +58,11 @@ public sealed partial class TypeChecker
         IReadOnlyList<ModuleDecl> scope,
         IReadOnlyDictionary<string, ModuleDecl>? lookup)
     {
+        // A bare rejection head is judged against its subject's channels,
+        // whatever names the visible domains hold, so no population decides
+        // whether it reaches the binder.
+        if (SlottedRejectionHeads(module).Any(head => BareVariantSpelling(head) is not null))
+            return true;
         var variantNames = new HashSet<string>(StringComparer.Ordinal);
         foreach (var domain in VariantDomains.BuildIndex(module, scope, lookup).Domains)
             foreach (var variant in domain.EffectiveVariants)
@@ -124,20 +129,22 @@ public sealed partial class TypeChecker
     /// it; a transitions block declares no error type, so its heads have no
     /// slot (TRULIC2095).
     /// </summary>
-    internal static HashSet<SourceLocation> SlottedRejections(ModuleDecl module)
+    internal static HashSet<SourceLocation> SlottedRejections(ModuleDecl module) =>
+        [.. SlottedRejectionHeads(module).Select(head => head.Location)];
+
+    /// <summary>The heads <see cref="SlottedRejections"/> locates.</summary>
+    internal static IEnumerable<AstNode> SlottedRejectionHeads(ModuleDecl module)
     {
-        var slotted = new HashSet<SourceLocation>();
         foreach (var function in module.Declarations.OfType<FunctionDecl>())
         {
             if (ExternContracts.GetEffectiveRejects(function) is null)
                 continue;
             foreach (var check in function.Checks)
-                slotted.Add(check.RejectsExpr.Location);
+                yield return check.RejectsExpr;
             if (function.Body is not null)
                 foreach (var reject in RejectionSites.FindRejectStatements(function.Body))
-                    slotted.Add(reject.Error.Location);
+                    yield return reject.Error;
         }
-        return slotted;
     }
 
     /// <summary>

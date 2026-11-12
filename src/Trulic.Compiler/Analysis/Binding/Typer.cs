@@ -358,8 +358,9 @@ internal sealed partial class Typer
         if (form is CallExpr && _analysis.BareFunctionNames.Contains(name))
             return null;
         // The carrying channel's own type, bound where it is declared.
-        return RejectionChannels.Of(function, _analysis.RejectionDomains).KindsNamed(name)
-            is [{ Group: { IsAliasRejection: false } group }]
+        var index = _analysis.RejectionDomains;
+        return RejectionHeads.Judge(form, RejectionChannels.Of(function, index), HeadPosition.Channels, null, index)
+            is { Verdict: HeadVerdict.Resolved, Kind.Group: { IsAliasRejection: false } group }
             ? _analysis.BindTypeIn(TypeRef.Simple(group.Name), group.DeclaringModule)
             : null;
     }

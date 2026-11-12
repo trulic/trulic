@@ -47,7 +47,8 @@ public static class RejectionRowAnalyzer
         string Subject,
         HashSet<string>? AliasRejections = null,
         bool TransitionRow = false,
-        IReadOnlyList<(string Module, TypeAliasDecl Alias)>? AliasChain = null);
+        IReadOnlyList<(string Module, TypeAliasDecl Alias)>? AliasChain = null,
+        ChannelSet? Channels = null);
 
     /// <summary>
     /// <paramref name="scopeModules"/> is the module set the analysis runs
@@ -117,7 +118,11 @@ public static class RejectionRowAnalyzer
                 continue;
             }
 
-            var target = RejectionForms.ResolveTarget(row.Value, row.Channel, names);
+            // A function's row resolves against every channel of its clause
+            // (language reference §4.2); a block's or a group's has one.
+            var target = row.Channels is { } channels
+                ? RejectionForms.ResolveTarget(row.Value, channels, names)
+                : RejectionForms.ResolveTarget(row.Value, row.Channel, names);
             switch (target.Kind)
             {
                 // The owner is named as WRITTEN, qualifier included. A prefix
@@ -142,15 +147,27 @@ public static class RejectionRowAnalyzer
                     break;
 
                 case RejectionTargetKind.UnknownMember:
+                {
+                    // A bare name outside a clause of several channels is
+                    // outside all of them, and the help lists what they carry.
+                    var several = target.Form.Owner is null && row.Channels is { } set && ListsChannels(set);
                     yield return new Diagnostic(
                         DiagnosticCodes.ClosedRejectionSetViolation,
                         $"Rejection '{target.Form.Variant}' is not a variant of "
-                        + $"'{target.Domain?.Name ?? row.Channel}' in {row.Subject}.",
+                        + $"'{(several ? row.Channel : target.Domain?.Name ?? row.Channel)}' in {row.Subject}.",
                         DiagnosticSeverity.Error,
                         row.Value.Location)
                     {
-                        Help = DeclaredMembersHelp(target.Domain, row.Channel),
+                        Help = several
+                            ? $"'{row.Channel}' carries: " + string.Join(", ", row.Channels!.Kinds.Select(k => k.Spelling)) + "."
+                            : DeclaredMembersHelp(target.Domain, row.Channel!),
                     };
+                    break;
+                }
+
+                // Two channels carry a bare member: the contract rules report
+                // it once (TRULIC2170).
+                case RejectionTargetKind.Ambiguous:
                     break;
 
                 // A member of another error type is a claim the call can never
@@ -164,6 +181,12 @@ public static class RejectionRowAnalyzer
             }
         }
     }
+
+    /// <summary>Whether a clause names more than one whole error, or names a
+    /// member or an alias rejection rather than a whole error.</summary>
+    private static bool ListsChannels(ChannelSet channels) =>
+        channels.Groups.Count > 1
+        || channels.Entries.Any(entry => entry.Member is not null || entry.Group is { IsAliasRejection: true });
 
     /// <summary>The members the channel does carry, so the author can pick one.
     /// Null when the channel resolved to nothing, where there is no list to
@@ -379,11 +402,12 @@ public static class RejectionRowAnalyzer
             {
                 case FunctionDecl fn:
                 {
-                    var channel = ExternContracts.GetEffectiveRejects(fn)?.Name;
+                    var channels = RejectionChannels.Of(fn, names.Domains);
+                    var channel = channels.IsEmpty ? null : channels.Spelling;
                     var subject = $"function '{fn.Name}'";
                     foreach (var assertion in VariantConstructionAnalyzer.AssertionsOf(fn))
                         if (assertion.Expected.RejectsValue is { } value)
-                            yield return new Row(value, channel, subject);
+                            yield return new Row(value, channel, subject, Channels: channels.IsEmpty ? null : channels);
                     break;
                 }
 

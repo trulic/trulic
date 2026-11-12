@@ -1510,9 +1510,7 @@ public sealed partial class TypeChecker
         if (_checkedModule is null)
             return;
         var index = ChannelIndex();
-        var errors = index.Domains.Where(d => d.IsError)
-            .Concat(VariantDomains.BuiltInErrorDomains)
-            .ToList();
+        var errors = index.Domains.Where(d => d.IsError).ToList();
         var reported = new HashSet<string>(StringComparer.Ordinal);
         var lowered = kind.ToLowerInvariant();
         foreach (var check in checks)
@@ -1610,11 +1608,10 @@ public sealed partial class TypeChecker
         List<VariantDomain>? errors = null;
         foreach (var form in forms)
         {
-            if (RejectionForms.Resolve(form) is not { Owner: null } bare)
+            if (RejectionHeads.Judge(form, ChannelSet.Empty, HeadPosition.NoBareHead, null, ChannelIndex())
+                is not { Verdict: HeadVerdict.PositionRefusal, Form: var bare })
                 continue;
-            errors ??= ChannelIndex().Domains.Where(d => d.IsError)
-                .Concat(VariantDomains.BuiltInErrorDomains)
-                .ToList();
+            errors ??= ChannelIndex().Domains.Where(d => d.IsError).ToList();
             var owners = errors.Where(e => e.Declares(bare.Variant)).Select(e => $"`{e.Name}.{bare.Variant}`").ToList();
             _diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.ProjectionRejectionWithoutContract,
