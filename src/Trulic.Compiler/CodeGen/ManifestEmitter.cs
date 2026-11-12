@@ -1842,7 +1842,7 @@ public static class ManifestEmitter
         }
         var errorAccess = channels.Groups.Count > 1 ? "__result.Error.Kind" : "__result.Error";
         var spelled = form.Owner is null ? form.Variant : $"{form.Owner}.{form.Variant}";
-        var judged = RejectionHeads.Judge(form, channels, HeadPosition.Channels, Names(), Domains());
+        var judged = RejectionHeads.Judge(form, channels, HeadPosition.Channels, Names());
         var kind = judged.Verdict == HeadVerdict.Resolved ? judged.Kind : null;
         if (kind is null)
         {

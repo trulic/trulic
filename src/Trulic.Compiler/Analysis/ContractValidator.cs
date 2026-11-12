@@ -418,7 +418,8 @@ public sealed class ContractValidator
         IReadOnlyList<RejectionKind> HandedOn,
         IReadOnlyList<RejectionKind> Demonstrated,
         IReadOnlyList<(string Spelled, SourceLocation At)> Outside,
-        IReadOnlyList<(string Spelled, IReadOnlyList<RejectionKind> Candidates, SourceLocation At)> Ambiguous);
+        IReadOnlyList<(string Spelled, IReadOnlyList<RejectionKind> Candidates, SourceLocation At)> Ambiguous,
+        IReadOnlyList<(RejectionForm Form, SourceLocation At)> UnknownOwners);
 
     /// <summary>
     /// The channel judgement. Unless <paramref name="includeSingleOwner"/> is
@@ -448,13 +449,16 @@ public sealed class ContractValidator
         var raised = new List<RejectionKind>();
         var outside = new List<(string, SourceLocation)>();
         var ambiguous = new List<(string, IReadOnlyList<RejectionKind>, SourceLocation)>();
+        var unknownOwners = new List<(RejectionForm, SourceLocation)>();
         foreach (var use in RejectionUsesOf(func, conversions))
         {
-            var judged = JudgeIn(channels, use.Variant, use.Union, index);
+            var judged = JudgeIn(channels, use.Variant, use.Union, analysis.RejectionScope);
             if (judged.Verdict == HeadVerdict.Resolved)
                 AddKind(raised, judged.Kind!);
             else if (judged.Verdict == HeadVerdict.Ambiguous)
                 ambiguous.Add((use.Variant, judged.Candidates, use.Location));
+            else if (judged.Verdict == HeadVerdict.UnknownOwner)
+                unknownOwners.Add((judged.Form, use.Location));
             else
                 outside.Add((use.Union is null ? use.Variant : $"{use.Union}.{use.Variant}", use.Location));
         }
@@ -485,14 +489,14 @@ public sealed class ContractValidator
                 if (assertion.Expected.RejectsValue is not { } value
                     || RejectionForms.Resolve(value) is not { } form)
                     continue;
-                var shown = JudgeIn(channels, form.Variant, form.Owner, index);
+                var shown = JudgeIn(channels, form.Variant, form.Owner, analysis.RejectionScope);
                 if (shown.Verdict == HeadVerdict.Resolved)
                     AddKind(demonstrated, shown.Kind!);
                 else if (shown.Verdict == HeadVerdict.Ambiguous)
                     ambiguous.Add((form.Variant, shown.Candidates, value.Location));
             }
 
-        return new ChannelObligations(channels, raised, handedOn, demonstrated, outside, ambiguous);
+        return new ChannelObligations(channels, raised, handedOn, demonstrated, outside, ambiguous, unknownOwners);
 
         static void AddKind(List<RejectionKind> into, RejectionKind kind)
         {
@@ -513,8 +517,8 @@ public sealed class ContractValidator
     /// <summary>The judgment of a written rejection against a clause's
     /// channels (<see cref="RejectionHeads"/>).</summary>
     private static HeadJudgment JudgeIn(
-        ChannelSet channels, string variant, string? owner, VariantDomainIndex index) =>
-        RejectionHeads.Judge(new RejectionForm(variant, owner, null, null), channels, HeadPosition.Channels, null, index);
+        ChannelSet channels, string variant, string? owner, RejectionScope scope) =>
+        RejectionHeads.Judge(new RejectionForm(variant, owner, null, null), channels, HeadPosition.Channels, scope);
 
     /// <summary>
     /// The rejection obligations over channels (#751): a raised kind owes a
@@ -548,6 +552,8 @@ public sealed class ContractValidator
                 Help = "Write " + string.Join(" or ", candidates.Select(c => $"{c.Group.Name}.{spelled}")) + ".",
             });
         }
+        foreach (var (form, at) in judged.UnknownOwners)
+            _diagnostics.Add(UnknownOwner(form, $"function '{func.Name}'", at));
         foreach (var (spelled, at) in judged.Outside)
         {
             _diagnostics.Add(new Diagnostic(
@@ -679,7 +685,7 @@ public sealed class ContractValidator
     {
         if (channels is null || channels.Groups.Count == 0)
             return;
-        var index = _analysis!.RejectionDomains;
+        var scope = _analysis!.RejectionScope;
         var reported = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (var use in uses)
@@ -688,12 +694,14 @@ public sealed class ContractValidator
             if (!reported.Add(key))
                 continue;
 
-            var judged = RejectionHeads.Judge(
-                new RejectionForm(use.Variant, use.Union, null, null), channels, HeadPosition.Channels, null, index);
+            var judged = JudgeIn(channels, use.Variant, use.Union, scope);
             switch (judged.Verdict)
             {
                 case HeadVerdict.Resolved:
                 case HeadVerdict.Ambiguous:
+                    break;
+                case HeadVerdict.UnknownOwner:
+                    _diagnostics.Add(UnknownOwner(judged.Form, subject, use.Location));
                     break;
                 case HeadVerdict.Outside when use.Union is not null && judged.Kind is not null:
                     _diagnostics.Add(new Diagnostic(
@@ -712,6 +720,21 @@ public sealed class ContractValidator
             }
         }
     }
+
+    /// <summary>A rejection whose written owner no visible type declares
+    /// (TRULIC2001, the code a row's unknown owner draws), at the head. A
+    /// module qualifier reaches only the names its import binds.</summary>
+    private static Diagnostic UnknownOwner(RejectionForm form, string subject, SourceLocation at) =>
+        new(
+            DiagnosticCodes.UndefinedType,
+            $"Rejection '{form.Spelling}' in {subject} names '{form.Owner}', which is not a declared error type.",
+            DiagnosticSeverity.Error,
+            at)
+        {
+            Help = form.OwnerPrefix is { } prefix
+                ? $"'{prefix}' does not bring '{form.OwnerType}' into scope. A qualifier reaches only the names its import brings in."
+                : null,
+        };
 
     /// <summary>Extract a variant name from a reject/verify expression, through
     /// <see cref="RejectionForms"/> — the owner the manifest emitter and the

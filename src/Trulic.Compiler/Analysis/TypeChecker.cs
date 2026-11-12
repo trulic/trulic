@@ -84,6 +84,7 @@ public sealed partial class TypeChecker
     public IReadOnlyList<Diagnostic> Check(ModuleDecl module)
     {
         _checkedModule = module;
+        _rejectionHeadLocations = null;
         _activeAnalysis = _analysis ?? ModuleAnalysis.Build(module, _allModules ?? [module]);
         foreach (var decl in module.Declarations)
         {
@@ -295,12 +296,13 @@ public sealed partial class TypeChecker
         var resolved = _symbols.ResolveType(construct.Type.Name, includeErrorTypes: true)?.Declaration;
         // The emitter reads a shape or an entity first, then a bare variant,
         // so a variant that shares a name with another declaration builds it.
-        // The domain index holds the built-in errors too (ExternFault's
-        // Unexpected, DaylightSavingFault's members), which no declaration
-        // in the symbol table carries.
+        // A rejection head may name a built-in error's member (ExternFault's
+        // Unexpected), which no declaration in the symbol table carries; the
+        // rejection rules judge it there. Anywhere else such a name is no type.
         if (resolved is not (ShapeDecl or EntityDecl)
             && (_symbols.AllTypes.Any(t => VariantNamesOf(t.Declaration).Contains(construct.Type.Name))
-                || ChannelIndex().Domains.Any(d => d.Declares(construct.Type.Name))))
+                || RejectionHeadLocations(module).Contains(construct.Location)
+                   && ChannelIndex().Domains.Any(d => d.Declares(construct.Type.Name))))
             return;
         if (resolved is null)
         {
@@ -1612,7 +1614,7 @@ public sealed partial class TypeChecker
         List<VariantDomain>? errors = null;
         foreach (var form in forms)
         {
-            if (RejectionHeads.Judge(form, ChannelSet.Empty, HeadPosition.NoBareHead, null, ChannelIndex())
+            if (RejectionHeads.Judge(form, ChannelSet.Empty, HeadPosition.NoBareHead, _activeAnalysis!.RejectionScope)
                 is not { Verdict: HeadVerdict.PositionRefusal, Form: var bare })
                 continue;
             errors ??= ChannelIndex().Domains.Where(d => d.IsError).ToList();
@@ -1657,7 +1659,11 @@ public sealed partial class TypeChecker
                 || !BareFunctionNames().Contains(name))
                 continue;
             channels ??= RejectionChannels.Of(function, ChannelIndex());
-            if (channels.KindsNamed(name) is not [var kind, ..])
+            // The head names a kind of the clause when the judgment of its
+            // name finds one, or several.
+            var judged = RejectionHeads.Judge(
+                new RejectionForm(name, null, null, null), channels, HeadPosition.Channels, _activeAnalysis!.RejectionScope);
+            if ((judged.Kind ?? (judged.Candidates.Count > 0 ? judged.Candidates[0] : null)) is not { } kind)
                 continue;
             _diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.DuplicateDeclaration,

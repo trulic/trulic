@@ -214,6 +214,29 @@ public sealed partial class TypeChecker
         return heads;
     }
 
+    private HashSet<SourceLocation>? _rejectionHeadLocations;
+
+    /// <summary>The locations of the rejection heads <paramref name="module"/>
+    /// writes: each check's and <c>otherwise</c>'s, each <c>reject</c>'s and
+    /// each row's <c>rejects</c> value — the positions where a name is read as
+    /// a rejection kind rather than as a type.</summary>
+    private HashSet<SourceLocation> RejectionHeadLocations(ModuleDecl module)
+    {
+        if (_rejectionHeadLocations is not null)
+            return _rejectionHeadLocations;
+        var heads = new HashSet<SourceLocation>();
+        foreach (var root in CodeRootEnumerator.Enumerate(module))
+            if (root.Kind == CodeRootKind.RejectionPayload)
+                heads.Add(root.Node.Location);
+        foreach (var root in ExpressionRootEnumerator.EmittedRoots(module))
+            foreach (var reject in RejectionSites.FindRejectStatements(root.Node))
+                heads.Add(reject.Error.Location);
+        foreach (var assertion in AllAssertions(module))
+            if (assertion.Expected.RejectsValue is { } rejected)
+                heads.Add(rejected.Location);
+        return _rejectionHeadLocations = heads;
+    }
+
     private static IEnumerable<VerifyAssertion> AllAssertions(ModuleDecl module)
     {
         foreach (var declaration in module.Declarations)

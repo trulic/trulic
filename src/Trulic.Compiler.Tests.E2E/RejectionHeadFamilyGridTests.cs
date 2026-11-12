@@ -231,10 +231,15 @@ public sealed class RejectionHeadFamilyGridTests : IDisposable
     {
         "otherwise" => "`otherwise rejects` belongs to a transition, which takes no bare head (TRULIC2095, BareRejectionMemberTests)",
         "reject" when subject.Extern => "an extern has no body to hold a `reject`",
-        "arm" when subject.Name is Later or Both or BothReversed or None =>
-            "a call of several owners has no handling form, so no arm names its kinds (RejectionSites.HandledErrors)",
         _ => null,
     };
+
+    /// <summary>The known gap a cell falls in, or null: written, but the
+    /// language has no rule for it yet.</summary>
+    private static string? KnownGap(Subject subject, string position) =>
+        position == "arm" && subject.Name is Later or Both or BothReversed or None
+            ? "known gap: no handling form for several owners (PR G / prepared decision)"
+            : null;
 
     /// <summary>One cell's outcome: not writable, run with every result
     /// verified, run with the row's false claim failing, or refused with these
@@ -253,6 +258,8 @@ public sealed class RejectionHeadFamilyGridTests : IDisposable
     {
         if (NotWritable(subject, position) is { } reason)
             return new("n/a", reason);
+        if (KnownGap(subject, position) is { } gap)
+            return new("gap", gap);
         var head = Head(subject, syntax, form);
         var atHead = ("check a >= 0 rejects " + head.Written, "check a >= 0 rejects ".Length);
         var atStatement = ($"reject {head.Written};", 0);
@@ -292,7 +299,7 @@ public sealed class RejectionHeadFamilyGridTests : IDisposable
     {
         var subject = Subjects.Single(s => s.Name == subjectName);
         var expected = Expected(subject, position, form, syntax);
-        if (expected.Kind == "n/a")
+        if (expected.Kind is "n/a" or "gap")
             return;
         var (source, impl, use) = Module(subject, position, form, syntax);
         List<Trulic.Compiler.Ast.ModuleDecl> modules = [TrulicParser.Parse(source)];
@@ -363,7 +370,123 @@ public sealed class RejectionHeadFamilyGridTests : IDisposable
             ["run"] = 160,
             ["refused"] = 39,
             ["row fails"] = 3,
-            ["n/a"] = 98,
+            ["n/a"] = 74,
+            ["gap"] = 24,
         }, outcomes);
+    }
+
+    /// <summary>
+    /// How a qualified head writes its owner. The module declares its own
+    /// <c>error E { Zero }</c> and imports a library that declares one too,
+    /// with the library's <c>E</c> off the import list: a module qualifier
+    /// still reaches it (§4.2), as the import's alias or as the module path.
+    /// </summary>
+    private static readonly (string Name, string Head)[] Owners =
+    [
+        ("the library's, through the import's alias", "L.E.Zero"),
+        ("the library's, through the module path", "Probe.Lib.E.Zero"),
+        ("the module's own", "E.Zero"),
+    ];
+
+    private static readonly string[] OwnerPositions = ["check", "reject", "extern check", "several channels", "row"];
+
+    public static TheoryData<string, string> OwnerCells()
+    {
+        var cells = new TheoryData<string, string>();
+        foreach (var (name, _) in Owners)
+            foreach (var position in OwnerPositions)
+                cells.Add(name, position);
+        return cells;
+    }
+
+    private const string Library = "module Probe.Lib\n\nerror E {\n  Zero\n}\n\nshape Other {\n  N: Integer\n}\n";
+
+    /// <summary>The module of one owner cell, and the host body of an
+    /// extern.</summary>
+    private static (string Source, string? Impl) OwnerModule(string head, string position)
+    {
+        var raised = position is "row" ? "E.Zero" : head;
+        var row = position is "row" ? head : "E.Zero";
+        var several = position == "several channels";
+        var errors = "error E {\n  Zero\n}\n\n" + (several ? "error Late {\n  Spare\n}\n\n" : "");
+        var check = position == "reject" ? "" : $"  check a >= 0 rejects {raised}\n";
+        var rows = $"  verify \"f\" {{\n    (1) == 1\n    (2) == 2\n    (-1) rejects {row}\n"
+            + (position is "row" ? "    (-2) rejects E.Zero\n" : "")
+            + (several ? "    (5) rejects Late.Spare\n" : "") + "  }\n";
+        if (position == "extern check")
+        {
+            var source = "extern module Probe.Use impl \"Use.impl.cs\"\n\nimport Probe.Lib as L { Other }\n\n" + errors
+                + $"public extern F(a: Integer): Result<Integer, E>\n{check}{rows}";
+            const string impl = "using Trulic.Runtime;\nnamespace Probe.Use;\npublic static partial class UseFunctions\n{\n"
+                + "    private static partial Result<long, E> F__Impl(long a) => Result.Ok<long, E>(a);\n}\n";
+            return (source, impl);
+        }
+        var body = position == "reject"
+            ? $"{{\n  if (a < 0) {{\n    reject {raised};\n  }}\n  return a;\n}}\n"
+            : "{ return a; }\n";
+        return ("module Probe.Use\n\nimport Probe.Lib as L { Other }\n\n" + errors
+            + $"pure F(a: Integer): Integer\n  rejects {(several ? "E | Late" : "E")}\n{check}"
+            + (several ? "  check a != 5 rejects Late.Spare\n" : "") + $"{rows}{body}", null);
+    }
+
+    /// <summary>
+    /// A qualified head is judged in the scope of the module that writes it:
+    /// its module qualifier and type resolve as a pair, so the library's
+    /// <c>E.Zero</c> is another owner than the module's own <c>E</c>, never a
+    /// member of it by its last segment (D-R20). Built where it is raised, it
+    /// is TRULIC3004 at the head; expected by a row, it is a claim the call
+    /// can never meet, and the row fails (a second row expecting the module's
+    /// own <c>E.Zero</c> keeps the check covered, so that row is the only
+    /// failure). The module's own <c>E.Zero</c> runs.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(OwnerCells))]
+    public void AQualifiedOwner_IsResolvedInTheWritingModulesScope(string ownerName, string position)
+    {
+        var head = Owners.Single(o => o.Name == ownerName).Head;
+        var (source, impl) = OwnerModule(head, position);
+        var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(Library), TrulicParser.Parse(source)]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .Select(d => (d.Code, d.Location.Line, d.Location.Column))
+            .ToList();
+        var foreign = head != "E.Zero";
+        if (foreign && position != "row")
+        {
+            var at = position == "reject"
+                ? LocationOf(source, $"reject {head};", 0)
+                : LocationOf(source, $"check a >= 0 rejects {head}", "check a >= 0 rejects ".Length);
+            Assert.Equal([(DiagnosticCodes.ClosedRejectionSetViolation, at.Line, at.Column)], errors);
+            return;
+        }
+
+        Assert.Empty(errors);
+        var dir = Path.Combine(_root, Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir, "Lib.trulic"), Library);
+        File.WriteAllText(Path.Combine(dir, "Use.trulic"), source);
+        if (impl is not null)
+            File.WriteAllText(Path.Combine(dir, "Use.impl.cs"), impl);
+        var run = VerifyRunner.Run(dir);
+        Assert.Empty(run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => $"{d.Code} {d.Message}"));
+        var failed = run.Results.Where(r => r.State != VerificationState.Verified).ToList();
+        if (!foreign)
+        {
+            Assert.Empty(failed.Select(r => $"{r.State} {r.EntryName}: {r.Message}"));
+            return;
+        }
+        var failedRow = Assert.Single(failed);
+        Assert.Equal(VerificationState.Failed, failedRow.State);
+        Assert.Equal(LocationOf(source, "(-1) rejects ", 0).Line, failedRow.Line);
+    }
+
+    /// <summary>The owner axis's totals: 8 refused, 2 false-claim rows, 5
+    /// that run.</summary>
+    [Fact]
+    public void TheOwnerAxis_HasItsDeclaredTotals()
+    {
+        Assert.Equal(3 * 5, OwnerCells().Count);
+        var refused = Owners.Count(o => o.Head != "E.Zero") * (OwnerPositions.Length - 1);
+        var falseRows = Owners.Count(o => o.Head != "E.Zero");
+        Assert.Equal((8, 2, 5), (refused, falseRows, OwnerCells().Count - refused - falseRows));
     }
 }

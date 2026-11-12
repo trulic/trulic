@@ -108,6 +108,12 @@ internal readonly record struct RejectionTarget(
 /// The scope one module resolves a rejection spelling in: the variant domains
 /// it can see, and the module prefixes it binds.
 /// <para>
+/// A qualifier reaches every type its module declares, an import list
+/// notwithstanding (language reference, "Qualified names"), so a qualified
+/// owner is looked up in <paramref name="Qualified"/>: the same imports with
+/// their type lists not applied. Left out, the visible index serves both.
+/// </para>
+/// <para>
 /// The two travel together because the two halves of a qualified owner must be
 /// answered about the SAME scope. A prefix validated as a string and a type
 /// resolved by name independently can name different modules — the failure
@@ -116,7 +122,7 @@ internal readonly record struct RejectionTarget(
 /// </para>
 /// </summary>
 internal readonly record struct RejectionScope(
-    VariantDomainIndex Domains, ImportBindings Bindings)
+    VariantDomainIndex Domains, ImportBindings Bindings, VariantDomainIndex? Qualified = null)
 {
     /// <summary>
     /// The scope <paramref name="module"/> resolves in: its own declarations,
@@ -140,7 +146,8 @@ internal readonly record struct RejectionScope(
         var lookup = UfcsRewriter.BuildModuleLookup(scope);
         return new RejectionScope(
             VariantDomains.BuildIndex(module, scope, lookup),
-            ImportBindings.For(module, lookup));
+            ImportBindings.For(module, lookup),
+            VariantDomains.BuildIndex(module, scope, lookup, honorSelectiveImports: false));
     }
 }
 
@@ -348,7 +355,7 @@ internal static class RejectionForms
         var channels = declaredChannel is null ? null : RejectionHeads.SingleChannel(declaredChannel, scope.Domains);
         if (channels is null)
             return new RejectionTarget(RejectionTargetKind.UnknownChannel, form, null, null);
-        return TargetOf(RejectionHeads.Judge(form, channels, HeadPosition.Channels, scope, scope.Domains), channels);
+        return TargetOf(RejectionHeads.Judge(form, channels, HeadPosition.Channels, scope), channels);
     }
 
     /// <summary>The declaration <paramref name="node"/> names, against every
@@ -359,7 +366,7 @@ internal static class RejectionForms
             return new RejectionTarget(RejectionTargetKind.NoForm, default, null, null);
         if (channels.Groups.Count == 0)
             return new RejectionTarget(RejectionTargetKind.UnknownChannel, form, null, null);
-        return TargetOf(RejectionHeads.Judge(form, channels, HeadPosition.Channels, scope, scope.Domains), channels);
+        return TargetOf(RejectionHeads.Judge(form, channels, HeadPosition.Channels, scope), channels);
     }
 
     /// <summary>The target a judgment states. A bare name outside the set is
@@ -402,7 +409,8 @@ internal static class RejectionForms
         if (scope.Bindings.Bind(prefix, form.OwnerType!) is not { } declaringModule)
             return null;
 
-        foreach (var domain in scope.Domains.Domains.Concat(scope.Domains.AliasRejections))
+        var reach = scope.Qualified ?? scope.Domains;
+        foreach (var domain in reach.Domains.Concat(reach.AliasRejections))
         {
             if (string.Equals(domain.Name, form.OwnerType, StringComparison.Ordinal)
                 && string.Equals(domain.DeclaringModule, declaringModule, StringComparison.Ordinal))

@@ -269,6 +269,17 @@ internal sealed class ModuleAnalysis
             : BindType(type);
     private readonly IReadOnlyDictionary<string, ModuleDecl> _moduleLookup;
     private ImportBindings? _importBindings;
+
+    private RejectionScope? _rejectionScope;
+
+    /// <summary>The scope this module resolves a written rejection owner in:
+    /// its domains and the module prefixes it binds, as a pair
+    /// (<see cref="RejectionHeads"/>).</summary>
+    internal RejectionScope RejectionScope =>
+        _rejectionScope ??= new RejectionScope(
+            RejectionDomains,
+            _importBindings ??= ImportBindings.For(_module, _moduleLookup),
+            VariantDomains.BuildIndex(_module, _moduleLookup.Values.ToList(), _moduleLookup, honorSelectiveImports: false));
     private readonly IReadOnlyDictionary<TypeRef, ModuleDecl> _typeScopes;
     private readonly IReadOnlyDictionary<TypeRef, BoundTypeIdentity.TypeParameter> _typeParameters;
     private readonly Dictionary<TypeRef, BoundType> _boundTypes =

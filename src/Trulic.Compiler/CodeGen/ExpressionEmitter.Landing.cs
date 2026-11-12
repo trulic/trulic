@@ -192,11 +192,13 @@ public static partial class ExpressionEmitter
         if (_callerChannels is not { } channels
             || RejectionForms.Resolve(error) is not { } form)
             return null;
-        // Without the module's domains, the clause's own owners resolve a
-        // written owner by name.
-        var index = _emittingDomains ?? new VariantDomainIndex(
-            [.. channels.Groups.Where(g => !g.IsAliasRejection)], [.. channels.Groups.Where(g => g.IsAliasRejection)]);
-        var kind = RejectionHeads.Judge(form, channels, HeadPosition.Channels, null, index)
+        // Without the module's scope, the clause's own owners resolve an owner
+        // written without a qualifier, and a qualified one names none.
+        var scope = _emittingScope ?? new RejectionScope(
+            new VariantDomainIndex(
+                [.. channels.Groups.Where(g => !g.IsAliasRejection)], [.. channels.Groups.Where(g => g.IsAliasRejection)]),
+            ImportBindings.Empty);
+        var kind = RejectionHeads.Judge(form, channels, HeadPosition.Channels, scope)
             is { Verdict: HeadVerdict.Resolved } judged ? judged.Kind : null;
         return kind is { Group.IsAliasRejection: true }
             ? $"{OwnerTypeName(kind.Group, null)}.{CommonEmitter.EscapeCSharpIdentifier(kind.Variant.Name)}"

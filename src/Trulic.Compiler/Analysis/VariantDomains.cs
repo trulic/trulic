@@ -268,6 +268,10 @@ internal sealed class ImportBindings
         return qualifiers;
     }
 
+    /// <summary>Bindings of no module: every prefix binds nothing, so only an
+    /// owner written without a qualifier resolves.</summary>
+    internal static ImportBindings Empty { get; } = new([]);
+
     internal static ImportBindings For(
         ModuleDecl module, IReadOnlyDictionary<string, ModuleDecl>? moduleLookup)
     {

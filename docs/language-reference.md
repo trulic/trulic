@@ -5462,7 +5462,10 @@ does not emit matches the call's outcome, not only its success value. The call
 is a function that declares `rejects` and does not emit, an `extern` function
 (its rejection channel is the declared one, or `ExternFault`), or a civil
 conversion that rejects, such as
-`local.at(zone)` or `day.plus(span)`. Each arm is one of four kinds:
+`local.at(zone)` or `day.plus(span)`. A call to a function whose clause names
+more than one owner (`rejects E | F`) has no handling form yet: its rejection
+is handed on, so the caller's own clause must carry it. A decision on
+handling such a call is prepared. Each arm is one of four kinds:
 
 - A **kind** of the callee's error union, bare (`DivideByZero`), qualified
   (`MathError.DivideByZero`, `WireId.OutOfRange`), with a payload (`Bad(why)`,

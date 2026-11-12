@@ -312,7 +312,7 @@ internal sealed class ChannelSet
 }
 
 /// <summary>The verdict on one written rejection head
-/// (<see cref="RejectionHeads.Judge(RejectionForm, ChannelSet, HeadPosition, RejectionScope?, VariantDomainIndex)"/>).</summary>
+/// (<see cref="RejectionHeads.Judge(RejectionForm, ChannelSet, HeadPosition, RejectionScope)"/>).</summary>
 internal enum HeadVerdict
 {
     /// <summary>The head names one kind the subject's channels carry.</summary>
@@ -382,14 +382,15 @@ internal static class RejectionHeads
     /// <summary>The judgment of <paramref name="node"/>, or null when it names
     /// no error member.</summary>
     public static HeadJudgment? Judge(
-        AstNode node, ChannelSet channels, HeadPosition position, RejectionScope? scope, VariantDomainIndex index) =>
-        RejectionForms.Resolve(node) is { } form ? Judge(form, channels, position, scope, index) : null;
+        AstNode node, ChannelSet channels, HeadPosition position, RejectionScope scope) =>
+        RejectionForms.Resolve(node) is { } form ? Judge(form, channels, position, scope) : null;
 
-    /// <param name="scope">The module's scope for a written owner behind a
-    /// module qualifier; without one, an owner resolves by its type name in
-    /// <paramref name="index"/>.</param>
+    /// <param name="scope">The scope of the module that writes the head: a
+    /// written owner resolves there, its module qualifier and type as a pair
+    /// (<see cref="RejectionForms.WrittenOwner"/>), so no reader resolves an
+    /// owner by its last segment alone.</param>
     public static HeadJudgment Judge(
-        RejectionForm form, ChannelSet channels, HeadPosition position, RejectionScope? scope, VariantDomainIndex index)
+        RejectionForm form, ChannelSet channels, HeadPosition position, RejectionScope scope)
     {
         if (form.Owner is null)
         {
@@ -404,10 +405,7 @@ internal static class RejectionHeads
             };
         }
 
-        var written = scope is { } bound
-            ? RejectionForms.WrittenOwner(form, bound)
-            : RejectionForms.ErrorDomainFor(form.OwnerType!, index);
-        if (written is null)
+        if (RejectionForms.WrittenOwner(form, scope) is not { } written)
             return new HeadJudgment(HeadVerdict.UnknownOwner, form, null, [], null);
         if (written.Variant(form.Variant) is not { } member)
             return new HeadJudgment(HeadVerdict.UnknownMember, form, null, [], written);

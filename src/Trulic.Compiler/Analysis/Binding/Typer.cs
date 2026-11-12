@@ -359,7 +359,7 @@ internal sealed partial class Typer
             return null;
         // The carrying channel's own type, bound where it is declared.
         var index = _analysis.RejectionDomains;
-        return RejectionHeads.Judge(form, RejectionChannels.Of(function, index), HeadPosition.Channels, null, index)
+        return RejectionHeads.Judge(form, RejectionChannels.Of(function, index), HeadPosition.Channels, _analysis.RejectionScope)
             is { Verdict: HeadVerdict.Resolved, Kind.Group: { IsAliasRejection: false } group }
             ? _analysis.BindTypeIn(TypeRef.Simple(group.Name), group.DeclaringModule)
             : null;
