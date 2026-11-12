@@ -1903,12 +1903,13 @@ public sealed partial class ConjectureSampler
             }
         }
 
-        /// <summary>A record's field, or a list's <c>Length</c>; null for
+        /// <summary>A record's field, or a list's or string's <c>Length</c>; null for
         /// any other member, which stays outside this interpreter.</summary>
         private static object? Member(object value, string name) => value switch
         {
             RecordValue record when record.Fields.TryGetValue(name, out var field) => field,
             System.Collections.IList list when name == "Length" => (BigInteger)list.Count,
+            string text when name == "Length" => (BigInteger)Trulic.Runtime.TrulicString.Length(text),
             _ => null,
         };
 
@@ -2301,6 +2302,9 @@ public sealed partial class ConjectureSampler
 
             if (call.Target is MemberAccessExpr { MemberName: "sort" } member)
                 return EvalSort(member.Object, call.Arguments, env);
+            if (call.Target is MemberAccessExpr stringMember
+                && TryEvalStringMember(stringMember, call.Arguments, env, out var stringResult))
+                return stringResult;
             // An explicit alias call `WireId(i)` is its argument's value; the
             // landing it makes runs where the call node is evaluated.
             // In a check another module declares, a name is that module's:
@@ -2368,6 +2372,23 @@ public sealed partial class ConjectureSampler
             {
                 Leave();
             }
+        }
+
+        private bool TryEvalStringMember(MemberAccessExpr member, IReadOnlyList<AstNode> arguments,
+            Dictionary<string, object> env, out object result)
+        {
+            result = false;
+            if (arguments.Count != 1 || Eval(member.Object, env) is not string text
+                || Eval(arguments[0], env) is not string value)
+                return false;
+            result = member.MemberName switch
+            {
+                "contains" => text.Contains(value, StringComparison.Ordinal),
+                "startsWith" => Trulic.Runtime.TrulicString.StartsWith(text, value),
+                "endsWith" => Trulic.Runtime.TrulicString.EndsWith(text, value),
+                _ => result,
+            };
+            return member.MemberName is "contains" or "startsWith" or "endsWith";
         }
 
         private List<object> EvalSort(

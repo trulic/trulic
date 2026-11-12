@@ -36,11 +36,12 @@ public sealed class DocEvidenceIdentityTests : IDisposable
         Assert.Empty(analysis.Diagnostics);
         module = analysis.Modules[0];
         var generated = MutationRatchet.InRunOrder(MutationVariantGenerator.Generate(module));
-        Assert.Equal(2, generated.Count);
+        Assert.Equal(3, generated.Count);
         var identities = MutationRatchet.Identities(generated);
         var variants = generated.Select(variant => MutationEvidence.Of(new MutationVariantResult(variant,
             MutationVariantOutcome.DistinguishedByRowFailure, 1, 0, 1, true, true, null), identities[variant], module)).ToArray();
-        Assert.Equal(new[] { "check:Probe.OwnerIdentity.Pick", "Probe.OwnerIdentity.Pick" }, variants.Select(v => Assert.Single(v.Owners)));
+        Assert.Equal(new[] { "check:Probe.OwnerIdentity.Pick", "check:Probe.OwnerIdentity.Pick", "Probe.OwnerIdentity.Pick" },
+            variants.Select(v => Assert.Single(v.Owners)));
         var measured = MutationRatchet.Current([module]).ToDictionary(p => p.Key,
             p => p.Value with { Variants = variants.Where(v => v.Subject == p.Key).ToArray(),
                 Verdicts = DocMutationCounts.Of(variants.Where(v => v.Subject == p.Key)) });
@@ -52,9 +53,9 @@ public sealed class DocEvidenceIdentityTests : IDisposable
         var run = new VerifyRun([], []) { Modules = [module], ModulePaths = ["Owner.trulic"], Analysis = analysis };
         var evidence = DocEvidenceEntries.From(run, stored.Entries);
         Assert.Equal(2, evidence.Owners.Count);
-        Assert.Equal(new[] { 1, 1 }, evidence.Owners.Values.Select(owner => owner.Mutation!.Variants));
-        Assert.Equal(2, evidence.Modules[module.Name].Mutation!.Variants);
-        Assert.Equal(2, evidence.Total().Mutation!.Variants);
+        Assert.Equal(new[] { 1, 2 }, evidence.Owners.Values.Select(owner => owner.Mutation!.Variants));
+        Assert.Equal(3, evidence.Modules[module.Name].Mutation!.Variants);
+        Assert.Equal(3, evidence.Total().Mutation!.Variants);
         Assert.Equal(variants.Select(v => v.Op).Order(), evidence.Owners.Values.SelectMany(owner => owner.Variants!).Select(v => v.Op).Order());
     }
 
@@ -326,8 +327,8 @@ public sealed class DocEvidenceIdentityTests : IDisposable
         var identities = MutationRatchet.Identities(generated);
         var entries = generated.Select(v => MutationEvidence.Of(new MutationVariantResult(v,
             MutationVariantOutcome.DistinguishedByRowFailure, 1, 0, 1, true, true, null), identities[v], module)).ToArray();
-        Assert.Equal(4, entries.Length);
-        Assert.Equal(new[] { "ArithmeticSwap", "RejectionKindSwap", "RelationalSwap" }, entries
+        Assert.Equal(5, entries.Length);
+        Assert.Equal(new[] { "ArithmeticSwap", "CheckOperandDrop", "RejectionKindSwap", "RelationalSwap" }, entries
             .Where(v => v.Owners.Contains("check:Probe.RejectionOwner.Pick")).Select(v => v.Op).Order());
         Assert.Single(entries, v => v.Owners.SequenceEqual(new[] { "Probe.RejectionOwner.Pick" }));
     }

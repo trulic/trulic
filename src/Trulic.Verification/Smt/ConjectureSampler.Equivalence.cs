@@ -4,6 +4,8 @@ using System.Numerics;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
 using Trulic.Verification.Mutation;
 
 namespace Trulic.Verification.Smt;
@@ -179,7 +181,8 @@ public sealed partial class ConjectureSampler
 
     internal static EquivalenceAssessment SampleEquivalence(
         FunctionDecl original, FunctionDecl candidate, ModuleAnalysis originalAnalysis, ModuleAnalysis candidateAnalysis,
-        IReadOnlyList<LiteralExpr> literals, ulong seed, int count, CancellationToken cancellationToken)
+        IReadOnlyList<LiteralExpr> literals, ulong seed, int count, CancellationToken cancellationToken,
+        Action? sampleStarted = null, string? aliasOwner = null)
     {
         var attempted = 0;
         var compared = 0;
@@ -195,8 +198,15 @@ public sealed partial class ConjectureSampler
                 ParameterDomains: original.Params.Select(parameter => parameter.Name + ": " + parameter.Type.Format()).ToArray());
         EquivalenceAssessment Refused(string detail) => EquivalenceAssessment.Refused("TRULIC3006", detail)
             with { Sampling = Evidence(detail) };
+        void RecordLostAttempt()
+        {
+            var classified = compared + excluded + lost;
+            if (attempted == classified && attempted < count) attempted++;
+            if (attempted > classified) lost++;
+        }
         try
         {
+            sampleStarted?.Invoke();
             var originalCalls = new EquivalenceCalls(originalAnalysis);
             var candidateCalls = new EquivalenceCalls(candidateAnalysis);
             var interpreter = new Interpreter(original, originalAnalysis.FunctionsByName, null, originalAnalysis,
@@ -252,35 +262,55 @@ public sealed partial class ConjectureSampler
                     .ToDictionary(pair => pair.Name, pair => pair.Value, StringComparer.Ordinal);
                 if (!generators.Select((gen, index) => ValidInput(gen, tuple[index]!, interpreter)).All(valid => valid))
                 { excluded++; continue; }
-                var left = Observe(original, originalAnalysis, originalCalls, arguments);
-                var right = Observe(candidate, candidateAnalysis, candidateCalls, arguments);
-                if (left.Kind == ObservationKind.Unknown || right.Kind == ObservationKind.Unknown)
-                { lost++; return Refused($"equivalence interpreter cannot compare: {left.Value}; {right.Value}"); }
+                var left = Observe(original, originalAnalysis, originalCalls, arguments, aliasOwner);
+                var right = Observe(candidate, candidateAnalysis, candidateCalls, arguments, aliasOwner);
+                if (left.Kind == SubjectOutcomeKind.Unknown || right.Kind == SubjectOutcomeKind.Unknown)
+                { lost++; return Refused(UnknownComparison(left, right)); }
                 compared++;
-                if (left.Kind == right.Kind && ValueEquals(left.Value, right.Value)) continue;
+                if (SameOutcome(left, right)) continue;
                 var inputs = original.Params.Select(parameter =>
                     EquivalenceWitness.Literal(arguments[parameter.Name], parameter.Type, originalAnalysis)).ToArray();
                 var witness = inputs.Any(input => input is null) ? FormatAssignment(arguments)
                     : EquivalenceWitness.Describe(original, originalAnalysis, arguments);
-                var row = inputs.Any(input => input is null) ? null : "(" + string.Join(", ", inputs) + ") == ___";
-                return EquivalenceAssessment.Disproved(witness, row) with { Sampling = Evidence() };
+                return EquivalenceAssessment.Disproved(witness) with
+                {
+                    Sampling = Evidence(),
+                    Arguments = arguments,
+                    ArgumentsComplete = true,
+                    EvidenceKind = EquivalenceEvidenceKind.DistinguishedAtInput,
+                };
             }
             if (compared == 0 || lost > 0) return Refused("equivalence sampling lost inputs or compared no inputs");
             return new EquivalenceAssessment(EquivalenceVerdict.EquivalentBySampling,
-                DiagnosticCode: "TRULIC3006", Cause: $"equivalent on {compared} sampled inputs; seed {seed}", Sampling: Evidence());
+                DiagnosticCode: "TRULIC3006", Cause: $"equivalent on {compared} sampled inputs; seed {seed}", Sampling: Evidence(),
+                EvidenceKind: EquivalenceEvidenceKind.SampledEquivalent);
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception exception) when (OperationalReason(exception) is not null)
         {
-            lost++;
+            RecordLostAttempt();
             return Refused($"equivalence execution stopped: {exception.Message}")
-                with { Reason = VerificationFailureReason.OperationalResourceFailure };
+                with
+                {
+                    Reason = VerificationFailureReason.OperationalResourceFailure,
+                    EvidenceKind = EquivalenceEvidenceKind.OperationalLoss,
+                };
         }
         catch (Exception exception)
         {
-            lost++;
+            RecordLostAttempt();
             return Refused($"equivalence sampling stopped: {exception.GetType().Name}: {exception.Message}");
         }
+    }
+
+    private static string UnknownComparison(SubjectOutcome left, SubjectOutcome right)
+    {
+        var details = new[] { left, right }
+            .Where(outcome => outcome.Kind == SubjectOutcomeKind.Unknown && outcome.Value is not null)
+            .Select(outcome => outcome.Value!.ToString())
+            .Where(value => !string.IsNullOrWhiteSpace(value))
+            .Distinct(StringComparer.Ordinal);
+        return "equivalence interpreter cannot compare: " + string.Join("; ", details);
     }
 
     /// <summary>
@@ -296,7 +326,7 @@ public sealed partial class ConjectureSampler
     /// </summary>
     internal static ReplayResult ReplayEquivalence(
         FunctionDecl original, FunctionDecl candidate, ModuleAnalysis originalAnalysis, ModuleAnalysis candidateAnalysis,
-        IReadOnlyDictionary<string, object> arguments, int? editedCheck)
+        IReadOnlyDictionary<string, object> arguments, int? editedCheck, string? aliasOwner = null)
     {
         var shown = FormatAssignment(new Dictionary<string, object>(arguments, StringComparer.Ordinal));
         try
@@ -315,14 +345,14 @@ public sealed partial class ConjectureSampler
                 if (!Admits(generator.Gen, value, interpreter))
                     return new(ReplayKind.OutsideDomain, $"{parameter.Name} fails its type's checks; {shown}");
             }
-            Observation left, right;
+            SubjectOutcome left, right;
             if (editedCheck is { } index)
             {
                 var env = new Dictionary<string, object>(arguments, StringComparer.Ordinal);
                 var before = originalCalls.InterpreterFor(original);
                 before.Enter(original);
                 foreach (var check in original.Checks.Take(index))
-                    if (Condition(before, check.Condition, env) is not { Kind: ObservationKind.Returned, Value: true })
+                    if (Condition(before, check.Condition, env) is not { Kind: SubjectOutcomeKind.Returned, Value: true })
                         return new(ReplayKind.OutsideDomain, $"an earlier check refuses {shown}");
                 left = Condition(before, original.Checks[index].Condition, env);
                 var after = candidateCalls.InterpreterFor(candidate);
@@ -331,15 +361,22 @@ public sealed partial class ConjectureSampler
             }
             else
             {
-                left = Observe(original, originalAnalysis, originalCalls, arguments);
-                right = Observe(candidate, candidateAnalysis, candidateCalls, arguments);
+                left = Observe(original, originalAnalysis, originalCalls, arguments, aliasOwner);
+                right = Observe(candidate, candidateAnalysis, candidateCalls, arguments, aliasOwner);
             }
-            if (left.Kind == ObservationKind.Unknown || right.Kind == ObservationKind.Unknown)
+            if (left.Kind == SubjectOutcomeKind.Unknown || right.Kind == SubjectOutcomeKind.Unknown)
                 return new(ReplayKind.Unknown, $"the interpreter cannot compare them at {shown}: {left.Value}; {right.Value}");
-            var outcome = $"{shown}: the original {Observed(left)}, the variant {Observed(right)}";
-            return left.Kind == right.Kind && ValueEquals(left.Value, right.Value)
-                ? new(ReplayKind.Held, outcome)
-                : new(ReplayKind.Falsified, outcome);
+            var leftKind = left.Value is VariantValue leftRejection
+                ? RejectionKindOf(original, originalAnalysis, aliasOwner, leftRejection.Union)
+                : null;
+            var rightKind = right.Value is VariantValue rightRejection
+                ? RejectionKindOf(candidate, candidateAnalysis, aliasOwner, rightRejection.Union)
+                : null;
+            var outcome = $"{shown}: the original {EquivalenceWitness.Observed(left, leftKind, aliasOwner)}, "
+                + $"the variant {EquivalenceWitness.Observed(right, rightKind, aliasOwner)}";
+            return SameOutcome(left, right)
+                ? new(ReplayKind.Held, outcome, Original: left, Candidate: right)
+                : new(ReplayKind.Falsified, outcome, Original: left, Candidate: right);
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception exception) when (OperationalReason(exception) is not null)
@@ -350,18 +387,258 @@ public sealed partial class ConjectureSampler
         }
     }
 
-    private static Observation Condition(Interpreter interpreter, AstNode condition, Dictionary<string, object> env)
+    /// <summary>Renders the original whole-subject outcome as a verify row,
+    /// parses that row, and runs it in equivalence mode against both subjects.
+    /// The row is returned only when it passes the original and fails the
+    /// candidate.</summary>
+    internal static string? ValidatedEquivalenceRow(
+        FunctionDecl original, FunctionDecl candidate, ModuleAnalysis originalAnalysis, ModuleAnalysis candidateAnalysis,
+        IReadOnlyDictionary<string, object> arguments, ReplayResult compared, string? aliasOwner)
     {
-        try { return new(ObservationKind.Returned, interpreter.Eval(condition, env)); }
-        catch (Exception exception) { return FailedObservation(exception); }
+        if (compared.Original is not { } originalOutcome
+            || RenderEquivalenceRow(original, originalAnalysis, arguments, originalOutcome, aliasOwner) is not { } row
+            || ParseEquivalenceRow(row) is not { } assertion
+            || AnalyzeEquivalenceRow(assertion, original, originalAnalysis, aliasOwner) is not { } originalRow
+            || AnalyzeEquivalenceRow(assertion, candidate, candidateAnalysis, aliasOwner) is not { } candidateRow)
+            return null;
+        return EvaluateEquivalenceRow(originalRow.Assertion, originalRow.Function, originalRow.Analysis, aliasOwner) == true
+            && EvaluateEquivalenceRow(candidateRow.Assertion, candidateRow.Function, candidateRow.Analysis, aliasOwner) == false
+                ? row
+                : null;
     }
 
-    private static string Observed(Observation observation) => observation.Kind switch
+    private static string? RenderEquivalenceRow(
+        FunctionDecl function, ModuleAnalysis analysis, IReadOnlyDictionary<string, object> arguments,
+        SubjectOutcome outcome, string? aliasOwner)
     {
-        ObservationKind.Returned => $"returns {Show(observation.Value)}",
-        ObservationKind.Rejected => $"rejects with {Show(observation.Value)}",
-        _ => $"stops on {Show(observation.Value)}",
+        var inputs = function.Params.Select(parameter => arguments.TryGetValue(parameter.Name, out var value)
+            ? EquivalenceWitness.Literal(value, parameter.Type, analysis)
+            : null).ToArray();
+        if (inputs.Any(input => input is null)) return null;
+        var tuple = "(" + string.Join(", ", inputs) + ")";
+        if (outcome is { Kind: SubjectOutcomeKind.Returned } returned
+            && EquivalenceWitness.Literal(returned.Value, function.ReturnType, analysis) is { } expected)
+            return $"{tuple} == {expected}";
+        if (outcome is not { Kind: SubjectOutcomeKind.Rejected, Value: VariantValue rejected }) return null;
+        var kind = RejectionKindOf(function, analysis, aliasOwner, rejected.Union);
+        return EquivalenceWitness.SourceRejection(rejected, kind, analysis, aliasOwner) is { } spelling
+            ? $"{tuple} rejects {spelling}"
+            : null;
+    }
+
+    private static VerifyAssertion? ParseEquivalenceRow(string row)
+    {
+        try
+        {
+            var module = TrulicParser.Parse($$"""
+                module Trulic.Internal.EquivalenceRow
+                pure Subject(): Integer
+                  verify "candidate" { {{row}} }
+                { return 0; }
+                """);
+            return module.Declarations.OfType<FunctionDecl>().Single().VerifyBlocks.Single().Assertions.Single();
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            return null;
+        }
+    }
+
+    private static bool? EvaluateEquivalenceRow(
+        VerifyAssertion assertion, FunctionDecl function, ModuleAnalysis analysis, string? aliasOwner)
+    {
+        if (assertion.Inputs.Count != function.Params.Count) return null;
+        try
+        {
+            var calls = new EquivalenceCalls(analysis);
+            var interpreter = calls.InterpreterFor(function);
+            var arguments = new Dictionary<string, object>(StringComparer.Ordinal);
+            for (var index = 0; index < function.Params.Count; index++)
+                arguments[function.Params[index].Name] = interpreter.Eval(assertion.Inputs[index], []);
+            var outcome = Observe(function, analysis, calls, arguments, aliasOwner);
+            if (assertion.Expected.EqualityValue is { } equality)
+                return outcome.Kind == SubjectOutcomeKind.Returned
+                    && Compare(outcome.Value, interpreter.Eval(equality, []), assertion.Expected.ComparisonOp);
+            if (assertion.Expected.RejectsValue is not { } rejection
+                || outcome is not { Kind: SubjectOutcomeKind.Rejected, Value: VariantValue actual })
+                return false;
+            if (RowRejectionIdentity(function, analysis, aliasOwner, rejection) is not { } expected
+                || !string.Equals(expected, actual.Union, StringComparison.Ordinal)) return false;
+            if (aliasOwner is not null || RejectionForms.Resolve(rejection) is not { HasPayload: true } form)
+                return true;
+            var kind = RejectionKindOf(function, analysis, aliasOwner: null, actual.Union);
+            var payload = PayloadExpressions(form, kind);
+            return payload is not null && actual.Payload is not null && payload.Count == actual.Payload.Count
+                && payload.Select((value, index) => ValueEquals(interpreter.Eval(value, []), actual.Payload[index])).All(equal => equal);
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception) { return null; }
+    }
+
+    private static IReadOnlyList<AstNode>? PayloadExpressions(RejectionForm form, RejectionKind? kind)
+    {
+        if (form.PositionalPayload is { } positional) return positional;
+        if (form.NamedPayload is not { } named || kind is null) return null;
+        var byName = named.Where(field => field.Path.Count == 1)
+            .ToDictionary(field => field.Path[0], field => field.Value, StringComparer.Ordinal);
+        return kind.Variant.Fields.All(field => byName.ContainsKey(field.Name))
+            ? kind.Variant.Fields.Select(field => byName[field.Name]).ToArray()
+            : null;
+    }
+
+    private sealed record AnalyzedEquivalenceRow(
+        VerifyAssertion Assertion, FunctionDecl Function, ModuleAnalysis Analysis);
+
+    private static AnalyzedEquivalenceRow? AnalyzeEquivalenceRow(
+        VerifyAssertion assertion, FunctionDecl function, ModuleAnalysis analysis, string? aliasOwner)
+    {
+        var module = analysis.Module;
+        AstNode? owner = aliasOwner is null
+            ? module.Declarations.OfType<FunctionDecl>().SingleOrDefault(candidate => ReferenceEquals(candidate, function))
+            : module.Declarations.OfType<TypeAliasDecl>().SingleOrDefault(alias => alias.Name == aliasOwner);
+        if (owner is null) return null;
+        var baseModule = module with
+        {
+            Declarations = module.Declarations
+                .Where(declaration => aliasOwner is null
+                    || declaration is not FunctionDecl { Name: EquivalenceChecker.AliasProjectionName })
+                .ToArray(),
+        };
+        var candidateBlock = NoncollidingEquivalenceBlock(assertion, owner, baseModule);
+        var checkedModule = baseModule with
+        {
+            Declarations = ReplaceOwner(baseModule, owner, WithVerifyBlock(owner, candidateBlock)),
+        };
+        var baseScope = analysis.BuiltOver.Select(visible => visible.Name == module.Name ? baseModule : visible).ToArray();
+        var checkedScope = baseScope.Select(visible => visible.Name == module.Name ? checkedModule : visible).ToArray();
+        var existingErrors = SemanticAnalyzer.Analyze(baseScope).Diagnostics
+            .Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).ToArray();
+        var result = SemanticAnalyzer.Analyze(checkedScope);
+        var candidateErrors = result.Diagnostics
+            .Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).ToArray();
+        if (IntroducesDiagnostic(existingErrors, candidateErrors)) return null;
+
+        var checkedResultModule = result.Modules.Single(visible => visible.Name == module.Name);
+        AstNode checkedOwner = aliasOwner is null
+            ? checkedResultModule.Declarations.OfType<FunctionDecl>().Single(candidate => candidate.Name == function.Name)
+            : checkedResultModule.Declarations.OfType<TypeAliasDecl>().Single(alias => alias.Name == aliasOwner);
+        var checkedAssertion = checkedOwner switch
+        {
+            FunctionDecl declaration => declaration.VerifyBlocks.Single(block => block.Name == candidateBlock.Name).Assertions.Single(),
+            TypeAliasDecl declaration => declaration.VerifyBlocks.Single(block => block.Name == candidateBlock.Name).Assertions.Single(),
+            _ => throw new InvalidOperationException(),
+        };
+        var evaluationModules = result.Modules.ToArray();
+        FunctionDecl checkedFunction;
+        if (aliasOwner is null)
+        {
+            checkedFunction = (FunctionDecl)checkedOwner;
+        }
+        else
+        {
+            checkedFunction = function;
+            var evaluationModule = checkedResultModule with
+            {
+                Declarations = checkedResultModule.Declarations.Concat([function]).ToArray(),
+            };
+            evaluationModules = evaluationModules.Select(visible => visible.Name == module.Name ? evaluationModule : visible).ToArray();
+            checkedResultModule = evaluationModule;
+        }
+        return new(checkedAssertion, checkedFunction, ModuleAnalysis.Build(checkedResultModule, evaluationModules));
+    }
+
+    private static VerifyBlock NoncollidingEquivalenceBlock(
+        VerifyAssertion assertion, AstNode owner, ModuleDecl module)
+    {
+        var existing = VerifyLabelAnalyzer.Analyze(module);
+        for (var suffix = 1; ; suffix++)
+        {
+            var block = new VerifyBlock($"equivalence candidate {suffix}", [assertion], [], assertion.Location);
+            var candidate = module with
+            {
+                Declarations = ReplaceOwner(module, owner, WithVerifyBlock(owner, block)),
+            };
+            if (!IntroducesDiagnostic(existing, VerifyLabelAnalyzer.Analyze(candidate)))
+                return block;
+        }
+    }
+
+    private static AstNode WithVerifyBlock(AstNode owner, VerifyBlock block) => owner switch
+    {
+        FunctionDecl declaration => declaration with
+            { VerifyBlocks = declaration.VerifyBlocks.Concat([block]).ToArray() },
+        TypeAliasDecl declaration => declaration with
+            { VerifyBlocks = declaration.VerifyBlocks.Concat([block]).ToArray() },
+        _ => throw new InvalidOperationException("an equivalence row owner must be a function or alias"),
     };
+
+    private static AstNode[] ReplaceOwner(ModuleDecl module, AstNode owner, AstNode replacement) =>
+        module.Declarations.Select(declaration => ReferenceEquals(declaration, owner) ? replacement : declaration).ToArray();
+
+    private static bool IntroducesDiagnostic(
+        IReadOnlyList<Diagnostic> existing, IReadOnlyList<Diagnostic> candidate)
+    {
+        var counts = existing
+            .GroupBy(diagnostic => (diagnostic.Code, diagnostic.Message, diagnostic.Location))
+            .ToDictionary(group => group.Key, group => group.Count());
+        foreach (var diagnostic in candidate)
+        {
+            var key = (diagnostic.Code, diagnostic.Message, diagnostic.Location);
+            if (!counts.TryGetValue(key, out var count) || count == 0) return true;
+            counts[key] = count - 1;
+        }
+        return false;
+    }
+
+    internal static RejectionKind? RejectionKindOf(
+        FunctionDecl function, ModuleAnalysis analysis, string? aliasOwner, string identity)
+    {
+        if (aliasOwner is null)
+            return RejectionChannels.Of(function, analysis.RejectionDomains).Kinds
+                .FirstOrDefault(kind => string.Equals(kind.Identity, identity, StringComparison.Ordinal));
+        var declaring = DeclaringModuleOf(function, analysis);
+        if (declaring.Declarations.OfType<TypeAliasDecl>().SingleOrDefault(alias => alias.Name == aliasOwner) is not { } owner)
+            return null;
+        var scope = RejectionScope.For(declaring, analysis.VisibleModules.ToList());
+        return AliasRejectionKinds.ChainOf(owner, declaring, analysis)
+            .SelectMany(pair => pair.Alias.Checks.Select(check =>
+                AliasRejectionKinds.KindOf(check, pair.Module, pair.Alias, scope)))
+            .OfType<RejectionKind>()
+            .FirstOrDefault(kind => string.Equals(kind.Identity, identity, StringComparison.Ordinal));
+    }
+
+    private static string? RowRejectionIdentity(
+        FunctionDecl function, ModuleAnalysis analysis, string? aliasOwner, AstNode rejection)
+    {
+        var declaring = DeclaringModuleOf(function, analysis);
+        var scope = RejectionScope.For(declaring, analysis.VisibleModules.ToList());
+        if (aliasOwner is null) return RejectionForms.IdentityOf(rejection, scope);
+        if (declaring.Declarations.OfType<TypeAliasDecl>().SingleOrDefault(alias => alias.Name == aliasOwner) is not { } owner)
+            return null;
+        return AliasRejectionKinds.RowIdentity(rejection, AliasRejectionKinds.ChainOf(owner, declaring, analysis), scope);
+    }
+
+    private static ModuleDecl DeclaringModuleOf(FunctionDecl function, ModuleAnalysis analysis) =>
+        analysis.VisibleModules.FirstOrDefault(module =>
+            module.Declarations.OfType<FunctionDecl>().Any(candidate => ReferenceEquals(candidate, function)))
+        ?? analysis.Module;
+
+    internal static bool AdmitsEquivalenceInput(
+        FunctionDecl context, TypeRef type, object value, ModuleAnalysis analysis)
+    {
+        if (analysis.BindType(type) is not { } bound) return false;
+        var generator = GenFor(bound, analysis, 0, []);
+        if (generator.Gen is null) return false;
+        var interpreter = new Interpreter(context, analysis.FunctionsByName, null, analysis,
+            equivalence: true, equivalenceCalls: new EquivalenceCalls(analysis));
+        return Admits(generator.Gen, value, interpreter);
+    }
+
+    private static SubjectOutcome Condition(Interpreter interpreter, AstNode condition, Dictionary<string, object> env)
+    {
+        try { return new(SubjectOutcomeKind.Returned, interpreter.Eval(condition, env)); }
+        catch (Exception exception) { return FailedObservation(exception); }
+    }
 
     private static bool ValidInput(ValueGen gen, object value, Interpreter interpreter) => gen switch
     {
@@ -374,11 +651,14 @@ public sealed partial class ConjectureSampler
         _ => false,
     };
 
-    private enum ObservationKind { Returned, Rejected, Faulted, Unknown }
-    private readonly record struct Observation(ObservationKind Kind, object Value);
+    internal enum SubjectOutcomeKind { Returned, Rejected, Faulted, Unknown }
+    internal readonly record struct SubjectOutcome(SubjectOutcomeKind Kind, object Value);
 
-    private static Observation Observe(FunctionDecl function, ModuleAnalysis analysis,
-        EquivalenceCalls calls, IReadOnlyDictionary<string, object> arguments)
+    private static bool SameOutcome(SubjectOutcome left, SubjectOutcome right) =>
+        left.Kind == right.Kind && ValueEquals(left.Value, right.Value);
+
+    private static SubjectOutcome Observe(FunctionDecl function, ModuleAnalysis analysis,
+        EquivalenceCalls calls, IReadOnlyDictionary<string, object> arguments, string? aliasOwner)
     {
         var interpreter = new Interpreter(function, analysis.FunctionsByName, null, analysis, equivalence: true, equivalenceCalls: calls);
         var env = new Dictionary<string, object>(arguments, StringComparer.Ordinal);
@@ -386,7 +666,7 @@ public sealed partial class ConjectureSampler
         {
             interpreter.Enter(function);
             Interpreter.RequireChecksPass(function, env, interpreter);
-            return new(ObservationKind.Returned, interpreter.EvalBlock(function.Body
+            return new(SubjectOutcomeKind.Returned, interpreter.EvalBlock(function.Body
                 ?? throw new InterpreterUnknownException("bodyless function"), env));
         }
         catch (SampleRejectedException rejected)
@@ -394,19 +674,28 @@ public sealed partial class ConjectureSampler
             try
             {
                 if (RejectionForms.Resolve(rejected.Check.RejectsExpr) is not { } form)
-                    return new(ObservationKind.Unknown, "unresolved rejection");
+                    return new(SubjectOutcomeKind.Unknown, "unresolved rejection");
                 var declaring = analysis.VisibleModules.FirstOrDefault(module =>
                     module.Declarations.OfType<FunctionDecl>().Any(function => ReferenceEquals(function, rejected.Owner))) ?? analysis.Module;
                 var scope = RejectionScope.For(declaring, analysis.VisibleModules.ToList());
-                var written = form.Owner is null ? null : RejectionForms.WrittenOwner(form, scope);
-                var kinds = RejectionChannels.Of(rejected.Owner, scope.Domains).Kinds
-                    .Where(kind => kind.Variant.Name == form.Variant && (form.Owner is null || written is not null && kind.Group.SameAs(written))).ToArray();
-                if (kinds.Length != 1) return new(ObservationKind.Unknown, "ambiguous rejection identity");
-                var payload = RejectionForms.PayloadOf(form, kinds[0]);
-                if (payload is null) return new(ObservationKind.Unknown, "unreadable rejection payload");
+                RejectionKind? kind;
+                if (aliasOwner is not null && ReferenceEquals(rejected.Owner, function)
+                    && declaring.Declarations.OfType<TypeAliasDecl>().SingleOrDefault(alias => alias.Name == aliasOwner) is { } alias)
+                    kind = AliasRejectionKinds.KindOf(rejected.Check, declaring.Name, alias, scope);
+                else
+                {
+                    var written = form.Owner is null ? null : RejectionForms.WrittenOwner(form, scope);
+                    var kinds = RejectionChannels.Of(rejected.Owner, scope.Domains).Kinds
+                        .Where(candidate => candidate.Variant.Name == form.Variant
+                            && (form.Owner is null || written is not null && candidate.Group.SameAs(written))).ToArray();
+                    kind = kinds.Length == 1 ? kinds[0] : null;
+                }
+                if (kind is null) return new(SubjectOutcomeKind.Unknown, "ambiguous rejection identity");
+                var payload = RejectionForms.PayloadOf(form, kind);
+                if (payload is null) return new(SubjectOutcomeKind.Unknown, "unreadable rejection payload");
                 var payloadInterpreter = calls.InterpreterFor(rejected.Owner);
-                return new(ObservationKind.Rejected, new VariantValue(
-                    kinds[0].Identity, form.Variant,
+                return new(SubjectOutcomeKind.Rejected, new VariantValue(
+                    kind.Identity, form.Variant,
                     payload.Select(value => payloadInterpreter.Eval(value, new Dictionary<string, object>(rejected.Arguments, StringComparer.Ordinal))).ToArray()));
             }
             catch (Exception exception) { return FailedObservation(exception); }
@@ -417,12 +706,12 @@ public sealed partial class ConjectureSampler
         }
     }
 
-    private static Observation FailedObservation(Exception exception)
+    private static SubjectOutcome FailedObservation(Exception exception)
     {
         if (exception is OperationCanceledException) throw exception;
         if (OperationalReason(exception) is not null) throw new EncoderResourceException(exception.Message);
         return DefectOf(exception) is { } defect
-            ? new(ObservationKind.Faulted, defect.ToString())
-            : new(ObservationKind.Unknown, exception.Message);
+            ? new(SubjectOutcomeKind.Faulted, defect.ToString())
+            : new(SubjectOutcomeKind.Unknown, exception.Message);
     }
 }

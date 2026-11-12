@@ -273,6 +273,10 @@ pure AllocationDrift(total: MoneyValue, weights: List<Decimal>): Rational
   }
   verify "off-grid total rejects" {
     (MoneyValue { Amount: 1.0 / 3.0, Currency: "USD" }, [1.0]) rejects AllocationError.OffGridTotal
+    (MoneyValue {
+      Amount: 1.0 / 3.0,
+      Currency: "USD",
+    }, [-1.0]) rejects AllocationError.InvalidWeights("negative weight")
   }
 {
   let parts: List<MoneyValue> = Allocate(total, weights);

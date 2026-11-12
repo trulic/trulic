@@ -31,7 +31,8 @@ public class DocMutationRedactionTests
             "TRULIC3017", "cause 41", "pin = 41", "(41) == false",
             new DocSamplingEvidence(7, 10, 10, 9, 1, 0, 2, true, ["pin = 41", "pin = 42"], new string('a', 64), ["pin: Integer"],
                 "limit 41", "TRULIC3018", "prover 41"),
-            OracleRows: 2, ExecutedRows: 2, SiteReached: true, InDenominator: true, RowNote: "note 41");
+            OracleRows: 2, ExecutedRows: 2, SiteReached: true, InDenominator: true,
+            ComparedInput: [new DocMutationInputValue("pin", "41")], VariantRejectionDisplay: "E.Bad(41)");
 
     [Theory]
     [InlineData("M.Secret")]
@@ -44,7 +45,8 @@ public class DocMutationRedactionTests
         Assert.Equal(
             Variant(subject, "> -> >=") with
             {
-                Cause = placeholder, Witness = placeholder, Row = placeholder, RowNote = placeholder,
+                Cause = placeholder, Witness = placeholder, Row = placeholder,
+                ComparedInput = [new DocMutationInputValue("pin", placeholder)], VariantRejectionDisplay = placeholder,
                 Sampling = Variant(subject, "> -> >=").Sampling! with
                 {
                     BoundaryInputs = [placeholder, placeholder], Limitation = placeholder, ProverCause = placeholder,
@@ -98,10 +100,11 @@ public class DocMutationRedactionTests
             [("RoundingDigitStep", true)] = "Expression",
             [("VariantValueStep", false)] = "Expression",
             [("GuardDeletion", false)] = "Guard",
+            [("CheckOperandDrop", false)] = "Expression",
         };
         var operators = Enum.GetValues<Trulic.Compiler.Analysis.Mutation.MutationOp>();
-        Assert.Equal(18, operators.Length);
-        Assert.Equal(18, operators.Select(DocMutationRedaction.OperatorOf).Distinct().Count());
+        Assert.Equal(19, operators.Length);
+        Assert.Equal(19, operators.Select(DocMutationRedaction.OperatorOf).Distinct().Count());
         // A rounding step has two forms: `to N` and `by` an increment.
         var actual = new Dictionary<(string Op, bool ByIncrement), string>();
         foreach (var op in operators)
@@ -109,7 +112,7 @@ public class DocMutationRedactionTests
                 actual[(op.ToString(), byIncrement)] = MutationDisclosurePolicy.MutationDisclosurePolicyFunctions
                     .TextOf(DocMutationRedaction.OperatorOf(op), byIncrement).GetType().Name;
         Assert.Equal(expected.OrderBy(e => e.Key.ToString(), StringComparer.Ordinal), actual.OrderBy(e => e.Key.ToString(), StringComparer.Ordinal));
-        Assert.Equal([("Expression", 12), ("Guard", 1), ("Operator", 6)],
+        Assert.Equal([("Expression", 13), ("Guard", 1), ("Operator", 6)],
             actual.GroupBy(e => e.Value).Select(g => (g.Key, g.Count())).OrderBy(g => g.Key, StringComparer.Ordinal));
     }
 
@@ -178,6 +181,7 @@ public class DocMutationRedactionTests
         }).ToList();
 
         Assert.Equal(string.Join("\n", (string[])[
+            "P.Pick CheckOperandDrop: n >= 0 -> true => n >= 0 -> true",
             "P.Pick RelationalSwap: >= -> > => >= -> >",
             "P.Pick RejectionKindSwap: E.Bad(1) -> E.Worse(1) => E.Bad(1) -> E.Worse(1)",
             "P.Pick GuardDeletion: if (n > 9000) { … } -> (removed) => if (n > 9000) { … } -> (removed)",

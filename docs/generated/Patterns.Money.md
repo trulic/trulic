@@ -66,7 +66,7 @@ Currency: "USD"
 
 **Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
 
-**Mutation:** 3 variants · 2 by rows · 0 by defect · 0 by analysis · 0 by proof · 1 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 4 variants · 3 by rows · 0 by defect · 0 by analysis · 0 by proof · 1 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Rejects:** `MoneyError`
 
@@ -85,7 +85,7 @@ Currency: "USD"
 
 **Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
 
-**Mutation:** 3 variants · 3 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 4 variants · 4 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Rejects:** `MoneyError`
 
@@ -115,7 +115,7 @@ Currency: "USD"
 
 **Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
 
-**Mutation:** 3 variants · 3 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 4 variants · 4 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Rejects:** `MoneyError`
 
@@ -135,7 +135,7 @@ Currency: "USD"
 
 **Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
 
-**Mutation:** 3 variants · 3 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 4 variants · 4 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Rejects:** `MoneyError`
 
@@ -166,7 +166,7 @@ DECISION (minor unit): cents — `unitsPerMajor` 100.0 and `minorUnit`
 
 **Evidence:** 16 outcomes · 16 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 8
 
-**Mutation:** 36 variants · 26 by rows · 0 by defect · 9 by analysis · 0 by proof · 1 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 38 variants · 28 by rows · 0 by defect · 9 by analysis · 0 by proof · 1 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Rejects:** `AllocationError`
 
@@ -199,7 +199,7 @@ Even N-way split: allocation with equal weights.
 
 **Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
 
-**Mutation:** 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 2 variants · 2 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Rejects:** `AllocationError`
 
@@ -224,7 +224,7 @@ Kept in the template so the property survives every local edit.
 
 **Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
 
-**Mutation:** 3 variants · 3 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 4 variants · 4 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Rejects:** `AllocationError`
 
@@ -245,16 +245,17 @@ Kept in the template so the property survives every local edit.
   - `(MoneyValue.TenUsd, [-1.0])` rejects AllocationError.InvalidWeights("negative weight")
 - **off-grid total rejects** _[verified]_
   - `(MoneyValue { Amount: 1.0 / 3.0, Currency: "USD" }, [1.0])` rejects AllocationError.OffGridTotal
+  - `(MoneyValue { Amount: 1.0 / 3.0, Currency: "USD" }, [-1.0])` rejects AllocationError.InvalidWeights("negative weight")
 
 ## Module evidence
 
 **Evidence:** 28 outcomes · 28 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 21
 
-**Mutation:** 53 variants · 41 by rows · 0 by defect · 10 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 61 variants · 49 by rows · 0 by defect · 10 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)
 
 ## Trust
 
-**Totals:** 28 outcomes · 28 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 21; mutation: 53 variants · 41 by rows · 0 by defect · 10 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)
+**Totals:** 28 outcomes · 28 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 21; mutation: 61 variants · 49 by rows · 0 by defect · 10 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 

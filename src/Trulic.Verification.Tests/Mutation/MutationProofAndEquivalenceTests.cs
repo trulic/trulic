@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Trulic.Compiler.Analysis.Mutation;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.Syntax;
 using Trulic.Verification.Mutation;
 using Xunit;
 
@@ -97,7 +99,7 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         using var runner = new MutationRunner();
         var report = runner.Run(baseline);
 
-        var variant = Assert.Single(report.Variants);
+        var variant = Assert.Single(report.Variants, result => result.Variant.Op == MutationOp.RelationalSwap);
         Assert.Equal(MutationOp.RelationalSwap, variant.Variant.Op);
         Assert.Equal(MutationVariantOutcome.Indistinguishable, variant.Outcome);
     }
@@ -301,7 +303,7 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         using var runner = new MutationRunner();
         var report = runner.Run(baseline, new MutationRunOptions { CheckEquivalence = true });
 
-        var variant = Assert.Single(report.Variants);
+        var variant = Assert.Single(report.Variants, result => result.Variant.Op == MutationOp.RelationalSwap);
         Assert.Equal(MutationVariantOutcome.Indistinguishable, variant.Outcome);
         Assert.Equal(EquivalenceVerdict.Disproved, variant.EquivalenceAssessment?.Verdict);
         Assert.True(variant.CountsInDenominator);
@@ -362,7 +364,8 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         using var runner = new MutationRunner();
         var assessment = Assert.Single(runner.Run(baseline).Variants).EquivalenceAssessment;
 
-        Assert.Equal(new EquivalenceAssessment(EquivalenceVerdict.Disproved, Witness: "n = 10", Row: "(10) == 1"), assessment);
+        Assert.Equal(new EquivalenceAssessment(EquivalenceVerdict.Disproved, Witness: "n = 10", Row: "(10) == 1",
+            EvidenceKind: EquivalenceEvidenceKind.DistinguishedAtInput), assessment! with { Observation = null });
     }
 
     [Fact]
@@ -402,9 +405,10 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         Assert.Equal(
             new EquivalenceAssessment(
                 EquivalenceVerdict.Disproved,
-                Witness: "a = Price { Amount: 0.0, Currency: \"A\" }, b = Price { Amount: 0.0, Currency: \"A\" }",
-                Row: "(Price { Amount: 0.0, Currency: \"A\" }, Price { Amount: 0.0, Currency: \"A\" }) == false"),
-            assessment);
+                Witness: "a = Price { Amount: 0, Currency: A }, b = Price { Amount: 0, Currency: A }",
+                Row: "(Price { Amount: 0.0, Currency: \"A\" }, Price { Amount: 0.0, Currency: \"A\" }) == false",
+                EvidenceKind: EquivalenceEvidenceKind.DistinguishedAtInput),
+            assessment! with { Observation = null });
     }
 
     [Fact]
@@ -451,8 +455,9 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
             v => v.Variant.TargetFqn == "Probe.MutationImportUse.Twice" && v.Variant.Original == ">=").EquivalenceAssessment;
 
         Assert.Equal(
-            new EquivalenceAssessment(EquivalenceVerdict.Disproved, Witness: "n = 0", Row: "(0) == 0"),
-            assessment);
+            new EquivalenceAssessment(EquivalenceVerdict.Disproved, Witness: "n = 0", Row: "(0) == 0",
+                EvidenceKind: EquivalenceEvidenceKind.DistinguishedAtInput),
+            assessment! with { Observation = null });
     }
 
     // The checks are antecedents (#499): the body is compared only where
@@ -498,19 +503,22 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         using var runner = new MutationRunner();
         var variants = runner.Run(Baseline(DeadCodeAllowed, CheckedSource)).Variants;
         var verdicts = variants
-            .Select(v => $"{v.Variant.Original} -> {v.Variant.Replacement}: {v.Outcome} {(v.EquivalenceAssessment is { } a ? a with { Sampling = null } : null)}")
+            .Select(v => $"{v.Variant.Original} -> {v.Variant.Replacement}: {v.Outcome} {(v.EquivalenceAssessment is { } a ? a with { Sampling = null, Observation = null } : null)}")
             .ToList();
 
         Assert.Equal(
             [
+                // Removing the check admits -1, which the rejection row sees.
+                "n >= 0 -> true: DistinguishedByRowFailure ",
                 // The check edit: `n > 0` rejects 0, which the original admits.
                 ">= -> >: Indistinguishable EquivalenceAssessment { Verdict = Disproved, DiagnosticCode = , Cause = , "
-                    + "Witness = n = 0, Row = (0) == 1, RowNote = , Sampling = , Reason = , Arguments = , ArgumentsComplete = False }",
+                    + "Witness = n = 0, Row = (0) == 1, Sampling = , Reason = , Arguments = , ArgumentsComplete = False, "
+                    + "EvidenceKind = DistinguishedAtInput, Observation =  }",
                 // Without the guard every n returns 0, which the rows see.
                 "if (n > -1) { … } -> (removed): DistinguishedByRowFailure ",
                 // The body edit differs only at n == -1, which the check excludes.
                 "> -> >=: EquivalentProved EquivalenceAssessment { Verdict = Proved, DiagnosticCode = , Cause = , "
-                    + "Witness = , Row = , RowNote = , Sampling = , Reason = , Arguments = , ArgumentsComplete = False }",
+                    + "Witness = , Row = , Sampling = , Reason = , Arguments = , ArgumentsComplete = False, EvidenceKind = , Observation =  }",
             ],
             verdicts);
         // The proof carries its cross-check (#1049): samples that agree.
@@ -530,8 +538,9 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
             v => v.Variant.Original == ">" && v.Variant.Replacement == ">=" && v.Variant.Location.Line == 9).EquivalenceAssessment;
 
         Assert.Equal(
-            new EquivalenceAssessment(EquivalenceVerdict.Disproved, Witness: "n = 0", Row: "(0) rejects PickError.TooSmall"),
-            assessment);
+            new EquivalenceAssessment(EquivalenceVerdict.Disproved, Witness: "n = 0", Row: "(0) rejects PickError.TooSmall",
+                EvidenceKind: EquivalenceEvidenceKind.DistinguishedAtInput),
+            assessment! with { Observation = null });
     }
 
     [Fact]
@@ -574,8 +583,9 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
                 && v.Variant.Replacement == "<").EquivalenceAssessment;
 
         Assert.Equal(
-            new EquivalenceAssessment(EquivalenceVerdict.Disproved, Witness: "a = 0, b = 0", Row: "(0, 0) == 0"),
-            assessment);
+            new EquivalenceAssessment(EquivalenceVerdict.Disproved, Witness: "a = 0, b = 0", Row: "(0, 0) == 0",
+                EvidenceKind: EquivalenceEvidenceKind.DistinguishedAtInput),
+            assessment! with { Observation = null });
     }
 
     [Fact]
@@ -619,8 +629,9 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
 
         Assert.Equal(
             new EquivalenceAssessment(
-                EquivalenceVerdict.Disproved, Witness: "a = 0, b = 0", Row: "(0, 0) rejects GateError.Closed"),
-            assessment);
+                EquivalenceVerdict.Disproved, Witness: "a = 0, b = 0", Row: "(0, 0) rejects GateError.Closed",
+                EvidenceKind: EquivalenceEvidenceKind.DistinguishedAtInput),
+            assessment! with { Observation = null });
     }
 
     [Fact]
@@ -663,12 +674,13 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
 
         Assert.Equal(
             new EquivalenceAssessment(
-                EquivalenceVerdict.Disproved, Witness: "a = 0, b = 0", Row: "(0, 0) rejects GateError.Closed(1)"),
-            assessment);
+                EquivalenceVerdict.Disproved, Witness: "a = 0, b = 0", Row: "(0, 0) rejects GateError.Closed(1)",
+                EvidenceKind: EquivalenceEvidenceKind.DistinguishedAtInput),
+            assessment! with { Observation = null });
     }
 
     [Fact]
-    public void Equivalence_ACalleeRejectingWithADifferentPayload_IsDisproved()
+    public void Equivalence_ACalleeRejectingWithADifferentPayload_OffersTheKillingPayloadRow()
     {
         // `a > 50` -> `a >= 50`: Guard returns 0 whenever it passes, so the
         // two agree on every input Guard lets through. At a == 50 both reject,
@@ -708,8 +720,138 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
 
         Assert.Equal(
             new EquivalenceAssessment(
-                EquivalenceVerdict.Disproved, Witness: "a = 50", Row: "(50) rejects GateError.Closed(false)"),
-            assessment);
+                EquivalenceVerdict.Disproved, Witness: "a = 50", Row: "(50) rejects GateError.Closed(false)",
+                EvidenceKind: EquivalenceEvidenceKind.DistinguishedAtInput),
+            assessment! with { Observation = null });
+        Assert.Equal(EquivalenceOutcomeKind.Rejected, assessment.Observation!.Original);
+        Assert.Equal(EquivalenceOutcomeKind.Rejected, assessment.Observation.Variant);
+        Assert.Equal("GateError.Closed(True)", assessment.Observation.VariantRejectionDisplay);
+        Assert.Equal([new EquivalenceNamedValue("a", "50")], assessment.Observation.ComparedInput);
+    }
+
+    [Fact]
+    public void Equivalence_AnOuterCheckAndCalleeRejectingWithDifferentPayloads_OffersTheOuterRow()
+    {
+        const string source = """
+            module Probe.MutationNestedPayload
+
+            error CapError {
+              TooBig(Limit: Integer)
+            }
+
+            private pure Inner(n: Integer): Integer
+              rejects CapError
+              check n <= 100 rejects CapError.TooBig(200)
+              verify "inner" {
+                (100) == 100
+                (101) rejects CapError.TooBig(200)
+              }
+            {
+              return n;
+            }
+
+            pure Outer(n: Integer): Integer
+              rejects CapError
+              check n >= 0 && n <= 100 rejects CapError.TooBig(100)
+              verify "outer" {
+                (0) == 0
+                (100) == 100
+                (-1) rejects CapError.TooBig(100)
+              }
+            {
+              return Inner(n);
+            }
+            """;
+        using var runner = new MutationRunner();
+        var assessment = Assert.Single(
+            runner.Run(Baseline(source)).Variants,
+            result => result.Variant.TargetFqn == "Probe.MutationNestedPayload.Outer"
+                && result.Variant.Op == MutationOp.CheckOperandDrop
+                && result.Variant.Replacement == "n >= 0").EquivalenceAssessment;
+
+        Assert.NotNull(assessment);
+        Assert.Equal(EquivalenceVerdict.Disproved, assessment.Verdict);
+        Assert.EndsWith(" rejects CapError.TooBig(100)", assessment.Row, StringComparison.Ordinal);
+        Assert.Equal("CapError.TooBig(200)", assessment.Observation!.VariantRejectionDisplay);
+        AssertSuggestedRowKills(source, "verify \"outer\" {", assessment.Row!, result =>
+            result.Variant.TargetFqn == "Probe.MutationNestedPayload.Outer"
+            && result.Variant.Op == MutationOp.CheckOperandDrop
+            && result.Variant.Replacement == "n >= 0");
+    }
+
+    [Fact]
+    public void Equivalence_AMultiFieldRejection_OffersANamedRowThatCompilesAndKillsTheVariant()
+    {
+        const string source = """
+            module Probe.MutationNamedPayload
+
+            error E {
+              Bad(A: Integer, B: Integer)
+            }
+
+            pure Cap(n: Integer): Integer
+              rejects E
+              check n >= 0 && n <= 10 rejects E.Bad { A: 1, B: 2 }
+              verify "cap" {
+                (0) == 0
+                (10) == 10
+                (-1) rejects E.Bad { A: 1, B: 2 }
+              }
+            {
+              return n;
+            }
+            """;
+        using var runner = new MutationRunner();
+        var assessment = Assert.Single(
+            runner.Run(Baseline(source)).Variants,
+            result => result.Variant.TargetFqn == "Probe.MutationNamedPayload.Cap"
+                && result.Variant.Op == MutationOp.CheckOperandDrop
+                && result.Variant.Replacement == "n >= 0").EquivalenceAssessment;
+
+        Assert.NotNull(assessment);
+        Assert.Equal(EquivalenceVerdict.Disproved, assessment.Verdict);
+        Assert.EndsWith(" rejects E.Bad { A: 1, B: 2 }", assessment.Row, StringComparison.Ordinal);
+        AssertSuggestedRowKills(source, "(10) == 10", assessment.Row!, result =>
+            result.Variant.TargetFqn == "Probe.MutationNamedPayload.Cap"
+            && result.Variant.Op == MutationOp.CheckOperandDrop
+            && result.Variant.Replacement == "n >= 0");
+    }
+
+    [Fact]
+    public void Equivalence_AnAuthorVerifyLabelCannotHideAValidSuggestedRow()
+    {
+        const string source = """
+            module Probe.Cap
+
+            error E {
+              Bad
+            }
+
+            pure Cap(n: Integer): Integer
+              rejects E
+              check n >= 0 && n < 11 rejects E.Bad
+              verify "equivalence candidate" {
+                (0) == 0
+                (10) == 10
+                (-1) rejects E.Bad
+              }
+            {
+              return n;
+            }
+            """;
+        using var runner = new MutationRunner();
+        var assessment = Assert.Single(
+            runner.Run(Baseline(source)).Variants,
+            result => result.Variant.TargetFqn == "Probe.Cap.Cap"
+                && result.Variant.Op == MutationOp.CheckOperandDrop
+                && result.Variant.Replacement == "n >= 0").EquivalenceAssessment;
+
+        Assert.NotNull(assessment);
+        Assert.Equal("(11) rejects E.Bad", assessment.Row);
+        AssertSuggestedRowKills(source, "(10) == 10", assessment.Row!, result =>
+            result.Variant.TargetFqn == "Probe.Cap.Cap"
+            && result.Variant.Op == MutationOp.CheckOperandDrop
+            && result.Variant.Replacement == "n >= 0");
     }
 
     [Fact]
@@ -756,8 +898,9 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
                 && v.Variant.Replacement == ">=" && v.Variant.Location.Column == 15).EquivalenceAssessment;
 
         Assert.Equal(
-            new EquivalenceAssessment(EquivalenceVerdict.Disproved, Witness: "a = 4", Row: "(4) rejects GateError.A"),
-            assessment);
+            new EquivalenceAssessment(EquivalenceVerdict.Disproved, Witness: "a = 4", Row: "(4) rejects GateError.A",
+                EvidenceKind: EquivalenceEvidenceKind.DistinguishedAtInput),
+            assessment! with { Observation = null });
     }
 
     /// <summary>
@@ -1073,8 +1216,9 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
             .EquivalenceAssessment;
 
         Assert.Equal(
-            new EquivalenceAssessment(EquivalenceVerdict.Disproved, Witness: "w = -100", Row: "(-100) == 110"),
-            assessment);
+            new EquivalenceAssessment(EquivalenceVerdict.Disproved, Witness: "w = -100", Row: "(-100) == 110",
+                EvidenceKind: EquivalenceEvidenceKind.DistinguishedAtInput),
+            assessment! with { Observation = null });
     }
 
     [Fact]
@@ -1105,15 +1249,16 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
 
         Assert.Equal(
             new EquivalenceAssessment(
-                EquivalenceVerdict.Disproved, Witness: "w = 100", Row: "(100) rejects WidthError.TooWide(100)"),
-            assessment);
+                EquivalenceVerdict.Disproved, Witness: "w = 100", Row: "(100) rejects WidthError.TooWide(100)",
+                EvidenceKind: EquivalenceEvidenceKind.DistinguishedAtInput),
+            assessment! with { Observation = null });
     }
 
     [Fact]
-    public void Equivalence_APayloadTheWitnessCannotBeWrittenInto_LeavesTheMemberAlone_WithANote()
+    public void Equivalence_APayloadExpression_IsRenderedFromTheObservedValue()
     {
-        // The substitution does not take an `if` apart, so the row states
-        // the member only, which says nothing about the payload (§6.1.3).
+        // The whole-subject observation already evaluated the payload, so the
+        // row uses that real field value instead of rewriting its expression.
         using var runner = new MutationRunner();
         var assessment = Assert.Single(
             runner.Run(Baseline("""
@@ -1140,18 +1285,16 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
             new EquivalenceAssessment(
                 EquivalenceVerdict.Disproved,
                 Witness: "w = 100",
-                Row: "(100) rejects WidthError.TooWide",
-                RowNote: "its payload could not be written with the witness values"),
-            assessment);
+                Row: "(100) rejects WidthError.TooWide(1)",
+                EvidenceKind: EquivalenceEvidenceKind.DistinguishedAtInput),
+            assessment! with { Observation = null });
     }
 
     [Fact]
-    public void Equivalence_AConstructedPayloadTheWitnessCannotBeWrittenInto_LeavesTheMemberAlone_WithANote()
+    public void Equivalence_AConstructedPayload_IsRenderedFromTheObservedValue()
     {
-        // The braced payload form drops its braces too: `TooWide {}` states
-        // the member alone as well (§6.1.3), but the Add verify row quick fix
-        // inserts the row as written, and `compile fix --check` then asks for
-        // `TooWide { }`.
+        // The outcome identity is independent of the source payload form; the
+        // observed field value renders as the positional constructor row.
         using var runner = new MutationRunner();
         var assessment = Assert.Single(
             runner.Run(Baseline("""
@@ -1178,9 +1321,9 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
             new EquivalenceAssessment(
                 EquivalenceVerdict.Disproved,
                 Witness: "w = 100",
-                Row: "(100) rejects WidthError.TooWide",
-                RowNote: "its payload could not be written with the witness values"),
-            assessment);
+                Row: "(100) rejects WidthError.TooWide(1)",
+                EvidenceKind: EquivalenceEvidenceKind.DistinguishedAtInput),
+            assessment! with { Observation = null });
     }
 
     [Fact]
@@ -1316,7 +1459,7 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         using var runner = new MutationRunner();
         var report = runner.Run(baseline);
 
-        var variant = Assert.Single(report.Variants);
+        var variant = Assert.Single(report.Variants, result => result.Variant.Op == MutationOp.RelationalSwap);
         Assert.Equal(MutationVariantOutcome.Indistinguishable, variant.Outcome);
         Assert.Equal(0, variant.OracleRowCount);
         Assert.Equal(0, variant.DisqualifiedRowCount);
@@ -1324,9 +1467,9 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         Assert.False(variant.SiteReached);
         Assert.Equal(EquivalenceVerdict.Disproved, variant.EquivalenceAssessment?.Verdict);
         Assert.Equal("value = 0", variant.EquivalenceAssessment?.Witness);
-        Assert.Null(variant.EquivalenceAssessment?.Row);
-        Assert.Equal(1, report.DenominatorSize);
-        Assert.Equal(1, report.IndistinguishableCount);
+        Assert.Equal("(0) rejects BadPick", variant.EquivalenceAssessment?.Row);
+        Assert.Equal(2, report.DenominatorSize);
+        Assert.Equal(2, report.IndistinguishableCount);
     }
 
     [Theory]
@@ -1352,8 +1495,384 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
             condition, replacement, MutationSubjectKind.TypeAlias);
         var assessment = new SmtEquivalenceProver().Check(baseline.Modules[0], baseline.Modules, variant, default);
         Assert.Equal(expected, assessment.Verdict.ToString());
+        if (expected == "Disproved")
+        {
+            assessment = new EquivalenceChecker().Check(baseline.Modules[0], baseline.Modules, variant, default);
+            Assert.NotNull(assessment.Witness);
+            Assert.Equal(condition == "3.0 * value == 1.0"
+                ? "((2.0 / 3.0)) rejects Invalid"
+                : "(0.0) == 0.0", assessment.Row);
+        }
+        else
+        {
+            Assert.Null(assessment.Row);
+        }
+    }
+
+    [Fact]
+    public void CheckOperandDrop_DerivedAliasRepeatingItsBaseBounds_IsEquivalent()
+    {
+        var baseline = Baseline(DeadCodeAllowed, """
+            module Probe.AliasOperandDrop
+
+            type Rate: Decimal
+              check value >= 0.0 && value <= 1.0 rejects InvalidRate
+              verify "rate" {
+                (0.0) == 0.0
+                (1.0) == 1.0
+              }
+
+            type Discount: Rate
+              check value >= 0.0 && value <= 1.0 rejects InvalidDiscount
+            """);
+
+        using var runner = new MutationRunner();
+        var variants = runner.Run(baseline).Variants.Where(variant =>
+            variant.Variant.TargetFqn == "Probe.AliasOperandDrop.Discount"
+            && variant.Variant.Op == MutationOp.CheckOperandDrop).ToArray();
+
+        Assert.Equal(2, variants.Length);
+        Assert.All(variants, variant => Assert.Equal(MutationVariantOutcome.EquivalentProved, variant.Outcome));
+    }
+
+    [Fact]
+    public void CheckOperandDrop_ReadableAliasWitnessStaysInsideTheBaseDomain()
+    {
+        const string source = """
+            module Probe.AliasOperandWitnessDomain
+
+            type AtLeastOne: Decimal
+              check value >= 1.0 rejects BelowOne
+
+            type Child: AtLeastOne
+              check (value <= 0.0 || value >= 2.0) && value <= 3.0 rejects InvalidChild
+            """;
+        var baseline = Baseline(DeadCodeAllowed, source);
+        var changed = Trulic.Compiler.Syntax.TrulicParser.Parse(
+            source.Replace("(value <= 0.0 || value >= 2.0) && value <= 3.0", "value <= 3.0", StringComparison.Ordinal));
+        var variant = new MutationVariant(changed, "Probe.AliasOperandWitnessDomain.Child",
+            MutationOp.CheckOperandDrop, new Trulic.Compiler.Ast.SourceLocation(7, 9), null,
+            "(value <= 0.0 || value >= 2.0) && value <= 3.0", "value <= 3.0",
+            MutationSubjectKind.TypeAlias);
+
+        var assessment = new EquivalenceChecker().Check(baseline.Modules[0], baseline.Modules, variant, default);
+
+        Assert.Equal(EquivalenceVerdict.Disproved, assessment.Verdict);
+        Assert.Equal("value = 1.9", assessment.Witness);
+        Assert.Equal("(1.9) rejects InvalidChild", assessment.Row);
+    }
+
+    [Fact]
+    public void CheckOperandDrop_AliasPayload_OffersTheMemberOnlyRowThatCompilesAndKillsTheVariant()
+    {
+        const string source = """
+            module Probe.AliasPayloadRow
+
+            error RangeError {
+              Low(Limit: Integer)
+            }
+
+            type Level: Integer
+              check value >= 0 && value <= 10 rejects RangeError.Low(0)
+              verify "level" {
+                (0) == 0
+                (10) == 10
+                (-1) rejects RangeError.Low
+              }
+            """;
+        using var runner = new MutationRunner();
+        var assessment = Assert.Single(
+            runner.Run(Baseline(source)).Variants,
+            result => result.Variant.TargetFqn == "Probe.AliasPayloadRow.Level"
+                && result.Variant.Op == MutationOp.CheckOperandDrop
+                && result.Variant.Replacement == "value >= 0").EquivalenceAssessment;
+
+        Assert.NotNull(assessment);
+        Assert.Equal(EquivalenceVerdict.Disproved, assessment.Verdict);
+        Assert.EndsWith(" rejects RangeError.Low", assessment.Row, StringComparison.Ordinal);
+        Assert.DoesNotContain("Low(", assessment.Row, StringComparison.Ordinal);
+        AssertSuggestedRowKills(source, "(10) == 10", assessment.Row!, result =>
+            result.Variant.TargetFqn == "Probe.AliasPayloadRow.Level"
+            && result.Variant.Op == MutationOp.CheckOperandDrop
+            && result.Variant.Replacement == "value >= 0");
+    }
+
+    [Fact]
+    public void CheckOperandDrop_AnAliasVerifyLabelCannotHideAValidSuggestedRow()
+    {
+        const string source = """
+            module Probe.AliasLabel
+
+            error RangeError {
+              High
+            }
+
+            type Level: Integer
+              check value >= 0 && value < 11 rejects RangeError.High
+              verify "equivalence candidate 1" {
+                (0) == 0
+                (10) == 10
+                (-1) rejects RangeError.High
+              }
+            """;
+        using var runner = new MutationRunner();
+        var assessment = Assert.Single(
+            runner.Run(Baseline(source)).Variants,
+            result => result.Variant.TargetFqn == "Probe.AliasLabel.Level"
+                && result.Variant.Op == MutationOp.CheckOperandDrop
+                && result.Variant.Replacement == "value >= 0").EquivalenceAssessment;
+
+        Assert.NotNull(assessment);
+        Assert.Equal("(11) rejects RangeError.High", assessment.Row);
+        AssertSuggestedRowKills(source, "(10) == 10", assessment.Row!, result =>
+            result.Variant.TargetFqn == "Probe.AliasLabel.Level"
+            && result.Variant.Op == MutationOp.CheckOperandDrop
+            && result.Variant.Replacement == "value >= 0");
+    }
+
+    [Fact]
+    public void CheckOperandDrop_AliasRejectionLookupStartsAtItsDeclaringModule()
+    {
+        const string unrelated = """
+            module Probe.Unrelated
+
+            error OtherError { Bad }
+
+            type Level: Integer
+              check value >= 0 rejects OtherError.Bad
+            """;
+        const string subject = """
+            module Probe.Subject
+
+            error SubjectError { TooHigh }
+
+            type Level: Integer
+              check value >= 0 && value < 11 rejects SubjectError.TooHigh
+              verify "level" {
+                (-1) rejects SubjectError.TooHigh
+                (0) == 0
+                (10) == 10
+              }
+            """;
+
+        using var runner = new MutationRunner();
+        var assessment = Assert.Single(
+            runner.Run(Baseline(unrelated, subject)).Variants,
+            result => result.Variant.TargetFqn == "Probe.Subject.Level"
+                && result.Variant.Op == MutationOp.CheckOperandDrop
+                && result.Variant.Replacement == "value >= 0").EquivalenceAssessment;
+
+        Assert.NotNull(assessment);
+        Assert.Equal("(11) rejects SubjectError.TooHigh", assessment.Row);
+    }
+
+    [Theory]
+    [InlineData("CheckOperandDrop", "value > 0", "true", null)]
+    [InlineData("RelationalSwap", ">", ">=", "(0) rejects InvalidLevel")]
+    public void AliasChecksThatShareARejectionName_OfferRowsThatCompileAndKill(
+        string op, string original, string replacement, string? expectedRow)
+    {
+        const string source = """
+            module Probe.SharedAliasRejection
+
+            type Level: Integer
+              check value > 0 rejects InvalidLevel
+              check value <= 10 rejects InvalidLevel
+              verify "level" {
+                (1) == 1
+                (10) == 10
+                (11) rejects InvalidLevel
+              }
+            """;
+
+        using var runner = new MutationRunner();
+        var operation = Enum.Parse<MutationOp>(op);
+        var assessment = Assert.Single(
+            runner.Run(Baseline(source)).Variants,
+            result => result.Variant.TargetFqn == "Probe.SharedAliasRejection.Level"
+                && result.Variant.Op == operation
+                && result.Variant.Original == original
+                && result.Variant.Replacement == replacement).EquivalenceAssessment;
+
+        Assert.NotNull(assessment);
+        Assert.Equal(EquivalenceVerdict.Disproved, assessment.Verdict);
+        if (expectedRow is null)
+            Assert.EndsWith(" rejects InvalidLevel", assessment.Row, StringComparison.Ordinal);
+        else
+            Assert.Equal(expectedRow, assessment.Row);
+        AssertSuggestedRowKills(source, "(10) == 10", assessment.Row!, result =>
+            result.Variant.TargetFqn == "Probe.SharedAliasRejection.Level"
+            && result.Variant.Op == operation
+            && result.Variant.Original == original
+            && result.Variant.Replacement == replacement);
+    }
+
+    [Theory]
+    [InlineData("Email", "value.contains(\"@\")", "true", "(\"\") rejects InvalidEmail")]
+    [InlineData("Handle", "value.contains(\"@\") || value == \"anonymous\"", "value == \"anonymous\"", "(\"@\") == \"@\"")]
+    public void CheckOperandDrop_StringAliasMembersProduceAConcreteKillingRow(
+        string alias, string original, string replacement, string expectedRow)
+    {
+        const string source = """
+            module Probe.StringAliases
+
+            type Email: String
+              check value.contains("@") rejects InvalidEmail
+              verify "email" {
+                ("a@b") == "a@b"
+              }
+
+            type Handle: String
+              check value.contains("@") || value == "anonymous" rejects InvalidHandle
+              verify "handle" {
+                ("nobody") rejects InvalidHandle
+              }
+            """;
+
+        using var runner = new MutationRunner();
+        var assessment = Assert.Single(
+            runner.Run(Baseline(source)).Variants,
+            result => result.Variant.TargetFqn == "Probe.StringAliases." + alias
+                && result.Variant.Op == MutationOp.CheckOperandDrop
+                && result.Variant.Original == original
+                && result.Variant.Replacement == replacement).EquivalenceAssessment;
+
+        Assert.NotNull(assessment);
+        Assert.Equal(EquivalenceVerdict.Disproved, assessment.Verdict);
+        Assert.Equal(expectedRow, assessment.Row);
+    }
+
+    [Fact]
+    public void CheckOperandDrop_StringLengthUsesCodePointsForAliasEquivalence()
+    {
+        const string source = """
+            module Probe.GlyphAlias
+
+            type Glyph: String
+              check value.Length <= 1 || value == "😀" rejects InvalidGlyph
+              verify "glyph" {
+                ("a") == "a"
+                ("ab") rejects InvalidGlyph
+              }
+            """;
+
+        using var runner = new MutationRunner();
+        var assessment = Assert.Single(
+            runner.Run(Baseline(source)).Variants,
+            result => result.Variant.TargetFqn == "Probe.GlyphAlias.Glyph"
+                && result.Variant.Op == MutationOp.CheckOperandDrop
+                && result.Variant.Replacement == "value.Length <= 1").EquivalenceAssessment;
+
+        Assert.NotNull(assessment);
+        Assert.Equal(EquivalenceVerdict.EquivalentBySampling, assessment.Verdict);
         Assert.Null(assessment.Row);
-        if (expected == "Disproved") Assert.NotNull(assessment.Witness);
+    }
+
+    [Fact]
+    public void CheckOperandDrop_StringLengthUsesCodePointsForFunctionEquivalence()
+    {
+        const string source = """
+            module Probe.GlyphFunction
+
+            error NameError { Invalid }
+
+            pure Use(name: String): String
+              rejects NameError
+              check name.Length == 1 rejects NameError.Invalid
+              verify "glyph" {
+                ("a") == "👍"
+                ("") rejects NameError.Invalid
+              }
+            { return "👍"; }
+            """;
+
+        var module = TrulicParser.Parse(source);
+        var candidate = TrulicParser.Parse(source.Replace(
+            "check name.Length == 1 rejects NameError.Invalid",
+            "check true rejects NameError.Invalid", StringComparison.Ordinal));
+        var variant = new MutationVariant(candidate, "Probe.GlyphFunction.Use", MutationOp.CheckOperandDrop,
+            new SourceLocation(7, 9), null, "name.Length == 1", "true", MutationSubjectKind.Function,
+            RemovedOperand: "name.Length == 1");
+        var assessment = new EquivalenceChecker().Check(module, [module], variant, default);
+
+        Assert.Equal(EquivalenceVerdict.Disproved, assessment.Verdict);
+        Assert.Equal("(\"\") rejects NameError.Invalid", assessment.Row);
+    }
+
+    [Theory]
+    [InlineData("import Probe.Lib as Lib { E }", "", "Lib.Point")]
+    [InlineData("import Probe.Lib { E, Point }", "", "Point")]
+    [InlineData("import Probe.Lib as Lib { E }", "shape Point { X: Integer }", "Lib.Point")]
+    public void CheckOperandDrop_ValidatesAndRunsAPayloadRowInItsOwnerScope(
+        string import, string localShape, string pointSpelling)
+    {
+        var library = TrulicParser.Parse("""
+            module Probe.Lib
+            shape Point { X: Integer }
+            error E { Bad(Place: Point) }
+            """);
+        var source = $$"""
+            module Probe.Use
+            {{import}}
+            {{localShape}}
+            pure F(n: Integer): Integer
+              rejects E
+              check n >= 0 && n <= 100 rejects E.Bad({{pointSpelling}} { X: 200 })
+              verify "f" {
+                (-1) rejects E.Bad({{pointSpelling}} { X: 200 })
+                (0) == 0
+                (100) == 100
+              }
+            { return n; }
+            """;
+        var module = TrulicParser.Parse(source);
+        var candidate = TrulicParser.Parse(source.Replace(
+            "check n >= 0 && n <= 100", "check n >= 0", StringComparison.Ordinal));
+        var variant = new MutationVariant(candidate, "Probe.Use.F", MutationOp.CheckOperandDrop,
+            new SourceLocation(6, 9), null, "n >= 0 && n <= 100", "n >= 0", MutationSubjectKind.Function,
+            RemovedOperand: "n <= 100", RemovedConnective: "&&");
+
+        var assessment = new EquivalenceChecker().Check(module, [library, module], variant, default);
+
+        Assert.Equal(EquivalenceVerdict.Disproved, assessment.Verdict);
+        Assert.Equal($"(4611686018427387952) rejects E.Bad({pointSpelling} {{ X: 200 }})", assessment.Row);
+    }
+
+    private void AssertSuggestedRowKills(
+        string source, string rowAnchor, string row, Predicate<MutationVariantResult> select)
+    {
+        var withRow = source.Replace(rowAnchor, rowAnchor + Environment.NewLine + "    " + row,
+            StringComparison.Ordinal);
+        Assert.NotEqual(source, withRow);
+        using var runner = new MutationRunner();
+        var variant = Assert.Single(runner.Run(Baseline(withRow)).Variants, select);
+        Assert.Equal(MutationVariantOutcome.DistinguishedByRowFailure, variant.Outcome);
+    }
+
+    [Theory]
+    [InlineData("value <= 1", "true", "(2) rejects InvalidAmount")]
+    [InlineData("value >= 0 || value == -1", "value >= 0", "(-1) == -1")]
+    public void AliasCheckEquivalence_DisproofNamesAConstructorRow(
+        string condition, string replacement, string expectedRow)
+    {
+        var source = $$"""
+            module Probe.AliasOperandWitness
+
+            type Amount: Integer
+              check {{condition}} rejects InvalidAmount
+            """;
+        var baseline = Baseline(source);
+        var changed = Trulic.Compiler.Syntax.TrulicParser.Parse(
+            source.Replace(condition, replacement, StringComparison.Ordinal));
+        var variant = new MutationVariant(changed, "Probe.AliasOperandWitness.Amount",
+            MutationOp.RelationalSwap, new Trulic.Compiler.Ast.SourceLocation(4, 9), null,
+            condition, replacement, MutationSubjectKind.TypeAlias);
+
+        var assessment = new EquivalenceChecker().Check(
+            baseline.Modules[0], baseline.Modules, variant, default);
+
+        Assert.Equal(EquivalenceVerdict.Disproved, assessment.Verdict);
+        Assert.Equal(expectedRow, assessment.Row);
     }
 
     [Theory]
@@ -1416,10 +1935,10 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
             source.Replace("value >= 1", "value > 1", StringComparison.Ordinal));
         var variant = new MutationVariant(changed, "Probe.ParentEquivalence.Amount", MutationOp.RelationalSwap,
             new Trulic.Compiler.Ast.SourceLocation(2, 1), null, ">=", ">", MutationSubjectKind.TypeAlias);
-        var assessment = new SmtEquivalenceProver().Check(baseline.Modules[0], baseline.Modules, variant, default);
+        var assessment = new EquivalenceChecker().Check(baseline.Modules[0], baseline.Modules, variant, default);
         Assert.Equal(EquivalenceVerdict.Disproved, assessment.Verdict);
-        Assert.Equal(type == "Integer" ? "value = 1" : "value = 1.0", assessment.Witness);
-        Assert.Null(assessment.Row);
+        Assert.Equal("value = 1", assessment.Witness);
+        Assert.Equal(type == "Integer" ? "(1) == 1" : "(1.0) == 1.0", assessment.Row);
         Assert.Equal(9, AliasNumericDomains().Count());
     }
 
@@ -1485,7 +2004,7 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         // `value > 0` on every path: the variant's build rejects it
         // (TRULIC2173, #751) before the row runs. The row still counts as
         // the variant's oracle.
-        var variant = Assert.Single(report.Variants);
+        var variant = Assert.Single(report.Variants, result => result.Variant.Op == MutationOp.RelationalSwap);
         Assert.Equal(MutationVariantOutcome.DistinguishedByAnalysis, variant.Outcome);
         Assert.Equal(1, variant.OracleRowCount);
         Assert.Equal(0, variant.DisqualifiedRowCount);
@@ -1519,7 +2038,7 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         // `value > 0` on every path: the variant's build rejects it
         // (TRULIC2173, #751) before the row runs. The row still counts as
         // the variant's oracle.
-        var variant = Assert.Single(report.Variants);
+        var variant = Assert.Single(report.Variants, result => result.Variant.Op == MutationOp.RelationalSwap);
         Assert.Equal(MutationVariantOutcome.DistinguishedByAnalysis, variant.Outcome);
         Assert.Equal(1, variant.OracleRowCount);
         Assert.Equal(0, variant.DisqualifiedRowCount);
@@ -1555,14 +2074,14 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         // The function declares the alias's rejection (#751), so the mutated
         // `value > 0` rejects 0 as `Pick.BadPick` and the row that expects 0
         // fails. The rejection row names `Pick`, so it is no judge of it.
-        var variant = Assert.Single(report.Variants);
+        var variant = Assert.Single(report.Variants, result => result.Variant.Op == MutationOp.RelationalSwap);
         Assert.Equal(MutationVariantOutcome.DistinguishedByRowFailure, variant.Outcome);
         Assert.Equal(1, variant.OracleRowCount);
         Assert.Equal(1, variant.DisqualifiedRowCount);
         Assert.Equal(1, variant.ExecutedRowCount);
         Assert.True(variant.SiteReached);
         Assert.Null(variant.EquivalenceAssessment);
-        Assert.Equal(1, report.DenominatorSize);
+        Assert.Equal(2, report.DenominatorSize);
         Assert.Equal(1, report.DistinguishedCount);
     }
 
@@ -1597,7 +2116,8 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         using var runner = new MutationRunner();
         var report = runner.Run(baseline);
 
-        var check = Assert.Single(report.Variants, v => v.Variant.SubjectKind == MutationSubjectKind.TypeAlias);
+        var check = Assert.Single(report.Variants, v => v.Variant.SubjectKind == MutationSubjectKind.TypeAlias
+            && v.Variant.Op == MutationOp.RelationalSwap);
         Assert.Equal(">", check.Variant.Replacement);
         Assert.Equal(MutationVariantOutcome.DistinguishedByAnalysis, check.Outcome);
         Assert.Equal(0, check.ExecutedRowCount);
@@ -1642,7 +2162,8 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         using var runner = new MutationRunner();
         var report = runner.Run(baseline);
 
-        var check = Assert.Single(report.Variants, v => v.Variant.SubjectKind == MutationSubjectKind.TypeAlias);
+        var check = Assert.Single(report.Variants, v => v.Variant.SubjectKind == MutationSubjectKind.TypeAlias
+            && v.Variant.Op == MutationOp.RelationalSwap);
         Assert.Equal(">", check.Variant.Replacement);
         Assert.Equal(MutationVariantOutcome.DistinguishedByAnalysis, check.Outcome);
         Assert.Equal(0, check.ExecutedRowCount);

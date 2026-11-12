@@ -38,6 +38,7 @@ The operator of a mutation variant, as the variant generator names it.
 - **`RoundingDigitStep`**
 - **`VariantValueStep`**
 - **`GuardDeletion`**
+- **`CheckOperandDrop`**
 
 ### `EditText`
 
@@ -88,6 +89,7 @@ increment literal of a rounding `by` one.
   - `(EditOperator.RoundingDigitStep, true)` == EditText.Expression
   - `(EditOperator.VariantValueStep, false)` == EditText.Expression
   - `(EditOperator.GuardDeletion, false)` == EditText.Guard
+  - `(EditOperator.CheckOperandDrop, false)` == EditText.Expression
 
 ### `pure ShowsEdit(text: EditText, position: EditPosition, returnRedacts: Boolean): Boolean`
 

@@ -28,8 +28,30 @@ internal static class MutationEvidence
                 null => null,
                 _ => throw new ArgumentOutOfRangeException(nameof(result)),
             }, assessment?.DiagnosticCode, assessment?.Cause, assessment?.Witness, assessment?.Row, sample, result.OracleRowCount, result.DisqualifiedRowCount,
-            result.ExecutedRowCount, result.SiteReached, result.CountsInDenominator, assessment?.RowNote);
+            result.ExecutedRowCount, result.SiteReached, result.CountsInDenominator,
+            assessment?.EvidenceKind switch
+            {
+                EquivalenceEvidenceKind.DistinguishedAtInput => DocComparisonEvidence.DistinguishedAtInput,
+                EquivalenceEvidenceKind.SampledEquivalent => DocComparisonEvidence.SampledEquivalent,
+                EquivalenceEvidenceKind.Inconclusive => DocComparisonEvidence.Inconclusive,
+                EquivalenceEvidenceKind.OperationalLoss => DocComparisonEvidence.OperationalLoss,
+                null => null,
+                _ => throw new ArgumentOutOfRangeException(nameof(result)),
+            },
+            Outcome(assessment?.Observation?.Original), Outcome(assessment?.Observation?.Variant),
+            assessment?.Observation?.ComparedInput.Select(value => new DocMutationInputValue(value.Name, value.Display)).ToArray(),
+            assessment?.Observation?.VariantRejectionDisplay);
     }
+
+    private static DocMutationOutcomeKind? Outcome(EquivalenceOutcomeKind? outcome) => outcome switch
+    {
+        EquivalenceOutcomeKind.Returned => DocMutationOutcomeKind.Returned,
+        EquivalenceOutcomeKind.Rejected => DocMutationOutcomeKind.Rejected,
+        EquivalenceOutcomeKind.Faulted => DocMutationOutcomeKind.Faulted,
+        EquivalenceOutcomeKind.Unknown => DocMutationOutcomeKind.Unknown,
+        null => null,
+        _ => throw new ArgumentOutOfRangeException(nameof(outcome)),
+    };
 
     internal static DocMutationVerdict Verdict(MutationVariantOutcome outcome) => outcome switch
     {

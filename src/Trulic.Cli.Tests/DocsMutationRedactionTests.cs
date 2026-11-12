@@ -105,6 +105,105 @@ public sealed class DocsMutationRedactionTests : IDisposable
             && v["edit"]!.GetValue<string>() == "[redacted]");
     }
 
+    private const string OperandDropSource = """
+        module Probe.OperandDropEvidence
+
+        tag Secret propagates blocks [Docs]
+
+        error CapError {
+          TooBig(Limit: Integer)
+        }
+
+        private pure Mask(n: Integer): Boolean
+          verify "mask" {
+            (0) == true
+            (50) == false
+            (101) == false
+          }
+        {
+          return match n {
+            50 => false
+            101 => false
+            _ => true
+          };
+        }
+
+        private pure Inner(n: Integer): Integer
+          rejects CapError
+          check n <= 100 rejects CapError.TooBig(200)
+          verify "inner" {
+            (100) == 100
+            (101) rejects CapError.TooBig(200)
+          }
+        {
+          return n;
+        }
+
+        pure Outer(n: @Secret Integer): Integer
+          rejects CapError
+          check n >= 0 && n <= 100 rejects CapError.TooBig(100)
+          check Mask(n) rejects CapError.TooBig(100)
+          verify "outer" {
+            (-1) rejects CapError.TooBig(100)
+            (0) == 0
+            (50) rejects CapError.TooBig(100)
+            (100) == 100
+            (101) rejects CapError.TooBig(100)
+          }
+        {
+          return Inner(n);
+        }
+        """;
+
+    [Fact]
+    public void OperandDropEvidence_ShowsNoProtectedComparedValue_FreshOrReused()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "trulic-operand-drop-redaction-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            CliCommandHarness.MakeRoot(root);
+            File.WriteAllText(Path.Combine(root, "trulic.json"), """{ "docs": { "formats": ["markdown", "json", "html"] } }""");
+            File.WriteAllText(Path.Combine(root, "Probe.trulic"), OperandDropSource);
+            var generated = Path.Combine(root, "docs", "generated");
+            Dictionary<string, string> Pages() =>
+                Directory.GetFiles(generated).ToDictionary(path => Path.GetFileName(path), File.ReadAllText);
+
+            var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(root, "compile", "--update-baseline");
+            Assert.Equal(1, exit);
+            Assert.Contains("TRULIC3017", output, StringComparison.Ordinal);
+            Assert.Contains("n = 4611686018427387952", output, StringComparison.Ordinal);
+            Assert.Contains("CapError.TooBig(200)", output, StringComparison.Ordinal);
+            var fresh = Pages();
+            var variants = JsonNode.Parse(fresh["docs.json"])!["evidence"]!["variants"]!.AsArray();
+            var variant = Assert.Single(variants, value =>
+                value!["subject"]!.GetValue<string>() == "Probe.OperandDropEvidence.Outer"
+                && value["op"]!.GetValue<string>() == "CheckOperandDrop"
+                && value["edit"]!.GetValue<string>().Contains("n <= 100", StringComparison.Ordinal)
+                && value["variantRejectionDisplay"] is not null);
+            Assert.Equal("[redacted]", variant!["witness"]!.GetValue<string>());
+            Assert.Equal("[redacted]", variant["row"]!.GetValue<string>());
+            Assert.All(variant["comparedInput"]!.AsArray(), value =>
+                Assert.Equal("[redacted]", value!["display"]!.GetValue<string>()));
+            Assert.Equal("[redacted]", variant["variantRejectionDisplay"]!.GetValue<string>());
+
+            var baseline = File.ReadAllText(Path.Combine(root, "mutation-baseline.json"));
+            Assert.Contains("4611686018427387952", baseline, StringComparison.Ordinal);
+            Assert.Contains("CapError.TooBig(200)", baseline, StringComparison.Ordinal);
+            Assert.DoesNotContain("[redacted]", baseline, StringComparison.Ordinal);
+
+            (exit, output) = CliCommandHarness.RunIn<CompileCommand>(root, "compile", "--update-baseline");
+            Assert.Equal(1, exit);
+            Assert.Contains("TRULIC3017", output, StringComparison.Ordinal);
+            Assert.Contains("Mutation: 0 variant(s) from 0 changed declaration(s)", output, StringComparison.Ordinal);
+            Assert.Equal(fresh, Pages());
+            Assert.Equal(baseline, File.ReadAllText(Path.Combine(root, "mutation-baseline.json")));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     // A tagged return's value appears only in the functions' own source.
     private const string EditSource = """
         module Probe.Edits

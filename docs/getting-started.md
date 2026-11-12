@@ -215,8 +215,8 @@ trulic compile --report junit=results.xml
 trulic compile --report trx=results.trx --report cobertura=coverage/trulic.xml
 trulic compile --report proofs=proof-artifacts
 
-# Write the mutation baseline: both hashes of every declaration, and each
-# survivor the equivalence check refused, to accept with a written reason
+# Write the mutation baseline: both hashes and the measured evidence of every
+# declaration. A survivor cannot be accepted.
 # (see language-reference §6.12)
 trulic compile --update-baseline
 

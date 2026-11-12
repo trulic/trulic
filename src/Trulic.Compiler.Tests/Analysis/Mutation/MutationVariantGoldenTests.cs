@@ -502,11 +502,11 @@ public class MutationVariantGoldenTests
         Assert.Equal(
             new (string TargetFqn, MutationSubjectKind Kind, int Count)[]
             {
-                ("Probe.MutationSubjectKinds.CheckedEntity", MutationSubjectKind.Entity, 1),
-                ("Probe.MutationSubjectKinds.CheckedShape", MutationSubjectKind.Shape, 1),
+                ("Probe.MutationSubjectKinds.CheckedEntity", MutationSubjectKind.Entity, 2),
+                ("Probe.MutationSubjectKinds.CheckedShape", MutationSubjectKind.Shape, 2),
                 ("Probe.MutationSubjectKinds.IsPositive", MutationSubjectKind.Function, 1),
-                ("Probe.MutationSubjectKinds.KindState", MutationSubjectKind.Union, 2),
-                ("Probe.MutationSubjectKinds.Positive", MutationSubjectKind.TypeAlias, 1),
+                ("Probe.MutationSubjectKinds.KindState", MutationSubjectKind.Union, 3),
+                ("Probe.MutationSubjectKinds.Positive", MutationSubjectKind.TypeAlias, 2),
             },
             byTarget);
     }

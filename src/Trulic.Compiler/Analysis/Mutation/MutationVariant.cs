@@ -35,6 +35,9 @@ internal enum MutationSubjectKind
 /// the edit (an operator, a rounding mode, or a rendered expression).</param>
 /// <param name="Replacement">Source-form rendering of the fragment after the
 /// edit.</param>
+/// <param name="RemovedOperand">The source fragment removed by an operand
+/// drop, for a rule-level diagnostic.</param>
+/// <param name="RemovedConnective">The connective whose operand was removed.</param>
 internal sealed record MutationVariant(
     ModuleDecl Module,
     string TargetFqn,
@@ -43,4 +46,6 @@ internal sealed record MutationVariant(
     SourceLocation? End,
     string Original,
     string Replacement,
-    MutationSubjectKind SubjectKind = MutationSubjectKind.Unknown);
+    MutationSubjectKind SubjectKind = MutationSubjectKind.Unknown,
+    string? RemovedOperand = null,
+    string? RemovedConnective = null);

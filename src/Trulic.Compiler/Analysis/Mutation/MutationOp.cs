@@ -25,6 +25,10 @@ internal enum MutationOp
     /// family: <c>&amp;&amp;</c> ↔ <c>||</c> and <c>and</c> ↔ <c>or</c>.</summary>
     BooleanConnectiveSwap,
 
+    /// <summary>Drop one operand from a boolean connective in a
+    /// <c>check</c>, or replace a check with no connective by <c>true</c>.</summary>
+    CheckOperandDrop,
+
     /// <summary>Remove a boolean negation: <c>!expr</c> becomes <c>expr</c>.</summary>
     NegationRemoval,
 

@@ -17,7 +17,7 @@
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.36",
+      "const": "0.37",
       "description": "Artifact schema version. Each change of the shape bumps it and adds an entry to `docs/spec/doc-artifact.CHANGELOG.md`."
     },
     "numericModel": {
@@ -1711,6 +1711,23 @@
         }
       }
     },
+    "mutationInputValue": {
+      "type": "object",
+      "required": [
+        "name",
+        "display"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "display": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
     "mutationVariant": {
       "type": "object",
       "required": [
@@ -1730,8 +1747,7 @@
         "disqualifiedRows",
         "executedRows",
         "siteReached",
-        "inDenominator",
-        "rowNote"
+        "inDenominator"
       ],
       "additionalProperties": false,
       "properties": {
@@ -1851,15 +1867,56 @@
         "inDenominator": {
           "type": "boolean"
         },
-        "rowNote": {
-          "anyOf": [
+        "comparison": {
+          "oneOf": [
             {
-              "type": "string"
+              "const": "DistinguishedAtInput",
+              "description": "The whole subjects differed at an input from a predicate or sampled disproof."
             },
             {
-              "type": "null"
+              "const": "SampledEquivalent",
+              "description": "Sampling compared whole-subject outcomes and found agreement."
+            },
+            {
+              "const": "Inconclusive",
+              "description": "Whole-subject comparison ran but did not decide equivalence."
+            },
+            {
+              "const": "OperationalLoss",
+              "description": "A resource failure stopped comparison, possibly before any input was compared."
             }
-          ]
+          ],
+          "description": "Omitted when the run stored no comparison evidence kind."
+        },
+        "originalOutcome": {
+          "enum": [
+            "Returned",
+            "Rejected",
+            "Faulted",
+            "Unknown"
+          ],
+          "description": "The outcome kind observed from the original subject at the compared input."
+        },
+        "variantOutcome": {
+          "enum": [
+            "Returned",
+            "Rejected",
+            "Faulted",
+            "Unknown"
+          ],
+          "description": "The outcome kind observed from the variant at the compared input."
+        },
+        "comparedInput": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/mutationInputValue"
+          },
+          "description": "The input values used for the stored whole-subject comparison."
+        },
+        "variantRejectionDisplay": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Display text for the variant rejection; omitted for another outcome kind."
         }
       }
     },
