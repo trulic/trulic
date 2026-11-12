@@ -405,8 +405,8 @@ public static partial class DocSystemBuilder
         var diagnostics = scope.DiagnosticsOf(function);
         var run = scope.Context.Run;
         var redaction = new RowRedaction(
-            assertion => RedactedInputIndexes(function.Params, scope.Context.RedactingTagNames, assertion, scope.Analysis.Typed.RowSlotOf),
-            DocRedaction.ShouldRedact(function.ReturnTags, scope.Context.RedactingTagNames));
+            assertion => DocRowDisclosure.RedactedInputs(function, scope.Context.RedactingTagNames, assertion, scope.Analysis.Typed.RowSlotOf),
+            DocRowDisclosure.RedactsResult(function, scope.Context.RedactingTagNames));
 
         // #751: `rejects A | B` is a set of channels. An extern's effective
         // clause holds the one channel it injects too.

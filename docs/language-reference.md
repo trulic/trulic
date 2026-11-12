@@ -8771,8 +8771,11 @@ non-configurable policy:
   holds the value as `{ "kind": "redacted" }`, and inside a shown value a tagged
   field reads `[redacted]` without quotes. A row of a function whose return
   carries such a tag shows its expected result as `[redacted]`, with its
-  operator kept; a rejection's payload is no returned value. The mutation evidence of a page reads
-  as `[redacted]` where its text could show such a value. This is
+  operator kept; a rejection's payload is no returned value. A caller quote shows
+  the caller's row as the caller's page does. The mutation evidence of a page reads
+  as `[redacted]` where its text could show such a value: a mutation edit of an
+  expression that can reach such a function's result reads `[redacted]`, and an
+  operator, a mode, a precision, a guard or a rejection stays shown. This is
   non-configurable and pinned by emitter tests, so a credential in an `example`
   block never reaches published docs. The redaction follows the whole module
   graph: an imported `@Secret` still redacts.

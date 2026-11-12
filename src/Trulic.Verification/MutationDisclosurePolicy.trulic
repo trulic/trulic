@@ -1,0 +1,111 @@
+module Trulic.Verification.MutationDisclosurePolicy
+
+rationale {
+  Which mutation variant edits a generated doc page shows (ADR-0017, #406,
+  #1392). An edit prints source: an operator, a rounding mode, a precision
+  or parameter names; an expression with the values it writes; or a
+  guard's condition. An expression in a value position of a function whose
+  return carries a redacting tag can state the returned value, so the page
+  shows the placeholder. A condition and a rejection state no returned
+  value. The C# adapter finds the edited node and its position in the
+  declaration; this module decides. The mutation baseline keeps every edit
+  as the run measured it.
+}
+
+/// The operator of a mutation variant, as the variant generator names it.
+union EditOperator {
+  RelationalSwap
+  ArithmeticSwap
+  BooleanConnectiveSwap
+  NegationRemoval
+  RoundingModeFlip
+  RejectionKindSwap
+  TableCellFlip
+  MatchArmResultStep
+  IntrinsicCallReplacement
+  CollationCapabilityElision
+  ArrowTargetSwap
+  ArrowGuardEdit
+  ArrowReorder
+  ArgumentTransposition
+  ParameterTransposition
+  RoundingDigitStep
+  VariantValueStep
+  GuardDeletion
+}
+
+/// What an edit's text prints.
+union EditText {
+  /// An operator, a rounding mode, a precision or parameter names: no value.
+  Operator
+  /// Source with the values it writes.
+  Expression
+  /// A guard's condition.
+  Guard
+}
+
+/// Where the edited source stands in its declaration.
+union EditPosition {
+  /// A position whose value can reach the declaration's result.
+  Value
+  /// An `if` or `check` condition, an arm's pattern or guard, a table key.
+  Condition
+  /// A rejection and its payload: no returned value.
+  Rejection
+}
+
+/// What an edit of `op` prints. A rounding step prints its precision, or the
+/// increment literal of a rounding `by` one.
+pure TextOf(op: EditOperator, byIncrement: Boolean): EditText
+  verify "Text per operator" {
+    (EditOperator.RelationalSwap, false) == EditText.Operator
+    (EditOperator.ArithmeticSwap, false) == EditText.Operator
+    (EditOperator.BooleanConnectiveSwap, false) == EditText.Operator
+    (EditOperator.NegationRemoval, false) == EditText.Expression
+    (EditOperator.RoundingModeFlip, false) == EditText.Operator
+    (EditOperator.RejectionKindSwap, false) == EditText.Expression
+    (EditOperator.TableCellFlip, false) == EditText.Expression
+    (EditOperator.MatchArmResultStep, false) == EditText.Expression
+    (EditOperator.IntrinsicCallReplacement, false) == EditText.Expression
+    (EditOperator.CollationCapabilityElision, false) == EditText.Expression
+    (EditOperator.ArrowTargetSwap, false) == EditText.Expression
+    (EditOperator.ArrowGuardEdit, false) == EditText.Expression
+    (EditOperator.ArrowReorder, false) == EditText.Expression
+    (EditOperator.ArgumentTransposition, false) == EditText.Expression
+    (EditOperator.ParameterTransposition, false) == EditText.Operator
+    (EditOperator.RoundingDigitStep, false) == EditText.Operator
+    (EditOperator.RoundingDigitStep, true) == EditText.Expression
+    (EditOperator.VariantValueStep, false) == EditText.Expression
+    (EditOperator.GuardDeletion, false) == EditText.Guard
+  }
+{
+  return table (op, byIncrement) {
+    (RelationalSwap, _) => EditText.Operator
+    (ArithmeticSwap, _) => EditText.Operator
+    (BooleanConnectiveSwap, _) => EditText.Operator
+    (RoundingModeFlip, _) => EditText.Operator
+    (ParameterTransposition, _) => EditText.Operator
+    (RoundingDigitStep, false) => EditText.Operator
+    (GuardDeletion, _) => EditText.Guard
+    (_, _) => EditText.Expression
+  };
+}
+
+/// Whether a page shows an edit's text: an expression in a value position
+/// of a function whose return carries a redacting tag reads as the
+/// placeholder; a value at a tagged field is masked apart from this.
+pure ShowsEdit(text: EditText, position: EditPosition, returnRedacts: Boolean): Boolean
+  verify "Shown unless it can state a protected result" {
+    (EditText.Expression, EditPosition.Value, true) == false
+    (EditText.Expression, EditPosition.Value, false) == true
+    (EditText.Expression, EditPosition.Condition, true) == true
+    (EditText.Expression, EditPosition.Rejection, true) == true
+    (EditText.Operator, EditPosition.Value, true) == true
+    (EditText.Guard, EditPosition.Value, true) == true
+  }
+{
+  return table (text, position, returnRedacts) {
+    (Expression, Value, true) => false
+    (_, _, _) => true
+  };
+}

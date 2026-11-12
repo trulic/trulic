@@ -2,9 +2,9 @@
   "version": "0.36",
   "numericModel": "exact-rational-v1",
   "evidence": {
-    "cc": 787,
+    "cc": 797,
     "coverage": {
-      "byExample": 781,
+      "byExample": 791,
       "byProofOnly": 1,
       "sampledOnly": 0,
       "unverifiedOnly": 0,
@@ -12,8 +12,8 @@
       "none": 2
     },
     "mutation": {
-      "variants": 764,
-      "byRow": 681,
+      "variants": 774,
+      "byRow": 691,
       "byDefect": 7,
       "byAnalysis": 46,
       "byProof": 0,
@@ -12398,6 +12398,231 @@
           {
             "target": "Trulic.Verification.CoveragePolicy.MeetsObligation",
             "entry": "MeetsObligation_Obligation_credit_per_evidence_kind_Case6",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "line": 82,
+        "column": 10,
+        "kind": "Table",
+        "ordinal": 0,
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+            "entry": "TextOf_Text_per_operator_Case1",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "line": 82,
+        "column": 10,
+        "kind": "Table",
+        "ordinal": 1,
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+            "entry": "TextOf_Text_per_operator_Case2",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "line": 82,
+        "column": 10,
+        "kind": "Table",
+        "ordinal": 2,
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+            "entry": "TextOf_Text_per_operator_Case3",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "line": 82,
+        "column": 10,
+        "kind": "Table",
+        "ordinal": 3,
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+            "entry": "TextOf_Text_per_operator_Case5",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "line": 82,
+        "column": 10,
+        "kind": "Table",
+        "ordinal": 4,
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+            "entry": "TextOf_Text_per_operator_Case15",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "line": 82,
+        "column": 10,
+        "kind": "Table",
+        "ordinal": 5,
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+            "entry": "TextOf_Text_per_operator_Case16",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "line": 82,
+        "column": 10,
+        "kind": "Table",
+        "ordinal": 6,
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+            "entry": "TextOf_Text_per_operator_Case19",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "line": 82,
+        "column": 10,
+        "kind": "Table",
+        "ordinal": 7,
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+            "entry": "TextOf_Text_per_operator_Case10",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+            "entry": "TextOf_Text_per_operator_Case11",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+            "entry": "TextOf_Text_per_operator_Case12",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+            "entry": "TextOf_Text_per_operator_Case13",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+            "entry": "TextOf_Text_per_operator_Case14",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+            "entry": "TextOf_Text_per_operator_Case17",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+            "entry": "TextOf_Text_per_operator_Case18",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+            "entry": "TextOf_Text_per_operator_Case4",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+            "entry": "TextOf_Text_per_operator_Case6",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+            "entry": "TextOf_Text_per_operator_Case7",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+            "entry": "TextOf_Text_per_operator_Case8",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+            "entry": "TextOf_Text_per_operator_Case9",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "line": 107,
+        "column": 10,
+        "kind": "Table",
+        "ordinal": 0,
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Verification.MutationDisclosurePolicy.ShowsEdit",
+            "entry": "ShowsEdit_Shown_unless_it_can_state_a_protected_result_Case1",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "line": 107,
+        "column": 10,
+        "kind": "Table",
+        "ordinal": 1,
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Verification.MutationDisclosurePolicy.ShowsEdit",
+            "entry": "ShowsEdit_Shown_unless_it_can_state_a_protected_result_Case2",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.MutationDisclosurePolicy.ShowsEdit",
+            "entry": "ShowsEdit_Shown_unless_it_can_state_a_protected_result_Case3",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.MutationDisclosurePolicy.ShowsEdit",
+            "entry": "ShowsEdit_Shown_unless_it_can_state_a_protected_result_Case4",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.MutationDisclosurePolicy.ShowsEdit",
+            "entry": "ShowsEdit_Shown_unless_it_can_state_a_protected_result_Case5",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.MutationDisclosurePolicy.ShowsEdit",
+            "entry": "ShowsEdit_Shown_unless_it_can_state_a_protected_result_Case6",
             "kind": "row"
           }
         ]
@@ -30070,6 +30295,226 @@
         "oracleRows": 32,
         "disqualifiedRows": 0,
         "executedRows": 1,
+        "siteReached": true,
+        "inDenominator": true,
+        "rowNote": null
+      },
+      {
+        "subject": "Trulic.Verification.MutationDisclosurePolicy.ShowsEdit",
+        "owners": [
+          "Trulic.Verification.MutationDisclosurePolicy.ShowsEdit"
+        ],
+        "op": "TableCellFlip",
+        "edit": "false -> true",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 6,
+        "disqualifiedRows": 0,
+        "executedRows": 1,
+        "siteReached": true,
+        "inDenominator": true,
+        "rowNote": null
+      },
+      {
+        "subject": "Trulic.Verification.MutationDisclosurePolicy.ShowsEdit",
+        "owners": [
+          "Trulic.Verification.MutationDisclosurePolicy.ShowsEdit"
+        ],
+        "op": "TableCellFlip",
+        "edit": "true -> false",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 6,
+        "disqualifiedRows": 0,
+        "executedRows": 5,
+        "siteReached": true,
+        "inDenominator": true,
+        "rowNote": null
+      },
+      {
+        "subject": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+        "owners": [
+          "Trulic.Verification.MutationDisclosurePolicy.TextOf"
+        ],
+        "op": "TableCellFlip",
+        "edit": "EditText.Operator -> EditText.Expression",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 19,
+        "disqualifiedRows": 0,
+        "executedRows": 1,
+        "siteReached": true,
+        "inDenominator": true,
+        "rowNote": null
+      },
+      {
+        "subject": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+        "owners": [
+          "Trulic.Verification.MutationDisclosurePolicy.TextOf"
+        ],
+        "op": "TableCellFlip",
+        "edit": "EditText.Operator -> EditText.Expression",
+        "occurrence": 2,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 19,
+        "disqualifiedRows": 0,
+        "executedRows": 1,
+        "siteReached": true,
+        "inDenominator": true,
+        "rowNote": null
+      },
+      {
+        "subject": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+        "owners": [
+          "Trulic.Verification.MutationDisclosurePolicy.TextOf"
+        ],
+        "op": "TableCellFlip",
+        "edit": "EditText.Operator -> EditText.Expression",
+        "occurrence": 3,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 19,
+        "disqualifiedRows": 0,
+        "executedRows": 1,
+        "siteReached": true,
+        "inDenominator": true,
+        "rowNote": null
+      },
+      {
+        "subject": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+        "owners": [
+          "Trulic.Verification.MutationDisclosurePolicy.TextOf"
+        ],
+        "op": "TableCellFlip",
+        "edit": "EditText.Operator -> EditText.Expression",
+        "occurrence": 4,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 19,
+        "disqualifiedRows": 0,
+        "executedRows": 1,
+        "siteReached": true,
+        "inDenominator": true,
+        "rowNote": null
+      },
+      {
+        "subject": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+        "owners": [
+          "Trulic.Verification.MutationDisclosurePolicy.TextOf"
+        ],
+        "op": "TableCellFlip",
+        "edit": "EditText.Operator -> EditText.Expression",
+        "occurrence": 5,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 19,
+        "disqualifiedRows": 0,
+        "executedRows": 1,
+        "siteReached": true,
+        "inDenominator": true,
+        "rowNote": null
+      },
+      {
+        "subject": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+        "owners": [
+          "Trulic.Verification.MutationDisclosurePolicy.TextOf"
+        ],
+        "op": "TableCellFlip",
+        "edit": "EditText.Operator -> EditText.Expression",
+        "occurrence": 6,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 19,
+        "disqualifiedRows": 0,
+        "executedRows": 1,
+        "siteReached": true,
+        "inDenominator": true,
+        "rowNote": null
+      },
+      {
+        "subject": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+        "owners": [
+          "Trulic.Verification.MutationDisclosurePolicy.TextOf"
+        ],
+        "op": "TableCellFlip",
+        "edit": "EditText.Guard -> EditText.Operator",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 19,
+        "disqualifiedRows": 0,
+        "executedRows": 1,
+        "siteReached": true,
+        "inDenominator": true,
+        "rowNote": null
+      },
+      {
+        "subject": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+        "owners": [
+          "Trulic.Verification.MutationDisclosurePolicy.TextOf"
+        ],
+        "op": "TableCellFlip",
+        "edit": "EditText.Expression -> EditText.Guard",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 19,
+        "disqualifiedRows": 0,
+        "executedRows": 12,
         "siteReached": true,
         "inDenominator": true,
         "rowNote": null
@@ -147454,6 +147899,2114 @@
                     "value": {
                       "kind": "shown",
                       "text": "false",
+                      "type": "Boolean"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "trust": [],
+      "badge": "verified"
+    },
+    {
+      "name": "Trulic.Verification.MutationDisclosurePolicy",
+      "isExtern": false,
+      "evidence": {
+        "cc": 10,
+        "coverage": {
+          "byExample": 10,
+          "byProofOnly": 0,
+          "sampledOnly": 0,
+          "unverifiedOnly": 0,
+          "dead": 0,
+          "none": 0
+        },
+        "mutation": {
+          "variants": 10,
+          "byRow": 10,
+          "byDefect": 0,
+          "byAnalysis": 0,
+          "byProof": 0,
+          "equivalentZ3": 0,
+          "equivalentSampled": 0,
+          "survivors": 0,
+          "noIndependentOracle": 0,
+          "unassessed": 0
+        },
+        "outcomes": [
+          {
+            "line": 82,
+            "column": 10,
+            "kind": "Table",
+            "ordinal": 0,
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+                "entry": "TextOf_Text_per_operator_Case1",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "line": 82,
+            "column": 10,
+            "kind": "Table",
+            "ordinal": 1,
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+                "entry": "TextOf_Text_per_operator_Case2",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "line": 82,
+            "column": 10,
+            "kind": "Table",
+            "ordinal": 2,
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+                "entry": "TextOf_Text_per_operator_Case3",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "line": 82,
+            "column": 10,
+            "kind": "Table",
+            "ordinal": 3,
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+                "entry": "TextOf_Text_per_operator_Case5",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "line": 82,
+            "column": 10,
+            "kind": "Table",
+            "ordinal": 4,
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+                "entry": "TextOf_Text_per_operator_Case15",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "line": 82,
+            "column": 10,
+            "kind": "Table",
+            "ordinal": 5,
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+                "entry": "TextOf_Text_per_operator_Case16",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "line": 82,
+            "column": 10,
+            "kind": "Table",
+            "ordinal": 6,
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+                "entry": "TextOf_Text_per_operator_Case19",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "line": 82,
+            "column": 10,
+            "kind": "Table",
+            "ordinal": 7,
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+                "entry": "TextOf_Text_per_operator_Case10",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+                "entry": "TextOf_Text_per_operator_Case11",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+                "entry": "TextOf_Text_per_operator_Case12",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+                "entry": "TextOf_Text_per_operator_Case13",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+                "entry": "TextOf_Text_per_operator_Case14",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+                "entry": "TextOf_Text_per_operator_Case17",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+                "entry": "TextOf_Text_per_operator_Case18",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+                "entry": "TextOf_Text_per_operator_Case4",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+                "entry": "TextOf_Text_per_operator_Case6",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+                "entry": "TextOf_Text_per_operator_Case7",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+                "entry": "TextOf_Text_per_operator_Case8",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+                "entry": "TextOf_Text_per_operator_Case9",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "line": 107,
+            "column": 10,
+            "kind": "Table",
+            "ordinal": 0,
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Verification.MutationDisclosurePolicy.ShowsEdit",
+                "entry": "ShowsEdit_Shown_unless_it_can_state_a_protected_result_Case1",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "line": 107,
+            "column": 10,
+            "kind": "Table",
+            "ordinal": 1,
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Verification.MutationDisclosurePolicy.ShowsEdit",
+                "entry": "ShowsEdit_Shown_unless_it_can_state_a_protected_result_Case2",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.MutationDisclosurePolicy.ShowsEdit",
+                "entry": "ShowsEdit_Shown_unless_it_can_state_a_protected_result_Case3",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.MutationDisclosurePolicy.ShowsEdit",
+                "entry": "ShowsEdit_Shown_unless_it_can_state_a_protected_result_Case4",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.MutationDisclosurePolicy.ShowsEdit",
+                "entry": "ShowsEdit_Shown_unless_it_can_state_a_protected_result_Case5",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.MutationDisclosurePolicy.ShowsEdit",
+                "entry": "ShowsEdit_Shown_unless_it_can_state_a_protected_result_Case6",
+                "kind": "row"
+              }
+            ]
+          }
+        ],
+        "variants": [
+          {
+            "subject": "Trulic.Verification.MutationDisclosurePolicy.ShowsEdit",
+            "owners": [
+              "Trulic.Verification.MutationDisclosurePolicy.ShowsEdit"
+            ],
+            "op": "TableCellFlip",
+            "edit": "false -> true",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 6,
+            "disqualifiedRows": 0,
+            "executedRows": 1,
+            "siteReached": true,
+            "inDenominator": true,
+            "rowNote": null
+          },
+          {
+            "subject": "Trulic.Verification.MutationDisclosurePolicy.ShowsEdit",
+            "owners": [
+              "Trulic.Verification.MutationDisclosurePolicy.ShowsEdit"
+            ],
+            "op": "TableCellFlip",
+            "edit": "true -> false",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 6,
+            "disqualifiedRows": 0,
+            "executedRows": 5,
+            "siteReached": true,
+            "inDenominator": true,
+            "rowNote": null
+          },
+          {
+            "subject": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+            "owners": [
+              "Trulic.Verification.MutationDisclosurePolicy.TextOf"
+            ],
+            "op": "TableCellFlip",
+            "edit": "EditText.Operator -> EditText.Expression",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 19,
+            "disqualifiedRows": 0,
+            "executedRows": 1,
+            "siteReached": true,
+            "inDenominator": true,
+            "rowNote": null
+          },
+          {
+            "subject": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+            "owners": [
+              "Trulic.Verification.MutationDisclosurePolicy.TextOf"
+            ],
+            "op": "TableCellFlip",
+            "edit": "EditText.Operator -> EditText.Expression",
+            "occurrence": 2,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 19,
+            "disqualifiedRows": 0,
+            "executedRows": 1,
+            "siteReached": true,
+            "inDenominator": true,
+            "rowNote": null
+          },
+          {
+            "subject": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+            "owners": [
+              "Trulic.Verification.MutationDisclosurePolicy.TextOf"
+            ],
+            "op": "TableCellFlip",
+            "edit": "EditText.Operator -> EditText.Expression",
+            "occurrence": 3,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 19,
+            "disqualifiedRows": 0,
+            "executedRows": 1,
+            "siteReached": true,
+            "inDenominator": true,
+            "rowNote": null
+          },
+          {
+            "subject": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+            "owners": [
+              "Trulic.Verification.MutationDisclosurePolicy.TextOf"
+            ],
+            "op": "TableCellFlip",
+            "edit": "EditText.Operator -> EditText.Expression",
+            "occurrence": 4,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 19,
+            "disqualifiedRows": 0,
+            "executedRows": 1,
+            "siteReached": true,
+            "inDenominator": true,
+            "rowNote": null
+          },
+          {
+            "subject": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+            "owners": [
+              "Trulic.Verification.MutationDisclosurePolicy.TextOf"
+            ],
+            "op": "TableCellFlip",
+            "edit": "EditText.Operator -> EditText.Expression",
+            "occurrence": 5,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 19,
+            "disqualifiedRows": 0,
+            "executedRows": 1,
+            "siteReached": true,
+            "inDenominator": true,
+            "rowNote": null
+          },
+          {
+            "subject": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+            "owners": [
+              "Trulic.Verification.MutationDisclosurePolicy.TextOf"
+            ],
+            "op": "TableCellFlip",
+            "edit": "EditText.Operator -> EditText.Expression",
+            "occurrence": 6,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 19,
+            "disqualifiedRows": 0,
+            "executedRows": 1,
+            "siteReached": true,
+            "inDenominator": true,
+            "rowNote": null
+          },
+          {
+            "subject": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+            "owners": [
+              "Trulic.Verification.MutationDisclosurePolicy.TextOf"
+            ],
+            "op": "TableCellFlip",
+            "edit": "EditText.Guard -> EditText.Operator",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 19,
+            "disqualifiedRows": 0,
+            "executedRows": 1,
+            "siteReached": true,
+            "inDenominator": true,
+            "rowNote": null
+          },
+          {
+            "subject": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+            "owners": [
+              "Trulic.Verification.MutationDisclosurePolicy.TextOf"
+            ],
+            "op": "TableCellFlip",
+            "edit": "EditText.Expression -> EditText.Guard",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 19,
+            "disqualifiedRows": 0,
+            "executedRows": 12,
+            "siteReached": true,
+            "inDenominator": true,
+            "rowNote": null
+          }
+        ]
+      },
+      "outcomeOwners": [
+        {
+          "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+          "kind": "function",
+          "cc": 8,
+          "evidence": {
+            "cc": 8,
+            "coverage": {
+              "byExample": 8,
+              "byProofOnly": 0,
+              "sampledOnly": 0,
+              "unverifiedOnly": 0,
+              "dead": 0,
+              "none": 0
+            },
+            "mutation": {
+              "variants": 8,
+              "byRow": 8,
+              "byDefect": 0,
+              "byAnalysis": 0,
+              "byProof": 0,
+              "equivalentZ3": 0,
+              "equivalentSampled": 0,
+              "survivors": 0,
+              "noIndependentOracle": 0,
+              "unassessed": 0
+            },
+            "outcomes": [
+              {
+                "line": 82,
+                "column": 10,
+                "kind": "Table",
+                "ordinal": 0,
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+                    "entry": "TextOf_Text_per_operator_Case1",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "line": 82,
+                "column": 10,
+                "kind": "Table",
+                "ordinal": 1,
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+                    "entry": "TextOf_Text_per_operator_Case2",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "line": 82,
+                "column": 10,
+                "kind": "Table",
+                "ordinal": 2,
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+                    "entry": "TextOf_Text_per_operator_Case3",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "line": 82,
+                "column": 10,
+                "kind": "Table",
+                "ordinal": 3,
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+                    "entry": "TextOf_Text_per_operator_Case5",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "line": 82,
+                "column": 10,
+                "kind": "Table",
+                "ordinal": 4,
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+                    "entry": "TextOf_Text_per_operator_Case15",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "line": 82,
+                "column": 10,
+                "kind": "Table",
+                "ordinal": 5,
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+                    "entry": "TextOf_Text_per_operator_Case16",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "line": 82,
+                "column": 10,
+                "kind": "Table",
+                "ordinal": 6,
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+                    "entry": "TextOf_Text_per_operator_Case19",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "line": 82,
+                "column": 10,
+                "kind": "Table",
+                "ordinal": 7,
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+                    "entry": "TextOf_Text_per_operator_Case10",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+                    "entry": "TextOf_Text_per_operator_Case11",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+                    "entry": "TextOf_Text_per_operator_Case12",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+                    "entry": "TextOf_Text_per_operator_Case13",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+                    "entry": "TextOf_Text_per_operator_Case14",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+                    "entry": "TextOf_Text_per_operator_Case17",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+                    "entry": "TextOf_Text_per_operator_Case18",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+                    "entry": "TextOf_Text_per_operator_Case4",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+                    "entry": "TextOf_Text_per_operator_Case6",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+                    "entry": "TextOf_Text_per_operator_Case7",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+                    "entry": "TextOf_Text_per_operator_Case8",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+                    "entry": "TextOf_Text_per_operator_Case9",
+                    "kind": "row"
+                  }
+                ]
+              }
+            ],
+            "variants": [
+              {
+                "subject": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+                "owners": [
+                  "Trulic.Verification.MutationDisclosurePolicy.TextOf"
+                ],
+                "op": "TableCellFlip",
+                "edit": "EditText.Operator -> EditText.Expression",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 19,
+                "disqualifiedRows": 0,
+                "executedRows": 1,
+                "siteReached": true,
+                "inDenominator": true,
+                "rowNote": null
+              },
+              {
+                "subject": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+                "owners": [
+                  "Trulic.Verification.MutationDisclosurePolicy.TextOf"
+                ],
+                "op": "TableCellFlip",
+                "edit": "EditText.Operator -> EditText.Expression",
+                "occurrence": 2,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 19,
+                "disqualifiedRows": 0,
+                "executedRows": 1,
+                "siteReached": true,
+                "inDenominator": true,
+                "rowNote": null
+              },
+              {
+                "subject": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+                "owners": [
+                  "Trulic.Verification.MutationDisclosurePolicy.TextOf"
+                ],
+                "op": "TableCellFlip",
+                "edit": "EditText.Operator -> EditText.Expression",
+                "occurrence": 3,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 19,
+                "disqualifiedRows": 0,
+                "executedRows": 1,
+                "siteReached": true,
+                "inDenominator": true,
+                "rowNote": null
+              },
+              {
+                "subject": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+                "owners": [
+                  "Trulic.Verification.MutationDisclosurePolicy.TextOf"
+                ],
+                "op": "TableCellFlip",
+                "edit": "EditText.Operator -> EditText.Expression",
+                "occurrence": 4,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 19,
+                "disqualifiedRows": 0,
+                "executedRows": 1,
+                "siteReached": true,
+                "inDenominator": true,
+                "rowNote": null
+              },
+              {
+                "subject": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+                "owners": [
+                  "Trulic.Verification.MutationDisclosurePolicy.TextOf"
+                ],
+                "op": "TableCellFlip",
+                "edit": "EditText.Operator -> EditText.Expression",
+                "occurrence": 5,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 19,
+                "disqualifiedRows": 0,
+                "executedRows": 1,
+                "siteReached": true,
+                "inDenominator": true,
+                "rowNote": null
+              },
+              {
+                "subject": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+                "owners": [
+                  "Trulic.Verification.MutationDisclosurePolicy.TextOf"
+                ],
+                "op": "TableCellFlip",
+                "edit": "EditText.Operator -> EditText.Expression",
+                "occurrence": 6,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 19,
+                "disqualifiedRows": 0,
+                "executedRows": 1,
+                "siteReached": true,
+                "inDenominator": true,
+                "rowNote": null
+              },
+              {
+                "subject": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+                "owners": [
+                  "Trulic.Verification.MutationDisclosurePolicy.TextOf"
+                ],
+                "op": "TableCellFlip",
+                "edit": "EditText.Guard -> EditText.Operator",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 19,
+                "disqualifiedRows": 0,
+                "executedRows": 1,
+                "siteReached": true,
+                "inDenominator": true,
+                "rowNote": null
+              },
+              {
+                "subject": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+                "owners": [
+                  "Trulic.Verification.MutationDisclosurePolicy.TextOf"
+                ],
+                "op": "TableCellFlip",
+                "edit": "EditText.Expression -> EditText.Guard",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 19,
+                "disqualifiedRows": 0,
+                "executedRows": 12,
+                "siteReached": true,
+                "inDenominator": true,
+                "rowNote": null
+              }
+            ]
+          },
+          "lines": 9,
+          "outcomes": 8
+        },
+        {
+          "target": "Trulic.Verification.MutationDisclosurePolicy.ShowsEdit",
+          "kind": "function",
+          "cc": 2,
+          "evidence": {
+            "cc": 2,
+            "coverage": {
+              "byExample": 2,
+              "byProofOnly": 0,
+              "sampledOnly": 0,
+              "unverifiedOnly": 0,
+              "dead": 0,
+              "none": 0
+            },
+            "mutation": {
+              "variants": 2,
+              "byRow": 2,
+              "byDefect": 0,
+              "byAnalysis": 0,
+              "byProof": 0,
+              "equivalentZ3": 0,
+              "equivalentSampled": 0,
+              "survivors": 0,
+              "noIndependentOracle": 0,
+              "unassessed": 0
+            },
+            "outcomes": [
+              {
+                "line": 107,
+                "column": 10,
+                "kind": "Table",
+                "ordinal": 0,
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Verification.MutationDisclosurePolicy.ShowsEdit",
+                    "entry": "ShowsEdit_Shown_unless_it_can_state_a_protected_result_Case1",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "line": 107,
+                "column": 10,
+                "kind": "Table",
+                "ordinal": 1,
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Verification.MutationDisclosurePolicy.ShowsEdit",
+                    "entry": "ShowsEdit_Shown_unless_it_can_state_a_protected_result_Case2",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.MutationDisclosurePolicy.ShowsEdit",
+                    "entry": "ShowsEdit_Shown_unless_it_can_state_a_protected_result_Case3",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.MutationDisclosurePolicy.ShowsEdit",
+                    "entry": "ShowsEdit_Shown_unless_it_can_state_a_protected_result_Case4",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.MutationDisclosurePolicy.ShowsEdit",
+                    "entry": "ShowsEdit_Shown_unless_it_can_state_a_protected_result_Case5",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.MutationDisclosurePolicy.ShowsEdit",
+                    "entry": "ShowsEdit_Shown_unless_it_can_state_a_protected_result_Case6",
+                    "kind": "row"
+                  }
+                ]
+              }
+            ],
+            "variants": [
+              {
+                "subject": "Trulic.Verification.MutationDisclosurePolicy.ShowsEdit",
+                "owners": [
+                  "Trulic.Verification.MutationDisclosurePolicy.ShowsEdit"
+                ],
+                "op": "TableCellFlip",
+                "edit": "false -> true",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 6,
+                "disqualifiedRows": 0,
+                "executedRows": 1,
+                "siteReached": true,
+                "inDenominator": true,
+                "rowNote": null
+              },
+              {
+                "subject": "Trulic.Verification.MutationDisclosurePolicy.ShowsEdit",
+                "owners": [
+                  "Trulic.Verification.MutationDisclosurePolicy.ShowsEdit"
+                ],
+                "op": "TableCellFlip",
+                "edit": "true -> false",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 6,
+                "disqualifiedRows": 0,
+                "executedRows": 5,
+                "siteReached": true,
+                "inDenominator": true,
+                "rowNote": null
+              }
+            ]
+          },
+          "lines": 3,
+          "outcomes": 2
+        }
+      ],
+      "rationale": "Which mutation variant edits a generated doc page shows (ADR-0017, #406,\n#1392). An edit prints source: an operator, a rounding mode, a precision\nor parameter names; an expression with the values it writes; or a\nguard's condition. An expression in a value position of a function whose\nreturn carries a redacting tag can state the returned value, so the page\nshows the placeholder. A condition and a rejection state no returned\nvalue. The C# adapter finds the edited node and its position in the\ndeclaration; this module decides. The mutation baseline keeps every edit\nas the run measured it.",
+      "imports": [],
+      "tags": [],
+      "types": [],
+      "traits": [],
+      "unions": [
+        {
+          "name": "EditOperator",
+          "visibility": "public",
+          "docs": "The operator of a mutation variant, as the variant generator names it.",
+          "variants": [
+            {
+              "name": "RelationalSwap"
+            },
+            {
+              "name": "ArithmeticSwap"
+            },
+            {
+              "name": "BooleanConnectiveSwap"
+            },
+            {
+              "name": "NegationRemoval"
+            },
+            {
+              "name": "RoundingModeFlip"
+            },
+            {
+              "name": "RejectionKindSwap"
+            },
+            {
+              "name": "TableCellFlip"
+            },
+            {
+              "name": "MatchArmResultStep"
+            },
+            {
+              "name": "IntrinsicCallReplacement"
+            },
+            {
+              "name": "CollationCapabilityElision"
+            },
+            {
+              "name": "ArrowTargetSwap"
+            },
+            {
+              "name": "ArrowGuardEdit"
+            },
+            {
+              "name": "ArrowReorder"
+            },
+            {
+              "name": "ArgumentTransposition"
+            },
+            {
+              "name": "ParameterTransposition"
+            },
+            {
+              "name": "RoundingDigitStep"
+            },
+            {
+              "name": "VariantValueStep"
+            },
+            {
+              "name": "GuardDeletion"
+            }
+          ],
+          "cases": [
+            {
+              "name": "RelationalSwap",
+              "kind": "inline"
+            },
+            {
+              "name": "ArithmeticSwap",
+              "kind": "inline"
+            },
+            {
+              "name": "BooleanConnectiveSwap",
+              "kind": "inline"
+            },
+            {
+              "name": "NegationRemoval",
+              "kind": "inline"
+            },
+            {
+              "name": "RoundingModeFlip",
+              "kind": "inline"
+            },
+            {
+              "name": "RejectionKindSwap",
+              "kind": "inline"
+            },
+            {
+              "name": "TableCellFlip",
+              "kind": "inline"
+            },
+            {
+              "name": "MatchArmResultStep",
+              "kind": "inline"
+            },
+            {
+              "name": "IntrinsicCallReplacement",
+              "kind": "inline"
+            },
+            {
+              "name": "CollationCapabilityElision",
+              "kind": "inline"
+            },
+            {
+              "name": "ArrowTargetSwap",
+              "kind": "inline"
+            },
+            {
+              "name": "ArrowGuardEdit",
+              "kind": "inline"
+            },
+            {
+              "name": "ArrowReorder",
+              "kind": "inline"
+            },
+            {
+              "name": "ArgumentTransposition",
+              "kind": "inline"
+            },
+            {
+              "name": "ParameterTransposition",
+              "kind": "inline"
+            },
+            {
+              "name": "RoundingDigitStep",
+              "kind": "inline"
+            },
+            {
+              "name": "VariantValueStep",
+              "kind": "inline"
+            },
+            {
+              "name": "GuardDeletion",
+              "kind": "inline"
+            }
+          ]
+        },
+        {
+          "name": "EditText",
+          "visibility": "public",
+          "docs": "What an edit's text prints.",
+          "variants": [
+            {
+              "name": "Operator",
+              "docs": "An operator, a rounding mode, a precision or parameter names: no value."
+            },
+            {
+              "name": "Expression",
+              "docs": "Source with the values it writes."
+            },
+            {
+              "name": "Guard",
+              "docs": "A guard's condition."
+            }
+          ],
+          "cases": [
+            {
+              "name": "Operator",
+              "kind": "inline",
+              "docs": "An operator, a rounding mode, a precision or parameter names: no value."
+            },
+            {
+              "name": "Expression",
+              "kind": "inline",
+              "docs": "Source with the values it writes."
+            },
+            {
+              "name": "Guard",
+              "kind": "inline",
+              "docs": "A guard's condition."
+            }
+          ]
+        },
+        {
+          "name": "EditPosition",
+          "visibility": "public",
+          "docs": "Where the edited source stands in its declaration.",
+          "variants": [
+            {
+              "name": "Value",
+              "docs": "A position whose value can reach the declaration's result."
+            },
+            {
+              "name": "Condition",
+              "docs": "An `if` or `check` condition, an arm's pattern or guard, a table key."
+            },
+            {
+              "name": "Rejection",
+              "docs": "A rejection and its payload: no returned value."
+            }
+          ],
+          "cases": [
+            {
+              "name": "Value",
+              "kind": "inline",
+              "docs": "A position whose value can reach the declaration's result."
+            },
+            {
+              "name": "Condition",
+              "kind": "inline",
+              "docs": "An `if` or `check` condition, an arm's pattern or guard, a table key."
+            },
+            {
+              "name": "Rejection",
+              "kind": "inline",
+              "docs": "A rejection and its payload: no returned value."
+            }
+          ]
+        }
+      ],
+      "enums": [],
+      "errors": [],
+      "shapes": [],
+      "entities": [],
+      "functions": [
+        {
+          "name": "TextOf",
+          "docs": "What an edit of `op` prints. A rounding step prints its precision, or the\nincrement literal of a rounding `by` one.",
+          "kind": "pure",
+          "visibility": "public",
+          "returns": "EditText",
+          "obligations": {
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
+          "params": [
+            {
+              "name": "op",
+              "type": "EditOperator"
+            },
+            {
+              "name": "byIncrement",
+              "type": "Boolean"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Text per operator",
+              "result": {
+                "kind": "verified"
+              },
+              "assertions": [
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "EditOperator.RelationalSwap",
+                        "type": "EditOperator"
+                      }
+                    },
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "EditOperator",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "EditText.Operator",
+                      "type": "EditText"
+                    }
+                  }
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "EditOperator.ArithmeticSwap",
+                        "type": "EditOperator"
+                      }
+                    },
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "EditOperator",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "EditText.Operator",
+                      "type": "EditText"
+                    }
+                  }
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "EditOperator.BooleanConnectiveSwap",
+                        "type": "EditOperator"
+                      }
+                    },
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "EditOperator",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "EditText.Operator",
+                      "type": "EditText"
+                    }
+                  }
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "EditOperator.NegationRemoval",
+                        "type": "EditOperator"
+                      }
+                    },
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "EditOperator",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "EditText.Expression",
+                      "type": "EditText"
+                    }
+                  }
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "EditOperator.RoundingModeFlip",
+                        "type": "EditOperator"
+                      }
+                    },
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "EditOperator",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "EditText.Operator",
+                      "type": "EditText"
+                    }
+                  }
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "EditOperator.RejectionKindSwap",
+                        "type": "EditOperator"
+                      }
+                    },
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "EditOperator",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "EditText.Expression",
+                      "type": "EditText"
+                    }
+                  }
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "EditOperator.TableCellFlip",
+                        "type": "EditOperator"
+                      }
+                    },
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "EditOperator",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "EditText.Expression",
+                      "type": "EditText"
+                    }
+                  }
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "EditOperator.MatchArmResultStep",
+                        "type": "EditOperator"
+                      }
+                    },
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "EditOperator",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "EditText.Expression",
+                      "type": "EditText"
+                    }
+                  }
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "EditOperator.IntrinsicCallReplacement",
+                        "type": "EditOperator"
+                      }
+                    },
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "EditOperator",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "EditText.Expression",
+                      "type": "EditText"
+                    }
+                  }
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "EditOperator.CollationCapabilityElision",
+                        "type": "EditOperator"
+                      }
+                    },
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "EditOperator",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "EditText.Expression",
+                      "type": "EditText"
+                    }
+                  }
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "EditOperator.ArrowTargetSwap",
+                        "type": "EditOperator"
+                      }
+                    },
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "EditOperator",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "EditText.Expression",
+                      "type": "EditText"
+                    }
+                  }
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "EditOperator.ArrowGuardEdit",
+                        "type": "EditOperator"
+                      }
+                    },
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "EditOperator",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "EditText.Expression",
+                      "type": "EditText"
+                    }
+                  }
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "EditOperator.ArrowReorder",
+                        "type": "EditOperator"
+                      }
+                    },
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "EditOperator",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "EditText.Expression",
+                      "type": "EditText"
+                    }
+                  }
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "EditOperator.ArgumentTransposition",
+                        "type": "EditOperator"
+                      }
+                    },
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "EditOperator",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "EditText.Expression",
+                      "type": "EditText"
+                    }
+                  }
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "EditOperator.ParameterTransposition",
+                        "type": "EditOperator"
+                      }
+                    },
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "EditOperator",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "EditText.Operator",
+                      "type": "EditText"
+                    }
+                  }
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "EditOperator.RoundingDigitStep",
+                        "type": "EditOperator"
+                      }
+                    },
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "EditOperator",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "EditText.Operator",
+                      "type": "EditText"
+                    }
+                  }
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "EditOperator.RoundingDigitStep",
+                        "type": "EditOperator"
+                      }
+                    },
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "EditOperator",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "EditText.Expression",
+                      "type": "EditText"
+                    }
+                  }
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "EditOperator.VariantValueStep",
+                        "type": "EditOperator"
+                      }
+                    },
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "EditOperator",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "EditText.Expression",
+                      "type": "EditText"
+                    }
+                  }
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "EditOperator.GuardDeletion",
+                        "type": "EditOperator"
+                      }
+                    },
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "EditOperator",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "EditText.Guard",
+                      "type": "EditText"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "ShowsEdit",
+          "docs": "Whether a page shows an edit's text: an expression in a value position\nof a function whose return carries a redacting tag reads as the\nplaceholder; a value at a tagged field is masked apart from this.",
+          "kind": "pure",
+          "visibility": "public",
+          "returns": "Boolean",
+          "obligations": {
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
+          "params": [
+            {
+              "name": "text",
+              "type": "EditText"
+            },
+            {
+              "name": "position",
+              "type": "EditPosition"
+            },
+            {
+              "name": "returnRedacts",
+              "type": "Boolean"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Shown unless it can state a protected result",
+              "result": {
+                "kind": "verified"
+              },
+              "assertions": [
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "EditText.Expression",
+                        "type": "EditText"
+                      }
+                    },
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "EditPosition.Value",
+                        "type": "EditPosition"
+                      }
+                    },
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "EditText",
+                    "EditPosition",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "false",
+                      "type": "Boolean"
+                    }
+                  }
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "EditText.Expression",
+                        "type": "EditText"
+                      }
+                    },
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "EditPosition.Value",
+                        "type": "EditPosition"
+                      }
+                    },
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "EditText",
+                    "EditPosition",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "true",
+                      "type": "Boolean"
+                    }
+                  }
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "EditText.Expression",
+                        "type": "EditText"
+                      }
+                    },
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "EditPosition.Condition",
+                        "type": "EditPosition"
+                      }
+                    },
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "EditText",
+                    "EditPosition",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "true",
+                      "type": "Boolean"
+                    }
+                  }
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "EditText.Expression",
+                        "type": "EditText"
+                      }
+                    },
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "EditPosition.Rejection",
+                        "type": "EditPosition"
+                      }
+                    },
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "EditText",
+                    "EditPosition",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "true",
+                      "type": "Boolean"
+                    }
+                  }
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "EditText.Operator",
+                        "type": "EditText"
+                      }
+                    },
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "EditPosition.Value",
+                        "type": "EditPosition"
+                      }
+                    },
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "EditText",
+                    "EditPosition",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "true",
+                      "type": "Boolean"
+                    }
+                  }
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "EditText.Guard",
+                        "type": "EditText"
+                      }
+                    },
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "EditPosition.Value",
+                        "type": "EditPosition"
+                      }
+                    },
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "EditText",
+                    "EditPosition",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "true",
                       "type": "Boolean"
                     }
                   }

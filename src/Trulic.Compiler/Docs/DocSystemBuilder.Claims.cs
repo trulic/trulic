@@ -41,11 +41,10 @@ public static partial class DocSystemBuilder
     }
 
     /// <summary>
-    /// What a function's rows hold that the docs never show (#406,
-    /// ADR-0017): <see cref="Inputs"/> names the inputs of a row bound to a
-    /// redacting parameter, and <see cref="Result"/> is true when the
-    /// function's return carries a redacting tag, so each row's expected
-    /// result is redacted. A rejection is not a returned value.
+    /// What a function's rows hold that the docs never show
+    /// (<see cref="DocRowDisclosure"/>): <see cref="Inputs"/> names the inputs
+    /// of a row bound to a redacting parameter, and <see cref="Result"/> is
+    /// true when the function's return carries a redacting tag.
     /// </summary>
     private sealed record RowRedaction(Func<VerifyAssertion, IReadOnlyCollection<int>?> Inputs, bool Result);
 
@@ -93,40 +92,35 @@ public static partial class DocSystemBuilder
     private static DocAssertion Assertion(
         ModuleScope scope, VerifyAssertion assertion, RowRedaction? redaction, Func<VerifyAssertion, DocNotAllowed?>? notAllowed)
     {
+        // Slots resolve on the row as written: the typing table holds its nodes.
         var redacted = redaction?.Inputs(assertion);
-        var redactsResult = redaction?.Result == true;
         if (DocTaggedFields.Current is { } tagged)
             assertion = tagged.Redact(assertion);
-
-        bool IsRedacted(int index) => redacted is not null && redacted.Contains(index);
+        var shown = DocRowDisclosure.Shown(assertion, redacted, redaction?.Result == true);
 
         // A row of facts that names its starting state (#744): its one
         // input is the sequence.
         var from = TransitionFacts.FromStateOf(assertion);
-        var inputs = from is null ? assertion.Inputs : [assertion.Inputs[0]];
-        var written = inputs
-            .Select((input, i) =>
-            {
-                var (path, value) = input is FieldAssignment { IsMapEntry: false } named
-                    ? (string.Join(".", named.Path), named.Value)
-                    : (null, input);
-                return new DocRowInput(path, IsRedacted(i) ? new DocValue.Redacted() : Value(scope, value));
-            })
+        var written = (from is null ? shown.Inputs : [shown.Inputs[0]])
+            .Select(input => input is FieldAssignment { IsMapEntry: false } named
+                ? new DocRowInput(string.Join(".", named.Path), Value(scope, named.Value))
+                : new DocRowInput(null, Value(scope, input)))
             .ToList();
 
         // #1241 (D5): the type the typing pass gives each input, one for
         // each, or none when the table holds none for one.
-        var inputTypes = inputs.Select(scope.TypeOf).ToList();
+        var inputTypes = (from is null ? assertion.Inputs : [assertion.Inputs[0]]).Select(scope.TypeOf).ToList();
 
         // #1241 (D5): each value whose text does not name its type, with
-        // that type, as the page shows it.
-        var expected = assertion.Expected;
-        var inferred = assertion.Inputs
-            .Where((_, i) => !IsRedacted(i))
-            .Append(redactsResult ? null : expected.EqualityValue)
+        // that type, as the page shows it. The typing table is keyed by
+        // place, so a placeholder would take its value's type: it is left out.
+        var expected = shown.Expected;
+        var inferred = shown.Inputs
+            .Append(expected.EqualityValue)
             .Append(expected.RejectsValue)
             .Where(value => value is not null)
             .Select(value => value is FieldAssignment named ? named.Value : value!)
+            .Where(value => !DocRowDisclosure.IsPlaceholder(value))
             .Select(value => scope.InferredOf(value) is { } type
                 ? new DocInferredValue(TrulicExpressionFormatter.Format(value), type)
                 : null)
@@ -138,7 +132,7 @@ public static partial class DocSystemBuilder
             written,
             from is null ? null : TrulicExpressionFormatter.Format(from),
             inputTypes.All(type => type is not null) ? inputTypes.Select(type => type!).ToList() : null,
-            Expected(scope, expected, redactsResult),
+            Expected(scope, expected),
             inferred,
             // Read from the redacted row: its subject can hold a tagged field's value.
             notAllowed?.Invoke(assertion));
@@ -159,16 +153,11 @@ public static partial class DocSystemBuilder
     /// <summary>
     /// The expected outcome of a row: a comparison, which alone carries the
     /// <c>emits</c> and <c>tagged</c> forms; a pattern; or a rejection. A
-    /// form the parser does not produce stops the build. When
-    /// <paramref name="redactsResult"/>, each value a comparison or a pattern
-    /// states of the returned value is redacted; the operator, the spelling,
-    /// the events and the tags stay, and a rejection's payload is no
-    /// returned value.
+    /// form the parser does not produce stops the build. A value
+    /// <see cref="DocRowDisclosure"/> hid reads as <see cref="DocValue.Redacted"/>.
     /// </summary>
-    private static DocExpected Expected(ModuleScope scope, VerifyExpectation expected, bool redactsResult)
+    private static DocExpected Expected(ModuleScope scope, VerifyExpectation expected)
     {
-        DocValue Result(AstNode value) => redactsResult ? new DocValue.Redacted() : Value(scope, value);
-
         if (expected.EqualityValue is { } equality)
         {
             // The shared tag formatter keeps a parameterized tag's arguments
@@ -178,7 +167,7 @@ public static partial class DocSystemBuilder
                 : null;
             return new DocExpected.Compares(
                 Comparison(expected.ComparisonOp),
-                Result(equality),
+                Value(scope, equality),
                 // `is value tagged [...]` is written with `is`.
                 expected.SpelledIs || tagged is not null,
                 expected.EmitsValues?.Select(TrulicExpressionFormatter.Format).ToList(),
@@ -189,8 +178,8 @@ public static partial class DocSystemBuilder
         if (expected.PatternItems is { } items)
             return new DocExpected.Matches([.. items.Select(item => item switch
             {
-                { Field: { } field } => (DocPatternItem)new DocPatternItem.Field(string.Join(".", field.Path), Result(field.Value)),
-                { Predicate: { } predicate } => new DocPatternItem.Predicate(Result(predicate)),
+                { Field: { } field } => (DocPatternItem)new DocPatternItem.Field(string.Join(".", field.Path), Value(scope, field.Value)),
+                { Predicate: { } predicate } => new DocPatternItem.Predicate(Value(scope, predicate)),
                 _ => throw new InvalidOperationException("a pattern item is a field or a predicate"),
             })]);
         if (expected.RejectsValue is { } rejects)
@@ -198,36 +187,13 @@ public static partial class DocSystemBuilder
         throw new InvalidOperationException("a verify row's expectation has no form the docs know");
     }
 
-    /// <summary>A value as the model holds it. A whole value at a tagged
-    /// field reads as the placeholder (<see cref="DocTaggedFields"/>), which no
-    /// source can write, and is <see cref="DocValue.Redacted"/>.</summary>
+    /// <summary>A value as the model holds it. A value the row's disclosure
+    /// or a tagged field hid reads as the placeholder, which no source can
+    /// write, and is <see cref="DocValue.Redacted"/>.</summary>
     private static DocValue Value(ModuleScope scope, AstNode value) =>
-        value is IdentifierExpr { Name: DocRedaction.Placeholder }
+        DocRowDisclosure.IsPlaceholder(value)
             ? new DocValue.Redacted()
             : new DocValue.Shown(TrulicExpressionFormatter.Format(value), scope.TypeOf(value));
-
-    /// <summary>
-    /// The written row input indexes whose typer-owned slots name a
-    /// redacting parameter (#406, ADR-0017); null when no parameter is tagged.
-    /// </summary>
-    private static HashSet<int>? RedactedInputIndexes(
-        IReadOnlyList<ParamDecl> parameters,
-        IReadOnlyCollection<string> redactingTagNames,
-        VerifyAssertion assertion,
-        Func<AstNode, RowSlot?> rowSlotOf)
-    {
-        var redacting = new HashSet<string>(parameters
-            .Where(parameter => DocRedaction.ShouldRedact(parameter.Tags, redactingTagNames))
-            .Select(parameter => parameter.Name), StringComparer.Ordinal);
-        if (redacting.Count == 0)
-            return null;
-        HashSet<int>? indexes = null;
-        for (var i = 0; i < assertion.Inputs.Count; i++)
-            if (rowSlotOf(assertion.Inputs[i]) is { Kind: RowSlotKind.Parameter } slot
-                && redacting.Contains(slot.Name))
-                (indexes ??= []).Add(i);
-        return indexes;
-    }
 
     /// <summary>
     /// A row that expects the block's own refusal (#744):
