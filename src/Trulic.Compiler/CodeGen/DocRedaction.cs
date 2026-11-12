@@ -4,12 +4,12 @@ namespace Trulic.Compiler.CodeGen;
 
 /// <summary>
 /// Generated-docs disclosure policy (ADR-0017, #406). Documentation is an
-/// "emitted artifact" under §9, so a value bound to a field/parameter carrying
-/// a <c>blocks [...]</c> tag (canonically <c>@Secret</c>) must never appear in
+/// "emitted artifact" under §9, so a tagged value — one bound to a field or
+/// parameter, or returned by a function whose return carries a
+/// <c>blocks [...]</c> tag (canonically <c>@Secret</c>) — must never appear in
 /// the Markdown or JSON doc artifact. The redaction is <b>always-on and
-/// non-configurable</b>: sample values in <c>example</c> blocks and verify
-/// literals bound to a redacting parameter are replaced with
-/// <see cref="Placeholder"/>. <c>@PII</c> is rendered as-is — example values are
+/// non-configurable</b>: such sample values in <c>example</c> blocks and verify
+/// literals are replaced with <see cref="Placeholder"/>. <c>@PII</c> is rendered as-is — example values are
 /// authored, public documentation (the governance docs state that stance).
 /// </summary>
 internal static class DocRedaction

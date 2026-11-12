@@ -74,6 +74,29 @@ public class DocSchemaTests
             $"{emitter.Name} names the source; a docs format reads the DocSystem only (#1381):\n" + string.Join("\n", found));
     }
 
+    /// <summary>
+    /// Redaction belongs to the model (#1392, ADR-0017): the builder makes a
+    /// redacted value, and a docs format only decides how to show one. An
+    /// emitter that named the policy could redact, or fail to, on its own.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Emitters))]
+    public void EmitterSource_LeavesRedactionToTheModel(Type emitter)
+    {
+        var directory = Path.Combine(GoldenFile.RepoRoot(), "src", "Trulic.Compiler", "CodeGen");
+        var files = Directory.GetFiles(directory, emitter.Name + ".cs")
+            .Concat(Directory.GetFiles(directory, emitter.Name + ".*.cs"))
+            .ToList();
+        Assert.NotEmpty(files);
+        var found = (from file in files
+                     from line in File.ReadLines(file).Select((text, index) => (text, index))
+                     where line.text.Contains(nameof(DocRedaction), StringComparison.Ordinal)
+                         || line.text.Contains(nameof(DocTaggedFields), StringComparison.Ordinal)
+                     select $"{Path.GetFileName(file)}:{line.index + 1}: {line.text.Trim()}").ToList();
+        Assert.True(found.Count == 0,
+            $"{emitter.Name} applies redaction; the model builder does (#1392):\n" + string.Join("\n", found));
+    }
+
     /// <summary>The type of the source that <paramref name="type"/> names, itself or as an element or argument.</summary>
     private static Type? FromSource(Type type)
     {

@@ -1,0 +1,92 @@
+<section id="m-Test.Docs.States" class="page module">
+<h1>Module: Test.Docs.States</h1>
+<p><em>Numeric model: <code>exact-rational-v1</code> (language reference §4.8).</em></p>
+<h2>Tags</h2>
+<table>
+<thead>
+<tr><th>Tag</th><th style="text-align:center">Propagates</th><th>Blocks</th><th>Parameters</th></tr>
+</thead>
+<tbody>
+<tr><td><code>@Secret</code></td><td style="text-align:center">yes</td><td>Logging</td><td>—</td></tr>
+</tbody>
+</table>
+<h2>Functions</h2>
+<div class="decl" id="d-Test.Docs.States.Same" data-name="same" data-trust="sampled">
+<h3><code>pure Same(n: Integer): Integer</code></h3>
+<p><strong>Evidence:</strong> 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1</p>
+<p><strong>Mutation:</strong> not measured</p>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>verified rows</strong> <em>[verified]</em>
+<ul>
+<li><code>1</code> == 1</li>
+</ul>
+</li>
+<li><strong>failed rows</strong> <em>[failed]</em>
+<ul>
+<li><code>2</code> == 2</li>
+</ul>
+</li>
+<li><strong>refused rows</strong> <em>[refused]</em>
+<ul>
+<li><code>3</code> == 3</li>
+</ul>
+</li>
+<li><strong>unverified rows</strong> <em>[unverified]</em>
+<ul>
+<li><code>4</code> == 4</li>
+</ul>
+</li>
+<li><strong>rows with no result</strong> <em>[no result]</em>
+<ul>
+<li><code>5</code> == 5</li>
+</ul>
+</li>
+</ul>
+<p><strong>Forall claims:</strong></p>
+<ul>
+<li><strong>proven claim</strong> <em>[proven]</em> — <code>forall (n)</code>
+<ul>
+<li>Assumption evidence: assumptions of the proven claim</li>
+<li><code>n</code> == n — inferred: <code>n: Integer</code></li>
+</ul>
+</li>
+<li><strong>sampled claim</strong> <em>[sampled(40)]</em> — <code>forall (n) where n &gt; 1</code>
+<ul>
+<li><code>n</code> == n — inferred: <code>n: Integer</code></li>
+</ul>
+</li>
+<li><strong>skipped claim</strong> <em>[skipped: rows failed]</em> — <code>forall (n) where n &gt; 0</code>
+<ul>
+<li><code>n</code> == n — inferred: <code>n: Integer</code></li>
+</ul>
+</li>
+</ul>
+</div>
+<div class="decl" id="d-Test.Docs.States.Differs" data-name="differs" data-tags="secret">
+<h3><code>pure Differs(key: @Secret String, label: String): Boolean</code></h3>
+<p><strong>Evidence:</strong> 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1</p>
+<p><strong>Mutation:</strong> not measured</p>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>keys</strong> <em>[verified]</em>
+<ul>
+<li><code>(key: [redacted], label: "[redacted]")</code> == true</li>
+</ul>
+</li>
+</ul>
+</div>
+<h2>Module evidence</h2>
+<p><strong>Evidence:</strong> 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2</p>
+<p><strong>Mutation:</strong> not measured</p>
+<h2>Trust</h2>
+<p><strong>Totals:</strong> 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2; mutation: not measured</p>
+<table>
+<thead>
+<tr><th>Kind</th><th>Declaration</th><th>Rests on</th><th>Reason</th></tr>
+</thead>
+<tbody>
+<tr><td>sampled</td><td><code>Same</code></td><td><code>sampled claim</code></td><td>held on 40 sampled case(s)</td></tr>
+</tbody>
+</table>
+</section>

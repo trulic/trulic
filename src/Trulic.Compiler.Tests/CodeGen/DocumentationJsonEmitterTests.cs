@@ -148,10 +148,11 @@ public class DocumentationJsonEmitterTests
     // =========================================================================
 
     [Fact]
-    public void VerificationStatus_SurfacedOnForallClaim_WhenProvided_OmittedOtherwise()
+    public void AForallClaim_WritesItsResult_InEachStateOfTheRun()
     {
-        // #407: the JSON artifact carries a per-claim `status` so a compliance
-        // consumer can distinguish a refused/unverified claim from a verified one.
+        // #407, #1392: every claim has a result. A build that runs no claims
+        // writes `notRun`, a run with no row for the claim `noResult`, and a
+        // proof carries its assumption evidence.
         var src = """
             module Test.Doc
             pure Id(n: Integer): Integer
@@ -163,59 +164,25 @@ public class DocumentationJsonEmitterTests
         var proof = module.Declarations.OfType<FunctionDecl>().Single().ForallBlocks.Single();
         var key = DocVerificationStatus.KeyFor("Test.Doc.Id", DocVerificationStatus.Forall,
             proof.Location.Line, proof.Location.Column);
-        var evidenceKey = DocVerificationStatus.EvidenceKeyFor(
-            "Test.Doc.Id", DocVerificationStatus.Forall, proof.Location.Line, proof.Location.Column);
 
-        // Omitted on an AST-only artifact.
-        using (var plain = ParseJson(DocRender.Json([module], result)))
+        string ResultOf(DocClaimRun? claims)
         {
-            var p = plain.RootElement.GetProperty("modules")[0]
-                .GetProperty("functions")[0].GetProperty("forallClaims")[0];
-            Assert.False(p.TryGetProperty("status", out _));
-            Assert.False(p.TryGetProperty("assumptionEvidence", out _));
+            using var doc = ParseJson(DocRender.Json([module], result, claims: claims));
+            return doc.RootElement.GetProperty("modules")[0].GetProperty("functions")[0]
+                .GetProperty("forallClaims")[0].GetProperty("result").GetRawText();
         }
 
-        // Present when the status map is supplied.
-        var json = DocRender.Json([module], result,
-            verificationStatus: new Dictionary<string, string>
-            {
-                [key] = DocVerificationStatus.Proven,
-                [evidenceKey] = "obligation at line 3: bounded input at line 2",
-            });
-        using var doc = ParseJson(json);
-        var proofJson = doc.RootElement.GetProperty("modules")[0]
-            .GetProperty("functions")[0].GetProperty("forallClaims")[0];
-        Assert.Equal("proven", proofJson.GetProperty("status").GetString());
-        Assert.False(proofJson.TryGetProperty("sampleCount", out _));
-        Assert.Equal(
-            "obligation at line 3: bounded input at line 2",
-            proofJson.GetProperty("assumptionEvidence").GetString());
+        Assert.Equal("""{"kind":"notRun"}""", Compact(ResultOf(null)));
+        Assert.Equal("""{"kind":"noResult"}""", Compact(ResultOf(DocRender.Claims(new Dictionary<string, ClaimResult>()))));
+        Assert.Equal("""{"kind":"proven","assumptions":"obligation at line 3: bounded input at line 2"}""", Compact(ResultOf(
+            DocRender.Claims(new Dictionary<string, ClaimResult> { [key] = new ClaimResult.Proven("obligation at line 3: bounded input at line 2") }))));
+        Assert.Equal("""{"kind":"proven"}""", Compact(ResultOf(
+            DocRender.Claims(new Dictionary<string, ClaimResult> { [key] = new ClaimResult.Proven(null) }))));
+        Assert.Equal("""{"kind":"sampled","cases":200}""", Compact(ResultOf(
+            DocRender.Claims(new Dictionary<string, ClaimResult> { [key] = new ClaimResult.Sampled(200) }))));
     }
 
-    [Fact]
-    public void ASampledForallClaim_WritesTheSampledStatusAndItsCaseCount()
-    {
-        // #922: when Z3 refuses a forall claim and the sampler holds, the
-        // badge is sampled(N). The artifact splits it into a status and a count.
-        var module = TrulicParser.Parse("""
-            module Test.Doc
-            pure Id(n: Integer): Integer
-              verify "identity" forall (n) { (n) == n }
-            { return n; }
-            """);
-        var result = SemanticAnalyzer.Analyze([module]);
-        var block = module.Declarations.OfType<FunctionDecl>().Single().ForallBlocks.Single();
-        var key = DocVerificationStatus.KeyFor("Test.Doc.Id", DocVerificationStatus.Forall,
-            block.Location.Line, block.Location.Column);
-
-        using var doc = ParseJson(DocRender.Json([module], result,
-            verificationStatus: new Dictionary<string, string> { [key] = DocVerificationStatus.Sampled(200) }));
-        var claim = doc.RootElement.GetProperty("modules")[0]
-            .GetProperty("functions")[0].GetProperty("forallClaims")[0];
-
-        Assert.Equal("sampled", claim.GetProperty("status").GetString());
-        Assert.Equal(200, claim.GetProperty("sampleCount").GetInt32());
-    }
+    private static string Compact(string json) => System.Text.Json.Nodes.JsonNode.Parse(json)!.ToJsonString();
 
     [Fact]
     public void EmitNamespace_NoPrefix_Omitted()
@@ -1092,7 +1059,7 @@ public class DocumentationJsonEmitterTests
         var assertions = verification.GetProperty("assertions");
         Assert.Equal(2, assertions.GetArrayLength());
         Assert.Equal("rejects", assertions[0].GetProperty("expected").GetProperty("kind").GetString());
-        Assert.Equal("equality", assertions[1].GetProperty("expected").GetProperty("kind").GetString());
+        Assert.Equal("compares", assertions[1].GetProperty("expected").GetProperty("kind").GetString());
     }
 
     // =========================================================================
@@ -1122,9 +1089,9 @@ public class DocumentationJsonEmitterTests
         Assert.True(example.TryGetProperty("assignments", out var assignments));
         Assert.Equal(2, assignments.GetArrayLength());
         Assert.Equal("Sku", assignments[0].GetProperty("path").GetString());
-        Assert.Equal("\"WIDGET-001\"", assignments[0].GetProperty("value").GetString());
+        Assert.Equal("\"WIDGET-001\"", assignments[0].GetProperty("value").GetProperty("text").GetString());
         Assert.Equal("Quantity", assignments[1].GetProperty("path").GetString());
-        Assert.Equal("2", assignments[1].GetProperty("value").GetString());
+        Assert.Equal("2", assignments[1].GetProperty("value").GetProperty("text").GetString());
     }
 
     /// <summary>#700: a written example type is carried as written; an example
@@ -1449,7 +1416,7 @@ public class DocumentationJsonEmitterTests
         var assertions = v.GetProperty("assertions");
         Assert.Equal(1, assertions.GetArrayLength());
         var assertion = assertions[0];
-        Assert.Equal("pattern", assertion.GetProperty("expected").GetProperty("kind").GetString());
+        Assert.Equal("matches", assertion.GetProperty("expected").GetProperty("kind").GetString());
     }
 
     [Fact]
@@ -1646,7 +1613,7 @@ public class DocumentationJsonEmitterTests
         var doc = ParseJson(json);
         var example = doc.RootElement.GetProperty("modules")[0]
             .GetProperty("shapes")[0].GetProperty("examples")[0];
-        var value = example.GetProperty("assignments")[0].GetProperty("value").GetString();
+        var value = example.GetProperty("assignments")[0].GetProperty("value").GetProperty("text").GetString();
         // Parser unescaped the source `"a\"b"` into the three-character value `a"b`;
         // the formatter must re-escape the inner quote so the output stays
         // valid Trulic source.
@@ -1669,7 +1636,7 @@ public class DocumentationJsonEmitterTests
         var doc = ParseJson(json);
         var value = doc.RootElement.GetProperty("modules")[0]
             .GetProperty("shapes")[0].GetProperty("examples")[0]
-            .GetProperty("assignments")[0].GetProperty("value").GetString();
+            .GetProperty("assignments")[0].GetProperty("value").GetProperty("text").GetString();
         // Source `"a\\b"` → parser value `a\b` → formatter value `"a\\b"`.
         Assert.Equal("\"a\\\\b\"", value);
     }
@@ -1813,9 +1780,11 @@ public class DocumentationJsonEmitterTests
         var first = assertions[0];
         var firstInputs = first.GetProperty("inputs");
         Assert.Equal(1, firstInputs.GetArrayLength());
-        Assert.Equal("2", firstInputs[0].GetString());
-        Assert.Equal("equality", first.GetProperty("expected").GetProperty("kind").GetString());
-        Assert.Equal("4", first.GetProperty("expected").GetProperty("value").GetString());
+        Assert.Equal("2", firstInputs[0].GetProperty("value").GetProperty("text").GetString());
+        Assert.False(firstInputs[0].TryGetProperty("path", out _));
+        Assert.Equal("compares", first.GetProperty("expected").GetProperty("kind").GetString());
+        Assert.Equal("==", first.GetProperty("expected").GetProperty("op").GetString());
+        Assert.Equal("4", first.GetProperty("expected").GetProperty("value").GetProperty("text").GetString());
     }
 
     [Fact]
@@ -1851,11 +1820,12 @@ public class DocumentationJsonEmitterTests
             .GetProperty("verifications")[0]
             .GetProperty("assertions")[0]
             .GetProperty("expected");
-        Assert.Equal("pattern", expected.GetProperty("kind").GetString());
-        var fields = expected.GetProperty("fields");
+        Assert.Equal("matches", expected.GetProperty("kind").GetString());
+        var fields = expected.GetProperty("items");
         Assert.Equal(2, fields.GetArrayLength());
+        Assert.Equal("field", fields[0].GetProperty("kind").GetString());
         Assert.Equal("Count", fields[0].GetProperty("path").GetString());
-        Assert.Equal("0", fields[0].GetProperty("value").GetString());
+        Assert.Equal("0", fields[0].GetProperty("value").GetProperty("text").GetString());
         Assert.Equal("Name", fields[1].GetProperty("path").GetString());
     }
 
@@ -1889,9 +1859,10 @@ public class DocumentationJsonEmitterTests
             .GetProperty("verifications")[0]
             .GetProperty("assertions")[0]
             .GetProperty("expected")
-            .GetProperty("fields");
+            .GetProperty("items");
         Assert.Equal(2, fields.GetArrayLength());
-        Assert.Equal("Count >= 0", fields[0].GetProperty("predicate").GetString());
+        Assert.Equal("predicate", fields[0].GetProperty("kind").GetString());
+        Assert.Equal("Count >= 0", fields[0].GetProperty("condition").GetProperty("text").GetString());
         Assert.False(fields[0].TryGetProperty("path", out _));
         Assert.Equal("Count", fields[1].GetProperty("path").GetString());
     }
@@ -1922,7 +1893,7 @@ public class DocumentationJsonEmitterTests
             .GetProperty("assertions")[0]
             .GetProperty("expected");
         Assert.Equal("rejects", expected.GetProperty("kind").GetString());
-        Assert.Contains("BadInput.Invalid", expected.GetProperty("value").GetString());
+        Assert.Contains("BadInput.Invalid", expected.GetProperty("value").GetProperty("text").GetString());
     }
 
     [Fact]
@@ -1990,7 +1961,8 @@ public class DocumentationJsonEmitterTests
             .GetProperty("assertions")[0]
             .GetProperty("expected");
 
-        Assert.Equal("equality", expectation.GetProperty("kind").GetString());
+        Assert.Equal("compares", expectation.GetProperty("kind").GetString());
+        Assert.False(expectation.TryGetProperty("spelledIs", out _));
         Assert.True(expectation.TryGetProperty("emits", out var emits),
             "expected equality assertion to carry an `emits` sidecar for `== x emits [...]`");
         Assert.Equal(1, emits.GetArrayLength());
@@ -2031,12 +2003,14 @@ public class DocumentationJsonEmitterTests
             .GetProperty("assertions")[0]
             .GetProperty("expected");
 
-        Assert.Equal("equality", expectation.GetProperty("kind").GetString());
-        Assert.True(expectation.TryGetProperty("taggedWith", out var taggedWith));
+        Assert.Equal("compares", expectation.GetProperty("kind").GetString());
+        Assert.True(expectation.GetProperty("spelledIs").GetBoolean());
+        Assert.True(expectation.TryGetProperty("tagged", out var tagged));
+        var taggedWith = tagged.GetProperty("tags");
         Assert.Equal(1, taggedWith.GetArrayLength());
         Assert.Equal("@Owner", taggedWith[0].GetString());
         // Positive `tagged [...]` keeps the artifact unchanged: no notTagged key.
-        Assert.False(expectation.TryGetProperty("notTagged", out _));
+        Assert.False(tagged.TryGetProperty("not", out _));
     }
 
     [Fact]
@@ -2179,11 +2153,11 @@ public class DocumentationJsonEmitterTests
             .GetProperty("assertions")[0]
             .GetProperty("expected");
 
-        Assert.True(expectation.TryGetProperty("taggedWith", out var taggedWith));
+        Assert.True(expectation.TryGetProperty("tagged", out var tagged));
+        var taggedWith = tagged.GetProperty("tags");
         Assert.Equal(1, taggedWith.GetArrayLength());
         Assert.Equal("@PII", taggedWith[0].GetString());
-        Assert.True(expectation.TryGetProperty("notTagged", out var notTagged));
-        Assert.True(notTagged.GetBoolean());
+        Assert.True(tagged.GetProperty("not").GetBoolean());
     }
 
     [Fact]
@@ -2221,7 +2195,8 @@ public class DocumentationJsonEmitterTests
             .GetProperty("verifications")[0]
             .GetProperty("assertions")[0]
             .GetProperty("expected")
-            .GetProperty("taggedWith");
+            .GetProperty("tagged")
+            .GetProperty("tags");
 
         Assert.Equal(1, taggedWith.GetArrayLength());
         // Full `@Name(arg)` rendering — args must not be dropped.
@@ -2714,13 +2689,13 @@ public class DocumentationJsonEmitterTests
             Assert.Equal("Positive", site.GetProperty("typeAlias").GetString());
             Assert.False(site.TryGetProperty("function", out _));
             Assert.False(site.TryGetProperty("shape", out _));
-            Assert.False(site.TryGetProperty("status", out _));
+            Assert.Equal("notRun", site.GetProperty("result").GetProperty("kind").GetString());
         }
 
         using var doc = ParseJson(DocRender.Json([module], result,
-            verificationStatus: new Dictionary<string, string> { [key] = "verified" }));
+            claims: DocRender.Claims(new Dictionary<string, ClaimResult> { [key] = new ClaimResult.Verified() })));
         var anchor = doc.RootElement.GetProperty("requirements")[0].GetProperty("fulfilledBy")[0];
-        Assert.Equal("verified", anchor.GetProperty("status").GetString());
+        Assert.Equal("verified", anchor.GetProperty("result").GetProperty("kind").GetString());
     }
 
     [Fact]
@@ -3014,21 +2989,21 @@ public class DocumentationJsonEmitterTests
         // The first proof has no `where` clause, so the field is absent.
         Assert.False(identity.TryGetProperty("where", out _));
         var firstAssertion = identity.GetProperty("assertions")[0];
-        Assert.Equal("equality", firstAssertion.GetProperty("expected").GetProperty("kind").GetString());
-        Assert.Equal("item", firstAssertion.GetProperty("expected").GetProperty("value").GetString());
+        Assert.Equal("compares", firstAssertion.GetProperty("expected").GetProperty("kind").GetString());
+        Assert.Equal("item", firstAssertion.GetProperty("expected").GetProperty("value").GetProperty("text").GetString());
         // Default `==` operator is omitted so artifacts stay byte-identical
         // for verify-only callers.
-        Assert.False(firstAssertion.GetProperty("expected").TryGetProperty("comparisonOp", out _));
+        Assert.Equal("==", firstAssertion.GetProperty("expected").GetProperty("op").GetString());
 
         var bounded = proofs[1];
         Assert.Equal("discount never exceeds the input", bounded.GetProperty("name").GetString());
         Assert.Equal(2, bounded.GetProperty("bindings").GetArrayLength());
         Assert.Contains(">= 0.0", bounded.GetProperty("where").GetString());
         var boundedExpected = bounded.GetProperty("assertions")[0].GetProperty("expected");
-        Assert.Equal("equality", boundedExpected.GetProperty("kind").GetString());
+        Assert.Equal("compares", boundedExpected.GetProperty("kind").GetString());
         // Ordering operators on forall rows surface via `comparisonOp`.
-        Assert.Equal("<=", boundedExpected.GetProperty("comparisonOp").GetString());
-        Assert.Equal("item", boundedExpected.GetProperty("value").GetString());
+        Assert.Equal("<=", boundedExpected.GetProperty("op").GetString());
+        Assert.Equal("item", boundedExpected.GetProperty("value").GetProperty("text").GetString());
     }
 
     [Fact]
@@ -3053,8 +3028,8 @@ public class DocumentationJsonEmitterTests
         var c = conjectures[0];
         Assert.Equal("always non-negative", c.GetProperty("name").GetString());
         var expected = c.GetProperty("assertions")[0].GetProperty("expected");
-        Assert.Equal(">=", expected.GetProperty("comparisonOp").GetString());
-        Assert.Equal("0", expected.GetProperty("value").GetString());
+        Assert.Equal(">=", expected.GetProperty("op").GetString());
+        Assert.Equal("0", expected.GetProperty("value").GetProperty("text").GetString());
     }
 
     [Fact]

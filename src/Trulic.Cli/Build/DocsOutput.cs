@@ -114,13 +114,13 @@ internal static class DocsOutput
             SweepLeftovers(parentDir);
             Directory.CreateDirectory(stagingDir);
 
-            IReadOnlyDictionary<string, string>? verificationStatus = null;
-            IReadOnlyDictionary<string, string?>? moduleStatus = null;
+            DocClaimRun? claims = null;
+            IReadOnlyDictionary<string, DocModuleBadge>? moduleBadges = null;
             IReadOnlyList<ModuleTrustEntry>? buildTrust = null;
             if (verified)
             {
-                verificationStatus = DocClaimStatusMap.Build(modules, run.Results, run.SkippedClaims);
-                moduleStatus = DocClaimStatusMap.BuildModuleRollup(modules, run.Results);
+                claims = DocClaimStatusMap.Build(modules, run.Results, run.SkippedClaims);
+                moduleBadges = DocClaimStatusMap.BuildModuleRollup(modules, run.Results);
                 buildTrust =
                 [
                     .. DocTrustEntries.FromRun(modules, run.Results),
@@ -139,8 +139,8 @@ internal static class DocsOutput
                 config,
                 new DocRunFacts
                 {
-                    VerificationStatus = verificationStatus,
-                    ModuleStatus = moduleStatus,
+                    Claims = claims,
+                    ModuleBadges = moduleBadges,
                     BuildTrust = buildTrust,
                     CallerCredit = callerCredit,
                     OwnerFigures = verified

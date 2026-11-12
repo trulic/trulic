@@ -39,7 +39,7 @@ Non-negative monetary amount.
 
 **Verified construction:**
 
-- **positive quantity** — fulfills `SPEC-QTY-001`
+- **positive quantity** _[not run]_ — fulfills `SPEC-QTY-001`
   - `0` rejects InvalidQuantity
   - `1` == 1
 
@@ -131,7 +131,7 @@ Satisfies Billable through a field alias.
 
 **Verified transitions:**
 
-- **counts placements** — fulfills `SPEC-COUNT-001`
+- **counts placements** _[not run]_ — fulfills `SPEC-COUNT-001`
   - `[OrderEvent.OrderPlaced { OrderId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" }]` is { Total: 1 }
 
 ## Entities
@@ -191,7 +191,7 @@ flowchart LR
 
 **Verified transitions:**
 
-- **lifecycle** — fulfills `SPEC-LIFE-001`
+- **lifecycle** _[not run]_ — fulfills `SPEC-LIFE-001`
   - `Confirm(Order.Draft)` is { Status: OrderStatus.Confirmed }
 
 ## Functions
@@ -204,7 +204,7 @@ Returns whether an order can still be cancelled.
 
 **Verified behaviors:**
 
-- **Draft and Confirmed are cancellable** — fulfills `SPEC-CANCEL-002`
+- **Draft and Confirmed are cancellable** _[not run]_ — fulfills `SPEC-CANCEL-002`
   - `OrderStatus.Draft` == true
   - `OrderStatus.Paid` == false
 
@@ -225,7 +225,7 @@ Strips personal data; the return contract proves the output is clean.
 
 **Verified behaviors:**
 
-- **declassified output**
+- **declassified output** _[not run]_
   - `[redacted]` is "REDACTED" not tagged [@PII]
 
 ## Trust

@@ -74,8 +74,10 @@ public static class DocTrustEntries
         IReadOnlyList<ModuleDecl> modules, IReadOnlyDictionary<string, MutationRatchet.Entry> evidence)
     {
         var entries = new List<ModuleTrustEntry>();
+        var redaction = new DocMutationRedaction(modules);
         foreach (var variant in evidence.Values.SelectMany(entry => entry.Variants ?? [])
-            .Where(variant => variant.Verdict == DocMutationVerdict.EquivalentBySampling))
+            .Where(variant => variant.Verdict == DocMutationVerdict.EquivalentBySampling)
+            .Select(redaction.Shown))
         {
             var module = modules.Where(module => variant.Subject.StartsWith(module.Name + ".", StringComparison.Ordinal))
                 .OrderByDescending(module => module.Name.Length).First();

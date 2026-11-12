@@ -1,5 +1,6 @@
 using System.Text;
 using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Docs;
 using Trulic.Lsp.Refactoring;
 using Trulic.Lsp.Verification;
 using Trulic.Runtime.Verification;
@@ -201,7 +202,7 @@ public static class HoverProvider
     {
         string[] order = ["proven", "sampled", "failed", "unverified", "refused", "pending"];
         var badges = claims
-            .Select(r => r is null ? "pending" : DocClaimStatusMap.ForallBadge(r.State, r.SampledCases))
+            .Select(r => r is null ? "pending" : DocClaimStatusMap.ForallResult(r.State, r.SampledCases).Label())
             .GroupBy(b => b, StringComparer.Ordinal)
             .OrderBy(g => Array.FindIndex(order, o => g.Key.StartsWith(o, StringComparison.Ordinal)))
             .ThenBy(g => g.Key, StringComparer.Ordinal)

@@ -3,30 +3,32 @@ using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Docs;
 
 using Trulic.Verification.VerificationPolicy;
+using PolicyBadge = Trulic.Verification.VerificationPolicy.ClaimBadge;
 
 namespace Trulic.Verification;
 
 /// <summary>
-/// Builds the <c>claim → status</c> map the documentation emitters consume
-/// (#407) from a verification run's result rows. Lives in
+/// Builds the typed <c>claim → result</c> map the doc model reads
+/// (#407, #1392) from a verification run's result rows. Lives in
 /// <c>Trulic.Verification</c> so both the CLI (<c>trulic compile</c>) and the
 /// doc-freshness tests share one implementation rather than each re-deriving
 /// the claim-to-row matching.
 ///
 /// <para>Forall rows carry the block's own location, so they key
-/// directly, and their badge is <c>proven</c> when Z3 proved the claim and
-/// <c>sampled(N)</c> when Z3 refused and the sampler held over N cases
-/// (#922); verify rows are per-assertion, so a verify block's badge is the
+/// directly, and their result is proven when Z3 proved the claim and
+/// sampled, with its N cases, when Z3 refused and the sampler held
+/// (#922); verify rows are per-assertion, so a verify block's result is the
 /// worst outcome across its assertions
 /// (<c>failed &gt; unverified &gt; refused &gt; verified</c>). Keys are computed
-/// with the same <see cref="DocVerificationStatus.KeyFor"/> the emitters use.
+/// with the same <see cref="DocVerificationStatus.KeyFor"/> the model builder uses.
 /// Module-VC rows (<see cref="ModuleVcClaim"/> other than <c>None</c>) are not
 /// function, alias or transition claims and are excluded, save
 /// one entry: a refused <see cref="ModuleVcClaim.TransitionArrowReachability"/>
-/// row keys <see cref="DocVerificationStatus.Uncertified"/> at its arrow
-/// under <see cref="DocVerificationStatus.Arrow"/>, which the coverage matrix
+/// row lists its arrow, keyed under <see cref="DocVerificationStatus.Arrow"/>,
+/// in <see cref="DocClaimRun.UncertifiedArrows"/>, which the coverage matrix
 /// reads (#744). It reaches no badge and no module rollup.</para>
 ///
 /// <para><see cref="Build"/> keys every claim owner the verification driver
@@ -38,7 +40,7 @@ namespace Trulic.Verification;
 /// </summary>
 public static class DocClaimStatusMap
 {
-    public static IReadOnlyDictionary<string, string> Build(
+    public static DocClaimRun Build(
         IReadOnlyList<ModuleDecl> modules,
         IReadOnlyList<VerificationResult> results,
         IReadOnlyList<SkippedClaim>? skipped = null)
@@ -46,47 +48,69 @@ public static class DocClaimStatusMap
         ArgumentNullException.ThrowIfNull(modules);
         ArgumentNullException.ThrowIfNull(results);
 
-        var map = new Dictionary<string, string>(StringComparer.Ordinal);
+        var map = new Dictionary<string, ClaimResult>(StringComparer.Ordinal);
 
         foreach (var claim in skipped ?? [])
         {
             map[DocVerificationStatus.KeyFor(claim.TargetFunction, DocVerificationStatus.Forall, claim.Line, claim.Column)] =
-                DocVerificationStatus.Skipped;
+                new ClaimResult.Skipped();
         }
+
+        // The assumption evidence of a forall row Z3 proved, which only a
+        // verified row carries (#1049).
+        var evidence = results
+            .Where(r => IsKind(r, DocVerificationStatus.Forall) && ProofEvidenceFormatter.HasReportableEvidence(r.ProofEvidence))
+            .GroupBy(r => DocVerificationStatus.KeyFor(r.TargetFunction, DocVerificationStatus.Forall, r.Line, r.Column), StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.Last().Message ?? "unsat-core assumption evidence is available", StringComparer.Ordinal);
 
         foreach (var claim in EnumerateClaims(modules, results))
         {
             if (claim.State is not { } state) continue;
-            map[DocVerificationStatus.KeyFor(claim.Target, claim.Kind, claim.Line, claim.Column)] =
-                claim.Kind == DocVerificationStatus.Forall
-                    ? ForallStatusString(state, claim.SampledCases)
-                    : StatusString(state);
+            var key = DocVerificationStatus.KeyFor(claim.Target, claim.Kind, claim.Line, claim.Column);
+            map[key] = claim.Kind == DocVerificationStatus.Forall
+                ? Result(state.ToPolicy().ForallDocBadge(claim.SampledCases is not null), claim.SampledCases,
+                    evidence.GetValueOrDefault(key))
+                : Result(state.ToPolicy().DocBadge(), cases: null, assumptions: null);
         }
 
         // A guarded arrow's reachability row the solver refused (#744): the
         // coverage matrix marks the cells of its chain uncertified. An
         // answered row adds nothing, and no module-VC row is a claim badge.
-        foreach (var result in results.Where(r =>
-                     r.Claim == ModuleVcClaim.TransitionArrowReachability && r.State == VerificationState.Refused))
-        {
-            map[DocVerificationStatus.KeyFor(
-                result.TargetFunction, DocVerificationStatus.Arrow, result.Line, result.Column)] =
-                DocVerificationStatus.Uncertified;
-        }
+        var uncertified = results
+            .Where(r => r.Claim == ModuleVcClaim.TransitionArrowReachability && r.State == VerificationState.Refused)
+            .Select(r => DocVerificationStatus.KeyFor(r.TargetFunction, DocVerificationStatus.Arrow, r.Line, r.Column))
+            .ToHashSet(StringComparer.Ordinal);
 
-        foreach (var result in results.Where(r =>
-                     IsKind(r, DocVerificationStatus.Forall)
-                     && ProofEvidenceFormatter.HasReportableEvidence(r.ProofEvidence)))
-        {
-            map[DocVerificationStatus.EvidenceKeyFor(
-                result.TargetFunction,
-                DocVerificationStatus.Forall,
-                result.Line,
-                result.Column)] = result.Message ?? "unsat-core assumption evidence is available";
-        }
-
-        return map;
+        return new DocClaimRun(map, uncertified);
     }
+
+    /// <summary>
+    /// The doc model's result for a badge of the policy: a sampled badge
+    /// carries its case count, a proven one its assumption evidence. The
+    /// policy decides the badge; this translates the vocabulary.
+    /// </summary>
+    internal static ClaimResult Result(PolicyBadge badge, int? cases, string? assumptions) => badge switch
+    {
+        PolicyBadge.Variants.Verified => new ClaimResult.Verified(),
+        PolicyBadge.Variants.Proven => new ClaimResult.Proven(assumptions),
+        PolicyBadge.Variants.Sampled => new ClaimResult.Sampled(
+            cases ?? throw new ArgumentNullException(nameof(cases), "a sampled badge has a case count")),
+        PolicyBadge.Variants.Refused => new ClaimResult.Refused(),
+        PolicyBadge.Variants.Unverified => new ClaimResult.Unverified(),
+        PolicyBadge.Variants.Failed => new ClaimResult.Failed(),
+        _ => throw new ArgumentOutOfRangeException(nameof(badge), badge, "unmapped policy badge"),
+    };
+
+    /// <summary>The module badge of a verify block's policy badge; a forall
+    /// badge folds into the module as the state it came from.</summary>
+    internal static DocModuleBadge ModuleBadge(PolicyBadge badge) => badge switch
+    {
+        PolicyBadge.Variants.Verified => DocModuleBadge.Verified,
+        PolicyBadge.Variants.Refused => DocModuleBadge.Refused,
+        PolicyBadge.Variants.Unverified => DocModuleBadge.Unverified,
+        PolicyBadge.Variants.Failed => DocModuleBadge.Failed,
+        _ => throw new ArgumentOutOfRangeException(nameof(badge), badge, "not a module badge"),
+    };
 
     /// <summary>
     /// Folds the same claims one altitude up: <c>module name → badge</c>, the
@@ -96,12 +120,11 @@ public static class DocClaimStatusMap
     /// <para>
     /// Three states, because two of them are not the same fact. A module
     /// that declares no claim is <b>absent</b>. A module that declares one
-    /// and got no outcome for any of them maps to <c>null</c> — verification
-    /// did not answer, which is not "nothing was claimed". Only a module with
-    /// at least one outcome carries a badge.
-    /// The doc model's module badge (<c>DocModuleBadge</c>, built by
-    /// <see cref="Trulic.Compiler.Docs.DocSystemBuilder"/>) spells all three
-    /// and owns the #407 rule that keeps them apart.
+    /// and got no outcome for any of them maps to
+    /// <see cref="DocModuleBadge.NoResult"/> — verification did not answer,
+    /// which is not "nothing was claimed". Only a module with at least one
+    /// outcome carries the badge of an outcome. The doc model reads a module
+    /// the map leaves out as <see cref="DocModuleBadge.NoClaims"/>.
     /// </para>
     /// <para>
     /// The fold is total over the declared claims, so a badge never says more
@@ -113,7 +136,7 @@ public static class DocClaimStatusMap
     /// <see cref="VerificationState.Failed"/> still outranks it.
     /// </para>
     /// </summary>
-    public static IReadOnlyDictionary<string, string?> BuildModuleRollup(
+    public static IReadOnlyDictionary<string, DocModuleBadge> BuildModuleRollup(
         IReadOnlyList<ModuleDecl> modules, IReadOnlyList<VerificationResult> results)
     {
         ArgumentNullException.ThrowIfNull(modules);
@@ -146,8 +169,8 @@ public static class DocClaimStatusMap
                 // lists three runner-level causes for it; a claim the runner
                 // never received is a fourth, and widening that row is the
                 // owner's call rather than this fold's.
-                ? StatusString(unanswered.Contains(e.Key) ? Worse(v, VerificationState.Unverified) : v)
-                : null,
+                ? ModuleBadge((unanswered.Contains(e.Key) ? Worse(v, VerificationState.Unverified) : v).ToPolicy().DocBadge())
+                : DocModuleBadge.NoResult,
             StringComparer.Ordinal);
     }
 
@@ -316,25 +339,14 @@ public static class DocClaimStatusMap
     }
 
     // Precedence for folding a verify block's per-assertion outcomes into one
-    // badge (failed > unverified > refused > verified) and the badge strings
-    // both live in VerificationPolicy.trulic (WorstOf / DocBadge).
+    // badge (failed > unverified > refused > verified) and the badges both
+    // live in VerificationPolicy.trulic (WorstOf / DocBadge / ForallDocBadge).
     private static VerificationState Worse(VerificationState a, VerificationState b) =>
         VerificationStatePolicy.FromPolicy(a.ToPolicy().WorstOf(b.ToPolicy()));
 
-    private static string StatusString(VerificationState s) =>
-        s.ToPolicy().DocBadge();
-
-    // The forall badge string is the policy's ForallDocBadge; the renderer
-    // appends the sample count to "sampled".
-    /// <summary>The badge a forall claim's outcome renders as:
-    /// <c>proven</c>, <c>sampled(N)</c>, <c>failed</c>, <c>unverified</c> or
-    /// <c>refused</c>. The hover's status line counts the same badges.</summary>
-    public static string ForallBadge(VerificationState state, int? sampledCases) =>
-        ForallStatusString(state, sampledCases);
-
-    private static string ForallStatusString(VerificationState s, int? sampledCases)
-    {
-        var badge = s.ToPolicy().ForallDocBadge(sampledCases is not null);
-        return sampledCases is { } n && badge == "sampled" ? DocVerificationStatus.Sampled(n) : badge;
-    }
+    /// <summary>The result a forall claim's outcome shows in the docs:
+    /// proven, sampled with its case count, failed, unverified or refused.
+    /// The hover's status line counts the same results.</summary>
+    public static ClaimResult ForallResult(VerificationState state, int? sampledCases) =>
+        Result(state.ToPolicy().ForallDocBadge(sampledCases is not null), sampledCases, assumptions: null);
 }

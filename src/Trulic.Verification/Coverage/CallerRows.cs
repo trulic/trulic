@@ -63,8 +63,8 @@ public static class CallerRows
     /// review r4438976623): an argument that holds a value carrying
     /// <c>@Secret</c> or another <c>blocks</c> tag, read at the call's site
     /// (<see cref="CallSiteSecrets"/>, review B5), the value a call gave when
-    /// the return type carries one, and an input of
-    /// the caller's row bound to such a parameter of the caller, each read
+    /// the return type carries one, and the caller's row as the caller's own
+    /// page shows it (<see cref="DocRowDisclosure"/>), each read
     /// <see cref="DocRedaction.Placeholder"/>.</para>
     /// </summary>
     public static IReadOnlyList<string> Quotes(FunctionCoverage fn, IReadOnlyList<ModuleDecl> modules,
@@ -165,32 +165,23 @@ public static class CallerRows
         return Locate(modules, row) is { } at ? $"{owner} \"{at.Block.Name}\"" : owner;
     }
 
-    /// <summary>The caller's row as written, with each input bound to a
-    /// redacting parameter of the caller, and each value written at a tagged
-    /// field (review N20), read as the placeholder, as the caller's own page
-    /// shows it.</summary>
+    /// <summary>The caller's row as the caller's own page shows it
+    /// (<see cref="DocRowDisclosure"/>): an input bound to a redacting
+    /// parameter, a value at a tagged field (review N20) and the result a
+    /// tagged return's row expects read as the placeholder.</summary>
     private static string? RowText(
         IReadOnlyList<ModuleDecl> modules, VerificationResult row, CallSiteSecrets secrets)
     {
         if (Locate(modules, row) is not { } at) return null;
-        var function = FunctionOf(modules, row.TargetFunction);
+        var function = at.Function ? FunctionOf(modules, row.TargetFunction) : null;
         var owner = function is null
             ? null
             : modules.FirstOrDefault(module => module.Declarations.Contains(function));
         var typed = owner is null ? null : ModuleAnalysis.Build(owner, modules).Typed;
-        var secret = at.Function ? secrets.Declared(function, at.Row, typed) : [];
-        var assertion = secret.Count == 0
-            ? at.Row
-            : at.Row with
-            {
-                Inputs = [.. at.Row.Inputs.Select((input, i) =>
-                    secret.Contains(i)
-                        ? input is FieldAssignment named
-                            ? named with { Value = new IdentifierExpr(DocRedaction.Placeholder, named.Value.Location) }
-                            : new IdentifierExpr(DocRedaction.Placeholder, input.Location)
-                        : input)],
-            };
-        return Formatter.FormatVerifyRow(secrets.TaggedFields.Redact(assertion), at.Function);
+        var inputs = DocRowDisclosure.RedactedInputs(function, secrets.RedactingTagNames, at.Row, typed is null ? null : typed.RowSlotOf);
+        var shown = DocRowDisclosure.Shown(
+            secrets.TaggedFields.Redact(at.Row), inputs, DocRowDisclosure.RedactsResult(function, secrets.RedactingTagNames));
+        return Formatter.FormatVerifyRow(shown, at.Function);
     }
 
     /// <summary>The position of <paramref name="call"/> in the row's

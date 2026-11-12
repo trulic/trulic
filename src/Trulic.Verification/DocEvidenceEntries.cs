@@ -15,12 +15,14 @@ internal static class DocEvidenceEntries
         var modules = new SortedDictionary<string, DocOwnerEvidence>(StringComparer.Ordinal);
         var coverage = TrulicCoverage.Compute(run).ToDictionary(owner => owner.Target, StringComparer.Ordinal);
         var claims = TrulicCoverage.ClaimCredits(run);
+        var redaction = new DocMutationRedaction(run.Modules);
         foreach (var module in run.Modules)
         {
             var sourceOwners = DocOutcomeOwners.Of(module, ModuleAnalysis.Build(module, run.Modules)).ToArray();
             var variants = mutations?.Values.SelectMany(entry => entry.Variants ?? [])
                 .Where(variant => run.Modules.Where(candidate => variant.Subject.StartsWith(candidate.Name + ".", StringComparison.Ordinal))
-                    .OrderByDescending(candidate => candidate.Name.Length).First().Name == module.Name).ToArray();
+                    .OrderByDescending(candidate => candidate.Name.Length).First().Name == module.Name)
+                .Select(redaction.Shown).ToArray();
             foreach (var sourceOwner in sourceOwners)
             {
                 var target = sourceOwner.Target;
