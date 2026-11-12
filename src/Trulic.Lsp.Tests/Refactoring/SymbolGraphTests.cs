@@ -727,6 +727,7 @@ public class SymbolGraphTests
                 ("ab") is { Text: == "ab", Length: >= 2 }
               }
             {
+              let shown = Text(1);
               return Length;
             }
             """));
@@ -734,8 +735,9 @@ public class SymbolGraphTests
         var function = graph.GetReferences(new SymbolKey(SymbolKind.Function, "Refs.MemberNamesake", "", "Text"));
         var parameter = graph.GetReferences(new SymbolKey(SymbolKind.Local, "Refs.MemberNamesake", "Keep", "Length"));
 
-        // The keys are right: the parameter's read in the body is a reference.
-        Assert.Contains(parameter, reference => reference.Span.Line == 12);
+        // The keys are right: the reads in the body are references.
+        Assert.Contains(function, reference => reference.Span.Line == 12);
+        Assert.Contains(parameter, reference => reference.Span.Line == 13);
         Assert.DoesNotContain(function, reference => reference.Span.Line == 9);
         Assert.DoesNotContain(parameter, reference => reference.Span.Line == 9);
     }
