@@ -12,7 +12,8 @@ whether work continues; it never makes an unresolved defect safe to merge.
 ## Set the contract
 
 Use the user's existing decisions and authorization. State the defaults once
-and proceed. Questions follow the [run modes](#choose-the-run-modes).
+and proceed. Questions follow the [models](#choose-the-models)
+and the [run modes](#choose-the-run-modes).
 
 A request to ship covers the necessary branch pushes, PR creation, and
 publication. Merge depends on the drive mode. An implementation-only request
@@ -52,6 +53,8 @@ head that CI only confirms.
 Read the named issues, their comments, and the umbrella's acceptance criteria.
 Follow references only when they settle a requirement, decision, or dependency;
 record unresolved references instead of treating unread assumptions as settled.
+Then ask the [model](#choose-the-models) questions. The
+decision agent does the grouping below, and the coordinator records it.
 Group the plan by cause before you sequence it. A list of issues is a list of
 symptoms, and one PR per symptom is the most expensive shape. Decide which
 single wrong decision produces each issue; do not ask the user. Make each work
@@ -64,11 +67,83 @@ the plan's build order and sequence changes to shared files.
 Record each PR's observable requirements, exclusions, expected subsystems,
 validation commands, review sources, and completion criteria in
 `artifacts/ship-plan-<id>/state.md`. Include the pinned base SHA, existing PR
-branch when adopting one, authorization for push and review requests, and every
-run mode.
+branch when adopting one, authorization for push and review requests, the
+decision and builder models with their efforts, and every run mode.
 A named umbrella covers all its subtasks and extra acceptance criteria unless
 the user narrows the scope. Map every requirement to a work item or a plan-level
 completion check in `state.md`; a PR milestone does not narrow that scope.
+
+### Choose the models
+
+After reading the named issues and before grouping them, ask two questions in
+one dialog with the host's question tool: which model the decision agent runs,
+and which model the builders run. Skip a question when the invoking request
+already answers it. Offer all four models in each question, whichever
+provider the session runs:
+
+| Option | Provider | Tier | Model |
+| --- | --- | --- | --- |
+| **Fable** | Claude | flagship | Fable 5.1 |
+| **Astra** | Codex | flagship | `gpt-6-astra` |
+| **Opus** | Claude | standard | Opus 5.5 |
+| **Sol** | Codex | standard | `gpt-6.1-sol` |
+
+Opus and Sol always run at high effort. Fable and Astra run at medium effort
+unless the follow-up below raises them. A Codex session can choose Fable, and
+a Claude session can choose Astra. The
+session runs in T3 Code when the `orchestrator_capabilities` tool exists; it
+may be deferred, so search for it with the host's tool search before deciding
+that it is absent. Call it before asking, and leave out a model that no route
+runs. Without that tool, offer only the session's own provider.
+
+When the question tool allows at most three options, as Codex's
+`request_user_input` does, ask each choice as two questions instead: the
+provider (Claude or Codex), then the tier (flagship or standard). Ask in a
+second dialog if the tool limits how many questions one dialog can hold.
+
+When an answer picks Fable or Astra and the task is big, ask a follow-up
+before the decision agent starts the intake: medium or high effort, with high
+recommended, one question per role that picked a flagship. A task is big when
+it is an umbrella, reaches several subsystems, or changes a public contract or
+a Trulic soundness guarantee. Otherwise ask nothing more and use medium.
+
+Start an agent with `delegate_task` when its model is another provider's, and
+with a native subagent otherwise; a builder gets its own worktree either way.
+If a chosen model's route fails later, report it and ask again with the models
+that remain; do not substitute one. Record both choices and their efforts in
+`state.md`; they hold for the plan and survive resumption.
+
+**Decision model.** The decision agent is a read-only subagent. It does the
+judgment work of the plan, and only that:
+
+- the intake: grouping the issues by cause and checking each cause against
+  the owning code;
+- the [direction questions](#question-the-direction), before each item and
+  whenever new information asks them again;
+- each checkpoint's evidence, options, and recommendation; and
+- the analysis of [rounds that do not converge](#rounds-that-do-not-converge),
+  and the choice to split, re-scope, or redo.
+
+It returns its verdict with the evidence. The coordinator records the verdict,
+asks the user when the checkpoint mode says so, and acts on the answer. The
+choice changes only this agent. The coordinator stays on the user's session
+model; never ask the user to switch it, and never start another coordinator.
+When the session already runs the chosen model at the chosen effort, the
+coordinator may do this work itself. Reuse the decision agent across the plan when the host can resume
+it; otherwise start a fresh one with `state.md` and the question.
+
+Recommend the flagship (Fable or Astra) when the named issues change a public
+contract or a Trulic soundness guarantee, or leave the intended behavior
+unsettled; otherwise recommend the standard tier (Opus or Sol). Recommend the
+session's own provider at that tier. With no question tool or no answer, use
+the session provider's standard tier.
+
+**Builder model.** Every builder in the plan runs this model, including a
+builder reused for follow-up work and the correction batch. Recommend Sol,
+or Opus when Sol is not offered. Recommend the same provider's flagship only
+when the named issues need a subsystem redesign or a change to a Trulic
+soundness guarantee. With no question tool or no answer, use the model you
+would recommend at the standard tier.
 
 ### Choose the run modes
 
@@ -209,7 +284,8 @@ Then stop new fixes on that item and compare the current approach with the
 alternatives, including no change. Judge each by the cost and risk that
 remain from here, not by the work done. Act on the result:
 
-- **Same requirements, another approach:** the coordinator chooses. Reshape
+- **Same requirements, another approach:** the coordinator takes the
+  decision agent's recommendation, with no question to the user. Reshape
   in place or redo from a fresh branch, and record the reason in `state.md`.
   A redo starts at round 1, as
   [Rounds that do not converge](#rounds-that-do-not-converge) defines.
@@ -263,8 +339,9 @@ approves, an independent agent checks this again under
 
 ## Build
 
-For a single PR, the current agent can build and later delegate its independent
-review. For several items, coordinate a resumable builder per active item.
+For a single PR, the current agent can build when it runs the builder model
+and effort, and later delegate its independent review. For several items,
+coordinate a resumable builder per active item.
 Editing agents use separate worktrees. Each worker brief includes:
 
 - Its role, assigned worktree and branch, pinned base and head, and state-file
@@ -279,14 +356,17 @@ Editing agents use separate worktrees. Each worker brief includes:
   Before work, verify the checkout and read the named instructions and current
   state. Report a mismatch before editing or taking an external action.
 
-Use explicit Codex worker models: `gpt-5.6-sol` at medium effort for builds,
-`gpt-6.1-sol` at high effort for every review round, and `gpt-5.6-terra` at low
+Use explicit worker models: the [builder model](#choose-the-models) for builds,
+`gpt-6.1-sol` at high effort for every review round, and `gpt-6.1-terra` at low
 effort for bounded extraction. The finding verifier is never the agent that
 raised the finding. Prefer another provider's flagship at high effort when the
 host reaches one, as the council's non-Codex delegates do; otherwise use
 `gpt-6.1-sol` at high effort in a fresh context. The simplifier is a fresh
-agent, never the builder, on `gpt-5.6-sol` at high effort. Reserve
-`gpt-6-astra` for a named hard decision after cheaper investigation fails. In T3 Code, resolve the reviewer with
+agent, never the builder, on `gpt-6.1-sol` at high effort. The
+[decision model](#choose-the-models) answer sets the decision agent.
+On Opus or Sol, when the decision agent's analysis of a stuck loop names no
+cause, run it once more on the same provider's flagship at high effort: Fable for Opus,
+Astra for Sol. In T3 Code, resolve the reviewer with
 `orchestrator_capabilities` and start it with `delegate_task` (`role: "review"`,
 provider `codex`, `reasoningEffort: "high"`). Outside T3, use a native subagent
 that runs that model. If no route runs the reviewer model, report the blocker;
@@ -294,9 +374,8 @@ do not substitute another reviewer model. When the extra review answer
 includes council, start its three delegates instead, as
 [Extra review sources](references/review.md#extra-review-sources) defines;
 the Codex delegate uses this model. Honor user model choices; for other
-roles, use available equivalents and disclose substitutions. Recommend Sol for
-routine coordination, but do not silently change the user's session model or
-create another coordinator to imitate a model switch.
+roles, use available equivalents and disclose substitutions. Do not change the
+user's session model or create another coordinator to imitate a model switch.
 
 Spawn with `fork_turns: "none"` and a brief pointing to the relevant files.
 Reuse the builder on follow-up work. Reuse the reviewer when the host can resume
@@ -413,9 +492,8 @@ the builder's reply.
 
 When round 3 still returns a `blocker` or `should`, the rounds probably
 describe one wrong decision from several angles. Hold that round's fixes,
-and the coordinator starts one read-only analysis agent. This is the named
-hard decision that `gpt-6-astra` is reserved for, not the checkpoint's
-specialist. Give it the ledger, each fix, and what each fix changed. It answers
+and the coordinator gives the analysis to the decision agent, not the
+checkpoint's specialist. Give it the ledger, each fix, and what each fix changed. It answers
 two questions:
 
 - **The cause:** the single decision, in the diff or in the code under it,
@@ -454,8 +532,8 @@ cluster, re-scope it to the slice that converged, or redo it from a fresh
 branch. A re-scope makes the rest its own work item in the plan. Each choice
 starts again at round 1, with the round-1 brief plus the analysis verdicts,
 every open finding, and what the last attempt got wrong. The analysis at round
-3 and the stop count only the new attempt's rounds. The choice is the
-coordinator's. Removing work from the plan goes to the checkpoint.
+3 and the stop count only the new attempt's rounds. The decision agent
+recommends one, and the coordinator takes it without asking. Removing work from the plan goes to the checkpoint.
 
 ### Simplify after approval
 
@@ -654,7 +732,7 @@ Include every unfinished item and unmet criterion with its prerequisite and
 next action. For stacks, apply [Stacked PRs](#stacked-prs).
 
 Report delivered work, fixes added during the work, prepared decision issues, validation,
-review rounds and model, post-publication
+review rounds and model, the decision and builder models with their efforts, post-publication
 pushes and CI runs, and available usage.
 Release, publish, or other external actions need their own existing authority;
 the skill itself grants none.
