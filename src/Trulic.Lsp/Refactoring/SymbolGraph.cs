@@ -487,8 +487,14 @@ internal sealed class DocumentSymbolWalker
             foreach (var check in function.Checks)
                 WalkCheck(check);
 
+            // The predicate subject's whole type, with its arguments, so a
+            // built-in member is typed as the compiler types it.
+            // An extern's subject is its success type, as the compiler reads it.
+            var subjectType = Trulic.Compiler.Analysis.ExternContracts.GetSuccessType(function);
+            var previousSubjectType = _predicateSubjectTypeRef;
+            _predicateSubjectTypeRef = subjectType;
             foreach (var verify in function.VerifyBlocks)
-                WalkVerify(verify, function.ReturnType.Name);
+                WalkVerify(verify, subjectType.Name);
 
             foreach (var forall in function.ForallBlocks)
             {
@@ -503,9 +509,10 @@ internal sealed class DocumentSymbolWalker
                     _references.Add(new SymbolReference(key, span, UsageKind.InVerify));
                 }
                 WalkForall(forall.Bindings, forall.Where, forall.Assertions, forall.Fulfills,
-                    forall.Location, function.ReturnType.Name,
+                    forall.Location, subjectType.Name,
                     binding => ForallBindingTypes.Resolved(binding, _analysis.Typed));
             }
+            _predicateSubjectTypeRef = previousSubjectType;
 
             if (function.Body is not null)
                 WalkBlock(function.Body);
@@ -839,6 +846,10 @@ internal sealed class DocumentSymbolWalker
     // Verify blocks, with and without `forall`
     // -------------------------------------------------------------------------
 
+    /// <summary>The written type of the function whose verify blocks are
+    /// being walked, or null outside one.</summary>
+    private TypeRef? _predicateSubjectTypeRef;
+
     private void WalkVerify(VerifyBlock verify, string? subjectTypeName)
     {
         WalkFulfills(verify.Fulfills, verify.Location);
@@ -922,12 +933,14 @@ internal sealed class DocumentSymbolWalker
             foreach (var item in expected.PatternItems)
                 if (item.Predicate is not null)
                 {
+                    _boundName = item is { BoundPath: [var name], BoundPathSpans: [var span] } ? (name, span.Start) : null;
                     _predicateSubjectBindings = SubjectMemberBindings.Collect(
-                        item.Predicate, SubjectFieldNames(subjectTypeName), _analysis);
+                        item.Predicate, PredicateMembers(subjectTypeName, expected.Location), _analysis, _analysis.Typed);
                     WalkExpr(item.Predicate);
                 }
             _predicateSubjectType = previousSubject;
             _predicateSubjectBindings = previousBindings;
+            _boundName = null;
         }
         if (expected.TaggedWith is not null)
             WalkTags(expected.TaggedWith);
@@ -1221,14 +1234,13 @@ internal sealed class DocumentSymbolWalker
         // declaration parameters supply row inputs, but are not lexical names
         // in the emitted predicate. Predicate-local binders remain excluded by
         // the shared binding decision.
+        // A built-in member (`Text`, `Length`) has no key, and is no
+        // reference to a function or parameter that shares its name.
         if (_predicateSubjectType is not null && _predicateSubjectBindings?.Contains(id) == true)
         {
-            var fieldKey = FieldKeyOf(_predicateSubjectType, id.Name);
-            if (fieldKey is not null)
-            {
-                AddRefAt(fieldKey, id.Location, id.Name, Effective(UsageKind.InVerify));
-                return;
-            }
+            if (FieldKeyOf(_predicateSubjectType, id.Name) is { } fieldKey)
+                AddRefAt(fieldKey, WrittenAt(id), id.Name, Effective(UsageKind.InVerify));
+            return;
         }
 
         // A bare read of a field of the record a transition runs on (#744):
@@ -1360,11 +1372,14 @@ internal sealed class DocumentSymbolWalker
             return;
 
         var first = parts[0];
-        var firstSpan = FindNameSpan(qualified.Location, first);
+        // A path a chain item desugars to sits at its operator; its names
+        // carry their own spans.
+        var from = qualified.PartSpan(0)?.Start ?? qualified.Location;
+        var firstSpan = FindNameSpan(from, first);
 
         if (_predicateSubjectBindings?.IsLexicallyBound(qualified) == true)
         {
-            AddLocalHeadReference(parts, firstSpan, qualified.Location);
+            AddLocalHeadReference(parts, firstSpan, from);
             return;
         }
 
@@ -1376,7 +1391,7 @@ internal sealed class DocumentSymbolWalker
         if (_predicateSubjectType is not null
             && _predicateSubjectBindings?.Contains(qualified) == true)
         {
-            WalkFieldPath(parts, _predicateSubjectType, qualified.Location, UsageKind.InVerify);
+            WalkFieldPath(parts, _predicateSubjectType, from, UsageKind.InVerify);
             return;
         }
 
@@ -1399,7 +1414,7 @@ internal sealed class DocumentSymbolWalker
                 // Member references the variant/example/field
                 var searchAfter = firstSpan is not null
                     ? new SourceLocation(firstSpan.Line, firstSpan.Column + firstSpan.Length)
-                    : qualified.Location;
+                    : from;
                 var memberSpan = FindNameSpan(searchAfter, memberName);
                 if (memberSpan is not null)
                 {
@@ -1418,7 +1433,7 @@ internal sealed class DocumentSymbolWalker
         if (aliasKey is not null)
         {
             // Span the member name (last part) so rename rewrites just the name
-            var lastSpan = FindNameSpan(qualified.Location, parts[^1]);
+            var lastSpan = FindNameSpan(from, parts[^1]);
             if (lastSpan is not null)
                 _references.Add(new SymbolReference(aliasKey, lastSpan, Effective(UsageKind.ValuePosition)));
             return;
@@ -1436,7 +1451,7 @@ internal sealed class DocumentSymbolWalker
             {
                 var after = firstSpan is not null
                     ? new SourceLocation(firstSpan.Line, firstSpan.Column + firstSpan.Length)
-                    : qualified.Location;
+                    : from;
                 WalkFieldPath(parts.Skip(1).ToList(), fieldType, after, UsageKind.ValuePosition);
             }
             return;
@@ -1453,7 +1468,7 @@ internal sealed class DocumentSymbolWalker
             {
                 var searchAfter = firstSpan is not null
                     ? new SourceLocation(firstSpan.Line, firstSpan.Column + firstSpan.Length)
-                    : qualified.Location;
+                    : from;
                 WalkFieldPath(parts.Skip(1).ToList(), localType, searchAfter, UsageKind.ValuePosition);
             }
             return;
@@ -2128,9 +2143,10 @@ internal sealed class DocumentSymbolWalker
             : null;
 
     /// <summary>A field's type, bound in the module that declares the
-    /// field's owner; an alias reaches the shape it names.</summary>
+    /// field's owner; an alias reaches the shape it names, and an alias's
+    /// <c>Value</c> its base (<c>Value.Price</c> over an alias of a record).</summary>
     private BoundType? FieldTypeOf(BoundType owner, string fieldName) =>
-        _analysis.MemberTypeOf(owner, fieldName);
+        _analysis.MemberTypeOf(owner, fieldName) ?? ExpressionTypes.AliasValue(owner, fieldName, _analysis);
 
     /// <summary>A construction's type as the binder types it, or null when a
     /// local takes the qualifier's name.</summary>
@@ -2151,10 +2167,18 @@ internal sealed class DocumentSymbolWalker
 
     private VariantDomains.InjectionScope? _injectionScope;
 
-    private HashSet<string> SubjectFieldNames(string? typeName)
+    /// <summary>The members a predicate over the subject reads, as the
+    /// compiler reads them (<see cref="SubjectMemberBindings.FieldTypes"/>),
+    /// plus any field of a tag or an error the binder does not bind.</summary>
+    private Dictionary<string, TypeRef> PredicateMembers(string? typeName, SourceLocation location)
     {
         if (typeName is null)
-            return new HashSet<string>(StringComparer.Ordinal);
+            return new Dictionary<string, TypeRef>(StringComparer.Ordinal);
+        var subject = _predicateSubjectTypeRef is { } whole && whole.Name == typeName
+            ? whole
+            : TypeRef.Simple(typeName, location);
+        var members = new Dictionary<string, TypeRef>(
+            SubjectMemberBindings.FieldTypes(subject, _analysis), StringComparer.Ordinal);
         var fields = _table.ResolveType(typeName, includeErrorTypes: true)?.Declaration switch
         {
             ShapeDecl shape => shape.Fields,
@@ -2163,9 +2187,10 @@ internal sealed class DocumentSymbolWalker
             TagDecl tag => tag.Fields,
             _ => null,
         };
-        return fields is null
-            ? new HashSet<string>(StringComparer.Ordinal)
-            : new HashSet<string>(fields.Select(field => field.Name), StringComparer.Ordinal);
+        foreach (var field in fields ?? [])
+            if (!members.ContainsKey(field.Name))
+                members[field.Name] = field.Type;
+        return members;
     }
 
     /// <summary>A variant's payload fields in the union a bound type
@@ -2371,6 +2396,20 @@ internal sealed class DocumentSymbolWalker
         token.EndLine == token.Line
             ? Math.Max(1, token.EndColumn - token.Column)
             : Math.Max(1, token.Value.Length);
+
+    /// <summary>The colon-bound name of the current <c>is { … }</c> chain
+    /// item (<c>Price</c> in <c>Price: &gt; 0</c>) and where it is written.</summary>
+    private (string Name, SourceLocation Start)? _boundName;
+
+    /// <summary>Where <paramref name="id"/> is written. A chain item's path is
+    /// desugared at each operator (<c>Price: &gt; 0 &amp;&amp; &lt; 5</c>), so
+    /// such a name sits at the item's written name instead.</summary>
+    private SourceLocation WrittenAt(IdentifierExpr id) =>
+        _boundName is { } bound && string.Equals(bound.Name, id.Name, StringComparison.Ordinal)
+        && !_tokens.Any(token => token.Line == id.Location.Line && token.Column == id.Location.Column
+            && IsNameToken(token) && token.Value == id.Name)
+            ? bound.Start
+            : id.Location;
 
     /// <summary>
     /// The raw source length of the name token starting exactly at

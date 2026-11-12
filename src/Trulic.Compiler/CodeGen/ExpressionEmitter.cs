@@ -478,6 +478,11 @@ public static partial class ExpressionEmitter
         IReadOnlyDictionary<Analysis.IntrinsicOperations.Site, Analysis.IntrinsicOperations.Found>? operations) =>
         _intrinsicOperations = operations;
 
+    /// <summary>Adds the intrinsic operations of one emitter-built root.</summary>
+    internal static void AddIntrinsicOperations(
+        IReadOnlyDictionary<Analysis.IntrinsicOperations.Site, Analysis.IntrinsicOperations.Found> operations) =>
+        _intrinsicOperations = Merged(_intrinsicOperations, operations.Select(pair => (pair.Key, pair.Value)));
+
     [System.ThreadStatic]
     private static IReadOnlyDictionary<Analysis.Binding.ExpressionTypes.ExpressionSite, Analysis.BoundType>?
         _numericListElementTargets;

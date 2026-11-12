@@ -7,8 +7,10 @@ namespace Trulic.Compiler.Tests.Analysis;
 
 public class SubjectMemberBindingsTests
 {
-    private static readonly ISet<string> SubjectFields =
-        new HashSet<string>(["Priority", "Flags"], StringComparer.Ordinal);
+    private static readonly IReadOnlyDictionary<string, TypeRef> SubjectFields = Members("Priority", "Flags");
+
+    private static Dictionary<string, TypeRef> Members(params string[] names) =>
+        names.ToDictionary(name => name, name => TypeRef.Simple("Integer"), StringComparer.Ordinal);
 
     [Theory]
     [InlineData("Priority > 0", 1)]
@@ -41,7 +43,7 @@ public class SubjectMemberBindingsTests
             "match Some(true) { Some(ready) => ready(), None => false }");
         var bindings = SubjectMemberBindings.Collect(
             expression,
-            new HashSet<string>(["ready"], StringComparer.Ordinal),
+            Members("ready"),
             ModuleAnalysis.Build(module));
         var target = DescendantsAndSelf(expression)
             .OfType<CallExpr>()

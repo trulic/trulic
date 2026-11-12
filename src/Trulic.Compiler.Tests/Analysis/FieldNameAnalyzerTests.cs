@@ -108,12 +108,10 @@ public class FieldNameAnalyzerTests
         Assert.Equal("state one condition for 'Qty': join the two with `&&`, as in `Qty: > 0 && < 10`", diagnostic.Help);
     }
 
-    /// <summary>An `is { … }` reads its path: a list's own member and the
-    /// rendering every value carries (#1249) are no fields, and no field is
-    /// missing (#1358's note).</summary>
+    /// <summary>An `is { … }` reads its path: a list's own member is no
+    /// field, and no field is missing (#1358's note).</summary>
     [Theory]
     [InlineData("Lines.Length: 0")]
-    [InlineData("In.Text: \"x\"")]
     public void AnExpectationThatReadsAMemberNoRecordDeclares_IsNoUnknownField(string item)
     {
         Assert.Empty(FieldDiagnostics($$"""
@@ -123,6 +121,47 @@ public class FieldNameAnalyzerTests
               return Item { Qty: n, In: Inner { A: 1, B: 2 }, Lines: [] };
             }
             """));
+    }
+
+    /// <summary>A shape has no implicit <c>Text</c> (#1353): its rendering is
+    /// never what a row means, so <c>Text</c> is a field it declares or an
+    /// unknown field.</summary>
+    [Theory]
+    [InlineData("In.Text: \"x\"", "Inner")]
+    [InlineData("Text: \"x\"", "Item")]
+    public void TextOffAShape_IsAnUnknownField(string item, string owner)
+    {
+        var diagnostic = Assert.Single(FieldDiagnostics($$"""
+            pure G(n: Integer): Item
+              verify "v" { (1) is { {{item}} } }
+            {
+              return Item { Qty: n, In: Inner { A: 1, B: 2 }, Lines: [] };
+            }
+            """));
+
+        Assert.Equal(DiagnosticCodes.InvalidFieldAccess, diagnostic.Code);
+        Assert.Equal($"Field 'Text' does not exist on '{owner}'.", diagnostic.Message);
+    }
+
+    [Fact]
+    public void TextOffATrait_IsAnUnknownField()
+    {
+        var diagnostic = Assert.Single(FieldDiagnostics("""
+            trait Named {
+              Name: String
+            }
+            shape Person : Named {
+              Name: String
+            }
+            pure Anyone(): Named
+              verify "v" { () is { Text: "x" } }
+            {
+              return Person { Name: "a" };
+            }
+            """));
+
+        Assert.Equal(DiagnosticCodes.InvalidFieldAccess, diagnostic.Code);
+        Assert.Equal("Field 'Text' does not exist on 'Named'.", diagnostic.Message);
     }
 
     /// <summary>A path that steps into a built-in value: an <c>is { … }</c>

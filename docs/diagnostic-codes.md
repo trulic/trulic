@@ -207,6 +207,8 @@
 | TRULIC2184 | ForallParameterNotBound |
 | TRULIC2185 | BodyEndsWithoutValue |
 | TRULIC2186 | UnwrapRefused |
+| TRULIC2187 | SubjectMemberOrVariant |
+| TRULIC2188 | SelfComparison |
 
 ## 3xxx — Verification & contracts (obligations, `verify … forall`, extern purity)
 

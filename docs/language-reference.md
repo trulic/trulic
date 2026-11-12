@@ -6769,10 +6769,11 @@ declare is **`TRULIC2010`** at the name, at each segment of a path, and the
 help lists the declared fields with a "did you mean" when one is close. The
 record is the base's type in a `with`, the shape or the entity a construction
 names, the result (or the record a transition row runs on) in a value item of
-an `is { … }` (a chain item's name is read as a value: `TRULIC2002`),
+an `is { … }` (a chain item's name is read as a value: `TRULIC2002`, §6.3.1),
 and the record the block governs in an arrow's `with`. An `is { … }` reads its
-path, so a member of a value that is not a record (`Items.Length`) and the
-`Text` every value has are not field names; a member the value does not have
+path, so a member of a value that is not a record (`Items.Length`, and its
+`Text`) is not a field name, and a shape, an entity or a trait has no
+implicit `Text` (§6.3.1); a member the value does not have
 (`Items.Lenght`) is `TRULIC2010` with the members it does have. A whole union,
 error or enum value has no member but `Text`: a case's field is not a member
 of every value of its union, so `is { Who: "ab" }` over a `Pick` with a case
@@ -7278,6 +7279,33 @@ colon-less comparison to the item just before it when both compare one field
 (`Total: 35.0`) on a name the subject does not declare is `TRULIC2010`, at
 each segment of a dotted item, with a "did you mean" (§5.6); a chain item
 (`Totl: > 30.00`) reads its name as a value, so there it is `TRULIC2002`.
+An item reads the subject's members as a record's fields, everywhere in the
+item: on either side of a comparison, under `!`, and as a call's receiver
+(#1353). A bare name resolves in this order: a name an inner binder takes (a
+lambda parameter, a match arm's binding); a field the subject declares
+(§3.12); a member its value carries with no argument (`Length` of a `String`,
+`Distinct` of a `List`, `Year` of a `Date`, `Keys` of a `Map`, an alias's
+`Value`); then a name in module scope. So over `type Name: String`,
+`() is { Length: 2 }`, `() is { Length: >= 2 }`, `!(Length >= 3)` and
+`2 <= Length` each read the length of the name in code points. A call such as
+`Year(1000)` still calls the function of that name. A qualified name that
+names a case or a static value of the type the member is spelled like keeps
+that reading (`DayOfWeek: == DayOfWeek.Tuesday` over a `Date`).
+
+A value that is not a record also has the member `Text`, its rendering. A
+shape, an entity or a trait has no implicit `Text`: over a record, `Text` is a
+field the record declares, or `TRULIC2010` (§5.6).
+
+When a bare name is both a member and a case of the union its slot asks for,
+the slot decides, as for any bare case (§3.5.1). Over a record with the fields
+`Kind: Markup` and `Text: String`, the slot of `Kind: == Text` asks for a
+`Markup`, so that `Text` is the case `Markup.Text`; in `Text != ""` it is the
+field. When the member fills the slot too (a field `Text: Markup`), the name
+has two readings: `TRULIC2187`. Write `Markup.Text` for the case.
+
+A comparison that reads the same member on both sides (`Text: == Text`,
+`Length < Length`) gives the same answer for every result, so the row proves
+nothing: `TRULIC2188`.
 
 ## 6.4 Table of Tuples
 

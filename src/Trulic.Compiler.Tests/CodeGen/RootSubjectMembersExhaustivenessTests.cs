@@ -162,7 +162,8 @@ public class RootSubjectMembersExhaustivenessTests
         params string[] subjectFields)
     {
         var module = TrulicParser.Parse("module Test.SubjectMembers");
-        var fields = new HashSet<string>(subjectFields, StringComparer.Ordinal);
+        var fields = subjectFields.ToDictionary(
+            field => field, field => TypeRef.Simple("Integer"), StringComparer.Ordinal);
         return new ManifestEmitter.PredicateRewrite(
             "__value",
             new HashSet<string>(StringComparer.Ordinal),
