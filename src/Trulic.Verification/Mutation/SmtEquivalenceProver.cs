@@ -345,7 +345,7 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
             TargetFqn = originalModule.Name + "." + EquivalenceChecker.AliasProjectionName,
             SubjectKind = MutationSubjectKind.Function,
         });
-        return assessment with { Row = null };
+        return assessment;
     }
 
     private static EquivalenceAssessment Disproved(

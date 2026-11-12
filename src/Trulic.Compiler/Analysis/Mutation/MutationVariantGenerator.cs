@@ -391,12 +391,12 @@ internal static class MutationVariantGenerator
     }
 
     private static bool ContainsBooleanConnective(AstNode node) =>
-        node is BinaryExpr binary && IsBooleanConnective(binary.Operator)
+        node is BinaryExpr binary && ClassifyBinaryOperator(binary.Operator) == MutationOp.BooleanConnectiveSwap
         || AstWalk.Children(node).Any(ContainsBooleanConnective);
 
     private static void AddCheckOperandDrops(Context ctx, BinaryExpr binary, string targetFqn)
     {
-        if (!IsBooleanConnective(binary.Operator)) return;
+        if (ClassifyBinaryOperator(binary.Operator) != MutationOp.BooleanConnectiveSwap) return;
         var original = TrulicExpressionFormatter.Format(binary);
         var left = OperandText(binary.Left);
         var right = OperandText(binary.Right);
@@ -408,11 +408,10 @@ internal static class MutationVariantGenerator
             removedConnective: binary.Operator);
     }
 
-    private static string OperandText(AstNode operand) => operand is BinaryExpr binary && IsBooleanConnective(binary.Operator)
+    private static string OperandText(AstNode operand) => operand is BinaryExpr binary
+        && ClassifyBinaryOperator(binary.Operator) == MutationOp.BooleanConnectiveSwap
         ? $"({TrulicExpressionFormatter.Format(operand)})"
         : TrulicExpressionFormatter.Format(operand);
-
-    private static bool IsBooleanConnective(string op) => op is "&&" or "||" or "and" or "or";
 
     private static void AddBinaryOperatorSwap(
         Context ctx, BinaryExpr bin, IReadOnlyDictionary<string, string> scope, string targetFqn)

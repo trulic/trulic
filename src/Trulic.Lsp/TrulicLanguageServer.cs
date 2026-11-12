@@ -2345,8 +2345,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                     {
                         [DocumentUri.From(uri)] =
                         [
-                            new TextEdit
-                            { Range = textEdit.Range, NewText = textEdit.NewText },
+                            textEdit,
                         ],
                     },
                 },

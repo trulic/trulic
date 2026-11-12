@@ -320,7 +320,7 @@ internal static class MutationGate
         if (assessment.Sampling is not null)
             return assessment.Row is null
                 ? $" Sampling found an input that tells it apart ({assessment.Witness}), but no row could be written at that input."
-                    + MissingRowAction(variant)
+                    + NeutralActions(variant)
                 : $" Sampling found an input that tells it apart ({assessment.Witness}): add the row `{assessment.Row}` to a verify block of `{function}`. Its expected side is read from the code, so check it against the rule first.";
         return (assessment.Witness, assessment.Row) switch
         {
@@ -328,14 +328,10 @@ internal static class MutationGate
                 $" An input tells it apart ({assessment.Witness}): add the row `{assessment.Row}` to a verify block of `{function}`. Its expected side is read from the code, so check it against the rule first.",
             (not null, null) =>
                 $" An input tells it apart ({assessment.Witness}), but no row could be written at that input."
-                + MissingRowAction(variant),
-            _ => " An input tells it apart, but no row could be written at that input." + MissingRowAction(variant),
+                + NeutralActions(variant),
+            _ => " An input tells it apart, but no row could be written at that input." + NeutralActions(variant),
         };
     }
-
-    private static string MissingRowAction(MutationVariant variant) =>
-        " Add a verify row that pins the intended outcome."
-        + (variant.Op == MutationOp.CheckOperandDrop ? $" Delete the {Noun(variant)} if the rule does not need it." : "");
 
     private static string? SourceFileOf(string rootDirectory, MutationBaseline baseline, string targetFqn) =>
         baseline.Locate(targetFqn) is { } site ? Path.GetRelativePath(rootDirectory, site.Path) : null;

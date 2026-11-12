@@ -41,8 +41,7 @@ internal sealed class EquivalenceChecker(
         catch (EncoderResourceException exception)
         {
             return NormalizeEvidence(new EquivalenceAssessment(EquivalenceVerdict.Refused, DiagnosticCodes.ProofUndischarged,
-                exception.Message, Reason: VerificationFailureReason.OperationalResourceFailure,
-                EvidenceKind: EquivalenceEvidenceKind.OperationalLoss));
+                exception.Message, Reason: VerificationFailureReason.OperationalResourceFailure));
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception exception)

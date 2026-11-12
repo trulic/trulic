@@ -421,7 +421,6 @@ public sealed partial class ConjectureSampler
             return $"{tuple} == {expected}";
         if (outcome is not { Kind: SubjectOutcomeKind.Rejected, Value: VariantValue rejected }) return null;
         var kind = RejectionKindOf(function, analysis, aliasOwner, rejected.Union);
-        if (kind is null) return null;
         return EquivalenceWitness.SourceRejection(rejected, kind, analysis, aliasOwner) is { } spelling
             ? $"{tuple} rejects {spelling}"
             : null;
