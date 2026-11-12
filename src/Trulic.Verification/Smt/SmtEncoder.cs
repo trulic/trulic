@@ -1912,8 +1912,11 @@ internal sealed partial class SmtEncoder : IDisposable
     /// values. The left side is the function itself, under its own checks;
     /// the right side calls the candidate, whose own checks must then pass.
     /// The bodies make the same calls, since a variant edits one operator, so
-    /// their checks pair up by source position; when they do not, or a
-    /// payload does not encode on its own, the comparison is refused.
+    /// the two sides inline the same checks in the same order; the outcomes
+    /// of those checks are then compared by member and payload, across every
+    /// callee and call site, not check by check. When the two sides inline
+    /// different checks, or a payload does not encode on its own, the
+    /// comparison is refused.
     /// </summary>
     private RowEncoding CompareCalls(
         VerifyAssertion assertion,
@@ -2026,9 +2029,10 @@ internal sealed partial class SmtEncoder : IDisposable
     /// <summary>
     /// The outcome a caller sees when <paramref name="check"/>, a check of the
     /// callee <paramref name="owner"/>, rejects: the identity of the member
-    /// and the payload in the member's field order, as the run reads them. A
-    /// rejection the callee's clause does not resolve keeps a key of its own,
-    /// so it is compared only with itself, at its position.
+    /// and the payload in the member's field order, read by the rule the run
+    /// reads it by (<see cref="RejectionForms.PayloadOf"/>). A rejection the
+    /// callee's clause does not resolve keeps a key of its own, so it is
+    /// compared only with itself, at its position.
     /// </summary>
     private (string Key, IReadOnlyList<AstNode> Payload) CalleeRejection(CheckClause check, string owner, int position)
     {
@@ -2039,21 +2043,18 @@ internal sealed partial class SmtEncoder : IDisposable
             : null;
         if (kind is null)
             return ($"#{position}", form.PositionalPayload ?? form.NamedPayload?.Select(a => a.Value).ToList() ?? []);
-        if (form.NamedPayload is not { } named)
-            return (kind.Identity, form.PositionalPayload ?? []);
-        var payload = new List<AstNode>();
-        foreach (var field in kind.Variant.Fields)
-            payload.Add(named.FirstOrDefault(a => a.Path.Count == 1 && a.Path[0] == field.Name)?.Value
-                ?? throw new EncoderUnknownException($"a callee's rejection payload does not name `{field.Name}`"));
-        return (kind.Identity, payload);
+        return (kind.Identity, RejectionForms.PayloadOf(form, kind)
+            ?? throw new EncoderUnknownException("a callee's rejection does not write one payload value per field"));
     }
 
     /// <summary>
     /// That two callee rejection payloads, <paramref name="leftValues"/> read
     /// in the left frame and <paramref name="rightValues"/> in the right one,
-    /// are equal field by field, or null when neither writes one. A payload
-    /// whose encoding would add an obligation or a callee check of its own is
-    /// refused: neither has a place in the comparison.
+    /// are equal field by field, or null when neither writes one. An Integer
+    /// beside a Rational in one field is widened, which is exact and is how
+    /// the run compares the two. A payload whose encoding would add an
+    /// obligation or a callee check of its own is refused: neither has a
+    /// place in the comparison.
     /// </summary>
     private BoolExpr? SamePayload(
         IReadOnlyList<AstNode> leftValues, Environment leftFrame,
@@ -2069,6 +2070,10 @@ internal sealed partial class SmtEncoder : IDisposable
         {
             var left = Encode(leftValues[i], leftFrame);
             var right = Encode(rightValues[i], rightFrame);
+            if (left is IntExpr leftInteger && right is RealExpr)
+                left = _ctx.MkInt2Real(leftInteger);
+            else if (left is RealExpr && right is IntExpr rightInteger)
+                right = _ctx.MkInt2Real(rightInteger);
             if (!left.Sort.Equals(right.Sort))
                 throw new EncoderUnknownException("a callee's rejection payload did not encode");
             equalities.Add(_ctx.MkEq(left, right));
