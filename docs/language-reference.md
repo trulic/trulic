@@ -162,6 +162,14 @@ under `import Hf.Lib as L { Make }` the union `Fig` is not visible as `Fig`, and
 `Hf.Lib.Fig.Circle(n)` all build a `Fig`, which a `match` reads with bare or
 qualified arms (#694, `HiddenUnionMatchE2ETests`).
 
+A rejection owner is the one exception. In a `check … rejects`, a `reject`,
+an `otherwise rejects`, a fact's check and a `rejects` row, an owner's
+qualifier reaches only the names its import brings in (§4.2, §6.1.3): under
+`import Hf.Lib as L { Make }`, `rejects L.MathError.Bad` is `TRULIC2001` at
+the head. An arm of the handling form still follows the rule above, so
+`L.MathError.Bad(why)` matches under the same import (§4.2, "The handling
+form"). A decision on whether the two should follow one rule is prepared.
+
 The segments after the head are a type, a variant, or a member, each resolved by
 its own rules; a head that resolves to nothing at all is `TRULIC2002`. A member
 segment reads the same at any position and from any root: `Subject.Sample.Items.Head`
@@ -5449,7 +5457,11 @@ type resolve to together, in the module that writes it, as a row does
 (§6.1.3): beside a local `E`, `L.E.Zero` is never the local `E.Zero`. An owner
 outside the clause is `TRULIC3004`, naming both owners; an owner the qualifier
 does not bring in, such as a type its import list leaves out, is `TRULIC2001`
-at the head.
+at the head. Where no clause closes the set, in a command's `check` or
+`otherwise rejects`, a decorating block's `check` and an alias's or a record's
+`check`, the owner the head names is the error it raises: an owner the
+qualifier does not bring in is `TRULIC2001` at the head there too, and a
+member the owner does not declare is `TRULIC3004` at the head.
 
 **The rejection channel is a declaration, not a name.** A caller may propagate a
 callee's rejection only when each rejection the callee's clause carries is also
