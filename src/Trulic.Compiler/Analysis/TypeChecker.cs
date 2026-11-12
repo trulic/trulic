@@ -1669,17 +1669,9 @@ public sealed partial class TypeChecker
         }
     }
 
-    private HashSet<string>? _bareFunctionNames;
-
-    /// <summary>The functions the checked module calls by their bare name:
-    /// its own, and those of a module it imports without an alias.</summary>
-    private HashSet<string> BareFunctionNames()
-    {
-        if (_bareFunctionNames is not null)
-            return _bareFunctionNames;
-        _bareFunctionNames = InlineRejectionClash.BareFunctionNames(_checkedModule!, _allModules ?? []);
-        return _bareFunctionNames;
-    }
+    /// <summary>The functions the checked module calls by their bare name
+    /// (<see cref="ModuleAnalysis.BareFunctionNames"/>).</summary>
+    private HashSet<string> BareFunctionNames() => _activeAnalysis!.BareFunctionNames;
 
     // -----------------------------------------------------------------------
     // Rejection call-graph analysis

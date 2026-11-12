@@ -326,7 +326,10 @@ public sealed class ContractValidator
 
         // The remaining obligations are specific to the rejection contract.
         if (func.Rejects is null)
+        {
+            ValidateExternChecks(func);
             return;
+        }
 
         if (_analysis is not null && ChannelObligationsOf(func, _analysis, _conversions) is { } judged)
         {
@@ -381,6 +384,26 @@ public sealed class ContractValidator
     }
 
     /// <summary>
+    /// An extern's checks raise into the error its <c>Result&lt;T, E&gt;</c>
+    /// names, its one channel (language reference §4.2), so a member that
+    /// error does not carry breaks the closed set (TRULIC3004), bare or
+    /// qualified. That is the extern's only rejection obligation here: its host
+    /// may raise any member, so none is dead and none owes a row. A check on an
+    /// extern with a bare return is TRULIC2064's.
+    /// </summary>
+    private void ValidateExternChecks(FunctionDecl func)
+    {
+        if (func.Kind != FunctionKind.Extern
+            || func.Checks.Count == 0
+            || ExternContracts.GetEffectiveRejects(func) is not { } channel
+            || string.Equals(channel.Name, "ExternFault", StringComparison.Ordinal))
+            return;
+        ValidateClosedRejectionSet(
+            RejectionUsesOf(func, _conversions), channel.Name, GetErrorVariants(channel.Name),
+            $"function '{func.Name}'", func.Location);
+    }
+
+    /// <summary>
     /// The rejection contract of a function whose clause lists channels
     /// (#751), judged per kind: what the body raises (reject statements,
     /// checks, civil conversions and landings), what its callees hand on,
@@ -403,7 +426,7 @@ public sealed class ContractValidator
         FunctionDecl func, ModuleAnalysis analysis,
         IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions, bool includeSingleOwner = false)
     {
-        if (func.Rejects is null)
+        if (ExternContracts.GetEffectiveRejects(func) is null)
             return null;
         var index = analysis.RejectionDomains;
         var channels = RejectionChannels.Of(func, index);

@@ -340,8 +340,6 @@ internal sealed partial class Typer
         && RejectionForms.Resolve(form) is { Owner: null }
         && !NamesAliasRejection(form);
 
-    private HashSet<string>? _bareFunctionNames;
-
     /// <summary>
     /// The slot of a bare member written by a function's or an extern's check
     /// or by a <c>reject</c> in its body: the one channel of its clause that
@@ -357,17 +355,13 @@ internal sealed partial class Typer
     {
         if (TypeChecker.BareVariantSpelling(form) is not { } name)
             return null;
-        _bareFunctionNames ??= InlineRejectionClash.BareFunctionNames(_module, _analysis.VisibleModules.ToList());
-        if (form is CallExpr && _bareFunctionNames.Contains(name))
+        if (form is CallExpr && _analysis.BareFunctionNames.Contains(name))
             return null;
-        var channels = RejectionChannels.Of(function, _analysis.RejectionDomains);
-        if (channels.KindsNamed(name) is not [{ Group.IsAliasRejection: false } kind])
-            return null;
-        var entry = channels.Entries.First(e => e.Kinds.Any(k => k.SameAs(kind)));
-        var owner = entry.Member is null
-            ? entry.Written
-            : entry.Written with { Name = entry.Written.Name[..entry.Written.Name.LastIndexOf('.')] };
-        return _analysis.BindType(owner);
+        // The carrying channel's own type, bound where it is declared.
+        return RejectionChannels.Of(function, _analysis.RejectionDomains).KindsNamed(name)
+            is [{ Group: { IsAliasRejection: false } group }]
+            ? _analysis.BindTypeIn(TypeRef.Simple(group.Name), group.DeclaringModule)
+            : null;
     }
 
     /// <summary>The slot a <c>reject</c> fills, as for a check

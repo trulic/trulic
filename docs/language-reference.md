@@ -5429,20 +5429,20 @@ than one owner, the generated C# error type is one union for each function,
 
 | Position | The bare head names | Refused |
 | --- | --- | --- |
-| A function's `check`, and a `reject` in its body | the member of the one channel of the `rejects` clause that carries it | two channels carry it: **`TRULIC2170`**; none: **`TRULIC3004`** |
-| An extern's `check` | the member of the type its `Result<T, E>` names | none: **`TRULIC3004`** |
+| A function's `check`, and a `reject` in its body | the member of the one channel of the `rejects` clause that carries it | two channels carry it: **`TRULIC2170`**; none: **`TRULIC3004`**; a call whose name is also a function's: **`TRULIC2003`** |
+| An extern's `check` | the member of the type its `Result<T, E>` names | that type does not carry it, written bare or under another type: **`TRULIC3004`** |
 | A command's `check` or `otherwise rejects`, and a fact's `check` | nothing, whatever the name: a transitions block declares no channel, because its channel is the one its checks name | **`TRULIC2095`** |
 | A constrained alias's or a record's `check` | a rejection of its own (§3.3) | the name of a declared member: **`TRULIC2003`** |
-| A `rejects` row | the member of the subject's channel (§6.1.3) | |
+| A `rejects` row | the member of the one channel of the subject that carries it (§6.1.3) | two channels carry it: **`TRULIC2170`**; none: **`TRULIC3004`** |
 
 The channels of a clause are each type it names, the owner of each member it
 names (`rejects E.Zero`), and each alias rejection it names. A visible type
 outside the clause that declares the same member changes nothing. A head
 written as a call whose name is also a function the module calls bare
-(`rejects Neg(a)` beside `pure Neg`) reads as that call, so it is
-**`TRULIC2003`**; a bare name with no argument list is the member. A member
-with fields still owes its payload (`TRULIC2157`, §3.15.2). The bare name of
-an alias's rejection names that rejection (§3.3).
+(`rejects Neg(a)` beside `pure Neg`) reads as that call; a bare name with no
+argument list is the member. A member with fields still owes its payload
+(`TRULIC2157`, §3.15.2). The bare name of an alias's rejection names that
+rejection (§3.3).
 
 **The rejection channel is a declaration, not a name.** A caller may propagate a
 callee's rejection only when each rejection the callee's clause carries is also
@@ -7110,9 +7110,11 @@ Alias construction rejections follow [§6.1.4](#614-alias-construction-verificat
 | Braced payload | `(11) rejects TooBig { Max: 10 }` | `TooBig`, and its `Max` field equals `10` |
 
 A bare member is a member of the error channel its subject RETURNS, and of
-nothing else. That makes the bare spelling total: a second visible error type
-that declares the same member name changes no answer, so a bare member is never
-ambiguous. Each subject has exactly one channel — a function's `rejects` clause,
+nothing else: a second visible error type that declares the same member name
+changes no answer. Where a function's clause names several channels, the bare
+member is the member of the one that carries it, and the table in
+[§4.2](#42-signature--return-types) says what happens when two carry it or
+none does. Each subject has exactly one clause — a function's `rejects` clause,
 a group of facts' error union, the one its checks name, for a row of its facts, and for a `transitions` block its own channel: the
 block's `NotAllowed` and the members of the union its arrows reject (§3.6.1
 item 8). A positional

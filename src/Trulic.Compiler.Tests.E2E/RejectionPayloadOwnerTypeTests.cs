@@ -40,6 +40,8 @@ public sealed class RejectionPayloadOwnerTypeTests : IDisposable
         module Probe.Lib
 
         shape Point { X: Integer }
+        shape Holder { P: Point }
+        union Payment(Point)
         error E { Blocked, Bad(Place: Point) }
         """;
 
@@ -55,7 +57,69 @@ public sealed class RejectionPayloadOwnerTypeTests : IDisposable
 
     /// <summary>The axes are what the class says they are.</summary>
     [Fact]
-    public void TheGrid_HasItsDeclaredSize() => Assert.Equal(5 * 2 * 2, Cells().Count);
+    public void TheGrid_HasItsDeclaredSize()
+    {
+        Assert.Equal(5 * 2 * 2, Cells().Count);
+        Assert.Equal(3 * 2, ValueCells().Count);
+    }
+
+    public static TheoryData<string, string> ValueCells()
+    {
+        var cells = new TheoryData<string, string>();
+        foreach (var position in new[] { "construct field", "with update", "type case" })
+            foreach (var spelling in new[] { "Point", "Lib.Point" })
+                cells.Add(position, spelling);
+        return cells;
+    }
+
+    /// <summary>The same rule at the value positions that read a slot off a
+    /// declaration: a record field built or updated with <c>with</c>, and a
+    /// type case's one value. Each read the slot type in this module, and
+    /// skipped one that named another declaration here.</summary>
+    [Theory]
+    [MemberData(nameof(ValueCells))]
+    public void AFieldSlot_TakesItsOwnersType(string position, string spelling)
+    {
+        var value = $"{spelling} {{ X: n }}";
+        var (head, rows, body) = position switch
+        {
+            "construct field" => ("pure Make(n: Integer): Holder",
+                "    (1) == Holder { P: Lib.Point { X: 1 } }\n    (2) == Holder { P: Lib.Point { X: 2 } }\n",
+                $"{{ return Holder {{ P: {value} }}; }}"),
+            "with update" => ("pure Move(h: Holder, n: Integer): Holder",
+                "    (Holder { P: Lib.Point { X: 1 } }, 2) == Holder { P: Lib.Point { X: 2 } }\n"
+                + "    (Holder { P: Lib.Point { X: 3 } }, 4) == Holder { P: Lib.Point { X: 4 } }\n",
+                $"{{ return h with {{ P: {value} }}; }}"),
+            _ => ("pure Pay(n: Integer): Payment",
+                "    (1) == Payment.Point(Lib.Point { X: 1 })\n    (2) == Payment.Point(Lib.Point { X: 2 })\n",
+                $"{{ return Payment.Point({value}); }}"),
+        };
+        var use = "module Probe.Use\n\nimport Probe.Lib { Holder, Payment }\n\nshape Point { X: Integer }\n\n"
+            + $"{head}\n  verify \"v\" {{\n{rows}  }}\n{body}\n";
+        if (spelling == "Point")
+        {
+            var error = Assert.Single(SemanticAnalyzer.Analyze([TrulicParser.Parse(Lib), TrulicParser.Parse(use)]).Diagnostics,
+                d => d.Severity == DiagnosticSeverity.Error);
+            Assert.Equal(DiagnosticCodes.DeclaredTypeMismatch, error.Code);
+            Assert.StartsWith(
+                "A value of type `Probe.Use.Point` cannot fill the `Probe.Lib.Point` slot required here by ",
+                error.Message, StringComparison.Ordinal);
+            var at = use.LastIndexOf(value, StringComparison.Ordinal);
+            Assert.Equal(
+                (use[..at].Count(c => c == '\n') + 1, at - use.LastIndexOf('\n', at)),
+                (error.Location.Line, error.Location.Column));
+            return;
+        }
+
+        File.WriteAllText(Path.Combine(_root, "Lib.trulic"), Lib);
+        File.WriteAllText(Path.Combine(_root, "Use.trulic"), use);
+        var run = VerifyRunner.Run(_root);
+        Assert.Empty(run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)
+            .Select(d => $"{d.Code} {d.Message}"));
+        Assert.NotEmpty(run.Results);
+        Assert.Empty(run.Results.Where(r => r.State != VerificationState.Verified)
+            .Select(r => $"{r.State} {r.EntryName}: {r.Message}"));
+    }
 
     [Theory]
     [MemberData(nameof(Cells))]

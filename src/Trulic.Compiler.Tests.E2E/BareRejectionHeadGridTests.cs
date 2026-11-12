@@ -57,6 +57,11 @@ public sealed class BareRejectionHeadGridTests : IDisposable
         "member clause", "alias and error", "not in clause", "function of the same name",
     ];
 
+    /// <summary>An extern's channel is its <c>Result</c>'s error: one that
+    /// carries the member, and one that does not, written bare or under the
+    /// other error that declares it.</summary>
+    private static readonly string[] ExternShapes = ["extern", "extern, not in channel", "extern, other error"];
+
     public static TheoryData<string, string, string> Cells()
     {
         var cells = new TheoryData<string, string, string>();
@@ -64,8 +69,9 @@ public sealed class BareRejectionHeadGridTests : IDisposable
             foreach (var position in new[] { "check", "reject" })
                 foreach (var form in Forms)
                     cells.Add(shape, position, form.Name);
-        foreach (var form in Forms)
-            cells.Add("extern", "check", form.Name);
+        foreach (var shape in ExternShapes)
+            foreach (var form in Forms)
+                cells.Add(shape, "check", form.Name);
         return cells;
     }
 
@@ -74,7 +80,7 @@ public sealed class BareRejectionHeadGridTests : IDisposable
     private static string? CodeOf(string shape, Form form) => shape switch
     {
         "both of two" or "both of two, reversed" => DiagnosticCodes.AmbiguousRejection,
-        "not in clause" => DiagnosticCodes.ClosedRejectionSetViolation,
+        "not in clause" or "extern, not in channel" or "extern, other error" => DiagnosticCodes.ClosedRejectionSetViolation,
         "function of the same name" when form.Written.Contains('(') => DiagnosticCodes.DuplicateDeclaration,
         _ => null,
     };
@@ -86,7 +92,8 @@ public sealed class BareRejectionHeadGridTests : IDisposable
     {
         Assert.Equal(3, Forms.Length);
         Assert.Equal(9, Shapes.Length);
-        Assert.Equal(9 * 2 * 3 + 3, Cells().Count);
+        Assert.Equal(3, ExternShapes.Length);
+        Assert.Equal(9 * 2 * 3 + 3 * 3, Cells().Count);
     }
 
     [Theory]
@@ -102,10 +109,13 @@ public sealed class BareRejectionHeadGridTests : IDisposable
                 .ToList();
             var error = Assert.Single(errors);
             Assert.Equal(code, error.Code);
-            // The clause's closed set is judged at the function; an
-            // ambiguous `reject` is reported at the statement.
-            var at = code == DiagnosticCodes.ClosedRejectionSetViolation
-                ? LocationOf(source, "pure F(")
+            // A bare member outside the closed set is judged at the function,
+            // a member of another error at the head; an ambiguous `reject`
+            // is reported at the statement.
+            var at = shape == "extern, other error"
+                ? LocationOf(source, $"check a >= 0 rejects Other.{form.Written}", "check a >= 0 rejects ".Length)
+                : code == DiagnosticCodes.ClosedRejectionSetViolation
+                ? LocationOf(source, shape.StartsWith("extern", StringComparison.Ordinal) ? "public extern F(" : "pure F(")
                 : position == "check"
                     ? LocationOf(source, $"check a >= 0 rejects {form.Written}", "check a >= 0 rejects ".Length)
                     : LocationOf(source, $"reject {form.Written};",
@@ -174,12 +184,17 @@ public sealed class BareRejectionHeadGridTests : IDisposable
         var check = position == "check" ? $"  check a >= 0 rejects {form.Written}\n" : "";
         var rows = $"  verify \"f\" {{\n    (1) == 1\n    (2) == 2\n    (-1) rejects E.{form.Row}\n{extraRow}  }}\n";
 
-        if (shape == "extern")
+        if (shape.StartsWith("extern", StringComparison.Ordinal))
         {
+            // Outside the channel, `E` declares another member, and the
+            // check names one only `Other` declares.
+            var inChannel = shape == "extern";
+            var externCheck = shape == "extern, other error" ? $"  check a >= 0 rejects Other.{form.Written}\n" : check;
+            var externRows = inChannel ? rows : "  verify \"f\" {\n    (1) == 1\n    (2) == 2\n  }\n";
             var externSource =
                 "extern module Test.Rejection impl \"Rejection.impl.cs\"\n\n"
-                + $"error E {{\n  {form.Declaration}\n}}\n\n{errors}\n\n"
-                + $"public extern F(a: Integer): Result<Integer, E>\n{check}{rows}";
+                + $"error E {{\n  {(inChannel ? form.Declaration : "Keep")}\n}}\n\n{errors}\n\n"
+                + $"public extern F(a: Integer): Result<Integer, E>\n{externCheck}{externRows}";
             const string impl = """
                 using Trulic.Runtime;
                 namespace Test.Rejection;

@@ -1412,10 +1412,11 @@ public static class NumericNarrowingAnalyzer
                 foreach (var assignment in with.Assignments.OfType<FieldAssignment>())
                 {
                     if (assignment.Path.Count == 1
-                        && withFields.FirstOrDefault(f => f.Name == assignment.Path[0]) is { } field
-                        && ctx.TypeScope.MemberTypeMeansTheSame(baseName, field.Type.Name))
+                        && withFields.FirstOrDefault(f => f.Name == assignment.Path[0]) is { } field)
                     {
-                        CheckValue(assignment.Value, field.Type, ctx, $"field '{field.Name}' of '{baseName}'");
+                        CheckDeclaredSlot(assignment.Value, field.Type,
+                            ctx.TypeScope.MemberTypeMeansTheSame(baseName, field.Type.Name), ctx,
+                            $"field '{field.Name}' of '{baseName}'");
                     }
                 }
                 break;
@@ -2071,7 +2072,7 @@ public static class NumericNarrowingAnalyzer
         // (#1241, D8), the case the typing pass resolved the spelling to.
         if (analysis.Typed.SymbolOf(call.Target) is Symbol.Variant { Owner: var union, Name: var caseName }
             && analysis.VariantDomainOf(union, analysis.VariantInjectionScope())?.TypeCaseOf(caseName) is { } caseType)
-            return call.Arguments.Count == 1 && scope.MemberTypeMeansTheSame(owner, caseType.Name) ? [(caseType, true)] : null;
+            return call.Arguments.Count == 1 ? [(caseType, scope.MemberTypeMeansTheSame(owner, caseType.Name))] : null;
         // The whole declared type, so a payload's element (`List<Integer>`)
         // reaches the value as a return's does. A type whose name means
         // another declaration here is kept, flagged, for its bound identity
