@@ -660,22 +660,15 @@ public sealed class ContractValidator
             : null;
 
     /// <summary>
-    /// The closed rejection set: a <c>reject</c> may only produce a variant of
-    /// the declared union. The comparison is on the RESOLVED owning declaration,
-    /// not the bare variant name — two unions may each declare <c>Boom</c>, and
-    /// a name-only comparison lets <c>rejects E1</c> accept <c>reject E2.Boom</c>
-    /// and hands the emitter a value whose type does not match the declared
-    /// <c>Result</c> error parameter (C# CS1503 at build time). When the written
-    /// union resolves to a different error declaration the diagnostic names both
-    /// unions, so the mismatch is readable; otherwise it falls back to plain
-    /// variant membership. Both spellings are reported at the offending site.
-    /// </summary>
-    /// <summary>
     /// The closed set of one subject's channels: each rejection it raises is
-    /// judged by <see cref="RejectionHeads"/>, and one the channels do not
-    /// carry is TRULIC3004 — at the head for a member of another written owner,
-    /// at the subject for a bare name or an unknown member. A set that does
-    /// not resolve is already refused where it is written.
+    /// judged by <see cref="RejectionHeads"/> on its RESOLVED owning
+    /// declaration, never on the bare variant name — two errors may each
+    /// declare <c>Boom</c>, and a name-only comparison lets <c>rejects E1</c>
+    /// accept <c>reject E2.Boom</c> and hands the emitter a value of the wrong
+    /// error type. One the channels do not carry is TRULIC3004: at the head,
+    /// naming both owners, for a member of another written owner; at the
+    /// subject for a bare name or an unknown member. A set that does not
+    /// resolve is already refused where it is written.
     /// </summary>
     private void ValidateClosedRejectionSet(
         IReadOnlyList<RejectionUse> uses,
