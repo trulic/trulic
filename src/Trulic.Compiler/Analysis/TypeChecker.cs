@@ -124,9 +124,6 @@ public sealed partial class TypeChecker
                     break;
                 case FunctionDecl f:
                     CheckFunction(f);
-                    CheckBareMembers($"function '{f.Name}'", f.Checks.Select(c => c.RejectsExpr)
-                        .Concat(f.Body is null ? [] : RejectionSites.FindRejectStatements(f.Body).Select(r => r.Error)),
-                        declaredChannel: true);
                     break;
                 case TagDecl t:
                     CheckTag(t);
@@ -1594,32 +1591,25 @@ public sealed partial class TypeChecker
         foreach (var entry in transitions.Entries)
             CheckBareMembers($"transition '{entry.Name}'", entry.Arrows
                 .SelectMany(arrow => arrow.Checks.Select(check => check.RejectsExpr))
-                .Concat(entry.OtherwiseRejects is { } otherwise ? [otherwise] : []),
-                declaredChannel: false);
+                .Concat(entry.OtherwiseRejects is { } otherwise ? [otherwise] : []));
     }
 
     /// <summary>
-    /// A position that builds a rejection names a member of a declared error
-    /// with its type (language reference §4.2). Written bare, it names no
-    /// error type (TRULIC2095), and the host found no such name. Under a
-    /// declared <c>rejects</c> clause, a bare record literal
-    /// (<c>WrongCode { … }</c>) is built in the clause's error, so it stays
-    /// legal there; a transitions block's channel is the one its checks name,
-    /// so nothing bare resolves in it. A bare name a constrained alias
-    /// declares names that rejection, and stays legal; an alias's or a
-    /// record's own check declares its bare names, which
-    /// <see cref="CheckInlineRejectionNames(string, string, IReadOnlyList{CheckClause}, HashSet{string}, List{string}, string)"/>
-    /// judges.
+    /// A bare member takes the error of the slot it fills (language reference
+    /// §3.15.4, <see cref="SlottedRejections"/>). A transitions block declares
+    /// no error type: its error is the one its checks name, so a bare member
+    /// in a command's check or <c>otherwise</c> names none (TRULIC2095), as in
+    /// a fact's. A bare name a constrained alias declares names that
+    /// rejection, and stays legal.
     /// </summary>
-    private void CheckBareMembers(string subject, IEnumerable<AstNode> forms, bool declaredChannel)
+    private void CheckBareMembers(string subject, IEnumerable<AstNode> forms)
     {
         if (_checkedModule is null)
             return;
         List<VariantDomain>? errors = null;
         foreach (var form in forms)
         {
-            if (RejectionForms.Resolve(form) is not { Owner: null } bare
-                || declaredChannel && form is ConstructExpr)
+            if (RejectionForms.Resolve(form) is not { Owner: null } bare)
                 continue;
             errors ??= ChannelIndex().Domains.Where(d => d.IsError)
                 .Concat(VariantDomains.BuiltInErrorDomains)

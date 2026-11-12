@@ -70,14 +70,19 @@ internal static class BareVariants
     internal static IReadOnlyDictionary<SourceLocation, BareVariantValue> Read(ModuleDecl module, ModuleAnalysis analysis)
     {
         var heads = TypeChecker.HeadLocations(module);
+        var slotted = TypeChecker.SlottedRejections(module);
         var injection = analysis.VariantInjectionScope();
         var resolved = new Dictionary<SourceLocation, BareVariantValue>();
 
         void Visit(AstNode node)
         {
-            if (!heads.Contains(node.Location)
+            // A slotted rejection takes a member of a declared error; an
+            // alias's own rejection keeps its bare spelling (#751).
+            var slot = slotted.Contains(node.Location);
+            if ((slot || !heads.Contains(node.Location))
                 && TypeChecker.BareVariantSpelling(node) is { } name
-                && Union(node, name, analysis, injection) is { } union)
+                && Union(node, name, analysis, injection) is { } union
+                && (!slot || union is { IsError: true, IsAliasRejection: false }))
             {
                 var key = TypeChecker.BareVariantNameLocation(node);
                 if (!resolved.ContainsKey(key))

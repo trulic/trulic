@@ -66,11 +66,12 @@ public sealed partial class TypeChecker
             return false;
 
         var heads = HeadLocations(module);
+        var slotted = SlottedRejections(module);
         bool Visit(AstNode node)
         {
             if (BareVariantSpelling(node) is { } name
                 && variantNames.Contains(name)
-                && !heads.Contains(node.Location))
+                && (!heads.Contains(node.Location) || slotted.Contains(node.Location)))
             {
                 return true;
             }
@@ -114,6 +115,30 @@ public sealed partial class TypeChecker
     /// key every consumer of <see cref="BareVariants"/> reads.</summary>
     internal static SourceLocation BareVariantNameLocation(AstNode value) =>
         value is CallExpr call ? call.Target.Location : value.Location;
+
+    /// <summary>
+    /// The rejection heads a slot types (language reference §3.15.4): each
+    /// check of a function or an extern that declares a <c>rejects</c>
+    /// clause, and each <c>reject</c> in its body. The clause is the slot, so
+    /// a bare member there takes its error, as a bare variant value takes its
+    /// slot's union. A transitions block declares no error type: its error is
+    /// the one its checks name, so its heads have no slot (TRULIC2095).
+    /// </summary>
+    internal static HashSet<SourceLocation> SlottedRejections(ModuleDecl module)
+    {
+        var slotted = new HashSet<SourceLocation>();
+        foreach (var function in module.Declarations.OfType<FunctionDecl>())
+        {
+            if (function.Rejects is null)
+                continue;
+            foreach (var check in function.Checks)
+                slotted.Add(check.RejectsExpr.Location);
+            if (function.Body is not null)
+                foreach (var reject in RejectionSites.FindRejectStatements(function.Body))
+                    slotted.Add(reject.Error.Location);
+        }
+        return slotted;
+    }
 
     /// <summary>
     /// The heads a bare name may spell without being a variant VALUE: a

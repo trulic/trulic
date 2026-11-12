@@ -990,19 +990,18 @@ public static class DiagnosticCodes
     public const string AliasBaseComparison = "TRULIC2094";
 
     /// <summary>
-    /// A position that builds a rejection writes a member bare, naming no
-    /// error type. For a fact's <c>check</c> (#744; #370 for the retired
-    /// <c>projection</c>), the fact is refused only through its own
-    /// <c>check … rejects U.Member</c>, which names the union its group
-    /// rejects into: <c>Replay</c>'s result is then
+    /// A rejection written as a bare member where no slot gives it an error
+    /// type: a fact's <c>check</c>, and a command's <c>check</c> or
+    /// <c>otherwise rejects</c>, since a transitions block's error is the one
+    /// its checks name (#744; #370 for the retired <c>projection</c>). A fact
+    /// is refused only through its own <c>check … rejects U.Member</c>, which
+    /// names the union its group rejects into: <c>Replay</c>'s result is then
     /// <c>Result&lt;State, U&gt;</c> and short-circuits on the first refusal,
-    /// and with no union named the fold has no defined result for a refused
-    /// fact. A function's or an extern's <c>check</c>, a <c>reject</c>, and a
-    /// command's <c>check</c> or <c>otherwise rejects</c> name a member of a
-    /// declared error the same way; a bare one named nothing the host
-    /// declares. The fix is to name the error type, or to drop the check.
-    /// A bare name a constrained alias declares is that alias's rejection,
-    /// not this. Hard error, band-2 non-overridable.
+    /// and with no union named the fold has no defined result. A function's
+    /// or an extern's check and a <c>reject</c> have the <c>rejects</c> clause
+    /// as their slot, so a bare member there takes its error instead
+    /// (language reference §3.15.4). The fix is to name the error type, or to
+    /// drop the check. Hard error, band-2 non-overridable.
     /// </summary>
     public const string ProjectionRejectionWithoutContract = "TRULIC2095";
 

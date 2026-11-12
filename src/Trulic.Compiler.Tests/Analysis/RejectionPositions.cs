@@ -12,11 +12,13 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// </summary>
 public static class RejectionPositions
 {
-    public static TheoryData<string> All() =>
+    public static readonly string[] Names =
     [
         "function check", "reject statement", "alias check", "shape check",
         "arrow check", "otherwise", "fact check", "decorating check",
     ];
+
+    public static TheoryData<string> All() => new(Names);
 
     /// <summary>The lines before the declaration in <see cref="Module"/>.</summary>
     private const int Preamble = 8;

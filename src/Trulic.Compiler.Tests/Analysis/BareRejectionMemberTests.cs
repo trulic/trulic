@@ -7,13 +7,15 @@ using Trulic.Compiler.Syntax;
 namespace Trulic.Compiler.Tests.Analysis;
 
 /// <summary>
-/// A position that writes a rejection names a member of a declared error with
-/// its type (language reference §4.2): <c>rejects E.Zero</c>. Written bare,
-/// the member names no error type (TRULIC2095), where the emitted C# named an
-/// identifier nothing declares. A constrained alias's or a record's own check
-/// declares its bare names instead, so there the clash with the member is
-/// TRULIC2003. A bare name an alias declares stays legal, and so does a bare
-/// member in a row, which builds nothing (§6.1.3).
+/// A member written without its error takes the error of the slot it fills,
+/// as any bare variant takes its slot's union (language reference §3.15.4,
+/// §4.2). A function's or an extern's <c>rejects</c> clause is the slot of
+/// its checks and of each <c>reject</c> in its body. A transitions block
+/// declares no error type, so a bare member in a command's check, its
+/// <c>otherwise</c> or a fact's check names none (TRULIC2095). A constrained
+/// alias's or a record's own check declares its bare names instead, so there
+/// the clash with a member of a declared error is TRULIC2003. The end-to-end
+/// run of the legal cells is <c>BareRejectionMemberRunTests</c>.
 /// </summary>
 public class BareRejectionMemberTests
 {
@@ -25,45 +27,104 @@ public class BareRejectionMemberTests
                 && d.Code is not (DiagnosticCodes.MissingHappyPathVerification or DiagnosticCodes.MissingRejectionVerification))
             .ToList();
 
-    /// <summary>The code each position gives a bare member: an alias's and a
-    /// shape's check declare their bare names.</summary>
-    private static string CodeAt(string position) =>
-        position is "alias check" or "shape check"
-            ? DiagnosticCodes.DuplicateDeclaration
-            : DiagnosticCodes.ProjectionRejectionWithoutContract;
-
-    [Theory]
-    [MemberData(nameof(RejectionPositions.All), MemberType = typeof(RejectionPositions))]
-    public void ABareMemberOfADeclaredError_IsOneErrorAtTheMember(string position)
+    public static TheoryData<string, string> Cells()
     {
-        // A member with fields reports the bare spelling alone, not its
-        // payload as well (TRULIC2157): naming the type comes first.
-        foreach (var member in new[] { "Zero", "Range", "Neg(0)" })
-        {
-            var error = Assert.Single(Errors(RejectionPositions.Module(position, member)));
-            Assert.Equal(CodeAt(position), error.Code);
-            Assert.Equal(RejectionPositions.LocationOf(position, member), (error.Location.Line, error.Location.Column));
-        }
+        var cells = new TheoryData<string, string>();
+        foreach (var position in RejectionPositions.Names)
+            foreach (var form in new[] { "Zero", "Neg(0)", "Range { Lo: 0, Hi: 1 }" })
+                cells.Add(position, form);
+        return cells;
     }
 
-    /// <summary>A bare record literal is built in the error a function's
-    /// <c>rejects</c> clause declares (#535), so it stays legal there. A
-    /// transitions block's channel is the one its checks name, so a bare
-    /// literal names no error type there either.</summary>
-    [Theory]
-    [MemberData(nameof(RejectionPositions.All), MemberType = typeof(RejectionPositions))]
-    public void ABareRecordLiteral_ResolvesOnlyUnderADeclaredClause(string position)
+    /// <summary>The code a position gives a bare member, or null where its
+    /// slot resolves it.</summary>
+    private static string? CodeAt(string position) => position switch
     {
-        const string member = "Range { Lo: 0, Hi: 1 }";
-        var errors = Errors(RejectionPositions.Module(position, member));
-        if (position is "function check" or "reject statement")
+        "function check" or "reject statement" => null,
+        "alias check" or "shape check" => DiagnosticCodes.DuplicateDeclaration,
+        _ => DiagnosticCodes.ProjectionRejectionWithoutContract,
+    };
+
+    [Theory]
+    [MemberData(nameof(Cells))]
+    public void ABareMember_ResolvesInItsSlot_OrIsOneErrorAtTheMember(string position, string form)
+    {
+        var errors = Errors(RejectionPositions.Module(position, form));
+        if (CodeAt(position) is not { } code)
         {
             Assert.Empty(errors);
             return;
         }
         var error = Assert.Single(errors);
-        Assert.Equal(CodeAt(position), error.Code);
-        Assert.Equal(RejectionPositions.LocationOf(position, member), (error.Location.Line, error.Location.Column));
+        Assert.Equal(code, error.Code);
+        Assert.Equal(RejectionPositions.LocationOf(position, form), (error.Location.Line, error.Location.Column));
+    }
+
+    /// <summary>A member with fields written bare and without them is no
+    /// value in its slot either (TRULIC2157, the payload rule). The message
+    /// names the member as its slot resolved it.</summary>
+    [Theory]
+    [InlineData("function check")]
+    [InlineData("reject statement")]
+    public void ABareMemberWithFields_OwesItsPayloadInItsSlot(string position)
+    {
+        var error = Assert.Single(Errors(RejectionPositions.Module(position, "Range")));
+        Assert.Equal(DiagnosticCodes.TypeNotInferred, error.Code);
+        Assert.Equal("`E.Range` carries a payload, so it is no value on its own: write `E.Range { Lo: …, Hi: … }`", error.Message);
+        Assert.Equal(RejectionPositions.LocationOf(position, "Range"), (error.Location.Line, error.Location.Column));
+    }
+
+    [Fact]
+    public void ABareMemberInATransition_NamesTheTypeToWrite()
+    {
+        var error = Assert.Single(Errors(RejectionPositions.Module("arrow check", "Zero")));
+        Assert.Equal(
+            "transition 'Go' rejects 'Zero', which names no error type; a member of a declared error is written with its type",
+            error.Message);
+        Assert.Equal("write `E.Zero`", error.Help);
+    }
+
+    /// <summary>Two visible errors declare the member: the slot decides, so
+    /// the clause's error is taken and nothing is ambiguous. Where there is
+    /// no slot, the member still names no error type.</summary>
+    [Theory]
+    [InlineData("function check", null)]
+    [InlineData("reject statement", null)]
+    [InlineData("arrow check", DiagnosticCodes.ProjectionRejectionWithoutContract)]
+    public void TwoErrorsDeclaringTheMember_TheSlotDecides(string position, string? code)
+    {
+        var source = RejectionPositions.Module(position, "Zero") + """
+
+            error Other {
+              Zero
+            }
+            """;
+        var errors = Errors(source);
+        if (code is null)
+            Assert.Empty(errors);
+        else
+            Assert.Equal(code, Assert.Single(errors).Code);
+    }
+
+    [Theory]
+    [InlineData("Zero")]
+    [InlineData("Neg(a)")]
+    public void ABareMemberInAnExternCheck_TakesTheResultsError(string form)
+    {
+        Assert.Empty(Errors($$"""
+            extern module Test.Rejection impl "Rejection.impl.cs"
+
+            error E {
+              Zero
+              Neg(At: Integer)
+            }
+
+            public extern F(a: Integer): Result<Integer, E>
+              check a >= 0 rejects {{form}}
+              verify "vector" {
+                (1) == 1
+              }
+            """));
     }
 
     [Theory]
@@ -73,36 +134,6 @@ public class BareRejectionMemberTests
         var codes = Errors(RejectionPositions.Module(position, "E.Zero")).Select(d => d.Code);
         Assert.DoesNotContain(DiagnosticCodes.ProjectionRejectionWithoutContract, codes);
         Assert.DoesNotContain(DiagnosticCodes.DuplicateDeclaration, codes);
-    }
-
-    [Fact]
-    public void ABareMemberInAFunctionCheck_NamesTheTypeToWrite()
-    {
-        var error = Assert.Single(Errors(RejectionPositions.Module("function check", "Zero")));
-        Assert.Equal(
-            "function 'F' rejects 'Zero', which names no error type; a member of a declared error is written with its type",
-            error.Message);
-        Assert.Equal("write `E.Zero`", error.Help);
-    }
-
-    [Fact]
-    public void ABareMemberInAnExternCheck_IsRefused()
-    {
-        var error = Assert.Single(Errors("""
-            extern module Test.Rejection impl "Rejection.impl.cs"
-
-            error E {
-              Zero
-            }
-
-            public extern F(a: Integer): Result<Integer, E>
-              check a >= 0 rejects Zero
-              verify "vector" {
-                (1) == 1
-              }
-            """));
-        Assert.Equal(DiagnosticCodes.ProjectionRejectionWithoutContract, error.Code);
-        Assert.Equal((8, 24), (error.Location.Line, error.Location.Column));
     }
 
     /// <summary>The bare name of an alias's rejection names that rejection,

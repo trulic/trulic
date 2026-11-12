@@ -331,6 +331,19 @@ internal sealed partial class Typer
         else _opaqueRejections.Add(form);
     }
 
+    /// <summary>The slot a <c>reject</c> fills: the clause of the function
+    /// whose body it is in, for a bare member, which takes the clause's
+    /// error (language reference §3.15.4). A qualified member names its own
+    /// error, and an alias's own rejection is no variant value.</summary>
+    private BoundType? RejectSlot(AstNode error) =>
+        TypeChecker.BareVariantSpelling(error) is not null
+        && !NamesAliasRejection(error)
+        && _root is not null
+        && _bodies.TryGetValue(_root, out var function)
+        && function.Rejects is { } rejects
+            ? _analysis.BindType(rejects)
+            : null;
+
     /// <summary>Whether <paramref name="form"/> names a constrained alias's
     /// own rejection, bare or under its alias (#751), and no declared variant
     /// of that name is visible.</summary>
@@ -1484,7 +1497,7 @@ internal sealed partial class Typer
                     // not the scope, say what it is.
                     if (typer.NamesAliasRejection(reject.Error))
                         typer.Target(reject.Error);
-                    Value(reject.Error, env, null);
+                    Value(reject.Error, env, typer.RejectSlot(reject.Error));
                     return;
                 case EmitStatement emit:
                     Value(emit.Event, env, null);

@@ -5417,16 +5417,18 @@ channel is a whole declared error (`MathError`), one member of a declared error
 than one owner, the generated C# error type is one union for each function,
 `<Function>Rejection`, with one variant for each owner.
 
-**A rejection names its member with its type.** A function's or an extern's
-`check`, a `reject` statement, and a transition's `check` and `otherwise
-rejects` write a member of a declared error with its type:
-`check d != 0 rejects MathError.DivideByZero`. A bare member does not say
-whose member it is, so it is **`TRULIC2095`**, as for a fact (§3.6.1). Under a declared
-`rejects` clause, a bare record literal (`WrongCode { Expected: code,
-Received: attempt }`) is built in the clause's error, so it stays legal there.
-A transitions block's channel is the one its checks name, so nothing bare
-resolves in it. The bare name of an alias's rejection names that rejection
-(§3.3). A `rejects` row may name a member bare (§6.1.3).
+**A bare member takes the clause's error.** A member written without its
+error takes the error of the slot it fills, as any bare variant does
+(§3.15.4). A function's or an extern's `rejects` clause is the slot of its
+`check`s and of each `reject` in its body. Under `rejects MathError`,
+`check d != 0 rejects DivideByZero` raises `MathError.DivideByZero`, and a
+bare call or record literal (`TooLarge(d)`, `Range { Lo: 0, Hi: d }`) builds
+its member the same way. A member with fields still owes its payload
+(`TRULIC2157`, §3.15.2). A transitions block declares no error type, since its
+channel is the one its checks name. So a bare member in a command's `check`
+or `otherwise rejects`, as in a fact's, does not say whose member it is
+(**`TRULIC2095`**). The bare name of an alias's rejection names that
+rejection (§3.3). A `rejects` row may name a member bare (§6.1.3).
 
 **The rejection channel is a declaration, not a name.** A caller may propagate a
 callee's rejection only when each rejection the callee's clause carries is also
