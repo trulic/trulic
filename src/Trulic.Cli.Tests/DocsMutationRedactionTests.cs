@@ -292,9 +292,12 @@ public sealed class DocsMutationRedactionTests : IDisposable
             var expected = ShownEdits.Select(e => $"Probe.Edits.{e.Subject} {e.Op} #{e.Occurrence}: {e.Edit}").Order(StringComparer.Ordinal).ToList();
             Assert.Equal(expected, Edits(json["evidence"]!["variants"]!.AsArray()));
             Assert.Equal(expected, Edits(module["evidence"]!["variants"]!.AsArray()));
-            // An owner lists the variants of its own body; two hidden edits can read alike.
-            Assert.Equal(expected.Distinct(), Edits(module["outcomeOwners"]!.AsArray()
-                .SelectMany(owner => owner!["evidence"]?["variants"]?.AsArray() ?? [])).Distinct());
+            // A function owns the variants of its own body, each once; two hidden edits can read alike.
+            var owners = module["outcomeOwners"]!.AsArray().ToDictionary(owner => owner!["target"]!.GetValue<string>(),
+                owner => Edits(owner!["evidence"]?["variants"]?.AsArray() ?? []).ToList());
+            Assert.Equal(ShownEdits.Select(e => $"Probe.Edits.{e.Subject}").Distinct().Order(StringComparer.Ordinal), owners.Keys.Order(StringComparer.Ordinal));
+            foreach (var (target, shown) in owners)
+                Assert.Equal(expected.Where(edit => edit.StartsWith(target + " ", StringComparison.Ordinal)), shown);
             Assert.Equal(5, ShownEdits.Count(e => e.Edit == "[redacted]"));
 
             // The sampled equivalence's Trust row, on the page and in the HTML.
