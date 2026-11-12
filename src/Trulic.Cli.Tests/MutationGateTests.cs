@@ -1034,7 +1034,7 @@ public sealed class MutationGateTests : IDisposable
         Assert.Equal(
             $"ERR TRULIC3017 StringRow.trulic(7,9): Indistinguishable mutation variant of 'Probe.StringRow.Echo': "
             + $"drop `value == \"{admitted}\" ||` from its check — 2 oracle row(s) ran and passed. Sampling found an input that tells it apart "
-            + $"(value = \"{admitted}\"): add the row `(\"{admitted}\") == \"{admitted}\"` to a verify block of `Echo`. Its expected side is read "
+            + $"(value = {admitted}): add the row `(\"{admitted}\") == \"{admitted}\"` to a verify block of `Echo`. Its expected side is read "
             + "from the code, so check it against the rule first. If the rule should reject that input with E.Bad, delete the alternative instead.",
             SurvivorDiagnostic(output, "Probe.StringRow.Echo", $"drop `value == \"{admitted}\" ||`"));
     }
@@ -1305,7 +1305,7 @@ public sealed class MutationGateTests : IDisposable
         Assert.Equal(
             Flat("  ERR TRULIC3017 Untaken.trulic(11,12): Indistinguishable mutation variant of "
             + "'Examples.MutationUntakenArm.Step': `-` -> `+` — no oracle row reaches the edited site (1 row(s) in its oracle). "
-            + "An input tells it apart (n = -9223372036854775808, up = false), but no row could be written at that input. "
+            + "An input tells it apart (n = -9223372036854775808, up = False), but no row could be written at that input. "
             + "Add a verify row that pins the intended outcome.\n"
             + "Mutation: 2 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 1 survivor(s).\n"
             + "Build failed.\n"),
@@ -1807,7 +1807,7 @@ public sealed class MutationGateTests : IDisposable
         Assert.Equal(1, result.ExitCode);
         Assert.Equal(
             "  ERR TRULIC3017 Sample.trulic(7,33): Indistinguishable mutation variant of 'Probe.SampledWitness.Grade': `<` -> `<=` \u2014 2 oracle row(s) ran and passed. Sampling found an input that tells it apart (n =\n"
-            + "10.0): add the row `(10.0) == (5.0 / 2.0)` to a verify block of `Grade`. Its expected side is read from the code, so check it against the rule first.\n"
+            + "10): add the row `(10.0) == (5.0 / 2.0)` to a verify block of `Grade`. Its expected side is read from the code, so check it against the rule first.\n"
             + "Mutation: 3 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 1 survivor(s).\nBuild failed.\n",
             AfterSummary(result.Output));
     }
