@@ -295,8 +295,12 @@ public sealed partial class TypeChecker
         var resolved = _symbols.ResolveType(construct.Type.Name, includeErrorTypes: true)?.Declaration;
         // The emitter reads a shape or an entity first, then a bare variant,
         // so a variant that shares a name with another declaration builds it.
+        // The domain index holds the built-in errors too (ExternFault's
+        // Unexpected, DaylightSavingFault's members), which no declaration
+        // in the symbol table carries.
         if (resolved is not (ShapeDecl or EntityDecl)
-            && _symbols.AllTypes.Any(t => VariantNamesOf(t.Declaration).Contains(construct.Type.Name)))
+            && (_symbols.AllTypes.Any(t => VariantNamesOf(t.Declaration).Contains(construct.Type.Name))
+                || ChannelIndex().Domains.Any(d => d.Declares(construct.Type.Name))))
             return;
         if (resolved is null)
         {

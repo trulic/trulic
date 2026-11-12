@@ -1011,6 +1011,10 @@ internal static class GateProvenanceAudit
                 + "against the kinds ExpressionEmitter.Emit's own IL lowers, so teaching the "
                 + "emitter a kind fails here until the resolver is taught it too",
                 Owner.Resolving("Trulic.Compiler.CodeGen.ExpressionEmitter", "Emit")),
+            ["RejectionHeadFamilyGridTests"] = new(
+                StatedUnowned, "TheGrid_HasItsDeclaredTotals",
+                "the subject, position, form and syntax axes are hand-kept, and the class states that a "
+                + "subject kind or a rejection position the language adds is not crossed until a row names it"),
             ["RejectionPayloadOwnerTypeTests"] = new(
                 StatedUnowned, "TheGrid_HasItsDeclaredSize",
                 "the position, form and spelling axes are hand-kept, and the class states that a "

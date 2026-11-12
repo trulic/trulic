@@ -471,7 +471,8 @@ public sealed partial class TypeChecker
         string? rejectsChannel = null,
         IReadOnlyDictionary<string, string>? rowScope = null,
         string rowKind = "verify",
-        bool patternItemsChecked = false)
+        bool patternItemsChecked = false,
+        FunctionDecl? subject = null)
     {
         var emptyScope = rowScope ?? new Dictionary<string, string>(StringComparer.Ordinal);
         void CheckNested(AstNode value)
@@ -484,7 +485,7 @@ public sealed partial class TypeChecker
         {
             if (expected.RejectsValue is { } rejected)
             {
-                CheckRejectionPayload(rejected, rejectsChannel, emptyScope);
+                CheckRejectionPayload(rejected, rejectsChannel, emptyScope, subject);
                 CheckNested(rejected);
             }
             if (expected.EmitsValues is { } emitted)
@@ -524,16 +525,19 @@ public sealed partial class TypeChecker
     }
 
     /// <summary>The payload values of a <c>rejects</c> expectation fill the
-    /// fields of the member it names, resolved against the subject's channel by
-    /// <see cref="RejectionForms.ResolveTarget"/> — the owner the row's own
-    /// check and its manifest read.</summary>
+    /// fields of the member it names, resolved against the subject's channels
+    /// by <see cref="RejectionForms.ResolveTarget(AstNode, ChannelSet, RejectionScope)"/>
+    /// — every channel of a function's clause, as the row's own check and its
+    /// manifest read.</summary>
     private void CheckRejectionPayload(
-        AstNode rejected, string? channel, IReadOnlyDictionary<string, string> scope)
+        AstNode rejected, string? channel, IReadOnlyDictionary<string, string> scope, FunctionDecl? subject)
     {
         if (channel is null)
             return;
         _rejectionScope ??= RejectionScope.For(_currentModule!, _allModules ?? []);
-        var target = RejectionForms.ResolveTarget(rejected, channel, _rejectionScope.Value);
+        var target = subject is not null
+            ? RejectionForms.ResolveTarget(rejected, RejectionChannels.Of(subject, _rejectionScope.Value.Domains), _rejectionScope.Value)
+            : RejectionForms.ResolveTarget(rejected, channel, _rejectionScope.Value);
         if (target.Kind is not (RejectionTargetKind.Resolved or RejectionTargetKind.ForeignOwner)
             || target.Domain is not { } domain
             || target.Member is not { } member)
