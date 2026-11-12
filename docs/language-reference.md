@@ -7278,15 +7278,21 @@ colon-less comparison to the item just before it when both compare one field
 (`Total: 35.0`) on a name the subject does not declare is `TRULIC2010`, at
 each segment of a dotted item, with a "did you mean" (§5.6); a chain item
 (`Totl: > 30.00`) reads its name as a value, so there it is `TRULIC2002`.
-The path a chain item compares reads the subject's members as a value item's
-path does: its fields, the members its value carries with no argument
+The path that a comparison compares reads the subject's members as a value
+item's path does: its fields, the members its value carries with no argument
 (`Length` of a `String`, `Distinct` of a `List`, `Year` of a `Date`, an alias's
-`Value`), and the `Text` every value has. So over `type Name: String`, both
+`Value`), and the `Text` every value has. This applies to a chain item
+(`Length: >= 2`) and to each comparison of a bare expression
+(`Length >= 1 && Distinct.Length == Length`). So over `type Name: String`, both
 `() is { Length: 2 }` and `() is { Length: >= 2 }` read the length of the name
-in code points (#1353). A declared field wins over a built-in member of the
-same name (§3.12). Only the compared path reads a built-in member. Elsewhere a
-name keeps its own meaning, so in `Kind: == Text` the name `Text` is a variant
-of `Kind`'s enum.
+in code points. A declared field wins over a built-in member of the same name
+(§3.12). A built-in member comes in only as the left side of a comparison:
+`!(Length >= 2)` and `2 <= Length` are `TRULIC2002`. When it comes in, the name
+reads the member in the whole item, as a field does, except a qualified name
+that names a case of the type the member is spelled like
+(`DayOfWeek: == DayOfWeek.Tuesday` over a `Date`). A name that no comparison
+compares keeps its own meaning, so in `Kind: == Text` the name `Text` is a
+variant of `Kind`'s enum.
 
 ## 6.4 Table of Tuples
 

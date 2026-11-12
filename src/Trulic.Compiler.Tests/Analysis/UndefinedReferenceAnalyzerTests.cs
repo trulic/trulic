@@ -331,8 +331,11 @@ public class UndefinedReferenceAnalyzerTests
     [InlineData("Name", "Lenght: >= 2", "Lenght")]
     [InlineData("String", "Head: >= \"a\"", "Head")]
     [InlineData("Holder", "Length: >= 0", "Length")]
-    // Only a compared path reads a built-in member: a bare name stays a value.
+    // Only a compared path brings in a built-in member: a name no comparison
+    // compares on its left stays a value.
     [InlineData("String", "Text != \"\" && Length > 0 && Year", "Year")]
+    [InlineData("String", "!(Length >= 2)", "Length")]
+    [InlineData("String", "2 <= Length", "Length")]
     public void FunctionClaim_PredicateOverAValue_StillRefusesAMemberItLacks(string type, string item, string name)
     {
         var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse($$"""

@@ -2066,7 +2066,7 @@ public static class ManifestEmitter
             {
                 var subjectBindings = Analysis.Binding.SubjectMemberBindings.Collect(
                     item.Predicate!, subjectFields, analysis,
-                    Analysis.Binding.SubjectMemberBindings.PathMembers(subjectType, item.Predicate!, analysis).Keys);
+                    Analysis.Binding.SubjectMemberBindings.PathMembers(subjectType, item.Predicate!, analysis));
                 var rewrite = new PredicateRewrite(
                     subjectVar,
                     localFunctions,

@@ -487,6 +487,10 @@ internal sealed class DocumentSymbolWalker
             foreach (var check in function.Checks)
                 WalkCheck(check);
 
+            // The predicate subject's whole type, with its arguments, so a
+            // compared built-in member is typed as the compiler types it.
+            var previousSubjectType = _predicateSubjectTypeRef;
+            _predicateSubjectTypeRef = function.ReturnType;
             foreach (var verify in function.VerifyBlocks)
                 WalkVerify(verify, function.ReturnType.Name);
 
@@ -506,6 +510,7 @@ internal sealed class DocumentSymbolWalker
                     forall.Location, function.ReturnType.Name,
                     binding => ForallBindingTypes.Resolved(binding, _analysis.Typed));
             }
+            _predicateSubjectTypeRef = previousSubjectType;
 
             if (function.Body is not null)
                 WalkBlock(function.Body);
@@ -839,6 +844,10 @@ internal sealed class DocumentSymbolWalker
     // Verify blocks, with and without `forall`
     // -------------------------------------------------------------------------
 
+    /// <summary>The written type of the function whose verify blocks are
+    /// being walked, or null outside one.</summary>
+    private TypeRef? _predicateSubjectTypeRef;
+
     private void WalkVerify(VerifyBlock verify, string? subjectTypeName)
     {
         WalkFulfills(verify.Fulfills, verify.Location);
@@ -927,7 +936,10 @@ internal sealed class DocumentSymbolWalker
                         subjectTypeName is null
                             ? null
                             : SubjectMemberBindings.PathMembers(
-                                TypeRef.Simple(subjectTypeName, expected.Location), item.Predicate, _analysis).Keys);
+                                _predicateSubjectTypeRef is { } whole && whole.Name == subjectTypeName
+                                    ? whole
+                                    : TypeRef.Simple(subjectTypeName, expected.Location),
+                                item.Predicate, _analysis));
                     WalkExpr(item.Predicate);
                 }
             _predicateSubjectType = previousSubject;

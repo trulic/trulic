@@ -604,7 +604,7 @@ public sealed partial class TypeChecker
                         if (item.Predicate is not { } predicate)
                             continue;
                         var bindings = SubjectMemberBindings.Collect(predicate, fields, analysis,
-                            SubjectMemberBindings.PathMembers(subjectType, predicate, analysis).Keys);
+                            SubjectMemberBindings.PathMembers(subjectType, predicate, analysis));
                         AddMembers(predicate, bindings);
                     }
                 }

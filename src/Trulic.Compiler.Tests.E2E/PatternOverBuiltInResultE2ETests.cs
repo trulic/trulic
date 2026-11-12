@@ -202,6 +202,12 @@ public class PatternOverBuiltInResultE2ETests
           return d;
         }
 
+        pure Repeats(xs: List<Integer>): List<Integer>
+          verify "no repeats" { (@Repeats ) is { Length >= 1 && Distinct.Length == Length } }
+        {
+          return xs;
+        }
+
         pure Written(): Doc
           verify "a variant spelled like a member" { () is { Kind: == @Written } }
         {
@@ -243,6 +249,8 @@ public class PatternOverBuiltInResultE2ETests
         ["Dow"] = ("DayOfWeek.Tuesday", "DayOfWeek.Monday"),
         // `Text` here is the variant, not the rendering every value has.
         ["Written"] = ("Text", "Html"),
+        // A compared member read again on the right of another comparison.
+        ["Repeats"] = ("[1, 2]", "[1, 1]"),
     };
 
     private static string Fixture(string? wrong = null) =>

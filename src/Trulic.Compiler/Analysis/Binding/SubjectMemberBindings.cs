@@ -33,9 +33,12 @@ internal sealed class SubjectMemberBindings
     /// The built-in members that a compared path of <paramref name="predicate"/>
     /// names (#1353): <c>Length</c> in <c>Length: &gt;= 2</c> over a
     /// <c>String</c>, as the value item <c>Length: 2</c> reads it. A declared
-    /// field of the same name wins (#1249). Only the head of a compared path
-    /// reads one, so elsewhere in the predicate a name keeps its own meaning:
-    /// <c>Kind == Text</c> still compares with a variant <c>Text</c>.
+    /// field of the same name wins (#1249). A name that no comparison compares
+    /// keeps its own meaning: <c>Kind == Text</c> still compares with a
+    /// variant <c>Text</c>. A compared name reads the member in the whole
+    /// predicate, as a declared field does, except where its qualified form
+    /// names a case or a value of the type it spells
+    /// (<c>DayOfWeek.Tuesday</c>, <see cref="ColorColorCalls"/>).
     /// </summary>
     public static IReadOnlyDictionary<string, TypeRef> PathMembers(
         TypeRef? subject, AstNode predicate, ModuleAnalysis analysis)
@@ -140,16 +143,17 @@ internal sealed class SubjectMemberBindings
 
     /// <summary>
     /// The names under <paramref name="root"/> that read a member of the
-    /// subject: a name headed by one of <paramref name="subjectFields"/>, and
-    /// a compared path headed by one of <paramref name="pathMembers"/>
-    /// (<see cref="PathMembers"/>). A name an inner binder takes is the
-    /// binder's.
+    /// subject: a name headed by one of <paramref name="subjectFields"/> or
+    /// <paramref name="pathMembers"/> (<see cref="PathMembers"/>). A name an
+    /// inner binder takes is the binder's, and a built-in member's qualified
+    /// form that the binder reads as a case or a value of the type it spells
+    /// (<c>DayOfWeek.Tuesday</c> beside <c>DayOfWeek: == …</c>) is that case.
     /// </summary>
     public static SubjectMemberBindings Collect(
         AstNode root,
         ISet<string> subjectFields,
         ModuleAnalysis analysis,
-        IEnumerable<string>? pathMembers = null)
+        IReadOnlyDictionary<string, TypeRef>? pathMembers = null)
     {
         var sites = BoundSites.Collect(
             root,
@@ -157,14 +161,15 @@ internal sealed class SubjectMemberBindings
             analysis,
             Array.Empty<PathGuard>(),
             static node => node is IdentifierExpr or QualifiedIdentifierExpr);
-        var members = new HashSet<string>(pathMembers ?? [], StringComparer.Ordinal);
-        var compared = new HashSet<NodeKey>(
-            members.Count == 0 ? [] : ComparedPaths(root).Select(NodeKey.Of));
+        bool ReadsMember(AstNode node, string head) =>
+            subjectFields.Contains(head)
+            || pathMembers is not null && pathMembers.TryGetValue(head, out var type)
+               && !(node is QualifiedIdentifierExpr { Parts: [_, var member] }
+                    && ColorColorCalls.StaticReading(head, member, type, analysis) != ColorColorCalls.StaticMember.None);
         return new SubjectMemberBindings(
             new HashSet<NodeKey>(sites
             .Where(site => HeadOf(site.Node) is { } head
-                && (subjectFields.Contains(head)
-                    || members.Contains(head) && compared.Contains(NodeKey.Of(site.Node)))
+                && ReadsMember(site.Node, head)
                 && !site.Binders.Contains(head))
             .Select(site => NodeKey.Of(site.Node))),
             new HashSet<NodeKey>(sites
