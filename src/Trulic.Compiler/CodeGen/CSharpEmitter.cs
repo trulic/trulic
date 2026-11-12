@@ -163,7 +163,7 @@ public static class CSharpEmitter
         CommonEmitter.SetTypeAnalysis(
             emissionAnalysis, boundTypeNamespaces,
             memberNames: new HashSet<string>(
-                module.Declarations.OfType<FunctionDecl>().Select(function => function.Name)
+                module.Declarations.OfType<FunctionDecl>().SelectMany(FunctionEmitter.EmittedMemberNames)
                     .Concat(TransitionEmitter.EmittedMemberNames(module)),
                 StringComparer.Ordinal));
         var visibleDeclaredTypes = UfcsRewriter.VisibleDeclarations(
@@ -493,7 +493,8 @@ public static class CSharpEmitter
                             .ToList(),
                         $"The rejections {decl.Name} declares: {channels.Spelling}.",
                         "    ",
-                        decl.Visibility.CSharpAccessibility()));
+                        decl.Visibility.CSharpAccessibility(),
+                        $"{ExpressionEmitter.FunctionsClassSpelling(module.Name)}.{FunctionEmitter.RejectionUnionName(decl)}"));
                     sb.AppendLine();
                 }
                 sb.Append(FunctionEmitter.Emit(decl, rejectingFunctions, inferredEmits, emitContext, module.Name, sourceFile,

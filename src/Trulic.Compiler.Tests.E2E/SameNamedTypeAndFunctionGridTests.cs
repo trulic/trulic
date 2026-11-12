@@ -796,6 +796,100 @@ public sealed class SameNamedTypeAndFunctionGridTests : IDisposable
         """));
 
     /// <summary>
+    /// A function emits more than its own method into the functions class:
+    /// the body its entry check calls (<c>F__Body</c>, when it takes a checked
+    /// record), an extern's implementation (<c>F__Impl</c>) and the union of a
+    /// clause with several owners (<c>FRejection</c>). An error of each name,
+    /// named in that class, is spelled from <c>global::</c> (PR E, Copilot
+    /// CP-E1).
+    /// </summary>
+    [Theory]
+    [InlineData("F__Body")]
+    [InlineData("F__Impl")]
+    [InlineData("FRejection")]
+    public void AnErrorNamedLikeAGeneratedFunctionMember_Runs(string member) => AssertRuns(member switch
+    {
+        "F__Body" => [("Body.trulic", """
+            module Test.Body
+
+            shape Box {
+              N: Integer
+              check N >= 0 rejects Negative("a count is never negative")
+            }
+
+            error F__Body {
+              Spare
+            }
+
+            pure F(b: Box): Integer
+              rejects F__Body
+              check b.N != 5 rejects F__Body.Spare
+              verify "f" {
+                (Box { N: 1 }) == 1
+                (Box { N: 5 }) rejects F__Body.Spare
+              }
+            {
+              return b.N;
+            }
+
+            pure Make(a: Integer): Integer
+              rejects Box.Negative
+              verify "make" {
+                (1) == 1
+                (-1) rejects Box.Negative
+              }
+            {
+              let b = Box { N: a };
+              return b.N;
+            }
+            """)],
+        "F__Impl" => [("Ext.trulic", """
+            extern module Test.Ext impl "Ext.impl.cs"
+
+            error F__Impl {
+              Bad
+            }
+
+            public extern F(n: Integer): Result<Integer, F__Impl>
+              verify "f" {
+                (1) == 1
+              }
+            """), ("Ext.impl.cs", """
+            namespace Test.Ext;
+
+            public static partial class ExtFunctions
+            {
+                private static partial global::Trulic.Runtime.Result<long, global::Test.Ext.F__Impl> F__Impl(long n) =>
+                    global::Trulic.Runtime.Result.Ok<long, global::Test.Ext.F__Impl>(n);
+            }
+            """)],
+        _ => [("Rej.trulic", """
+            module Test.Rej
+
+            error E {
+              Zero
+            }
+
+            error FRejection {
+              Spare
+            }
+
+            pure F(a: Integer): Integer
+              rejects E | FRejection
+              check a >= 0 rejects E.Zero
+              check a != 5 rejects FRejection.Spare
+              verify "f" {
+                (1) == 1
+                (-1) rejects E.Zero
+                (5) rejects FRejection.Spare
+              }
+            {
+              return a;
+            }
+            """)],
+    });
+
+    /// <summary>
     /// The kind axis holds every declaration that names a type in C# by its
     /// own name. Every <c>*Decl</c> node of the syntax tree is a type
     /// declaration on the axis or is named below with the reason it is not, so
@@ -879,7 +973,9 @@ public sealed class SameNamedTypeAndFunctionGridTests : IDisposable
         var errors = run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
         Assert.True(errors.Count == 0, string.Join("\n", errors.Select(d => $"{d.Code} {d.Message}")));
         var authored = run.Results.Where(r => r.Claim == ModuleVcClaim.None).ToList();
-        Assert.Equal(modules.Sum(m => AuthoredRowCount(m.Source)), authored.Count);
+        Assert.Equal(
+            modules.Where(m => m.File.EndsWith(".trulic", StringComparison.Ordinal)).Sum(m => AuthoredRowCount(m.Source)),
+            authored.Count);
         Assert.All(authored, row => Assert.Equal(VerificationState.Verified, row.State));
     }
 
