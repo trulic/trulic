@@ -101,6 +101,51 @@ public class InferredTypeDocsTests
         Assert.DoesNotContain("  // ", bare, StringComparison.Ordinal);
     }
 
+    /// <summary>A transition row's call does not name its result type, so the
+    /// row keeps it, though the entity's heading names the type (#1383); a
+    /// value the row writes with its type gets none, and <c>docs.json</c>
+    /// keeps each input's type.</summary>
+    [Fact]
+    public void ATransitionCall_KeepsItsResultTypeBesideTheRow()
+    {
+        var (modules, result) = Analyze("""
+            module Test.Inferred.Calls
+
+            union Phase {
+              Open
+              Shut
+            }
+
+            entity Door {
+              Id: Uuid
+              Phase: Phase
+
+              transitions on Phase {
+                Close: Open => Shut
+
+                verify "closing" {
+                  Close(Door.Ajar) is { Phase: Phase.Shut }
+                }
+              }
+
+              example Ajar {
+                Id: "11111111-1111-1111-1111-111111111111"
+                Phase: Phase.Open
+              }
+            }
+            """);
+
+        var page = DocRender.Markdown(modules[0], null, out _, inferred: DocInferredTypes.From(result));
+
+        Assert.Equal(new[] { "  - `Close(Door.Ajar)` is { Phase: Phase.Shut } — inferred: `Close(Door.Ajar): Door`" },
+            page.Split('\n').Where(line => line.StartsWith("  - ", StringComparison.Ordinal)));
+        Assert.Contains("### `Door`\n", page, StringComparison.Ordinal);
+        using var doc = JsonDocument.Parse(DocRender.Json(modules, result));
+        var row = doc.RootElement.GetProperty("modules")[0].GetProperty("entities")[0]
+            .GetProperty("transitionGraph").GetProperty("verifications")[0].GetProperty("assertions")[0];
+        Assert.Equal(["Door"], Strings(row.GetProperty("inputTypes")));
+    }
+
     /// <summary>
     /// The property over the corpus: every verify row and every example value
     /// of the examples and the standard library carries its type, one for

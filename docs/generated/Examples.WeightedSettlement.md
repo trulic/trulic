@@ -1,7 +1,5 @@
 # Module: Examples.WeightedSettlement
 
-_Numeric model: `exact-rational-v1` (language reference §4.8)._
-
 ## Rationale
 
 > A two-recipient payment shares a total according to supplied weights.
@@ -30,6 +28,10 @@ _Numeric model: `exact-rational-v1` (language reference §4.8)._
   - `1000000.01` rejects OutOfRange — inferred: `OutOfRange: ValidationError`
   - `0.001` rejects OffGrid — inferred: `OffGrid: ValidationError`
 
+**Evidence:**
+
+- checks: 6 outcomes · 6 by rows · CC 4; mutation: 10 variants · 4 by rows · 1 by defect · 4 by analysis · 1 equivalent (Z3)
+
 ## Errors
 
 ### `AllocationError`
@@ -41,37 +43,33 @@ _Numeric model: `exact-rational-v1` (language reference §4.8)._
 
 ### `Settlement`
 
-| Field | Type | Tags | Description |
-|-------|------|------|-------------|
-| `First` | `Money` | — | — |
-| `Second` | `Money` | — | — |
-| `ExactFirst` | `Rational` | — | — |
+| Field | Type |
+|-------|------|
+| `First` | `Money` |
+| `Second` | `Money` |
+| `ExactFirst` | `Rational` |
 
 ### `AllocationRequest`
 
-| Field | Type | Tags | Description |
-|-------|------|------|-------------|
-| `Total` | `Money` | — | — |
-| `FirstWeight` | `Rational` | — | — |
-| `SecondWeight` | `Rational` | — | — |
+| Field | Type |
+|-------|------|
+| `Total` | `Money` |
+| `FirstWeight` | `Rational` |
+| `SecondWeight` | `Rational` |
 
 ### `StoredSettlement`
 
-| Field | Type | Tags | Description |
-|-------|------|------|-------------|
-| `First` | `Decimal` | — | — |
-| `Second` | `Decimal` | — | — |
-| `ExactFirst` | `Rational` | — | — |
+| Field | Type |
+|-------|------|
+| `First` | `Decimal` |
+| `Second` | `Decimal` |
+| `ExactFirst` | `Rational` |
 
 ## Functions
 
 ### `pure Entitlement(total: Money, weight: Rational, totalWeight: Rational): Rational`
 
 The exact entitlement remains available for accounting and audit.
-
-**Evidence:** 4 outcomes · 4 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 3
-
-**Mutation:** 7 variants · 3 by rows · 0 by defect · 4 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Rejects:** `AllocationError`
 
@@ -89,13 +87,13 @@ The exact entitlement remains available for accounting and audit.
   - `(10.0, weight: -1.0, totalWeight: 3.0)` rejects AllocationError.NegativeWeight("weight")
   - `(10.0, weight: 1.0, totalWeight: 0.0)` rejects AllocationError.ZeroWeight
 
+**Evidence:** 4 outcomes · 4 by rows · CC 3
+
+**Mutation:** 7 variants · 3 by rows · 4 by analysis
+
 ### `pure Allocate(total: Money, firstWeight: Rational, secondWeight: Rational): Settlement`
 
 Recipient order decides who receives the remainder; domain checks run on both outputs.
-
-**Evidence:** 4 outcomes · 4 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 3
-
-**Mutation:** 11 variants · 5 by rows · 0 by defect · 6 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Rejects:** `AllocationError`
 
@@ -116,11 +114,11 @@ Recipient order decides who receives the remainder; domain checks run on both ou
   - `(10.0, firstWeight: 1.0, secondWeight: -1.0)` rejects AllocationError.NegativeWeight("2nd")
   - `(10.0, firstWeight: 0.0, secondWeight: 0.0)` rejects AllocationError.ZeroWeight
 
+**Evidence:** 4 outcomes · 4 by rows · CC 3
+
+**Mutation:** 11 variants · 5 by rows · 6 by analysis
+
 ### `pure Conserves(total: Money, firstWeight: Rational, secondWeight: Rational): Boolean`
-
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
-
-**Mutation:** 4 variants · 4 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Rejects:** `AllocationError`
 
@@ -137,11 +135,11 @@ Recipient order decides who receives the remainder; domain checks run on both ou
 - **conservation** _[proven]_ — `forall (total, firstWeight, secondWeight)`
   - `(total, firstWeight, secondWeight)` == true — inferred: `total: Money`, `firstWeight: Rational`, `secondWeight: Rational`
 
+**Evidence:** no decision · CC 1
+
+**Mutation:** 4 variants · 4 by rows
+
 ### `pure EntitlementConserves(total: Money, weight: Rational, totalWeight: Rational): Boolean`
-
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
-
-**Mutation:** 5 variants · 3 by rows · 0 by defect · 2 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Rejects:** `AllocationError`
 
@@ -157,13 +155,13 @@ Recipient order decides who receives the remainder; domain checks run on both ou
 - **variable divisor** _[proven]_ — `forall (total, weight, totalWeight)`
   - `(total, weight, totalWeight)` == true — inferred: `total: Money`, `weight: Rational`, `totalWeight: Rational`
 
+**Evidence:** no decision · CC 1
+
+**Mutation:** 5 variants · 3 by rows · 2 by analysis
+
 ### `pure ToStorage(amount: Money): Decimal`
 
 Storage conversion checks the representation after the domain has settled its amounts.
-
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
-
-**Mutation:** 1 variants · 0 by rows · 0 by defect · 1 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -175,11 +173,11 @@ Storage conversion checks the representation after the domain has settled its am
 - **storage preserves value** _[proven]_ — `forall (amount)`
   - `amount` == amount.Value — inferred: `amount: Money`, `amount.Value: Rational`
 
+**Evidence:** no decision · CC 1
+
+**Mutation:** 1 variants · 1 by analysis
+
 ### `pure AllocateStored(request: AllocationRequest): StoredSettlement`
-
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
-
-**Mutation:** 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Rejects:** `AllocationError`
 
@@ -190,23 +188,17 @@ Storage conversion checks the representation after the domain has settled its am
   - `AllocationRequest { Total: 10.0, FirstWeight: -1.0, SecondWeight: 2.0 }` rejects AllocationError.NegativeWeight("1st")
   - `AllocationRequest { Total: 10.0, FirstWeight: 0.0, SecondWeight: 0.0 }` rejects AllocationError.ZeroWeight
 
-## Outcome owner evidence
+**Evidence:** no decision · CC 1
 
-### `check:Examples.WeightedSettlement.Money`
-
-**Evidence:** 6 outcomes · 6 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 4
-
-**Mutation:** 10 variants · 4 by rows · 1 by defect · 4 by analysis · 0 by proof · 1 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 1 variants · 1 by rows
 
 ## Module evidence
 
-**Evidence:** 14 outcomes · 14 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 14
+**Evidence:** 14 outcomes · 14 by rows · CC 14
 
-**Mutation:** 39 variants · 20 by rows · 1 by defect · 17 by analysis · 0 by proof · 1 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 39 variants · 20 by rows · 1 by defect · 17 by analysis · 1 equivalent (Z3)
 
 ## Trust
-
-**Totals:** 14 outcomes · 14 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 14; mutation: 39 variants · 20 by rows · 1 by defect · 17 by analysis · 0 by proof · 1 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 

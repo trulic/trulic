@@ -1,5 +1,5 @@
 {
-  "version": "0.37",
+  "version": "0.38",
   "numericModel": "exact-rational-v1",
   "modules": [
     {
@@ -9,11 +9,13 @@
         {
           "target": "check:Test.Degenerate.Code",
           "kind": "check",
+          "declaration": "Test.Degenerate.Code",
           "cc": 2
         },
         {
           "target": "Test.Degenerate.Identity",
           "kind": "function",
+          "declaration": "Test.Degenerate.Identity",
           "cc": 1
         }
       ],

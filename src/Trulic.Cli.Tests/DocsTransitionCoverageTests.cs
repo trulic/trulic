@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Trulic.Cli.Commands;
 using Xunit;
 
@@ -62,10 +63,11 @@ public sealed class DocsTransitionCoverageTests
         var md = File.ReadAllText(Path.Combine(output, "Test.Docs.Coverage.md"));
         Assert.Equal(new[]
         {
-            "| `Open` | → `Closed` when `label < \"m\"` [row `Test.Docs.Coverage.Door.Door_shutting_Case1`]; keeps `Open` (plain arrow; no row owed) [row `Test.Docs.Coverage.Door.Door_shutting_Case2`] (uncertified) | not allowed |",
-            "| `Closed` | not allowed | → `Locked` when `turns > 1` [row `Test.Docs.Coverage.Door.Door_shutting_Case3`]; keeps `Closed` (plain arrow; no row owed) [row `Test.Docs.Coverage.Door.Door_shutting_Case4`] |",
+            "| `Open` | → `Closed` when `label < \"m\"` \\[[\"shutting\", row 1](Test.Docs.Coverage.md#/unions/Door/verify/1/row/1)\\]; keeps `Open` (plain arrow; no row owed) \\[[\"shutting\", row 2](Test.Docs.Coverage.md#/unions/Door/verify/1/row/2)\\] (uncertified) | not allowed |",
+            "| `Closed` | not allowed | → `Locked` when `turns > 1` \\[[\"shutting\", row 3](Test.Docs.Coverage.md#/unions/Door/verify/1/row/3)\\]; keeps `Closed` (plain arrow; no row owed) \\[[\"shutting\", row 4](Test.Docs.Coverage.md#/unions/Door/verify/1/row/4)\\] |",
             "| `Locked` | not allowed | not allowed |",
         }, md.Split('\n').Where(line => line.StartsWith("| `", StringComparison.Ordinal)));
+        AssertEachLinkReachesOneAnchor(md, "Test.Docs.Coverage", links: 4);
 
         using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(output, "docs.json")));
         var cells = doc.RootElement.GetProperty("modules")[0].GetProperty("unions")[0]
@@ -90,6 +92,15 @@ public sealed class DocsTransitionCoverageTests
         var md = File.ReadAllText(Path.Combine(output, moduleName + ".md"));
         var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(output, "docs.json")));
         return (md, doc.RootElement.GetProperty("modules")[0].Clone());
+    }
+
+    /// <summary>Each row link of the page reaches one anchor on it (#1383).</summary>
+    private static void AssertEachLinkReachesOneAnchor(string md, string moduleName, int links)
+    {
+        var fragments = Regex.Matches(md, Regex.Escape(moduleName + ".md#") + "([^)]+)\\)").Select(match => match.Groups[1].Value).ToList();
+        Assert.Equal(links, fragments.Count);
+        foreach (var fragment in fragments)
+            Assert.Equal(1, Regex.Count(md, Regex.Escape($"<a id=\"{fragment}\"></a>")));
     }
 
     private static JsonElement CellOf(JsonElement declaration, string state, string command) =>
@@ -142,12 +153,13 @@ public sealed class DocsTransitionCoverageTests
 
         Assert.Equal(new[]
         {
-            "| `Open` | → `Closed` when `label < \"m\"` [row `Test.Docs.Decorated.Door.Door_shutting_Case1`, row `Test.Docs.Decorated.Office.Office_counts`]; keeps `Open` (plain arrow; no row owed) [row `Test.Docs.Decorated.Door.Door_shutting_Case2`] (uncertified) |",
+            "| `Open` | → `Closed` when `label < \"m\"` \\[[\"shutting\", row 1](Test.Docs.Decorated.md#/unions/Door/verify/1/row/1), [\"counts\", row 1](Test.Docs.Decorated.md#/shapes/Office/verify/1/row/1)\\]; keeps `Open` (plain arrow; no row owed) \\[[\"shutting\", row 2](Test.Docs.Decorated.md#/unions/Door/verify/1/row/2)\\] (uncertified) |",
             "| `Closed` | not allowed |",
-            "| `Open` | → `Closed` when `label < \"m\"` [row `Test.Docs.Decorated.Door.Door_shutting_Case1`, row `Test.Docs.Decorated.Office.Office_counts`]; keeps `Open` [row `Test.Docs.Decorated.Door.Door_shutting_Case2`] (uncertified) |",
+            "| `Open` | → `Closed` when `label < \"m\"` \\[[\"shutting\", row 1](Test.Docs.Decorated.md#/unions/Door/verify/1/row/1), [\"counts\", row 1](Test.Docs.Decorated.md#/shapes/Office/verify/1/row/1)\\]; keeps `Open` \\[[\"shutting\", row 2](Test.Docs.Decorated.md#/unions/Door/verify/1/row/2)\\] (uncertified) |",
             "| `Closed` | not allowed |",
         }, md.Split('\n').Where(line => line.StartsWith("| `Open` |", StringComparison.Ordinal)
             || line.StartsWith("| `Closed` |", StringComparison.Ordinal)));
+        AssertEachLinkReachesOneAnchor(md, "Test.Docs.Decorated", links: 6);
         Assert.True(CellOf(module.GetProperty("unions")[0], "Open", "Shut").GetProperty("uncertified").GetBoolean());
         Assert.True(CellOf(module.GetProperty("shapes")[0], "Open", "Shut").GetProperty("uncertified").GetBoolean());
     }

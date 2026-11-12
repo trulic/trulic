@@ -1,16 +1,10 @@
 # Module: Trulic.BuildTools.MutationReportPolicy
 
-_Numeric model: `exact-rational-v1` (language reference §4.8)._
-
 ## Functions
 
 ### `pure Detected(status: String): Boolean`
 
 Whether a status contributes to the detected count.
-
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
-
-**Mutation:** 3 variants · 3 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -23,13 +17,13 @@ Whether a status contributes to the detected count.
   - `"Ignored"` == false
   - `"Pending"` == false
 
+**Evidence:** no decision · CC 1
+
+**Mutation:** 3 variants · 3 by rows
+
 ### `pure Scored(status: String): Boolean`
 
 Whether a status contributes to the score denominator.
-
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
-
-**Mutation:** 4 variants · 4 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -42,13 +36,13 @@ Whether a status contributes to the score denominator.
   - `"Ignored"` == false
   - `"Pending"` == false
 
+**Evidence:** no decision · CC 1
+
+**Mutation:** 4 variants · 4 by rows
+
 ### `pure MatrixComplete(result: String): Boolean`
 
 The matrix result must positively establish success.
-
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
-
-**Mutation:** 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -59,13 +53,13 @@ The matrix result must positively establish success.
   - `"skipped"` == false
   - `""` == false
 
+**Evidence:** no decision · CC 1
+
+**Mutation:** 1 variants · 1 by rows
+
 ### `pure FloorFault(faults: Integer, score: Rational, floor: Rational): Boolean`
 
 The floor applies only after all completeness faults have been collected.
-
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
-
-**Mutation:** 4 variants · 4 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -75,13 +69,13 @@ The floor applies only after all completeness faults have been collected.
   - `(0, score: 66.0, floor: 65.0)` == false
   - `(1, score: 64.0, floor: 65.0)` == false
 
+**Evidence:** no decision · CC 1
+
+**Mutation:** 4 variants · 4 by rows
+
 ### `pure MayWrite(faults: Integer): Boolean`
 
 Only an aggregate without faults may rewrite the publication surface.
-
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
-
-**Mutation:** 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -90,11 +84,11 @@ Only an aggregate without faults may rewrite the publication surface.
   - `1` == false
   - `4` == false
 
+**Evidence:** no decision · CC 1
+
+**Mutation:** 1 variants · 1 by rows
+
 ### `pure Complete(status: String): Boolean`
-
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
-
-**Mutation:** 4 variants · 4 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -108,11 +102,11 @@ Only an aggregate without faults may rewrite the publication surface.
   - `"Pending"` == false
   - `"Future"` == false
 
+**Evidence:** no decision · CC 1
+
+**Mutation:** 4 variants · 4 by rows
+
 ### `pure ReportFault(known: Boolean, mutants: Integer, scored: Integer): String`
-
-**Evidence:** 6 outcomes · 6 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 4
-
-**Mutation:** 4 variants · 4 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -123,11 +117,11 @@ Only an aggregate without faults may rewrite the publication surface.
   - `(true, mutants: 1, scored: 0)` == "unscored"
   - `(true, mutants: 1, scored: 1)` == ""
 
+**Evidence:** 6 outcomes · 6 by rows · CC 4
+
+**Mutation:** 4 variants · 4 by rows
+
 ### `pure ReportComplete(known: Boolean, scored: Integer): Boolean`
-
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
-
-**Mutation:** 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -136,11 +130,11 @@ Only an aggregate without faults may rewrite the publication surface.
   - `(false, 1)` == false
   - `(true, 0)` == false
 
+**Evidence:** no decision · CC 1
+
+**Mutation:** 1 variants · 1 by rows
+
 ### `pure MarkerValid(matched: Boolean, starts: Integer, ends: Integer): Boolean`
-
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
-
-**Mutation:** 5 variants · 4 by rows · 0 by defect · 0 by analysis · 0 by proof · 1 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -150,11 +144,11 @@ Only an aggregate without faults may rewrite the publication surface.
   - `(true, starts: 2, ends: 1)` == false
   - `(true, starts: 1, ends: 2)` == false
 
+**Evidence:** no decision · CC 1
+
+**Mutation:** 5 variants · 4 by rows · 1 equivalent (Z3)
+
 ### `pure ShardsComplete(actual: Integer, expected: Integer, reports: Integer, namesMatch: Boolean): Boolean`
-
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
-
-**Mutation:** 6 variants · 4 by rows · 0 by defect · 0 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -166,11 +160,11 @@ Only an aggregate without faults may rewrite the publication surface.
   - `(actual: 20, expected: 20, reports: 21, namesMatch: true)` == false
   - `(actual: 20, expected: 20, reports: 19, namesMatch: true)` == false
 
+**Evidence:** no decision · CC 1
+
+**Mutation:** 6 variants · 4 by rows · 2 equivalent (Z3)
+
 ### `pure HasScore(scored: Integer): Boolean`
-
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
-
-**Mutation:** 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -178,11 +172,11 @@ Only an aggregate without faults may rewrite the publication surface.
   - `0` == false
   - `1` == true
 
+**Evidence:** no decision · CC 1
+
+**Mutation:** 1 variants · 1 by rows
+
 ### `pure MarkersComplete(absent: Integer): Boolean`
-
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
-
-**Mutation:** 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -190,11 +184,11 @@ Only an aggregate without faults may rewrite the publication surface.
   - `0` == true
   - `1` == false
 
+**Evidence:** no decision · CC 1
+
+**Mutation:** 1 variants · 1 by rows
+
 ### `pure Badge(score: Rational): String`
-
-**Evidence:** 8 outcomes · 8 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 5
-
-**Mutation:** 4 variants · 4 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -205,11 +199,11 @@ Only an aggregate without faults may rewrite the publication surface.
   - `70.0` == "yellowgreen"
   - `80.0` == "brightgreen"
 
+**Evidence:** 8 outcomes · 8 by rows · CC 5
+
+**Mutation:** 4 variants · 4 by rows
+
 ### `pure Overlaps(start: Integer, end: Integer, otherStart: Integer, otherEnd: Integer): Boolean`
-
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
-
-**Mutation:** 6 variants · 6 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -220,11 +214,11 @@ Only an aggregate without faults may rewrite the publication surface.
   - `(start: 4, end: 7, otherStart: 0, otherEnd: 3)` == false
   - `(start: 0, end: 7, otherStart: 2, otherEnd: 4)` == true
 
+**Evidence:** no decision · CC 1
+
+**Mutation:** 6 variants · 6 by rows
+
 ### `pure TargetMet(score: Rational, target: Rational): Boolean`
-
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
-
-**Mutation:** 2 variants · 2 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -233,13 +227,13 @@ Only an aggregate without faults may rewrite the publication surface.
   - `(score: 90.0, target: 90.0)` == true
   - `(score: 91.0, target: 90.0)` == true
 
+**Evidence:** no decision · CC 1
+
+**Mutation:** 2 variants · 2 by rows
+
 ### `pure Score(detected: Integer, scored: Integer): Option<Rational>`
 
 An absent denominator is missing evidence, distinct from a measured zero score.
-
-**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
-
-**Mutation:** 4 variants · 3 by rows · 0 by defect · 1 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -250,11 +244,11 @@ An absent denominator is missing evidence, distinct from a measured zero score.
   - `(detected: 0, scored: 0)` == None — inferred: `None: Option<Rational>`
   - `(detected: 0, scored: -1)` == None — inferred: `None: Option<Rational>`
 
+**Evidence:** 2 outcomes · 2 by rows · CC 2
+
+**Mutation:** 4 variants · 3 by rows · 1 by analysis
+
 ### `pure SummaryPercentage(score: Rational): Rational`
-
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
-
-**Mutation:** 3 variants · 3 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -263,11 +257,11 @@ An absent denominator is missing evidence, distinct from a measured zero score.
   - `65.455` == 65.46
   - `100.0` == 100.0
 
+**Evidence:** no decision · CC 1
+
+**Mutation:** 3 variants · 3 by rows
+
 ### `pure BadgePercentage(score: Rational): Rational`
-
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
-
-**Mutation:** 3 variants · 3 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -278,11 +272,11 @@ An absent denominator is missing evidence, distinct from a measured zero score.
   - `66.95` == 67.0
   - `100.0` == 100.0
 
+**Evidence:** no decision · CC 1
+
+**Mutation:** 3 variants · 3 by rows
+
 ### `pure WholePercentage(score: Rational): Rational`
-
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
-
-**Mutation:** 2 variants · 2 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -291,15 +285,17 @@ An absent denominator is missing evidence, distinct from a measured zero score.
   - `65.5` == 66.0
   - `100.0` == 100.0
 
+**Evidence:** no decision · CC 1
+
+**Mutation:** 2 variants · 2 by rows
+
 ## Module evidence
 
-**Evidence:** 16 outcomes · 16 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 27
+**Evidence:** 16 outcomes · 16 by rows · CC 27
 
-**Mutation:** 59 variants · 55 by rows · 0 by defect · 1 by analysis · 0 by proof · 3 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 59 variants · 55 by rows · 1 by analysis · 3 equivalent (Z3)
 
 ## Trust
-
-**Totals:** 16 outcomes · 16 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 27; mutation: 59 variants · 55 by rows · 0 by defect · 1 by analysis · 0 by proof · 3 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 

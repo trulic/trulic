@@ -1,7 +1,5 @@
 # Module: Standard.Digests
 
-_Numeric model: `exact-rational-v1` (language reference §4.8)._
-
 ## Rationale
 
 > A digest and an authentication tag are byte strings of a FIXED length,
@@ -33,6 +31,10 @@ A SHA-256 hash: 32 bytes.
   - `Bytes.Empty` rejects InvalidSha256Digest — inferred: `InvalidSha256Digest: ValidationError`
   - `Bytes.FromHex("0000000000000000000000000000000000000000000000000000000000000000")` == Bytes.FromHex("0000000000000000000000000000000000000000000000000000000000000000")
 
+**Evidence:**
+
+- checks: 2 outcomes · 2 by rows · CC 2; mutation: 2 variants · 2 by rows
+
 ### `Sha512Digest`
 
 A SHA-512 hash: 64 bytes.
@@ -48,6 +50,10 @@ A SHA-512 hash: 64 bytes.
 - **the digest has its declared length** _[verified]_
   - `Bytes.Empty` rejects InvalidSha512Digest — inferred: `InvalidSha512Digest: ValidationError`
   - `Bytes.FromHex("00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000")` == Bytes.FromHex("00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000")
+
+**Evidence:**
+
+- checks: 2 outcomes · 2 by rows · CC 2; mutation: 2 variants · 2 by rows
 
 ### `HmacSha256Tag`
 
@@ -65,6 +71,10 @@ An HMAC-SHA256 authentication tag: 32 bytes.
   - `Bytes.Empty` rejects InvalidHmacSha256Tag — inferred: `InvalidHmacSha256Tag: ValidationError`
   - `Bytes.FromHex("0000000000000000000000000000000000000000000000000000000000000000")` == Bytes.FromHex("0000000000000000000000000000000000000000000000000000000000000000")
 
+**Evidence:**
+
+- checks: 2 outcomes · 2 by rows · CC 2; mutation: 2 variants · 2 by rows
+
 ### `HmacSha512Tag`
 
 An HMAC-SHA512 authentication tag: 64 bytes.
@@ -80,6 +90,10 @@ An HMAC-SHA512 authentication tag: 64 bytes.
 - **the digest has its declared length** _[verified]_
   - `Bytes.Empty` rejects InvalidHmacSha512Tag — inferred: `InvalidHmacSha512Tag: ValidationError`
   - `Bytes.FromHex("00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000")` == Bytes.FromHex("00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000")
+
+**Evidence:**
+
+- checks: 2 outcomes · 2 by rows · CC 2; mutation: 2 variants · 2 by rows
 
 ### `Md5Digest`
 
@@ -98,6 +112,10 @@ interoperability, exactly as Standard.Security.Md5 does.
   - `Bytes.Empty` rejects InvalidMd5Digest — inferred: `InvalidMd5Digest: ValidationError`
   - `Bytes.FromHex("00000000000000000000000000000000")` == Bytes.FromHex("00000000000000000000000000000000")
 
+**Evidence:**
+
+- checks: 2 outcomes · 2 by rows · CC 2; mutation: 2 variants · 2 by rows
+
 ### `Sha1Digest`
 
 A SHA-1 hash: 20 bytes. SHA-1 is broken; the alias exists for legacy
@@ -115,53 +133,17 @@ interoperability, exactly as Standard.Security.Sha1 does.
   - `Bytes.Empty` rejects InvalidSha1Digest — inferred: `InvalidSha1Digest: ValidationError`
   - `Bytes.FromHex("0000000000000000000000000000000000000000")` == Bytes.FromHex("0000000000000000000000000000000000000000")
 
-## Outcome owner evidence
+**Evidence:**
 
-### `check:Standard.Digests.Sha256Digest`
-
-**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
-
-**Mutation:** 2 variants · 2 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
-
-### `check:Standard.Digests.Sha512Digest`
-
-**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
-
-**Mutation:** 2 variants · 2 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
-
-### `check:Standard.Digests.HmacSha256Tag`
-
-**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
-
-**Mutation:** 2 variants · 2 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
-
-### `check:Standard.Digests.HmacSha512Tag`
-
-**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
-
-**Mutation:** 2 variants · 2 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
-
-### `check:Standard.Digests.Md5Digest`
-
-**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
-
-**Mutation:** 2 variants · 2 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
-
-### `check:Standard.Digests.Sha1Digest`
-
-**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
-
-**Mutation:** 2 variants · 2 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+- checks: 2 outcomes · 2 by rows · CC 2; mutation: 2 variants · 2 by rows
 
 ## Module evidence
 
-**Evidence:** 12 outcomes · 12 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 12
+**Evidence:** 12 outcomes · 12 by rows · CC 12
 
-**Mutation:** 12 variants · 12 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 12 variants · 12 by rows
 
 ## Trust
-
-**Totals:** 12 outcomes · 12 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 12; mutation: 12 variants · 12 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 

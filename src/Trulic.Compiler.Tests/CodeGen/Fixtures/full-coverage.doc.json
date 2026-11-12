@@ -1,5 +1,5 @@
 {
-  "version": "0.37",
+  "version": "0.38",
   "numericModel": "exact-rational-v1",
   "modules": [
     {
@@ -9,41 +9,52 @@
         {
           "target": "check:Test.FullCoverage.Money",
           "kind": "check",
+          "declaration": "Test.FullCoverage.Money",
           "cc": 2
         },
         {
           "target": "check:Test.FullCoverage.Quantity",
           "kind": "check",
+          "declaration": "Test.FullCoverage.Quantity",
           "cc": 2
         },
         {
           "target": "Test.FullCoverage.CanCancel",
           "kind": "function",
+          "declaration": "Test.FullCoverage.CanCancel",
           "cc": 3
         },
         {
           "target": "Test.FullCoverage.SubmitOrder",
           "kind": "function",
+          "declaration": "Test.FullCoverage.SubmitOrder",
           "cc": 2
         },
         {
           "target": "Test.FullCoverage.AnonymizeEmail",
           "kind": "function",
+          "declaration": "Test.FullCoverage.AnonymizeEmail",
           "cc": 1
         },
         {
           "target": "Test.FullCoverage.Order.Confirm",
           "kind": "transition",
+          "declaration": "Test.FullCoverage.Order",
+          "name": "Confirm",
           "cc": 1
         },
         {
           "target": "Test.FullCoverage.Order.Pay",
           "kind": "transition",
+          "declaration": "Test.FullCoverage.Order",
+          "name": "Pay",
           "cc": 1
         },
         {
           "target": "Test.FullCoverage.OrderCount.handles:OrderEvent",
           "kind": "facts",
+          "declaration": "Test.FullCoverage.OrderCount",
+          "name": "OrderEvent",
           "cc": 1
         }
       ],

@@ -322,7 +322,7 @@ _Avoid_: mutation cache (that is the variant outcome cache).
 The documentation of the whole system, which every `trulic compile` writes into `docs/generated` under the root in the formats `docs.formats` names (Markdown by default; JSON and the single HTML page, `index.html`, on request). The JSON shape is pinned to `docs/spec/doc-artifact.schema.json` for stable downstream consumption.
 
 **Trust report**:
-What a module's claims rest on, which every docs render lists per module and the HTML page lists for the whole system (#1047). Five kinds: an **extern reached** with its extern justification, a `forall` claim **refused**, a claim only **sampled**, a verify block that observes a **contextual default** capability, and a **sampled mutation equivalence**. The report also gives exact coverage and mutation totals, without percentages. A module with none says "No trust entries".
+What a module's claims rest on, which every docs render lists per module and the HTML page lists for the whole system (#1047). Five kinds: an **extern reached** with its extern justification, a `forall` claim **refused**, a claim only **sampled**, a verify block that observes a **contextual default** capability, and a **sampled mutation equivalence**. Coverage and mutation figures are not part of it; [Rendered evidence](docs/language-reference.md#612-mutation-analysis) places them. A module with none says "No trust entries".
 _Avoid_: risk list, assumptions (a proof's assumptions, `TRULIC3018`, are a different thing).
 
 **System**:

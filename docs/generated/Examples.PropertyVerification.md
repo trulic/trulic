@@ -1,7 +1,5 @@
 # Module: Examples.PropertyVerification
 
-_Numeric model: `exact-rational-v1` (language reference §4.8)._
-
 ## Rationale
 
 > A `verify` block with `forall` is Trulic's property-based
@@ -42,6 +40,10 @@ domain check before it can become another Amount.
   - `1000000.0` == 1000000.0
   - `1000000.1` rejects AmountError.OutOfRange
 
+**Evidence:**
+
+- checks: 4 outcomes · 4 by rows · CC 3; mutation: 5 variants · 3 by rows · 2 by defect
+
 ## Errors
 
 ### `AmountError`
@@ -59,10 +61,6 @@ overflows (throws) near `Integer`'s extremes, so an unbounded claim
 fails: Z3 finds the overflowing input, and the run meets it (ADR-0009).
 Bounding the domain proves both the identity and that no defect is reachable.
 
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
-
-**Mutation:** no variants
-
 **Verified behaviors:**
 
 - **concrete case** _[verified]_
@@ -73,14 +71,14 @@ Bounding the domain proves both the identity and that no defect is reachable.
 - **doubling equals self addition** _[proven]_ — `forall (n) where n >= -1000000000 && n <= 1000000000`
   - `n` == n + n — inferred: `n: Integer`, `n + n: Integer`
 
+**Evidence:** no decision · CC 1
+
+**Mutation:** no variants
+
 ### `pure Sum(a: Amount, b: Amount): Rational`
 
 Exact addition commutes and preserves every supplied Decimal digit.
 The result remains Rational until an explicit representation conversion.
-
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
-
-**Mutation:** 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -94,16 +92,16 @@ The result remains Rational until an explicit representation conversion.
 - **adding zero reaches no defect** _[proven]_ — `forall (a)`
   - `(a, 0.0)` == a + 0.0 — inferred: `a: Amount`, `a + 0.0: Rational`
 
+**Evidence:** no decision · CC 1
+
+**Mutation:** 1 variants · 1 by rows
+
 ### `pure Abs(n: Integer): Integer`
 
 `where` narrows the universe the claim quantifies over: a
 non-negative input must pass through `Abs` unchanged. The
 explicitly typed binding form (`n: Integer`) is how to
 quantify over a type that isn't a parameter of the function.
-
-**Evidence:** 2 outcomes · 1 by rows · 1 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
-
-**Mutation:** 2 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 1 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -115,6 +113,10 @@ quantify over a type that isn't a parameter of the function.
 - **non-negative input passes through unchanged** _[proven]_ — `forall (n: Integer) where n >= 0`
   - `n` == n — inferred: `n: Integer`
 
+**Evidence:** 2 outcomes · 1 by rows · 1 by proof · CC 2
+
+**Mutation:** 2 variants · 1 by rows · 1 equivalent (Z3)
+
 ### `pure ApplyDiscount(amount: Decimal, rate: Decimal): Rational`
 
 A discount never inflates a non-negative amount when the rate sits
@@ -122,10 +124,6 @@ in `[0.0, 1.0]`. Z3 proves both claims here. Had it refused one,
 the sampler would answer instead, with a seed derived from the
 module, function, and block name so the same counter-example
 surfaces on reruns.
-
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
-
-**Mutation:** 3 variants · 2 by rows · 0 by defect · 1 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -139,23 +137,17 @@ surfaces on reruns.
 - **non-negative rate never inflates a non-negative amount** _[proven]_ — `forall (amount, rate) where amount >= 0.0 && rate >= 0.0 && rate <= 1.0`
   - `(amount, rate)` <= amount — inferred: `amount: Decimal`, `rate: Decimal`
 
-## Outcome owner evidence
+**Evidence:** no decision · CC 1
 
-### `check:Examples.PropertyVerification.Amount`
-
-**Evidence:** 4 outcomes · 4 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 3
-
-**Mutation:** 5 variants · 3 by rows · 2 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 3 variants · 2 by rows · 1 by analysis
 
 ## Module evidence
 
-**Evidence:** 6 outcomes · 5 by rows · 1 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 8
+**Evidence:** 6 outcomes · 5 by rows · 1 by proof · CC 8
 
-**Mutation:** 11 variants · 7 by rows · 2 by defect · 1 by analysis · 0 by proof · 1 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 11 variants · 7 by rows · 2 by defect · 1 by analysis · 1 equivalent (Z3)
 
 ## Trust
-
-**Totals:** 6 outcomes · 5 by rows · 1 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 8; mutation: 11 variants · 7 by rows · 2 by defect · 1 by analysis · 0 by proof · 1 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 

@@ -1,7 +1,5 @@
 # Module: Trulic.Verification.VerificationPolicy
 
-_Numeric model: `exact-rational-v1` (language reference §4.8)._
-
 ## Rationale
 
 > Single source of truth for how the four-state verification outcome model
@@ -137,10 +135,6 @@ undischargeable and must not be masked as an ordinary refusal, so it
 keeps its own outcome (surfaced downstream as Unverified/TRULIC3013);
 every widenable refusal reports the documented encoder boundary.
 
-**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
-
-**Mutation:** 2 variants · 2 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
-
 **Verified behaviors:**
 
 - **Refusal classification** _[verified]_
@@ -148,16 +142,16 @@ every widenable refusal reports the documented encoder boundary.
   - `RefusalKind.OutOfModule` == ProofEngineOutcome.Refused
   - `RefusalKind.ExternTaint` == ProofEngineOutcome.ExternTainted
 
+**Evidence:** 2 outcomes · 2 by rows · CC 2
+
+**Mutation:** 2 variants · 2 by rows
+
 ### `pure DefectLabel(kind: DefectKind): String`
 
 The name a verdict prints for a defect (ADR-0009). One phrase per kind, so
 a reader of a row learns which partial operation the run reached, and every
 tier that names a defect reads the same phrase: the sampler's failed row
 and the Z3 tier's refusal both render from here.
-
-**Evidence:** 4 outcomes · 4 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 4
-
-**Mutation:** no variants
 
 **Verified behaviors:**
 
@@ -167,6 +161,10 @@ and the Z3 tier's refusal both render from here.
   - `DefectKind.OutOfBoundsIndex` == "out-of-bounds indexing"
   - `DefectKind.NonRepresentableConversion` == "non-representable conversion"
 
+**Evidence:** 4 outcomes · 4 by rows · CC 4
+
+**Mutation:** no variants
+
 ### `pure TrxOutcome(state: VerificationState): String`
 
 TRX per-test outcome attribute. Unverified counts as failed so CI never
@@ -174,10 +172,6 @@ reports an unproven claim as green; Refused maps to NotExecuted so TRX
 consumers treat a documented refusal as skipped, not build-breaking. TRX
 has no state for an unproven claim, so TestNodeOutcome keeps it separate
 where the platform allows it.
-
-**Evidence:** 4 outcomes · 4 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 4
-
-**Mutation:** no variants
 
 **Verified behaviors:**
 
@@ -187,15 +181,15 @@ where the platform allows it.
   - `VerificationState.Unverified` == "Failed"
   - `VerificationState.Refused` == "NotExecuted"
 
+**Evidence:** 4 outcomes · 4 by rows · CC 4
+
+**Mutation:** no variants
+
 ### `pure JUnitOutcome(state: VerificationState): String`
 
 JUnit testcase outcome. Same policy as TRX in JUnit's vocabulary:
 pass carries no child element, failure covers Failed and Unverified,
 skipped covers Refused.
-
-**Evidence:** 4 outcomes · 4 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 4
-
-**Mutation:** no variants
 
 **Verified behaviors:**
 
@@ -204,6 +198,10 @@ skipped covers Refused.
   - `VerificationState.Failed` == "failure"
   - `VerificationState.Unverified` == "failure"
   - `VerificationState.Refused` == "skipped"
+
+**Evidence:** 4 outcomes · 4 by rows · CC 4
+
+**Mutation:** no variants
 
 ### `pure TestNodeOutcome(state: VerificationState): String`
 
@@ -214,10 +212,6 @@ collapses the two only because it has no better state. MTP has one, so
 the platform shows the distinction the four-state model already makes.
 Error still fails the run.
 
-**Evidence:** 4 outcomes · 4 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 4
-
-**Mutation:** no variants
-
 **Verified behaviors:**
 
 - **Test node outcome per state** _[verified]_
@@ -226,14 +220,14 @@ Error still fails the run.
   - `VerificationState.Unverified` == "Error"
   - `VerificationState.Refused` == "Skipped"
 
+**Evidence:** 4 outcomes · 4 by rows · CC 4
+
+**Mutation:** no variants
+
 ### `pure CountsAsFailure(state: VerificationState): Boolean`
 
 Whether a state counts as a failure in export counters and summary
 outcomes (TRX failed counter, JUnit failures attribute).
-
-**Evidence:** 3 outcomes · 3 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 3
-
-**Mutation:** no variants
 
 **Verified behaviors:**
 
@@ -243,14 +237,14 @@ outcomes (TRX failed counter, JUnit failures attribute).
   - `VerificationState.Unverified` == true
   - `VerificationState.Refused` == false
 
+**Evidence:** 3 outcomes · 3 by rows · CC 3
+
+**Mutation:** no variants
+
 ### `pure CountsAsSkipped(state: VerificationState): Boolean`
 
 Whether a state counts as skipped in export counters (TRX notExecuted,
 JUnit skipped).
-
-**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
-
-**Mutation:** no variants
 
 **Verified behaviors:**
 
@@ -260,13 +254,13 @@ JUnit skipped).
   - `VerificationState.Unverified` == false
   - `VerificationState.Refused` == true
 
+**Evidence:** 2 outcomes · 2 by rows · CC 2
+
+**Mutation:** no variants
+
 ### `pure DocBadge(state: VerificationState): ClaimBadge`
 
 The badge of a verify block's outcome in the docs (#407).
-
-**Evidence:** 4 outcomes · 4 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 4
-
-**Mutation:** 4 variants · 4 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -276,15 +270,15 @@ The badge of a verify block's outcome in the docs (#407).
   - `VerificationState.Unverified` == ClaimBadge.Unverified
   - `VerificationState.Refused` == ClaimBadge.Refused
 
+**Evidence:** 4 outcomes · 4 by rows · CC 4
+
+**Mutation:** 4 variants · 4 by rows
+
 ### `pure ForallDocBadge(state: VerificationState, sampled: Boolean): ClaimBadge`
 
 The badge of a forall claim's outcome in the docs. A Verified claim is
 Proven when Z3 proved it and Sampled when Z3 refused and the sampler
 held; the doc model carries the case count beside Sampled.
-
-**Evidence:** 3 outcomes · 3 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 3
-
-**Mutation:** 2 variants · 2 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -298,14 +292,14 @@ held; the doc model carries the case count beside Sampled.
   - `(VerificationState.Refused, false)` == ClaimBadge.Refused
   - `(VerificationState.Refused, true)` == ClaimBadge.Refused
 
+**Evidence:** 3 outcomes · 3 by rows · CC 3
+
+**Mutation:** 2 variants · 2 by rows
+
 ### `pure SeverityRank(state: VerificationState): Integer`
 
 Badge precedence when folding several assertion outcomes into one
 block-level status: failed > unverified > refused > verified.
-
-**Evidence:** 4 outcomes · 4 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 4
-
-**Mutation:** no variants
 
 **Verified behaviors:**
 
@@ -315,13 +309,13 @@ block-level status: failed > unverified > refused > verified.
   - `VerificationState.Refused` == 1
   - `VerificationState.Verified` == 0
 
+**Evidence:** 4 outcomes · 4 by rows · CC 4
+
+**Mutation:** no variants
+
 ### `pure WorstOf(a: VerificationState, b: VerificationState): VerificationState`
 
 Fold two outcomes into the one that dominates the block badge.
-
-**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
-
-**Mutation:** 2 variants · 0 by rows · 0 by defect · 0 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -331,15 +325,15 @@ Fold two outcomes into the one that dominates the block badge.
   - `(a: VerificationState.Refused, b: VerificationState.Verified)` == VerificationState.Refused
   - `(a: VerificationState.Verified, b: VerificationState.Verified)` == VerificationState.Verified
 
+**Evidence:** 2 outcomes · 2 by rows · CC 2
+
+**Mutation:** 2 variants · 2 equivalent (Z3)
+
 ### `pure ProofOutcomeState(outcome: ProofEngineOutcome): VerificationState`
 
 Map a proof-discharge engine outcome onto the four-state model.
 ExternTainted is exactly Unverified's documented meaning (ADR-0002):
 the claim is not discharged and never will be by this route.
-
-**Evidence:** 5 outcomes · 5 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 5
-
-**Mutation:** 5 variants · 5 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -350,6 +344,10 @@ the claim is not discharged and never will be by this route.
   - `ProofEngineOutcome.Unverified` == VerificationState.Unverified
   - `ProofEngineOutcome.ExternTainted` == VerificationState.Unverified
 
+**Evidence:** 5 outcomes · 5 by rows · CC 5
+
+**Mutation:** 5 variants · 5 by rows
+
 ### `pure SampledForallState(sampled: VerificationState): VerificationState`
 
 The state of a forall claim Z3 refused, from the sampler's state (#922).
@@ -357,10 +355,6 @@ The sampler can only add evidence: a held sample makes the claim
 Verified (its badge reads sampled, not proven), and a counterexample
 makes it Failed. A sampler that refuses or cannot finish leaves Z3's
 refusal standing, so the claim stays Refused and still warns.
-
-**Evidence:** 4 outcomes · 4 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 4
-
-**Mutation:** 4 variants · 4 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -370,13 +364,13 @@ refusal standing, so the claim stays Refused and still warns.
   - `VerificationState.Refused` == VerificationState.Refused
   - `VerificationState.Unverified` == VerificationState.Refused
 
+**Evidence:** 4 outcomes · 4 by rows · CC 4
+
+**Mutation:** 4 variants · 4 by rows
+
 ### `pure StateAfterResourceLoss(state: VerificationState, resourceLoss: Boolean): VerificationState`
 
 Resource loss leaves no completed verification outcome.
-
-**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
-
-**Mutation:** 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -390,16 +384,16 @@ Resource loss leaves no completed verification outcome.
   - `(VerificationState.Refused, true)` == VerificationState.Unverified
   - `(VerificationState.Unverified, true)` == VerificationState.Unverified
 
+**Evidence:** 2 outcomes · 2 by rows · CC 2
+
+**Mutation:** 1 variants · 1 by rows
+
 ### `pure IsCacheable(state: VerificationState): Boolean`
 
 Whether a claim outcome may enter the proof cache. Unverified is
 excluded: it can be transient (a Z3 timeout under load), and freezing
 it under the logic-hash key would stop an idle machine ever retrying
 until the logic changes (#392).
-
-**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
-
-**Mutation:** no variants
 
 **Verified behaviors:**
 
@@ -408,6 +402,10 @@ until the logic changes (#392).
   - `VerificationState.Failed` == true
   - `VerificationState.Refused` == true
   - `VerificationState.Unverified` == false
+
+**Evidence:** 2 outcomes · 2 by rows · CC 2
+
+**Mutation:** no variants
 
 ### `pure DiagnosticFor(kind: ClaimKind, state: VerificationState, externTaint: Boolean, transient: Boolean, defectReachable: Boolean, assumptionEvidence: Boolean, sampled: Boolean, crossCheck: CrossCheckFinding): DiagnosticChoice`
 
@@ -426,10 +424,6 @@ answer found (#1049). A dispute is the toolchain alarm TRULIC3024, which
 dominates every other choice. An empty domain on a proven claim is
 TRULIC3025, which dominates the assumption-evidence note: the claim holds
 vacuously.
-
-**Evidence:** 15 outcomes · 15 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 15
-
-**Mutation:** 16 variants · 16 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -452,6 +446,10 @@ vacuously.
   - `(ClaimKind.Forall, VerificationState.Failed, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: false, sampled: true, crossCheck: CrossCheckFinding.NoFinding)` == DiagnosticChoice.NoDiagnostic
   - `(ClaimKind.Verify, VerificationState.Failed, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: false, sampled: false, crossCheck: CrossCheckFinding.NoFinding)` == DiagnosticChoice.Emit { Code: "TRULIC3010", Severity: DiagnosticSeverity.Error }
 
+**Evidence:** 15 outcomes · 15 by rows · CC 15
+
+**Mutation:** 16 variants · 16 by rows
+
 ### `pure RejectionVerdict(hasWitness: Boolean, hasSite: Boolean, prod: Producibility): RejectionDischarge`
 
 Classify a rejection-completeness variant. A passing verify row that
@@ -459,10 +457,6 @@ executes the kind is a concrete witness (no solver). Otherwise: a missing
 construction site is dead by the always-sound syntactic pre-pass; a present
 site is discharged symbolically — SAT is live, UNSAT is a dead contract
 member, unknown is refused with the reason recorded.
-
-**Evidence:** 5 outcomes · 5 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 5
-
-**Mutation:** 6 variants · 6 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -474,13 +468,13 @@ member, unknown is refused with the reason recorded.
   - `(hasWitness: false, hasSite: true, prod: Producibility.Dead)` == RejectionDischarge.DeadUnsat
   - `(hasWitness: false, hasSite: true, prod: Producibility.Unknown)` == RejectionDischarge.RefusedUnknown
 
+**Evidence:** 5 outcomes · 5 by rows · CC 5
+
+**Mutation:** 6 variants · 6 by rows
+
 ### `pure RejectionState(discharge: RejectionDischarge): VerificationState`
 
 The four-state verification outcome for a rejection discharge form.
-
-**Evidence:** 5 outcomes · 5 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 5
-
-**Mutation:** 5 variants · 5 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -491,16 +485,16 @@ The four-state verification outcome for a rejection discharge form.
   - `RejectionDischarge.DeadUnsat` == VerificationState.Failed
   - `RejectionDischarge.RefusedUnknown` == VerificationState.Refused
 
+**Evidence:** 5 outcomes · 5 by rows · CC 5
+
+**Mutation:** 5 variants · 5 by rows
+
 ### `pure FailingCount(failed: Integer, unverified: Integer, refused: Integer, sampled: Integer, failOnFailed: Boolean, failOnUnverified: Boolean, failOnRefused: Boolean, failOnSampled: Boolean): Integer`
 
 How many result rows flip the build, given the states `verify.failOn`
 treats as failing. Refused defaults to warning-level and only counts
 when explicitly opted in. A sampled claim holds on every case drawn,
 so it counts only when `"sampled"` is opted in too.
-
-**Evidence:** 8 outcomes · 8 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 5
-
-**Mutation:** 9 variants · 9 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -514,14 +508,14 @@ so it counts only when `"sampled"` is opted in too.
   - `(failed: 2, unverified: 1, refused: 0, sampled: 0, failOnFailed: true, failOnUnverified: false, failOnRefused: false, failOnSampled: false)` == 2
   - `(failed: 2, unverified: 1, refused: 0, sampled: 0, failOnFailed: false, failOnUnverified: true, failOnRefused: false, failOnSampled: false)` == 1
 
+**Evidence:** 8 outcomes · 8 by rows · CC 5
+
+**Mutation:** 9 variants · 9 by rows
+
 ### `pure VerifyExitCode(failed: Integer, unverified: Integer, refused: Integer, sampled: Integer, failOnFailed: Boolean, failOnUnverified: Boolean, failOnRefused: Boolean, failOnSampled: Boolean): Integer`
 
 The `trulic compile` process exit code: non-zero iff any state counted
 by the `verify.failOn` policy occurred.
-
-**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
-
-**Mutation:** 13 variants · 13 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -535,15 +529,17 @@ by the `verify.failOn` policy occurred.
   - `(failed: 0, unverified: 1, refused: 0, sampled: 0, failOnFailed: true, failOnUnverified: false, failOnRefused: false, failOnSampled: false)` == 0
   - `(failed: 0, unverified: 1, refused: 0, sampled: 0, failOnFailed: false, failOnUnverified: true, failOnRefused: false, failOnSampled: false)` == 1
 
+**Evidence:** 2 outcomes · 2 by rows · CC 2
+
+**Mutation:** 13 variants · 13 by rows
+
 ## Module evidence
 
-**Evidence:** 84 outcomes · 84 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 81
+**Evidence:** 84 outcomes · 84 by rows · CC 81
 
-**Mutation:** 69 variants · 67 by rows · 0 by defect · 0 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 69 variants · 67 by rows · 2 equivalent (Z3)
 
 ## Trust
-
-**Totals:** 84 outcomes · 84 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 81; mutation: 69 variants · 67 by rows · 0 by defect · 0 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 

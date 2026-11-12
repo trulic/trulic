@@ -1,7 +1,5 @@
 # Module: Trulic.Verification.MutationPolicy
 
-_Numeric model: `exact-rational-v1` (language reference §4.8)._
-
 ## Rationale
 
 > Single source of truth for how a mutation variant's run is classified
@@ -126,10 +124,10 @@ none of them can disagree.
 
 Fixed equivalence sampling constants; no project configuration overrides them.
 
-| Member | Value | Wire string | Description |
-|---|---|---|---|
-| `Seed` | 1285 | `Seed` | — |
-| `Cases` | 1000 | `Cases` | — |
+| Member | Value | Wire string |
+|---|---|---|
+| `Seed` | 1285 | `Seed` |
+| `Cases` | 1000 | `Cases` |
 
 ## Functions
 
@@ -140,10 +138,6 @@ its job; an Unverified row with a defect reason is the variant crashing
 where the original did not; an Unverified row lost to the harness — and
 a Refused row, which declined rather than judged — is evidence of
 nothing.
-
-**Evidence:** 5 outcomes · 5 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 5
-
-**Mutation:** 5 variants · 5 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -161,16 +155,16 @@ nothing.
   - `(RowState.Refused, RowReason.Defect)` == RowSignal.NoEvidence
   - `(RowState.Refused, RowReason.Infrastructure)` == RowSignal.NoEvidence
 
+**Evidence:** 5 outcomes · 5 by rows · CC 5
+
+**Mutation:** 5 variants · 5 by rows
+
 ### `pure CombineSignals(acc: RowSignal, next: RowSignal): RowSignal`
 
 Fold two row signals. Distinguishing evidence dominates — one failing
 row separates the variant no matter what the others did — and an
 evidence loss dominates agreement, because the lost row might have
 distinguished. The fold's identity is Agrees.
-
-**Evidence:** 5 outcomes · 5 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 4
-
-**Mutation:** 2 variants · 2 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -185,6 +179,10 @@ distinguished. The fold's identity is Agrees.
   - `(acc: RowSignal.Agrees, next: RowSignal.NoEvidence)` == RowSignal.NoEvidence
   - `(acc: RowSignal.Agrees, next: RowSignal.Agrees)` == RowSignal.Agrees
 
+**Evidence:** 5 outcomes · 5 by rows · CC 4
+
+**Mutation:** 2 variants · 2 by rows
+
 ### `pure Classify(analysisRejected: Boolean, oracleEmpty: Boolean, folded: RowSignal): MutationOutcome`
 
 Classify a variant run. Analysis rejection is decided before any
@@ -193,10 +191,6 @@ finding of its own (the mirroring tautology made visible); otherwise
 the folded row evidence decides. A variant whose site no oracle row
 reaches executes nothing, folds the identity (Agrees), and is honestly
 Indistinguishable.
-
-**Evidence:** 7 outcomes · 7 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 5
-
-**Mutation:** 5 variants · 5 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -209,6 +203,10 @@ Indistinguishable.
   - `(analysisRejected: false, oracleEmpty: false, folded: RowSignal.NoEvidence)` == MutationOutcome.Unassessed
   - `(analysisRejected: false, oracleEmpty: false, folded: RowSignal.Agrees)` == MutationOutcome.Indistinguishable
 
+**Evidence:** 7 outcomes · 7 by rows · CC 5
+
+**Mutation:** 5 variants · 5 by rows
+
 ### `pure ProofFlipDistinguishes(variantOutcome: RowState): Boolean`
 
 Whether a re-discharged forall claim's outcome, against its
@@ -216,10 +214,6 @@ baseline-Verified self, distinguishes the variant: a flip to Failed or
 Refused is evidence (the claim no longer holds, or no longer even
 encodes); a flip to Unverified is solver loss, evidence of nothing;
 Verified is no flip at all.
-
-**Evidence:** 3 outcomes · 3 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 3
-
-**Mutation:** no variants
 
 **Verified behaviors:**
 
@@ -229,16 +223,16 @@ Verified is no flip at all.
   - `RowState.Refused` == true
   - `RowState.Unverified` == false
 
+**Evidence:** 3 outcomes · 3 by rows · CC 3
+
+**Mutation:** no variants
+
 ### `pure ApplyProofTier(rowOutcome: MutationOutcome, proofDistinguishes: Boolean): MutationOutcome`
 
 Fold the opt-in forall tier into a row-based outcome. Its evidence
 can only upgrade an Indistinguishable variant — every other outcome is
 already decided by a stronger channel, or by the absence of any
 entitled channel.
-
-**Evidence:** 4 outcomes · 4 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 3
-
-**Mutation:** 2 variants · 2 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -249,13 +243,13 @@ entitled channel.
   - `(MutationOutcome.NoIndependentOracle, true)` == MutationOutcome.NoIndependentOracle
   - `(MutationOutcome.Unassessed, true)` == MutationOutcome.Unassessed
 
+**Evidence:** 4 outcomes · 4 by rows · CC 3
+
+**Mutation:** 2 variants · 2 by rows
+
 ### `pure GuidanceForComparison(evidence: ComparisonEvidence, variant: ObservedOutcome, rowPresent: Boolean): SurvivorGuidance`
 
 Select guidance from typed evidence, never from diagnostic prose.
-
-**Evidence:** 9 outcomes · 9 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 7
-
-**Mutation:** 8 variants · 8 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -268,14 +262,14 @@ Select guidance from typed evidence, never from diagnostic prose.
   - `(evidence: ComparisonEvidence.Inconclusive, variant: ObservedOutcome.Returned, rowPresent: false)` == SurvivorGuidance.ExplainInconclusive
   - `(evidence: ComparisonEvidence.OperationalLoss, variant: ObservedOutcome.Unknown, rowPresent: false)` == SurvivorGuidance.ExplainOperationalLoss
 
+**Evidence:** 9 outcomes · 9 by rows · CC 7
+
+**Mutation:** 8 variants · 8 by rows
+
 ### `pure ApplyEquivalence(rowOutcome: MutationOutcome, verdict: EquivalenceVerdict): MutationOutcome`
 
 Fold proof or sampled evidence into an outcome. Only an
 Indistinguishable candidate is submitted; disproof and refusal leave it.
-
-**Evidence:** 5 outcomes · 5 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 4
-
-**Mutation:** 3 variants · 3 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -287,15 +281,15 @@ Indistinguishable candidate is submitted; disproof and refusal leave it.
   - `(MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure), EquivalenceVerdict.Proved)` == MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure)
   - `(MutationOutcome.NoIndependentOracle, EquivalenceVerdict.Proved)` == MutationOutcome.NoIndependentOracle
 
+**Evidence:** 5 outcomes · 5 by rows · CC 4
+
+**Mutation:** 3 variants · 3 by rows
+
 ### `pure ChannelCountsInDenominator(channel: DistinguishedBy): Boolean`
 
 Whether a distinguishing channel enters the distinguishing-power
 denominator: analysis rejection is evidence about the type system, not
 the rows, so it is reported separately and excluded (ADR-0019).
-
-**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
-
-**Mutation:** no variants
 
 **Verified behaviors:**
 
@@ -304,6 +298,10 @@ the rows, so it is reported separately and excluded (ADR-0019).
   - `DistinguishedBy.ByDefect` == true
   - `DistinguishedBy.ByProof` == true
   - `DistinguishedBy.ByAnalysis` == false
+
+**Evidence:** 2 outcomes · 2 by rows · CC 2
+
+**Mutation:** no variants
 
 ### `pure MutateMeasurementLoss(unassessed: Integer, noIndependentOracle: Integer, denominator: Integer, derived: Integer): MutationLoss`
 
@@ -322,10 +320,6 @@ so a denominator only they empty is no loss. Which gate the caller
 selected plays no part: this is what the run measured, and every output
 reads it, and the build fails on VariantsLost and NothingAssessed.
 
-**Evidence:** 10 outcomes · 10 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 5
-
-**Mutation:** 12 variants · 12 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
-
 **Verified behaviors:**
 
 - **Measurement loss** _[verified]_
@@ -337,6 +331,10 @@ reads it, and the build fails on VariantsLost and NothingAssessed.
   - `(unassessed: 1, noIndependentOracle: 1, denominator: 0, derived: 2)` == MutationLoss.VariantsLost
   - `(unassessed: 0, noIndependentOracle: 0, denominator: 0, derived: 1)` == MutationLoss.NoLoss
 
+**Evidence:** 10 outcomes · 10 by rows · CC 5
+
+**Mutation:** 12 variants · 12 by rows
+
 ### `pure SurfacesContractDiagnostic(outcome: MutationOutcome, isLibraryInternalExtern: Boolean): Boolean`
 
 Whether an assessed variant surfaces the per-declaration contract
@@ -346,10 +344,6 @@ under-constraint finding, and not on a library-internal extern (a bare
 function's survivors surface: its callers' rows are its oracle (#1278).
 Distinguished variants are the oracle working; no-oracle, unassessed,
 and proved-equivalent variants carry no under-constraint claim.
-
-**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
-
-**Mutation:** 1 variants · 1 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -362,6 +356,10 @@ and proved-equivalent variants carry no under-constraint claim.
   - `(MutationOutcome.Unassessed, false)` == false
   - `(MutationOutcome.Equivalent(EquivalenceEvidence.Proved), false)` == false
 
+**Evidence:** 2 outcomes · 2 by rows · CC 2
+
+**Mutation:** 1 variants · 1 by rows
+
 ### `pure CountsInDenominator(outcome: MutationOutcome): Boolean`
 
 Whether an outcome enters the distinguishing-power denominator.
@@ -369,10 +367,6 @@ Analysis-rejected variants are evidence about the type system, not the
 rows; equivalent variants carry proof or sampled evidence; a variant
 with no independent oracle, or one lost to infrastructure, asserts
 nothing either way.
-
-**Evidence:** 3 outcomes · 3 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 3
-
-**Mutation:** no variants
 
 **Verified behaviors:**
 
@@ -386,13 +380,13 @@ nothing either way.
   - `MutationOutcome.Unassessed` == false
   - `MutationOutcome.Equivalent(EquivalenceEvidence.Proved)` == false
 
+**Evidence:** 3 outcomes · 3 by rows · CC 3
+
+**Mutation:** no variants
+
 ### `pure ExecutedRowReason(noOutcome: Boolean, operationalFailure: Boolean): RowReason`
 
 Operational failure and missing outcomes carry no mutation evidence.
-
-**Evidence:** 6 outcomes · 6 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 3
-
-**Mutation:** 4 variants · 3 by rows · 0 by defect · 0 by analysis · 0 by proof · 1 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -402,13 +396,13 @@ Operational failure and missing outcomes carry no mutation evidence.
   - `(noOutcome: false, operationalFailure: true)` == RowReason.Infrastructure
   - `(noOutcome: true, operationalFailure: true)` == RowReason.Infrastructure
 
+**Evidence:** 6 outcomes · 6 by rows · CC 3
+
+**Mutation:** 4 variants · 3 by rows · 1 equivalent (Z3)
+
 ### `pure ReuseEvidence(catalogMatches: Boolean, sourceMatches: Boolean, currentMeasurement: Boolean, complete: Boolean): Boolean`
 
 Reuse requires current producer evidence, matching source and a complete assessment.
-
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
-
-**Mutation:** 6 variants · 3 by rows · 0 by defect · 0 by analysis · 0 by proof · 3 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -430,15 +424,17 @@ Reuse requires current producer evidence, matching source and a complete assessm
   - `(catalogMatches: true, sourceMatches: true, currentMeasurement: true, complete: false)` == false
   - `(catalogMatches: true, sourceMatches: true, currentMeasurement: true, complete: true)` == true
 
+**Evidence:** no decision · CC 1
+
+**Mutation:** 6 variants · 3 by rows · 3 equivalent (Z3)
+
 ## Module evidence
 
-**Evidence:** 61 outcomes · 61 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 47
+**Evidence:** 61 outcomes · 61 by rows · CC 47
 
-**Mutation:** 48 variants · 44 by rows · 0 by defect · 0 by analysis · 0 by proof · 4 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 48 variants · 44 by rows · 4 equivalent (Z3)
 
 ## Trust
-
-**Totals:** 61 outcomes · 61 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 47; mutation: 48 variants · 44 by rows · 0 by defect · 0 by analysis · 0 by proof · 4 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 

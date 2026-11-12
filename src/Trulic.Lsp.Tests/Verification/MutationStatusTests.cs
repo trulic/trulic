@@ -126,7 +126,7 @@ public sealed class MutationStatusTests : IDisposable
 
         Assert.Null(whileHeld);
         Assert.NotNull(result);
-        Assert.Equal(Hover + "**Status:** mutation 1 variants · 0 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled) · 1 survivors\n", result.Markdown);
+        Assert.Equal(Hover + "**Status:** mutation 1 variants · 1 survivors\n", result.Markdown);
     }
 
     [Fact]
@@ -137,7 +137,7 @@ public sealed class MutationStatusTests : IDisposable
         var result = HoverProvider.GetHover(workspace, _uri, 4, 6);
 
         Assert.NotNull(result);
-        Assert.Equal(Hover + "**Status:** mutation 1 variants · 0 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled) · 1 survivors\n", result.Markdown);
+        Assert.Equal(Hover + "**Status:** mutation 1 variants · 1 survivors\n", result.Markdown);
     }
 
     [Fact]

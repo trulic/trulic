@@ -30,7 +30,10 @@ public class DocArtifactSchemaTests
         var analysis = SemanticAnalyzer.Analyze([module]);
         using var json = JsonDocument.Parse(DocRender.Json([module], analysis));
         Assert.Equal("exact-rational-v1", json.RootElement.GetProperty("numericModel").GetString());
-        Assert.Contains("_Numeric model: `exact-rational-v1` (language reference §4.8)._", DocRender.Markdown(module), StringComparison.Ordinal);
+        // The index states the model once for the system; no module page repeats it (#1383).
+        Assert.Equal(1, System.Text.RegularExpressions.Regex.Count(DocRender.Index([module], hasRequirements: false, hasGovernance: false),
+            System.Text.RegularExpressions.Regex.Escape("_Numeric model: `exact-rational-v1` (language reference §4.8)._")));
+        Assert.DoesNotContain("Numeric model", DocRender.Markdown(module), StringComparison.Ordinal);
         AssertConformsToSchema(json.RootElement.GetRawText());
     }
 

@@ -222,10 +222,6 @@ public sealed class DocsCallerCreditTests : IDisposable
             """
             ### `pure Clamp(n: Integer): Integer`
 
-            **Evidence:** 4 outcomes · 4 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 3
-
-            **Mutation:** not measured
-
             **Rejects:** `GateError`
 
             **Preconditions:**
@@ -241,6 +237,10 @@ public sealed class DocsCallerCreditTests : IDisposable
             **Verified through callers:** 4 outcomes · 4 by example (1 through callers: Price "Price")
 
             - `Clamp(3) → 3 (via Price "Price": (3) == 30)`
+
+            **Evidence:** 4 outcomes · 4 by rows · CC 3
+
+            **Mutation:** not measured
             """.ReplaceLineEndings("\n"),
             Section(page, "### `pure Clamp(").TrimEnd('\n'));
         Assert.DoesNotContain("Verified through callers", Section(page, "### `pure Price("), StringComparison.Ordinal);
@@ -268,10 +268,6 @@ public sealed class DocsCallerCreditTests : IDisposable
             """
             ### `pure Mask(pin: @Secret Integer, n: Integer): Integer`
 
-            **Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
-
-            **Mutation:** not measured
-
             **Verified behaviors:**
 
             - **mask** _[verified]_
@@ -280,6 +276,10 @@ public sealed class DocsCallerCreditTests : IDisposable
             **Verified through callers:** 2 outcomes · 2 by example (1 through callers: Login "login")
 
             - `Mask([redacted], 20) → 10 (via Login "login": ([redacted], 20) == 10)`
+
+            **Evidence:** 2 outcomes · 2 by rows · CC 2
+
+            **Mutation:** not measured
             """.ReplaceLineEndings("\n"),
             Section(page, "### `pure Mask(").TrimEnd('\n'));
         Assert.DoesNotContain("9876", page, StringComparison.Ordinal);

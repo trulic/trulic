@@ -1,7 +1,5 @@
 # Extern module: Standard.Encoding
 
-_Numeric model: `exact-rational-v1` (language reference §4.8)._
-
 _Implemented by: `Encoding.impl.cs`_
 
 ## Rationale
@@ -126,13 +124,11 @@ Returns error for invalid UTF-8 byte sequences.
 
 ## Module evidence
 
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 0
+**Evidence:** no decision · CC 0
 
 **Mutation:** no variants
 
 ## Trust
-
-**Totals:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 0; mutation: no variants
 
 No trust entries.
 

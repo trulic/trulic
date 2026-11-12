@@ -1,7 +1,5 @@
 # Module: Commerce.Orders
 
-_Numeric model: `exact-rational-v1` (language reference §4.8)._
-
 ## Types
 
 ### `Money`
@@ -18,6 +16,10 @@ _Numeric model: `exact-rational-v1` (language reference §4.8)._
   - `-0.01` rejects OrderError.InvalidMoney
   - `0.00` == 0.00
 
+**Evidence:**
+
+- checks: 2 outcomes · 2 by rows · CC 2; mutation: 3 variants · 1 by rows · 2 by analysis
+
 ### `Rate`
 
 **Base type:** `Decimal`
@@ -32,6 +34,10 @@ _Numeric model: `exact-rational-v1` (language reference §4.8)._
   - `-0.01` rejects OrderError.InvalidRate
   - `1.01` rejects OrderError.InvalidRate
   - `1.00` == 1.00
+
+**Evidence:**
+
+- checks: 4 outcomes · 4 by rows · CC 3; mutation: 6 variants · 1 by rows · 1 by defect · 4 by analysis
 
 ## Unions
 
@@ -56,12 +62,12 @@ _Numeric model: `exact-rational-v1` (language reference §4.8)._
 
 **Identity:** `Id`
 
-| Field | Type | Tags | Description |
-|-------|------|------|-------------|
-| `Id` | `Uuid` | — | — |
-| `Total` | `Money` | — | — |
-| `DueAt` | `Instant` | — | — |
-| `Status` | `OrderStatus` | — | — |
+| Field | Type |
+|-------|------|
+| `Id` | `Uuid` |
+| `Total` | `Money` |
+| `DueAt` | `Instant` |
+| `Status` | `OrderStatus` |
 
 **Example `Draft`**
 
@@ -76,8 +82,8 @@ Status: OrderStatus.Draft
 
 | State | `Pay` | `Ship` | `Cancel` |
 | --- | --- | --- | --- |
-| `Draft` | → `Paid` [row `Commerce.Orders.Order.Order_lifecycle_Case1`, row `Commerce.Orders.Order.Order_lifecycle_Case2`] | not allowed | → `Cancelled` [row `Commerce.Orders.Order.Order_lifecycle_Case5`] |
-| `Paid` | not allowed | → `Shipped` (plain arrow; no row owed) [row `Commerce.Orders.Order.Order_lifecycle_Case3`] | → `Cancelled` [row `Commerce.Orders.Order.Order_lifecycle_Case5`] |
+| `Draft` | → `Paid` \[["lifecycle", row 1](Commerce.Orders.md#/entities/Order/verify/1/row/1), ["lifecycle", row 2](Commerce.Orders.md#/entities/Order/verify/1/row/2)\] | not allowed | → `Cancelled` \[["lifecycle", row 5](Commerce.Orders.md#/entities/Order/verify/1/row/5)\] |
+| `Paid` | not allowed | → `Shipped` (plain arrow; no row owed) \[["lifecycle", row 3](Commerce.Orders.md#/entities/Order/verify/1/row/3)\] | → `Cancelled` \[["lifecycle", row 5](Commerce.Orders.md#/entities/Order/verify/1/row/5)\] |
 | `Shipped` | not allowed | not allowed | not allowed |
 | `Cancelled` | not allowed | not allowed | not allowed |
 
@@ -106,19 +112,21 @@ flowchart LR
 **Verified transitions:**
 
 - **lifecycle** _[verified]_
-  - `Pay(Order.Draft, 20.00)` is { Status: OrderStatus.Paid } — inferred: `Pay(Order.Draft, 20.00): Order`
-  - `Pay(Order.Draft, 19.99)` rejects OrderError.InvalidPayment — inferred: `Pay(Order.Draft, 19.99): Order`
-  - `Ship(Order.Draft with { Status: OrderStatus.Paid })` is { Status: OrderStatus.Shipped } — inferred: `Ship(Order.Draft with { Status: OrderStatus.Paid }): Order`
+  - <a id="/entities/Order/verify/1/row/1"></a>`Pay(Order.Draft, 20.00)` is { Status: OrderStatus.Paid } — inferred: `Pay(Order.Draft, 20.00): Order`
+  - <a id="/entities/Order/verify/1/row/2"></a>`Pay(Order.Draft, 19.99)` rejects OrderError.InvalidPayment — inferred: `Pay(Order.Draft, 19.99): Order`
+  - <a id="/entities/Order/verify/1/row/3"></a>`Ship(Order.Draft with { Status: OrderStatus.Paid })` is { Status: OrderStatus.Shipped } — inferred: `Ship(Order.Draft with { Status: OrderStatus.Paid }): Order`
   - `Ship` is not allowed on `Order.Draft`
-  - `Cancel(Order.Draft, "customer request")` is { Status: OrderStatus.Cancelled { Reason: "customer request" } } — inferred: `Cancel(Order.Draft, "customer request"): Order`
+  - <a id="/entities/Order/verify/1/row/5"></a>`Cancel(Order.Draft, "customer request")` is { Status: OrderStatus.Cancelled { Reason: "customer request" } } — inferred: `Cancel(Order.Draft, "customer request"): Order`
+
+**Evidence:**
+
+- `Pay`: 3 outcomes · 3 by rows · CC 2; mutation: 3 variants · 3 by rows
+- `Ship`: 1 outcomes · 1 by rows · CC 1; mutation: no variants
+- `Cancel`: 1 outcomes · 1 by rows · CC 1; mutation: no variants
 
 ## Functions
 
 ### `pure AmountDue(order: Order, discount: Rate): Money`
-
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
-
-**Mutation:** 2 variants · 1 by rows · 0 by defect · 1 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -131,11 +139,11 @@ flowchart LR
 - **no discount leaves the total unchanged** _[proven]_ — `forall (order)`
   - `(order, 0.0)` == order.Total — inferred: `order: Order`, `order.Total: Money`
 
+**Evidence:** no decision · CC 1
+
+**Mutation:** 2 variants · 1 by rows · 1 by analysis
+
 ### `contextual IsOverdue(order: Order): Boolean`
-
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
-
-**Mutation:** 4 variants · 4 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Uses capabilities:** `Moment`
 
@@ -147,47 +155,17 @@ flowchart LR
   - `(Order.Draft, Moment: "2026-02-01T00:00:00Z")` == false
   - `(Order.Draft with { Status: OrderStatus.Paid }, Moment: "2026-03-02T00:00:00Z")` == false
 
-## Outcome owner evidence
+**Evidence:** no decision · CC 1
 
-### `check:Commerce.Orders.Money`
-
-**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
-
-**Mutation:** 3 variants · 1 by rows · 0 by defect · 2 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
-
-### `check:Commerce.Orders.Rate`
-
-**Evidence:** 4 outcomes · 4 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 3
-
-**Mutation:** 6 variants · 1 by rows · 1 by defect · 4 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
-
-### `Commerce.Orders.Order.Pay`
-
-**Evidence:** 3 outcomes · 3 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
-
-**Mutation:** 3 variants · 3 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
-
-### `Commerce.Orders.Order.Ship`
-
-**Evidence:** 1 outcomes · 1 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
-
-**Mutation:** no variants
-
-### `Commerce.Orders.Order.Cancel`
-
-**Evidence:** 1 outcomes · 1 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
-
-**Mutation:** no variants
+**Mutation:** 4 variants · 4 by rows
 
 ## Module evidence
 
-**Evidence:** 11 outcomes · 11 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 11
+**Evidence:** 11 outcomes · 11 by rows · CC 11
 
-**Mutation:** 18 variants · 10 by rows · 1 by defect · 7 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 18 variants · 10 by rows · 1 by defect · 7 by analysis
 
 ## Trust
-
-**Totals:** 11 outcomes · 11 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 11; mutation: 18 variants · 10 by rows · 1 by defect · 7 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 

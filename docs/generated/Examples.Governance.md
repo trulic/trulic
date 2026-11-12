@@ -1,7 +1,5 @@
 # Module: Examples.Governance
 
-_Numeric model: `exact-rational-v1` (language reference §4.8)._
-
 ## Rationale
 
 > This file groups typed tags, governance metadata, and safe boundary
@@ -28,12 +26,12 @@ _Numeric model: `exact-rational-v1` (language reference §4.8)._
 
 **Tags:** `@DataOwner(Team: "Compliance", Contact: "dpo@example.com")`
 
-| Field | Type | Tags | Description |
-|-------|------|------|-------------|
-| `Id` | `Uuid` | — | — |
-| `Email` | `Email` | `@PII` | — |
-| `FullName` | `String` | `@PII` | — |
-| `PasswordHash` | `String` | `@Secret` | — |
+| Field | Type | Tags |
+|-------|------|------|
+| `Id` | `Uuid` | — |
+| `Email` | `Email` | `@PII` |
+| `FullName` | `String` | `@PII` |
+| `PasswordHash` | `String` | `@Secret` |
 
 **Example `Standard`**
 
@@ -46,30 +44,26 @@ PasswordHash: [redacted]
 
 ### `PublicProfile`
 
-| Field | Type | Tags | Description |
-|-------|------|------|-------------|
-| `Id` | `Uuid` | — | — |
-| `DisplayName` | `String` | `@Public` | — |
-| `EmailDomain` | `String` | `@Public` | — |
+| Field | Type | Tags |
+|-------|------|------|
+| `Id` | `Uuid` | — |
+| `DisplayName` | `String` | `@Public` |
+| `EmailDomain` | `String` | `@Public` |
 
 ## Functions
 
 ### `pure ExtractEmailDomain(email: @PII Email): String`
-
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
-
-**Mutation:** no variants
 
 **Verified behaviors:**
 
 - **Extract domain keeps PII tag** _[verified]_
   - `"alice@example.com"` is "example.com" tagged [@PII]
 
-### `pure RedactEmail(email: @PII Email): @Public String`
-
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+**Evidence:** no decision · CC 1
 
 **Mutation:** no variants
+
+### `pure RedactEmail(email: @PII Email): @Public String`
 
 **Fulfills:** [PRIV-14](https://example.com/privacy/14)
 
@@ -78,22 +72,22 @@ PasswordHash: [redacted]
 - **Redaction declassifies** _[verified]_ — fulfills [PRIV-14](https://example.com/privacy/14)
   - `"alice@example.com"` is "***" not tagged [@PII]
 
-### `pure RedactName(name: @PII String): @Public String`
-
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+**Evidence:** no decision · CC 1
 
 **Mutation:** no variants
+
+### `pure RedactName(name: @PII String): @Public String`
 
 **Verified behaviors:**
 
 - **Name redaction declassifies** _[verified]_
   - `"Alice Smith"` is "Member" not tagged [@PII]
 
-### `pure SanitizeForPublic(user: User): PublicProfile`
-
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
+**Evidence:** no decision · CC 1
 
 **Mutation:** no variants
+
+### `pure SanitizeForPublic(user: User): PublicProfile`
 
 **Fulfills:** [PRIV-12](https://example.com/privacy/12)
 
@@ -102,15 +96,17 @@ PasswordHash: [redacted]
 - **Sanitize profile** _[verified]_
   - `User.Standard` is { DisplayName: "Member", EmailDomain: "***" }
 
+**Evidence:** no decision · CC 1
+
+**Mutation:** no variants
+
 ## Module evidence
 
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 4
+**Evidence:** no decision · CC 4
 
 **Mutation:** no variants
 
 ## Trust
-
-**Totals:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 4; mutation: no variants
 
 No trust entries.
 

@@ -1,7 +1,5 @@
 # Module: Trulic.Verification.MutationDisclosurePolicy
 
-_Numeric model: `exact-rational-v1` (language reference §4.8)._
-
 ## Rationale
 
 > Which mutation variant edits a generated doc page shows (ADR-0017, #406,
@@ -63,10 +61,6 @@ Where the edited source stands in its declaration.
 What an edit of `op` prints. A rounding step prints its precision, or the
 increment literal of a rounding `by` one.
 
-**Evidence:** 8 outcomes · 8 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 8
-
-**Mutation:** 8 variants · 8 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
-
 **Verified behaviors:**
 
 - **Text per operator** _[verified]_
@@ -91,15 +85,15 @@ increment literal of a rounding `by` one.
   - `(EditOperator.GuardDeletion, false)` == EditText.Guard
   - `(EditOperator.CheckOperandDrop, false)` == EditText.Expression
 
+**Evidence:** 8 outcomes · 8 by rows · CC 8
+
+**Mutation:** 8 variants · 8 by rows
+
 ### `pure ShowsEdit(text: EditText, position: EditPosition, returnRedacts: Boolean): Boolean`
 
 Whether a page shows an edit's text: an expression in a value position
 of a function whose return carries a redacting tag reads as the
 placeholder; a value at a tagged field is masked apart from this.
-
-**Evidence:** 2 outcomes · 2 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
-
-**Mutation:** 2 variants · 2 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Verified behaviors:**
 
@@ -111,15 +105,17 @@ placeholder; a value at a tagged field is masked apart from this.
   - `(EditText.Operator, EditPosition.Value, true)` == true
   - `(EditText.Guard, EditPosition.Value, true)` == true
 
+**Evidence:** 2 outcomes · 2 by rows · CC 2
+
+**Mutation:** 2 variants · 2 by rows
+
 ## Module evidence
 
-**Evidence:** 10 outcomes · 10 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 10
+**Evidence:** 10 outcomes · 10 by rows · CC 10
 
-**Mutation:** 10 variants · 10 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 10 variants · 10 by rows
 
 ## Trust
-
-**Totals:** 10 outcomes · 10 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 10; mutation: 10 variants · 10 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 

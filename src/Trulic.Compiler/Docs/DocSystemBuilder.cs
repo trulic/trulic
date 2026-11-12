@@ -155,12 +155,20 @@ public static partial class DocSystemBuilder
         var evidence = run.Evidence;
         var declarations = module.Declarations;
 
+        // What the page calls each transition and fact owner on its declaration (#1382).
+        var transitionNames = TransitionOwners.Of(module).ToDictionary(owner => owner.Target, owner => owner.Command is { } command
+            ? owner.Block.Entries.Count(entry => entry.Name == command.Name) > 1
+                ? $"{command.Name}({string.Join(", ", command.Params.Select(p => $"{p.Name}: {p.Type.Format()}"))})"
+                : command.Name
+            : owner.Facts!.Union.Format(), StringComparer.Ordinal);
         var owners = DocOutcomeOwners.Of(module, scope.Analysis).Select(owner =>
         {
             var figures = run.OwnerFigures is not null && run.OwnerFigures.TryGetValue(owner.Target, out var measured) ? measured : null;
             return new DocOutcomeOwner(
                 owner.Target,
                 OwnerKind(owner.Kind),
+                owner.Declaration,
+                transitionNames.TryGetValue(owner.Target, out var name) ? name : null,
                 owner.Cc,
                 evidence is not null && evidence.Owners.TryGetValue(owner.Target, out var details) ? details : null,
                 figures?.Lines,

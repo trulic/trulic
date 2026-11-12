@@ -26,14 +26,29 @@ public sealed record DocCoverageCounts(int ByExample, int ByProofOnly, int Sampl
         return new(Count(DocCoverageKind.ByExample), Count(DocCoverageKind.ByProofOnly), Count(DocCoverageKind.SampledOnly),
             Count(DocCoverageKind.UnverifiedOnly), Count(DocCoverageKind.Dead), Count(DocCoverageKind.None));
     }
-    [JsonIgnore] public string Summary => $"{ByExample} by rows · {ByProofOnly} by proof · {SampledOnly} sampled · {UnverifiedOnly} unverified · {Dead} dead · {None} without evidence";
+    /// <summary>The buckets that hold an outcome, in this order; <c>docs.json</c> keeps every counter (#1382).</summary>
+    [JsonIgnore] public string Summary => DocBuckets.Nonzero((ByExample, "by rows"), (ByProofOnly, "by proof"), (SampledOnly, "sampled"),
+        (UnverifiedOnly, "unverified"), (Dead, "dead"), (None, "without evidence"));
 }
+
+/// <summary>How a page prints counts: a bucket with no member is not printed (#1382, #1280).</summary>
+internal static class DocBuckets
+{
+    internal static string Nonzero(params (int Count, string Name)[] buckets) =>
+        string.Join(" · ", buckets.Where(bucket => bucket.Count != 0).Select(bucket => $"{bucket.Count} {bucket.Name}"));
+}
+
 public sealed record DocOwnerEvidence(int Cc, DocCoverageCounts Coverage, DocMutationCounts? Mutation,
     IReadOnlyList<DocOutcomeEvidence> Outcomes, IReadOnlyList<DocMutationVariant>? Variants)
 {
     [JsonIgnore] public int PlainWithoutEvidence => Outcomes.Count(outcome => !outcome.RequiresEvidence && outcome.Evidence == DocCoverageKind.None);
-    [JsonIgnore] public string CoverageSummary => $"{Outcomes.Count} outcomes · {Coverage.Summary}"
-        + (PlainWithoutEvidence == 0 ? "" : $" ({PlainWithoutEvidence} plain; no row owed)") + $" · CC {Cc}";
+
+    /// <summary>The outcome count and its buckets, or "no decision" for an
+    /// owner without an outcome, then CC. A plain outcome counts as without
+    /// evidence, the last bucket, so its note follows that bucket.</summary>
+    [JsonIgnore] public string CoverageSummary => (Outcomes.Count == 0 ? "no decision"
+        : $"{Outcomes.Count} outcomes · {Coverage.Summary}" + (PlainWithoutEvidence == 0 ? "" : $" ({PlainWithoutEvidence} plain; no row owed)"))
+        + $" · CC {Cc}";
     [JsonIgnore] public string Summary => $"{CoverageSummary}; mutation: {Mutation?.Summary ?? "not measured"}";
 }
 public sealed record DocEvidenceReport(IReadOnlyDictionary<string, DocOwnerEvidence> Owners,

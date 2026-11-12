@@ -1,7 +1,5 @@
 # Extern module: Standard.Security
 
-_Numeric model: `exact-rational-v1` (language reference §4.8)._
-
 _Implemented by: `Security.impl.cs`_
 
 ## Rationale
@@ -107,10 +105,6 @@ derivations, not a recommendation; prefer current OWASP guidance
 
 **Trusted because:** Rfc2898DeriveBytes.Pbkdf2 is deterministic for its inputs, and the checks above it keep the salt and iteration floors
 
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
-
-**Mutation:** 4 variants · 4 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
-
 **Rejects:** `SecurityError`
 
 **Preconditions:**
@@ -127,6 +121,10 @@ derivations, not a recommendation; prefer current OWASP guidance
   - `("password", Bytes.FromString("salt"), 100000, HashAlgorithm.SHA256)` rejects SecurityError.WeakSalt { ActualLength: 4, MinimumLength: 8 }
   - `("password", Bytes.FromString("saltsalt"), 99999, HashAlgorithm.SHA256)` rejects SecurityError.WeakIterations { Actual: 99999, Minimum: 100000 }
 
+**Evidence:** no decision · CC 1
+
+**Mutation:** 4 variants · 4 by rows
+
 ### `public extern Pbkdf2Bytes(password: String, salt: Bytes, iterations: Integer, hashAlgorithm: HashAlgorithm): Result<Bytes, SecurityError>`
 
 Derives a password hash using PBKDF2 returning raw bytes.
@@ -134,10 +132,6 @@ For applications that need the raw hash bytes for custom encoding.
 Same parameter floors as Pbkdf2: salt >= 8 bytes, iterations >= 100_000.
 
 **Trusted because:** Rfc2898DeriveBytes.Pbkdf2 is deterministic for its inputs, and the checks above it keep the salt and iteration floors
-
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 1
-
-**Mutation:** 4 variants · 4 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 **Rejects:** `SecurityError`
 
@@ -154,6 +148,10 @@ Same parameter floors as Pbkdf2: salt >= 8 bytes, iterations >= 100_000.
 - **parameter floors reject** _[verified]_
   - `("password", Bytes.FromString("salt"), 100000, HashAlgorithm.SHA256)` rejects SecurityError.WeakSalt { ActualLength: 4, MinimumLength: 8 }
   - `("password", Bytes.FromString("saltsalt"), 99999, HashAlgorithm.SHA256)` rejects SecurityError.WeakIterations { Actual: 99999, Minimum: 100000 }
+
+**Evidence:** no decision · CC 1
+
+**Mutation:** 4 variants · 4 by rows
 
 ### `public extern VerifyPbkdf2Bytes(storedHash: Bytes, password: String, salt: Bytes, iterations: Integer, hashAlgorithm: HashAlgorithm): Boolean`
 
@@ -217,13 +215,11 @@ DO NOT use for new systems. Retained only for legacy integration.
 
 ## Module evidence
 
-**Evidence:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2
+**Evidence:** no decision · CC 2
 
-**Mutation:** 8 variants · 8 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
+**Mutation:** 8 variants · 8 by rows
 
 ## Trust
-
-**Totals:** 0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 2; mutation: 8 variants · 8 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)
 
 No trust entries.
 
