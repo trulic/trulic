@@ -721,20 +721,8 @@ public sealed class ContractValidator
         }
     }
 
-    /// <summary>A rejection whose written owner no visible type declares
-    /// (TRULIC2001, the code a row's unknown owner draws), at the head. A
-    /// module qualifier reaches only the names its import binds.</summary>
     private static Diagnostic UnknownOwner(RejectionForm form, string subject, SourceLocation at) =>
-        new(
-            DiagnosticCodes.UndefinedType,
-            $"Rejection '{form.Spelling}' in {subject} names '{form.Owner}', which is not a declared error type.",
-            DiagnosticSeverity.Error,
-            at)
-        {
-            Help = form.OwnerPrefix is { } prefix
-                ? $"'{prefix}' does not bring '{form.OwnerType}' into scope. A qualifier reaches only the names its import brings in."
-                : null,
-        };
+        RejectionHeads.UnknownOwner(form, subject, at);
 
     /// <summary>Extract a variant name from a reject/verify expression, through
     /// <see cref="RejectionForms"/> — the owner the manifest emitter and the

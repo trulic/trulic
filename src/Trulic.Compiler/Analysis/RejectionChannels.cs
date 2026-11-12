@@ -379,6 +379,22 @@ internal sealed record HeadJudgment(
 /// </summary>
 internal static class RejectionHeads
 {
+    /// <summary>A rejection whose written owner no visible type declares
+    /// (TRULIC2001, the code a row's unknown owner draws), at the head. A
+    /// module qualifier reaches only the names its import brings in (language
+    /// reference §4.2, §6.1.3).</summary>
+    internal static Diagnostics.Diagnostic UnknownOwner(RejectionForm form, string subject, SourceLocation at) =>
+        new(
+            Diagnostics.DiagnosticCodes.UndefinedType,
+            $"Rejection '{form.Spelling}' in {subject} names '{form.Owner}', which is not a declared error type.",
+            Diagnostics.DiagnosticSeverity.Error,
+            at)
+        {
+            Help = form.OwnerPrefix is { } prefix
+                ? $"'{prefix}' does not bring '{form.OwnerType}' into scope. A qualifier reaches only the names its import brings in."
+                : null,
+        };
+
     /// <summary>The judgment of <paramref name="node"/>, or null when it names
     /// no error member.</summary>
     public static HeadJudgment? Judge(

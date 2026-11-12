@@ -505,4 +505,182 @@ public sealed class RejectionHeadFamilyGridTests : IDisposable
         Assert.Equal((10, 4, 1, 5), (unknown, foreign, falseRows, runs));
         Assert.Equal(OwnerCells().Count, unknown + foreign + falseRows + runs);
     }
+
+    /// <summary>
+    /// The positions no <c>rejects</c> clause closes, where a head names the
+    /// error it raises by its owner alone: a command's arrow check (one line
+    /// and in a block), its <c>otherwise rejects</c>, a decorating block's
+    /// check, a fact's check, an alias's and a record's check, and the rows of
+    /// a transitions block and of an alias.
+    /// </summary>
+    private static readonly string[] UnclosedPositions =
+    [
+        "arrow check", "command check", "otherwise", "decorating check", "fact check",
+        "transition row", "alias check", "alias row", "record check",
+    ];
+
+    public static TheoryData<string, string> UnclosedOwnerCells()
+    {
+        var cells = new TheoryData<string, string>();
+        foreach (var (name, _, _) in Owners)
+            foreach (var position in UnclosedPositions)
+                cells.Add(name, position);
+        return cells;
+    }
+
+    /// <summary>The module of one unclosed cell, with the text that marks the
+    /// head it raises (null for a row position, whose check raises the
+    /// module's own <c>E.Zero</c>) and the row that expects it.</summary>
+    private static (string Source, string? Raised, string Row) UnclosedModule(string head, string reach, string position)
+    {
+        var lead = "module Probe.Use\n\n" + OwnerImport + "error E {\n  Zero\n}\n\n";
+        switch (position)
+        {
+            case "arrow check" or "transition row":
+            {
+                var raised = position == "transition row" ? "E.Zero" : head;
+                var row = $"Go(Open, 0) rejects {head}";
+                return (lead + "union Status {\n  Open\n  Paid\n\n  transitions {\n    init Open\n"
+                    + $"    Go(n: Integer): Open => Paid\n      check n > 0 rejects {raised}\n\n"
+                    + $"    verify \"go\" {{\n      Go(Open, 1) == Paid\n      {row}\n"
+                    + (position == "transition row" ? "      Go(Open, -1) rejects E.Zero\n" : "")
+                    + "    }\n  }\n}\n",
+                    position == "transition row" ? null : $"check n > 0 rejects {head}", row);
+            }
+            case "command check":
+            {
+                var row = $"Go(Open, 0) rejects {head}";
+                return (lead + "union Status {\n  Open\n  Paid\n\n  transitions {\n    init Open\n"
+                    + $"    Go(n: Integer) {{\n      Open => Paid\n        check n > 0 rejects {head}\n    }}\n\n"
+                    + $"    verify \"go\" {{\n      Go(Open, 1) == Paid\n      {row}\n    }}\n  }}\n}}\n",
+                    $"check n > 0 rejects {head}", row);
+            }
+            case "otherwise":
+            {
+                var row = $"Go(Open, 0) rejects {head}";
+                return (lead + "union Status {\n  Open\n  Paid\n\n  transitions {\n    init Open\n"
+                    + $"    Go(n: Integer) {{\n      Open => Paid when n > 0\n      otherwise rejects {head}\n    }}\n\n"
+                    + $"    verify \"go\" {{\n      Go(Open, 1) == Paid\n      {row}\n    }}\n  }}\n}}\n",
+                    $"otherwise rejects {head}", row);
+            }
+            case "decorating check":
+            {
+                var row = $"Go(Item {{ State: Status.Open }}, 0) rejects {head}";
+                return (lead + "union Status {\n  Open\n  Paid\n\n  transitions {\n    init Open\n"
+                    + "    Go(n: Integer): Open => Paid\n\n    verify \"go\" {\n      Go(Open, 1) == Paid\n    }\n  }\n}\n\n"
+                    + "shape Item {\n  State: Status\n\n  transitions on State {\n"
+                    + $"    Go\n      check n > 0 rejects {head}\n\n    verify \"item\" {{\n"
+                    + "      Go(Item { State: Status.Open }, 1) == Item { State: Status.Paid }\n"
+                    + $"      {row}\n    }}\n  }}\n}}\n",
+                    $"check n > 0 rejects {head}", row);
+            }
+            case "fact check":
+            {
+                var row = $"[Ev.Surge(0)] rejects {head}";
+                return (lead + "union Ev {\n  Surge(N: Integer)\n  Restored\n}\n\n"
+                    + "union Lamp {\n  Off\n  On\n\n  transitions {\n    init Off\n"
+                    + $"    Ev {{\n      Surge(n): _ => On\n        check n > 0 rejects {head}\n"
+                    + "      Restored: _ => unchanged\n    }\n\n"
+                    + $"    verify \"facts\" {{\n      [Ev.Surge(1)] == On\n      {row}\n    }}\n  }}\n}}\n",
+                    $"check n > 0 rejects {head}", row);
+            }
+            case "alias check" or "alias row":
+            {
+                var raised = position == "alias row" ? "E.Zero" : head;
+                var row = $"(-1) rejects {head}";
+                return (lead + $"type Count: Integer\n  check value >= 0 rejects {raised}\n"
+                    + $"  verify \"c\" {{\n    (1) == 1\n    {row}\n"
+                    + (position == "alias row" ? "    (-2) rejects E.Zero\n" : "") + "  }\n",
+                    position == "alias row" ? null : $"check value >= 0 rejects {head}", row);
+            }
+            case "record check":
+            {
+                // The record's check raises where a function builds it, so
+                // the function's clause names the owner the check raises; an
+                // owner nothing can name leaves it the module's own.
+                var row = $"(-1) rejects {head}";
+                return (lead + $"shape Item {{\n  Count: Integer\n  check Count >= 0 rejects {head}\n}}\n\n"
+                    + $"pure Make(n: Integer): Integer\n  rejects {(reach == "foreign" ? "Fault" : "E")}\n"
+                    + $"  verify \"m\" {{\n    (1) == 1\n    {row}\n  }}\n"
+                    + "{\n  let item = Item { Count: n };\n  return item.Count;\n}\n",
+                    $"check Count >= 0 rejects {head}", row);
+            }
+            default:
+                throw new ArgumentOutOfRangeException(nameof(position));
+        }
+    }
+
+    /// <summary>
+    /// A qualified head where no clause closes the set is judged in the
+    /// writing module's scope too (D-R26), never emitted unjudged. An owner the
+    /// qualifier does not bring in is <c>TRULIC2001</c> at the head and at each
+    /// row that writes it. A listed owner the position may raise runs: a
+    /// transitions block's channel is the owner its checks name, and so is an
+    /// alias's or a record's. Expected by a row where the subject raises the
+    /// module's own <c>E.Zero</c>, it is a false claim: a transition row fails,
+    /// and an alias row, whose set its checks close, is <c>TRULIC3004</c>. The
+    /// module's own <c>E.Zero</c> runs everywhere.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(UnclosedOwnerCells))]
+    public void AQualifiedOwnerNoClauseCloses_IsJudgedInTheWritingModulesScope(string ownerName, string position)
+    {
+        var (_, head, reach) = Owners.Single(o => o.Name == ownerName);
+        var (source, raised, row) = UnclosedModule(head, reach, position);
+        var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(Library), TrulicParser.Parse(source)]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .Select(d => (d.Code, d.Location.Line, d.Location.Column))
+            .OrderBy(e => e.Line)
+            .ToList();
+        var rowAt = LocationOf(source, row, row.Length - head.Length);
+        if (reach == "unbound")
+        {
+            var expected = new List<(string, int, int)>();
+            if (raised is not null)
+            {
+                var at = LocationOf(source, raised, raised.Length - head.Length);
+                expected.Add((DiagnosticCodes.UndefinedType, at.Line, at.Column));
+            }
+            expected.Add((DiagnosticCodes.UndefinedType, rowAt.Line, rowAt.Column));
+            Assert.Equal(expected, errors);
+            return;
+        }
+        if (reach == "foreign" && position == "alias row")
+        {
+            Assert.Equal([(DiagnosticCodes.ClosedRejectionSetViolation, rowAt.Line, rowAt.Column)], errors);
+            return;
+        }
+
+        Assert.Empty(errors);
+        var dir = Path.Combine(_root, Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir, "Lib.trulic"), Library);
+        File.WriteAllText(Path.Combine(dir, "Use.trulic"), source);
+        var run = VerifyRunner.Run(dir);
+        Assert.Empty(run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => $"{d.Code} {d.Message}"));
+        var failed = run.Results.Where(r => r.State != VerificationState.Verified).ToList();
+        if (reach == "foreign" && position == "transition row")
+        {
+            var failedRow = Assert.Single(failed);
+            Assert.Equal(VerificationState.Failed, failedRow.State);
+            Assert.Equal(rowAt.Line, failedRow.Line);
+            return;
+        }
+        Assert.Empty(failed.Select(r => $"{r.State} {r.EntryName}: {r.Message}"));
+        Assert.NotEmpty(run.Results);
+    }
+
+    /// <summary>The unclosed axis's totals: 18 unknown owners refused (at the
+    /// head and the row, or at the row alone for a row position), 1 foreign
+    /// alias row refused, 1 false-claim transition row, 16 that run.</summary>
+    [Fact]
+    public void TheUnclosedOwnerAxis_HasItsDeclaredTotals()
+    {
+        Assert.Equal(4 * 9, UnclosedOwnerCells().Count);
+        var unknown = Owners.Count(o => o.Reach == "unbound") * UnclosedPositions.Length;
+        var foreignRefused = Owners.Count(o => o.Reach == "foreign") * UnclosedPositions.Count(p => p == "alias row");
+        var falseRows = Owners.Count(o => o.Reach == "foreign") * UnclosedPositions.Count(p => p == "transition row");
+        var runs = UnclosedOwnerCells().Count - unknown - foreignRefused - falseRows;
+        Assert.Equal((18, 1, 1, 16), (unknown, foreignRefused, falseRows, runs));
+    }
 }

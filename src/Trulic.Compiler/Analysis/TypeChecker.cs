@@ -85,6 +85,7 @@ public sealed partial class TypeChecker
     {
         _checkedModule = module;
         _rejectionHeadLocations = null;
+        _ownerReported = null;
         _activeAnalysis = _analysis ?? ModuleAnalysis.Build(module, _allModules ?? [module]);
         foreach (var decl in module.Declarations)
         {
@@ -94,11 +95,13 @@ public sealed partial class TypeChecker
                     CheckShape(s);
                     CheckInlineRejectionNames(s);
                     CheckBareMembers(s.Transitions);
+                    CheckWrittenOwners($"shape '{s.Name}'", s.Checks.Select(c => c.RejectsExpr));
                     break;
                 case EntityDecl en:
                     CheckEntity(en);
                     CheckInlineRejectionNames(en);
                     CheckBareMembers(en.Transitions);
+                    CheckWrittenOwners($"entity '{en.Name}'", en.Checks.Select(c => c.RejectsExpr));
                     break;
                 case UnionDecl u:
                     CheckUnion(u);
@@ -114,6 +117,7 @@ public sealed partial class TypeChecker
                     var aliasBase = a.BaseType;
                     CheckTypeRef(aliasBase);
                     CheckInlineRejectionNames(a);
+                    CheckWrittenOwners($"alias '{a.Name}'", a.Checks.Select(c => c.RejectsExpr));
                     if (_symbols.ResolveType(aliasBase.Name)?.Declaration is TraitDecl
                         && !SymbolTable.IsBuiltInTypeName(aliasBase.Name))
                         _diagnostics.Add(new Diagnostic(
@@ -1594,10 +1598,67 @@ public sealed partial class TypeChecker
         if (transitions is null)
             return;
         foreach (var entry in transitions.Entries)
-            CheckBareMembers($"transition '{entry.Name}'", entry.Arrows
+        {
+            var raised = entry.Arrows
                 .SelectMany(arrow => arrow.Checks.Select(check => check.RejectsExpr))
-                .Concat(entry.OtherwiseRejects is { } otherwise ? [otherwise] : []));
+                .Concat(entry.OtherwiseRejects is { } otherwise ? [otherwise] : [])
+                .ToList();
+            CheckBareMembers($"transition '{entry.Name}'", raised);
+            // A decorating block's clauses raise too: the shape's entry
+            // rejects through them after the union's entry succeeds.
+            CheckWrittenOwners($"transition '{entry.Name}'",
+                raised.Concat(entry.Clauses?.Checks.Select(check => check.RejectsExpr) ?? []), ownerNamedElsewhere: true);
+        }
     }
+
+    /// <summary>
+    /// A qualified head in a position no <c>rejects</c> clause closes — a
+    /// command's check or <c>otherwise rejects</c>, a decorating block's
+    /// check, an alias's or a record's check — names the error it raises by
+    /// its owner alone, so the head is judged in the writing module's scope
+    /// (<see cref="RejectionHeads.Judge(RejectionForm, ChannelSet, HeadPosition, RejectionScope)"/>)
+    /// before anything is emitted from it (language reference §4.2). An owner
+    /// no visible type declares — one its qualifier does not bring in among
+    /// them — is TRULIC2001 at the head, and a member the owner does not
+    /// declare is TRULIC3004 at the head, the codes a row draws for the same
+    /// two defects. The positions a clause closes (a function's, an extern's,
+    /// a fact group's) are judged against their channels by
+    /// <c>ContractValidator</c>. Each head is reported once, so a decorated
+    /// union's entry the shape's block takes over does not repeat the union's.
+    /// <paramref name="ownerNamedElsewhere"/> is set for a transitions block,
+    /// whose unqualified unknown owner the transition rules already name.
+    /// </summary>
+    private void CheckWrittenOwners(string subject, IEnumerable<AstNode> heads, bool ownerNamedElsewhere = false)
+    {
+        if (_checkedModule is null)
+            return;
+        foreach (var head in heads)
+        {
+            if (RejectionForms.Resolve(head) is not { Owner: not null } form)
+                continue;
+            var judged = RejectionHeads.Judge(form, ChannelSet.Empty, HeadPosition.NoBareHead, _activeAnalysis!.RejectionScope);
+            var diagnostic = judged.Verdict switch
+            {
+                HeadVerdict.UnknownOwner when form.OwnerPrefix is not null || !ownerNamedElsewhere =>
+                    RejectionHeads.UnknownOwner(form, subject, head.Location),
+                HeadVerdict.UnknownMember => new Diagnostic(
+                    DiagnosticCodes.ClosedRejectionSetViolation,
+                    $"Rejection '{form.Variant}' is not a variant of '{form.Owner}' in {subject}.",
+                    DiagnosticSeverity.Error,
+                    head.Location)
+                {
+                    Help = judged.WrittenOwner is { } owner
+                        ? $"'{form.Owner}' declares: " + string.Join(", ", owner.EffectiveVariants.Select(v => v.Name)) + "."
+                        : null,
+                },
+                _ => null,
+            };
+            if (diagnostic is not null && (_ownerReported ??= []).Add(head.Location))
+                _diagnostics.Add(diagnostic);
+        }
+    }
+
+    private HashSet<SourceLocation>? _ownerReported;
 
     /// <summary>
     /// A transitions block declares no error type: its error is the one its

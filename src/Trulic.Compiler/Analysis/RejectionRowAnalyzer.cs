@@ -83,6 +83,29 @@ public static class RejectionRowAnalyzer
 
             if (row.AliasRejections is { } aliasRejections)
             {
+                // The owner is judged first, as every other row's is: one its
+                // qualifier does not bring in names no error at all, which
+                // is a different defect from a member the checks do not
+                // declare.
+                if (RejectionForms.Resolve(row.Value) is { Owner: not null } qualified
+                    && RejectionHeads.Judge(qualified, ChannelSet.Empty, HeadPosition.NoBareHead, names)
+                        is { Verdict: HeadVerdict.UnknownOwner })
+                {
+                    yield return new Diagnostic(
+                        DiagnosticCodes.UndefinedType,
+                        $"Verify row rejects '{qualified.Spelling}', but "
+                        + $"'{qualified.Owner}' is not a declared error type; "
+                        + $"{row.Subject} rejects only what its checks declare.",
+                        DiagnosticSeverity.Error,
+                        row.Value.Location)
+                    {
+                        Help = qualified.OwnerPrefix is { } prefix
+                            ? $"'{prefix}' does not bring '{qualified.OwnerType}' into scope. "
+                              + "A qualifier reaches only the names its import brings in."
+                            : null,
+                    };
+                    continue;
+                }
                 var identity = AliasRejectionKinds.RowIdentity(row.Value, row.AliasChain ?? [], names)
                     ?? CommonEmitter.ResolveVariantName(row.Value);
                 if (!aliasRejections.Contains(identity))
