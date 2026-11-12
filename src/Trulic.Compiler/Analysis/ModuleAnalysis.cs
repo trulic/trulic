@@ -276,10 +276,7 @@ internal sealed class ModuleAnalysis
     /// its domains and the module prefixes it binds, as a pair
     /// (<see cref="RejectionHeads"/>).</summary>
     internal RejectionScope RejectionScope =>
-        _rejectionScope ??= new RejectionScope(
-            RejectionDomains,
-            _importBindings ??= ImportBindings.For(_module, _moduleLookup),
-            VariantDomains.BuildIndex(_module, _moduleLookup.Values.ToList(), _moduleLookup, honorSelectiveImports: false));
+        _rejectionScope ??= new RejectionScope(RejectionDomains, _importBindings ??= ImportBindings.For(_module, _moduleLookup));
     private readonly IReadOnlyDictionary<TypeRef, ModuleDecl> _typeScopes;
     private readonly IReadOnlyDictionary<TypeRef, BoundTypeIdentity.TypeParameter> _typeParameters;
     private readonly Dictionary<TypeRef, BoundType> _boundTypes =

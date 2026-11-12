@@ -376,16 +376,21 @@ public sealed class RejectionHeadFamilyGridTests : IDisposable
     }
 
     /// <summary>
-    /// How a qualified head writes its owner. The module declares its own
-    /// <c>error E { Zero }</c> and imports a library that declares one too,
-    /// with the library's <c>E</c> off the import list: a module qualifier
-    /// still reaches it (§4.2), as the import's alias or as the module path.
+    /// How a qualified head writes its owner, and what that owner is to the
+    /// writing module. The module declares its own <c>error E { Zero }</c> and
+    /// imports a library that declares <c>E { Zero }</c> too, off the import
+    /// list, and <c>Fault { Zero }</c>, on it. A qualifier in a rejection
+    /// reaches only the names its import brings in (§6.1.3), so the library's
+    /// <c>E</c> is an owner the module cannot name, through the import's alias
+    /// or through the module path alike; <c>L.Fault</c> is one it can name,
+    /// outside the clause.
     /// </summary>
-    private static readonly (string Name, string Head)[] Owners =
+    private static readonly (string Name, string Head, string Reach)[] Owners =
     [
-        ("the library's, through the import's alias", "L.E.Zero"),
-        ("the library's, through the module path", "Probe.Lib.E.Zero"),
-        ("the module's own", "E.Zero"),
+        ("the library's, off the import list, through the import's alias", "L.E.Zero", "unbound"),
+        ("the library's, off the import list, through the module path", "Probe.Lib.E.Zero", "unbound"),
+        ("the library's, on the import list", "L.Fault.Zero", "foreign"),
+        ("the module's own", "E.Zero", "own"),
     ];
 
     private static readonly string[] OwnerPositions = ["check", "reject", "extern check", "several channels", "row"];
@@ -393,13 +398,16 @@ public sealed class RejectionHeadFamilyGridTests : IDisposable
     public static TheoryData<string, string> OwnerCells()
     {
         var cells = new TheoryData<string, string>();
-        foreach (var (name, _) in Owners)
+        foreach (var (name, _, _) in Owners)
             foreach (var position in OwnerPositions)
                 cells.Add(name, position);
         return cells;
     }
 
-    private const string Library = "module Probe.Lib\n\nerror E {\n  Zero\n}\n\nshape Other {\n  N: Integer\n}\n";
+    private const string Library =
+        "module Probe.Lib\n\nerror E {\n  Zero\n}\n\nerror Fault {\n  Zero\n}\n\nshape Other {\n  N: Integer\n}\n";
+
+    private const string OwnerImport = "import Probe.Lib as L { Other, Fault }\n\n";
 
     /// <summary>The module of one owner cell, and the host body of an
     /// extern.</summary>
@@ -415,7 +423,7 @@ public sealed class RejectionHeadFamilyGridTests : IDisposable
             + (several ? "    (5) rejects Late.Spare\n" : "") + "  }\n";
         if (position == "extern check")
         {
-            var source = "extern module Probe.Use impl \"Use.impl.cs\"\n\nimport Probe.Lib as L { Other }\n\n" + errors
+            var source = "extern module Probe.Use impl \"Use.impl.cs\"\n\n" + OwnerImport + errors
                 + $"public extern F(a: Integer): Result<Integer, E>\n{check}{rows}";
             const string impl = "using Trulic.Runtime;\nnamespace Probe.Use;\npublic static partial class UseFunctions\n{\n"
                 + "    private static partial Result<long, E> F__Impl(long a) => Result.Ok<long, E>(a);\n}\n";
@@ -424,38 +432,43 @@ public sealed class RejectionHeadFamilyGridTests : IDisposable
         var body = position == "reject"
             ? $"{{\n  if (a < 0) {{\n    reject {raised};\n  }}\n  return a;\n}}\n"
             : "{ return a; }\n";
-        return ("module Probe.Use\n\nimport Probe.Lib as L { Other }\n\n" + errors
+        return ("module Probe.Use\n\n" + OwnerImport + errors
             + $"pure F(a: Integer): Integer\n  rejects {(several ? "E | Late" : "E")}\n{check}"
             + (several ? "  check a != 5 rejects Late.Spare\n" : "") + $"{rows}{body}", null);
     }
 
     /// <summary>
     /// A qualified head is judged in the scope of the module that writes it:
-    /// its module qualifier and type resolve as a pair, so the library's
-    /// <c>E.Zero</c> is another owner than the module's own <c>E</c>, never a
-    /// member of it by its last segment (D-R20). Built where it is raised, it
-    /// is TRULIC3004 at the head; expected by a row, it is a claim the call
-    /// can never meet, and the row fails (a second row expecting the module's
-    /// own <c>E.Zero</c> keeps the check covered, so that row is the only
-    /// failure). The module's own <c>E.Zero</c> runs.
+    /// its module qualifier and type resolve as a pair, never as a member of
+    /// the clause's <c>E</c> by its last two segments (D-R20). An owner the
+    /// qualifier does not bring in is <c>TRULIC2001</c>, wherever it is
+    /// written; an owner it does bring in, outside the clause, is
+    /// <c>TRULIC3004</c> where it is raised and a claim the call can never meet
+    /// in a row, so the row fails (a second row expecting the module's own
+    /// <c>E.Zero</c> keeps the check covered, so that row is the only failure).
+    /// The module's own <c>E.Zero</c> runs. A refusal stands at the head, at
+    /// the statement for a <c>reject</c>, as the family grid places it.
     /// </summary>
     [Theory]
     [MemberData(nameof(OwnerCells))]
     public void AQualifiedOwner_IsResolvedInTheWritingModulesScope(string ownerName, string position)
     {
-        var head = Owners.Single(o => o.Name == ownerName).Head;
+        var (_, head, reach) = Owners.Single(o => o.Name == ownerName);
         var (source, impl) = OwnerModule(head, position);
         var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(Library), TrulicParser.Parse(source)]).Diagnostics
             .Where(d => d.Severity == DiagnosticSeverity.Error)
             .Select(d => (d.Code, d.Location.Line, d.Location.Column))
             .ToList();
-        var foreign = head != "E.Zero";
-        if (foreign && position != "row")
+        if (reach == "unbound" || reach == "foreign" && position != "row")
         {
-            var at = position == "reject"
-                ? LocationOf(source, $"reject {head};", 0)
-                : LocationOf(source, $"check a >= 0 rejects {head}", "check a >= 0 rejects ".Length);
-            Assert.Equal([(DiagnosticCodes.ClosedRejectionSetViolation, at.Line, at.Column)], errors);
+            var at = position switch
+            {
+                "reject" => LocationOf(source, $"reject {head};", 0),
+                "row" => LocationOf(source, $"(-1) rejects {head}", "(-1) rejects ".Length),
+                _ => LocationOf(source, $"check a >= 0 rejects {head}", "check a >= 0 rejects ".Length),
+            };
+            var code = reach == "unbound" ? DiagnosticCodes.UndefinedType : DiagnosticCodes.ClosedRejectionSetViolation;
+            Assert.Equal([(code, at.Line, at.Column)], errors);
             return;
         }
 
@@ -469,7 +482,7 @@ public sealed class RejectionHeadFamilyGridTests : IDisposable
         var run = VerifyRunner.Run(dir);
         Assert.Empty(run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => $"{d.Code} {d.Message}"));
         var failed = run.Results.Where(r => r.State != VerificationState.Verified).ToList();
-        if (!foreign)
+        if (reach == "own")
         {
             Assert.Empty(failed.Select(r => $"{r.State} {r.EntryName}: {r.Message}"));
             return;
@@ -479,14 +492,17 @@ public sealed class RejectionHeadFamilyGridTests : IDisposable
         Assert.Equal(LocationOf(source, "(-1) rejects ", 0).Line, failedRow.Line);
     }
 
-    /// <summary>The owner axis's totals: 8 refused, 2 false-claim rows, 5
-    /// that run.</summary>
+    /// <summary>The owner axis's totals: 10 unknown owners and 4 foreign ones
+    /// refused, 1 false-claim row, 5 that run.</summary>
     [Fact]
     public void TheOwnerAxis_HasItsDeclaredTotals()
     {
-        Assert.Equal(3 * 5, OwnerCells().Count);
-        var refused = Owners.Count(o => o.Head != "E.Zero") * (OwnerPositions.Length - 1);
-        var falseRows = Owners.Count(o => o.Head != "E.Zero");
-        Assert.Equal((8, 2, 5), (refused, falseRows, OwnerCells().Count - refused - falseRows));
+        Assert.Equal(4 * 5, OwnerCells().Count);
+        var unknown = Owners.Count(o => o.Reach == "unbound") * OwnerPositions.Length;
+        var foreign = Owners.Count(o => o.Reach == "foreign") * (OwnerPositions.Length - 1);
+        var falseRows = Owners.Count(o => o.Reach == "foreign");
+        var runs = Owners.Count(o => o.Reach == "own") * OwnerPositions.Length;
+        Assert.Equal((10, 4, 1, 5), (unknown, foreign, falseRows, runs));
+        Assert.Equal(OwnerCells().Count, unknown + foreign + falseRows + runs);
     }
 }

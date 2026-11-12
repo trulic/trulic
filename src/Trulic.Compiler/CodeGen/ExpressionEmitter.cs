@@ -1406,12 +1406,11 @@ public static partial class ExpressionEmitter
 
         _visibleRejects = rejects;
         _emittingDomains = DomainsOf(emittingModule);
-        var emittingLookup = moduleLookup
-            ?? (allModules is not null ? Analysis.UfcsRewriter.BuildModuleLookup(allModules) : null);
         _emittingScope = new Analysis.RejectionScope(
             _emittingDomains,
-            Analysis.ImportBindings.For(emittingModule, emittingLookup),
-            Analysis.VariantDomains.BuildIndex(emittingModule, allModules, emittingLookup, honorSelectiveImports: false));
+            Analysis.ImportBindings.For(
+                emittingModule,
+                moduleLookup ?? (allModules is not null ? Analysis.UfcsRewriter.BuildModuleLookup(allModules) : null)));
         _emittingModuleName = emittingModule.Name;
         _visibleEmits = emits;
         _calleeParamsFromBuild = map;

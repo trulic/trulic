@@ -108,12 +108,6 @@ internal readonly record struct RejectionTarget(
 /// The scope one module resolves a rejection spelling in: the variant domains
 /// it can see, and the module prefixes it binds.
 /// <para>
-/// A qualifier reaches every type its module declares, an import list
-/// notwithstanding (language reference, "Qualified names"), so a qualified
-/// owner is looked up in <paramref name="Qualified"/>: the same imports with
-/// their type lists not applied. Left out, the visible index serves both.
-/// </para>
-/// <para>
 /// The two travel together because the two halves of a qualified owner must be
 /// answered about the SAME scope. A prefix validated as a string and a type
 /// resolved by name independently can name different modules — the failure
@@ -122,7 +116,7 @@ internal readonly record struct RejectionTarget(
 /// </para>
 /// </summary>
 internal readonly record struct RejectionScope(
-    VariantDomainIndex Domains, ImportBindings Bindings, VariantDomainIndex? Qualified = null)
+    VariantDomainIndex Domains, ImportBindings Bindings)
 {
     /// <summary>
     /// The scope <paramref name="module"/> resolves in: its own declarations,
@@ -146,8 +140,7 @@ internal readonly record struct RejectionScope(
         var lookup = UfcsRewriter.BuildModuleLookup(scope);
         return new RejectionScope(
             VariantDomains.BuildIndex(module, scope, lookup),
-            ImportBindings.For(module, lookup),
-            VariantDomains.BuildIndex(module, scope, lookup, honorSelectiveImports: false));
+            ImportBindings.For(module, lookup));
     }
 }
 
@@ -409,8 +402,7 @@ internal static class RejectionForms
         if (scope.Bindings.Bind(prefix, form.OwnerType!) is not { } declaringModule)
             return null;
 
-        var reach = scope.Qualified ?? scope.Domains;
-        foreach (var domain in reach.Domains.Concat(reach.AliasRejections))
+        foreach (var domain in scope.Domains.Domains.Concat(scope.Domains.AliasRejections))
         {
             if (string.Equals(domain.Name, form.OwnerType, StringComparison.Ordinal)
                 && string.Equals(domain.DeclaringModule, declaringModule, StringComparison.Ordinal))

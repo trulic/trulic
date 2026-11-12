@@ -5444,6 +5444,13 @@ argument list is the member. A member with fields still owes its payload
 (`TRULIC2157`, §3.15.2). The bare name of an alias's rejection names that
 rejection (§3.3).
 
+A qualified head (`E.Zero`, `L.Fault.Zero`) names the owner its qualifier and
+type resolve to together, in the module that writes it, as a row does
+(§6.1.3): beside a local `E`, `L.E.Zero` is never the local `E.Zero`. An owner
+outside the clause is `TRULIC3004`, naming both owners; an owner the qualifier
+does not bring in, such as a type its import list leaves out, is `TRULIC2001`
+at the head.
+
 **The rejection channel is a declaration, not a name.** A caller may propagate a
 callee's rejection only when each rejection the callee's clause carries is also
 in the caller's clause (set inclusion), and two rejections are the same only
