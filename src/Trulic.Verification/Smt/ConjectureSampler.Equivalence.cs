@@ -372,8 +372,8 @@ public sealed partial class ConjectureSampler
             var rightKind = right.Value is VariantValue rightRejection
                 ? RejectionKindOf(candidate, candidateAnalysis, aliasOwner, rightRejection.Union)
                 : null;
-            var outcome = $"{shown}: the original {EquivalenceWitness.Observed(left, leftKind, originalAnalysis, aliasOwner)}, "
-                + $"the variant {EquivalenceWitness.Observed(right, rightKind, candidateAnalysis, aliasOwner)}";
+            var outcome = $"{shown}: the original {EquivalenceWitness.Observed(left, leftKind, aliasOwner)}, "
+                + $"the variant {EquivalenceWitness.Observed(right, rightKind, aliasOwner)}";
             return SameOutcome(left, right)
                 ? new(ReplayKind.Held, outcome, Original: left, Candidate: right)
                 : new(ReplayKind.Falsified, outcome, Original: left, Candidate: right);
@@ -421,8 +421,9 @@ public sealed partial class ConjectureSampler
         if (outcome is not { Kind: SubjectOutcomeKind.Rejected, Value: VariantValue rejected }) return null;
         var kind = RejectionKindOf(function, analysis, aliasOwner, rejected.Union);
         if (kind is null) return null;
-        var spelling = EquivalenceWitness.Rejection(rejected, kind, analysis, aliasOwner);
-        return spelling.IsSource ? $"{tuple} rejects {spelling.Text}" : null;
+        return EquivalenceWitness.SourceRejection(rejected, kind, analysis, aliasOwner) is { } spelling
+            ? $"{tuple} rejects {spelling}"
+            : null;
     }
 
     private static VerifyAssertion? ParseEquivalenceRow(string row)

@@ -375,16 +375,16 @@ public sealed class MutationGateTests : IDisposable
         var (exit, output) = Compile();
 
         Assert.Equal(1, exit);
-        Assert.Contains("If the rule should reject that input with `InvalidBig`, delete the alternative instead.", Flat(output),
+        Assert.Contains("If the rule should reject that input with InvalidBig, delete the alternative instead.", Flat(output),
             StringComparison.Ordinal);
         Assert.Contains("drop `(value == 1 || value == 2) &&` from its check", Flat(output), StringComparison.Ordinal);
         Assert.Matches("drop `value > 10 &&` from its check.*"
-            + "If the rule should reject that input with `InvalidSmall`, delete the operand instead\\.", Flat(output));
+            + "If the rule should reject that input with InvalidSmall, delete the operand instead\\.", Flat(output));
         Assert.Equal(
             "ERR TRULIC3017 Guidance.trulic(19,11): Indistinguishable mutation variant of 'Probe.OperandGuidance.Small': "
             + "drop `value > 10 &&` from its check — 2 oracle row(s) ran and passed. An input tells it apart (value = 6): "
             + "add the row `(6) == 6` to a verify block of `Small`. Its expected side is read from the code, so check it against "
-            + "the rule first. If the rule should reject that input with `InvalidSmall`, delete the operand instead.",
+            + "the rule first. If the rule should reject that input with InvalidSmall, delete the operand instead.",
             SurvivorDiagnostic(output, "Probe.OperandGuidance.Small", "drop `value > 10 &&`"));
 
         Write("Guidance.trulic", source.Replace("(11) rejects InvalidSmall",
@@ -564,13 +564,13 @@ public sealed class MutationGateTests : IDisposable
             "ERR TRULIC3017 Payload.trulic(16,9): Indistinguishable mutation variant of 'Probe.Payload.Outer': "
             + "drop `&& n <= 100` from its check — 3 oracle row(s) ran and passed. An input tells it apart "
             + "(n = 4611686018427387952): add the row `(4611686018427387952) rejects CapError.TooBig(100)` to a verify block of `Outer`. Its expected side is read "
-            + "from the code, so check it against the rule first. If the rule should reject that input with `CapError.TooBig(200)`, "
+            + "from the code, so check it against the rule first. If the rule should reject that input with CapError.TooBig(200), "
             + "delete the operand instead.",
             SurvivorDiagnostic(output, "Probe.Payload.Outer", "drop `&& n <= 100`"));
     }
 
     [Fact]
-    public void ACheckOperandDrop_SpellsTheCandidatesMultiFieldRejectionLikeItsRow()
+    public void ACheckOperandDrop_DisplaysTheCandidatesMultiFieldRejection()
     {
         Write("Wide.trulic", """
             module Probe.OutcomeSpelling
@@ -607,12 +607,12 @@ public sealed class MutationGateTests : IDisposable
             + "drop `&& n <= 100` from its check — 3 oracle row(s) ran and passed. An input tells it apart "
             + "(n = 4611686018427387952): add the row `(4611686018427387952) rejects CapError.TooBig { Limit: 100, Seen: 1 }` "
             + "to a verify block of `OuterWide`. Its expected side is read from the code, so check it against the rule first. "
-            + "If the rule should reject that input with `CapError.TooBig { Limit: 200, Seen: 1 }`, delete the operand instead.",
+            + "If the rule should reject that input with CapError.TooBig { Limit: 200, Seen: 1 }, delete the operand instead.",
             SurvivorDiagnostic(output, "Probe.OutcomeSpelling.OuterWide", "drop `&& n <= 100`"));
     }
 
     [Fact]
-    public void ACheckOperandDrop_SpellsTheCandidatesShapePayloadLikeItsRow()
+    public void ACheckOperandDrop_DisplaysTheCandidatesShapePayload()
     {
         Write("Place.trulic", """
             module Probe.OutcomeSpelling
@@ -650,14 +650,14 @@ public sealed class MutationGateTests : IDisposable
             + "drop `&& n <= 100` from its check — 3 oracle row(s) ran and passed. An input tells it apart "
             + "(n = 4611686018427387952): add the row `(4611686018427387952) rejects PlaceError.Off(Point { X: 100, Y: 1 })` "
             + "to a verify block of `OuterPlace`. Its expected side is read from the code, so check it against the rule first. "
-            + "If the rule should reject that input with `PlaceError.Off(Point { X: 200, Y: 1 })`, delete the operand instead.",
+            + "If the rule should reject that input with PlaceError.Off(Point { X: 200, Y: 1 }), delete the operand instead.",
             SurvivorDiagnostic(output, "Probe.OutcomeSpelling.OuterPlace", "drop `&& n <= 100`"));
     }
 
     [Theory]
     [InlineData(false, 7)]
     [InlineData(true, 9)]
-    public void ACheckOperandDrop_QualifiesACandidateShapePayloadInTheRowOwnersScope(
+    public void ACheckOperandDrop_DisplaysAHiddenCandidateShapeWithoutClaimingSource(
         bool localShapeWithTheSameName,
         int diagnosticLine)
     {
@@ -704,8 +704,69 @@ public sealed class MutationGateTests : IDisposable
             + "drop `&& n <= 100` from its check — 3 oracle row(s) ran and passed. An input tells it apart "
             + "(n = 4611686018427387952): add the row `(4611686018427387952) rejects E.Blocked` "
             + "to a verify block of `Outer`. Its expected side is read from the code, so check it against the rule first. "
-            + "If the rule should reject that input with `E.Bad(Lib.Point { X: 200 })`, delete the operand instead.",
+            + "If the rule should reject that input with E.Bad(Point { X: 200 }), delete the operand instead.",
             SurvivorDiagnostic(output, "Probe.Use.Outer", "drop `&& n <= 100`"));
+    }
+
+    [Fact]
+    public void AGenericShapeWitness_OffersAValidatedEqualityRow()
+    {
+        Write("GenericReturn.trulic", """
+            module Probe.GenericReturn
+
+            shape Box<T> { Value: T }
+
+            pure F(b: Box<Integer>): Integer
+              verify "f" {
+                (Box { Value: 5 }) == 1
+                (Box { Value: -5 }) == 0
+              }
+            { return if (b.Value > 0) { 1 } else { 0 }; }
+            """);
+        Write("mutation-baseline.json", EmptyBaseline);
+
+        var (exit, output) = Compile();
+
+        Assert.Equal(1, exit);
+        Assert.Equal(
+            "ERR TRULIC3017 GenericReturn.trulic(10,14): Indistinguishable mutation variant of 'Probe.GenericReturn.F': "
+            + "`>` -> `>=` — 2 oracle row(s) ran and passed. Sampling found an input that tells it apart "
+            + "(b = Box { Value: 0 }): add the row `(Box { Value: 0 }) == 0` to a verify block of `F`. "
+            + "Its expected side is read from the code, so check it against the rule first.",
+            SurvivorDiagnostic(output, "Probe.GenericReturn.F", "`>` -> `>=`"));
+    }
+
+    [Fact]
+    public void ACheckOperandDrop_WithAGenericShapePayload_OffersAValidatedRejectionRow()
+    {
+        Write("GenericPayload.trulic", """
+            module Probe.GenericPayload
+
+            shape Page<T> { Item: T }
+            error E { Bad(Item: Page<Integer>) }
+
+            pure Direct(n: Integer): Integer
+              rejects E
+              check n >= 0 && n <= 100 rejects E.Bad(Page { Item: 200 })
+              verify "direct" {
+                (-1) rejects E.Bad(Page { Item: 200 })
+                (0) == 0
+                (100) == 100
+              }
+            { return n; }
+            """);
+        Write("mutation-baseline.json", EmptyBaseline);
+
+        var (exit, output) = Compile();
+
+        Assert.Equal(1, exit);
+        Assert.Equal(
+            "ERR TRULIC3017 GenericPayload.trulic(8,9): Indistinguishable mutation variant of 'Probe.GenericPayload.Direct': "
+            + "drop `&& n <= 100` from its check — 3 oracle row(s) ran and passed. An input tells it apart "
+            + "(n = 4611686018427387952): add the row `(4611686018427387952) rejects E.Bad(Page { Item: 200 })` "
+            + "to a verify block of `Direct`. Its expected side is read from the code, so check it against the rule first. "
+            + "If the rule should accept that input, delete the operand instead.",
+            SurvivorDiagnostic(output, "Probe.GenericPayload.Direct", "drop `&& n <= 100`"));
     }
 
     [Fact]
@@ -730,7 +791,7 @@ public sealed class MutationGateTests : IDisposable
             "ERR TRULIC3017 Alias.trulic(4,9): Indistinguishable mutation variant of 'Probe.OutcomeSpelling.Level': "
             + "drop `|| value == -1` from its check — 2 oracle row(s) ran and passed. An input tells it apart (value = -1): "
             + "add the row `(-1) == -1` to a verify block of `Level`. Its expected side is read from the code, so check it against the rule first. "
-            + "If the rule should reject that input with `InvalidLevel`, delete the alternative instead.",
+            + "If the rule should reject that input with InvalidLevel, delete the alternative instead.",
             SurvivorDiagnostic(output, "Probe.OutcomeSpelling.Level", "drop `|| value == -1`"));
     }
 
@@ -772,7 +833,7 @@ public sealed class MutationGateTests : IDisposable
             + "drop `&& n <= 100` from its check — 3 oracle row(s) ran and passed. An input tells it apart "
             + "(n = 4611686018427387952): add the row `(4611686018427387952) rejects RateError.Off(1.0)` "
             + "to a verify block of `OuterRate`. Its expected side is read from the code, so check it against the rule first. "
-            + "If the rule should reject that input with `RateError.Off(4611686018427387952.0)`, delete the operand instead.",
+            + "If the rule should reject that input with RateError.Off(4611686018427387952), delete the operand instead.",
             SurvivorDiagnostic(output, "Probe.OutcomeSpelling.OuterRate", "drop `&& n <= 100`"));
     }
 
@@ -974,7 +1035,7 @@ public sealed class MutationGateTests : IDisposable
             $"ERR TRULIC3017 StringRow.trulic(7,9): Indistinguishable mutation variant of 'Probe.StringRow.Echo': "
             + $"drop `value == \"{admitted}\" ||` from its check — 2 oracle row(s) ran and passed. Sampling found an input that tells it apart "
             + $"(value = \"{admitted}\"): add the row `(\"{admitted}\") == \"{admitted}\"` to a verify block of `Echo`. Its expected side is read "
-            + "from the code, so check it against the rule first. If the rule should reject that input with `E.Bad`, delete the alternative instead.",
+            + "from the code, so check it against the rule first. If the rule should reject that input with E.Bad, delete the alternative instead.",
             SurvivorDiagnostic(output, "Probe.StringRow.Echo", $"drop `value == \"{admitted}\" ||`"));
     }
 

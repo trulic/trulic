@@ -101,71 +101,75 @@ internal static class EquivalenceWitness
         {
             if (!arguments.TryGetValue(parameter.Name, out var value))
                 return new EquivalenceNamedValue(parameter.Name, "<missing value>");
-            var source = Literal(value, parameter.Type, analysis);
-            return new EquivalenceNamedValue(parameter.Name, source ?? Display(value));
+            return new EquivalenceNamedValue(parameter.Name, Display(value));
         }).ToArray();
 
     internal static string Outcome(
-        ConjectureSampler.SubjectOutcome outcome, RejectionKind? kind, ModuleAnalysis analysis, string? aliasOwner) => outcome.Kind switch
+        ConjectureSampler.SubjectOutcome outcome, RejectionKind? kind, string? aliasOwner) => outcome.Kind switch
     {
         ConjectureSampler.SubjectOutcomeKind.Returned => "accept that input",
         ConjectureSampler.SubjectOutcomeKind.Rejected when outcome.Value is ConjectureSampler.VariantValue rejected =>
-            RejectionOutcome(rejected, kind, analysis, aliasOwner),
+            "reject that input with " + Rejection(rejected, kind, aliasOwner),
         ConjectureSampler.SubjectOutcomeKind.Faulted => "stop at that input on " + Display(outcome.Value),
         _ => "have an unknown outcome at that input (" + Display(outcome.Value) + ")",
     };
 
     internal static string Observed(
-        ConjectureSampler.SubjectOutcome outcome, RejectionKind? kind, ModuleAnalysis analysis, string? aliasOwner) => outcome.Kind switch
+        ConjectureSampler.SubjectOutcome outcome, RejectionKind? kind, string? aliasOwner) => outcome.Kind switch
     {
-        ConjectureSampler.SubjectOutcomeKind.Returned => "returns " + (Literal(outcome.Value, "") ?? Display(outcome.Value)),
+        ConjectureSampler.SubjectOutcomeKind.Returned => "returns " + Display(outcome.Value),
         ConjectureSampler.SubjectOutcomeKind.Rejected when outcome.Value is ConjectureSampler.VariantValue rejected =>
-            "rejects with " + Rejection(rejected, kind, analysis, aliasOwner).Text,
+            "rejects with " + Rejection(rejected, kind, aliasOwner),
         ConjectureSampler.SubjectOutcomeKind.Faulted => "faults with " + Display(outcome.Value),
         _ => "has an unknown outcome " + Display(outcome.Value),
     };
 
-    private static string RejectionOutcome(
-        ConjectureSampler.VariantValue rejected, RejectionKind? kind, ModuleAnalysis analysis, string? aliasOwner)
-    {
-        var rendered = Rejection(rejected, kind, analysis, aliasOwner);
-        return rendered.IsSource
-            ? "reject that input with `" + rendered.Text + "`"
-            : "reject that input with " + rendered.Text;
-    }
-
-    internal readonly record struct RenderedRejection(string Text, bool IsSource);
-
-    /// <summary>A rejected outcome in the same owner-legal form as an
-    /// executable verify row. A field without source syntax stays labelled
-    /// display text and makes the complete rejection display-only.</summary>
-    internal static RenderedRejection Rejection(
-        ConjectureSampler.VariantValue rejected, RejectionKind? kind, ModuleAnalysis analysis, string? aliasOwner)
+    /// <summary>A rejected outcome as display text. Executable rows use
+    /// <see cref="SourceRejection"/> and validate that source separately.</summary>
+    internal static string Rejection(
+        ConjectureSampler.VariantValue rejected, RejectionKind? kind, string? aliasOwner)
     {
         if (kind is null)
-            return new RenderedRejection("<unresolved rejection: " + rejected.Union + ">", false);
+            return "<unresolved rejection: " + rejected.Union + ">";
         var member = aliasOwner is not null && string.Equals(kind.Group.Name, aliasOwner, StringComparison.Ordinal)
             ? kind.Variant.Name
             : kind.Spelling;
         if (aliasOwner is not null || kind.Variant.Fields.Count == 0)
-            return new RenderedRejection(member, true);
+            return member;
         if (rejected.Payload is null || rejected.Payload.Count != kind.Variant.Fields.Count)
-            return new RenderedRejection("<payload for " + member + ": " + Display(rejected.Payload) + ">", false);
+            return "<payload for " + member + ": " + Display(rejected.Payload) + ">";
 
         var payload = kind.Variant.Fields.Select((field, index) =>
-        {
-            var source = Literal(rejected.Payload[index], field.Type, analysis);
-            return (field.Name, Text: source ?? Display(rejected.Payload[index]), IsSource: source is not null);
-        }).ToArray();
-        var text = kind.Variant.Fields.Count == 1
+            (field.Name, Text: Display(rejected.Payload[index]))).ToArray();
+        return kind.Variant.Fields.Count == 1
             ? member + "(" + payload[0].Text + ")"
             : member + " { " + string.Join(", ", payload.Select(field => field.Name + ": " + field.Text)) + " }";
-        return new RenderedRejection(text, payload.All(field => field.IsSource));
     }
 
-    private static string Display(object? value) => value is null
-        ? "<null value>"
-        : $"<{value.GetType().Name}: {ConjectureSampler.Show(value)}>";
+    /// <summary>A rejection in executable row syntax, or null when one of its
+    /// payload values has no source spelling in this owner.</summary>
+    internal static string? SourceRejection(
+        ConjectureSampler.VariantValue rejected, RejectionKind? kind, ModuleAnalysis analysis, string? aliasOwner)
+    {
+        if (kind is null) return null;
+        var member = aliasOwner is not null && string.Equals(kind.Group.Name, aliasOwner, StringComparison.Ordinal)
+            ? kind.Variant.Name
+            : kind.Spelling;
+        if (aliasOwner is not null || kind.Variant.Fields.Count == 0) return member;
+        if (rejected.Payload is null || rejected.Payload.Count != kind.Variant.Fields.Count) return null;
+        var payload = kind.Variant.Fields.Select((field, index) =>
+            (field.Name, Text: Literal(rejected.Payload[index], field.Type, analysis))).ToArray();
+        if (payload.Any(field => field.Text is null)) return null;
+        return kind.Variant.Fields.Count == 1
+            ? member + "(" + payload[0].Text + ")"
+            : member + " { " + string.Join(", ", payload.Select(field => field.Name + ": " + field.Text)) + " }";
+    }
+
+    private static string Display(object? value)
+    {
+        var shown = ConjectureSampler.Show(value);
+        return shown.Length == 0 ? "<empty value>" : shown;
+    }
 
     /// <summary>
     /// The row stating what <paramref name="function"/> does on
@@ -379,7 +383,7 @@ internal static class EquivalenceWitness
 
     private static string? SourceTypeSpelling(BoundType type, ModuleAnalysis analysis)
     {
-        if (type.TypeArguments.Count > 0 || type.Identity is not BoundTypeIdentity.Declared declared)
+        if (type.Identity is not BoundTypeIdentity.Declared declared)
             return null;
 
         IEnumerable<string> Candidates()
@@ -395,7 +399,8 @@ internal static class EquivalenceWitness
         }
 
         return Candidates().Distinct(StringComparer.Ordinal).FirstOrDefault(candidate =>
-            analysis.ConstructType(TypeRef.Simple(candidate))?.Identity == declared);
+            analysis.ConstructType(new TypeRef(candidate,
+                type.TypeArguments.Select(argument => argument.Type).ToArray(), type.Type.Location))?.Identity == declared);
     }
 
     /// <summary>The literal for a value: a whole number as written, a

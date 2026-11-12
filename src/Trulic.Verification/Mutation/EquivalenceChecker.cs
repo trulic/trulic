@@ -266,7 +266,7 @@ internal sealed class EquivalenceChecker(
         return new EquivalenceObservation(
             Outcome(original.Kind), Outcome(candidate.Kind),
             EquivalenceWitness.NamedValues(pair.Original, pair.OriginalAnalysis, arguments),
-            EquivalenceWitness.Outcome(candidate, candidateKind, pair.CandidateAnalysis, pair.AliasOwner));
+            EquivalenceWitness.Outcome(candidate, candidateKind, pair.AliasOwner));
     }
 
     private static EquivalenceOutcomeKind Outcome(ConjectureSampler.SubjectOutcomeKind kind) => kind switch

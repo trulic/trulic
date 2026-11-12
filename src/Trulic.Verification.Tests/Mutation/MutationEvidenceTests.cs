@@ -37,7 +37,7 @@ public class MutationEvidenceTests
             new EquivalenceAssessment(EquivalenceVerdict.Refused, "code", "cause", "witness", "row", "payload omitted", sample,
                 EvidenceKind: EquivalenceEvidenceKind.OperationalLoss,
                 Observation: new EquivalenceObservation(EquivalenceOutcomeKind.Rejected, EquivalenceOutcomeKind.Rejected,
-                    [new EquivalenceNamedValue("n", "1")], "reject that input with `E.Bad(2)`"))),
+                    [new EquivalenceNamedValue("n", "1")], "reject that input with E.Bad(2)"))),
             ("ArithmeticSwap", "+ -> -", 1), module);
         Assert.Equal("code", refused.DiagnosticCode);
         Assert.Equal("cause", refused.Cause);
@@ -48,7 +48,7 @@ public class MutationEvidenceTests
         Assert.Equal(DocMutationOutcomeKind.Rejected, refused.OriginalOutcome);
         Assert.Equal(DocMutationOutcomeKind.Rejected, refused.CandidateOutcome);
         Assert.Equal([new DocMutationInputValue("n", "1")], refused.CandidateInput);
-        Assert.Equal("reject that input with `E.Bad(2)`", refused.CandidateOutcomeDisplay);
+        Assert.Equal("reject that input with E.Bad(2)", refused.CandidateOutcomeDisplay);
         Assert.Equal((5, 1, 4, true, true), (refused.OracleRows, refused.DisqualifiedRows, refused.ExecutedRows, refused.SiteReached, refused.InDenominator));
         Assert.True(System.Text.Json.Nodes.JsonNode.DeepEquals(
             System.Text.Json.JsonSerializer.SerializeToNode(sample), System.Text.Json.JsonSerializer.SerializeToNode(refused.Sampling)));

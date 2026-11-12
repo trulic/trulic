@@ -405,7 +405,7 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         Assert.Equal(
             new EquivalenceAssessment(
                 EquivalenceVerdict.Disproved,
-                Witness: "a = Price { Amount: 0.0, Currency: \"A\" }, b = Price { Amount: 0.0, Currency: \"A\" }",
+                Witness: "a = Price { Amount: 0, Currency: A }, b = Price { Amount: 0, Currency: A }",
                 Row: "(Price { Amount: 0.0, Currency: \"A\" }, Price { Amount: 0.0, Currency: \"A\" }) == false",
                 EvidenceKind: EquivalenceEvidenceKind.DistinguishedAtInput),
             assessment! with { Observation = null });
@@ -725,7 +725,7 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
             assessment! with { Observation = null });
         Assert.Equal(EquivalenceOutcomeKind.Rejected, assessment.Observation!.Original);
         Assert.Equal(EquivalenceOutcomeKind.Rejected, assessment.Observation.Candidate);
-        Assert.Equal("reject that input with `GateError.Closed(true)`", assessment.Observation.CandidateDisplay);
+        Assert.Equal("reject that input with GateError.Closed(True)", assessment.Observation.CandidateDisplay);
         Assert.Equal([new EquivalenceNamedValue("a", "50")], assessment.Observation.Input);
     }
 
@@ -772,7 +772,7 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         Assert.NotNull(assessment);
         Assert.Equal(EquivalenceVerdict.Disproved, assessment.Verdict);
         Assert.EndsWith(" rejects CapError.TooBig(100)", assessment.Row, StringComparison.Ordinal);
-        Assert.Equal("reject that input with `CapError.TooBig(200)`", assessment.Observation!.CandidateDisplay);
+        Assert.Equal("reject that input with CapError.TooBig(200)", assessment.Observation!.CandidateDisplay);
         AssertSuggestedRowKills(source, "verify \"outer\" {", assessment.Row!, result =>
             result.Variant.TargetFqn == "Probe.MutationNestedPayload.Outer"
             && result.Variant.Op == MutationOp.CheckOperandDrop
@@ -1898,7 +1898,7 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
             new Trulic.Compiler.Ast.SourceLocation(2, 1), null, ">=", ">", MutationSubjectKind.TypeAlias);
         var assessment = new EquivalenceChecker().Check(baseline.Modules[0], baseline.Modules, variant, default);
         Assert.Equal(EquivalenceVerdict.Disproved, assessment.Verdict);
-        Assert.Equal(type == "Integer" ? "value = 1" : "value = 1.0", assessment.Witness);
+        Assert.Equal("value = 1", assessment.Witness);
         Assert.Equal(type == "Integer" ? "(1) == 1" : "(1.0) == 1.0", assessment.Row);
         Assert.Equal(9, AliasNumericDomains().Count());
     }

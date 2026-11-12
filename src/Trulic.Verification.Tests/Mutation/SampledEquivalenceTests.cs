@@ -28,11 +28,11 @@ public class SampledEquivalenceTests
         var shown = Assert.Single(EquivalenceWitness.NamedValues(function, analysis,
             new Dictionary<string, object> { ["id"] = Guid.Parse("00000000-0000-0000-0000-000000000001") }));
 
-        Assert.Equal("<Guid: 00000000-0000-0000-0000-000000000001>", shown.Display);
+        Assert.Equal("00000000-0000-0000-0000-000000000001", shown.Display);
     }
 
     [Fact]
-    public void RejectionOutcome_UsesTheDeclaredDecimalFieldSpelling()
+    public void RejectionOutcome_DisplaysTheObservedDecimalPayload()
     {
         var module = TrulicParser.Parse("module Probe.Decimal error RateError { Off(Value: Decimal) } "
             + "pure F(n: Integer): Integer rejects RateError { return n; }");
@@ -43,12 +43,12 @@ public class SampledEquivalenceTests
             ConjectureSampler.SubjectOutcomeKind.Rejected,
             new ConjectureSampler.VariantValue(kind.Identity, "Off", [new System.Numerics.BigInteger(2)]));
 
-        Assert.Equal("reject that input with `RateError.Off(2.0)`",
-            EquivalenceWitness.Outcome(outcome, kind, analysis, aliasOwner: null));
+        Assert.Equal("reject that input with RateError.Off(2)",
+            EquivalenceWitness.Outcome(outcome, kind, aliasOwner: null));
     }
 
     [Fact]
-    public void RejectionOutcome_DoesNotPresentDisplayOnlyPayloadAsSource()
+    public void RejectionOutcome_DisplaysAPayloadWithoutClaimingSource()
     {
         var module = TrulicParser.Parse("module Probe.Display error E { Bad(Id: Uuid) } "
             + "pure F(id: Uuid): Uuid rejects E { return id; }");
@@ -61,8 +61,8 @@ public class SampledEquivalenceTests
             new ConjectureSampler.VariantValue(kind.Identity, "Bad", [id]));
 
         Assert.Equal(
-            "reject that input with E.Bad(<Guid: 00000000-0000-0000-0000-000000000001>)",
-            EquivalenceWitness.Outcome(outcome, kind, analysis, aliasOwner: null));
+            "reject that input with E.Bad(00000000-0000-0000-0000-000000000001)",
+            EquivalenceWitness.Outcome(outcome, kind, aliasOwner: null));
     }
 
     [Fact]
@@ -271,13 +271,13 @@ public class SampledEquivalenceTests
             new SourceLocation(4, 1), null, "a", "changed");
         var result = new EquivalenceChecker().Check(module, [module], variant, default);
         Assert.Equal(EquivalenceVerdict.Disproved, result.Verdict);
-        Assert.Equal("a = \"needle\", b = \"needle\"", result.Witness);
+        Assert.Equal("a = needle, b = needle", result.Witness);
         Assert.Equal(0, result.Sampling!.Lost);
     }
 
     [Theory]
-    [InlineData("input.Amount == 73.0", "73.0")]
-    [InlineData("input.Name == \"needle\"", "\"needle\"")]
+    [InlineData("input.Amount == 73.0", "73")]
+    [InlineData("input.Name == \"needle\"", "needle")]
     public void RecordFields_IncludeBodyConstantsAndStringLiterals(string condition, string witness)
     {
         const string source = """

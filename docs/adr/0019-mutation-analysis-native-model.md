@@ -26,6 +26,8 @@ amended: 2026-11-04
 > A refused or disproved survivor remains TRULIC3017 on every build.
 > The typed doc model renders owner, module and trust totals without percentages;
 > zero variants says "no variants". Pages show counts; JSON retains each variant.
+> Only a validated row is source text. Witnesses and observed outcomes are
+> display text and make no claim that their type names resolve in the row owner.
 > The evidence block replaces the old Obligations line. Transition cells name
 > the rows and claims that reached their source arrow. The existing editor hover
 > shows the same mutation vocabulary; no new editor feature is required.
@@ -204,7 +206,9 @@ functions keep the row oracle. Proven and sampled equivalences remain distinct
 outcomes, and sampled evidence carries TRULIC3006. The sampler never turns an
 unsupported evaluation or a lost input into agreement. A distinguishing sample
 offers the original outcome as a row only after that row passes the original
-and fails the variant. The preserved
+and fails the variant. The row renderer searches the owner's legal type
+spellings and semantic validation rejects a spelling that resolves elsewhere.
+Witness and observed-outcome text is display only. The preserved
 migration set and duplicate-rank control are in `SampledEquivalenceTests`.
 A final refusal remains indistinguishable with its cause.
 Check-edit and checked-alias equivalence follow [ADR-0044](0044-exact-rational-arithmetic.md).
