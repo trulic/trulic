@@ -3270,6 +3270,10 @@ check <condition> rejects <error> because "<rationale string>"
 **Attaching to `check` statements:**
 
 ```trulic
+error OrderError {
+  Underage
+}
+
 shape Order {
   BuyerAge: Integer
 

@@ -386,7 +386,7 @@ public class ProseSeverityClaimTests
     {
         string[] claimedCodes =
         [
-            "TRULIC1006", "TRULIC1007", "TRULIC2002", "TRULIC2003", "TRULIC2013", "TRULIC2020", "TRULIC2025", "TRULIC2026",
+            "TRULIC1006", "TRULIC1007", "TRULIC2001", "TRULIC2002", "TRULIC2003", "TRULIC2013", "TRULIC2020", "TRULIC2025", "TRULIC2026",
             "TRULIC2027", "TRULIC2029", "TRULIC2030", "TRULIC2038", "TRULIC2041", "TRULIC2042",
             "TRULIC2043", "TRULIC2044", "TRULIC2045", "TRULIC2048", "TRULIC2049", "TRULIC2051",
             "TRULIC2052", "TRULIC2053", "TRULIC2064", "TRULIC2067", "TRULIC2070", "TRULIC2071",
@@ -405,7 +405,7 @@ public class ProseSeverityClaimTests
             claimedCodes,
             harvest.Claims.Select(c => c.Code).Distinct(StringComparer.Ordinal)
                 .OrderBy(c => c, StringComparer.Ordinal));
-        Assert.Equal(169, harvest.Claims.Count());
+        Assert.Equal(170, harvest.Claims.Count());
 
         Assert.Equal(29, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
     }
