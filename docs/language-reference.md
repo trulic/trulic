@@ -5420,8 +5420,8 @@ than one owner, the generated C# error type is one union for each function,
 **A rejection names its member with its type.** A function's or an extern's
 `check`, a `reject` statement, and a transition's `check` and `otherwise
 rejects` write a member of a declared error with its type:
-`check d != 0 rejects MathError.DivideByZero`. A bare member names no error
-type, so it is **`TRULIC2095`**, as for a fact (§3.6.1). Under a declared
+`check d != 0 rejects MathError.DivideByZero`. A bare member does not say
+whose member it is, so it is **`TRULIC2095`**, as for a fact (§3.6.1). Under a declared
 `rejects` clause, a bare record literal (`WrongCode { Expected: code,
 Received: attempt }`) is built in the clause's error, so it stays legal there.
 A transitions block's channel is the one its checks name, so nothing bare
