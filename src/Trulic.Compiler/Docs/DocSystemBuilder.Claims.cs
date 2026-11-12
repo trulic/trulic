@@ -202,10 +202,9 @@ public static partial class DocSystemBuilder
     /// field reads as the placeholder (<see cref="DocTaggedFields"/>), which no
     /// source can write, and is <see cref="DocValue.Redacted"/>.</summary>
     private static DocValue Value(ModuleScope scope, AstNode value) =>
-        value is IdentifierExpr { Name: DocRedaction.Placeholder } ? new DocValue.Redacted() : Shown(scope, value);
-
-    private static DocValue.Shown Shown(ModuleScope scope, AstNode value) =>
-        new(TrulicExpressionFormatter.Format(value), scope.TypeOf(value));
+        value is IdentifierExpr { Name: DocRedaction.Placeholder }
+            ? new DocValue.Redacted()
+            : new DocValue.Shown(TrulicExpressionFormatter.Format(value), scope.TypeOf(value));
 
     /// <summary>
     /// The written row input indexes whose typer-owned slots name a
