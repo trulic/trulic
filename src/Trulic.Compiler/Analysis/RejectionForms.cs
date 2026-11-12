@@ -224,6 +224,27 @@ internal static class RejectionForms
     public static string? VariantOf(AstNode node) => Resolve(node)?.Variant;
 
     /// <summary>
+    /// Returns the payload in field order, an empty payload for a fieldless
+    /// member, or null unless <paramref name="form"/> writes exactly one value
+    /// for each field of <paramref name="kind"/>.
+    /// </summary>
+    public static IReadOnlyList<AstNode>? PayloadOf(RejectionForm form, RejectionKind kind)
+    {
+        if (kind.Variant.Fields.Count == 0) return [];
+        if (form.PositionalPayload is { } positional)
+            return positional.Count == kind.Variant.Fields.Count ? positional : null;
+        if (form.NamedPayload is not { } named) return null;
+        var payload = new List<AstNode>();
+        foreach (var field in kind.Variant.Fields)
+        {
+            var values = named.Where(value => value.Path.Count == 1 && value.Path[0] == field.Name).ToArray();
+            if (values.Length != 1) return null;
+            payload.Add(values[0].Value);
+        }
+        return payload;
+    }
+
+    /// <summary>
     /// The stable identity of an authored rejection in this scope. A qualified
     /// owner resolves to its declaration; a bare shorthand remains the member
     /// name because it intentionally declares no error channel.
