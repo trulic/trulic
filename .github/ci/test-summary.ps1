@@ -1,7 +1,7 @@
 param([string]$SummaryDll='')
 $ErrorActionPreference='Stop'
 $repo=[IO.Path]::GetFullPath("$PSScriptRoot/../..")
-# Every caller path holds spaces, and a malformed caller global.json sits outside the telemetry input.
+# Every caller path holds spaces, and a caller global.json that no SDK satisfies sits outside the telemetry input.
 $sandbox=Join-Path ([IO.Path]::GetTempPath()) "telemetry summary $([guid]::NewGuid().ToString('N'))"
 [IO.Directory]::CreateDirectory($sandbox) | Out-Null
 $saved=@{}
@@ -91,11 +91,14 @@ try {
         if(($files -join "`n") -cne ($wantedFiles -join "`n")){throw "Caller files differ. Actual:`n$($files -join "`n")`nExpected:`n$($wantedFiles -join "`n")"}
     }
 
-    # The poisoned caller configuration is real: the SDK reads it and fails, and the repository pin is unaffected.
-    [IO.File]::WriteAllText((Join-Path $sandbox 'global.json'),'{ "sdk": { "version": ')
+    # The poisoned caller pin is real: the host refuses it before any SDK runs, whichever SDKs are installed.
+    # A malformed file is no poison: the host ignores it and picks the newest SDK, which may not read it.
+    $callerPin=Join-Path $sandbox 'global.json'
+    [IO.File]::WriteAllText($callerPin,'{ "sdk": { "version": "1.0.100", "rollForward": "disable" } }')
     Push-Location $sandbox
     try { $poisoned=(& dotnet --version 2>&1 | Out-String); $poisonedStatus=$LASTEXITCODE } finally { Pop-Location }
-    if($poisonedStatus -eq 0 -or $poisoned -notmatch 'JsonReaderException|JSON parsing exception'){throw "Malformed caller global.json was not read as a parse error (exit $poisonedStatus):`n$poisoned"}
+    $refusal=@('A compatible .NET SDK was not found','Requested SDK version: 1.0.100',"global.json file: $callerPin")
+    if($poisonedStatus -eq 0 -or @($refusal | Where-Object {-not $poisoned.Contains($_)}).Count){throw "Caller global.json was not refused by the host (exit $poisonedStatus):`n$poisoned"}
     $major=(Get-Content (Join-Path $repo 'global.json') -Raw | ConvertFrom-Json).sdk.version.Split('.')[0]
     Push-Location $repo
     try { $pinned=(& dotnet --version 2>&1 | Out-String).Trim(); $pinnedStatus=$LASTEXITCODE } finally { Pop-Location }
@@ -151,7 +154,7 @@ try {
     $env:GITHUB_STEP_SUMMARY=$null
     Invoke-Summarize $caller
     Assert-Summary $caller '' '' @()
-    'PASS: actual summary/pruning shell under a malformed caller global.json; whole Markdown/JSON/job output for absolute, relative and unset destinations, resource scopes, allocations, retained/omitted populations and bytes; disabled and missing input make no dotnet call'
+    'PASS: actual summary/pruning shell under a caller global.json the host refuses; whole Markdown/JSON/job output for absolute, relative and unset destinations, resource scopes, allocations, retained/omitted populations and bytes; disabled and missing input make no dotnet call'
 }
 finally {
     foreach($name in $saved.Keys){[Environment]::SetEnvironmentVariable($name,$saved[$name])}
