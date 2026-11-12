@@ -22,15 +22,6 @@ namespace Trulic.Compiler.Tests.E2E;
 /// module without the pair (the function left out, or the entry named
 /// <c>Z</c>), except where the shared name is itself the refusal: an entry
 /// named after a union is that union's fact group (TRULIC2003).
-/// <para>
-/// Before the fix, the functions class and the transitions class spelled the
-/// type by its bare name, which there means the method of that name, and the
-/// entry's command record of that name hid the type from the command records:
-/// 21 legal cells and two reported modules reached the host as "is a method"
-/// or as a constructor conflict. A row of an entry that shares its name with a
-/// function or an alias was judged against the function or the alias
-/// (TRULIC2128), so the alias cells of the entry axis were refused.
-/// </para>
 /// </summary>
 public sealed class SameNamedTypeAndFunctionGridTests : IDisposable
 {
@@ -517,9 +508,6 @@ public sealed class SameNamedTypeAndFunctionGridTests : IDisposable
         return data;
     }
 
-    private static string[]? Refused(string beside, string kind, string use) =>
-        beside == "function" ? FunctionUses[(kind, use)].Refused : EntryUses[(kind, use)].Refused;
-
     /// <summary>The module of a cell, with the pair when
     /// <paramref name="paired"/>: beside a function, <c>pure X</c> comes last
     /// so every line before it stays where it is without it; beside an entry,
@@ -567,7 +555,9 @@ public sealed class SameNamedTypeAndFunctionGridTests : IDisposable
 
         var errors = with.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.Code)
             .Distinct().Order(StringComparer.Ordinal).ToArray();
-        if (Refused(beside, kind, use) is { } refused)
+        if ((beside == "function"
+                ? FunctionUses[(kind, use)].Refused
+                : EntryUses[(kind, use)].Refused) is { } refused)
         {
             Assert.Equal(refused.Order(StringComparer.Ordinal), errors);
             return;
@@ -592,7 +582,7 @@ public sealed class SameNamedTypeAndFunctionGridTests : IDisposable
             $"{c.Entry}: {c.State} {c.Reason}"));
     }
 
-    /// <summary>The module of the report (#1374, F2): an error and a
+    /// <summary>The module of the report (#1374): an error and a
     /// function of one name, the function rejecting with it.</summary>
     [Fact]
     public void TheReportedFunctionModule_Runs() => AssertRuns(("Rejection.trulic", """
@@ -620,7 +610,7 @@ public sealed class SameNamedTypeAndFunctionGridTests : IDisposable
         """));
 
     /// <summary>An error and a transition entry of one name, the entry
-    /// rejecting with it (PR E review, R1).</summary>
+    /// rejecting with it.</summary>
     [Fact]
     public void TheReportedEntryModule_Runs() => AssertRuns(("Retry.trulic", """
         module Test.Retry
@@ -706,8 +696,8 @@ public sealed class SameNamedTypeAndFunctionGridTests : IDisposable
     /// <summary>A shape's block over a union of another module gets every
     /// entry of that union, the ones it does not name too: <c>Retry</c> is a
     /// method of <c>JobTransitions</c> only because <c>Phase</c> declares it,
-    /// and the shape's clause rejects with the module's <c>error Retry</c>
-    /// (PR E review, R5). The decoration rewrite puts the inherited entry in
+    /// and the shape's clause rejects with the module's <c>error Retry</c>.
+    /// The decoration rewrite puts the inherited entry in
     /// the shape's block before emission.</summary>
     [Fact]
     public void AnErrorNamedLikeAGovernedEntry_Runs() => AssertRuns(
@@ -764,7 +754,7 @@ public sealed class SameNamedTypeAndFunctionGridTests : IDisposable
 
     /// <summary>A block that re-checks its record splits <c>Apply</c> into a
     /// check over <c>Apply__Body</c>, so an error of that name is spelled from
-    /// <c>global::</c> too (PR E review, R6).</summary>
+    /// <c>global::</c> too.</summary>
     [Fact]
     public void AnErrorNamedLikeTheSplitApply_Runs() => AssertRuns(("Body.trulic", """
         module Test.Body

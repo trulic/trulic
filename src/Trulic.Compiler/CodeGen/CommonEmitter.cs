@@ -51,12 +51,8 @@ public static class CommonEmitter
         _tagTypeNames = names;
 
     /// <summary>Sets the binding owner for type references emitted in the
-    /// current module. <paramref name="memberNames"/> are the members the
-    /// module's generated classes declare (its functions, and what its
-    /// transitions emit): a type of the module that shares one of those names
-    /// is spelled from <c>global::</c>, because inside those classes its bare
-    /// name means the member. A type and a function or a transition entry may
-    /// share a name (language reference §3.5.1).</summary>
+    /// current module. A type whose emitted name is in <paramref name="memberNames"/>
+    /// is spelled from <c>global::</c> so the generated member cannot hide it.</summary>
     internal static void SetTypeAnalysis(
         Analysis.ModuleAnalysis? analysis,
         IReadOnlyDictionary<string, string>? typeNamespaces = null,

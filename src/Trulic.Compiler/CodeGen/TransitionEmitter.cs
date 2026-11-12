@@ -649,15 +649,9 @@ public static class TransitionEmitter
     private static readonly string[] BlockMemberNames =
         ["Initial", "Apply", "Apply__Body", "Replay", "IsTerminal", "__VerifyCommand", CommandUnion];
 
-    /// <summary>
-    /// The member names the transitions of <paramref name="module"/> emit into
-    /// its classes: each entry as a method and as its command record, its
-    /// <c>Can</c> question and its body, and the block's fixed members. Inside
-    /// those classes a type of the same bare name means the member. A shape's
-    /// or entity's block over a union holds the union's entries once
-    /// <see cref="TransitionDecoration.Expand"/> has run, which every emit
-    /// path does first.
-    /// </summary>
+    /// <summary>The member names emitted for the entries handed to emission.
+    /// <see cref="CodeGenPipeline"/> and the standalone <see cref="CSharpEmitter.Emit"/>
+    /// overload expand governed blocks first.</summary>
     internal static IEnumerable<string> EmittedMemberNames(ModuleDecl module)
     {
         foreach (var declaration in module.Declarations)
