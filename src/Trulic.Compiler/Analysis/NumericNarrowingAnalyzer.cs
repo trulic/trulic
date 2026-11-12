@@ -1431,16 +1431,21 @@ public static class NumericNarrowingAnalyzer
                 // A bare case of a union, `Checking { Rid: …, Nights: … }`,
                 // names no type, nor does the `Room.Variants.Checking` a body's
                 // lowering qualifies it to; the typed table reads the union it
-                // builds (#744, local recheck R2). A rejection's payload is
-                // CheckRejectedPayload's and RejectionRowAnalyzer's.
+                // builds (#744, local recheck R2). An error's case is a
+                // rejection's payload, whose field written as it means here is
+                // CheckRejectedPayload's and RejectionRowAnalyzer's; this door
+                // judges only a field whose type name means another
+                // declaration here, which neither reads (#1208).
                 string? caseOwner = null;
+                var errorCase = false;
                 if (declFields is null && ctx.Analysis is { } analysis
                     && analysis.Typed.TypeOf(construct) is { TypeArguments.Count: 0 } built
-                    && analysis.DeclarationOf(built)?.Declaration is UnionDecl or ErrorDecl
+                    && analysis.DeclarationOf(built)?.Declaration is (UnionDecl or ErrorDecl) and var builtDeclaration
                     && analysis.VariantDomainOf(built, analysis.VariantInjectionScope())?.PayloadOf(typeName.Split('.')[^1]) is { } payload)
                 {
                     declFields = payload;
                     caseOwner = built.Type.Name;
+                    errorCase = builtDeclaration is ErrorDecl;
                 }
                 var fieldOwner = constructDeclaration?.Declaration switch
                 {
@@ -1466,9 +1471,11 @@ public static class NumericNarrowingAnalyzer
                         // what stops it being re-resolved here. This door reads a
                         // slot off a declaration exactly as the payload doors do,
                         // so it asks their question through the same owner.
-                        if (field is not null)
-                            CheckDeclaredSlot(assignment.Value, field.Type,
-                                ctx.TypeScope.MemberTypeMeansTheSame(fieldOwner, field.Type.Name), ctx,
+                        if (field is null)
+                            continue;
+                        var meansTheSame = ctx.TypeScope.MemberTypeMeansTheSame(fieldOwner, field.Type.Name);
+                        if (!(errorCase && meansTheSame))
+                            CheckDeclaredSlot(assignment.Value, field.Type, meansTheSame, ctx,
                                 $"field '{field.Name}' of '{fieldOwner}'");
                     }
                 }
