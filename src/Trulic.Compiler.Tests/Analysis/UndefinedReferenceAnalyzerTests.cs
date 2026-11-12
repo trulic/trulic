@@ -322,13 +322,17 @@ public class UndefinedReferenceAnalyzerTests
             { return v; }
             """)]).Diagnostics;
 
-        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+        // A claim alone leaves the happy path unverified; that is all it may report.
+        Assert.DoesNotContain(diagnostics, d => d.Severity == DiagnosticSeverity.Error
+            && d.Code != DiagnosticCodes.MissingHappyPathVerification);
     }
 
     [Theory]
     [InlineData("Name", "Lenght: >= 2", "Lenght")]
     [InlineData("String", "Head: >= \"a\"", "Head")]
     [InlineData("Holder", "Length: >= 0", "Length")]
+    // Only a compared path reads a built-in member: a bare name stays a value.
+    [InlineData("String", "Text != \"\" && Length > 0 && Year", "Year")]
     public void FunctionClaim_PredicateOverAValue_StillRefusesAMemberItLacks(string type, string item, string name)
     {
         var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse($$"""

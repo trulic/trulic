@@ -41,6 +41,17 @@ public class PatternOverBuiltInResultE2ETests
 
         type Tone: Shade
 
+        type Nick: Name
+
+        enum Markup {
+          Text
+          Html
+        }
+
+        shape Doc {
+          Kind: Markup
+        }
+
         pure Short(): Name
           verify "a name of two" { () is { Length: @Short } }
         {
@@ -166,6 +177,36 @@ public class PatternOverBuiltInResultE2ETests
         {
           return Tagged { Text: "x", Length: 7 };
         }
+
+        pure Bossed(): Boss
+          verify "its own field behind an alias by comparison" { () is { Length: >= @Bossed } }
+        {
+          return Tagged { Text: "x", Length: 7 };
+        }
+
+        pure Nicked(): Nick
+          verify "a nick of at least two" { () is { Length: >= @Nicked } }
+        {
+          return "ab";
+        }
+
+        pure Sized(m: Map<String, Integer>): Map<String, Integer>
+          verify "at least one key" { (Map { "a": 1 }) is { Keys.Length: >= @Sized } }
+        {
+          return m;
+        }
+
+        pure Dow(d: Date): Date
+          verify "a Tuesday off a date" { ("2026-11-10") is { DayOfWeek: == @Dow } }
+        {
+          return d;
+        }
+
+        pure Written(): Doc
+          verify "a variant spelled like a member" { () is { Kind: == @Written } }
+        {
+          return Doc { Kind: Text };
+        }
         """;
 
     /// <summary>Each function's holding expectation, and a wrong one.</summary>
@@ -195,6 +236,13 @@ public class PatternOverBuiltInResultE2ETests
         ["Unwrapped"] = ("2", "3"),
         // The declared field (7), not the length of its rendering.
         ["Counted"] = ("7", "8"),
+        ["Bossed"] = ("7", "8"),
+        ["Nicked"] = ("2", "3"),
+        ["Sized"] = ("1", "2"),
+        // The value names the type that the compared member is spelled like.
+        ["Dow"] = ("DayOfWeek.Tuesday", "DayOfWeek.Monday"),
+        // `Text` here is the variant, not the rendering every value has.
+        ["Written"] = ("Text", "Html"),
     };
 
     private static string Fixture(string? wrong = null) =>

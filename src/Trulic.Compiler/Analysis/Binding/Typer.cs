@@ -883,7 +883,7 @@ internal sealed partial class Typer
     {
         var sites = new SiteIndex(BoundSites.Collect(root, _analysis, static _ => true));
         var env = ImmutableDictionary.Create<string, Symbol>(StringComparer.Ordinal);
-        var subjectFields = SubjectMemberBindings.FieldTypes(root.PredicateSubject, _analysis);
+        var subjectFields = SubjectMemberBindings.FieldTypes(root.PredicateSubject, _analysis, root.Node);
         foreach (var name in root.Scope.Keys)
         {
             // A transition's root reads the fields of its record bare (#744),

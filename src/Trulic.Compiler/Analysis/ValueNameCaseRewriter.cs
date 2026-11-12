@@ -120,7 +120,7 @@ public static class ValueNameCaseRewriter
             foreach (var root in DeclarationRoots(moduleRoots ??= ExpressionRootEnumerator.Enumerate(rewritten, analysis.BuiltOver).ToList(),
                          rewritten, rewritten.Declarations[d]))
                 Reads(root.Node, analysis.Typed, root.Scope,
-                    SubjectMemberBindings.FieldNames(root.PredicateSubject, analysis), valueHeads, renames, edits);
+                    SubjectMemberBindings.FieldNames(root.PredicateSubject, analysis, root.Node), valueHeads, renames, edits);
         }
         return edits;
     }

@@ -923,7 +923,11 @@ internal sealed class DocumentSymbolWalker
                 if (item.Predicate is not null)
                 {
                     _predicateSubjectBindings = SubjectMemberBindings.Collect(
-                        item.Predicate, SubjectFieldNames(subjectTypeName), _analysis);
+                        item.Predicate, SubjectFieldNames(subjectTypeName), _analysis,
+                        subjectTypeName is null
+                            ? null
+                            : SubjectMemberBindings.PathMembers(
+                                TypeRef.Simple(subjectTypeName, expected.Location), item.Predicate, _analysis).Keys);
                     WalkExpr(item.Predicate);
                 }
             _predicateSubjectType = previousSubject;

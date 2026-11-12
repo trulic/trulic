@@ -2065,7 +2065,8 @@ public static class ManifestEmitter
             else
             {
                 var subjectBindings = Analysis.Binding.SubjectMemberBindings.Collect(
-                    item.Predicate!, subjectFields, analysis);
+                    item.Predicate!, subjectFields, analysis,
+                    Analysis.Binding.SubjectMemberBindings.PathMembers(subjectType, item.Predicate!, analysis).Keys);
                 var rewrite = new PredicateRewrite(
                     subjectVar,
                     localFunctions,
@@ -2133,6 +2134,16 @@ public static class ManifestEmitter
         Analysis.Binding.SubjectMemberBindings SubjectBindings);
 
     /// <summary>
+    /// The subject variable as the receiver of a rooted member. It spans no
+    /// text, so the typing pass keys it apart from the predicate that starts
+    /// at the same place (<c>Length &gt;= 2</c>): the emitter then reads the
+    /// subject's own type, and <c>Length</c> of a list alias or a declared
+    /// <c>Length</c> field lowers as that type's member (#1353).
+    /// </summary>
+    private static IdentifierExpr SubjectAt(string subjectVar, SourceLocation at) =>
+        new(subjectVar, at) { End = at };
+
+    /// <summary>
     /// Rewrites a verify predicate so that references rooted at a subject
     /// member become member accesses on the subject variable: a bare
     /// <c>Total</c> becomes <c>__value.Total</c> and <c>Items.contains(x)</c>
@@ -2146,16 +2157,6 @@ public static class ManifestEmitter
     /// calls to the declaring module's own functions are qualified to the
     /// emitted functions class so they resolve in the separate manifest class.
     /// </summary>
-    /// <summary>
-    /// The subject variable as the receiver of a rooted member. It spans no
-    /// text, so the typing pass keys it apart from the predicate that starts
-    /// at the same place (<c>Length &gt;= 2</c>): the emitter then reads the
-    /// subject's own type, and <c>Length</c> of a list alias or a declared
-    /// <c>Length</c> field lowers as that type's member (#1353).
-    /// </summary>
-    private static IdentifierExpr SubjectAt(string subjectVar, SourceLocation at) =>
-        new(subjectVar, at) { End = at };
-
     internal static AstNode RootSubjectMembers(AstNode node, PredicateRewrite ctx)
     {
         switch (node)
