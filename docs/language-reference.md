@@ -6772,8 +6772,8 @@ names, the result (or the record a transition row runs on) in a value item of
 an `is { … }` (a chain item's name is read as a value: `TRULIC2002`, §6.3.1),
 and the record the block governs in an arrow's `with`. An `is { … }` reads its
 path, so a member of a value that is not a record (`Items.Length`, and its
-`Text`) is not a field name, and a shape or an entity has no implicit `Text`
-(§6.3.1); a member the value does not have
+`Text`) is not a field name, and a shape, an entity or a trait has no
+implicit `Text` (§6.3.1); a member the value does not have
 (`Items.Lenght`) is `TRULIC2010` with the members it does have. A whole union,
 error or enum value has no member but `Text`: a case's field is not a member
 of every value of its union, so `is { Who: "ab" }` over a `Pick` with a case

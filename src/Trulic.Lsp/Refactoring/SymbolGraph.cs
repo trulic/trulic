@@ -1370,11 +1370,14 @@ internal sealed class DocumentSymbolWalker
             return;
 
         var first = parts[0];
-        var firstSpan = FindNameSpan(qualified.Location, first);
+        // A path a chain item desugars to sits at its operator; its names
+        // carry their own spans.
+        var from = qualified.PartSpan(0)?.Start ?? qualified.Location;
+        var firstSpan = FindNameSpan(from, first);
 
         if (_predicateSubjectBindings?.IsLexicallyBound(qualified) == true)
         {
-            AddLocalHeadReference(parts, firstSpan, qualified.Location);
+            AddLocalHeadReference(parts, firstSpan, from);
             return;
         }
 
@@ -1386,7 +1389,7 @@ internal sealed class DocumentSymbolWalker
         if (_predicateSubjectType is not null
             && _predicateSubjectBindings?.Contains(qualified) == true)
         {
-            WalkFieldPath(parts, _predicateSubjectType, qualified.Location, UsageKind.InVerify);
+            WalkFieldPath(parts, _predicateSubjectType, from, UsageKind.InVerify);
             return;
         }
 
@@ -1409,7 +1412,7 @@ internal sealed class DocumentSymbolWalker
                 // Member references the variant/example/field
                 var searchAfter = firstSpan is not null
                     ? new SourceLocation(firstSpan.Line, firstSpan.Column + firstSpan.Length)
-                    : qualified.Location;
+                    : from;
                 var memberSpan = FindNameSpan(searchAfter, memberName);
                 if (memberSpan is not null)
                 {
@@ -1428,7 +1431,7 @@ internal sealed class DocumentSymbolWalker
         if (aliasKey is not null)
         {
             // Span the member name (last part) so rename rewrites just the name
-            var lastSpan = FindNameSpan(qualified.Location, parts[^1]);
+            var lastSpan = FindNameSpan(from, parts[^1]);
             if (lastSpan is not null)
                 _references.Add(new SymbolReference(aliasKey, lastSpan, Effective(UsageKind.ValuePosition)));
             return;
@@ -1446,7 +1449,7 @@ internal sealed class DocumentSymbolWalker
             {
                 var after = firstSpan is not null
                     ? new SourceLocation(firstSpan.Line, firstSpan.Column + firstSpan.Length)
-                    : qualified.Location;
+                    : from;
                 WalkFieldPath(parts.Skip(1).ToList(), fieldType, after, UsageKind.ValuePosition);
             }
             return;
@@ -1463,7 +1466,7 @@ internal sealed class DocumentSymbolWalker
             {
                 var searchAfter = firstSpan is not null
                     ? new SourceLocation(firstSpan.Line, firstSpan.Column + firstSpan.Length)
-                    : qualified.Location;
+                    : from;
                 WalkFieldPath(parts.Skip(1).ToList(), localType, searchAfter, UsageKind.ValuePosition);
             }
             return;
@@ -2138,10 +2141,8 @@ internal sealed class DocumentSymbolWalker
             : null;
 
     /// <summary>A field's type, bound in the module that declares the
-    /// field's owner; an alias reaches the shape it names.</summary>
-    /// <summary>The type a field, or an alias's <c>Value</c>, reads off
-    /// <paramref name="owner"/>: <c>Value.Price</c> over an alias of a record
-    /// reaches the record's field.</summary>
+    /// field's owner; an alias reaches the shape it names, and an alias's
+    /// <c>Value</c> its base (<c>Value.Price</c> over an alias of a record).</summary>
     private BoundType? FieldTypeOf(BoundType owner, string fieldName) =>
         _analysis.MemberTypeOf(owner, fieldName) ?? ExpressionTypes.AliasValue(owner, fieldName, _analysis);
 

@@ -724,19 +724,20 @@ public class SymbolGraphTests
 
             pure Keep(Length: String): String
               verify "members" {
-                ("ab") is { Text: == "ab" && Length: >= 2 }
+                ("ab") is { Text: == "ab", Length: >= 2 }
               }
             {
               return Length;
             }
             """));
 
-        Assert.DoesNotContain(
-            graph.GetReferences(new SymbolKey(SymbolKind.Function, "Refs.MemberNamesake", "", "Text")),
-            reference => reference.Span.Line == 9);
-        Assert.DoesNotContain(
-            graph.GetReferences(new SymbolKey(SymbolKind.Local, "Refs.MemberNamesake", "Keep", "Length")),
-            reference => reference.Span.Line == 9);
+        var function = graph.GetReferences(new SymbolKey(SymbolKind.Function, "Refs.MemberNamesake", "", "Text"));
+        var parameter = graph.GetReferences(new SymbolKey(SymbolKind.Local, "Refs.MemberNamesake", "Keep", "Length"));
+
+        // The keys are right: the parameter's read in the body is a reference.
+        Assert.Contains(parameter, reference => reference.Span.Line == 12);
+        Assert.DoesNotContain(function, reference => reference.Span.Line == 9);
+        Assert.DoesNotContain(parameter, reference => reference.Span.Line == 9);
     }
 
     [Fact]

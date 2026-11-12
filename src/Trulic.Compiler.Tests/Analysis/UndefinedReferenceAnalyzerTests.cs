@@ -356,6 +356,7 @@ public class UndefinedReferenceAnalyzerTests
     [Theory]
     [InlineData("Text: != \"\"")]
     [InlineData("Text != \"\"")]
+    [InlineData("V >= 0 && Text != \"\"")]
     public void FunctionClaim_ARecordHasNoImplicitText(string item)
     {
         var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse($$"""
@@ -366,8 +367,8 @@ public class UndefinedReferenceAnalyzerTests
             { return v; }
             """)]).Diagnostics;
 
-        Assert.Contains(diagnostics, d => d.Severity == DiagnosticSeverity.Error
-            && d.Message.Contains("Text", StringComparison.Ordinal));
+        var error = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+        Assert.Contains("'Text'", error.Message, StringComparison.Ordinal);
     }
 
     /// <summary>

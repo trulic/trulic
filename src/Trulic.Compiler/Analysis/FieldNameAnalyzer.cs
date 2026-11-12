@@ -388,8 +388,8 @@ internal static class FieldNameAnalyzer
             if (!fields.Contains(segment.Name, StringComparer.Ordinal))
             {
                 // An `is { … }` reads `Text` on a case's payload or a tag's
-                // fields (#1249). A shape or entity has no implicit `Text`
-                // (#1353): its rendering is never what a row means.
+                // fields (#1249). A shape, an entity or a trait has no
+                // implicit `Text` (#1353): its rendering is never what a row means.
                 var record = (i > 0 || owner.Fields is null) && type is not null && analysis.UnionOfCase(type) is null;
                 if (reads && !record && IntrinsicMemberCalls.UniversalProjection(segment.Name))
                     return null;
@@ -523,6 +523,7 @@ internal static class FieldNameAnalyzer
             {
                 ShapeDecl shape => [.. shape.Fields.Select(field => field.Name)],
                 EntityDecl entity => [.. entity.Fields.Select(field => field.Name)],
+                TraitDecl trait => [.. trait.Fields.Select(field => field.Name)],
                 _ => null,
             }
             : null;

@@ -143,6 +143,27 @@ public class FieldNameAnalyzerTests
         Assert.Equal($"Field 'Text' does not exist on '{owner}'.", diagnostic.Message);
     }
 
+    [Fact]
+    public void TextOffATrait_IsAnUnknownField()
+    {
+        var diagnostic = Assert.Single(FieldDiagnostics("""
+            trait Named {
+              Name: String
+            }
+            shape Person : Named {
+              Name: String
+            }
+            pure Anyone(): Named
+              verify "v" { () is { Text: "x" } }
+            {
+              return Person { Name: "a" };
+            }
+            """));
+
+        Assert.Equal(DiagnosticCodes.InvalidFieldAccess, diagnostic.Code);
+        Assert.Equal("Field 'Text' does not exist on 'Named'.", diagnostic.Message);
+    }
+
     /// <summary>A path that steps into a built-in value: an <c>is { … }</c>
     /// reads only a member the binder types there, and a <c>with</c> sets
     /// nothing there. A list behind an alias indexes as the list does.</summary>

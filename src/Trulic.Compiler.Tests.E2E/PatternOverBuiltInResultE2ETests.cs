@@ -58,6 +58,15 @@ public class PatternOverBuiltInResultE2ETests
           Text: String
         }
 
+        shape Entry {
+          Name: String
+          Tags: List<String>
+        }
+
+        shape Ledger {
+          Line: Entry
+        }
+
         pure Above(n: Integer, floor: Integer): Boolean
           verify "above its floor" { (n: 3, floor: @Above ) == true }
         {
@@ -264,6 +273,14 @@ public class PatternOverBuiltInResultE2ETests
           return d;
         }
 
+        pure Siblings(): Ledger
+          verify "two entries of a nested block, each its own type" {
+            () is { Line: { Name.Length: @Siblings , Tags.Length: 2 } }
+          }
+        {
+          return Ledger { Line: Entry { Name: "a", Tags: ["x", "y"] } };
+        }
+
         pure Dated(d: Date): Date
           verify "a member beside a function of its name" { ("2026-11-10") is { Year: >= Year(@Dated ) } }
         {
@@ -318,6 +335,8 @@ public class PatternOverBuiltInResultE2ETests
         ["Year"] = ("6", "7"),
         // `Year(…)` calls the function; the bare `Year` is the member.
         ["Dated"] = ("1000", "1014"),
+        // A string's length beside a list's, in one nested block.
+        ["Siblings"] = ("1", "2"),
     };
 
     private static string Fixture(string? wrong = null) =>
