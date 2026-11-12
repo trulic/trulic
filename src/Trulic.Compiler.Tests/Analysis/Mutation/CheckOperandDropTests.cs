@@ -1,3 +1,4 @@
+using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Mutation;
 
 namespace Trulic.Compiler.Tests.Analysis.Mutation;
@@ -6,6 +7,16 @@ public sealed class CheckOperandDropTests
 {
     private static IReadOnlyList<MutationVariant> Generate(string source) =>
         MutationVariantGenerator.Generate(MutationVariantGoldenTests.ParseAnalysisClean(source));
+
+    private static (string Original, string Replacement)[] GenerateTransitionDrops(string source)
+    {
+        var module = MutationVariantGoldenTests.ParseAnalysisClean(source);
+        var expanded = TransitionDecoration.Expand([module]);
+        return MutationVariantGenerator.Generate(expanded[0], expanded)
+            .Where(variant => variant.Op == MutationOp.CheckOperandDrop)
+            .Select(variant => (variant.Original, variant.Replacement))
+            .ToArray();
+    }
 
     [Fact]
     public void CheckConditions_DeriveEachOperandDrop_AndTheSoleConditionDrop()
@@ -162,5 +173,84 @@ public sealed class CheckOperandDropTests
             .ToArray();
 
         Assert.Equal([( $"value {connective} true", "true"), ($"value {connective} true", "value")], drops);
+    }
+
+    [Theory]
+    [InlineData("Note == reason && reason != \"\"", "reason != \"\"", "Note == reason")]
+    [InlineData("self.Note == reason && reason != \"\"", "reason != \"\"", "self.Note == reason")]
+    [InlineData("reason != \"\" && self.Note == reason", "self.Note == reason", "reason != \"\"")]
+    [InlineData("Note.contains(reason) && reason != \"\"", "reason != \"\"", "Note.contains(reason)")]
+    [InlineData("self.Note.contains(reason) && reason != \"\"", "reason != \"\"", "self.Note.contains(reason)")]
+    public void TransitionArrowChecks_KeepTheExactOperandDropVariants(
+        string condition, string firstReplacement, string secondReplacement)
+    {
+        var drops = GenerateTransitionDrops($$"""
+            module Probe.SelfDrop
+
+            union St {
+              A
+              B
+            }
+
+            error Bad {
+              Nope
+            }
+
+            shape Doc {
+              State: St
+              Note: String
+
+              transitions on State {
+                Edit(reason: String) {
+                  A => B
+                    check {{condition}} rejects Bad.Nope
+                }
+              }
+            }
+            """);
+
+        Assert.Equal(
+            [(condition, firstReplacement), (condition, secondReplacement)],
+            drops);
+    }
+
+    [Theory]
+    [InlineData("amount == Total && amount > 0", "amount > 0", "amount == Total")]
+    [InlineData("amount == self.Total && amount > 0", "amount > 0", "amount == self.Total")]
+    public void DecoratingChecks_KeepTheExactOperandDropVariants(
+        string condition, string firstReplacement, string secondReplacement)
+    {
+        var drops = GenerateTransitionDrops($$"""
+            module Probe.SelfDecoration
+
+            union OrderStatus {
+              Draft
+              Paid
+
+              transitions {
+                Pay: Draft => Paid
+              }
+            }
+
+            error OrderError {
+              WrongAmount
+            }
+
+            shape Order {
+              Status: OrderStatus
+              Total: Integer
+              PaidAmount: Integer
+
+              transitions on Status {
+                Pay(amount: Integer)
+                  check {{condition}} rejects OrderError.WrongAmount
+                  with { PaidAmount: amount }
+              }
+            }
+            """);
+
+        Assert.Equal(
+            [(condition, firstReplacement), (condition, secondReplacement)],
+            drops);
     }
 }

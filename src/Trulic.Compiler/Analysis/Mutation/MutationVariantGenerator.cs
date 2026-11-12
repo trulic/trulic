@@ -60,8 +60,12 @@ internal static class MutationVariantGenerator
             foreach (var root in CodeRootEnumerator.Enumerate(module, declaration, allModules))
             {
                 if (inherited.Contains(root.Node)) continue;
+                IReadOnlyList<BinaryExpr> checkOperandDropSites = [];
                 if (root.Kind == CodeRootKind.CheckCondition)
+                {
                     AddSoleCheckDrop(ctx, root.Node, root.TargetFqn);
+                    checkOperandDropSites = CheckOperandDropSites(root.Node);
+                }
                 // A rejection payload's TOP node is the rejection-kind position;
                 // its interior (payload arguments) is ordinary executable code and
                 // falls through to the site walk below.
@@ -73,16 +77,29 @@ internal static class MutationVariantGenerator
                     AddRejectionSwaps(ctx, root.Node, root.Scope, root.TargetFqn);
 
                 var sites = BoundSites.CollectMemberOperations(root, ctx.Analysis, node => IsCandidate(ctx, node));
-                if (sites.Count == 0) continue;
+                if (sites.Count == 0)
+                {
+                    AddCheckOperandDrops(ctx, checkOperandDropSites, root.TargetFqn);
+                    continue;
+                }
                 // BoundSites RECONSTRUCTS the tree for a root that mentions `self`
                 // (SelfFieldNormalizer) — its sites then live in a parallel graph
                 // that identity-based module rewriting can never find. Decline the
                 // whole root rather than mutate a stale copy.
-                if (!ReferenceEquals(sites[0].Root, root.Node)) continue;
+                if (!ReferenceEquals(sites[0].Root, root.Node))
+                {
+                    AddCheckOperandDrops(ctx, checkOperandDropSites, root.TargetFqn);
+                    continue;
+                }
 
                 ctx.Claimed = ClaimedValues(sites, root);
                 foreach (var site in sites)
+                {
                     AddSiteVariants(ctx, site, root);
+                    if (site.Node is BinaryExpr binary
+                        && checkOperandDropSites.Any(candidate => ReferenceEquals(candidate, binary)))
+                        AddCheckOperandDrops(ctx, binary, root.TargetFqn);
+                }
             }
             if (declaration is FunctionDecl function)
                 AddParameterTranspositions(ctx, function);
@@ -246,8 +263,6 @@ internal static class MutationVariantGenerator
         {
             case BinaryExpr bin:
                 AddBinaryOperatorSwap(ctx, bin, site.Scope, root.TargetFqn);
-                if (root.Kind == CodeRootKind.CheckCondition)
-                    AddCheckOperandDrops(ctx, bin, root.TargetFqn);
                 break;
             case UnaryExpr una:
                 if (MutationOperatorSeam.IsNegation(una.Operator))
@@ -393,6 +408,29 @@ internal static class MutationVariantGenerator
     private static bool ContainsBooleanConnective(AstNode node) =>
         node is BinaryExpr binary && ClassifyBinaryOperator(binary.Operator) == MutationOp.BooleanConnectiveSwap
         || AstWalk.Children(node).Any(ContainsBooleanConnective);
+
+    private static List<BinaryExpr> CheckOperandDropSites(AstNode condition)
+    {
+        var sites = new List<BinaryExpr>();
+        Walk(condition);
+        return sites;
+
+        void Walk(AstNode node)
+        {
+            if (node is BinaryExpr binary
+                && ClassifyBinaryOperator(binary.Operator) == MutationOp.BooleanConnectiveSwap)
+                sites.Add(binary);
+            foreach (var child in AstWalk.Children(node))
+                Walk(child);
+        }
+    }
+
+    private static void AddCheckOperandDrops(
+        Context ctx, IReadOnlyList<BinaryExpr> sites, string targetFqn)
+    {
+        foreach (var site in sites)
+            AddCheckOperandDrops(ctx, site, targetFqn);
+    }
 
     private static void AddCheckOperandDrops(Context ctx, BinaryExpr binary, string targetFqn)
     {
