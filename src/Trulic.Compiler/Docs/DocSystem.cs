@@ -31,7 +31,7 @@ public sealed record DocSystem(
     IReadOnlyDictionary<string, string> Trackers)
 {
     /// <summary>The version of the artifact shape.</summary>
-    public const string ArtifactVersion = "0.35";
+    public const string ArtifactVersion = "0.36";
 
     /// <summary>The numeric model every module of the system uses.</summary>
     public const string ExactNumericModel = "exact-rational-v1";
@@ -361,25 +361,17 @@ public sealed record DocExample(
     [property: Description("Documentation from a `///` comment on the example.")]
     string? Docs,
     [property: DocOptional]
-    [property: Description("Field assignments. A value at a field that carries `@Secret` or another `blocks [...]` tag is left out and the entry is `redacted`.")]
+    [property: Description("Field assignments, in source order.")]
     IReadOnlyList<DocExampleAssignment> Assignments);
 
 /// <summary>One field assignment of an example.</summary>
 public sealed record DocExampleAssignment(
     [property: Description("Dot-separated field path.")]
     string Path,
+    [property: Description("The value written at the path. At a field that carries `@Secret` or another `blocks [...]` tag it is `redacted`.")]
+    DocValue Value,
     [property: DocOptional]
-    [property: Description("True when the field carries a redacting tag; the value is then absent.")]
-    bool Redacted,
-    [property: DocOptional]
-    [property: Description("Rendered source-like expression.")]
-    string? Value,
-    [property: DocOptional]
-    [property: DocNonEmptyText]
-    [property: Description("The type the typing pass gives the value.")]
-    string? ValueType,
-    [property: DocOptional]
-    [property: Description("The value's type when its text does not name it, which the page shows beside it.")]
+    [property: Description("The value's type when its text does not name it, which the page shows beside it. Absent for a redacted value.")]
     string? InferredType);
 
 /// <summary>A path and the value written at it.</summary>
@@ -467,23 +459,118 @@ public sealed record DocCallerRows(
     [property: Description("Each call a caller's row made, what it gave and the row.")]
     IReadOnlyList<string> Quotes);
 
-/// <summary>The outcome of a claim.</summary>
-[JsonConverter(typeof(DocEnumConverter<DocClaimStatus>))]
-public enum DocClaimStatus
+/// <summary>
+/// The result of a claim (#1392). Every claim has one: <see cref="NotRun"/>
+/// when the build ran no claims, and <see cref="NoResult"/> when it ran them
+/// and no row answered this one. Both are states of the doc model; the four
+/// states of <c>VerificationState</c> (ADR-0002) do not change.
+/// </summary>
+[Description("The result of a claim. Every claim has one, so a page prints a badge for each.")]
+[JsonPolymorphic(TypeDiscriminatorPropertyName = "kind")]
+[JsonDerivedType(typeof(NotRun), "notRun")]
+[JsonDerivedType(typeof(NoResult), "noResult")]
+[JsonDerivedType(typeof(Verified), "verified")]
+[JsonDerivedType(typeof(Proven), "proven")]
+[JsonDerivedType(typeof(Sampled), "sampled")]
+[JsonDerivedType(typeof(Refused), "refused")]
+[JsonDerivedType(typeof(Unverified), "unverified")]
+[JsonDerivedType(typeof(Failed), "failed")]
+[JsonDerivedType(typeof(Skipped), "skipped")]
+public abstract record ClaimResult
 {
-    Verified,
+    private ClaimResult() { }
+
+    /// <summary>The build ran no claims.</summary>
+    [Description("The build ran no claims.")]
+    public sealed record NotRun : ClaimResult;
+
+    /// <summary>The build ran its claims, and no row answered this one.</summary>
+    [Description("The build ran its claims, and no row answered this one.")]
+    public sealed record NoResult : ClaimResult;
+
+    /// <summary>Every row of a verify block held.</summary>
+    [Description("Every row of a verify block held.")]
+    public sealed record Verified : ClaimResult;
 
     /// <summary>Z3 proved a forall claim.</summary>
-    Proven,
+    [Description("Z3 proved a forall claim.")]
+    public sealed record Proven(
+        [property: DocOptional]
+        [property: Description("The assumption evidence of the proof, when the build collected it and it reports something.")]
+        string? Assumptions) : ClaimResult;
 
-    /// <summary>Z3 refused a forall claim and the sampler held it.</summary>
-    Sampled,
-    Refused,
-    Unverified,
-    Failed,
+    /// <summary>Z3 refused a forall claim and the sampler held it over <paramref name="Cases"/> cases.</summary>
+    [Description("Z3 refused a forall claim and the sampler found no counterexample. Evidence, not proof.")]
+    public sealed record Sampled(
+        [property: Description("The cases the sampler ran.")]
+        int Cases) : ClaimResult;
 
-    /// <summary>The claim did not run, because a verify row of the same function failed.</summary>
-    Skipped,
+    /// <summary>The solver or the runner declined the claim.</summary>
+    [Description("The solver or the runner declined the claim.")]
+    public sealed record Refused : ClaimResult;
+
+    /// <summary>The claim ran and was not established.</summary>
+    [Description("The claim ran and was not established: a timeout, a defect in a row, or a forall claim no route can discharge.")]
+    public sealed record Unverified : ClaimResult;
+
+    /// <summary>A row or the claim did not hold.</summary>
+    [Description("A row or the claim did not hold.")]
+    public sealed record Failed : ClaimResult;
+
+    /// <summary>The forall claim did not run, because a verify row of the same function failed.</summary>
+    [Description("The forall claim did not run, because a verify row of the same function failed.")]
+    public sealed record Skipped : ClaimResult;
+}
+
+/// <summary>What a page shows of a <see cref="ClaimResult"/>.</summary>
+public static class ClaimResults
+{
+    /// <summary>The words a page shows for <paramref name="result"/>
+    /// (<c>verified</c>, <c>sampled(40)</c>, <c>not run</c>).</summary>
+    public static string Label(this ClaimResult result) => result switch
+    {
+        ClaimResult.NotRun => "not run",
+        ClaimResult.NoResult => "no result",
+        ClaimResult.Verified => "verified",
+        ClaimResult.Proven => "proven",
+        ClaimResult.Sampled sampled => "sampled(" + sampled.Cases.ToString(System.Globalization.CultureInfo.InvariantCulture) + ")",
+        ClaimResult.Refused => "refused",
+        ClaimResult.Unverified => "unverified",
+        ClaimResult.Failed => "failed",
+        ClaimResult.Skipped => "skipped: rows failed",
+        _ => throw new ArgumentOutOfRangeException(nameof(result), result, "not a claim result"),
+    };
+}
+
+/// <summary>
+/// A value of a row or an example (#1392): the text a page shows, or a value
+/// the docs leave out. Only <see cref="DocSystemBuilder"/> makes a
+/// <see cref="Redacted"/> value (ADR-0017, #406).
+/// </summary>
+[Description("A value as the source writes it, or a value the docs leave out.")]
+[JsonPolymorphic(TypeDiscriminatorPropertyName = "kind")]
+[JsonDerivedType(typeof(Shown), "shown")]
+[JsonDerivedType(typeof(Redacted), "redacted")]
+public abstract record DocValue
+{
+    private DocValue() { }
+
+    /// <summary>A value the page shows.</summary>
+    [Description("A value the page shows. Inside it, a value at a field that carries a redacting tag reads `[redacted]` without quotes, which no source can write.")]
+    public sealed record Shown(
+        [property: Description("The value, rendered as source.")]
+        string Text,
+        [property: DocOptional]
+        [property: DocNonEmptyText]
+        [property: Description("The type the typing pass gives the value, as a program writes it (#1241, D5). Absent when the analysis gives it none.")]
+        string? Type) : DocValue;
+
+    /// <summary>A value bound to a parameter or a field that carries a redacting tag.</summary>
+    [Description("A value bound to a parameter or a field that carries `@Secret` or another `blocks [...]` tag. The docs leave it out.")]
+    public sealed record Redacted : DocValue
+    {
+        internal Redacted() { }
+    }
 }
 
 /// <summary>A <c>verify</c> block of rows.</summary>
@@ -492,33 +579,25 @@ public sealed record DocVerification(
     [property: DocOptional]
     [property: Description("Documentation from a `///` comment on the verify block.")]
     string? Docs,
-    [property: DocOptional]
-    [property: Description("The block's outcome: the worst across its rows. Present when the build ran its claims.")]
-    DocClaimStatus? Status,
+    [property: Description("The block's result: the worst across its rows.")]
+    ClaimResult Result,
     IReadOnlyList<DocAssertion> Assertions,
     [property: DocOptional]
     IReadOnlyList<string> Fulfills);
 
 /// <summary>A <c>verify … forall</c> claim.</summary>
-[Description("A `verify … forall` block. It binds a list of `forall` quantifiers, optionally restricts the domain via `where`, and carries one or more assertions whose `expected.comparisonOp` may be `==`, `!=`, `<`, `<=`, `>`, or `>=`.")]
+[Description("A `verify … forall` block. It binds a list of `forall` quantifiers, optionally restricts the domain via `where`, and carries one or more assertions whose `compares` expectation may use `==`, `!=`, `<`, `<=`, `>`, or `>=`.")]
 public sealed record DocForallClaim(
     [property: Description("Label string written after the `verify` keyword.")]
     string Name,
-    [property: DocOptional]
-    [property: Description("Outcome of a `verify … forall` claim (#922). `proven`: Z3 proved it. `sampled`: Z3 refused it and the sampler found no counterexample in `sampleCount` cases, which is not a proof. `failed`, `refused` and `unverified` mean what they mean for a verify block's `status`. `skipped`: the run did not discharge the claim because a verify row of the same function failed or did not run.")]
-    DocClaimStatus? Status,
-    [property: DocOptional]
-    [property: Description("Cases the sampler ran. Present only when `status` is `sampled`.")]
-    int? SampleCount,
-    [property: DocOptional]
-    [property: Description("Assumption evidence for a claim Z3 proved, when collected.")]
-    string? AssumptionEvidence,
+    [property: Description("The claim's result (#922).")]
+    ClaimResult Result,
     [property: Description("The claim's complete scope, in declaration order.")]
     IReadOnlyList<DocBinding> Bindings,
     [property: DocOptional]
     [property: Description("The domain restriction, as written.")]
     string? Where,
-    [property: Description("Assertions Z3 proves for every input in the bindings' domain, or the sampler checks for randomized samples within it when Z3 refuses. Reuses the verify-assertion shape; ordering operators are surfaced via `expected.comparisonOp`.")]
+    [property: Description("Assertions Z3 proves for every input in the bindings' domain, or the sampler checks for randomized samples within it when Z3 refuses. Reuses the verify-assertion shape.")]
     IReadOnlyList<DocAssertion> Assertions,
     [property: DocOptional]
     IReadOnlyList<string> Fulfills);
@@ -533,8 +612,8 @@ public sealed record DocBinding(
 
 /// <summary>One row of a verify block or a forall claim.</summary>
 public sealed record DocAssertion(
-    [property: Description("Inputs as written, in source order. A value bound to a redacting parameter or field reads `[redacted]`.")]
-    IReadOnlyList<string> Inputs,
+    [property: Description("Inputs as written, in source order.")]
+    IReadOnlyList<DocRowInput> Inputs,
     [property: DocOptional]
     [property: Description("The state a row of facts folds from when it names one; its one input is then the sequence.")]
     string? From,
@@ -550,40 +629,66 @@ public sealed record DocAssertion(
     [property: Description("On a transitions block's row that expects the block's own refusal: the command that is not allowed and where.")]
     DocNotAllowed? NotAllowed);
 
-/// <summary>The expected outcome of a row.</summary>
-public sealed record DocExpected(
-    [property: Description("Primary expectation form. Compound forms like `== value emits [...]` carry `emits`/`taggedWith` sidecars alongside the primary kind. Forall rows with an ordering operator still set `kind: \"equality\"` and surface the operator via `comparisonOp`.")]
-    DocExpectedKind Kind,
+/// <summary>One input of a row: its value, and the dotted name it binds when the row names it.</summary>
+public sealed record DocRowInput(
     [property: DocOptional]
-    [property: Description("Rendered expression for `equality` and `rejects` kinds.")]
-    string? Value,
-    [property: DocOptional]
-    [property: DocNonEmptyText]
-    [property: Description("The type the typing pass gives `value`, as a program writes it (#1241, D5). Omitted when the analysis gives it none.")]
-    string? ValueType,
-    [property: DocOptional]
-    [property: Description("Comparison operator for `equality`-kind assertions in `verify … forall` blocks. Omitted when the assertion uses the verify-row default `==`.")]
-    DocComparison? ComparisonOp,
-    [property: DocOptional]
-    [property: Description("True when the row is written with `is` or `is not`.")]
-    bool SpelledIs,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    [property: Description("The items of an `is { … }` pattern.")]
-    IReadOnlyList<DocPatternItem>? Fields,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    [property: Description("Optional sidecar — rendered event expressions for `== x emits [...]`.")]
-    IReadOnlyList<string>? Emits,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    [property: Description("Optional sidecar — full `@Tag(arg)` applications for `is x tagged [@T]` and `is x not tagged [@T]`.")]
-    IReadOnlyList<string>? TaggedWith,
-    [property: DocOptional]
-    [property: Description("Present (true) when the tag expectation is negated: `is x not tagged [@T]` asserts the absence of the listed tags. Omitted for the positive form.")]
-    bool NotTagged);
+    [property: Description("The dotted name a named input writes before its value (`secret: …`).")]
+    string? Path,
+    DocValue Value);
 
-/// <summary>The operator a forall row compares with, other than the default <c>==</c>.</summary>
+/// <summary>
+/// The expected outcome of a row (#1392): one case of a closed set. The
+/// builder fails on a form it does not know.
+/// </summary>
+[Description("The expected outcome of a row.")]
+[JsonPolymorphic(TypeDiscriminatorPropertyName = "kind")]
+[JsonDerivedType(typeof(Compares), "compares")]
+[JsonDerivedType(typeof(Matches), "matches")]
+[JsonDerivedType(typeof(Rejects), "rejects")]
+public abstract record DocExpected
+{
+    private DocExpected() { }
+
+    /// <summary>The result compares with a value: <c>== value</c>,
+    /// <c>is value</c>, <c>is not value</c>, or an ordering operator.</summary>
+    [Description("The result compares with a value: `== value`, `is value`, `is not value`, or an ordering operator of a forall row.")]
+    public sealed record Compares(
+        DocComparison Op,
+        DocValue Value,
+        [property: DocOptional]
+        [property: Description("True when the row is written with `is` or `is not`.")]
+        bool SpelledIs,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        [property: Description("The events of `== value emits [...]`, rendered as source.")]
+        IReadOnlyList<string>? Emits,
+        [property: DocOptional]
+        [property: Description("The tags of `is value tagged [...]` or `is value not tagged [...]`.")]
+        DocTagExpectation? Tagged) : DocExpected;
+
+    /// <summary>The result matches an <c>is { … }</c> pattern.</summary>
+    [Description("The result matches an `is { … }` pattern.")]
+    public sealed record Matches(
+        IReadOnlyList<DocPatternItem> Items) : DocExpected;
+
+    /// <summary>The row rejects with a value.</summary>
+    [Description("The row rejects with a value: `rejects value`.")]
+    public sealed record Rejects(DocValue Value) : DocExpected;
+}
+
+/// <summary>The tags a row expects its value to carry, or not to carry.</summary>
+public sealed record DocTagExpectation(
+    [property: Description("Full `@Tag(arg)` applications.")]
+    IReadOnlyList<string> Tags,
+    [property: DocOptional]
+    [property: Description("True for `not tagged [...]`: the value carries none of the tags.")]
+    bool Not);
+
+/// <summary>The operator a row compares with.</summary>
 [JsonConverter(typeof(DocEnumConverter<DocComparison>))]
 public enum DocComparison
 {
+    [JsonStringEnumMemberName("==")]
+    Equal,
     [JsonStringEnumMemberName("!=")]
     NotEqual,
     [JsonStringEnumMemberName("<")]
@@ -602,6 +707,7 @@ public static class DocComparisons
     /// <summary>The operator as written, which is also its name in <c>docs.json</c>.</summary>
     public static string Text(this DocComparison op) => op switch
     {
+        DocComparison.Equal => "==",
         DocComparison.NotEqual => "!=",
         DocComparison.Less => "<",
         DocComparison.LessOrEqual => "<=",
@@ -611,21 +717,28 @@ public static class DocComparisons
     };
 }
 
-/// <summary>The primary kind of an expectation.</summary>
-[JsonConverter(typeof(DocEnumConverter<DocExpectedKind>))]
-public enum DocExpectedKind { Equality, Pattern, Rejects, Unknown }
-
 /// <summary>One item of an <c>is { … }</c> pattern: a field and its value, or a predicate.</summary>
-public sealed record DocPatternItem(
-    [property: DocOptional]
-    [property: Description("Dot-separated field path for a `Path: Value` equality item.")]
-    string? Path,
-    [property: DocOptional]
-    [property: Description("Rendered source-like expression for a `Path: Value` equality item.")]
-    string? Value,
-    [property: DocOptional]
-    [property: Description("Rendered Boolean predicate expression (e.g. `Total > 50.00`, `Items.contains(x)`) for a predicate item.")]
-    string? Predicate);
+[Description("One item of an `is { … }` pattern.")]
+[JsonPolymorphic(TypeDiscriminatorPropertyName = "kind")]
+[JsonDerivedType(typeof(Field), "field")]
+[JsonDerivedType(typeof(Predicate), "predicate")]
+public abstract record DocPatternItem
+{
+    private DocPatternItem() { }
+
+    /// <summary>A <c>Path: Value</c> item.</summary>
+    [Description("A `Path: Value` item.")]
+    public sealed record Field(
+        [property: Description("Dot-separated field path.")]
+        string Path,
+        DocValue Value) : DocPatternItem;
+
+    /// <summary>A Boolean predicate item.</summary>
+    [Description("A Boolean predicate item (`Total > 50.00`, `Items.contains(x)`).")]
+    public sealed record Predicate(
+        [property: Description("The predicate, rendered as source.")]
+        string Text) : DocPatternItem;
+}
 
 /// <summary>A value of a row and the type its text does not name.</summary>
 public sealed record DocInferredValue(string Value, string Type);
@@ -678,8 +791,8 @@ public sealed record DocRequirementAnchor(
     [property: Description("Transition label in the form `<transition-name>: <source> -> <target>`. Present only when `kind` is `transition`.")]
     string? Transition,
     [property: DocOptional]
-    [property: Description("The outcome of the verify block, as its own `status` reads. Present only when `kind` is `verification` and the build ran its claims.")]
-    DocClaimStatus? Status);
+    [property: Description("The result of the verify block, as its own `result` reads. Present exactly when `kind` is `verification`.")]
+    ClaimResult? Result);
 
 /// <summary>What fulfils a requirement.</summary>
 [JsonConverter(typeof(DocEnumConverter<DocRequirementKind>))]

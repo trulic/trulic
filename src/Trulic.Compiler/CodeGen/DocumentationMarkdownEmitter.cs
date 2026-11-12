@@ -51,8 +51,8 @@ public static class DocumentationMarkdownEmitter
                             sb.Append(" on type `").Append(anchor.TypeAlias).Append('`');
                         if (anchor.Verification is not null)
                             sb.Append(" / verify `").Append(anchor.Verification).Append('`');
-                        if (anchor.Status is { } status)
-                            sb.Append(" — ").Append(DocJson.NameOf(status));
+                        if (anchor.Result is { } result)
+                            sb.Append(" — ").Append(result.Label());
                         break;
                     case DocRequirementKind.Transition:
                         if (anchor.Shape is not null)
@@ -798,7 +798,7 @@ public static class DocumentationMarkdownEmitter
         {
             sb.Append("- **").Append(v.Name).Append("**");
             AppendDocSummary(sb, v.Docs);
-            AppendStatus(sb, v.Status, cases: null);
+            AppendResult(sb, v.Result);
             if (v.Fulfills.Count > 0)
                 sb.Append(" — fulfills ").Append(page.References(v.Fulfills));
             sb.Append('\n');
@@ -821,7 +821,7 @@ public static class DocumentationMarkdownEmitter
         {
             var bindingList = string.Join(", ", claim.Bindings.Select(b => b.Type is null ? b.Name : $"{b.Name}: {b.Type}"));
             sb.Append("- **").Append(claim.Name).Append("**");
-            AppendStatus(sb, claim.Status, claim.SampleCount);
+            AppendResult(sb, claim.Result);
             sb.Append(" — `forall (").Append(bindingList).Append(')');
             if (claim.Where is not null)
                 sb.Append(" where ").Append(claim.Where);
@@ -829,28 +829,26 @@ public static class DocumentationMarkdownEmitter
             if (claim.Fulfills.Count > 0)
                 sb.Append(" — fulfills ").Append(page.References(claim.Fulfills));
             sb.Append('\n');
-            if (claim.AssumptionEvidence is { } evidence)
-                sb.Append("  - Assumption evidence: ").Append(evidence).Append('\n');
+            if (claim.Result is ClaimResult.Proven { Assumptions: { } assumptions })
+                sb.Append("  - Assumption evidence: ").Append(assumptions).Append('\n');
             foreach (var assertion in claim.Assertions)
                 sb.Append("  - ").Append(FormatVerifyAssertion(assertion)).Append('\n');
         }
         sb.Append('\n');
     }
 
-    /// <summary>
-    /// A claim's outcome badge (<c> _[verified]_</c>, <c> _[sampled(40)]_</c>),
-    /// or nothing when the build ran no claims or has no outcome for it (#407).
-    /// </summary>
-    private static void AppendStatus(StringBuilder sb, DocClaimStatus? status, int? cases)
+    /// <summary>A claim's badge (<c> _[verified]_</c>, <c> _[sampled(40)]_</c>,
+    /// <c> _[not run]_</c>): every claim has one (#407, #1392).</summary>
+    private static void AppendResult(StringBuilder sb, ClaimResult result) =>
+        sb.Append(" _[").Append(result.Label()).Append("]_");
+
+    /// <summary>What a page shows for a value: its text, or the redaction marker (ADR-0017).</summary>
+    private static string ValueText(DocValue value) => value switch
     {
-        if (status is not { } outcome) return;
-        sb.Append(" _[").Append(outcome switch
-        {
-            DocClaimStatus.Sampled => DocVerificationStatus.Sampled(cases ?? 0),
-            DocClaimStatus.Skipped => "skipped: rows failed",
-            _ => DocJson.NameOf(outcome),
-        }).Append("]_");
-    }
+        DocValue.Shown shown => shown.Text,
+        DocValue.Redacted => "[redacted]",
+        _ => throw new ArgumentOutOfRangeException(nameof(value), value, "not a value"),
+    };
 
     private static void AppendDocSummary(StringBuilder sb, string? docs)
     {
@@ -921,7 +919,7 @@ public static class DocumentationMarkdownEmitter
             sb.Append("```trulic\n");
             foreach (var a in ex.Assignments)
             {
-                sb.Append(a.Path).Append(": ").Append(a.Redacted ? DocRedaction.Placeholder : a.Value);
+                sb.Append(a.Path).Append(": ").Append(ValueText(a.Value));
                 // #1241 (D5): the type of a value whose text does not name it.
                 if (a.InferredType is { } inferredType)
                     sb.Append("  // ").Append(inferredType);
@@ -1172,9 +1170,11 @@ public static class DocumentationMarkdownEmitter
     private static string FormatVerifyAssertion(DocAssertion assertion)
     {
         // A row of facts that names its starting state (#744) reads as written.
+        var inputs = assertion.Inputs.Select(input =>
+            input.Path is null ? ValueText(input.Value) : $"{input.Path}: {ValueText(input.Value)}").ToList();
         var inputBlock = assertion.From is { } from
-            ? $"{assertion.Inputs[0]} from {from}"
-            : assertion.Inputs.Count == 1 ? assertion.Inputs[0] : $"({string.Join(", ", assertion.Inputs)})";
+            ? $"{inputs[0]} from {from}"
+            : inputs.Count == 1 ? inputs[0] : $"({string.Join(", ", inputs)})";
         var inferred = assertion.Inferred.Select(value => $"`{EscapePipe(value.Value)}: {value.Type}`").Distinct(StringComparer.Ordinal).ToList();
         var suffix = inferred.Count == 0 ? "" : " — inferred: " + string.Join(", ", inferred);
         return $"`{EscapePipe(inputBlock)}` {EscapePipe(FormatExpected(assertion.Expected))}{suffix}";
@@ -1186,36 +1186,33 @@ public static class DocumentationMarkdownEmitter
     /// row prints in the spelling it was written with (#744; local review N6):
     /// <c>is</c> or <c>is not</c>, or its operator.
     /// </summary>
-    private static string FormatExpected(DocExpected expected)
+    private static string FormatExpected(DocExpected expected) => expected switch
     {
-        var primary = expected.Kind switch
+        DocExpected.Compares compares => FormatCompares(compares),
+        DocExpected.Matches matches => "is { " + string.Join(", ", matches.Items.Select(item => item switch
         {
-            DocExpectedKind.Equality => $"{Keyword(expected)} {expected.Value}",
-            DocExpectedKind.Pattern => "is { " + string.Join(", ", expected.Fields!.Select(item =>
-                item.Path is not null ? $"{item.Path}: {item.Value}" : item.Predicate)) + " }",
-            DocExpectedKind.Rejects => "rejects " + expected.Value,
-            _ => "<unknown expectation>",
-        };
-        var parts = new List<string> { primary };
-        if (expected.Emits is not null)
-            parts.Add("emits [" + string.Join(", ", expected.Emits) + "]");
-        if (expected.TaggedWith is not null)
-            parts.Add((expected.NotTagged ? "not tagged [" : "tagged [") + string.Join(", ", expected.TaggedWith) + "]");
-        return string.Join(" ", parts);
-    }
+            DocPatternItem.Field field => $"{field.Path}: {ValueText(field.Value)}",
+            DocPatternItem.Predicate predicate => predicate.Text,
+            _ => throw new ArgumentOutOfRangeException(nameof(expected), item, "not a pattern item"),
+        })) + " }",
+        DocExpected.Rejects rejects => "rejects " + ValueText(rejects.Value),
+        _ => throw new ArgumentOutOfRangeException(nameof(expected), expected, "not an expectation"),
+    };
 
-    /// <summary>The keyword of a comparison row as written: <c>is</c> for a
-    /// row tagged or spelled with <c>is</c>, <c>is not</c>, or its operator.</summary>
-    private static string Keyword(DocExpected expected)
+    private static string FormatCompares(DocExpected.Compares compares)
     {
-        if (expected.TaggedWith is not null) return "is";
-        return expected.ComparisonOp switch
+        var keyword = (compares.Op, compares.SpelledIs) switch
         {
-            null when expected.SpelledIs => "is",
-            DocComparison.NotEqual when expected.SpelledIs => "is not",
-            null => "==",
-            { } op => op.Text(),
+            (DocComparison.Equal, true) => "is",
+            (DocComparison.NotEqual, true) => "is not",
+            var (op, _) => op.Text(),
         };
+        var parts = new List<string> { $"{keyword} {ValueText(compares.Value)}" };
+        if (compares.Emits is { } emits)
+            parts.Add("emits [" + string.Join(", ", emits) + "]");
+        if (compares.Tagged is { } tagged)
+            parts.Add((tagged.Not ? "not tagged [" : "tagged [") + string.Join(", ", tagged.Tags) + "]");
+        return string.Join(" ", parts);
     }
 
     /// <summary>

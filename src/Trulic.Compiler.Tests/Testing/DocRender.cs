@@ -21,6 +21,16 @@ internal sealed record MermaidRender(string Diagram, IReadOnlyList<Diagnostic> D
 /// </summary>
 internal static class DocRender
 {
+    /// <summary>A run that answered each claim of <paramref name="results"/>,
+    /// keyed by <c>DocVerificationStatus.KeyFor</c>, and no other.</summary>
+    public static DocClaimRun Claims(IReadOnlyDictionary<string, ClaimResult> results) =>
+        new(results, new HashSet<string>(StringComparer.Ordinal));
+
+    /// <summary>A run that answered no claim and found each arrow of
+    /// <paramref name="arrows"/> uncertified.</summary>
+    public static DocClaimRun Uncertified(params string[] arrows) =>
+        new(new Dictionary<string, ClaimResult>(StringComparer.Ordinal), new HashSet<string>(arrows, StringComparer.Ordinal));
+
     /// <summary>The page of <paramref name="module"/>, built as a system of its own.</summary>
     public static string Markdown(ModuleDecl module) => Markdown(module, config: null, out _);
 
@@ -35,7 +45,7 @@ internal static class DocRender
         ModuleDecl module,
         TrulicProjectConfig? config,
         out IReadOnlyList<Diagnostic> diagnostics,
-        IReadOnlyDictionary<string, string>? verificationStatus = null,
+        DocClaimRun? claims = null,
         IReadOnlyList<ModuleDecl>? allModules = null,
         IReadOnlyList<ModuleTrustEntry>? buildTrust = null,
         DocInferredTypes? inferred = null,
@@ -44,7 +54,7 @@ internal static class DocRender
         var modules = allModules ?? [module];
         var build = DocSystemBuilder.Build(modules, inferred ?? DocInferredTypes.None, config, new DocRunFacts
         {
-            VerificationStatus = verificationStatus,
+            Claims = claims,
             BuildTrust = buildTrust,
             Evidence = evidence,
         });
@@ -57,14 +67,14 @@ internal static class DocRender
         IReadOnlyList<ModuleDecl> modules,
         AnalysisResult? analysis = null,
         TrulicProjectConfig? config = null,
-        IReadOnlyDictionary<string, string>? verificationStatus = null,
+        DocClaimRun? claims = null,
         IReadOnlyList<ModuleTrustEntry>? buildTrust = null,
         IReadOnlyDictionary<string, DocCallerCredit>? callerCredit = null,
         IReadOnlyDictionary<string, DocOwnerFigures>? ownerFigures = null,
         DocEvidenceReport? evidence = null) =>
         DocumentationJsonEmitter.Emit(DocSystemBuilder.Build(modules, analysis, config, new DocRunFacts
         {
-            VerificationStatus = verificationStatus,
+            Claims = claims,
             BuildTrust = buildTrust,
             CallerCredit = callerCredit,
             OwnerFigures = ownerFigures,
@@ -76,19 +86,19 @@ internal static class DocRender
         IReadOnlyList<ModuleDecl> modules,
         bool hasRequirements,
         bool hasGovernance,
-        IReadOnlyDictionary<string, string?>? moduleStatus = null,
+        IReadOnlyDictionary<string, DocModuleBadge>? moduleBadges = null,
         TrulicProjectConfig? config = null) =>
         DocumentationMarkdownEmitter.EmitIndex(
-            DocSystemBuilder.Build(modules, analysis: null, config, new DocRunFacts { ModuleStatus = moduleStatus }).System,
+            DocSystemBuilder.Build(modules, analysis: null, config, new DocRunFacts { ModuleBadges = moduleBadges }).System,
             hasRequirements, hasGovernance);
 
     /// <summary>The Requirements Coverage page of <paramref name="modules"/>.</summary>
     public static string? Requirements(
         IReadOnlyList<ModuleDecl> modules,
         TrulicProjectConfig? config = null,
-        IReadOnlyDictionary<string, string>? verificationStatus = null) =>
+        DocClaimRun? claims = null) =>
         DocumentationMarkdownEmitter.EmitRequirements(DocSystemBuilder.Build(
-            modules, analysis: null, config, new DocRunFacts { VerificationStatus = verificationStatus }).System);
+            modules, analysis: null, config, new DocRunFacts { Claims = claims }).System);
 
     /// <summary>The Tag Governance page of <paramref name="modules"/>.</summary>
     public static string? TagGovernance(IReadOnlyList<ModuleDecl> modules) =>

@@ -53,39 +53,28 @@ public static partial class DocSystemBuilder
         Func<VerifyAssertion, DocNotAllowed?>? notAllowed) =>
         new(block.Name,
             Docs(block.Doc),
-            StatusOf(scope, target, DocVerificationStatus.Verify, block.Location)?.Status,
+            ResultOf(scope, target, DocVerificationStatus.Verify, block.Location),
             [.. block.Assertions.Select(assertion => Assertion(scope, assertion, redactedFor?.Invoke(assertion), notAllowed))],
             block.Fulfills.ToList());
 
-    /// <summary>A <c>verify … forall</c> claim. A <c>sampled(N)</c> badge is
-    /// the <see cref="DocClaimStatus.Sampled"/> status with its case count.</summary>
+    /// <summary>A <c>verify … forall</c> claim.</summary>
     private static DocForallClaim Forall(
-        ModuleScope scope, ForallBlock block, string target, Func<VerifyAssertion, IReadOnlyCollection<int>?>? redactedFor)
-    {
-        var status = StatusOf(scope, target, DocVerificationStatus.Forall, block.Location);
-        string? evidence = null;
-        scope.Context.Run.VerificationStatus?.TryGetValue(
-            DocVerificationStatus.EvidenceKeyFor(target, DocVerificationStatus.Forall, block.Location.Line, block.Location.Column),
-            out evidence);
-        return new DocForallClaim(
-            block.Name,
-            status?.Status,
-            status?.Cases,
-            evidence,
+        ModuleScope scope, ForallBlock block, string target, Func<VerifyAssertion, IReadOnlyCollection<int>?>? redactedFor) =>
+        new(block.Name,
+            ResultOf(scope, target, DocVerificationStatus.Forall, block.Location),
             [.. block.Bindings.Select(binding => new DocBinding(binding.Name, binding.Type?.Format()))],
             block.Where is null ? null : TrulicExpressionFormatter.Format(block.Where),
             [.. block.Assertions.Select(assertion => Assertion(scope, assertion, redactedFor?.Invoke(assertion), notAllowed: null))],
             block.Fulfills.ToList());
-    }
 
-    /// <summary>The outcome the build filed for a claim, or null when the
-    /// build ran no claims or has no entry for it (#407).</summary>
-    private static (DocClaimStatus Status, int? Cases)? StatusOf(
-        ModuleScope scope, string target, string claimKind, SourceLocation location) =>
-        scope.Context.Run.VerificationStatus is { } statuses
-        && statuses.TryGetValue(DocVerificationStatus.KeyFor(target, claimKind, location.Line, location.Column), out var status)
-            ? ParseStatus(status)
-            : null;
+    /// <summary>The result the build's run gave a claim (#407, #1392): not
+    /// run when the build ran no claims, and no result when the run answered
+    /// it nothing.</summary>
+    private static ClaimResult ResultOf(ModuleScope scope, string target, string claimKind, SourceLocation location) =>
+        scope.Context.Run.Claims is not { } claims ? new ClaimResult.NotRun()
+        : claims.Results.TryGetValue(DocVerificationStatus.KeyFor(target, claimKind, location.Line, location.Column), out var result)
+            ? result
+            : new ClaimResult.NoResult();
 
     /// <summary>
     /// One row: its inputs as written, the state a row of facts folds from,
@@ -107,7 +96,13 @@ public static partial class DocSystemBuilder
         var from = TransitionFacts.FromStateOf(assertion);
         var inputs = from is null ? assertion.Inputs : [assertion.Inputs[0]];
         var written = inputs
-            .Select((input, i) => IsRedacted(i) ? RedactedInput(input) : TrulicExpressionFormatter.Format(input))
+            .Select((input, i) =>
+            {
+                var (path, value) = input is FieldAssignment { IsMapEntry: false } named
+                    ? (string.Join(".", named.Path), named.Value)
+                    : (null, input);
+                return new DocRowInput(path, IsRedacted(i) ? new DocValue.Redacted() : Value(scope, value));
+            })
             .ToList();
 
         // #1241 (D5): the type the typing pass gives each input, one for
@@ -140,10 +135,10 @@ public static partial class DocSystemBuilder
             notAllowed?.Invoke(assertion));
     }
 
-    /// <summary>The operator a row compares with; null for the default <c>==</c>.</summary>
-    private static DocComparison? Comparison(string op) => op switch
+    /// <summary>The operator a row compares with.</summary>
+    private static DocComparison Comparison(string op) => op switch
     {
-        "==" => null,
+        "==" => DocComparison.Equal,
         "!=" => DocComparison.NotEqual,
         "<" => DocComparison.Less,
         "<=" => DocComparison.LessOrEqual,
@@ -152,56 +147,50 @@ public static partial class DocSystemBuilder
         _ => throw new ArgumentOutOfRangeException(nameof(op), op, "not a comparison operator"),
     };
 
-    /// <summary>The expected outcome of a row. Compound forms such as
-    /// <c>== x emits [...]</c> set a primary kind and the sidecars beside it.</summary>
+    /// <summary>
+    /// The expected outcome of a row: a comparison, which alone carries the
+    /// <c>emits</c> and <c>tagged</c> forms; a pattern; or a rejection. A
+    /// form the parser does not produce stops the build.
+    /// </summary>
     private static DocExpected Expected(ModuleScope scope, VerifyExpectation expected)
     {
-        DocExpectedKind kind;
-        string? value = null, valueType = null;
-        DocComparison? comparisonOp = null;
-        List<DocPatternItem>? fields = null;
         if (expected.EqualityValue is { } equality)
         {
-            kind = DocExpectedKind.Equality;
-            value = TrulicExpressionFormatter.Format(equality);
-            valueType = scope.TypeOf(equality);
-            comparisonOp = Comparison(expected.ComparisonOp);
-        }
-        else if (expected.PatternItems is { } items)
-        {
-            kind = DocExpectedKind.Pattern;
-            fields = [.. items.Select(item => item.Field is { } field
-                ? new DocPatternItem(string.Join(".", field.Path), TrulicExpressionFormatter.Format(field.Value), null)
-                : new DocPatternItem(null, null, TrulicExpressionFormatter.Format(item.Predicate!)))];
-        }
-        else if (expected.RejectsValue is { } rejects)
-        {
-            kind = DocExpectedKind.Rejects;
-            value = TrulicExpressionFormatter.Format(rejects);
-            valueType = scope.TypeOf(rejects);
-        }
-        else
-        {
-            kind = DocExpectedKind.Unknown;
-        }
-
-        return new DocExpected(
-            kind,
-            value,
-            valueType,
-            comparisonOp,
-            kind == DocExpectedKind.Equality && expected.SpelledIs,
-            fields,
-            expected.EmitsValues?.Select(TrulicExpressionFormatter.Format).ToList(),
             // The shared tag formatter keeps a parameterized tag's arguments
             // (`@Owner(Level: 2)`).
-            expected.TaggedWith?.Select(TrulicExpressionFormatter.FormatTag).ToList(),
-            expected.TaggedWith is not null && expected.NotTagged);
+            var tagged = expected.TaggedWith is { } tags
+                ? new DocTagExpectation([.. tags.Select(TrulicExpressionFormatter.FormatTag)], expected.NotTagged)
+                : null;
+            return new DocExpected.Compares(
+                Comparison(expected.ComparisonOp),
+                Value(scope, equality),
+                // `is value tagged [...]` is written with `is`.
+                expected.SpelledIs || tagged is not null,
+                expected.EmitsValues?.Select(TrulicExpressionFormatter.Format).ToList(),
+                tagged);
+        }
+        if (expected.EmitsValues is not null || expected.TaggedWith is not null)
+            throw new InvalidOperationException("an `emits` or `tagged` expectation needs a compared value");
+        if (expected.PatternItems is { } items)
+            return new DocExpected.Matches([.. items.Select(item => item switch
+            {
+                { Field: { } field } => (DocPatternItem)new DocPatternItem.Field(string.Join(".", field.Path), Value(scope, field.Value)),
+                { Predicate: { } predicate } => new DocPatternItem.Predicate(TrulicExpressionFormatter.Format(predicate)),
+                _ => throw new InvalidOperationException("a pattern item is a field or a predicate"),
+            })]);
+        if (expected.RejectsValue is { } rejects)
+            return new DocExpected.Rejects(Value(scope, rejects));
+        throw new InvalidOperationException("a verify row's expectation has no form the docs know");
     }
 
-    private static string RedactedInput(AstNode input) => input is FieldAssignment named
-        ? $"{string.Join(".", named.Path)}: {DocRedaction.Placeholder}"
-        : DocRedaction.Placeholder;
+    /// <summary>A value as the model holds it. A whole value at a tagged
+    /// field reads as the placeholder (<see cref="DocTaggedFields"/>), which no
+    /// source can write, and is <see cref="DocValue.Redacted"/>.</summary>
+    private static DocValue Value(ModuleScope scope, AstNode value) =>
+        value is IdentifierExpr { Name: DocRedaction.Placeholder } ? new DocValue.Redacted() : Shown(scope, value);
+
+    private static DocValue.Shown Shown(ModuleScope scope, AstNode value) =>
+        new(TrulicExpressionFormatter.Format(value), scope.TypeOf(value));
 
     /// <summary>
     /// The written row input indexes whose typer-owned slots name a

@@ -87,7 +87,7 @@ with its docs, fields, and verify assertions intact.</p>
 </ul>
 <p><strong>Verified construction:</strong></p>
 <ul>
-<li><strong>positive quantity</strong> — fulfills <code>SPEC-QTY-001</code>
+<li><strong>positive quantity</strong> <em>[not run]</em> — fulfills <code>SPEC-QTY-001</code>
 <ul>
 <li><code>0</code> rejects InvalidQuantity</li>
 <li><code>1</code> == 1</li>
@@ -200,7 +200,7 @@ ReservationToken: [redacted]
 </table>
 <p><strong>Verified transitions:</strong></p>
 <ul>
-<li><strong>counts placements</strong> — fulfills <code>SPEC-COUNT-001</code>
+<li><strong>counts placements</strong> <em>[not run]</em> — fulfills <code>SPEC-COUNT-001</code>
 <ul>
 <li><code>[OrderEvent.OrderPlaced { OrderId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" }]</code> is { Total: 1 }</li>
 </ul>
@@ -262,7 +262,7 @@ flowchart LR
 </ul>
 <p><strong>Verified transitions:</strong></p>
 <ul>
-<li><strong>lifecycle</strong> — fulfills <code>SPEC-LIFE-001</code>
+<li><strong>lifecycle</strong> <em>[not run]</em> — fulfills <code>SPEC-LIFE-001</code>
 <ul>
 <li><code>Confirm(Order.Draft)</code> is { Status: OrderStatus.Confirmed }</li>
 </ul>
@@ -276,7 +276,7 @@ flowchart LR
 <p><strong>Fulfills:</strong> <code>SPEC-CANCEL-001</code>, <code>SPEC-CANCEL-002</code></p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
-<li><strong>Draft and Confirmed are cancellable</strong> — fulfills <code>SPEC-CANCEL-002</code>
+<li><strong>Draft and Confirmed are cancellable</strong> <em>[not run]</em> — fulfills <code>SPEC-CANCEL-002</code>
 <ul>
 <li><code>OrderStatus.Draft</code> == true</li>
 <li><code>OrderStatus.Paid</code> == false</li>
@@ -298,7 +298,7 @@ governed by the transitions block.</p>
 <p>Strips personal data; the return contract proves the output is clean.</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
-<li><strong>declassified output</strong>
+<li><strong>declassified output</strong> <em>[not run]</em>
 <ul>
 <li><code>[redacted]</code> is "REDACTED" not tagged [@PII]</li>
 </ul>

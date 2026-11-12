@@ -96,7 +96,7 @@ public sealed class DocsVerificationStatusTests
         using var doc = JsonDocument.Parse(json);
         var claim = doc.RootElement.GetProperty("modules")[0]
             .GetProperty("functions")[0].GetProperty("forallClaims")[0];
-        Assert.Equal("refused", claim.GetProperty("status").GetString());
+        Assert.Equal("""{"kind":"refused"}""", claim.GetProperty("result").GetRawText().Replace(" ", "").Replace("\n", "").Replace("\r", ""));
     }
 
     [Fact]
@@ -116,8 +116,9 @@ public sealed class DocsVerificationStatusTests
         using var doc = JsonDocument.Parse(json);
         var claim = doc.RootElement.GetProperty("modules")[0]
             .GetProperty("functions")[0].GetProperty("forallClaims")[0];
-        Assert.Equal("sampled", claim.GetProperty("status").GetString());
-        Assert.True(claim.GetProperty("sampleCount").GetInt32() > 0);
+        var result = claim.GetProperty("result");
+        Assert.Equal("sampled", result.GetProperty("kind").GetString());
+        Assert.True(result.GetProperty("cases").GetInt32() > 0);
     }
 
     [Fact]
@@ -142,7 +143,8 @@ public sealed class DocsVerificationStatusTests
         using var doc = JsonDocument.Parse(json);
         var claim = doc.RootElement.GetProperty("modules")[0]
             .GetProperty("functions")[0].GetProperty("forallClaims")[0];
-        Assert.Contains("vacuously verified", claim.GetProperty("assumptionEvidence").GetString());
+        Assert.Equal("proven", claim.GetProperty("result").GetProperty("kind").GetString());
+        Assert.Contains("vacuously verified", claim.GetProperty("result").GetProperty("assumptions").GetString());
         Assert.NotEmpty(Directory.GetFiles(
             Path.Combine(input, ".trulic", "proof-cache"), "*.json"));
 
@@ -163,14 +165,15 @@ public sealed class DocsVerificationStatusTests
         using var defaultDoc = JsonDocument.Parse(File.ReadAllText(Path.Combine(output, "docs.json")));
         var defaultClaim = defaultDoc.RootElement.GetProperty("modules")[0]
             .GetProperty("functions")[0].GetProperty("forallClaims")[0];
-        Assert.False(defaultClaim.TryGetProperty("assumptionEvidence", out _));
+        Assert.Equal("proven", defaultClaim.GetProperty("result").GetProperty("kind").GetString());
+        Assert.False(defaultClaim.GetProperty("result").TryGetProperty("assumptions", out _));
     }
 
     [Fact]
-    public void WithoutClaims_OmitsStatus_InMarkdownAndJson()
+    public void WithoutClaims_MarksEachClaimNotRun_InMarkdownAndJson()
     {
         // The test seam renders the docs without running a claim: no Z3 run,
-        // no status badge or field, and the verdict says so.
+        // each claim reads not run (#1392), and the verdict says so.
         var (input, output) = Workspace();
         int exit;
         string text;
@@ -181,12 +184,13 @@ public sealed class DocsVerificationStatusTests
 
         var md = File.ReadAllText(Path.Combine(output, "Test.Docs.Refused.md"));
         Assert.DoesNotContain("_[refused]_", md);
+        Assert.Equal(2, md.Split("_[not run]_").Length - 1);
 
         var json = File.ReadAllText(Path.Combine(output, "docs.json"));
         using var doc = JsonDocument.Parse(json);
         var claim = doc.RootElement.GetProperty("modules")[0]
             .GetProperty("functions")[0].GetProperty("forallClaims")[0];
-        Assert.False(claim.TryGetProperty("status", out _));
+        Assert.Equal("notRun", claim.GetProperty("result").GetProperty("kind").GetString());
     }
 
     // Q48: the example row fails, so the forall claim over the same function
@@ -228,7 +232,7 @@ public sealed class DocsVerificationStatusTests
         using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(output, "docs.json")));
         var claim = doc.RootElement.GetProperty("modules")[0]
             .GetProperty("functions")[0].GetProperty("forallClaims")[0];
-        Assert.Equal("skipped", claim.GetProperty("status").GetString());
+        Assert.Equal("skipped", claim.GetProperty("result").GetProperty("kind").GetString());
     }
 
     [Fact]

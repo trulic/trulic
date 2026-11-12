@@ -2,6 +2,7 @@ using System.Text.Json;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Docs;
 using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Tests.CodeGen;
@@ -41,7 +42,7 @@ public class FactChainDocsTests
         }
         """;
 
-    private static (ModuleDecl Module, Dictionary<string, string> Status) Uncertified()
+    private static (ModuleDecl Module, DocClaimRun Status) Uncertified()
     {
         var module = TrulicParser.Parse(Source);
         var block = module.Declarations.OfType<UnionDecl>().Single(u => u.Name == "Lamp").Transitions!;
@@ -49,11 +50,8 @@ public class FactChainDocsTests
         var arrow = group.Facts.Single().Arrows[0];
         var owner = TransitionChains.FactChainOwner("Test.FactDocs.Lamp", group, "Tagged");
         Assert.Equal("Test.FactDocs.Lamp.Ev.Tagged", owner);
-        return (module, new Dictionary<string, string>
-        {
-            [DocVerificationStatus.KeyFor(owner, DocVerificationStatus.Arrow, arrow.Location.Line, arrow.Location.Column)] =
-                DocVerificationStatus.Uncertified,
-        });
+        return (module, DocRender.Uncertified(
+            DocVerificationStatus.KeyFor(owner, DocVerificationStatus.Arrow, arrow.Location.Line, arrow.Location.Column)));
     }
 
     [Fact]
@@ -61,7 +59,7 @@ public class FactChainDocsTests
     {
         var (module, status) = Uncertified();
 
-        var markdown = DocRender.Markdown(module, config: null, out _, verificationStatus: status);
+        var markdown = DocRender.Markdown(module, config: null, out _, claims: status);
 
         Assert.Contains("| `Tagged evt` | `Off => On when evt.Label < \"m\"` (uncertified) |\n", markdown, StringComparison.Ordinal);
         Assert.Contains("| `Tagged evt` | `_ => unchanged` |\n", markdown, StringComparison.Ordinal);
@@ -74,7 +72,7 @@ public class FactChainDocsTests
         var (module, status) = Uncertified();
         var analysis = SemanticAnalyzer.Analyze([module]);
 
-        var json = DocRender.Json(analysis.Modules, analysis, verificationStatus: status);
+        var json = DocRender.Json(analysis.Modules, analysis, claims: status);
         DocArtifactSchemaTests.AssertConformsToSchema(json);
 
         using var doc = JsonDocument.Parse(json);

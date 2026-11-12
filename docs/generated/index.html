@@ -158,7 +158,7 @@ blockquote { margin: 0; padding: 0 16px; border-left: 3px solid var(--line); col
 <li><a href="#governance">Tag Governance</a></li>
 </ul>
 <h2>System evidence</h2>
-<p><strong>Evidence:</strong> 784 outcomes · 781 by rows · 1 by proof · 0 sampled · 0 unverified · 0 dead · 2 without evidence (2 plain; no row owed) · CC 787; mutation: 758 variants · 675 by rows · 7 by defect · 46 by analysis · 0 by proof · 19 equivalent (Z3) · 11 equivalent (Sampled)</p>
+<p><strong>Evidence:</strong> 784 outcomes · 781 by rows · 1 by proof · 0 sampled · 0 unverified · 0 dead · 2 without evidence (2 plain; no row owed) · CC 787; mutation: 764 variants · 681 by rows · 7 by defect · 46 by analysis · 0 by proof · 19 equivalent (Z3) · 11 equivalent (Sampled)</p>
 </section>
 <section id="m-Examples.AdvancedPatterns" class="page module">
 <h1>Module: Examples.AdvancedPatterns</h1>
@@ -5860,6 +5860,18 @@ symbolic one, and a syntactically-dead variant from a UNSAT-dead one.</p>
 <li><strong><code>RefusedUnknown</code></strong></li>
 </ul>
 </div>
+<div class="decl" id="d-Trulic.Verification.VerificationPolicy.ClaimBadge" data-name="claimbadge">
+<h3><code>ClaimBadge</code></h3>
+<p>The badge a claim's outcome renders as in the docs (#407, #922, #1392).</p>
+<ul>
+<li><strong><code>Verified</code></strong></li>
+<li><strong><code>Proven</code></strong></li>
+<li><strong><code>Sampled</code></strong></li>
+<li><strong><code>Refused</code></strong></li>
+<li><strong><code>Unverified</code></strong></li>
+<li><strong><code>Failed</code></strong></li>
+</ul>
+</div>
 <h2>Functions</h2>
 <div class="decl" id="d-Trulic.Verification.VerificationPolicy.RefusalOutcome" data-name="refusaloutcome">
 <h3><code>pure RefusalOutcome(kind: RefusalKind): ProofEngineOutcome</code></h3>
@@ -5999,41 +6011,41 @@ JUnit skipped).</p>
 </ul>
 </div>
 <div class="decl" id="d-Trulic.Verification.VerificationPolicy.DocBadge" data-name="docbadge">
-<h3><code>pure DocBadge(state: VerificationState): String</code></h3>
-<p>Documentation badge rendered for a claim status (#407).</p>
+<h3><code>pure DocBadge(state: VerificationState): ClaimBadge</code></h3>
+<p>The badge of a verify block's outcome in the docs (#407).</p>
 <p><strong>Evidence:</strong> 4 outcomes · 4 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 4</p>
-<p><strong>Mutation:</strong> no variants</p>
+<p><strong>Mutation:</strong> 4 variants · 4 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Doc badge per state</strong> <em>[verified]</em>
 <ul>
-<li><code>VerificationState.Verified</code> == "verified"</li>
-<li><code>VerificationState.Failed</code> == "failed"</li>
-<li><code>VerificationState.Unverified</code> == "unverified"</li>
-<li><code>VerificationState.Refused</code> == "refused"</li>
+<li><code>VerificationState.Verified</code> == ClaimBadge.Verified</li>
+<li><code>VerificationState.Failed</code> == ClaimBadge.Failed</li>
+<li><code>VerificationState.Unverified</code> == ClaimBadge.Unverified</li>
+<li><code>VerificationState.Refused</code> == ClaimBadge.Refused</li>
 </ul>
 </li>
 </ul>
 </div>
 <div class="decl" id="d-Trulic.Verification.VerificationPolicy.ForallDocBadge" data-name="foralldocbadge">
-<h3><code>pure ForallDocBadge(state: VerificationState, sampled: Boolean): String</code></h3>
-<p>Documentation badge rendered for a forall claim. A Verified claim is
-"proven" when Z3 proved it and "sampled" when Z3 refused and the sampler
-held; the renderer appends the case count to "sampled".</p>
+<h3><code>pure ForallDocBadge(state: VerificationState, sampled: Boolean): ClaimBadge</code></h3>
+<p>The badge of a forall claim's outcome in the docs. A Verified claim is
+Proven when Z3 proved it and Sampled when Z3 refused and the sampler
+held; the doc model carries the case count beside Sampled.</p>
 <p><strong>Evidence:</strong> 3 outcomes · 3 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 3</p>
-<p><strong>Mutation:</strong> no variants</p>
+<p><strong>Mutation:</strong> 2 variants · 2 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Forall badge per state</strong> <em>[verified]</em>
 <ul>
-<li><code>(VerificationState.Verified, false)</code> == "proven"</li>
-<li><code>(VerificationState.Verified, true)</code> == "sampled"</li>
-<li><code>(VerificationState.Failed, false)</code> == "failed"</li>
-<li><code>(VerificationState.Failed, true)</code> == "failed"</li>
-<li><code>(VerificationState.Unverified, false)</code> == "unverified"</li>
-<li><code>(VerificationState.Unverified, true)</code> == "unverified"</li>
-<li><code>(VerificationState.Refused, false)</code> == "refused"</li>
-<li><code>(VerificationState.Refused, true)</code> == "refused"</li>
+<li><code>(VerificationState.Verified, false)</code> == ClaimBadge.Proven</li>
+<li><code>(VerificationState.Verified, true)</code> == ClaimBadge.Sampled</li>
+<li><code>(VerificationState.Failed, false)</code> == ClaimBadge.Failed</li>
+<li><code>(VerificationState.Failed, true)</code> == ClaimBadge.Failed</li>
+<li><code>(VerificationState.Unverified, false)</code> == ClaimBadge.Unverified</li>
+<li><code>(VerificationState.Unverified, true)</code> == ClaimBadge.Unverified</li>
+<li><code>(VerificationState.Refused, false)</code> == ClaimBadge.Refused</li>
+<li><code>(VerificationState.Refused, true)</code> == ClaimBadge.Refused</li>
 </ul>
 </li>
 </ul>
@@ -6288,9 +6300,9 @@ by the <code>verify.failOn</code> policy occurred.</p>
 </div>
 <h2>Module evidence</h2>
 <p><strong>Evidence:</strong> 84 outcomes · 84 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 81</p>
-<p><strong>Mutation:</strong> 63 variants · 61 by rows · 0 by defect · 0 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)</p>
+<p><strong>Mutation:</strong> 69 variants · 67 by rows · 0 by defect · 0 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)</p>
 <h2>Trust</h2>
-<p><strong>Totals:</strong> 84 outcomes · 84 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 81; mutation: 63 variants · 61 by rows · 0 by defect · 0 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)</p>
+<p><strong>Totals:</strong> 84 outcomes · 84 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 81; mutation: 69 variants · 67 by rows · 0 by defect · 0 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)</p>
 <p>No trust entries.</p>
 </section>
 <section id="m-Trulic.Verification.CoveragePolicy" class="page module">
@@ -7921,8 +7933,8 @@ DO NOT use for new systems. Retained only for legacy integration.</p>
 <tr><td>Trulic.Verification.MutationPolicy</td><td>52 outcomes · 52 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 40</td><td>40 variants · 36 by rows · 0 by defect · 0 by analysis · 0 by proof · 4 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
 <tr><td>Trulic.Verification.NumericEvidencePolicy</td><td>0 outcomes · 0 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 3</td><td>9 variants · 7 by rows · 0 by defect · 0 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
 <tr><td>Trulic.Verification.SmtEncodingPolicy</td><td>50 outcomes · 50 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 52</td><td>56 variants · 56 by rows · 0 by defect · 0 by analysis · 0 by proof · 0 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
-<tr><td>Trulic.Verification.VerificationPolicy</td><td>84 outcomes · 84 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 81</td><td>63 variants · 61 by rows · 0 by defect · 0 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
-<tr><td>Total</td><td>784 outcomes · 781 by rows · 1 by proof · 0 sampled · 0 unverified · 0 dead · 2 without evidence (2 plain; no row owed) · CC 787</td><td>758 variants · 675 by rows · 7 by defect · 46 by analysis · 0 by proof · 19 equivalent (Z3) · 11 equivalent (Sampled)</td></tr>
+<tr><td>Trulic.Verification.VerificationPolicy</td><td>84 outcomes · 84 by rows · 0 by proof · 0 sampled · 0 unverified · 0 dead · 0 without evidence · CC 81</td><td>69 variants · 67 by rows · 0 by defect · 0 by analysis · 0 by proof · 2 equivalent (Z3) · 0 equivalent (Sampled)</td></tr>
+<tr><td>Total</td><td>784 outcomes · 781 by rows · 1 by proof · 0 sampled · 0 unverified · 0 dead · 2 without evidence (2 plain; no row owed) · CC 787</td><td>764 variants · 681 by rows · 7 by defect · 46 by analysis · 0 by proof · 19 equivalent (Z3) · 11 equivalent (Sampled)</td></tr>
 </tbody></table>
 <table>
 <thead>

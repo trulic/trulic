@@ -126,9 +126,9 @@ public class DocArtifactSchemaTests
     public void ForallClaimArtifact_ConformsToSchema()
     {
         // This case keeps the schema entries for `forallClaims`,
-        // `forallClaim`, `forallStatus`, `sampleCount`, `forallBinding`,
-        // and the `comparisonOp` field honest, with each badge a forall
-        // claim can carry (#922).
+        // `forallClaim`, `claimResult`, `forallBinding` and an ordering
+        // `compares` expectation honest, with each result a forall claim can
+        // carry (#922, #1392).
         var module = TrulicParser.Parse("""
             module Test.PropertyBlocks
 
@@ -150,20 +150,37 @@ public class DocArtifactSchemaTests
         string KeyOf(ForallBlock block) => DocVerificationStatus.KeyFor(
             "Test.PropertyBlocks.ApplyDiscount", DocVerificationStatus.Forall,
             block.Location.Line, block.Location.Column);
-        foreach (var (first, second) in new[]
+        foreach (var (first, second) in new (ClaimResult, ClaimResult)[]
                  {
-                     (DocVerificationStatus.Proven, DocVerificationStatus.Sampled(200)),
-                     ("failed", "refused"),
-                     ("unverified", DocVerificationStatus.Sampled(0)),
-                     (DocVerificationStatus.Skipped, DocVerificationStatus.Proven),
+                     (new ClaimResult.Proven("assumptions"), new ClaimResult.Sampled(200)),
+                     (new ClaimResult.Failed(), new ClaimResult.Refused()),
+                     (new ClaimResult.Unverified(), new ClaimResult.Sampled(0)),
+                     (new ClaimResult.Skipped(), new ClaimResult.Proven(null)),
                  })
         {
             AssertConformsToSchema(DocRender.Json([module], result,
-                verificationStatus: new Dictionary<string, string>
+                claims: DocRender.Claims(new Dictionary<string, ClaimResult>
                 {
                     [KeyOf(blocks[0])] = first,
                     [KeyOf(blocks[1])] = second,
-                }));
+                })));
+        }
+        // The second claim got no result, and a build that runs no claims runs none.
+        AssertConformsToSchema(DocRender.Json([module], result,
+            claims: DocRender.Claims(new Dictionary<string, ClaimResult> { [KeyOf(blocks[0])] = new ClaimResult.Proven(null) })));
+
+        // A verify block never reads proven, sampled or skipped, and a forall claim never reads verified.
+        foreach (var (path, wrong) in new[]
+                 {
+                     ("forallClaims", """{"kind":"verified"}"""),
+                     ("forallClaims", """{"kind":"sampled"}"""),
+                     ("forallClaims", """{"kind":"proven","cases":3}"""),
+                     ("forallClaims", """{"kind":"maybe"}"""),
+                 })
+        {
+            var node = JsonNode.Parse(DocRender.Json([module], result))!;
+            node["modules"]![0]!["functions"]![0]![path]![0]!["result"] = JsonNode.Parse(wrong);
+            Assert.False(Evaluate(node.ToJsonString()), wrong);
         }
     }
 
@@ -314,22 +331,91 @@ public class DocArtifactSchemaTests
     [Fact]
     public void VerifyPatternItem_AcceptsEitherForm_RejectsMixed()
     {
-        // `verifyPatternItem` is strictly either a `{ path, value }` equality or
-        // a `{ predicate }` item. The oneOf branches each forbid the other's
-        // keys, so a mixed object (which would otherwise slip through a oneOf
-        // that only constrains `required`) matches neither branch.
-        var schema = LoadSchema();
-        SchemaRegistry.Global.Register(schema);
-        var item = JsonSchema.FromText(
-            "{\"$ref\": \"https://trulic.dev/spec/doc-artifact.schema.json#/$defs/patternItem\"}");
+        // A pattern item is a field or a predicate, told apart by `kind`; each
+        // branch admits no other key, so a mixed object matches neither.
+        var item = Definition("patternItem");
 
-        Assert.True(item.Evaluate(JsonNode.Parse("{\"path\":\"Total\",\"value\":\"60.00\"}")).IsValid);
-        Assert.True(item.Evaluate(JsonNode.Parse("{\"predicate\":\"Total > 50.00\"}")).IsValid);
+        Assert.True(item.Evaluate(JsonNode.Parse("""{"kind":"field","path":"Total","value":{"kind":"shown","text":"60.00"}}""")).IsValid);
+        Assert.True(item.Evaluate(JsonNode.Parse("""{"kind":"field","path":"Pin","value":{"kind":"redacted"}}""")).IsValid);
+        Assert.True(item.Evaluate(JsonNode.Parse("""{"kind":"predicate","text":"Total > 50.00"}""")).IsValid);
 
-        Assert.False(item.Evaluate(JsonNode.Parse("{\"predicate\":\"Total > 50.00\",\"value\":\"60.00\"}")).IsValid);
-        Assert.False(item.Evaluate(JsonNode.Parse("{\"path\":\"Total\"}")).IsValid);
+        Assert.False(item.Evaluate(JsonNode.Parse("""{"kind":"predicate","text":"Total > 50.00","value":{"kind":"redacted"}}""")).IsValid);
+        Assert.False(item.Evaluate(JsonNode.Parse("""{"kind":"field","path":"Total"}""")).IsValid);
+        Assert.False(item.Evaluate(JsonNode.Parse("""{"kind":"field","path":"Total","value":"60.00"}""")).IsValid);
+        Assert.False(item.Evaluate(JsonNode.Parse("""{"path":"Total","value":{"kind":"shown","text":"60.00"}}""")).IsValid);
         Assert.False(item.Evaluate(JsonNode.Parse("{}")).IsValid);
     }
+
+    /// <summary>
+    /// Each closed set of the model (#1392) is one definition whose
+    /// <c>oneOf</c> branches the <c>kind</c> discriminator tells apart, and
+    /// each branch names exactly one kind: the schema's kinds are the
+    /// record's cases, counted from the record and not from the schema.
+    /// </summary>
+    [Theory]
+    [InlineData("claimResult", typeof(ClaimResult), 9)]
+    [InlineData("value", typeof(DocValue), 2)]
+    [InlineData("expected", typeof(DocExpected), 3)]
+    [InlineData("patternItem", typeof(DocPatternItem), 2)]
+    public void ClosedSet_IsOneOfItsKinds(string definition, Type set, int cases)
+    {
+        using var schema = JsonDocument.Parse(File.ReadAllText(SchemaPath));
+        var branches = schema.RootElement.GetProperty("$defs").GetProperty(definition).GetProperty("oneOf").EnumerateArray().ToList();
+        var kinds = branches.Select(branch => branch.GetProperty("properties").GetProperty("kind").GetProperty("const").GetString()).ToList();
+        var nested = set.GetNestedTypes().Where(type => type.IsSubclassOf(set))
+            .Select(type => JsonNamingPolicy.CamelCase.ConvertName(type.Name)).ToList();
+
+        Assert.Equal(cases, nested.Count);
+        Assert.Equal(nested.Order(StringComparer.Ordinal), kinds.Order(StringComparer.Ordinal));
+        Assert.All(branches, branch => Assert.Contains("kind", branch.GetProperty("required").EnumerateArray().Select(r => r.GetString())));
+        Assert.All(branches, branch => Assert.False(branch.GetProperty("additionalProperties").GetBoolean()));
+    }
+
+    [Fact]
+    public void Expected_AdmitsTheFormsARowWrites_AndNoOther()
+    {
+        var expected = Definition("expected");
+        const string value = """{"kind":"shown","text":"1"}""";
+
+        foreach (var valid in new[]
+                 {
+                     $$$"""{"kind":"compares","op":"==","value":{{{value}}}}""",
+                     $$$"""{"kind":"compares","op":"==","value":{{{value}}},"spelledIs":true}""",
+                     $$$"""{"kind":"compares","op":"!=","value":{{{value}}},"spelledIs":true}""",
+                     $$$"""{"kind":"compares","op":"<=","value":{{{value}}}}""",
+                     $$$"""{"kind":"compares","op":"==","value":{{{value}}},"emits":["Paid"]}""",
+                     $$$"""{"kind":"compares","op":"==","value":{{{value}}},"spelledIs":true,"tagged":{"tags":["@T"]}}""",
+                     $$$"""{"kind":"compares","op":"==","value":{{{value}}},"spelledIs":true,"tagged":{"tags":["@T"],"not":true}}""",
+                     """{"kind":"compares","op":"==","value":{"kind":"redacted"}}""",
+                     """{"kind":"matches","items":[{"kind":"predicate","text":"Total > 1"}]}""",
+                     $$$"""{"kind":"rejects","value":{{{value}}}}""",
+                 })
+            Assert.True(expected.Evaluate(JsonNode.Parse(valid)).IsValid, valid);
+
+        foreach (var invalid in new[]
+                 {
+                     // `is` spells `==` or `!=` only.
+                     $$$"""{"kind":"compares","op":"<","value":{{{value}}},"spelledIs":true}""",
+                     // `emits` follows `==`, never `is`.
+                     $$$"""{"kind":"compares","op":"==","value":{{{value}}},"spelledIs":true,"emits":["Paid"]}""",
+                     $$$"""{"kind":"compares","op":"!=","value":{{{value}}},"emits":["Paid"]}""",
+                     // `tagged` follows `is`.
+                     $$$"""{"kind":"compares","op":"==","value":{{{value}}},"tagged":{"tags":["@T"]}}""",
+                     $$$"""{"kind":"rejects","value":{{{value}}},"emits":["Paid"]}""",
+                     """{"kind":"compares","op":"==","value":"1"}""",
+                     """{"kind":"unknown"}""",
+                     """{"kind":"equality","value":"1"}""",
+                 })
+            Assert.False(expected.Evaluate(JsonNode.Parse(invalid)).IsValid, invalid);
+    }
+
+    private static JsonSchema Definition(string name)
+    {
+        SchemaRegistry.Global.Register(LoadSchema());
+        return JsonSchema.FromText($"{{\"$ref\": \"https://trulic.dev/spec/doc-artifact.schema.json#/$defs/{name}\"}}");
+    }
+
+    private static bool Evaluate(string json) => LoadSchema().Evaluate(JsonNode.Parse(json)).IsValid;
 
     [Fact]
     public void UnionCase_IsATypeCaseWithItsType_OrAnInlineCaseWithItsFields()
@@ -427,21 +513,19 @@ public class DocArtifactSchemaTests
     [Fact]
     public void ExampleAssignment_AcceptsValueOrRedacted_RejectsMixed()
     {
-        // `exampleAssignment` is strictly either the `{ path, value }` pair or
-        // the `{ path, redacted: true }` redaction marker (#406 / ADR-0017).
-        // Each oneOf branch forbids the other's keys, so a mixed object or a
-        // `redacted: false` never validates.
-        var schema = LoadSchema();
-        SchemaRegistry.Global.Register(schema);
-        var item = JsonSchema.FromText(
-            "{\"$ref\": \"https://trulic.dev/spec/doc-artifact.schema.json#/$defs/exampleAssignment\"}");
+        // An assignment's value is shown or redacted (#406, ADR-0017, #1392):
+        // a redacted value has no text and no type, and nothing else marks it.
+        var item = Definition("exampleAssignment");
 
-        Assert.True(item.Evaluate(JsonNode.Parse("{\"path\":\"Owner\",\"value\":\"\\\"alice\\\"\"}")).IsValid);
-        Assert.True(item.Evaluate(JsonNode.Parse("{\"path\":\"ApiKey\",\"redacted\":true}")).IsValid);
+        Assert.True(item.Evaluate(JsonNode.Parse("""{"path":"Owner","value":{"kind":"shown","text":"\"alice\"","type":"String"}}""")).IsValid);
+        Assert.True(item.Evaluate(JsonNode.Parse("""{"path":"Age","value":{"kind":"shown","text":"5"},"inferredType":"Integer"}""")).IsValid);
+        Assert.True(item.Evaluate(JsonNode.Parse("""{"path":"ApiKey","value":{"kind":"redacted"}}""")).IsValid);
 
-        Assert.False(item.Evaluate(JsonNode.Parse("{\"path\":\"ApiKey\",\"value\":\"x\",\"redacted\":true}")).IsValid);
-        Assert.False(item.Evaluate(JsonNode.Parse("{\"path\":\"ApiKey\",\"redacted\":false}")).IsValid);
-        Assert.False(item.Evaluate(JsonNode.Parse("{\"path\":\"ApiKey\"}")).IsValid);
+        Assert.False(item.Evaluate(JsonNode.Parse("""{"path":"ApiKey","value":{"kind":"redacted","text":"x"}}""")).IsValid);
+        Assert.False(item.Evaluate(JsonNode.Parse("""{"path":"ApiKey","value":{"kind":"redacted"},"inferredType":"String"}""")).IsValid);
+        Assert.False(item.Evaluate(JsonNode.Parse("""{"path":"ApiKey","redacted":true}""")).IsValid);
+        Assert.False(item.Evaluate(JsonNode.Parse("""{"path":"ApiKey","value":"x"}""")).IsValid);
+        Assert.False(item.Evaluate(JsonNode.Parse("""{"path":"ApiKey"}""")).IsValid);
         Assert.False(item.Evaluate(JsonNode.Parse("{}")).IsValid);
     }
 

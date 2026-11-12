@@ -52,7 +52,7 @@ public sealed class DocumentationObligationPresentationTests
             var end = markdown.IndexOf("### `pure Caller(", start, StringComparison.Ordinal);
             var expected = "### `pure F(n: Integer): Integer`\n\n"
                 + (rejects ? "**Rejects:** `E`\n\n" : "")
-                + (rows.Length > 0 ? "**Verified behaviors:**\n\n- **own**\n"
+                + (rows.Length > 0 ? "**Verified behaviors:**\n\n- **own** _[not run]_\n"
                     + (happy ? "  - `1` == 1\n" : "")
                     + (rejection == "demonstrated" ? "  - `-1` rejects E.No\n" : "") + "\n" : "");
             Assert.Equal(expected, markdown[start..end]);

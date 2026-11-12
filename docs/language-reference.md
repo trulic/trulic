@@ -5233,8 +5233,8 @@ value, so a type the program does not write is still in sight:
   `inferred: []: List<Money>, Pending: Status`. An example's value carries
   its type as a `//` comment. A literal, a construction, a list or `Some`
   of such values and a variant named through its union need no note.
-  `docs.json` gives every row input (`inputTypes`), every expected value
-  and every example value (`valueType`) its type.
+  `docs.json` gives every row input (`inputTypes`), and every shown
+  expected value and example value (its `type`), its type.
 
 A type written on a `let` is always legal. When the compiler would infer
 the same type without it, the editor greys the annotation; nothing is
@@ -8767,10 +8767,13 @@ The living-documentation emitters treat tagged sample data by a fixed,
 non-configurable policy:
 
 - **`@Secret`** (and any tag carrying a `blocks [...]` clause): sample values and
-  verify literals are **always redacted** — rendered as `[redacted]` in both the
-  Markdown and JSON artifacts. This is non-configurable and pinned by an emitter
-  test, so a credential in an `example` block never reaches published docs. The
-  redaction follows the whole module graph: an imported `@Secret` still redacts.
+  verify literals are **always redacted**. A page shows `[redacted]`; `docs.json`
+  holds the value as `{ "kind": "redacted" }`, and inside a shown value a tagged
+  field reads `[redacted]` without quotes. The mutation evidence of a page reads
+  as `[redacted]` where its text could show such a value. This is
+  non-configurable and pinned by emitter tests, so a credential in an `example`
+  block never reaches published docs. The redaction follows the whole module
+  graph: an imported `@Secret` still redacts.
 - **`@PII`**: rendered **as-is**. Example values are authored source, treated as
   public documentation — the governance stance is that you never paste real
   personal data into a sample. A failed verify's value trace likewise shows an

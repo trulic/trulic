@@ -82,7 +82,7 @@ public class TransitionFactFromRowTests
         var row = doc.RootElement.GetProperty("modules")[0].GetProperty("unions").EnumerateArray()
             .Single(u => u.GetProperty("name").GetString() == "OrderStatus")
             .GetProperty("transitionGraph").GetProperty("verifications")[0].GetProperty("assertions")[1];
-        Assert.Equal(["[Ev.Refund]"], row.GetProperty("inputs").EnumerateArray().Select(i => i.GetString()));
+        Assert.Equal(["[Ev.Refund]"], row.GetProperty("inputs").EnumerateArray().Select(i => i.GetProperty("value").GetProperty("text").GetString()));
         Assert.Equal("OrderStatus.Paid", row.GetProperty("from").GetString());
     }
 
@@ -136,7 +136,7 @@ public class TransitionFactFromRowTests
         using var doc = JsonDocument.Parse(json);
         var assertion = doc.RootElement.GetProperty("modules")[0].GetProperty("functions")[0]
             .GetProperty("verifications")[0].GetProperty("assertions")[0];
-        Assert.Equal(["[\"a\", \"b\"]", "\"x\""], assertion.GetProperty("inputs").EnumerateArray().Select(i => i.GetString()));
+        Assert.Equal(["[\"a\", \"b\"]", "\"x\""], assertion.GetProperty("inputs").EnumerateArray().Select(i => i.GetProperty("value").GetProperty("text").GetString()));
         Assert.False(assertion.TryGetProperty("from", out _));
     }
 

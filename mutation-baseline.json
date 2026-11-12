@@ -21740,6 +21740,23 @@
         }
       ]
     },
+    "Trulic.Verification.VerificationPolicy.ClaimBadge": {
+      "Logic": "b688f1da9cefe218",
+      "Rows": "bfe0799db34e4600",
+      "Verdicts": {
+        "Variants": 0,
+        "ByRow": 0,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentSampled": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": []
+    },
     "Trulic.Verification.VerificationPolicy.ClaimKind": {
       "Logic": "87dc3363b3b27645",
       "Rows": "e4ef7064d2594748",
@@ -22247,11 +22264,11 @@
       "Variants": []
     },
     "Trulic.Verification.VerificationPolicy.DocBadge": {
-      "Logic": "b6fd4c455333d53f",
-      "Rows": "53c62df87aef0b6d",
+      "Logic": "49c104883871f25a",
+      "Rows": "bfe0799db34e4600",
       "Verdicts": {
-        "Variants": 0,
-        "ByRow": 0,
+        "Variants": 4,
+        "ByRow": 4,
         "ByDefect": 0,
         "ByAnalysis": 0,
         "ByProof": 0,
@@ -22261,7 +22278,96 @@
         "NoIndependentOracle": 0,
         "Unassessed": 0
       },
-      "Variants": []
+      "Variants": [
+        {
+          "Subject": "Trulic.Verification.VerificationPolicy.DocBadge",
+          "Owners": [
+            "Trulic.Verification.VerificationPolicy.DocBadge"
+          ],
+          "Op": "MatchArmResultStep",
+          "Edit": "ClaimBadge.Verified -> ClaimBadge.Proven",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 12,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true,
+          "RowNote": null
+        },
+        {
+          "Subject": "Trulic.Verification.VerificationPolicy.DocBadge",
+          "Owners": [
+            "Trulic.Verification.VerificationPolicy.DocBadge"
+          ],
+          "Op": "MatchArmResultStep",
+          "Edit": "ClaimBadge.Failed -> ClaimBadge.Verified",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 12,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 3,
+          "SiteReached": true,
+          "InDenominator": true,
+          "RowNote": null
+        },
+        {
+          "Subject": "Trulic.Verification.VerificationPolicy.DocBadge",
+          "Owners": [
+            "Trulic.Verification.VerificationPolicy.DocBadge"
+          ],
+          "Op": "MatchArmResultStep",
+          "Edit": "ClaimBadge.Unverified -> ClaimBadge.Failed",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 12,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 3,
+          "SiteReached": true,
+          "InDenominator": true,
+          "RowNote": null
+        },
+        {
+          "Subject": "Trulic.Verification.VerificationPolicy.DocBadge",
+          "Owners": [
+            "Trulic.Verification.VerificationPolicy.DocBadge"
+          ],
+          "Op": "MatchArmResultStep",
+          "Edit": "ClaimBadge.Refused -> ClaimBadge.Unverified",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 12,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 3,
+          "SiteReached": true,
+          "InDenominator": true,
+          "RowNote": null
+        }
+      ]
     },
     "Trulic.Verification.VerificationPolicy.FailingCount": {
       "Logic": "9b4587b7606c75ae",
@@ -22480,11 +22586,11 @@
       ]
     },
     "Trulic.Verification.VerificationPolicy.ForallDocBadge": {
-      "Logic": "8d9d470ba445002f",
-      "Rows": "aba466ef49bf7963",
+      "Logic": "918339acaabd07b3",
+      "Rows": "7d4d93b2626498d4",
       "Verdicts": {
-        "Variants": 0,
-        "ByRow": 0,
+        "Variants": 2,
+        "ByRow": 2,
         "ByDefect": 0,
         "ByAnalysis": 0,
         "ByProof": 0,
@@ -22494,7 +22600,52 @@
         "NoIndependentOracle": 0,
         "Unassessed": 0
       },
-      "Variants": []
+      "Variants": [
+        {
+          "Subject": "Trulic.Verification.VerificationPolicy.ForallDocBadge",
+          "Owners": [
+            "Trulic.Verification.VerificationPolicy.ForallDocBadge"
+          ],
+          "Op": "TableCellFlip",
+          "Edit": "ClaimBadge.Proven -> ClaimBadge.Sampled",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 8,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true,
+          "RowNote": null
+        },
+        {
+          "Subject": "Trulic.Verification.VerificationPolicy.ForallDocBadge",
+          "Owners": [
+            "Trulic.Verification.VerificationPolicy.ForallDocBadge"
+          ],
+          "Op": "TableCellFlip",
+          "Edit": "ClaimBadge.Sampled -> ClaimBadge.Refused",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 8,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true,
+          "RowNote": null
+        }
+      ]
     },
     "Trulic.Verification.VerificationPolicy.IsCacheable": {
       "Logic": "90eed2ef45a4d00b",
@@ -23265,7 +23416,7 @@
     },
     "Trulic.Verification.VerificationPolicy.VerificationState": {
       "Logic": "5d9cf5ab9b62b64b",
-      "Rows": "1eeed2147154ba80",
+      "Rows": "4b286e5b34e67b77",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,

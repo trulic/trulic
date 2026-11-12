@@ -65,7 +65,7 @@ public static partial class DocSystemBuilder
                 group.Union.Format(),
                 group.Rejects?.Format(),
                 TransitionFacts.VariantsNamed(group).ToList(),
-                FactMembers(group, factStates, $"{anchorBase}/handles/{group.Union.Name}", target, run.VerificationStatus)))],
+                FactMembers(group, factStates, $"{anchorBase}/handles/{group.Union.Name}", target, run.Claims?.UncertifiedArrows)))],
             transitions.InitRecord?.Select(PathValue).ToList(),
             transitions.WholeRecord,
             transitions.WholeRecord ? RecordCommands(transitions, anchorBase) : [],
@@ -179,7 +179,7 @@ public static partial class DocSystemBuilder
     /// </summary>
     private static List<DocFact> FactMembers(
         HandlesGroup group, IReadOnlyList<string>? states, string anchorBase,
-        string target, IReadOnlyDictionary<string, string>? verificationStatus)
+        string target, IReadOnlyCollection<string>? uncertifiedArrows)
     {
         // A check's anchor names its variant and the arrow's place among the
         // variant's arrows in the group, which two facts may share.
@@ -201,13 +201,10 @@ public static partial class DocSystemBuilder
                         patterns[state] = TrulicExpressionFormatter.Format(pattern);
                 // The solver could not state the arrow's chain (#744), as a
                 // coverage cell's `uncertified` says of a command's.
-                var uncertified = verificationStatus is not null
-                    && verificationStatus.TryGetValue(
-                        DocVerificationStatus.KeyFor(
+                var uncertified = uncertifiedArrows is not null
+                    && uncertifiedArrows.Contains(DocVerificationStatus.KeyFor(
                             TransitionChains.FactChainOwner(target, group, fact.Name),
-                            DocVerificationStatus.Arrow, arrow.Location.Line, arrow.Location.Column),
-                        out var status)
-                    && status == DocVerificationStatus.Uncertified;
+                            DocVerificationStatus.Arrow, arrow.Location.Line, arrow.Location.Column));
                 arrows.Add(new DocFactArrow(
                     arrow.FromInit ? [TransitionGraph.Entry] : taken.ToList(),
                     arrow.FromAny,
@@ -333,7 +330,7 @@ public static partial class DocSystemBuilder
         var commands = TransitionCoverage.Commands(shown);
         if (commands.Count == 0 || states.Count == 0)
             return null;
-        var cells = TransitionCoverage.Cells(shown, states, target, run.VerificationStatus, owner, run.Evidence)
+        var cells = TransitionCoverage.Cells(shown, states, target, run.Claims?.UncertifiedArrows, owner, run.Evidence)
             .Select(cell => new DocCoverageCell(
                 cell.State,
                 cell.Command,

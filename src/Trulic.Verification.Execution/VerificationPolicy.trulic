@@ -213,41 +213,41 @@ pure CountsAsSkipped(state: VerificationState): Boolean
   };
 }
 
-/// Documentation badge rendered for a claim status (#407).
-pure DocBadge(state: VerificationState): String
+/// The badge of a verify block's outcome in the docs (#407).
+pure DocBadge(state: VerificationState): ClaimBadge
   verify "Doc badge per state" {
-    (VerificationState.Verified) == "verified"
-    (VerificationState.Failed) == "failed"
-    (VerificationState.Unverified) == "unverified"
-    (VerificationState.Refused) == "refused"
+    (VerificationState.Verified) == ClaimBadge.Verified
+    (VerificationState.Failed) == ClaimBadge.Failed
+    (VerificationState.Unverified) == ClaimBadge.Unverified
+    (VerificationState.Refused) == ClaimBadge.Refused
   }
 {
   return match state {
-    Verified => "verified"
-    Failed => "failed"
-    Unverified => "unverified"
-    Refused => "refused"
+    Verified => ClaimBadge.Verified
+    Failed => ClaimBadge.Failed
+    Unverified => ClaimBadge.Unverified
+    Refused => ClaimBadge.Refused
   };
 }
 
-/// Documentation badge rendered for a forall claim. A Verified claim is
-/// "proven" when Z3 proved it and "sampled" when Z3 refused and the sampler
-/// held; the renderer appends the case count to "sampled".
-pure ForallDocBadge(state: VerificationState, sampled: Boolean): String
+/// The badge of a forall claim's outcome in the docs. A Verified claim is
+/// Proven when Z3 proved it and Sampled when Z3 refused and the sampler
+/// held; the doc model carries the case count beside Sampled.
+pure ForallDocBadge(state: VerificationState, sampled: Boolean): ClaimBadge
   verify "Forall badge per state" {
-    (VerificationState.Verified, false) == "proven"
-    (VerificationState.Verified, true) == "sampled"
-    (VerificationState.Failed, false) == "failed"
-    (VerificationState.Failed, true) == "failed"
-    (VerificationState.Unverified, false) == "unverified"
-    (VerificationState.Unverified, true) == "unverified"
-    (VerificationState.Refused, false) == "refused"
-    (VerificationState.Refused, true) == "refused"
+    (VerificationState.Verified, false) == ClaimBadge.Proven
+    (VerificationState.Verified, true) == ClaimBadge.Sampled
+    (VerificationState.Failed, false) == ClaimBadge.Failed
+    (VerificationState.Failed, true) == ClaimBadge.Failed
+    (VerificationState.Unverified, false) == ClaimBadge.Unverified
+    (VerificationState.Unverified, true) == ClaimBadge.Unverified
+    (VerificationState.Refused, false) == ClaimBadge.Refused
+    (VerificationState.Refused, true) == ClaimBadge.Refused
   }
 {
   return table (state, sampled) {
-    (Verified, false) => "proven"
-    (Verified, true) => "sampled"
+    (Verified, false) => ClaimBadge.Proven
+    (Verified, true) => ClaimBadge.Sampled
     (_, _) => DocBadge(state)
   };
 }
@@ -622,4 +622,14 @@ pure VerifyExitCode(
   }
 {
   return if (FailingCount(failed, unverified, refused, sampled, failOnFailed, failOnUnverified, failOnRefused, failOnSampled) > 0) { 1 } else { 0 };
+}
+
+/// The badge a claim's outcome renders as in the docs (#407, #922, #1392).
+union ClaimBadge {
+  Verified
+  Proven
+  Sampled
+  Refused
+  Unverified
+  Failed
 }
