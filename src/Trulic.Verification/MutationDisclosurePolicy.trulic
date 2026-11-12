@@ -32,6 +32,7 @@ union EditOperator {
   RoundingDigitStep
   VariantValueStep
   GuardDeletion
+  CheckOperandDrop
 }
 
 /// What an edit's text prints.
@@ -77,6 +78,7 @@ pure TextOf(op: EditOperator, byIncrement: Boolean): EditText
     (EditOperator.RoundingDigitStep, true) == EditText.Expression
     (EditOperator.VariantValueStep, false) == EditText.Expression
     (EditOperator.GuardDeletion, false) == EditText.Guard
+    (EditOperator.CheckOperandDrop, false) == EditText.Expression
   }
 {
   return table (op, byIncrement) {

@@ -18690,8 +18690,8 @@
       "Variants": []
     },
     "Trulic.Verification.MutationDisclosurePolicy.EditOperator": {
-      "Logic": "478f8df7b5231cea",
-      "Rows": "e0b0c9ec0739422d",
+      "Logic": "a5dd680ef7f917a2",
+      "Rows": "86e7ff5830af3043",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -18725,7 +18725,7 @@
     },
     "Trulic.Verification.MutationDisclosurePolicy.EditText": {
       "Logic": "87f034c9d61db8d6",
-      "Rows": "d8ccbba94782b105",
+      "Rows": "550147dcfc129b4f",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -18775,8 +18775,7 @@
           "DisqualifiedRows": 0,
           "ExecutedRows": 1,
           "SiteReached": true,
-          "InDenominator": true,
-          "RowNote": null
+          "InDenominator": true
         },
         {
           "Subject": "Trulic.Verification.MutationDisclosurePolicy.ShowsEdit",
@@ -18797,14 +18796,13 @@
           "DisqualifiedRows": 0,
           "ExecutedRows": 5,
           "SiteReached": true,
-          "InDenominator": true,
-          "RowNote": null
+          "InDenominator": true
         }
       ]
     },
     "Trulic.Verification.MutationDisclosurePolicy.TextOf": {
-      "Logic": "33bb427fe84edede",
-      "Rows": "e0b0c9ec0739422d",
+      "Logic": "62078e6bc7029b2d",
+      "Rows": "86e7ff5830af3043",
       "Verdicts": {
         "Variants": 8,
         "ByRow": 8,
@@ -18833,12 +18831,11 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 19,
+          "OracleRows": 20,
           "DisqualifiedRows": 0,
           "ExecutedRows": 1,
           "SiteReached": true,
-          "InDenominator": true,
-          "RowNote": null
+          "InDenominator": true
         },
         {
           "Subject": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
@@ -18855,12 +18852,11 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 19,
+          "OracleRows": 20,
           "DisqualifiedRows": 0,
           "ExecutedRows": 1,
           "SiteReached": true,
-          "InDenominator": true,
-          "RowNote": null
+          "InDenominator": true
         },
         {
           "Subject": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
@@ -18877,12 +18873,11 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 19,
+          "OracleRows": 20,
           "DisqualifiedRows": 0,
           "ExecutedRows": 1,
           "SiteReached": true,
-          "InDenominator": true,
-          "RowNote": null
+          "InDenominator": true
         },
         {
           "Subject": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
@@ -18899,12 +18894,11 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 19,
+          "OracleRows": 20,
           "DisqualifiedRows": 0,
           "ExecutedRows": 1,
           "SiteReached": true,
-          "InDenominator": true,
-          "RowNote": null
+          "InDenominator": true
         },
         {
           "Subject": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
@@ -18921,12 +18915,11 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 19,
+          "OracleRows": 20,
           "DisqualifiedRows": 0,
           "ExecutedRows": 1,
           "SiteReached": true,
-          "InDenominator": true,
-          "RowNote": null
+          "InDenominator": true
         },
         {
           "Subject": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
@@ -18943,12 +18936,11 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 19,
+          "OracleRows": 20,
           "DisqualifiedRows": 0,
           "ExecutedRows": 1,
           "SiteReached": true,
-          "InDenominator": true,
-          "RowNote": null
+          "InDenominator": true
         },
         {
           "Subject": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
@@ -18965,12 +18957,11 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 19,
+          "OracleRows": 20,
           "DisqualifiedRows": 0,
           "ExecutedRows": 1,
           "SiteReached": true,
-          "InDenominator": true,
-          "RowNote": null
+          "InDenominator": true
         },
         {
           "Subject": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
@@ -18987,12 +18978,11 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 19,
+          "OracleRows": 20,
           "DisqualifiedRows": 0,
-          "ExecutedRows": 12,
+          "ExecutedRows": 13,
           "SiteReached": true,
-          "InDenominator": true,
-          "RowNote": null
+          "InDenominator": true
         }
       ]
     },
@@ -22812,8 +22802,7 @@
           "DisqualifiedRows": 0,
           "ExecutedRows": 1,
           "SiteReached": true,
-          "InDenominator": true,
-          "RowNote": null
+          "InDenominator": true
         },
         {
           "Subject": "Trulic.Verification.VerificationPolicy.DocBadge",
@@ -22834,8 +22823,7 @@
           "DisqualifiedRows": 0,
           "ExecutedRows": 3,
           "SiteReached": true,
-          "InDenominator": true,
-          "RowNote": null
+          "InDenominator": true
         },
         {
           "Subject": "Trulic.Verification.VerificationPolicy.DocBadge",
@@ -22856,8 +22844,7 @@
           "DisqualifiedRows": 0,
           "ExecutedRows": 3,
           "SiteReached": true,
-          "InDenominator": true,
-          "RowNote": null
+          "InDenominator": true
         },
         {
           "Subject": "Trulic.Verification.VerificationPolicy.DocBadge",
@@ -22878,8 +22865,7 @@
           "DisqualifiedRows": 0,
           "ExecutedRows": 3,
           "SiteReached": true,
-          "InDenominator": true,
-          "RowNote": null
+          "InDenominator": true
         }
       ]
     },
@@ -23125,8 +23111,7 @@
           "DisqualifiedRows": 0,
           "ExecutedRows": 1,
           "SiteReached": true,
-          "InDenominator": true,
-          "RowNote": null
+          "InDenominator": true
         },
         {
           "Subject": "Trulic.Verification.VerificationPolicy.ForallDocBadge",
@@ -23147,8 +23132,7 @@
           "DisqualifiedRows": 0,
           "ExecutedRows": 1,
           "SiteReached": true,
-          "InDenominator": true,
-          "RowNote": null
+          "InDenominator": true
         }
       ]
     },
