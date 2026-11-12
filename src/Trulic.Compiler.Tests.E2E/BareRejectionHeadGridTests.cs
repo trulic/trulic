@@ -20,6 +20,11 @@ namespace Trulic.Compiler.Tests.E2E;
 /// compiled and its rows run; a refused cell pins its one diagnostic and where
 /// it stands. The transition positions, which refuse every bare form, are
 /// <c>BareRejectionMemberTests</c>' analysis grid.
+/// <para>
+/// The clause shapes, positions and forms are hand-kept, not derived: a clause
+/// shape the language adds is not crossed until a row names it, so a channel
+/// kind it reads differently would go unjudged here.
+/// </para>
 /// </summary>
 public sealed class BareRejectionHeadGridTests : IDisposable
 {
@@ -73,6 +78,16 @@ public sealed class BareRejectionHeadGridTests : IDisposable
         "function of the same name" when form.Written.Contains('(') => DiagnosticCodes.DuplicateDeclaration,
         _ => null,
     };
+
+    /// <summary>The axes are what the class says they are: a shape lost from
+    /// the table fails here rather than shrinking the grid.</summary>
+    [Fact]
+    public void TheGrid_HasItsDeclaredSize()
+    {
+        Assert.Equal(3, Forms.Length);
+        Assert.Equal(9, Shapes.Length);
+        Assert.Equal(9 * 2 * 3 + 3, Cells().Count);
+    }
 
     [Theory]
     [MemberData(nameof(Cells))]

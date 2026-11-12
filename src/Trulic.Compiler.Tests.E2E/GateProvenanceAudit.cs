@@ -524,6 +524,10 @@ internal static class GateProvenanceAudit
                 "every node of every module under examples/ and stdlib/, walked from the parsed "
                 + "tree rather than from a list of node kinds",
                 Owner.Filling("examples/ and stdlib/")),
+            ["BareRejectionHeadGridTests"] = new(
+                StatedUnowned, "TheGrid_HasItsDeclaredSize",
+                "the clause-shape, position and form axes are hand-kept, and the class states that a "
+                + "clause shape the language adds is not crossed until a row names it"),
             ["BareVariantValueTests"] = new(
                 StatedUnowned, "TheGrid_HasItsDeclaredSize",
                 "the spelling, slot-route and outcome axes are hand-kept, and the class states "
@@ -1007,6 +1011,10 @@ internal static class GateProvenanceAudit
                 + "against the kinds ExpressionEmitter.Emit's own IL lowers, so teaching the "
                 + "emitter a kind fails here until the resolver is taught it too",
                 Owner.Resolving("Trulic.Compiler.CodeGen.ExpressionEmitter", "Emit")),
+            ["RejectionPayloadOwnerTypeTests"] = new(
+                StatedUnowned, "TheGrid_HasItsDeclaredSize",
+                "the position, form and spelling axes are hand-kept, and the class states that a "
+                + "rejection position the language adds is not crossed until a row names it"),
             ["ExpressionPositionMatchE2ETests"] = new(
                 NoClaim, "",
                 "one refusal and its legal twin"),

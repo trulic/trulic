@@ -17,6 +17,10 @@ namespace Trulic.Compiler.Tests.E2E;
 /// writes a rejection payload, positional or braced. Before, analysis passed
 /// it and the host refused the emitted conversion (TRULIC0001). The owner's
 /// spelling, <c>Lib.Point { … }</c>, builds the field's type and runs.
+/// <para>
+/// The positions, forms and spellings are hand-kept, not derived: a rejection
+/// position the language adds is not crossed until a row names it.
+/// </para>
 /// </summary>
 public sealed class RejectionPayloadOwnerTypeTests : IDisposable
 {
@@ -48,6 +52,10 @@ public sealed class RejectionPayloadOwnerTypeTests : IDisposable
                     cells.Add(position, form, spelling);
         return cells;
     }
+
+    /// <summary>The axes are what the class says they are.</summary>
+    [Fact]
+    public void TheGrid_HasItsDeclaredSize() => Assert.Equal(5 * 2 * 2, Cells().Count);
 
     [Theory]
     [MemberData(nameof(Cells))]
