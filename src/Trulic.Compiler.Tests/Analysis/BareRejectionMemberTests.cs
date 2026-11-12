@@ -204,4 +204,58 @@ public class BareRejectionMemberTests
             }
             """));
     }
+
+    /// <summary>
+    /// A qualified owner the qualifier does not bring in is no error type: the
+    /// head says so, at the head, and names the import that would (D-R20).
+    /// </summary>
+    [Fact]
+    public void AQualifiedOwnerNoImportBringsIn_IsUndefinedAtTheHead()
+    {
+        var errors = Errors("""
+            module Probe.Use
+
+            error E {
+              Zero
+            }
+
+            pure F(a: Integer): Integer
+              rejects E
+              check a >= 0 rejects Nope.Zero
+              verify "f" {
+                (1) == 1
+                (2) == 2
+              }
+            { return a; }
+            """);
+        var error = Assert.Single(errors);
+        Assert.Equal(DiagnosticCodes.UndefinedType, error.Code);
+        Assert.Equal((9, 24), (error.Location.Line, error.Location.Column));
+    }
+
+    /// <summary>
+    /// <c>Unexpected</c> is an <c>ExternFault</c> member only where a rejection
+    /// is written; a body value of that name builds no type (D-R25).
+    /// </summary>
+    [Fact]
+    public void ABodyValueNamedForABuiltInMember_IsStillNoType()
+    {
+        var errors = Errors("""
+            module Probe.Use
+
+            shape Box {
+              N: Integer
+            }
+
+            pure F(a: Integer): Integer
+              verify "f" {
+                (1) == 1
+              }
+            {
+              let x = Unexpected { Detail: "x" };
+              return a;
+            }
+            """);
+        Assert.Contains(errors, e => e.Code == DiagnosticCodes.UndefinedType && e.Message.Contains("'Unexpected'"));
+    }
 }
