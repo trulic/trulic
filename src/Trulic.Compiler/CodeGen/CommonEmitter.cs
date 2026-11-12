@@ -18,6 +18,9 @@ public static class CommonEmitter
     private static bool _qualifyCurrentModuleTypes;
 
     [ThreadStatic]
+    private static IReadOnlyCollection<string>? _memberNames;
+
+    [ThreadStatic]
     private static IReadOnlyDictionary<string, string>? _tagTypeNames;
 
     [ThreadStatic]
@@ -47,15 +50,23 @@ public static class CommonEmitter
     internal static void SetTagTypeNames(IReadOnlyDictionary<string, string>? names) =>
         _tagTypeNames = names;
 
-    /// <summary>Sets the binding owner for type references emitted in the current module.</summary>
+    /// <summary>Sets the binding owner for type references emitted in the
+    /// current module. <paramref name="memberNames"/> are the members the
+    /// module's generated classes declare (its functions, and what its
+    /// transitions emit): a type of the module that shares one of those names
+    /// is spelled from <c>global::</c>, because inside those classes its bare
+    /// name means the member. A type and a function or a transition entry may
+    /// share a name (language reference §3.5.1).</summary>
     internal static void SetTypeAnalysis(
         Analysis.ModuleAnalysis? analysis,
         IReadOnlyDictionary<string, string>? typeNamespaces = null,
-        bool qualifyCurrentModuleTypes = false)
+        bool qualifyCurrentModuleTypes = false,
+        IReadOnlyCollection<string>? memberNames = null)
     {
         _typeAnalysis = analysis;
         _typeNamespaces = typeNamespaces;
         _qualifyCurrentModuleTypes = qualifyCurrentModuleTypes;
+        _memberNames = memberNames;
     }
 
     internal static void ClearEmissionContext()
@@ -63,6 +74,7 @@ public static class CommonEmitter
         _typeAnalysis = null;
         _typeNamespaces = null;
         _qualifyCurrentModuleTypes = false;
+        _memberNames = null;
         _tagTypeNames = null;
         _namesOwnedInCSharp = null;
     }
@@ -71,6 +83,7 @@ public static class CommonEmitter
         _typeAnalysis is null &&
         _typeNamespaces is null &&
         !_qualifyCurrentModuleTypes &&
+        _memberNames is null &&
         _tagTypeNames is null &&
         _namesOwnedInCSharp is null;
 
@@ -589,23 +602,12 @@ public static class CommonEmitter
                 : declared.Name;
         var isCurrentModule = string.Equals(
             declared.ModuleName, _typeAnalysis?.Module.Name, StringComparison.Ordinal);
-        if (!qualifyCurrentModule && isCurrentModule && !NamesAFunction(emittedName))
+        if (!qualifyCurrentModule && isCurrentModule && _memberNames?.Contains(emittedName) != true)
             return (qualifyUserHead?.Invoke(declared.Name) ?? emittedName) + arguments;
 
         var targetNamespace = declaringNamespace(declared.ModuleName) ?? declared.ModuleName;
         return $"global::{targetNamespace}.{emittedName}{arguments}";
     }
-
-    /// <summary>Whether the current module declares a function of this name.
-    /// A type and a function may share a name (the language's two declaration
-    /// namespaces, "Outcome owners and entry domains" in the language
-    /// reference), but the function is a method of the module's functions
-    /// class and its facade, where the bare name means the method, so the
-    /// type is spelled from <c>global::</c>.</summary>
-    private static bool NamesAFunction(string name) =>
-        _typeAnalysis?.Module.Declarations.Any(
-            declaration => declaration is FunctionDecl function
-                && string.Equals(function.Name, name, StringComparison.Ordinal)) == true;
 
     /// <summary>
     /// The C# value type a contextual capability lowers to. The set is closed

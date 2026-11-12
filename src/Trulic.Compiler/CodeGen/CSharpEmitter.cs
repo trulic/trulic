@@ -160,7 +160,12 @@ public static class CSharpEmitter
                 module, Analysis.UfcsRewriter.BuildModuleLookup(allModules ?? [module]));
         ExpressionEmitter.SetBuiltInNamesOwnedInCSharp(ownedInCSharp);
         CommonEmitter.SetBuiltInNamesOwnedInCSharp(ownedInCSharp);
-        CommonEmitter.SetTypeAnalysis(emissionAnalysis, boundTypeNamespaces);
+        CommonEmitter.SetTypeAnalysis(
+            emissionAnalysis, boundTypeNamespaces,
+            memberNames: new HashSet<string>(
+                module.Declarations.OfType<FunctionDecl>().Select(function => function.Name)
+                    .Concat(TransitionEmitter.EmittedMemberNames(module, lookupForNamespaces ?? BuildModuleLookup([module]))),
+                StringComparer.Ordinal));
         var visibleDeclaredTypes = UfcsRewriter.VisibleDeclarations(
                 module, allModules, lookupForNamespaces)
             .Where(entry => entry.Decl is TypeAliasDecl or ShapeDecl or EntityDecl)

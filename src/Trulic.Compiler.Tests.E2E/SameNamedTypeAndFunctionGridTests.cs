@@ -12,14 +12,24 @@ using Xunit;
 namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
-/// A type and a function may share a name: the language keeps two declaration
-/// namespaces ("Outcome owners and entry domains" in the language reference).
-/// The grid crosses each declared-type kind with each use of the type, every
-/// cell beside <c>pure X</c>. A legal cell analyses clean, compiles and runs
-/// every row Verified; a refused cell gets the Trulic diagnostic it gets
-/// without the function. Before the fix, twelve legal cells reached the host
-/// as "'CellFunctions.X(long)' is a method": the functions class spelled the
-/// type by its bare name, which there means the method.
+/// A declared type may share its name with a function or a transition entry
+/// of its module (language reference §3.5.1). The grid crosses what stands
+/// beside the type (<c>pure X</c>, or a transition entry <c>X</c> of another
+/// union) with each declared-type kind and each use of the type. A legal cell
+/// analyses clean, compiles and runs every row Verified; a refused cell has
+/// the exact Trulic errors it lists. A cell has the same diagnostics as the
+/// module without the pair (the function left out, or the entry named
+/// <c>Z</c>), except where the shared name is itself the refusal: an entry
+/// named after a union is that union's fact group (TRULIC2003).
+/// <para>
+/// Before the fix, the functions class and the transitions class spelled the
+/// type by its bare name, which there means the method of that name, and the
+/// entry's command record of that name hid the type from the command records:
+/// 21 legal cells and two reported modules reached the host as "is a method"
+/// or as a constructor conflict. A row of an entry that shares its name with a
+/// function or an alias was judged against the function or the alias
+/// (TRULIC2128), so the alias cells of the entry axis were refused.
+/// </para>
 /// </summary>
 public sealed class SameNamedTypeAndFunctionGridTests : IDisposable
 {
@@ -35,17 +45,26 @@ public sealed class SameNamedTypeAndFunctionGridTests : IDisposable
         catch (UnauthorizedAccessException) { }
     }
 
+    /// <summary>The function beside the type. It does not return its input, so
+    /// a cell whose call names the function shows it in its rows.</summary>
     private const string Function = """
         pure X(a: Integer): Integer
           verify "fn" {
-            (1) == 1
+            (1) == 101
           }
-        { return a; }
+        {
+          return a + 100;
+        }
         """;
 
-    /// <summary>The declaration of each kind, named <c>X</c>. A shape and an
-    /// entity that a use rejects with carry a check; one that no row can
-    /// reject carries none, so its check owes no row.</summary>
+    private static readonly string[] Kinds = ["alias", "shape", "entity", "union", "error", "enum"];
+
+    private static readonly string[] UseNames = ["member", "construction", "rejection", "match"];
+
+    private static readonly string[] Besides = ["function", "entry"];
+
+    /// <summary>The declaration of each kind, named <c>X</c>. A shape or an
+    /// entity carries its check only where a row can reach it.</summary>
     private static string Declaration(string kind, bool checkedRecord) => kind switch
     {
         "alias" => """
@@ -53,7 +72,7 @@ public sealed class SameNamedTypeAndFunctionGridTests : IDisposable
               check value > 0 rejects NonPositive("a count is positive")
             """,
         "shape" or "entity" => $$"""
-            {{(kind == "shape" ? "shape" : "entity")}} X {
+            {{kind}} X {
             {{(kind == "entity" ? "  Id: Integer\n" : "")}}  N: Integer
             {{(checkedRecord ? "  check N >= 0 rejects Negative(\"a count is never negative\")\n" : "")}}
               example One {
@@ -88,14 +107,10 @@ public sealed class SameNamedTypeAndFunctionGridTests : IDisposable
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
     };
 
-    /// <summary>A record built from <c>a</c>, so a row can reach its check.</summary>
-    private static string Record(string kind) => kind == "entity" ? "X { Id: 1, N: a }" : "X { N: a }";
-
     /// <summary>A function that rejects with the type's check, so the
     /// check's false side has its row.</summary>
-    private static string Make(string kind) => kind switch
-    {
-        "alias" => """
+    private static string Make(string kind) => kind == "alias"
+        ? """
             pure Make(a: Integer): Integer
               rejects X.NonPositive
               verify "make" {
@@ -106,8 +121,8 @@ public sealed class SameNamedTypeAndFunctionGridTests : IDisposable
               let v: X = a;
               return v;
             }
-            """,
-        _ => $$"""
+            """
+        : $$"""
             pure Make(a: Integer): Integer
               rejects X.Negative
               verify "make" {
@@ -115,22 +130,23 @@ public sealed class SameNamedTypeAndFunctionGridTests : IDisposable
                 (-1) rejects X.Negative
               }
             {
-              let s = {{Record(kind)}};
+              let s = {{(kind == "entity" ? "X { Id: 1, N: a }" : "X { N: a }")}};
               return s.N;
             }
-            """,
-    };
+            """;
+
+    // ---- beside a function: the use is a function body --------------------
 
     /// <summary>
-    /// The uses of the type, by kind. <c>member</c> reads a member through
-    /// the type's name (a case, an example; an alias has no member a body
-    /// reads, so its cell lands a value in it); <c>construction</c> builds a
-    /// value of it; <c>rejection</c> rejects with it, in a check and a
-    /// <c>reject</c>; <c>match</c> names it in a pattern. A null expectation
-    /// is a legal cell; a code list is the refusal the cell gets with or
-    /// without the function.
+    /// The uses beside <c>pure X</c>, by kind. <c>member</c> reads a member
+    /// through the type's name (a case, an example; an alias has no member a
+    /// body reads, so its cell lands a value in it); <c>construction</c>
+    /// builds a value (an alias's call form <c>X(a)</c> names the function,
+    /// §3.5.1); <c>rejection</c> rejects with the type, in a check and a
+    /// <c>reject</c>; <c>match</c> names it in a pattern. A null refusal is a
+    /// legal cell.
     /// </summary>
-    private static readonly Dictionary<(string Kind, string Use), (string Source, string[]? Refused)> Uses = new()
+    private static readonly Dictionary<(string Kind, string Use), (string Source, string[]? Refused)> FunctionUses = new()
     {
         [("alias", "member")] = ("""
             pure Use(a: Integer): Integer
@@ -144,12 +160,14 @@ public sealed class SameNamedTypeAndFunctionGridTests : IDisposable
               return v;
             }
             """, null),
+        // `X(a)` is the call of `pure X` (101 for 1), and its result lands in
+        // the alias (0 for -100 is refused).
         [("alias", "construction")] = ("""
             pure Use(a: Integer): Integer
               rejects X.NonPositive
               verify "use" {
-                (1) == 1
-                (0) rejects X.NonPositive
+                (1) == 101
+                (-100) rejects X.NonPositive
               }
             {
               let v: X = X(a);
@@ -414,57 +432,154 @@ public sealed class SameNamedTypeAndFunctionGridTests : IDisposable
         }
         """;
 
-    private static readonly string[] Kinds = ["alias", "shape", "entity", "union", "error", "enum"];
+    // ---- beside a transition entry: the use is the entry's own code -------
 
-    private static readonly string[] UseNames = ["member", "construction", "rejection", "match"];
-
-    public static TheoryData<string, string> Cells()
+    /// <summary>
+    /// The uses beside an entry named <c>X</c> of <c>union Door</c>, written
+    /// in the entry: its parameter, its guard and its rejection, which the
+    /// block's class emits. Each row calls the entry, so a row that a
+    /// same-named function or type claims shows. A transition rejects with an
+    /// error declaration only (TRULIC2103), and an entry named after a union
+    /// is that union's fact group (TRULIC2003).
+    /// </summary>
+    private static readonly Dictionary<(string Kind, string Use), (string Param, string Clauses, string Rows, string[]? Refused)> EntryUses = new()
     {
-        var data = new TheoryData<string, string>();
+        [("alias", "member")] = ("v: X", "Shut => Open when v > 1", "E(Shut, 2) == Open\nE(Shut, 1) rejects Stuck.Held", null),
+        // A call head in the guard names the alias; the entry is no value there.
+        [("alias", "construction")] = ("n: Integer", "Shut => Open when X(2) < n", "E(Shut, 3) == Open\nE(Shut, 2) rejects Stuck.Held", null),
+        [("alias", "rejection")] = ("n: Integer", "Shut => Open when n < 3\notherwise rejects X.NonPositive", "E(Shut, 1) == Open", [DiagnosticCodes.NonErrorTransitionRejectionType]),
+        [("alias", "match")] = ("v: X", "Shut => Open when match v {\n  1 => false\n  _ => true\n}", "E(Shut, 2) == Open\nE(Shut, 1) rejects Stuck.Held", null),
+        [("shape", "member")] = ("n: Integer", "Shut => Open when n == X.One.N", "E(Shut, 1) == Open\nE(Shut, 2) rejects Stuck.Held", null),
+        [("shape", "construction")] = ("n: Integer", "Shut => Open when X { N: n } == X.One", "E(Shut, 1) == Open\nE(Shut, 2) rejects Stuck.Held", null),
+        [("shape", "rejection")] = ("n: Integer", "Shut => Open when n < 3\notherwise rejects X.Negative", "E(Shut, 1) == Open", [DiagnosticCodes.NonErrorTransitionRejectionType]),
+        [("shape", "match")] = ("h: Held", "Shut => Open when match h {\n  X x => x.N > 0\n  Y y => y.M < 0\n}", "E(Shut, X { N: 1 }) == Open\nE(Shut, Y { M: 1 }) rejects Stuck.Held", null),
+        [("entity", "member")] = ("n: Integer", "Shut => Open when n == X.One.N", "E(Shut, 1) == Open\nE(Shut, 2) rejects Stuck.Held", null),
+        // An entity compares by its identity.
+        [("entity", "construction")] = ("n: Integer", "Shut => Open when X { Id: n, N: 1 } == X.One", "E(Shut, 1) == Open\nE(Shut, 2) rejects Stuck.Held", null),
+        [("entity", "rejection")] = ("n: Integer", "Shut => Open when n < 3\notherwise rejects X.Negative", "E(Shut, 1) == Open", [DiagnosticCodes.NonErrorTransitionRejectionType]),
+        [("entity", "match")] = ("h: Held", "Shut => Open when match h {\n  X x => x.N > 0\n  Y y => y.M < 0\n}", "E(Shut, X { Id: 1, N: 1 }) == Open\nE(Shut, Y { M: 1 }) rejects Stuck.Held", null),
+        [("union", "member")] = ("k: X", "Shut => Open when k == X.A", "E(Shut, X.A) == Open\nE(Shut, X.B(1)) rejects Stuck.Held", [DiagnosticCodes.DuplicateDeclaration]),
+        [("union", "construction")] = ("k: X", "Shut => Open when k == X.B(1)", "E(Shut, X.B(1)) == Open\nE(Shut, X.A) rejects Stuck.Held", [DiagnosticCodes.DuplicateDeclaration]),
+        [("union", "rejection")] = ("n: Integer", "Shut => Open\notherwise rejects X.A", "E(Shut, 1) == Open",
+            [DiagnosticCodes.DuplicateDeclaration, DiagnosticCodes.NonErrorTransitionRejectionType]),
+        [("union", "match")] = ("k: X", "Shut => Open when match k {\n  X.A => true\n  X.B(n) => n > 1\n}", "E(Shut, X.A) == Open\nE(Shut, X.B(0)) rejects Stuck.Held", [DiagnosticCodes.DuplicateDeclaration]),
+        [("error", "member")] = ("k: X", "Shut => Open when k == X.Spare", "E(Shut, X.Spare) == Open\nE(Shut, X.Bad(1)) rejects Stuck.Held", null),
+        [("error", "construction")] = ("k: X", "Shut => Open when k == X.Bad(1)", "E(Shut, X.Bad(1)) == Open\nE(Shut, X.Spare) rejects Stuck.Held", null),
+        [("error", "rejection")] = ("n: Integer", "Shut => Open when n < 3\notherwise rejects X.Spare", "E(Shut, 1) == Open\nE(Shut, 3) rejects X.Spare\nE(Open, 1) rejects NotAllowed", null),
+        [("error", "match")] = ("k: X", "Shut => Open when match k {\n  X.Spare => true\n  X.Bad(n) => n > 1\n}", "E(Shut, X.Spare) == Open\nE(Shut, X.Bad(0)) rejects Stuck.Held", null),
+        [("enum", "member")] = ("k: X", "Shut => Open when k == X.Lo", "E(Shut, X.Lo) == Open\nE(Shut, X.Hi) rejects Stuck.Held", null),
+        [("enum", "construction")] = ("k: X", "Shut => Open when k == X.Lo()", "E(Shut, X.Lo) == Open", [DiagnosticCodes.EnumMemberApplied]),
+        [("enum", "rejection")] = ("n: Integer", "Shut => Open\notherwise rejects X.Lo", "E(Shut, 1) == Open",
+            [DiagnosticCodes.NonErrorTransitionRejectionType]),
+        [("enum", "match")] = ("k: X", "Shut => Open when match k {\n  X.Lo => true\n  X.Hi => false\n}", "E(Shut, X.Lo) == Open\nE(Shut, X.Hi) rejects Stuck.Held", null),
+    };
+
+    /// <summary>The holder of the entry, named <paramref name="entry"/>: a
+    /// chain its guard leaves open closes on <c>Stuck.Held</c>.</summary>
+    private static string Door(string entry, (string Param, string Clauses, string Rows, string[]? Refused) use)
+    {
+        var clauses = use.Clauses.Contains("otherwise", StringComparison.Ordinal)
+            ? use.Clauses
+            : use.Clauses + "\notherwise rejects Stuck.Held";
+        string Indent(string text, string by) => string.Join("\n", text.Split('\n').Select(line => by + line));
+        return $$"""
+            error Stuck {
+              Held
+            }
+
+            union Door {
+              Shut
+              Open
+
+              transitions {
+                init Shut
+
+                {{entry}}({{use.Param}}) {
+            {{Indent(clauses, "      ")}}
+                }
+
+                verify "door" {
+            {{Indent(use.Rows.Replace("E(", entry + "(", StringComparison.Ordinal), "      ")}}
+                }
+              }
+            }
+            """;
+    }
+
+    public static TheoryData<string, string, string> Cells()
+    {
+        var data = new TheoryData<string, string, string>();
+        foreach (var beside in Besides)
         foreach (var kind in Kinds)
         foreach (var use in UseNames)
-            data.Add(kind, use);
+            data.Add(beside, kind, use);
         return data;
     }
 
-    /// <summary>The module of a cell: the type, a function that rejects with
-    /// its check where it has one a row reaches only through construction,
-    /// the use, and <c>pure X</c> when <paramref name="withFunction"/>.</summary>
-    private static string Module(string kind, string use, bool withFunction)
+    private static string[]? Refused(string beside, string kind, string use) =>
+        beside == "function" ? FunctionUses[(kind, use)].Refused : EntryUses[(kind, use)].Refused;
+
+    /// <summary>The module of a cell, with the pair when
+    /// <paramref name="paired"/>: beside a function, <c>pure X</c> comes last
+    /// so every line before it stays where it is without it; beside an entry,
+    /// the entry is named <c>X</c>, or <c>Z</c>, which keeps every column.</summary>
+    private static string Module(string beside, string kind, string use, bool paired)
     {
-        var checkedRecord = use is "construction" or "rejection";
-        var parts = new List<string> { "module Test.Cell", Declaration(kind, checkedRecord) };
-        if (withFunction)
-            parts.Add(Function);
-        if (use == "rejection" && kind is "shape" or "entity" || kind == "alias" && use is "rejection" or "match")
-            parts.Add(Make(kind));
-        parts.Add(Uses[(kind, use)].Source);
+        var parts = new List<string> { "module Test.Cell" };
+        if (beside == "function")
+        {
+            parts.Add(Declaration(kind, checkedRecord: use is "construction" or "rejection"));
+            if (use == "rejection" && kind is "shape" or "entity" || kind == "alias" && use is "rejection" or "match")
+                parts.Add(Make(kind));
+            parts.Add(FunctionUses[(kind, use)].Source);
+            if (paired)
+                parts.Add(Function);
+        }
+        else
+        {
+            parts.Add(Declaration(kind, checkedRecord: false));
+            parts.Add(Door(paired ? "X" : "Z", EntryUses[(kind, use)]));
+            if (kind == "alias")
+                parts.Add(Make(kind));
+        }
         return (string.Join("\n\n", parts) + "\n").ReplaceLineEndings("\n");
     }
 
     [Theory]
     [MemberData(nameof(Cells))]
-    public void Cell_BesideASameNamedFunction_HasItsTrulicOutcome(string kind, string use)
+    public void Cell_BesideASameNamedMember_HasItsTrulicOutcome(string beside, string kind, string use)
     {
-        var refused = Uses[(kind, use)].Refused;
-        var source = Module(kind, use, withFunction: true);
+        var source = Module(beside, kind, use, paired: true);
+        var with = Diagnostics(source);
+        var without = Diagnostics(Module(beside, kind, use, paired: false))
+            .Select(d => d with { Message = d.Message.Replace("'Z'", "'X'", StringComparison.Ordinal) })
+            .ToList();
 
-        // The function changes no analysis outcome: the cell without it has
-        // the same errors.
-        Assert.Equal(ErrorCodes(Module(kind, use, withFunction: false)), ErrorCodes(source));
-        if (refused is not null)
+        // The pair changes no diagnostic, except an entry named after a union,
+        // which the fact-group rule refuses once, at the entry.
+        var added = Difference(with, without);
+        Assert.Empty(Difference(without, with));
+        if (beside == "entry" && kind == "union")
+            Assert.Equal(DiagnosticCodes.DuplicateDeclaration, Assert.Single(added).Code);
+        else
+            Assert.Empty(added);
+
+        var errors = with.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.Code)
+            .Distinct().Order(StringComparer.Ordinal).ToArray();
+        if (Refused(beside, kind, use) is { } refused)
         {
-            Assert.Equal(refused, ErrorCodes(source));
+            Assert.Equal(refused.Order(StringComparer.Ordinal), errors);
             return;
         }
 
-        AssertRuns(source);
+        Assert.Empty(errors);
+        AssertRuns(("Cell.trulic", source));
     }
 
     /// <summary>The module of the report (#1374, F2): an error and a
     /// function of one name, the function rejecting with it.</summary>
     [Fact]
-    public void TheReportedModule_Runs() => AssertRuns("""
+    public void TheReportedFunctionModule_Runs() => AssertRuns(("Rejection.trulic", """
         module Test.Rejection
 
         error E {
@@ -486,7 +601,91 @@ public sealed class SameNamedTypeAndFunctionGridTests : IDisposable
             (5) rejects F.Spare
           }
         { return a; }
-        """);
+        """));
+
+    /// <summary>An error and a transition entry of one name, the entry
+    /// rejecting with it (PR E review, R1).</summary>
+    [Fact]
+    public void TheReportedEntryModule_Runs() => AssertRuns(("Retry.trulic", """
+        module Test.Retry
+
+        error Retry {
+          GaveUp
+        }
+
+        union Status {
+          Failed
+          Candidate
+
+          transitions {
+            init Failed
+
+            Retry(attempts: Integer) {
+              Failed => Candidate when attempts < 3
+              otherwise rejects Retry.GaveUp
+            }
+
+            verify "retries" {
+              Retry(Failed, 2) == Candidate
+              Retry(Failed, 3) rejects Retry.GaveUp
+              Retry(Candidate, 1) rejects NotAllowed
+            }
+          }
+        }
+        """));
+
+    /// <summary>A pattern over an imported alias's rejection, in a module
+    /// that declares <c>pure X</c>: the owner is spelled from <c>global::</c>.
+    /// The import keeps compiling as it did; this pins it under the spelling.</summary>
+    [Fact]
+    public void AnImportedAliasRejection_BesideAFunction_Runs() => AssertRuns(
+        ("Lib.trulic", """
+            module Test.Lib
+
+            type X: Integer
+              check value > 0 rejects NonPositive("a count is positive")
+
+            pure Risky(a: Integer): Integer
+              rejects X.NonPositive
+              check a > 0 rejects X.NonPositive
+              verify "risky" {
+                (1) == 1
+                (0) rejects X.NonPositive
+              }
+            {
+              return a;
+            }
+
+            pure Make(a: Integer): Integer
+              rejects X.NonPositive
+              verify "make" {
+                (1) == 1
+                (0) rejects X.NonPositive
+              }
+            {
+              let v: X = a;
+              return v;
+            }
+            """),
+        ("Use.trulic", $$"""
+            module Test.Use
+
+            import Test.Lib { X, Risky }
+
+            pure Use(a: Integer): Integer
+              verify "use" {
+                (1) == 1
+                (0) == -1
+              }
+            {
+              return match Risky(a) {
+                X.NonPositive => -1
+                v => v
+              };
+            }
+
+            {{Function}}
+            """));
 
     /// <summary>
     /// The kind axis holds every declaration that names a type in C# by its
@@ -526,27 +725,47 @@ public sealed class SameNamedTypeAndFunctionGridTests : IDisposable
             declarations.Select(t => t.Name),
             onAxis.Keys.Concat(notOnAxis.Keys).Select(t => t.Name).OrderBy(n => n, StringComparer.Ordinal));
         Assert.Equal(Kinds.Order(StringComparer.Ordinal), onAxis.Values.Order(StringComparer.Ordinal));
-        Assert.Equal(Kinds.Length * UseNames.Length, Uses.Count);
+        Assert.Equal(Kinds.Length * UseNames.Length, FunctionUses.Count);
+        Assert.Equal(Kinds.Length * UseNames.Length, EntryUses.Count);
     }
 
-    private static string[] ErrorCodes(string source) =>
-        SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
-            .Where(d => d.Severity == DiagnosticSeverity.Error)
-            .Select(d => d.Code)
-            .Distinct()
-            .Order(StringComparer.Ordinal)
-            .ToArray();
+    private sealed record Seen(string Code, DiagnosticSeverity Severity, int Line, int Column, string Message);
 
-    private void AssertRuns(string source)
+    private static List<Seen> Diagnostics(string source) =>
+        SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
+            .Select(d => new Seen(d.Code, d.Severity, d.Location.Line, d.Location.Column, d.Message))
+            .ToList();
+
+    /// <summary>The diagnostics of <paramref name="left"/> that
+    /// <paramref name="right"/> does not hold, counted as a multiset.</summary>
+    private static List<Seen> Difference(IEnumerable<Seen> left, IEnumerable<Seen> right)
     {
-        File.WriteAllText(Path.Combine(_root, "Cell.trulic"), source.ReplaceLineEndings("\n"));
+        var rest = right.ToList();
+        var extra = new List<Seen>();
+        foreach (var seen in left)
+            if (!rest.Remove(seen))
+                extra.Add(seen);
+        return extra;
+    }
+
+    private void AssertRuns(params (string File, string Source)[] modules)
+    {
+        foreach (var (file, source) in modules)
+            File.WriteAllText(Path.Combine(_root, file), source.ReplaceLineEndings("\n"));
         var run = VerifyRunner.Run(_root);
 
         var errors = run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
         Assert.True(errors.Count == 0, string.Join("\n", errors.Select(d => $"{d.Code} {d.Message}")));
         var authored = run.Results.Where(r => r.Claim == ModuleVcClaim.None).ToList();
-        Assert.Equal(AuthoredRowCount(source), authored.Count);
-        Assert.All(run.Results, row => Assert.Equal(VerificationState.Verified, row.State));
+        Assert.Equal(modules.Sum(m => AuthoredRowCount(m.Source)), authored.Count);
+        Assert.All(authored, row => Assert.Equal(VerificationState.Verified, row.State));
+        // A generated claim over a guard the encoder cannot read (`X.One.N`,
+        // a `match` in a guard) is refused with or without the pair; that is
+        // the solver's coverage, not the spelling this grid judges.
+        Assert.All(run.Results.Where(r => r.Claim != ModuleVcClaim.None), claim => Assert.True(
+            claim.State == VerificationState.Verified
+            || claim.State == VerificationState.Refused && claim.Reason == VerificationFailureReason.RefusedOperator,
+            $"{claim.EntryName}: {claim.State} {claim.Reason} {claim.Message}"));
     }
 
     private static int AuthoredRowCount(string source) =>
@@ -554,6 +773,7 @@ public sealed class SameNamedTypeAndFunctionGridTests : IDisposable
         {
             FunctionDecl fn => fn.VerifyBlocks.Sum(b => b.Assertions.Count),
             TypeAliasDecl alias => alias.VerifyBlocks.Sum(b => b.Assertions.Count),
+            UnionDecl { Transitions: { } t } => t.VerifyBlocks.Sum(b => b.Assertions.Count),
             _ => 0,
         });
 }
